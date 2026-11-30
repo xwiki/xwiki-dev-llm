@@ -34,21 +34,33 @@ import xwikidoc as x
 
 DOC_CLASS = 'DocApp.Code.DocumentationClass'
 EXT_CLASS = 'DocApp.Code.DocumentationExtensionClass'
-# Bundled-macro reference pages ("box" Macro, …) keep their body in this object, the page content
-# staying empty. A page dict carries it as `macro=dict(description=…, usage=…, parameters=…,
-# examples=…)`; lint reads those fields as if they were the content.
-MACRO_CLASS = 'DocApp.Code.RenderingMacroClass'
-MACRO_FIELDS = ('description', 'usage', 'parameters', 'examples')
+VIO_CLASS = 'DocApp.Code.DocumentationViolationClass'
+PIN_CLASS = 'XWiki.PinnedChildPagesClass'
+# Pages whose body lives in an object, the page content staying empty: a page dict carries it under
+# the key, as a dict of the object's fields; lint reads those fields as if they were the content.
+# - `macro`: a bundled macro's reference page ("box" Macro, …).
+# - `troubleshooting` (DocApp 1.23.0+): one problem, displayed as the symptom without heading, then
+#   the level-3 "Cause" and "Solution" headings the sheet adds.
+BODY_OBJECTS = {
+    'macro': ('DocApp.Code.RenderingMacroClass', ('description', 'usage', 'parameters', 'examples')),
+    'troubleshooting': ('DocApp.Code.TroubleshootingClass', ('symptom', 'cause', 'solution')),
+}
+
+
+def body_objects(p):
+    """(key, class, fields) of each object holding the page's body."""
+    return [(key, cls, fields) for key, (cls, fields) in BODY_OBJECTS.items() if p.get(key)]
 
 
 def lint_view(p):
-    if not p.get('macro'):
+    objs = body_objects(p)
+    if not objs:
         return p
-    v = dict(p)
-    v['content'] = '\n\n'.join([p['content']] + [p['macro'].get(k, '') for k in MACRO_FIELDS])
+    v = dict(p, page_content=p['content'])
+    v['content'] = '\n\n'.join([p['content']] + [p[key].get(k, '') for key, _, fields in objs for k in fields])
     return v
-VIO_CLASS = 'DocApp.Code.DocumentationViolationClass'
-PIN_CLASS = 'XWiki.PinnedChildPagesClass'
+
+
 
 
 # Words that must not appear in a title: the page type and the audience are both carried by the
@@ -75,6 +87,29 @@ SENTENCE_BREAK = re.compile(r'(?<!\b(?i:e\.g|i\.e|etc))(?<!\b(?i:vs|cf))[.!?]\s+
 PAGE_DESCRIPTION = re.compile(r'^(this (page|document|section|tutorial|guide)\b|learn how\b)', re.I)
 # The summary is read as the page's first paragraph, so it needs its own subject, not a pronoun pointing at the title.
 LEADING_PRONOUN = re.compile(r'^(its|their|it|they|them|his|her)\b', re.I)
+
+
+def body_problems(p):
+    """An object body given empty or twice is otherwise saved silently; and the troubleshooting sheet
+    renders the Cause and Solution headings itself, after the symptom, and hides the page content."""
+    name, given = p['ref'], [key for key in BODY_OBJECTS if key in p]
+    problems = [f'{name}: {key} given but empty' for key in given if not p[key]]
+    if len(given) > 1:
+        problems.append(f'{name}: {" and ".join(given)} both given: a page holds one body object')
+    t = p.get('troubleshooting')
+    if not t:
+        return problems
+    if p['type'] != 'explanation':
+        problems.append(f'{name}: a troubleshooting page is an Explanation, not {p["type"]!r}')
+    if p.get('page_content', p['content']).strip():
+        problems.append(f'{name}: troubleshooting page with content: it is not displayed, move it into the fields')
+    for k in ('symptom', 'cause', 'solution'):
+        if not t.get(k, '').strip():
+            problems.append(f'{name}: troubleshooting {k} is empty')
+        elif re.search(r'^\s*={1,3}[^=]', strip_verbatim(t[k]), re.M):
+            problems.append(f'{name}: troubleshooting {k} has a level 1-3 heading: the sheet adds the '
+                            f'Cause and Solution headings, use level 4 for alternatives')
+    return problems
 
 
 def summary_problems(p):
@@ -220,6 +255,7 @@ def lint(mod):
                                     f'show it inline as ##~{{{{code .../}}}}##')
 
         problems += summary_problems(p)
+        problems += body_problems(p)
 
         entries = len(re.findall(r'^== ', p['faq'], re.M))
         if entries > 5:
@@ -285,8 +321,9 @@ def lint(mod):
         # "Shows, not only tells" for an Explanation: a design or architecture page with a structure,
         # a flow or a lifecycle to show needs a diagram. Advisory — the guide's "do not force it" is
         # explicit, and a risk narrative, a definition or an FAQ-shaped page legitimately has none.
-        # Hub pages are excluded: their job is routing, and a visual there shows nothing.
-        if p['type'] == 'explanation' and name not in hubs \
+        # Hub pages are excluded: their job is routing, and a visual there shows nothing. So are
+        # troubleshooting pages: a problem is a symptom, a cause and a fix, with nothing to diagram.
+        if p['type'] == 'explanation' and name not in hubs and not p.get('troubleshooting') \
                 and not re.search(r'\{\{(plantuml|image|code)', p['content']):
             problems.append(f'{name}: explanation shows nothing (no diagram, image or code '
                             f'example) — add one where there is a structure, a flow, a lifecycle '
@@ -434,20 +471,20 @@ def save(mod, only=None):
             st, again = x.get_object(x.WWW, ref, EXT_CLASS)
             if ((again or {}).get('id') or '') != p['ext']:
                 problems.append(f'{ref}: {EXT_CLASS}.id read-back mismatch')
-        if p.get('macro'):
-            mprops = {k: p['macro'].get(k, '') for k in MACRO_FIELDS}
-            if MACRO_CLASS not in have:
-                st, _, b = x.post_object(x.WWW, ref, MACRO_CLASS, mprops)
-                print('  RenderingMacroClass', st)
+        for key, cls, fields in body_objects(p):
+            oprops = {k: p[key].get(k, '') for k in fields}
+            if cls not in have:
+                st, _, b = x.post_object(x.WWW, ref, cls, oprops)
+                print(f'  {cls.rsplit(".", 1)[-1]}', st)
                 if st != 201:
-                    problems.append(f'{ref}: {MACRO_CLASS} -> {st} {b}')
-            st, got = x.get_object(x.WWW, ref, MACRO_CLASS)
-            for k, v in mprops.items():
+                    problems.append(f'{ref}: {cls} -> {st} {b}')
+            st, got = x.get_object(x.WWW, ref, cls)
+            for k, v in oprops.items():
                 if ((got or {}).get(k) or '') != v:
-                    x.put_property(x.WWW, ref, MACRO_CLASS, 0, k, v)
-                    st, again = x.get_object(x.WWW, ref, MACRO_CLASS)
+                    x.put_property(x.WWW, ref, cls, 0, k, v)
+                    st, again = x.get_object(x.WWW, ref, cls)
                     if ((again or {}).get(k) or '') != v:
-                        problems.append(f'{ref}: {MACRO_CLASS}.{k} read-back mismatch')
+                        problems.append(f'{ref}: {cls}.{k} read-back mismatch')
     return problems
 
 
@@ -515,14 +552,14 @@ def verify(mod):
         st, props = x.get_object(x.WWW, ref, EXT_CLASS)
         if ((props or {}).get('id') or '') != p['ext']:
             problems.append(f'{ref}: Technical ID is {(props or {}).get("id")!r}')
-        if p.get('macro'):
-            if counts.get(MACRO_CLASS) != 1:
-                problems.append(f'{ref}: {counts.get(MACRO_CLASS, 0)} RenderingMacroClass object(s)')
-            st, props = x.get_object(x.WWW, ref, MACRO_CLASS)
-            for k in MACRO_FIELDS:
+        for key, cls, fields in body_objects(p):
+            if counts.get(cls) != 1:
+                problems.append(f'{ref}: {counts.get(cls, 0)} {cls.rsplit(".", 1)[-1]} object(s)')
+            st, props = x.get_object(x.WWW, ref, cls)
+            for k in fields:
                 cur = (props or {}).get(k) or ''
-                if cur != p['macro'].get(k, ''):
-                    problems.append(f'{ref}: macro.{k} mismatch (stored {len(cur)} chars)')
+                if cur != p[key].get(k, ''):
+                    problems.append(f'{ref}: {key}.{k} mismatch (stored {len(cur)} chars)')
 
         # Checker surface 1: the violation objects the quality checker leaves on the page.
         for cn, n in objs:
