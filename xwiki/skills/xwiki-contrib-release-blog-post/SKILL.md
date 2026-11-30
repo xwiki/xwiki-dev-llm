@@ -11,7 +11,7 @@ contributed extensions published under the `org.xwiki.contrib` Maven groupId and
 Extensions wiki — not to core xwiki-platform releases, which have their own release-notes process.
 
 The authoritative source of truth is the **Release → Documentation** section of the contrib guide:
-https://contrib.xwiki.org/xwiki/bin/view/Main/WebHome#HDocumentation — when a detail here is
+https://contrib.xwiki.org/xwiki/bin/view/Main/ReleasingAProject#HDocumentation — when a detail here is
 unclear or looks outdated, consult that page and prefer it. The templates below already incorporate
 one fix the live guide was missing (the per-version page link, see step 3).
 

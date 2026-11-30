@@ -6,7 +6,7 @@ description: Release an xwiki-contrib extension (groupId org.xwiki.contrib) end 
 # Release an xwiki-contrib extension
 
 Source of truth: the **Release the project**, *Recovering from a failed Release* and *Publishing on
-extensions.xwiki.org* sections of https://contrib.xwiki.org/xwiki/bin/view/Main/WebHome#HReleasetheproject.
+extensions.xwiki.org* sections of https://contrib.xwiki.org/xwiki/bin/view/Main/ReleasingAProject.
 Prefer it when this skill looks outdated; the skill adds the gotchas it does not spell out.
 
 A Nexus release can never be removed and the push lands on `master`. Being asked to release a named
