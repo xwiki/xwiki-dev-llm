@@ -27,14 +27,17 @@
     "The DocApp xobjects on a documentation page": {
       "questions": [
         "Which xobjects does a documentation page need besides its content, and what happens if one is missing?",
-        "How do I find the Technical ID of a documentation page for an extension?",
         "What is the DocumentationClass object on an xwiki.org doc page and what fields does it hold?",
-        "Which fields hold a doc page's type, target audience, FAQ and related pages on xwiki.org?"
+        "Which fields hold a doc page's type, target audience, FAQ and related pages on xwiki.org?",
+        "Where is the symptom, cause and solution of a troubleshooting page stored on xwiki.org?",
+        "Is a documentation page missing its DocumentationExtensionClass object considered incomplete, and does the technicalId check flag it?"
       ],
       "aliases": [
         "DocumentationClass",
         "DocumentationExtensionClass",
-        "technical ID"
+        "technical ID",
+        "TroubleshootingClass",
+        "technicalId"
       ]
     },
     "Landing pages carry a different class": {
@@ -96,11 +99,11 @@
     ],
     "applies-to": []
   },
-  "source_hash": "f784cf80a9063a58bb71536793c255a7baf2c7dd00db8192044a0b63b33c1c4a",
+  "source_hash": "444a08a2298f452076fd8eb0a051b2a7910cad21d5b665664ae9088bab072268",
   "file_hash": "ae6e1032224cae81d61d46df94039427e7118a24e0050218bafdf0c26e62959a",
   "section_hashes": {
     "Programming against the xwiki.org documentation tree": "cfbde2920b7178c451d394a8564b420b3afe44c1e1b2df68623130d80522eee1",
-    "The DocApp xobjects on a documentation page": "a259aed444d81bd74d7d004fd26af020779370553d5b7805afeae53162b0b80d",
+    "The DocApp xobjects on a documentation page": "7e2da806ef7b60013bdf99a7ec4ad6a84d80ffa35cdd042aa1e82ee425c87838",
     "Landing pages carry a different class": "d9ff97edcce6b0fc2ebf58b6b5e24f1e762d1575f82d384236ed7d68a8bf6f2f",
     "Reading the doc-quality checker's actual findings": "75ad2c248f668340d8d52b0b442a4a954f0507db8a8cc3c864f726d70243c124",
     "How navigation order is pinned": "d7a551b1eef677c78b8ffa9ca68c88be4e6314fe3a63588fce738bc24c1acfa6",
