@@ -7,7 +7,7 @@ summary: Code moved between XWiki repos must keep its git history (git subtree s
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HExtractingoutamodule
 provenance: official
-last-confirmed: 2026-08-13
+last-confirmed: 2026-11-30
 related: [processes/release.md, conventions/naming.md, architecture/platform-modules.md, conventions/versioning.md]
 ---
 
@@ -58,6 +58,11 @@ environment close to the release machine — a missing command-line tool is the 
 VOTE on the forum first. Once agreed: move the whole GitHub repo if the repo is what is being retired,
 otherwise extract the module out as above; retire its JIRA project; and mark the extensions.xwiki.org
 page with a warning plus a Compatibility note. **Anything in the Attic is no longer supported.**
+
+- **Retiring a JIRA project** changes three settings and never its issues' statuses: category "XWiki
+  Retired Projects", name prefixed `{RETIRED} `, permission scheme "XWiki Retired Project Scheme".
+- The e.x.o warning goes at the top of the `ExtensionCode.ExtensionClass` `description`. Leave its
+  `source` alone: the next import resets it from the pom.
 
 ## Top-level extensions (own repo in the `xwiki` org, own release cycle)
 
