@@ -88,11 +88,9 @@ applies to everything a regex cannot decide.
    (see `kb/conventions/documentation.md`). If it mixes types, split it into several pages. Before
    drafting a type you have not written in this session, read the real pages for it listed in
    `references/live-examples.md` to calibrate structure, title style and voice.
-3. **Choose the location** — first, **bundled vs not**: a bundled extension's page goes under
-   `documentation.xs`, a non-bundled one under `documentation.extensions`; then the most relevant
-   existing topic/subtopic for that audience and type; create a new top-level topic only when nothing
-   fits. A new topic is a page of its own, an **Explanation** (`kb/conventions/documentation.md`), so
-   a How-to that opens one brings that topic page with it: put both in the placement proposal.
+3. **Choose the location** per `kb/conventions/documentation.md#Choose the right location`. A new
+   topic is a page of its own, an **Explanation** (`kb/conventions/documentation.md`), so a How-to
+   that opens one brings that topic page with it: put both in the placement proposal.
 4. **Write the title and page name** per the type's rules (verb-led for How-to/Tutorial; noun phrase
    for Reference/Explanation; kebab-case page name, stop words removed, no parent/child repetition, even of
    the action's object: `tags/add-page`, the title saying "Add a Tag to a Page").

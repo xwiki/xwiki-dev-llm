@@ -50,15 +50,10 @@ The **generic `@since` adjustment** — add the target branch's line, keep the b
 branch (master/source included), decide the lines empirically, the durable format — is
 **xwiki-backport §3.D**. Apply it. This section adds only what is specific to `testneeded` tests:
 
-Scope — what carries `@since` for a test backport (see `xwiki-knowledge` → versioning):
-- **The test tools do**, since they are reusable code other tests call: a new page object under
-  `*-test-pageobjects/src/main/java`, or a new test-framework/test-helper class — **and** any new
-  member added to an existing one.
-- **The tests don't**: IT/unit test classes (`src/test/**IT.java`, `*Test.java`) are not reusable, so
-  no `@since`. If the issue only adds tests and touches no test tool, there is **no `@since` work at
-  all**.
-- Never *invent* an `@since` the source branch didn't have — carry over what master has, and add one
-  line per branch where the element becomes available.
+What carries `@since` in a test backport — the test tools, not the tests — is
+`kb/conventions/versioning.md` ("`@since` goes on reusable code", "Tests themselves carry no
+`@since`"). If the issue only adds tests and touches no test tool, there is **no `@since` work at
+all**.
 
 Concretely, deciding the lines for a new class or member (the §3.D empirical check, made explicit
 here): keep the element's existing original `@since` from master; if it is **absent** on
