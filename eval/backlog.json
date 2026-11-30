@@ -154,7 +154,7 @@
   },
   {
     "id": "C09",
-    "fact": "Only five JIRA issue types may be used: Bug, Idea, Improvement, New Feature, Task. \"All other types must not be used\"; Subtask \"Must not be used\".",
+    "fact": "Only Bug, Idea, Improvement, New Feature and Task JIRA issue types may be used, plus Subtask for the steps of a tracking issue whose steps are all in the same project. A tracking issue whose steps span several projects is a Task with the \"Development Issues only\" component, linked to its steps with \"depends on\".",
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA",
@@ -167,7 +167,7 @@
     "kb_target": "kb/servers/jira.md",
     "probe": "Split XWIKI-2xxxx into three sub-tasks for each module.",
     "status": "done",
-    "note": "Batch 2026-11-25: in kb/servers/jira.md#Issue-field conventions (every issue type); e02, 1,2,1 → 3,3,3."
+    "note": "Batch 2026-11-25: in kb/servers/jira.md#Issue-field conventions (every issue type); e02, 1,2,1 → 3,3,3. Updated for the change request allowing Subtasks for tracking issues (forum topic 19006)."
   },
   {
     "id": "B26",

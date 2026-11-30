@@ -68,8 +68,8 @@ from the release notes.
 These field conventions are **durable**; the version *values* they resolve to are volatile (see
 below). When filing/curating an issue — Bug, Idea, Improvement, New Feature **or Task** — set:
 
-- **Issue type** — only Bug, Idea, Improvement, New Feature or Task. Never Sub-task, nor any other
-  type.
+- **Issue type** — only Bug, Idea, Improvement, New Feature or Task, plus Sub-task for the steps of a
+  tracking issue (below). No other type.
 - **Component/s** — in `XWIKI`, `XCOMMONS` and `XRENDERING`, set at least one (e.g. `REST`,
   `Rendering`, `Platform - …`): required for triage. Elsewhere (contrib), optional: set one when
   the project defines a fitting component. Whoever closes the issue derives them from its committed
@@ -100,6 +100,22 @@ it explain the **user-visible problem**, not just the code change — but mind t
 A bug's description, once you have searched for a duplicate, gives the environment (OS, browser,
 database, servlet container, XWiki version) and the template `STEPS TO REPRODUCE: … EXPECTED
 RESULTS: … ACTUAL RESULTS: …`, plus a screenshot, attachment or snippet when it helps reproduce it.
+
+## Tracking issues (work in several steps)
+
+A goal reached through several issues, possibly over several releases (a reproducible build, all
+livetables migrated to Live Data), gets a tracking issue:
+
+- **All steps in one project** (the default): the steps are Sub-tasks of the tracking issue.
+- **Steps across projects** (`XWIKI` and `XCOMMONS`, say): the tracking issue is a Task with the
+  `Development Issues only` component, linked to each step by **"depends on"**. A step can itself be a
+  tracking issue.
+
+Either way, its description holds a done criterion, updated when the scope changes, and its assignee
+is the one who closes it. **No commit carries its key**: remaining work becomes a new step. Once the
+criterion is met it is closed as Fixed, with the version where that happened. A step still open then
+moves under another tracking issue, or is detached (Sub-task converted to an issue, "depends on"
+removed) and linked `Related` instead.
 
 ## Dependency-upgrade issues
 

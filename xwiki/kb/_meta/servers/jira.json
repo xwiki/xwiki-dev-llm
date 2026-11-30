@@ -54,7 +54,8 @@
         "Which Component, Affects Version, and Fix Version fields are required on a new Jira bug or task?",
         "Which issue types can I pick for a Jira issue, and is Sub-task allowed?",
         "How do I link a new issue to the one that introduced the code, so the link shows up in Jira?",
-        "How should I word a Jira description so it explains the problem users see?"
+        "How should I word a Jira description so it explains the problem users see?",
+        "Are Epic or Story issue types available in XWiki's Jira, or only Bug, Idea, Improvement, New Feature and Task?"
       ],
       "aliases": [
         "required Jira fields",
@@ -62,6 +63,19 @@
         "issue links",
         "Related link type",
         "regression label"
+      ]
+    },
+    "Tracking issues (work in several steps)": {
+      "questions": [
+        "How do I track a goal that will take several Jira issues across releases?",
+        "Should the steps of a big Jira goal be sub-tasks or separate linked tasks when they span projects?",
+        "How do I close a parent Jira issue once all of its steps are done?"
+      ],
+      "aliases": [
+        "epic",
+        "parent issue",
+        "umbrella issue",
+        "sub-task"
       ]
     },
     "Dependency-upgrade issues": {
@@ -206,13 +220,14 @@
     ],
     "applies-to": []
   },
-  "source_hash": "0905735343b42a184076dd43e288387e6c2387b9e7b255c272474eaf359a4dec",
+  "source_hash": "7a6865b20436b8dbe1b6bc823d0cd775bb59356e3e3ec2dc3623bdd1af0975e7",
   "file_hash": "3cfc03db719c405cb5ed2b37926c2d0885273714bc7fcd211437a7275d3de69f",
   "section_hashes": {
     "JIRA (jira.xwiki.org) — access and issue-field conventions": "22f8c8fdd5dad93872a558af8f785059b48424c7faf447d48324655ff5311349",
     "Project keys": "0605a990f910e62b572b44a468737142a59b5124db44b3f6e7f30b9910e87ea9",
     "Whether to file an issue at all": "f710782c4ee0b0a3d0b3f3eadf73682f279d402094632a79047650a22b54de71",
-    "Issue-field conventions (every issue type)": "a914b6951f97a29aacf4866eb9e3250c553f7f88475852a3ace2c09687328afb",
+    "Issue-field conventions (every issue type)": "0addc7a7e7f31587fd13bb28e7cc5f92273a032e3601a44171909ecb9cf47dbd",
+    "Tracking issues (work in several steps)": "a1f52542e82d984c14bb48775e6fc3692e34715f3b7598746eb017d7b2e9d2f7",
     "Dependency-upgrade issues": "5177237e72dd6cb1fe00eaf408b38338dc31da58e4fa149dd61019e1ac1e1079",
     "Flickering tests": "17683f0582ac801ca1519f13f2e8e0fd9e448b84a00109447e06da522fce9d08",
     "The documentation fields": "0a60fd8c32024564491556acf648c9d72281abf82fedd3da5438da1fcc849915",
