@@ -14,7 +14,8 @@ summary: The rules for xwiki.org documentation — Diataxis page types & audienc
   semantics and the one question each part answers), documentation style (incl. never hard-wrapping prose and not overusing the em dash),
   attachment/image/video rules (incl. webm + the `{{embed}}` macro, what `caption` is and is *not*
   for, and drawing the red box as an overlay so no ancestor clips it),
-  page location — settled with the developer up front, as concrete alternatives — version-perspective
+  page location — settled with the developer up front, as concrete alternatives, within the 20-children
+  and 6-levels limits — troubleshooting pages, version-perspective
   and `{{version}}` rules, the XWiki syntax traps that silently
   mis-render (incl. linking a farm subwiki by URL instead of `doc:<wiki>:<ref>`, the nine cases where an
   absolute xwiki.org URL *is* the right form, and why a `url:` prefix is not one of them), and
@@ -45,13 +46,14 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/MigrateDocumentation/HandleOriginalDocumentationPages/
   - https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/create-documentation-page/page-structure/
   - https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/documentation-xwiki-org/page-structure-xwikiorg/
+  - https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/documentation-xwiki-org/create-documentation-page-troubleshooting-problem/
   - https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/version-macro/
   - https://www.xwiki.org/xwiki/bin/view/Macros/SCM
   - https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiSyntax/?syntax=2.1&section=Links
   - https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiSyntax/?syntax=2.0&section=Links
   - https://diataxis.fr/
 provenance: official
-last-confirmed: 2026-11-23
+last-confirmed: 2026-11-30
 related: [conventions/documentation-mechanics.md, conventions/documentation-migration.md, conventions/page-deletion.md]
 ---
 
@@ -203,9 +205,12 @@ replace a paragraph:
 ### Troubleshooting pages
 
 A "troubleshooting" page is **not** a fifth Diataxis type (none exists — see the allowed `type` values
-below). The established convention on xwiki.org is: `type=explanation`, with **level-3** `=== Cause ===`
-/ `=== Solution ===` headings. Level 3 is deliberate and is what the existing troubleshooting pages
-use, even though level 2 is the norm for ordinary section headings elsewhere — do not "correct" it.
+below): it is a `type=explanation` page describing **one problem** in the Symptom, Cause and Solution
+fields of a `DocApp.Code.TroubleshootingClass` xobject (DocApp 1.23.0+), its content **empty** (not
+displayed once a field is filled; edit mode warns while it isn't). Alternatives in a Solution are
+level-4 headings. Several problems are a parent page linking one child page each, per
+[Page Structure](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/PageStructure/). How-to:
+[Create a Documentation Page for a Troubleshooting Problem](https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/documentation-xwiki-org/create-documentation-page-troubleshooting-problem/).
 
 ## How much belongs on one page
 
@@ -310,8 +315,8 @@ Use the guide for the authoring rules, and that page for what each structure fie
 - **FAQ** — **optional**; level-2 headings phrased as **questions** a user/admin/developer might have, with answers
   limited to **1–2 sentences**. If a longer answer is needed, create a dedicated Explanation page.
   **At most 5 entries, and at most 25 lines of FAQ content**: beyond either limit the `faqEntryCount`
-  documentation check reports a **warning**, and the surplus must become a separate troubleshooting
-  documentation page. Per [Page Structure](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/PageStructure/).
+  documentation check reports a **warning**, and the surplus must become separate troubleshooting
+  pages, one per problem. Per [Page Structure](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/PageStructure/).
 - **Highlights** — **a short list of the most important *child* pages**, to guide readers when a page
   has **many** children. It is *not* prose, and *not* a general "key points" summary. The syntax is a
   **plain list of links**, written with plain page references and **no `doc:` prefix**; each highlight
@@ -327,11 +332,11 @@ Use the guide for the authoring rules, and that page for what each structure fie
   already lists every child, so highlighting all of them defeats the purpose. A **leaf page's Highlights is
   empty**; so is that of a page with one or a few children.
 
-  Highlights are **recommended once a page has more than 15 child pages**, with a **maximum of 6**
-  highlights — on documentation pages and landing pages alike. "Child pages", "rows of the automatic
-  *More* table" and the guide's former "pages in the LiveTable" all mean the same set. The `highlights`
-  check enforces the threshold (counting only child *documentation* pages), the maximum and the syntax,
-  but never sees landing pages, which carry no `DocumentationClass`. Source of truth:
+  Highlights are **recommended once more than 15 pages are located under a page, at any depth** (the
+  rows of its *More* table), with a **maximum of 6** — on documentation pages and landing pages alike.
+  The `highlights` check enforces the threshold (counting *documentation* pages, when the page itself
+  is saved), the maximum and the syntax, but never sees landing pages, which carry no
+  `DocumentationClass`. Source of truth:
   [Highlights on a Page](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/HighlightsPage/).
 
 ## Related links field: no children, no self-link, audience labels
@@ -362,7 +367,10 @@ Use the guide for the authoring rules, and that page for what each structure fie
 
   The badge accepts an unprefixed id too (for historical reasons), but the id must match the extension
   page's **Website** field exactly, or its "Documentation" button breaks: change both or neither.
-  Empty when no extension applies (e.g. installation pages).
+  The guide still allows an empty id when no extension applies (e.g. installation pages), but since
+  DocApp 1.23.0 the `technicalId` check warns on every empty id or missing `DocumentationExtensionClass`
+  object, marked a false positive only on a page documenting no XWiki code at all (a reverse proxy
+  configuration).
   Since DocApp 1.22 it also displays a bar naming and linking the extension under the title of the
   **Administrator pages under `documentation.extensions`**, telling administrators what to install:
   **those pages must have one**, and their text needn't name the extension (not even a topic page's).
@@ -518,6 +526,11 @@ Both trees are audience > topic. Under `documentation.extensions` the topic is t
 name** rather than a functional domain, repeated under each audience it documents
 (`…extensions.user.<ext>`, `…extensions.admin.<ext>`, `…extensions.dev.<ext>`) — never one extension
 tree with the audiences nested under it.
+
+Two limits (warnings of the `childPages` and `depth` checks, DocApp 1.22+): **at most 20 direct
+children** per page (non-hidden ones), audience pages exempt — a full topic gets subtopics that are
+functional domains, and a flat list with nothing meaningful to group it by may go over (mark the warning a false
+positive), never an invented grouping; and **at most 6 levels below the audience page**.
 
 **Have the developer confirm the placement before creating the first page**, and present it as **two
 or three written-out page trees** (page names, titles, types, audiences) with each one's cost and your

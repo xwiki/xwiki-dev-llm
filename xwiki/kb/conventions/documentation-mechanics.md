@@ -16,7 +16,7 @@ sources:
   - https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/reuse-content-fragment/
   - https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/content-fragment-macro/
 provenance: official
-last-confirmed: 2026-08-23
+last-confirmed: 2026-11-30
 related: [conventions/documentation.md, conventions/documentation-migration.md, conventions/page-deletion.md]
 ---
 
@@ -32,12 +32,13 @@ diagnosing why a page renders a warning.
 | Class | What it holds |
 |-------|---------------|
 | `DocApp.Code.DocumentationClass` | The Diataxis `type` and `target` audience, plus the page-structure fields (`summary`, `faq`, `highlights`, `related`) |
-| `DocApp.Code.DocumentationExtensionClass` | The **Technical ID** (`id` property), empty when no extension applies (e.g. installation pages) |
+| `DocApp.Code.DocumentationExtensionClass` | The **Technical ID** (`id` property); when it may be empty: [[documentation]] |
 | `DocApp.Code.DocumentationViolationClass` | **One object per problem** found by the doc-quality checker; present only when the page has violations |
+| `DocApp.Code.TroubleshootingClass` | On a troubleshooting page only (DocApp 1.23.0+): its `symptom`, `cause` and `solution`; rules: [[documentation]] |
 | `DocApp.Code.LandingPageClass` | The **landing page** equivalent of `DocumentationClass` — carries `highlights`, `summary`, `type`, `target`, `listChildren` |
 
 A documentation page carries the **first two**, and a newly created one needs **both** — a page missing
-the `DocumentationExtensionClass` object is incomplete even though nothing visibly breaks.
+the `DocumentationExtensionClass` object is incomplete, and the `technicalId` check (DocApp 1.23.0+) warns about it.
 
 ## Landing pages carry a different class
 

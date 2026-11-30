@@ -72,8 +72,8 @@ Each finding cites the rule it relates to; confirm against the live guide when b
       `{{version}}` macro** — no bare version in prose and **no `Since` / `Version` column in a
       reference table** — and every version cited is at or after the current LTS; an older one is
       removed outright rather than reformatted.
-- [ ] **FAQ size** — at most **5** entries **and at most 25 lines**; the surplus became a separate
-      troubleshooting page.
+- [ ] **FAQ size** — at most **5** entries **and at most 25 lines**; the surplus became separate
+      troubleshooting pages, one per problem.
 - [ ] **Title/name has no type word** — no "How to", "Explanation", "Reference", "Tutorial" in the
       title or the page name; disambiguation, if any, is a parenthetical in the **title only**.
 - [ ] **Understandable out of context** — the title and page name make sense from a search result.

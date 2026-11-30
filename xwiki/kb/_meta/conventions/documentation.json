@@ -3,7 +3,9 @@
     "questions": [
       "What rules apply when writing a page on xwiki.org documentation?",
       "How should I structure and title a new xwiki.org documentation page?",
-      "Which Documentation Guide rules do I follow before publishing a page on xwiki.org?"
+      "Which Documentation Guide rules do I follow before publishing a page on xwiki.org?",
+      "What checks run when I save a page in the xwiki.org documentation tree?",
+      "How do I decide the page type, audience and location for a new xwiki.org doc page?"
     ],
     "aliases": [
       "DocGuide",
@@ -56,13 +58,14 @@
         "What must every step of a how-to procedure look like?",
         "Do I need a screenshot on the last step of a procedure?",
         "When should I use a code block instead of a screenshot?",
-        "What should a reference or explanation page contain and how should it be laid out?"
+        "Does my explanation page need a diagram, and when do I add code examples to a developer page?"
       ],
       "aliases": [
         "how-to structure",
         "tutorial structure",
         "topic page",
-        "PlantUML macro"
+        "PlantUML macro",
+        "troubleshooting page"
       ]
     },
     "How much belongs on one page": {
@@ -94,9 +97,10 @@
     "FAQ and Highlights fields: entry limits and when to fill them": {
       "questions": [
         "How many FAQ entries can I add to a documentation page?",
-        "When should I fill in the Highlights field on a page with many children?",
+        "What happens if my FAQ goes over five entries or 25 lines?",
         "My FAQ answer is too long, what should I do with it?",
-        "How do I write the Highlights list, and where does each highlight's description come from?"
+        "How do I write the Highlights list, and where does each highlight's description come from?",
+        "Which check warns me when my FAQ has too many entries or too many lines?"
       ],
       "aliases": [
         "highlights limit",
@@ -117,10 +121,9 @@
     "Technical ID field: the `xwiki:`/`npm:` prefix and the Website match": {
       "questions": [
         "What value should the Technical ID of my doc page have, including the xwiki: prefix?",
-        "Why does the Documentation button on my extension page stop working?",
+        "Does the Technical ID check also warn when the extension object is missing, and when can I dismiss that warning?",
         "How do I set the Technical ID for an npm package's documentation page?",
-        "Do my administrator install pages need a Technical ID, and why does a bar show up under the title?",
-        "Does an administrator install page have to name the extension it installs in its text?"
+        "Do my administrator install pages need a Technical ID, and why does a bar show up under the title?"
       ],
       "aliases": [
         "extension id",
@@ -172,7 +175,7 @@
         "Where in the xwiki.org documentation tree should my new page go?",
         "Should my extension docs go under documentation.xs or documentation.extensions?",
         "How do I propose page placement to the developer before I create pages?",
-        "In what order do I decide extension, audience and topic when placing a doc page?"
+        "How many child pages can a documentation page have, and how many levels deep can the tree go?"
       ],
       "aliases": [
         "page hierarchy",
@@ -284,22 +287,22 @@
     ],
     "applies-to": []
   },
-  "source_hash": "d970468cea0cb42900497891496c274bf821e5f0367c9a8b26c50035e3999642",
-  "file_hash": "0be5664a29c34d315e67242dd5156b12bc38f6889ae3c9e970d44fb151e5ca88",
+  "source_hash": "eb7d9f153a5f5c30f7723825ba241fa08fe68d2bccc34a63c74fb0fb378345d0",
+  "file_hash": "3ff74e8df1b9a0011c889178b4a80f75f6fc911f27187d7e127da272908a1b0f",
   "section_hashes": {
     "XWiki documentation conventions (Documentation Guide)": "87444d75e01ea4997af6db6bd850e4793e9f82cbf239eb7d4382fea2302723ac",
     "Diataxis: one type + one audience per page": "66b9a4ff9f69643ba88d80acd03740ca3d4d1dffedefd59f0bb6b0ae59bd320c",
     "Titles and page names": "edc5c851f83e7c3e2ddac5792228f2fe5e4b3318503cce2da179cafb1ebc054f",
-    "Content rules per type": "aa3edc78586ffd1153c8647d9b232eca79fbbe33d508aefb4c167c7866680916",
+    "Content rules per type": "2927cae6ba39b7fefe9091f197d17b0eca9d7ac66bce244aa185b16d2a42c973",
     "How much belongs on one page": "db94f28b4c104802a55cd7d9d40f09f91cdb9e5a56e249a804f666a6e7ccbe33",
     "Page-structure fields": "2931cddbe285ac22db84deb773566177cea85e72dae76c331571fb802e37da93",
-    "FAQ and Highlights fields: entry limits and when to fill them": "12d7277dbcb045d084d0ec67e799bc70c9d8609a4f79494518b7bc51a82602c9",
+    "FAQ and Highlights fields: entry limits and when to fill them": "a1101b7f7543103bb223def34bbacecbcf158d1dbd0eada4e8b72bed27cda185",
     "Related links field: no children, no self-link, audience labels": "43569636b83cc23040dc49fbe8ef2b1b99b9def1040144a027c44d10d5b8b443",
-    "Technical ID field: the `xwiki:`/`npm:` prefix and the Website match": "f13c28ba6257f48662e0e3a314cb93960170d83f821f5182bad9619c4a12619c",
+    "Technical ID field: the `xwiki:`/`npm:` prefix and the Website match": "0bf17d5e904d904a098afd3e1e0ab051c74e9e2d06c3c7102df2801faed15b27",
     "Documentation style": "531ee6944670f0e3f2a9ad08fdff5e12da1e958df0a0265e8d03a44acf914ffe",
     "Attachments, images and videos": "cb64c341b55bcd4431e2807d8164630748bb6643b9fc17bf0983c3adb9d7a4a8",
     "Screenshots: capture width, framing and the red box": "27ee5fc561705604eaebefd4b761a267ebed2e2fe1be4d92d96f0758fc2ecccb",
-    "Choose the right location": "48d3f4847175c9daf942d44dd449c57705ffa795d0101f7eec34be9f457d774d",
+    "Choose the right location": "9f7356a01323165c1e9cd90b929852b8c7ec73f02bee29e1b652e484f5bef5bf",
     "Versioning and perspective": "0f8930edc329ae2868dcccd694daabea0ca2be354d7d2e3e7bbc205df6624b19",
     "Saving changes: minor directly, major via a Change Request": "a674875327964e7473ba049dadfe1b876ddf391f409e4d265d619b9786f86933",
     "Handling the original page after migration": "42d573040567e7fd0d9cd3caddc4d5ae4cba29e0fe52c16339cf90a2672be793",
