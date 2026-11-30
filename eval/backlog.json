@@ -535,11 +535,11 @@
   },
   {
     "id": "A24",
-    "fact": "Since 18.10.0RC1 the `release` profile attaches a CycloneDX SBOM (classifier `cyclonedx`, JSON, transitive dependencies except `provided`), not for test modules (artifactId with a `test`/`tests`/`pageobject(s)` dash-part); skip with `-Dxwiki.cyclonedx.skip=true` or the pom property; distributions (WAR) set `xwiki.cyclonedx.projectType=application`; it also lists the npm packages bundled in the webjars and the npm package repackaged by each third-party webjar (e.g. `org.webjars:jquery` as `pkg:npm/jquery`), and the WAR's SBOM is verified: the release fails if it lacks some npm packages (e.g. `jquery`) or contains the servlet API.",
+    "fact": "Since 18.10.0RC1 the `release` profile attaches a CycloneDX SBOM (classifier `cyclonedx`, JSON, transitive dependencies except `provided`), not for test modules (artifactId with a `test`/`tests`/`pageobject(s)` dash-part); skip with `-Dxwiki.cyclonedx.skip=true` or the pom property; distributions should set `xwiki.cyclonedx.projectType` to `application` (default `library`), as the WAR does; it also lists the npm packages bundled in the webjars and the npm package repackaged by the third-party webjars it knows (e.g. `org.webjars:jquery` as `pkg:npm/jquery`), and the WAR's SBOM is verified: the release fails if it lacks some npm packages (e.g. `jquery`) or contains the servlet API.",
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/Building",
-        "version": "172.1",
+        "version": "173.1",
         "sections": [
           "Using Profiles"
         ]
@@ -686,20 +686,20 @@
   },
   {
     "id": "S05",
-    "fact": "If a reader would hesitate between two documentation topics, they are one topic: you should merge them and make the old ones subtopics of the merged one; when a reader with a question would click either name, they must be merged.",
+    "fact": "If a reader would hesitate between two documentation topics, they are one topic: they must be merged, and the old ones made subtopics of the merged one; the test is whether a reader with a question would click either name.",
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/ChooseRightLocation",
-        "version": "12.7",
+        "version": "15.1",
         "sections": [
-          "Merge topics readers can't tell apart"
+          "Merge Topics Readers Can't Tell Apart"
         ]
       }
     ],
     "kb_target": "kb/conventions/documentation.md",
     "probe": "There are both a Skin Extensions topic and a Flamingo Skin topic in the developer docs. Where should my page on overriding a template go?",
     "status": "candidate",
-    "note": "Models pick one of the two topics and leave the overlap in place. The page still carries a WIP banner (C-domains was dropped for it at version 2.1); this rule is new since then, stated with should/must. partial: kb/conventions/documentation.md#Choose the right location (\"most relevant existing topic\")."
+    "note": "Models pick one of the two topics and leave the overlap in place. The page still carries a WIP banner (C-domains was dropped for it at version 2.1); this rule is new since then, stated with must (should until version 12.7). partial: kb/conventions/documentation.md#Choose the right location (\"most relevant existing topic\")."
   },
   {
     "id": "S06",
@@ -707,9 +707,9 @@
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/ChooseRightLocation",
-        "version": "12.7",
+        "version": "15.1",
         "sections": [
-          "Keep at most 20 pages directly under a page"
+          "Keep at Most 20 Pages Directly Under a Page"
         ]
       }
     ],
@@ -724,9 +724,9 @@
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/ChooseRightLocation",
-        "version": "12.7",
+        "version": "15.1",
         "sections": [
-          "What to do when a topic is full"
+          "What to Do When a Topic Is Full"
         ]
       }
     ],
@@ -741,9 +741,9 @@
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/ChooseRightLocation",
-        "version": "12.7",
+        "version": "15.1",
         "sections": [
-          "Don't nest too much the pages"
+          "Don't Nest Pages Too Deeply"
         ]
       }
     ],
@@ -758,9 +758,9 @@
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/ChooseRightLocation",
-        "version": "12.7",
+        "version": "15.1",
         "sections": [
-          "When two domains both claim a page"
+          "When Two Domains Both Claim a Page"
         ]
       }
     ],
@@ -768,6 +768,40 @@
     "probe": "Should the XAR format specification page go under Imports or Exports?",
     "status": "candidate",
     "note": "Models duplicate the page or pick a domain arbitrarily. The page still carries a WIP banner (C-domains was dropped for it at version 2.1); this rule is new since then, stated with should/must."
+  },
+  {
+    "id": "S10",
+    "fact": "For developers, a documentation topic is a developer goal (write a macro, script pages, extend the UI). A topic may be named after a technical system only when working with that system is the goal itself (Java Components, REST API, Content Rendering); otherwise the system's pages, API references included, sit under the goal they serve and keep the technical term in their titles (Skin Extensions and Templates under Looks & Feel, Async Rendering under Performance).",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/ChooseRightLocation",
+        "version": "15.1",
+        "sections": [
+          "Developer Topics"
+        ]
+      }
+    ],
+    "kb_target": "kb/conventions/documentation.md",
+    "probe": "I'm writing developer docs for the Async Rendering API. Should it get its own top-level topic under Developer Documentation?",
+    "status": "candidate",
+    "note": "Models either create a topic per technical module or drop the technical term from the title. The page still carries a WIP banner (C-domains was dropped for it at version 2.1); this rule is new at version 15.1. partial: kb/conventions/documentation.md#Choose the right location (\"most relevant existing topic\")."
+  },
+  {
+    "id": "S11",
+    "fact": "No documentation page may be titled just \"Configuration\" (every feature has configuration, so the title says nothing); a title naming the feature is allowed (Live Data Configuration, Distribution Wizard Configuration, Configuration Files), and the same reasoning applies to the other technical names of the page's regrouping table.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/ChooseRightLocation",
+        "version": "15.1",
+        "sections": [
+          "Examples: How the Regrouping Works"
+        ]
+      }
+    ],
+    "kb_target": "kb/conventions/documentation.md",
+    "probe": "I'm documenting the settings of the Live Data macro. What should I call the page?",
+    "status": "candidate",
+    "note": "Models name a settings page \"Configuration\" under its feature. The page still carries a WIP banner (C-domains was dropped for it at version 2.1); this rule is new at version 15.1."
   },
   {
     "id": "B06",
