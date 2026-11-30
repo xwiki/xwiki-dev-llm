@@ -135,8 +135,11 @@ notes** (`allowed` items are not listed there), so it is not cosmetic:
 | `documented` | a real break, but on `@Unstable` code |
 | `allowed` | not a break in our opinion: a semantically-"breaking" but harmless change (e.g. adding an annotation), a Revapi bug/limitation, or an API moved to another Maven module that a downstream consumer still reports (see the last section) |
 
-**Where the ignore goes** — two silent failures, both leaving the build failing with the ignore
-apparently in place. `<revapi.differences>` needs `combine.children="append"`, or Maven merges your
+**Where the ignore goes** — in xwiki-commons, xwiki-rendering and xwiki-platform, declare it centrally in the
+repo's parent pom (`xwiki-commons-core/pom.xml`, `xwiki-rendering/pom.xml`, `xwiki-platform-core/pom.xml`), not
+in the pom of the module that changed (extensions are not covered by this rule).
+Two silent failures, both leaving the build failing with the ignore apparently in place:
+`<revapi.differences>` needs `combine.children="append"`, or Maven merges your
 `<item>`s *positionally* into the ones inherited from the parent and each takes on the parent's
 `<old>`/`<ignore>`, matching nothing; and it must sit inside the `revapi-check` `<execution>`, whose
 own configuration otherwise wins.

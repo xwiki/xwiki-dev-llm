@@ -91,7 +91,9 @@
       "questions": [
         "Which Revapi criticality should I pick for an ignore that marks a real break?",
         "When is a Revapi difference allowed rather than highlight or documented?",
-        "Where should I put a Revapi ignore in the pom and why does my ignore not match?"
+        "Where should I put a Revapi ignore in the pom and why does my ignore not match?",
+        "Why does my Revapi ignore still fail the build even though it's in the pom?",
+        "Should a Revapi ignore go in the parent pom or in the module that changed?"
       ],
       "aliases": [
         "revapi.differences",
@@ -125,7 +127,7 @@
       "**/pom.xml"
     ]
   },
-  "source_hash": "16701ddf8a600e4ab6959dfa825c578cc94bfccd2f39f2bf10b195cf6fb1a2a1",
+  "source_hash": "7839153ee5cc76e5af48a0eeed79a1ced8f515fd0d71bf451b9fb01e05c450fe",
   "file_hash": "3d2051700906c9f3ea68d34ae59e85e07516b3cf335c250330c0ff5b052faf04",
   "section_hashes": {
     "Backward compatibility policy": "223b876a27207ffd9e3edd2b4731a5f36451c729a33efd216bc308a34c1d72e3",
@@ -134,7 +136,7 @@
     "`@Unstable` annotation": "34d4da1a807c65cbbe0dda19e9cdc9ea49c9ed931dc566168a2e1fb6b36c6e40",
     "Evolving an interface without breaking it": "4f76aac653bfaa889d268ba101d0ec327e9be67290249b5fd685bf36ac243c4e",
     "Deprecation": "45e97109cd60155bc828d7b8ef25df7c1e42a7c137157ed79ea8bb6ecb306853",
-    "Choosing the `<criticality>` of a Revapi ignore": "53875990351040c738ab060077b418539f047b39aaf87feb42ee3f9077f58292",
+    "Choosing the `<criticality>` of a Revapi ignore": "2a72117cc50ac85bd9a803d5a46f26af159fbd2018bcb9b4f8d7137c0921f988",
     "Where Revapi does and does not look": "94cbebf1d4cf471ee22019c8c57d61f72d1eb7ba21649387aae03ea42611bf67"
   }
 }
