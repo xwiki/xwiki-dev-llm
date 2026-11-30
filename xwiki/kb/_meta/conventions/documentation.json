@@ -284,7 +284,7 @@
     ],
     "applies-to": []
   },
-  "source_hash": "5a8e98e53b727127c6ca00f9f6add82cc2c178810f2a8401fbee83e5940427c1",
+  "source_hash": "d970468cea0cb42900497891496c274bf821e5f0367c9a8b26c50035e3999642",
   "file_hash": "0be5664a29c34d315e67242dd5156b12bc38f6889ae3c9e970d44fb151e5ca88",
   "section_hashes": {
     "XWiki documentation conventions (Documentation Guide)": "87444d75e01ea4997af6db6bd850e4793e9f82cbf239eb7d4382fea2302723ac",
@@ -292,7 +292,7 @@
     "Titles and page names": "edc5c851f83e7c3e2ddac5792228f2fe5e4b3318503cce2da179cafb1ebc054f",
     "Content rules per type": "aa3edc78586ffd1153c8647d9b232eca79fbbe33d508aefb4c167c7866680916",
     "How much belongs on one page": "db94f28b4c104802a55cd7d9d40f09f91cdb9e5a56e249a804f666a6e7ccbe33",
-    "Page-structure fields": "138738f2474c9d74d1a5f1e86f1108a400d066b2f6f754e485c8320a5bd00c74",
+    "Page-structure fields": "2931cddbe285ac22db84deb773566177cea85e72dae76c331571fb802e37da93",
     "FAQ and Highlights fields: entry limits and when to fill them": "12d7277dbcb045d084d0ec67e799bc70c9d8609a4f79494518b7bc51a82602c9",
     "Related links field: no children, no self-link, audience labels": "43569636b83cc23040dc49fbe8ef2b1b99b9def1040144a027c44d10d5b8b443",
     "Technical ID field: the `xwiki:`/`npm:` prefix and the Website match": "f13c28ba6257f48662e0e3a314cb93960170d83f821f5182bad9619c4a12619c",

@@ -1,5 +1,5 @@
-// docpages.py lint: the rules tied to the Technical ID. A topic page's first sentence no longer has to
-// link its extension (the DocGuide dropped that rule), while an Administrator page of a non-bundled
+// docpages.py lint: the rules tied to the Technical ID, and the summary's leading pronoun. A topic
+// page's first sentence no longer has to link its extension (the DocGuide dropped that rule), while an Administrator page of a non-bundled
 // extension must carry a Technical ID, which displays the bar naming that extension (DocApp 1.22+).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,3 +50,11 @@ test('a page without a Technical ID elsewhere than the Administrator pages of no
     ]);
     assert.deepEqual(technicalId(problems), []);
   });
+
+test('a summary starting with a pronoun pointing back at the title is reported', () => {
+  const summaries = (s) => lint([page(['documentation', 'xs', 'admin', 'group'], { summary: s })])
+    .filter((p) => p.includes('pronoun'));
+  assert.equal(summaries('Its highlighting style and the largest attachment it accepts as source.').length, 1);
+  assert.equal(summaries('Their order decides which one wins.').length, 1);
+  assert.deepEqual(summaries('Items of the list keep their order.'), []);
+});

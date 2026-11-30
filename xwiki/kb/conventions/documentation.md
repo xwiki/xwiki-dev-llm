@@ -285,8 +285,9 @@ one says what an earlier one said, cut the later one.
 The fields — FAQ and Highlights, Related links and the Technical ID each have their own section
 below:
 
-- **Summary** (`summary`, Documentation 1.21+) — **one plain-text sentence, at most 150 characters**, no
-  link, macro or URL, starting where the title stops (remove the title's words and information must
+- **Summary** (`summary`, Documentation 1.21+) — **one complete plain-text sentence, at most 150
+  characters**, no link, macro or URL, with its own subject (never a fragment or a leading "Its…"
+  pointing back at the title: it reads as the first paragraph), starting where the title stops (remove the title's words and information must
   remain): a How-to/Tutorial gives the result the reader gets, a Reference what it covers, an
   Explanation its idea. Describe the content, not the page: never "This page…" or "Learn how…". It is
   displayed as the page's first paragraph, in the parent's More table and as the page's description

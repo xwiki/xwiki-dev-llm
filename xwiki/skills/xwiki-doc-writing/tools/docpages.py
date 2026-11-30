@@ -73,6 +73,8 @@ def classification_problems(p):
 # more than the title is left to the checker and the review.
 SENTENCE_BREAK = re.compile(r'(?<!\b(?i:e\.g|i\.e|etc))(?<!\b(?i:vs|cf))[.!?]\s+[A-Z]')
 PAGE_DESCRIPTION = re.compile(r'^(this (page|document|section|tutorial|guide)\b|learn how\b)', re.I)
+# The summary is read as the page's first paragraph, so it needs its own subject, not a pronoun pointing at the title.
+LEADING_PRONOUN = re.compile(r'^(its|their|it|they|them|his|her)\b', re.I)
 
 
 def summary_problems(p):
@@ -88,6 +90,8 @@ def summary_problems(p):
         problems.append(f'{name}: summary is plain text: no link, macro or URL')
     if PAGE_DESCRIPTION.search(s):
         problems.append(f'{name}: summary describes the page ("This page…", "Learn how…") instead of its content')
+    if LEADING_PRONOUN.search(s):
+        problems.append(f'{name}: summary starts with a pronoun pointing back at the title: give it its own subject')
     return problems
 
 
