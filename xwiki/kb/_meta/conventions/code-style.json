@@ -42,12 +42,14 @@
       "questions": [
         "Why does review reject my one-line Javadoc comment on a private constant?",
         "How should I format a short Javadoc, even in a test class, so it matches XWiki style?",
-        "When I touch a file with one-line Javadoc comments, should I convert them?"
+        "When I touch a file with one-line Javadoc comments, should I convert them?",
+        "Will Checkstyle break my build if I leave a one-line Javadoc comment in place?"
       ],
       "aliases": [
         "one-line javadoc",
         "multi-line javadoc",
-        "Javadoc style"
+        "Javadoc style",
+        "single-line javadoc"
       ]
     },
     "File encoding": {
@@ -153,23 +155,23 @@
   },
   "proposed": {
     "related": [
+      "conventions/code-comments.md",
       "conventions/backward-compatibility.md",
       "architecture/component-system.md",
-      "conventions/code-comments.md",
       "sonarqube/index.md"
     ],
     "applies-to": [
       "**/*.java",
-      "**/*.properties",
-      "**/pom.xml"
+      "**/pom.xml",
+      "**/*.properties"
     ]
   },
-  "source_hash": "f5c120af65c999efe1046ae79e2522c1c22f2350f18bde44a0e896f2a5553eff",
+  "source_hash": "4495faeb408dd1152f47e1a898cec4c6089e19c2fe90f4ab061abd0185cbe125",
   "file_hash": "fce95a5c8085ede4877bf876b18abc30f04d615a71653613b1b7f31b90d6281b",
   "section_hashes": {
     "Code style and structural conventions": "7e13825cf53cb6e9d91ebcdd115d05819ea72533c2e396cd0eb0ad3b352ab823",
     "Formatting": "dc5dae3a36804e03f6af5c491878ed6b0bbb546458bf2217382a721eee338e98",
-    "Comment formatting": "9eabf5164fe04fb856b0e22eaa6dfe60a03f9341f32aa59340f49f1018aae0ee",
+    "Comment formatting": "c4d1fd2693dbc8ba1ae68fb3c5a6d833a1ca39853f113b106082c3af1ad41ea4",
     "File encoding": "6fff6a33478d218722002c55dc568d882cd4fce87faec7692cb917333bedb9af",
     "Rendering macros": "3200f95500cadb6837cee48abbf476ec6d7cd89584f32472ac0439aa80112316",
     "Use the component system, not context passing": "16860e9ccbc7e23a4e9e288c7720b2a87c497f9eb86e23448d1774da06ac2ed2",
