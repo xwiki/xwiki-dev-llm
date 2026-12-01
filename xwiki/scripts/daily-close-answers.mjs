@@ -37,17 +37,30 @@ export function stillValid(entry, item, today) {
 }
 
 /**
- * Fills `answers` (today's answers file) from `memory` for the items still waiting for a judgement.
- * A carried answer says when it was made. Returns how many were carried.
+ * Brings `answers` (today's answers file) in line with the items as collected now, and returns
+ * `{ carried, dropped }`. An answer already in the file is checked again, because `collect` can run
+ * more than once a day: a carried one is dropped once it no longer holds, and one judged today is
+ * dropped when its item changed after it was remembered. Then each item still without an answer gets
+ * the remembered one if it holds, saying when it was made.
  */
 export function carryOver(items, answers, memory, today) {
   let carried = 0;
+  let dropped = 0;
   for (const item of items) {
-    if (answers[item.id] || !stillValid(memory[item.id], item, today)) continue;
-    answers[item.id] = { ...memory[item.id].answer, carried: memory[item.id].judgedOn };
+    const entry = memory[item.id];
+    const existing = answers[item.id];
+    if (existing) {
+      const outdated = existing.carried ? !stillValid(entry, item, today)
+        : entry?.judgedOn === today && entry.fingerprint !== fingerprint(item);
+      if (!outdated) continue;
+      delete answers[item.id];
+      dropped++;
+    }
+    if (!stillValid(entry, item, today)) continue;
+    answers[item.id] = { ...entry.answer, carried: entry.judgedOn };
     carried++;
   }
-  return carried;
+  return { carried, dropped };
 }
 
 /**
