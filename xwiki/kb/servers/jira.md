@@ -208,7 +208,8 @@ Component/s against its committed files (*Issue-field conventions*). The distinc
 - **A change made for another issue fixed it** → **Solved By**, linked to that issue, with **its Fix
   Version/s**, so that querying JIRA by version finds it (e.g. a security issue fixed by a
   non-security change). The security issue gets the `Security Advisory` web link (*The
-  documentation fields*) whatever solved it; a public issue that solved it never does.
+  documentation fields*) even when a non-security change solved it; a public issue that solved it
+  never does.
 - **A commit lacking the issue's key fixed it** (e.g. `[Misc]`) → **released**: **Duplicate**, with a
   comment giving the commit URL; **unreleased**: comment that the key was omitted by mistake, and
   close it **Fixed** before the release, since it now carries committed code.

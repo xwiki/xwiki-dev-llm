@@ -34,8 +34,8 @@ assumed. When the user asks for that step:
   the reason for closing a draft (`{"state": "closed"}` in a PATCH) go there, never into the
   description. Read the thread before changing or closing an advisory: a maintainer may already
   have answered there.
-- Link the advisory on each JIRA issue as a `Security Advisory` web link, as `kb/servers/jira.md`
-  ("The documentation fields") describes.
+- Link the advisory on each security issue it covers as a `Security Advisory` web link, as
+  `kb/servers/jira.md` ("The documentation fields") describes.
 - Do **not** merge any fix through the advisory's temporary private fork via the GitHub UI — that
   leaks the JIRA title into the commit log. Use the manual merge recipe in
   [[security-policy]] (`kb/processes/security-policy.md`) instead.
