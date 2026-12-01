@@ -58,3 +58,53 @@ test('a summary starting with a pronoun pointing back at the title is reported',
   assert.equal(summaries('Their order decides which one wins.').length, 1);
   assert.deepEqual(summaries('Items of the list keep their order.'), []);
 });
+
+// A troubleshooting page (DocApp 1.23.0+) keeps its body in a TroubleshootingClass object, the sheet adding the
+// Cause and Solution headings and hiding the page content.
+const troubleshooting = (fields = {}, t = {}) => page(['documentation', 'xs', 'admin', 'tomcat-cache'], {
+  title: 'Maximum Cache Size Exceeded', content: '', ...fields,
+  troubleshooting: {
+    symptom: 'Tomcat logs a warning about its static resource cache.',
+    cause: 'The cache is too small for the static resources of XWiki.',
+    solution: 'Raise ##cacheMaxSize## in ##context.xml##.', ...t,
+  },
+});
+const ts = (problems) => problems.filter((p) => p.includes('troubleshooting') || p.includes('Explanation'));
+
+test('a troubleshooting page with its fields filled and no content is accepted', () => {
+  assert.deepEqual(ts(lint([troubleshooting()])), []);
+});
+
+test('a troubleshooting page with content, another type or an empty cause is reported', () => {
+  assert.match(ts(lint([troubleshooting({ content: 'Left over.' })]))[0], /content: it is not displayed/);
+  assert.match(ts(lint([troubleshooting({ type: 'howto' })]))[0], /is an Explanation, not 'howto'/);
+  assert.match(ts(lint([troubleshooting({}, { cause: ' ' })]))[0], /cause is empty/);
+  assert.match(ts(lint([troubleshooting({}, { symptom: '' })]))[0], /symptom is empty/);
+});
+
+test('a level 1-3 heading in a troubleshooting field is reported, a level 4 one is accepted', () => {
+  assert.match(ts(lint([troubleshooting({}, { solution: '=== Solution ===\n\nRaise it.' })]))[0],
+    /solution has a level 1-3 heading/);
+  assert.deepEqual(ts(lint([troubleshooting({}, { solution: '==== On Linux ====\n\nRaise it.' })])), []);
+});
+
+test('a heading-like line inside a code block of a troubleshooting field is not reported', () => {
+  const solution = 'Set it:\n\n{{code language="none"}}\n== not a heading\n{{/code}}';
+  assert.deepEqual(ts(lint([troubleshooting({}, { solution })])), []);
+});
+
+test('a troubleshooting page gets no "explanation shows nothing" advisory', () => {
+  assert.deepEqual(lint([troubleshooting()]).filter((p) => p.includes('shows nothing')), []);
+});
+
+test('a body object given empty or next to another one is reported', () => {
+  const empty = page(['documentation', 'xs', 'admin', 'tomcat-cache'], { content: '', troubleshooting: {} });
+  assert.match(lint([empty]).join('\n'), /troubleshooting given but empty/);
+  const both = troubleshooting({ macro: { description: 'A box.' } });
+  assert.match(lint([both]).join('\n'), /macro and troubleshooting both given/);
+});
+
+test('the troubleshooting fields are linted like the content', () => {
+  const problems = lint([troubleshooting({}, { solution: 'Raise it with {{code}}cacheMaxSize{{/code}}.' })]);
+  assert.equal(problems.filter((p) => p.includes('inline code macro')).length, 1);
+});

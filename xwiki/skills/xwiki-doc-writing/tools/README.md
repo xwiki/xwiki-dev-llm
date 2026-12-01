@@ -68,10 +68,13 @@ PIN = {f"{ROOT}.WebHome": ["configure-keywords", "delete-spam-pages-users"]}   #
 `highlights` defaults to `""` — it stays empty unless a page has enough children to need it.
 `summary` defaults to `""` too, which `lint` reports: every page needs one (Documentation 1.21+).
 
-A bundled macro's reference page (such as `"box" Macro`) keeps an empty `content` and holds its body
-in a `DocApp.Code.RenderingMacroClass` object: give such a page `macro=dict(description=…, usage=…,
-parameters=…, examples=…)`. `lint` checks those fields as if they were the content, `save` creates and
-updates the object, and `verify` compares it with the draft.
+Two kinds of page keep an empty `content` and hold their body in an object: a bundled macro's reference
+page (such as `"box" Macro`), given `macro=dict(description=…, usage=…, parameters=…, examples=…)` for its
+`DocApp.Code.RenderingMacroClass`, and a troubleshooting page, given `troubleshooting=dict(symptom=…,
+cause=…, solution=…)` for its `DocApp.Code.TroubleshootingClass`. `lint` checks those fields as if they
+were the content (plus, for a troubleshooting page, an Explanation with an empty `content`, all
+three fields filled, and no level 1-3 heading in them), `save` creates and updates the object, and
+`verify` compares it with the draft.
 
 ## The steps
 
