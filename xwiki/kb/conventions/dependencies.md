@@ -61,6 +61,10 @@ artifact XWiki ships is a security fix, backported like any security bug. When i
   itself.
 - Per branch, target the **first fixed version of the line it uses** (a patch release of its minor),
   not master's version, reusing the master commit (`cherry-pick -x`, adapted to that version).
+- A branch several upgrades behind master (any backported upgrade, tooling included) gets **every**
+  master upgrade since its own version, in order (`cherry-pick -x`, with the adaptations master made
+  for them), never a jump by editing the conflicting version line; each of those issues gets the
+  branch's Fix Version.
 - The flavor's functional tests run a CVE scan (`ExtensionSecurityScanIT`, `ExtensionSecurityTest`
   on older branches) that fails the build of any branch shipping a vulnerable version whose CVE is
   still "to review". Such a CVE is either fixed by the upgrade, or marked reviewed on the
