@@ -552,18 +552,20 @@ function loadRun(opts) {
   const run = readJson(file);
   const answers = readJson(answersFile, {});
   // What an earlier day judged on the same facts is not asked again.
-  const carried = carryOver(run.items.filter(needsJudgement), answers, readJson(memoryFile, {}), today);
-  if (carried) writeJson(answersFile, answers);
-  return { run, answers, answersFile, carried };
+  const { carried, dropped } = carryOver(run.items.filter(needsJudgement), answers, readJson(memoryFile, {}),
+    today);
+  if (carried || dropped) writeJson(answersFile, answers);
+  return { run, answers, answersFile, carried, dropped };
 }
 
 // ---- pending / show --------------------------------------------------------------------------
 
 function pending(opts) {
-  const { run, answers, answersFile, carried } = loadRun(opts);
+  const { run, answers, answersFile, carried, dropped } = loadRun(opts);
   const left = run.items.filter((i) => needsJudgement(i) && !answers[i.id]);
   console.log(`answers file: ${answersFile}`);
   if (carried) console.log(`${carried} answer(s) carried from earlier runs, their items unchanged since`);
+  if (dropped) console.log(`${dropped} answer(s) dropped, their items changed since they were judged`);
   console.log(`${left.length} item(s) waiting for a judgement:`);
   for (const i of left) console.log(`${i.id}\t${i.cls ?? "unjudged"}\t${i.title.slice(0, 80)}`);
 }
