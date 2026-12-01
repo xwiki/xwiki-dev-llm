@@ -5,10 +5,11 @@ summary: Line length, license headers, the component system, the javax→jakarta
   -legacy module rules for XWiki Java code.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle
+  - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HAlwayswriteJavadoconseverallines
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HCopyrightheaderinsourcefiles
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HFileencoding
 provenance: official
-last-confirmed: 2026-10-22
+last-confirmed: 2026-12-01
 related: [conventions/backward-compatibility.md, architecture/component-system.md, conventions/code-comments.md, sonarqube/index.md]
 applies-to: ["**/*.java", "**/pom.xml"]
 applies-when:
@@ -47,9 +48,9 @@ authoritative source of truth.
   private static final Pattern BAD_CHARACTERS = …;
   ```
 
-  This is not on the dev wiki's CodeStyle page (every example there merely happens to be multi-line)
-  but it is enforced in review. **When you touch a file that still uses the one-line form, convert
-  that file's comments as part of your change.**
+  Checkstyle fails the build on the one-line form (`RegexpSinglelineJava` in `checkstyle.xml` and
+  `checkstyle-test.xml`). Where the parent POM predates that check (an older contrib extension),
+  **convert the one-line comments of the files you touch as part of your change.**
 
 ## File encoding
 
