@@ -8,7 +8,7 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy
   - https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiRESTfulAPI#HAuthentication
 provenance: official
-last-confirmed: 2026-11-16
+last-confirmed: 2026-12-02
 related: [servers/jenkins.md, servers/jira.md, servers/develocity.md, sonarqube/verification.md]
 ---
 
@@ -98,6 +98,9 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   the captcha or the node restarts. xwiki.org runs several nodes (`NODESESSIONID`), each counting on
   its own, so a request landing on another node can look like the lock expired. Stop at the first such
   `401` (a retry is one more failure) and ask the developer to log in once in the browser.
+- **Render test, no write:** edit a missing page (`/bin/edit/Sandbox/X?editor=wiki`),
+  Preview, Cancel: creates nothing. Set it via `.CodeMirror` `.CodeMirror.setValue()`, not the
+  textarea.
 
 ## Posts an LLM co-wrote
 
