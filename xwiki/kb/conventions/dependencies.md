@@ -8,8 +8,9 @@ summary: The checklist a third-party project must pass before it can be added to
   always through every intermediate master upgrade, never a jump.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HAddinganewDependency
+  - https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/#HWhattoBackport
 provenance: official
-last-confirmed: 2026-09-01
+last-confirmed: 2026-12-02
 related: [conventions/commit-messages.md, servers/jira.md, processes/release.md]
 applies-to: ["**/pom.xml", "**/package.json"]
 applies-when:
