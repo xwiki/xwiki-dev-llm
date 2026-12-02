@@ -2,6 +2,8 @@
 
 Every text below is public once applied. JIRA texts are wiki markup, not Markdown: `kb/servers/jira.md` ("Wiki-markup gotchas") has the rules, and `tools/preview.mjs` escapes XWiki macros in monospace, `[[link]]` syntax and bracketed words, then render-checks every text. Issue keys stay bare text; links to tests are `[Class#method|<pinned GitHub link>]`, pinned to the commits of `code-shas.txt` (the preview rejects any other). No personal names and no history of the review: say what is covered, what is missing and why.
 
+Describe an asserted value in words ("the three lines one, two and three", "the image syntax with a height of 50"): never quote a Java string literal with escapes (`\n`, `\"`) or wiki verbatim syntax (`{{{ }}}`), which JIRA shows as stray backslashes and braces that the preview reports. This holds for a proof's quoted assertion too: give the call, the value in words.
+
 A manual test's title appears without decorations such as `[Since XWiki 12.6]` or `[Deprecated]`, in summaries and in link labels alike: brackets in a label break the link.
 
 ## A new issue
@@ -35,12 +37,14 @@ A merged group starts with `The manual tests are here:` and one bullet per test,
 
 ## Extending an open issue
 
-- **Rewrite** (`rewrite` in the plan) when the scope grows: another manual test or a new missing part. Keep everything the issue already asks for, add the new test to the links and its missing parts as an `h4.` section, and widen the summary to cover both. The plan carries the original summary and description read live from JIRA; the preview shows both versions.
+- **Rewrite** (`rewrite` in the plan) when the scope grows: another manual test or a new missing part. Keep everything the issue already asks for, add the new test to the links (`The manual test is here:` becomes a list) and its missing parts as an `h4.` section before `Suggested location:`, and widen the summary to cover both. Several tests extending one issue need one summary covering them all. The plan carries the original summary and description read live from JIRA; the preview shows both versions.
 - **Comment** when it only adds detail to what the issue already covers: `This also covers the manual test [<title>|<URL>].` followed by the additional checks.
+
+A rewrite's original keeps links pinned to an earlier commit: each one moves to the batch's commit, to the line identical to the one it pointed at, and is fixed by hand when that line changed or is no longer unique.
 
 ## Closing an open issue
 
-- **Covered**, after the verifier agreed: the resolution follows `kb/servers/jira.md` ("Resolving / closing an issue"); an issue filed while the covering test already existed was filed by mistake, `Invalid`. The comment carries the proof `kb/testing/test-value.md` requires: one bullet per regression, `<regression> -> [<Class#method>|<pinned link>]: <assertion quoted>`, then why any remaining difference does not matter.
+- **Covered**, after the verifier agreed: the resolution follows `kb/servers/jira.md` ("Resolving / closing an issue"); an issue filed while the covering test already existed was filed by mistake, `Invalid`. The comment carries the proof `kb/testing/test-value.md` requires: one bullet per regression, `<regression> -> [<Class#method>|<pinned link>]: <assertion, its call with a string value in words>`, then why any remaining difference does not matter (the checker's `close.note`).
 - **Obsolete test**: `Won't Fix`, naming the removed feature, only once the QA team confirmed the obsolescence (`qaConfirmed: true`); until then the issue stays open.
 
 apply.mjs assigns the closed issue to the user and sets the documentation fields the project has to `N/A`, as closing requires.
@@ -52,12 +56,12 @@ The marker line is added by the tools; the plan gives the rest:
 - **covered**: `status` `Automated`, `tests` the pinned link of each covering method, `jira` the issue closed if any, plus the `proof` and the `verifier` verdict.
 - **gap**: `status` `Needs Automated Test`, `jira` the new issue (`@<plan id>`) or the extended one.
 - **not automatable**: `status` `Not Automatable`, `notes` the reason, plus the `verifier` verdict.
-- **obsolete**: no `status` (the current one stays), `notes`: `Proposed as obsolete: <feature> was removed by <commit or version>; to be confirmed by the QA team, who then deprecate the test.`, plus the `verifier` verdict. Once the user reports that the QA team agreed, a later plan sets `deprecate: true` and `qaConfirmed: true`.
+- **obsolete**: no `status` (the current one stays), `notes`: `Proposed as obsolete: <feature> was removed by <commit, version or forum vote>; to be confirmed by the QA team, who then deprecate the test.`, plus the `verifier` verdict. Once the user reports that the QA team agreed, a later plan sets `deprecate: true` and `qaConfirmed: true`.
 - **stale expected result**, with any outcome: a `notes` line `Expected result to update by the QA team: <what changed>.`
 
 ## The plan
 
-`plan.json` in the batch directory, the only input of `tools/preview.mjs` and `tools/apply.mjs`:
+`plan.json` in the batch directory, the only input of `tools/preview.mjs` and `tools/apply.mjs`, written by `tools/build-plan.mjs` from the checker and verifier outputs (it applies every rule above that needs no judgment):
 
 ```json
 {
