@@ -107,8 +107,8 @@ list mechanically from the diff (`git show --name-only`, then walk up to the nea
 not from memory of what you edited.
 
 `-pl` rejects a path with *"Could not find the selected project in the reactor"* even when the path
-is correct when the module is only activated by a profile: `*-test-docker` modules need
-`-Pdocker,integration-tests`, and `xwiki-platform-distribution/**` needs `-Pdistribution`. Add the
+is correct when the module is only activated by a profile: `*-test-docker` and `*-test-pageobjects`
+modules need `-Pdocker,integration-tests`, and `xwiki-platform-distribution/**` needs `-Pdistribution`. Add the
 profiles, or build that module from its own `pom.xml`.
 
 ## Checkstyle alone — `mvn checkstyle:check` is NOT the check CI runs

@@ -13,7 +13,7 @@ related: [testing/strategy.md, testing/test-value.md, servers/jira.md]
 
 # Manual tests on test.xwiki.org
 
-test.xwiki.org (wiki id `test`, REST as in [[index]]) runs the Test Reporting Application. It holds
+test.xwiki.org (wiki id `test`) runs the Test Reporting Application. It holds
 the manual tests run at each release, one space per area (`Web Tests`, `Administration Tests`, …).
 A manual test with no automated equivalent gets a JIRA issue to automate it: project `XWIKI`, type
 Task, component `Development Issues only`, label `testneeded`, linking the manual test and its Matrix
@@ -28,11 +28,22 @@ strategy" section of the Manual Test Strategy page.
   test for one major version. `product` is a page reference whose dots are escaped, so a
   release's runs are Solr `property.QA.ExecutionClass.product_string:"QA.XWiki 18\\.4\\.5"`.
 
+## Reading it over REST
+
+Reads are anonymous. A test page `bin/view/<Space>/<Page>` is a terminal page, at
+`https://test.xwiki.org/xwiki/rest/wikis/test/spaces/<Space>/pages/<Page>` (`Accept: application/json`:
+`content` holds the steps); its objects at `<page>/objects/<Class>/<n>`, such as
+`<page>/objects/QA.AutomatedTestStatusClass/0`, which answers 404 when the page has no status object.
+The Solr endpoint `/rest/wikis/test/query?type=solr` searches the whole xwiki.org farm: only
+`q=wiki:test AND <query>` restricts it to test.xwiki.org.
+
 ## Automation status
 
 - **The `QA.AutomatedTestStatusClass` object on the test page is the record to trust**: `status`
   (`Automated`, `Not Automatable`, `Needs Automated Test`), `jira` (the issue for automating it),
-  `tests` (GitHub links to the automated tests) and `notes`.
+  `tests` (GitHub links to the automated tests) and `notes`. `status` is a list property whose separators include the space, so a
+  value written over REST escapes its spaces (`Needs\ Automated\ Test`) or is stored split; `jira` holds
+  the issue's full URL, not its key; `tests` one GitHub link per line, pinned to a commit, with `#L<n>`.
 - **`QA.TestClass.automated` and `automatedLinkSourceCode` are deprecated: never fill them**; record
   automation only in the status object. They disagree with it on many tests, and most tests have no
   status object at all — so neither proves a test is *not* automated: search the code for an
