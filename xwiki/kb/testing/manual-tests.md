@@ -16,9 +16,7 @@ related: [testing/strategy.md, testing/test-value.md, servers/jira.md]
 
 test.xwiki.org (wiki id `test`) runs the Test Reporting Application. It holds
 the manual tests run at each release, one space per area (`Web Tests`, `Administration Tests`, …).
-A manual test with no automated equivalent gets a JIRA issue to automate it: project `XWIKI` (a contrib application's own tracker for a test of that application, below), type
-Task, component `Development Issues only`, label `testneeded`, linking the manual test and its Matrix
-discussion, and naming the browsers, databases or servlet containers it must run on. How a test is
+A manual test with no automated equivalent gets a `testneeded` JIRA issue to automate it ([[jira]]; a contrib application's own tracker for a test of that application, below), linking the manual test and its Matrix discussion, and naming the browsers, databases or servlet containers it must run on. How a test is
 reviewed for automation, and what to record once it is automated: the "Manual tests migration
 strategy" section of the Manual Test Strategy page.
 

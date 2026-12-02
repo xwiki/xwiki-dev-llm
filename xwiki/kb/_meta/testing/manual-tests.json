@@ -19,7 +19,8 @@
         "How are manual test cases and their execution results modeled on test.xwiki.org?",
         "Where do I find the results of a manual test run for a release?",
         "How do I search test.xwiki.org in Solr for all manual test runs of version 18.4.5?",
-        "A manual test's execution pages are named with a year like 2016 but hold 7.4 runs, so how do I find which runs belong to a given version?"
+        "A manual test's execution pages are named with a year like 2016 but hold 7.4 runs, so how do I find which runs belong to a given version?",
+        "What JIRA issue should I file when a manual test has no automated equivalent, and what should it link and list?"
       ],
       "aliases": [
         "QA.TestClass",
@@ -77,10 +78,10 @@
     ],
     "applies-to": []
   },
-  "source_hash": "3d3ed4164e3bce608066bbe08e67645c330fade329a5a38a4bff394a8acc474b",
+  "source_hash": "029a37c7a8e21b96ebdba4a5bd0de77847ce160e9d3cd3cbb52456882da4414f",
   "file_hash": "e2cd099f5ba5822ee67e8edd56535938a23218731b7ee3c58cf6d532f588aba6",
   "section_hashes": {
-    "Manual tests on test.xwiki.org — data model and automation status": "32827444cfc14f6c82a67f2ecce67c28b8abaa378d8702a7f5ca4d27da5e6306",
+    "Manual tests on test.xwiki.org — data model and automation status": "036efc95222e585019186a3c78fcc49c2f1915210f94733b60e4f833938812a8",
     "Reading it over REST": "30e436fcf003ae324ff0f4660eec2783d80708a3bc06be6d678e749893bbbb26",
     "Automation status": "0dfd389882f8d37c4aaecd9fcaaa4b98ad2211b7cf1362763f9229d6ae9d3f59",
     "Matching a manual test to its automation issue": "d5e7853480985607900559279ce782dc5817b7c8bc3e50ef026096a67832e57c"

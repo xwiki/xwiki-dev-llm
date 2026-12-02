@@ -61,8 +61,8 @@ is already `Automated` or `Not Automatable`. Go on only if the user says the rec
 ### 2. The issue
 
 The commit needs the issue key. With no testneeded issue, draft one following
-`kb/testing/manual-tests.md` (Task, `Development Issues only`, label `testneeded`, the manual test
-link, the browsers / databases / servlet containers it must run on) and file it only on approval. The
+`kb/servers/jira.md` ("`testneeded` issues": fields, placeholder Affects Version, description) and
+`kb/testing/manual-tests.md` (the browsers / databases / servlet containers it must run on), and file it only on approval. The
 team normally decides to automate in the weekly Matrix discussion: say so when drafting, and link
 that discussion if the user has it. Assign the issue to the user once work starts.
 
