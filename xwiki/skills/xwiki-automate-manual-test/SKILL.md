@@ -141,8 +141,11 @@ under the table. Do not ask it to confirm your table: handed the answer, it agre
 
 ### 7. PR and handoff
 
-Commit and open the PR with **xwiki-pull-request** (summary line = the issue key + the issue's title,
-verbatim; assign the PR to the user). The PR body carries a **Manual test automation** section:
+Load **xwiki-pull-request** and open the PR through it, its label rules included (summary line = the
+issue key + the issue's title, verbatim; assign the PR to the user): a `backport stable-<x>` label for
+each supported branch the test must also run on (xwiki-backport decides which), so the bot opens the
+cherry-pick PRs at merge. A test tool the PR adds — a page object, a fixture helper — needs its
+`@since` adjusted per branch, which the cherry-pick does not do: say so in the PR. The PR body carries a **Manual test automation** section:
 
 - the manual test link and the testneeded issue;
 - the coverage table, then the cross-check's disagreements, if any;
@@ -169,4 +172,6 @@ anything the conversation does not show.
    changes), `notes` with the PR link. Write it over REST on approval, then reread the page to check it.
 3. **Close the issue** as Fixed with the merged version, on approval — or leave it open when the
    status stays `Needs Automated Test`.
-4. **Offer the backports** with **xwiki-backport-testneeded**.
+4. **Check the backports**: each `backport` label has its cherry-pick PR, and every test tool the
+   change adds carries the per-branch `@since` lines (xwiki-backport-testneeded's `@since` section),
+   on master too. Where a label is missing or the bot failed, run **xwiki-backport-testneeded**.
