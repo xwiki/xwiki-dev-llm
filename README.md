@@ -130,6 +130,7 @@ means it needs nothing.
 | [`xwiki-test-guidelines`](xwiki/skills/xwiki-test-guidelines/) | The rules and frameworks for writing a test — loads itself before any test change, down to one `@Test` | — | "add a test for this" |
 | [`xwiki-convert-tests`](xwiki/skills/xwiki-convert-tests/) | Convert unit tests to JUnit 5 + Mockito | — | "convert this test class to JUnit 5" |
 | [`xwiki-convert-tests-docker`](xwiki/skills/xwiki-convert-tests-docker/) | Convert functional ITs to the Docker `@UITest` framework | — | "convert these ITs to `@UITest`" |
+| [`xwiki-automate-manual-test`](xwiki/skills/xwiki-automate-manual-test/) | Automate one test.xwiki.org manual test as a Docker `@UITest`: checks for an existing test, proves the new one can fail, opens a PR with a coverage table the QA tester ticks; after merge, records the status and closes the issue | `gh` login, `JIRA_API_TOKEN`, xwiki.org credentials; Docker | "automate the manual test of XWIKI-25100" |
 | [`xwiki-increase-test-coverage`](xwiki/skills/xwiki-increase-test-coverage/) | Recompute a module's JaCoCo ratio and raise the pom's floor | — | "bump the coverage ratio for this module" |
 | [`xwiki-fix-flickering-docker-test`](xwiki/skills/xwiki-fix-flickering-docker-test/) | Investigate a flicker from its CI evidence, confirm a hypothesis by forcing the race, then fix it | Docker | "fix the `NotificationsIT` flicker" |
 
