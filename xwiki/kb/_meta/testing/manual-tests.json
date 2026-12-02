@@ -43,11 +43,11 @@
     },
     "Automation status": {
       "questions": [
-        "How do I mark a manual test as automated on test.xwiki.org?",
         "Which automation status values can a manual test page have?",
         "Should I still fill in the automated checkbox or source code link on a manual test page?",
         "How do I link a manual test to its automation JIRA issue and the automated test code?",
-        "What format should the JIRA field and the GitHub test links take on a manual test's automation status?"
+        "What format should the JIRA field and the GitHub test links take on a manual test's automation status?",
+        "How do I write a status value with spaces, like Needs Automated Test, when setting it over REST?"
       ],
       "aliases": [
         "AutomatedTestStatusClass",
@@ -65,11 +65,11 @@
     ],
     "applies-to": []
   },
-  "source_hash": "8b071cf85d4c7d1ee09cd92b308e4b8dbf62491db204d82590ba0c2647be12cb",
+  "source_hash": "a44c73199cc2bc3c9f253f6939f7f7ee4d039851dc28a7920cbe31ba0d468d8e",
   "file_hash": "8f650a5487975a0f005d6f4b282a72c740c0b7304b48daeef9b2846103a98394",
   "section_hashes": {
     "Manual tests on test.xwiki.org — data model and automation status": "7d7ce7d7df293e4ca84dc516e6530a06c9e4487ef7cbea5e0562a548e2d74412",
     "Reading it over REST": "30e436fcf003ae324ff0f4660eec2783d80708a3bc06be6d678e749893bbbb26",
-    "Automation status": "95a8f993c411daa1b24d671740b3eb1b7ada2c17ab65574a354e8436c38642de"
+    "Automation status": "a9e64a01ad7b0c8397633e59b179293adab0103f07097d4f87ad003d93bfa73b"
   }
 }

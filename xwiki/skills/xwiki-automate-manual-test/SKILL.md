@@ -123,11 +123,12 @@ The other configurations the issue names are left to the CI matrix; say so in th
 
 Build the coverage list that goes in the PR body — a `- [ ]` task list, the only checkboxes GitHub
 lets a reader tick: one item per manual step and per expected result, the text **quoted** from
-test.xwiki.org, then the test method with a link to its lines, then a verdict:
+test.xwiki.org, plus one item for the `userType` the test runs as, then the test method with a link
+to its lines, then a verdict:
 
 - **what the assertion checks, in plain words** ("checks the page shows the title *Foo*");
-- **ADAPTED** — the step cannot be done literally in a test (the Home page of a full wiki, a user
-  preference standing for a setup the test builds directly) — with what the test does instead and why
+- **ADAPTED** — the step is not done literally: setup done through `TestUtils`, or a step a test
+  cannot do as written (the Home page of a full wiki, a download replayed instead of read from disk) — with what the test does instead and why
   it keeps the step's intent; it counts as covered once the QA tester ticks it;
 - **NOT COVERED** and why.
 

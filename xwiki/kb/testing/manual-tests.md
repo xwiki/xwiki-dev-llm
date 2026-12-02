@@ -41,7 +41,8 @@ The Solr endpoint `/rest/wikis/test/query?type=solr` searches the whole xwiki.or
 
 - **The `QA.AutomatedTestStatusClass` object on the test page is the record to trust**: `status`
   (`Automated`, `Not Automatable`, `Needs Automated Test`), `jira` (the issue for automating it),
-  `tests` (GitHub links to the automated tests) and `notes`. `status` is a list property; `jira` holds
+  `tests` (GitHub links to the automated tests) and `notes`. `status` is a list property whose separators include the space, so a
+  value written over REST escapes its spaces (`Needs\ Automated\ Test`) or is stored split; `jira` holds
   the issue's full URL, not its key; `tests` one GitHub link per line, pinned to a commit, with `#L<n>`.
 - **`QA.TestClass.automated` and `automatedLinkSourceCode` are deprecated: never fill them**; record
   automation only in the status object. They disagree with it on many tests, and most tests have no
