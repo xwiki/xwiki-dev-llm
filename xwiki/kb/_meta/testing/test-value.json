@@ -4,14 +4,14 @@
       "What kind of test should I write for my XWiki change, and how do I keep it from breaking on every refactor?",
       "How do I avoid brittle Mockito tests in xwiki-platform?",
       "When should I use a functional test instead of a unit test?",
-      "Is code coverage enough to show my tests are good?"
+      "Is code coverage enough to show my tests are good?",
+      "When two tests check the same thing, can I remove one?"
     ],
     "aliases": [
       "unit test best practices",
       "test quality",
       "mock-heavy tests",
-      "mutation testing",
-      "test pyramid"
+      "mutation testing"
     ]
   },
   "sections": {
@@ -32,14 +32,28 @@
         "Should my new logic get a plain unit test, an OldcoreTest or a functional test?",
         "Which test type fits a change to a wiki page, a Velocity template or a macro?",
         "How do I test a REST resource or listener that mostly calls other components?",
-        "Where do I put a test for code that loads, edits and saves documents and objects?"
+        "Where do I put a test for code that loads, edits and saves documents and objects?",
+        "Which test do I write for a UI flow that touches several components?"
       ],
       "aliases": [
         "OldcoreTest",
         "ComponentTest",
         "PageTest",
-        "rendering test",
-        "integration test"
+        "rendering test"
+      ]
+    },
+    "Choosing a level for a functional check": {
+      "questions": [
+        "When does my check really need a Docker functional test (IT) and not a unit test?",
+        "Can I add my check to an existing IT method instead of writing a new IT?",
+        "How do I test the wiring of my feature, like a template being used by a page, without writing a full IT?",
+        "Does a page test that renders my template cover it, or does the JavaScript still need a browser run?"
+      ],
+      "aliases": [
+        "when to write an IT",
+        "Docker functional test",
+        "integration test vs unit test",
+        "@Order"
       ]
     },
     "Assert outcomes, not calls": {
@@ -74,12 +88,27 @@
       "questions": [
         "Do getters, constructors, logging or simple delegation need a test?",
         "How do I justify in a PR that my change has no new test?",
-        "Which changes are already covered by existing tests or a functional test, so I can skip writing one?"
+        "Which changes are already covered by existing tests or a functional test, so I can skip writing one?",
+        "How do I tell whether an existing test already covers my change, so I don't write a duplicate?"
       ],
       "aliases": [
         "trivial code",
         "untested code justification",
         "PR without tests"
+      ]
+    },
+    "When two tests check the same thing": {
+      "questions": [
+        "Can I delete one of two tests that look like duplicates?",
+        "Is a test for an admin user a duplicate of the simple-user test?",
+        "What proof do I need before removing a test or closing a testneeded issue as already covered?",
+        "Does a test that reaches the same page by URL instead of the menu count as a duplicate?"
+      ],
+      "aliases": [
+        "duplicate tests",
+        "redundant tests",
+        "testneeded",
+        "test removal"
       ]
     },
     "Coverage is a floor, not a target": {
@@ -100,22 +129,24 @@
   "proposed": {
     "related": [
       "testing/strategy.md",
-      "architecture/module-design.md",
-      "architecture/component-system.md",
-      "sonarqube/test-code-rules.md"
+      "testing/unit-test-framework.md",
+      "testing/docker-test-framework.md",
+      "architecture/module-design.md"
     ],
     "applies-to": [
-      "**/src/test/**/*.java"
+      "**/src/test/java/**/*.java"
     ]
   },
-  "source_hash": "4eb71578823b109ce821a00c2567e74b92e0add58ebe5f4f9d06508b3a6df1d7",
-  "file_hash": "e069ec0c228640d08b7c18ef4a428380d5afbdd487cc1e46b2f0acb6be0e1284",
+  "source_hash": "143c9d1a8c082e83b6e00fbf5b5f65bba982b5f6bc39c0f7d01badc7a3a829ac",
+  "file_hash": "db5daec686b52c59a199136e397ed7b53c0ee2848e002ff0b8abf1de80ced76e",
   "section_hashes": {
     "Writing a test worth having — level, outcome assertions, mocks": "932de41fb7545f4bdc508275be493ad297ac21819263a73e4c1a0c8d2821dccb",
-    "Pick the level by the kind of code changed": "3fbbb3a2ff018942bcc544a0466202209f1b326c69ea903b53559b77f2afcdcd",
+    "Pick the level by the kind of code changed": "2ad2211e602157eaa13e4a20ce3e6ac7c88ce75ff1b4d47a9f09cf32ecdcfc1b",
+    "Choosing a level for a functional check": "2dcf436e0a2ddcdd787f2ec1b06b3f3d160f09d729fa28df8682386c6650393a",
     "Assert outcomes, not calls": "6ff7921187f21bf0cbd2bb92e6d9bc2abb0512f371deabaa25a95ab76490be1e",
     "A hard-to-write unit test is design feedback": "74b85ee60d0b8d446af4f4880faa6cca3323e85c3dbe93a58778094983c40781",
-    "What needs no test of its own": "dcd5e96c717203dd7c11fdddb3f8a4a79ce0c51377b9d043908d802f97f4b905",
+    "What needs no test of its own": "40574c587ec731c8c17e81c5cdde663cf58379169a3174a6f10ae74fd02823a0",
+    "When two tests check the same thing": "59d5305c6f3752cba630c80c9ea4d46bacb1611b6fdea493bda286ceee15d247",
     "Coverage is a floor, not a target": "eb90949582ef8b95694e8326ea285fb6c80634b4bb12c34efaab5964e1e24c0f"
   }
 }

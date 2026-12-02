@@ -44,7 +44,7 @@ model of a manual test and its automation status is `kb/testing/manual-tests.md`
 ### 1. Read the manual test and its records
 
 Resolve the input to both the test page and its testneeded issue: from a page, its status object's
-`jira` field, else a JIRA search for the page's name or URL with label `testneeded`; from an issue,
+`jira` field, else a JIRA search for the page's exact URL, never its name (`kb/testing/manual-tests.md`), with label `testneeded`; from an issue,
 the test.xwiki.org link in its description or links. Read the page over REST (URLs in
 `kb/testing/manual-tests.md`): the content (the steps), `QA.TestClass` (`expectedResult`, `userType`,
 `wikiType`, `deprecated`) and any `QA.AutomatedTestStatusClass`. Save them in a directory of the work
@@ -74,7 +74,7 @@ functional and unit tests — for the scenario: the pages, actions and assertion
 
 - **Fully covered** by existing tests on master: no code and no PR. Build the coverage table and run
   the cross-check (step 6) against those tests, show both to the user, and on approval record the
-  status as in finalize step 2, linking the issue and closing it as a duplicate of the existing tests.
+  status as in finalize step 2, linking the issue and closing it as a duplicate of the existing tests, with the proof `kb/testing/test-value.md` ("When two tests check the same thing") requires.
 - **Partly covered**: add the missing steps next to the test that covers the rest. If that method is
   already the recorded automation of *another* manual test, add a new method instead of growing it:
   one method mixing two manual tests breaks both mappings.
@@ -92,7 +92,7 @@ feature; if it is not the current repo, stop and tell the user which one it is. 
 
 - **Place it in the feature's existing Docker `@UITest` class** in its `*-test-docker` module, as new
   `@Test`/`@Order` methods or an extension of an existing one, reusing its page objects and adding
-  the missing ones to `*-test-pageobjects`. A new IT class only when the feature has none.
+  the missing ones to `*-test-pageobjects`. A new IT class only when the feature has none. A check a cheaper level catches as well goes there instead (`kb/testing/test-value.md`, "Choosing a level for a functional check").
 - **Cover the intent, not each click.** Every meaningful step and every expected result gets an
   assertion; setup the manual test does by hand (creating pages, users, rights) is done through
   `TestUtils`/REST when that is not what the test is about.

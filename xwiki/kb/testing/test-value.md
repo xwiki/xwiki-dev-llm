@@ -2,7 +2,8 @@
 title: Writing a test worth having — level, outcome assertions, mocks
 stability: durable
 summary: Which level a change's test belongs at (unit, oldcore/page, rendering, functional) by the
-  kind of code changed, asserting outcomes rather than calls, when verify() is legitimate, the
+  kind of code changed and when an IT beats a cheaper level, what makes two tests duplicates,
+  asserting outcomes rather than calls, when verify() is legitimate, the
   signals that a unit test is working around a design problem, what needs no test of its own, and
   why coverage is never the reason for a test.
 sources:
@@ -13,8 +14,8 @@ sources:
   - https://enterprisecraftsmanship.com/posts/when-to-mock/
   - https://martinfowler.com/bliki/TestCoverage.html
 provenance: official
-last-confirmed: 2026-10-30
-related: [testing/strategy.md, architecture/module-design.md, architecture/component-system.md, sonarqube/test-code-rules.md]
+last-confirmed: 2026-12-02
+related: [testing/strategy.md, testing/manual-tests.md, servers/jenkins.md, architecture/module-design.md, architecture/component-system.md, sonarqube/test-code-rules.md]
 applies-to: ["**/src/test/java/**/*.java"]
 ---
 
@@ -41,9 +42,19 @@ more than it protects, however much coverage it adds.
   components) — test its contract (status, entity, errors, rights) and the logic it holds; when it
   holds none worth isolating, the functional test of the feature is the test. Don't replay its calls
   with mocks.
-- **UI flows and cross-component behaviour** — a functional test ([[strategy]]).
+- **UI flows and cross-component behaviour** — a functional test, when "Choosing a level for a functional check" allows it ([[strategy]]).
 - **Configuration** (a Live Data JSON, a default value, a mapping) — test it where it takes effect,
   never by asserting the value itself.
+
+## Choosing a level for a functional check
+
+A Docker functional test (`*IT`) is the most expensive level: each one runs on every commit and again in every environment of the nightly matrix ([[jenkins]]), costs minutes per run and can flicker. A check, new or already in an IT, belongs there only when no cheaper level gives the same confidence; methods chained by `@Order` or shared state are judged as one scenario.
+
+- **Only an IT observes it** — a flow across pages, real JavaScript behaviour in a browser, an asynchronous job, real Solr or database behaviour, rights enforced end to end through the UI: keep it an IT.
+- **A cheaper level fails on the same regressions** — a unit test, an `@OldcoreTest`, a page test, a rendering `.test` or a JavaScript unit test exercising the real code: test it there. A page test renders the real page or template and can inspect its HTML, but runs no JavaScript, no browser, no real Solr or database and no asynchronous job.
+- **A cheaper level gives only partial confidence**, the usual case — it covers the logic and markup but not the wiring (the page actually using that template, the script bound to the button, the listener registered): test the logic and markup at the cheaper level and check the wiring with one assertion in the feature's existing main-flow IT method (its `*-test-docker` module), not a new IT method, since what an IT costs is its fixtures ([[strategy]]). That main-flow scenario (the feature as a user runs it end to end) stays an IT whatever else moves.
+
+For each check moved down, name the mutation of the real code the cheaper test must catch, and run it as "Coverage is a floor, not a target" says.
 
 ## Assert outcomes, not calls
 
@@ -95,12 +106,18 @@ Name the reason in the commit or PR instead:
 - trivial code — accessors, constructors, pure delegation, wiring, logging;
 - a change whose only possible test would replay its implementation with mocks; the behaviour is
   then covered at the level that observes it (often the feature's functional test);
-- what an existing test already covers ([[strategy]]);
+- what an existing test already covers ([[strategy]]; what counts as covered: "When two tests check the same thing");
 - a behaviour only a new functional scenario could observe, when that scenario is out of proportion
   to the change (a hardening of a JS URL builder no IT reaches) — the PR names the gap.
 
 Existing mock-heavy tests the change doesn't need to touch are left as they are; one the change does
 touch is the moment to move it to the right level.
+
+## When two tests check the same thing
+
+- **A variant for another user type or another wiki is not a duplicate** — a simple user and an admin get different UI and different rights checks, and a subwiki resolves references and rights differently. Extending the existing test to also run as that user or on that wiki is the cheap way to cover it; never remove a test, or close a `testneeded` issue, on that ground.
+- **A test differing from another only by its fixture** (page reached by URL rather than through the menu, its pages created over REST rather than through the UI) checks the same intent, but duplicates it only if the UI action that fixture replaces is itself covered by some automated test; otherwise that UI path loses its only coverage.
+- **Removing a test, or closing a `testneeded` issue as already covered, needs the proof**: for each regression the test guards against, the remaining test and assertion that fails on it (quoted, with a permalink), and why any remaining difference does not matter. A test of the same page or with a similar name is not that proof.
 
 ## Coverage is a floor, not a target
 

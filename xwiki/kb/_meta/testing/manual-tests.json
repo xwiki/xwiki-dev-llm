@@ -19,8 +19,7 @@
         "How are manual test cases and their execution results modeled on test.xwiki.org?",
         "Where do I find the results of a manual test run for a release?",
         "How do I search test.xwiki.org in Solr for all manual test runs of version 18.4.5?",
-        "How do I file a JIRA ticket to automate a manual test that has no automated equivalent, and what do I record once it's automated?",
-        "What is test.xwiki.org and what is the Test Reporting Application used for?"
+        "A manual test's execution pages are named with a year like 2016 but hold 7.4 runs, so how do I find which runs belong to a given version?"
       ],
       "aliases": [
         "QA.TestClass",
@@ -46,14 +45,27 @@
         "Which automation status values can a manual test page have?",
         "Should I still fill in the automated checkbox or source code link on a manual test page?",
         "How do I link a manual test to its automation JIRA issue and the automated test code?",
-        "What format should the JIRA field and the GitHub test links take on a manual test's automation status?",
         "How do I write a status value with spaces, like Needs Automated Test, when setting it over REST?"
       ],
       "aliases": [
         "AutomatedTestStatusClass",
         "automation status object",
         "Needs Automated Test",
-        "QA.TestClass.automated"
+        "QA.TestClass.automated",
+        "automatedLinkSourceCode"
+      ]
+    },
+    "Matching a manual test to its automation issue": {
+      "questions": [
+        "How do I check whether a manual test already has an open JIRA issue for automating it before filing a new one?",
+        "A manual test checks behaviour of an xwiki-contrib application — which repository and tracker do I file its automation issue in?",
+        "When the old automation issue for a manual test is closed but the gap remains, what do I cite in the new issue?",
+        "A manual test only uses a contrib application as an example of a generic feature — which tracker do I file its automation issue in, and what do I test without the application?"
+      ],
+      "aliases": [
+        "duplicate automation issue",
+        "contrib application tracker",
+        "percent-encoded test URL"
       ]
     }
   },
@@ -65,11 +77,12 @@
     ],
     "applies-to": []
   },
-  "source_hash": "a44c73199cc2bc3c9f253f6939f7f7ee4d039851dc28a7920cbe31ba0d468d8e",
-  "file_hash": "8f650a5487975a0f005d6f4b282a72c740c0b7304b48daeef9b2846103a98394",
+  "source_hash": "3d3ed4164e3bce608066bbe08e67645c330fade329a5a38a4bff394a8acc474b",
+  "file_hash": "e2cd099f5ba5822ee67e8edd56535938a23218731b7ee3c58cf6d532f588aba6",
   "section_hashes": {
-    "Manual tests on test.xwiki.org — data model and automation status": "7d7ce7d7df293e4ca84dc516e6530a06c9e4487ef7cbea5e0562a548e2d74412",
+    "Manual tests on test.xwiki.org — data model and automation status": "32827444cfc14f6c82a67f2ecce67c28b8abaa378d8702a7f5ca4d27da5e6306",
     "Reading it over REST": "30e436fcf003ae324ff0f4660eec2783d80708a3bc06be6d678e749893bbbb26",
-    "Automation status": "a9e64a01ad7b0c8397633e59b179293adab0103f07097d4f87ad003d93bfa73b"
+    "Automation status": "0dfd389882f8d37c4aaecd9fcaaa4b98ad2211b7cf1362763f9229d6ae9d3f59",
+    "Matching a manual test to its automation issue": "d5e7853480985607900559279ce782dc5817b7c8bc3e50ef026096a67832e57c"
   }
 }
