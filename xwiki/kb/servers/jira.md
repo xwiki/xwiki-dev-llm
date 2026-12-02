@@ -12,8 +12,8 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/Accessibility/
   - https://www.xwiki.org/xwiki/bin/view/Main/Support/
 provenance: official
-last-confirmed: 2026-11-19
-related: [conventions/versioning.md, conventions/commit-messages.md, processes/release-notes.md, testing/flickers.md]
+last-confirmed: 2026-12-02
+related: [conventions/versioning.md, conventions/commit-messages.md, processes/release-notes.md, testing/flickers.md, testing/manual-tests.md]
 ---
 
 # JIRA (`jira.xwiki.org`)
@@ -74,7 +74,7 @@ below). When filing/curating an issue — Bug, Idea, Improvement, New Feature **
   `Rendering`, `Platform - …`): required for triage. Elsewhere (contrib), optional: set one when
   the project defines a fitting component. Whoever closes the issue derives them from its committed
   files: one component per Maven module changed.
-- **Affects Version/s** — always set, per [[versioning]].
+- **Affects Version/s** — always set, per [[versioning]] (`testneeded` Tasks excepted, below).
 - **Fix Version/s** — none on an issue only reported: it is set when the issue is closed (see
   *Resolving / closing an issue*). Two exceptions: a regression gets the next versions of the
   supported branches, and a non-code roadmap Task (design, investigation, decision — `Development
@@ -148,6 +148,10 @@ A test that fails intermittently gets its own issue, and two things make it find
 Joining a CI failure to its issue is done by the shared `xwiki/scripts/jira-flickers.mjs`, not by
 a query of your own — the field has JQL quirks and a test can carry several issues, and that module
 documents and handles both.
+
+## `testneeded` issues (missing automated test)
+
+An issue asking for an automated test of something that already exists, such as one filed from a test.xwiki.org manual test ([[manual-tests]]), is a Task in `XWIKI` with component `Development Issues only`, label `testneeded`, and as Affects Version/s the fixed placeholder nearly all of them use, not the version the code is in: this is the exception to *Issue-field conventions*, and the placeholder is volatile (verify below). Its description links the manual test, lists the existing automated coverage and the missing coverage, and names the suggested test location. Before filing, search the open `testneeded` issues for the exact manual test URL ([[manual-tests]]).
 
 ## The documentation fields
 
@@ -329,6 +333,9 @@ cache the number.
 - **Which JIRA version names exist / are released** →
   `GET https://jira.xwiki.org/rest/api/2/project/XWIKI/versions` (each entry has `name`, `released`
   and `releaseDate`); the latest released feature line is read from there, but it has no LTS marker.
+- **The `testneeded` Affects Version placeholder** → count the Affects Version/s values of
+  `labels = testneeded AND issuetype = Task AND created > -730d` (`/rest/api/2/search?fields=versions`)
+  and use the one nearly all carry.
 - **Which versions are supported** → the "Supported Versions" section of xwiki.org's Support page
   (https://www.xwiki.org/xwiki/bin/view/Main/Support#HSupportedVersions), which links to
   VersioningAndReleasePractices for the current LTS lines.

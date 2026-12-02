@@ -49,7 +49,8 @@
         "CaptureConsole",
         "no stdout in tests",
         "regression test",
-        "assertThat vs assertEquals"
+        "assertThat vs assertEquals",
+        "LogCaptureConfiguration"
       ]
     },
     "Functional tests: scenarios and the page-object boundary": {
@@ -158,22 +159,24 @@
   },
   "proposed": {
     "related": [
+      "testing/test-value.md",
       "testing/unit-test-framework.md",
       "testing/docker-test-framework.md",
-      "testing/test-value.md",
       "testing/running-docker-its.md"
     ],
     "applies-to": [
       "**/src/test/**/*.java",
-      "**/*-test-pageobjects/**/*.java"
+      "**/*-test-pageobjects/**/*.java",
+      "**/*-test/pom.xml",
+      "**/*-test-docker/pom.xml"
     ]
   },
-  "source_hash": "2a499090cf34486e394211bde52af3766fae1530db13a1f4e0fd97521530f027",
+  "source_hash": "56d71048cb38faf714baf73250b0492e02260b8b82dfa872160482587b9edf61",
   "file_hash": "2269cf7266410f0fe7a642b3663d95a8c8dc72617689e39731f1d9fcad11aa75",
   "section_hashes": {
     "XWiki testing strategy (overview)": "9c88d12e960031a38b250c267917d2fb2a5d0f155b77a58c5ece564bf0c7ba58",
     "Test kinds and naming": "76bd7740e3c062b64b8cdce2df56b11d7589d6ac77b69d49cb43f81f8b392099",
-    "Every change has a test; tests stay silent": "4c9b0f52afc0cf5ea55efd3b7d7c01180b6f54ba1466a5e37668ddc25e309380",
+    "Every change has a test; tests stay silent": "fe2b324f1bc9c9735e89090448f2c2e705148442bbe66f1c3d7a683f705f9b51",
     "Functional tests: scenarios and the page-object boundary": "868817f36bc44fd17bc645b79dc1e2e4e7f6f22fdcc5083fb38a8204ba335adc",
     "Functional tests: waits, cleanup and containers": "4b63ef75f7a9397c3132d16596ac3127d60b1b0d3e570f6e9dcde42883b550f7",
     "URLs and runtime configuration in functional tests": "1436c3cd314e731a9576d91fb8df56ef929e2f3d9219ae71f34d26d2fde4b20a",

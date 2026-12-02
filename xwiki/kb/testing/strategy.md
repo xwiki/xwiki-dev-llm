@@ -58,7 +58,8 @@ method where possible. No `public` on the class, the test methods or JUnit lifec
   change already covered by existing tests (refactoring, dependency upgrade, Sonar cleanup, a
   backport carrying its test) needs no new one — name the covering tests in the commit or PR. The
   test sits at the level that observes the behaviour and asserts outcomes, not calls; trivial code
-  needs none of its own: [[test-value]]. A security fix's test follows [[security-policy]]: nothing
+  needs none of its own, and a check gets a Docker functional test only when no cheaper level does as
+  well: [[test-value]]. A security fix's test follows [[security-policy]]: nothing
   in it may describe the vulnerability before disclosure.
 - **No stdout/stderr in tests** — enforced by Surefire's `CaptureConsole` listener. Skip per-module
   with `-Dxwiki.surefire.captureconsole.skip=true` only when justified. A functional test's console
