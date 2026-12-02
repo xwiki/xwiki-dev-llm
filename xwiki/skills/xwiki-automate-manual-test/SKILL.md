@@ -34,8 +34,9 @@ model of a manual test and its automation status is `kb/testing/manual-tests.md`
   fields, issue description, comment, transition). Show it, then write it.
 - **Never fill `QA.TestClass.automated` or `automatedLinkSourceCode`**: deprecated. Automation is
   recorded only in the `QA.AutomatedTestStatusClass` object.
-- **`Automated` means every step and expected result is covered.** A partial automation keeps
-  `Needs Automated Test`, with the steps still uncovered in its notes.
+- **`Automated` means every step and expected result is covered** — tested, or ADAPTED (step 6) with
+  the QA tester's agreement. A partial automation keeps `Needs Automated Test`, with the steps still
+  uncovered in its notes.
 - **One manual test per run.** A list is that many runs, each with its own PR.
 
 ## Mode 1 — Automate
@@ -44,10 +45,15 @@ model of a manual test and its automation status is `kb/testing/manual-tests.md`
 
 Resolve the input to both the test page and its testneeded issue: from a page, its status object's
 `jira` field, else a JIRA search for the page's name or URL with label `testneeded`; from an issue,
-the test.xwiki.org link in its description or links. Read the page over REST: the content (the
-steps), `QA.TestClass` (`expectedResult`, `userType`, `wikiType`, `deprecated`) and any
-`QA.AutomatedTestStatusClass`. Save them under the work directory, in
-`<work>/<repo>/<date>-<page-slug>/`; they are the reference every later step quotes.
+the test.xwiki.org link in its description or links. Read the page over REST (URLs in
+`kb/testing/manual-tests.md`): the content (the steps), `QA.TestClass` (`expectedResult`, `userType`,
+`wikiType`, `deprecated`) and any `QA.AutomatedTestStatusClass`. Save them in a directory of the work
+directory named after the page; they are the reference every later step quotes.
+
+**The issue and the manual test are leads, not specifications.** An issue often carries a coverage
+analysis (existing tests, what is missing, where to put it): start from it, but verify each claim on
+master. A vague `expectedResult` ("shows only minor/major versions") is settled by reading the
+production code, not by guessing.
 
 **Stop and report** — with the record's links and notes — when the test is `deprecated`, or its status
 is already `Automated` or `Not Automatable`. Go on only if the user says the record is wrong.
@@ -69,7 +75,9 @@ functional and unit tests — for the scenario: the pages, actions and assertion
 - **Fully covered** by existing tests on master: no code and no PR. Build the coverage table and run
   the cross-check (step 6) against those tests, show both to the user, and on approval record the
   status as in finalize step 2, linking the issue and closing it as a duplicate of the existing tests.
-- **Partly covered**: extend the test that covers it with the missing steps.
+- **Partly covered**: add the missing steps next to the test that covers the rest. If that method is
+  already the recorded automation of *another* manual test, add a new method instead of growing it:
+  one method mixing two manual tests breaks both mappings.
 - **Not covered**: write it (step 4).
 
 **Not automatable** (needs a real mail server, an external service, a human visual judgment the
@@ -79,8 +87,8 @@ Won't Fix if the user agrees).
 
 ### 4. Write the test
 
-Load **xwiki-test-guidelines** first. Work on `master` of the repo that owns the feature; if it is
-not the current repo, stop and tell the user which one it is. Then:
+Load **xwiki-test-guidelines** first. Work on a new branch from `master` of the repo that owns the
+feature; if it is not the current repo, stop and tell the user which one it is. Then:
 
 - **Place it in the feature's existing Docker `@UITest` class** in its `*-test-docker` module, as new
   `@Test`/`@Order` methods or an extension of an existing one, reusing its page objects and adding
@@ -88,6 +96,8 @@ not the current repo, stop and tell the user which one it is. Then:
 - **Cover the intent, not each click.** Every meaningful step and every expected result gets an
   assertion; setup the manual test does by hand (creating pages, users, rights) is done through
   `TestUtils`/REST when that is not what the test is about.
+- **Run it as the manual test's `userType`** (a simple user, an admin — not superadmin when the test
+  says admin), or list the difference as a gap.
 - **Make the mapping readable in the code**: the method's Javadoc links the manual test page, and a
   short `// Step N: …` comment marks where each manual step is done, numbered as on test.xwiki.org.
 - Steps you cannot cover are kept as a list, with the reason, for the table.
@@ -98,20 +108,30 @@ The QA tester may have no Java toolchain: let **xwiki-build** check and set up t
 for, Docker and Maven before the first run, and explain any missing piece to the user rather than
 working around it.
 
-1. **Green**: run the test on the default Docker configuration until it passes. A flicker is not
-   green: rerun it.
-2. **It can fail**: break the behaviour one key assertion checks — its target or its expected value —
-   run again, confirm it fails on that assertion, and revert. A test that cannot fail replaces
-   nothing.
+1. **Green**: run the test until it passes, and judge the result as `kb/testing/running-docker-its.md`
+   says (which engine to use, the method's `Tests run:` line, a cache-restored run, a `beforeAll`
+   failure being no evidence). A flicker is not green: rerun it. A build failure in a check the change
+   does not touch is pre-existing: confirm it on master and report it rather than fix it here.
+2. **It can fail**: change what the test does or sends — skip the key action, alter the input or the
+   expected value — so that one key assertion must fail; run, confirm it fails on that assertion,
+   revert, and run green again. Do not break production code for this: it means rebuilding the WAR
+   and installing a broken snapshot in the shared `~/.m2`. A test that cannot fail replaces nothing.
 
 The other configurations the issue names are left to the CI matrix; say so in the PR.
 
 ### 6. Coverage table and blind cross-check
 
-Build the table that goes in the PR body: one row per manual step and per expected result, the text
-**quoted** from test.xwiki.org, then the test method with a link to its lines, then **what the
-assertion checks in plain words** ("checks the page shows the title *Foo*"), or **NOT COVERED** and
-why. Each row starts with an unticked checkbox (`- [ ]` list or a table column) for the QA tester.
+Build the coverage list that goes in the PR body — a `- [ ]` task list, the only checkboxes GitHub
+lets a reader tick: one item per manual step and per expected result, the text **quoted** from
+test.xwiki.org, then the test method with a link to its lines, then a verdict:
+
+- **what the assertion checks, in plain words** ("checks the page shows the title *Foo*");
+- **ADAPTED** — the step cannot be done literally in a test (the Home page of a full wiki, a user
+  preference standing for a setup the test builds directly) — with what the test does instead and why
+  it keeps the step's intent; it counts as covered once the QA tester ticks it;
+- **NOT COVERED** and why.
+
+Build the line links last, pinned to the commit you push: they resolve once it is on GitHub.
 
 Then spawn a **cross-check sub-agent** that gets only the saved manual test (step 1) and the test code
 — never your table nor your reasoning — and builds its own mapping. Compare: fix the test where it
