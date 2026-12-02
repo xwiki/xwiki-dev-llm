@@ -50,8 +50,8 @@ export function renderProblems(markup, html) {
   if (errors) problems.push(`render error: ${errors.map(e => e.replace(/<[^>]+>/g, '')).join(' ')}`);
   // A literal {{ }} is wanted only where an XWiki macro was turned into entities.
   const wanted = (String(markup).match(/&#123;&#123;/g) ?? []).length;
-  if ((text.match(/\{\{/g) ?? []).length > wanted) problems.push('literal {{ or }} (a broken monospace span)');
-  if (/\\[^\s]/.test(text)) problems.push('visible backslash (over-escaped)');
+  if ((text.match(/\{\{/g) ?? []).length > wanted) problems.push('literal {{ or }}: a broken monospace span, or wiki verbatim syntax ({{{ }}}): describe it in words');
+  if (/\\[^\s]/.test(text)) problems.push('visible backslash: a quoted Java string literal with escapes (\\n, \\") or a hand-escaped character: describe the value in words, the preview escapes what JIRA needs');
   const listLines = outsideCode(markup, p => p).split('\n').filter(l => /^\s*[*#-]+ \S/.test(l)).length;
   const items = (String(html).match(/<li>/g) ?? []).length;
   if (items < listLines) problems.push(`list broken: ${listLines} list lines, ${items} rendered items`);
