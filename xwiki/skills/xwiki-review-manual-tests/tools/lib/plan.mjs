@@ -9,6 +9,8 @@ import { markerLine } from './selection.mjs';
 
 export const JIRA_BROWSE = 'https://jira.xwiki.org/browse/';
 export const STATUSES = ['Automated', 'Needs Automated Test', 'Not Automatable'];
+/** The most characters JIRA accepts in a description or a comment (HTTP 400 beyond). */
+export const JIRA_TEXT_LIMIT = 32767;
 const KEY = /^[A-Z][A-Z0-9]+-\d+$/;
 const PINNED_TEST = /^https:\/\/github\.com\/xwiki(-contrib)?\/[\w.-]+\/blob\/[0-9a-f]{40}\/\S+#L\d+(-L\d+)?$/;
 
@@ -81,6 +83,9 @@ export function validatePlan(plan) {
     }
     if ((x.summary ?? '').length > 255) errors.push(`${at}: summary over 255 characters`);
     pinned(at, x.description, x.body);
+    for (const text of [x.description, x.body]) {
+      if ((text ?? '').length > JIRA_TEXT_LIMIT) errors.push(`${at}: ${text.length} characters, over JIRA's limit of ${JIRA_TEXT_LIMIT}: build the plan again`);
+    }
   }
   for (const [i, s] of (plan.status ?? []).entries()) {
     const at = `status[${i}] ${s.ref ?? ''}`;

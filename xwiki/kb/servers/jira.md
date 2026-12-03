@@ -315,6 +315,10 @@ nothing; afterwards, read it back rendered (`GET /rest/api/2/issue/{KEY}?expand=
 `…/comment/{ID}?expand=renderedBody`): no stray backslashes in `<pre>`, no literal `{{`/`}}`, every
 list item an `<li>`, and the intended monospace/links present.
 
+**A description or a comment holds at most 32,767 characters** (jira.xwiki.org's text field limit):
+a longer one is refused with HTTP 400 "The entered text is too long". Count the text as sent, escapes
+included, and move what does not fit into one or more comments, the description pointing to them.
+
 **Editing a comment** (e.g. to fix a mis-rendered one) is REST-only — `jira-cli` cannot edit
 comments: `PUT /rest/api/2/issue/{KEY}/comment/{ID}` with JSON `{"body": "…"}`.
 

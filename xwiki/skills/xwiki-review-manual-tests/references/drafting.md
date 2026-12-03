@@ -40,6 +40,8 @@ A merged group starts with `The manual tests are here:` and one bullet per test,
 - **Rewrite** (`rewrite` in the plan) when the scope grows: another manual test or a new missing part. Keep everything the issue already asks for, add the new test to the links (`The manual test is here:` becomes a list) and its missing parts as an `h4.` section before `Suggested location:`, and widen the summary to cover both. Several tests extending one issue need one summary covering them all. The plan carries the original summary and description read live from JIRA; the preview shows both versions.
 - **Comment** when it only adds detail to what the issue already covers: `This also covers the manual test [<title>|<URL>].` followed by the additional checks.
 
+A rewrite over JIRA's length limit (`kb/servers/jira.md`) keeps the added links in the description, which then points to comments holding the added `h4.` sections; `tools/build-plan.mjs` does it.
+
 A rewrite's original keeps links pinned to an earlier commit: each one moves to the batch's commit, to the line identical to the one it pointed at, and is fixed by hand when that line changed or is no longer unique.
 
 ## Closing an open issue

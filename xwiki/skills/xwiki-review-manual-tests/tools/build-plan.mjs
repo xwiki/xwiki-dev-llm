@@ -48,10 +48,11 @@ const shas = parseShas(readFileSync(join(batch, 'code-shas.txt'), 'utf8'));
 const originals = {};
 const unread = [];
 await pool(rewriteKeys(checks), 4, async key => {
-  const r = await jira('GET', `/issue/${encodeURIComponent(key)}?fields=summary,description,resolution`);
+  const r = await jira('GET', `/issue/${encodeURIComponent(key)}?fields=summary,description,resolution,comment`);
   if (r.status === 200) {
     const f = r.json.fields;
-    originals[key] = { summary: f.summary, description: f.description ?? '', resolution: f.resolution?.name ?? null };
+    originals[key] = { summary: f.summary, description: f.description ?? '', resolution: f.resolution?.name ?? null,
+      comments: (f.comment?.comments ?? []).map(c => c.body ?? '') };
   } else {
     unread.push(`${key}: JIRA answered ${r.status}`);
   }
