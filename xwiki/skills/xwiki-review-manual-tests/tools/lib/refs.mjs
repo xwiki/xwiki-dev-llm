@@ -71,9 +71,21 @@ export function refOfUrl(url) {
 /** A ref given as a ref or as a URL. */
 export const refOf = input => (/^https?:\/\//i.test(input) ? refOfUrl(input) : input);
 
+// A page name may hold parentheses (`Inherit ... (with no ... child)`): a `)` ends the URL only when it
+// closes a parenthesis opened before it, as in a Markdown link or a sentence `(see <URL>)`.
+const unbalancedClose = url => {
+  let depth = 0;
+  for (let i = 0; i < url.length; i++) {
+    if (url[i] === '(') depth++;
+    else if (url[i] === ')' && --depth < 0) return i;
+  }
+  return -1;
+};
+
 /** Every test page a text links to, as canonical refs (duplicates removed). */
 export function testRefsIn(text) {
-  const urls = String(text ?? '').match(/https?:\/\/test\.xwiki\.org\/xwiki\/bin\/view\/[^\s|\]\[)"'<>}]+/gi) ?? [];
+  const urls = (String(text ?? '').match(/https?:\/\/test\.xwiki\.org\/xwiki\/bin\/view\/[^\s|\]\["'<>}]+/gi) ?? [])
+    .map(url => (unbalancedClose(url) < 0 ? url : url.slice(0, unbalancedClose(url))));
   return [...new Set(urls.map(refOfUrl).filter(Boolean))];
 }
 
