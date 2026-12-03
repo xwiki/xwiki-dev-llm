@@ -395,6 +395,12 @@ test('applies-when on the shipped KB: a content match points at the section its 
   assert.equal(at('core/src/main/java/org/xwiki/A.java', '@Unstable')[0], 'conventions/backward-compatibility.md#`@Unstable` annotation');
 });
 
+test('applies-to on the shipped KB: editing a macro parameters bean points at the macro translation keys', () => {
+  const at = (path) => editPointers(realIndex, path, {}).map((h) => h.id);
+  assert.ok(at('macro-script/src/main/java/org/xwiki/rendering/macro/script/ScriptMacroParameters.java')
+    .includes('conventions/translations.md#Macro descriptors'));
+});
+
 // ---------------------------------------------------------------------------------------------
 // Skills as pointer targets
 
