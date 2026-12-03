@@ -5,6 +5,7 @@ summary: How to reach the self-hosted XWiki JIRA (jira-cli or REST), when an iss
   all, the durable conventions for an issue's type, Component, Affects Version/s, Fix Version/s,
   labels (regression, wcag) and bug description, and whom to assign it to. Version values themselves are volatile.
 sources:
+  - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/
   - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA/
   - https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/
   - https://dev.xwiki.org/xwiki/bin/view/Community/SupportStrategy/
@@ -12,7 +13,7 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/Accessibility/
   - https://www.xwiki.org/xwiki/bin/view/Main/Support/
 provenance: official
-last-confirmed: 2026-12-02
+last-confirmed: 2026-12-03
 related: [conventions/versioning.md, conventions/commit-messages.md, processes/release-notes.md, testing/flickers.md, testing/manual-tests.md]
 ---
 
@@ -222,7 +223,7 @@ Component/s against its committed files (*Issue-field conventions*). The distinc
   resolution **Cannot Reproduce**, *not* Fixed (Fixed would falsely imply a dedicated fix and a Fix
   Version). Add a comment saying what now covers it (e.g. `XDOCKER-83`, ARM support that came with
   the image becoming multi-arch).
-- **Won't Fix, Duplicate, Cannot Reproduce, Incomplete** → **no Fix Version/s**, or the issue shows
+- **Won't Fix, Duplicate, Cannot Reproduce, Invalid, Inactive** → **no Fix Version/s**, or the issue shows
   up in that version's release notes.
 
 ### Fill the two documentation fields when closing
