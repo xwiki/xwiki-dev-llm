@@ -115,7 +115,7 @@ touch is the moment to move it to the right level.
 
 ## When two tests check the same thing
 
-- **A variant for another user type or another wiki is not a duplicate** — a simple user and an admin get different UI and different rights checks, and a subwiki resolves references and rights differently. Extending the existing test to also run as that user or on that wiki is the cheap way to cover it; never remove a test, or close a `testneeded` issue, on that ground.
+- **A variant for another user type or another wiki is not a duplicate** — a simple user and an admin get different UI and different rights checks, and a subwiki resolves references and rights differently. Extending the existing test to also run as that user or on that wiki is the cheap way to cover it; never remove a test, or close a `testneeded` issue, on that ground. Superadmin does not stand for an admin here: it bypasses the rights checks, so a test run only as superadmin leaves the admin (a member of XWikiAdminGroup) variant uncovered.
 - **A test differing from another only by its fixture** (page reached by URL rather than through the menu, its pages created over REST rather than through the UI) checks the same intent, but duplicates it only if the UI action that fixture replaces is itself covered by some automated test; otherwise that UI path loses its only coverage.
 - **Removing a test, or closing a `testneeded` issue as already covered, needs the proof**: for each regression the test guards against, the remaining test and assertion that fails on it (quoted, with a permalink), and why any remaining difference does not matter. A test of the same page or with a similar name is not that proof.
 

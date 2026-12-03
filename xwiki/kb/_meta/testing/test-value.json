@@ -102,7 +102,8 @@
         "Can I delete one of two tests that look like duplicates?",
         "Is a test for an admin user a duplicate of the simple-user test?",
         "What proof do I need before removing a test or closing a testneeded issue as already covered?",
-        "Does a test that reaches the same page by URL instead of the menu count as a duplicate?"
+        "Does a test that reaches the same page by URL instead of the menu count as a duplicate?",
+        "If my test runs only as superadmin, does it cover the admin user case?"
       ],
       "aliases": [
         "duplicate tests",
@@ -130,14 +131,14 @@
     "related": [
       "testing/strategy.md",
       "testing/unit-test-framework.md",
-      "testing/docker-test-framework.md",
-      "architecture/module-design.md"
+      "architecture/module-design.md",
+      "sonarqube/test-code-rules.md"
     ],
     "applies-to": [
       "**/src/test/java/**/*.java"
     ]
   },
-  "source_hash": "143c9d1a8c082e83b6e00fbf5b5f65bba982b5f6bc39c0f7d01badc7a3a829ac",
+  "source_hash": "cb5f023a1a5ffe17b1abff7e7b4a8966759aaa72159a3144852d6c6936b2a9d1",
   "file_hash": "db5daec686b52c59a199136e397ed7b53c0ee2848e002ff0b8abf1de80ced76e",
   "section_hashes": {
     "Writing a test worth having — level, outcome assertions, mocks": "932de41fb7545f4bdc508275be493ad297ac21819263a73e4c1a0c8d2821dccb",
@@ -146,7 +147,7 @@
     "Assert outcomes, not calls": "6ff7921187f21bf0cbd2bb92e6d9bc2abb0512f371deabaa25a95ab76490be1e",
     "A hard-to-write unit test is design feedback": "74b85ee60d0b8d446af4f4880faa6cca3323e85c3dbe93a58778094983c40781",
     "What needs no test of its own": "40574c587ec731c8c17e81c5cdde663cf58379169a3174a6f10ae74fd02823a0",
-    "When two tests check the same thing": "59d5305c6f3752cba630c80c9ea4d46bacb1611b6fdea493bda286ceee15d247",
+    "When two tests check the same thing": "fb0437eb240ade22b976937f7fd9344a6b965ddcbd20d568da6b71223adfe72a",
     "Coverage is a floor, not a target": "eb90949582ef8b95694e8326ea285fb6c80634b4bb12c34efaab5964e1e24c0f"
   }
 }
