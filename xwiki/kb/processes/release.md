@@ -9,9 +9,10 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/
   - https://dev.xwiki.org/xwiki/bin/view/Community/SupportStrategy/
   - https://dev.xwiki.org/xwiki/bin/view/Community/SecurityPolicy/
+  - https://www.xwiki.org/xwiki/bin/view/Main/Support/
   - https://github.com/xwiki/xwiki-docker#contribute
 provenance: official
-last-confirmed: 2026-11-23
+last-confirmed: 2026-12-02
 related: [conventions/versioning.md, conventions/backward-compatibility.md, processes/security-policy.md, processes/release-notes.md]
 ---
 
@@ -23,8 +24,7 @@ of truth and changes over time — fetch it when actually releasing.
 ## Durable facts
 
 - **Commons, Rendering and Platform release together** with the **same version number**.
-- Version numbering and the milestone/RC/final cadence are defined in **Versioning and Release
-  Practices** (see [[versioning]]).
+- Version numbering and release cadence: [[versioning]].
 - **Backport targets are the LTS branches.** Two LTS lines are maintained in parallel: the
   Intermediate LTS `N.4.x` (branched end of May) and the Cycle LTS `N.10.x` (branched end of
   November) — with master on `N.9`, `N.4.x` and `(N-1).10.x`. Derive them from the root `pom.xml`
@@ -38,12 +38,13 @@ of truth and changes over time — fetch it when actually releasing.
   so an ordinary fix rides the next release instead of paying for an extra one — a release is
   expensive and the wait is under a month. Backport to one only **on demand**: a mistake bad
   enough that a freshly released stable needs a bugfix release now.
-- The LTS line **older** than the maintained two takes **security fixes only** — a "Critical"
-  vulnerability, CVSS >= 7 per [[security-policy]] — never an ordinary bug fix; with
-  master on `N.x` that is `(N-2).10.x`. A repo offering a `backport stable-<old>.x` GitHub label does
-  not make that branch a routine target. **Never name that line in a public artifact** — a PR body,
-  a JIRA issue or fix version, a commit message, a forum post — not even to explain why it is
-  excluded: naming it implies a support commitment that does not exist. List the targets and stop.
+- **Only the maintained LTS lines are supported.** A core committer may maintain another branch
+  as a [Special Committer Version](https://www.xwiki.org/xwiki/bin/view/Main/Support#HSpecialCommitterVersions)
+  (a VOTE per release; not advertised, but in advisories); XWiki SAS committers do so for
+  `(N-2).10.x`, CVSS >= 7 security fixes only: their practice, not a project rule. A `backport
+  stable-<old>.x` label does not make it a routine target. **Outside its release VOTE, never name
+  such a line in public** (PR, JIRA issue or fix version, commit, forum), even to explain an exclusion:
+  it implies support. List the targets and stop.
 - Released artifacts and snapshots are published to **nexus.xwiki.org** (see [[index]] in
   `servers/`); the Extension Manager consumes them.
 - The **official Docker images** ([xwiki/xwiki-docker](https://github.com/xwiki/xwiki-docker#contribute))
