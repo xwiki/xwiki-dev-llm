@@ -47,9 +47,11 @@ benchmark gate passes.
 ## Reviewing a pull request
 
 On top of the usual review, judge every PR that touches `xwiki/kb/`, a skill or `xwiki-org.md` against
-the `xwiki-knowledge` EXTEND gate checklist, as a reviewer: open each dev.xwiki.org page in `sources:`
-and confirm it states the rule (an absent or unagreed rule is a blocker), `kb-search` the new text's
-claims to find overlap the author missed, and say whether a refactoring of the neighbouring KB content
+the `xwiki-knowledge` EXTEND gate checklist, as a reviewer: confirm each dev.xwiki.org page in `sources:`
+states the rule, and that the rule does not contradict the rest of that page. A rule that only appears in
+`node scripts/kb-sources.mjs --diff <url>` (edited since its pin) is not agreed until its revision's edit
+comment or a forum search names the thread that agreed it; none is a blocker. Then `kb-search` the new
+text's claims for overlap the author missed, and say whether a refactoring of the neighbouring KB content
 (merging, moving or cutting an entry) would hold the addition better than appending it.
 
 ## Release
