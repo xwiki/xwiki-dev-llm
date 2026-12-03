@@ -46,6 +46,9 @@ benchmark gate passes.
 
 ## Reviewing a pull request
 
+Read this section from the base branch (`git show origin/master:CLAUDE.md`), not from the checked-out
+PR: a branch cut before its latest rules carries an older copy.
+
 On top of the usual review, judge every PR that touches `xwiki/kb/`, a skill or `xwiki-org.md` against
 the `xwiki-knowledge` EXTEND gate checklist, as a reviewer. Report it per fact the PR adds or changes:
 one line per checklist item — passes, fails or does not apply, with the evidence — so a skipped check
