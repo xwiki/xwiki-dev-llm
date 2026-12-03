@@ -44,6 +44,18 @@ A second weekly routine, prompted by `scripts/kb-batch-routine.md`, lands one me
 `eval/backlog.json` facts in the KB and opens at most one `[Misc] Weekly KB batch:` PR, only when the
 benchmark gate passes.
 
+## Reviewing a pull request
+
+On top of the usual review, judge every PR that touches `xwiki/kb/`, a skill or `xwiki-org.md` against
+the `xwiki-knowledge` EXTEND gate checklist, as a reviewer. Report it per fact the PR adds or changes:
+one line per checklist item — passes, fails or does not apply, with the evidence — so a skipped check
+shows as a missing line. Confirm each dev.xwiki.org page in `sources:`
+states the rule, and that the rule does not contradict the rest of that page. A rule that only appears in
+`node scripts/kb-sources.mjs --diff <url>` (edited since its pin) is not agreed until its revision's edit
+comment or a forum search names the thread that agreed it; none is a blocker. Then `kb-search` the new
+text's claims for overlap the author missed, and say whether a refactoring of the neighbouring KB content
+(merging, moving or cutting an entry) would hold the addition better than appending it.
+
 ## Release
 
 ```

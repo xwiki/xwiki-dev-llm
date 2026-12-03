@@ -6,11 +6,12 @@ summary: Committers maintain only the en_US bundle (US spelling); translations s
   sync scripts; keys are never deleted or moved, only deprecated in place.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HTranslationBestPractices
+  - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HRenderingMacroTranslations
   - https://dev.xwiki.org/xwiki/bin/view/Community/L10N/Conventions/
 provenance: official
-last-confirmed: 2026-08-13
+last-confirmed: 2026-12-03
 related: [conventions/documentation.md, conventions/naming.md, conventions/backward-compatibility.md, conventions/server-side-rendering.md]
-applies-to: ["**/ApplicationResources*.properties", "**/*Translations*.xml"]
+applies-to: ["**/ApplicationResources*.properties", "**/*Translations*.xml", "**/*MacroParameters.java"]
 ---
 
 # Translation key lifecycle
@@ -38,6 +39,16 @@ The rendering and escaping side (how to output a translation safely, in which sy
 - A **new** resource must additionally be declared on l10n.xwiki.org **and** in the Weblate
   synchronization scripts, otherwise it never gets translated.
 - Key names follow the L10N Conventions page (see `sources:`).
+
+## Macro descriptors
+
+Every macro, Java or wiki, needs a key for each descriptor text the macro dialog shows (see
+`sources:`): `rendering.macro.<id>.name`, `.description`, `.content.description`,
+`.parameter.<name>.name`, `.parameter.<name>.description`, `.parameter.<name>.value.<VALUE>` (enum
+values), `.group.<groupId>.name`. Keys carry the macro id, so a parameter added to a shared bean needs
+them for every macro using it (all script macros for `ScriptMacroParameters`). Name and description
+fall back to the source text, so their absence goes unnoticed in English; enum values and groups fall
+back to the raw constant or id.
 
 ## Deprecating, renaming, never moving
 

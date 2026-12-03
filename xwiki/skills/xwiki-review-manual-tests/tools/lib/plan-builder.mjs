@@ -9,6 +9,7 @@
  */
 
 import { escapeMarkup } from './jira-markup.mjs';
+import { JIRA_TEXT_LIMIT } from './plan.mjs';
 import { linksTest } from './refs.mjs';
 import { repinLinks } from './repin.mjs';
 
@@ -37,6 +38,29 @@ const normalized = text => String(text ?? '').replace(/\r\n/g, '\n');
 
 const linkLine = c => `* [${cleanTitle(c.title)}|${c.url}]`;
 
+/** Whether a section is already in one of the texts, as drafted or as the preview escaped it. */
+const holds = (texts, section) => texts.some(t => t.includes(section) || t.includes(escapeMarkup(section)));
+
+const fits = (text, limit = JIRA_TEXT_LIMIT) => escapeMarkup(text).length <= limit;
+const OVER = `over JIRA's limit of ${JIRA_TEXT_LIMIT} characters`;
+
+/** The title of the comments holding the added sections of a rewrite too long for one description. */
+export const SPILL_TITLE = 'h3. Missing automated coverage of the added manual tests';
+// The pointer from the description; any wording of it ("comment below" too) is found by its start.
+const POINTER_START = 'The missing automated coverage of each manual test added to this issue is in the comment';
+
+/** The sections as comments that fit the limit once escaped, each under SPILL_TITLE; null if one never fits. */
+export function spillComments(sections, limit = JIRA_TEXT_LIMIT) {
+  const comments = [];
+  for (const section of sections) {
+    const joined = `${comments.at(-1)}\n\n${section}`;
+    if (comments.length && fits(joined, limit)) comments[comments.length - 1] = joined;
+    else if (fits(`${SPILL_TITLE}\n\n${section}`, limit)) comments.push(`${SPILL_TITLE}\n\n${section}`);
+    else return null;
+  }
+  return comments;
+}
+
 /** The description with the tests linked (a single link turned into a list) and the h4 sections added. */
 function extendDescription(description, tests, sections) {
   let d = description;
@@ -55,7 +79,7 @@ function extendDescription(description, tests, sections) {
     }
   }
   // The live text holds a section as the preview escaped it.
-  const added = sections.filter(s => !d.includes(s) && !d.includes(escapeMarkup(s)));
+  const added = sections.filter(s => !holds([d], s));
   if (!added.length) return d;
   const block = `${added.join('\n\n')}\n\n`;
   const lines = d.split('\n');
@@ -72,7 +96,8 @@ function extendDescription(description, tests, sections) {
  * - candidates: candidates.json (title and URL of each test);
  * - overrides: {fields: {<project>: {affects, components}}, summaries: {<issue key>: <summary>},
  *   pins: {<old link>: <link pinned by hand>}};
- * - originals: {<key>: {summary, description, resolution}} read live from JIRA, for the rewrites;
+ * - originals: {<key>: {summary, description, resolution, comments: [body]}} read live from JIRA, for the
+ *   rewrites;
  * - shas: {repo: sha} of code-shas.txt; date: YYYY-MM-DD; readLines: see repin.mjs.
  * @returns {{plan, errors: string[], problems: string[], repinned: {kept, moved}}} `problems` are links
  * to pin by hand in overrides.pins (the preview rejects them); `errors` mean no plan.
@@ -130,6 +155,7 @@ export function buildPlan({ checks, verifications = [], candidates, overrides = 
       continue;
     }
     for (const e of es) if (!linksTest(first.jiraDescription, e.ref)) errors.push(`merge group ${g}: its description does not link ${e.ref}`);
+    if (!fits(first.jiraDescription)) errors.push(`merge group ${g}: its description is ${OVER}: split the group`);
     const f = fields[project];
     if (!f?.affects || !f.components) unfielded.add(project);
     const id = `n${plan.jira.filter(x => x.action === 'create').length + 1}`;
@@ -164,7 +190,11 @@ export function buildPlan({ checks, verifications = [], candidates, overrides = 
       errors.push(`${key}: the extendText of ${bad.map(e => e.ref).join(', ')} must be its h4. section only (the summary goes in extendSummary, the link is added here)`);
       continue;
     }
-    const description = extendDescription(normalized(o.description), es.map(e => test(e.ref)), es.map(e => e.extendText.trim()));
+    // A section already posted in a comment (a spilled rewrite, applied) is not added again.
+    const comments = (o.comments ?? []).map(normalized);
+    const tests = es.map(e => test(e.ref));
+    const sections = es.map(e => e.extendText.trim()).filter(t => !holds(comments, t));
+    let description = extendDescription(normalized(o.description), tests, sections);
     if (description === null) {
       errors.push(`${key}: no "The manual test is here:" or "The manual tests are here:" line to add the links to`);
       continue;
@@ -177,14 +207,37 @@ export function buildPlan({ checks, verifications = [], candidates, overrides = 
       errors.push(`${key}: extended for ${es.map(e => e.ref).join(', ')}: set summaries["${key}"] in the overrides file to one summary covering the issue and every added test${proposed.length ? ` (proposed: ${proposed.map(s => `"${s}"`).join('; ')})` : ''}`);
       continue;
     }
-    if (description === normalized(o.description) && summary === o.summary) continue;
     // Links pinned by hand (overrides.pins) first, the others re-pinned.
-    const r = repinLinks(Object.entries(pins).reduce((d, [from, to]) => d.split(from).join(to), description), shas, readLines);
-    repinned.kept += r.kept;
-    repinned.moved += r.moved;
-    problems.push(...r.problems.map(p => `${key}: ${p}`));
-    plan.jira.push({ id: `e${plan.jira.filter(x => x.action === 'rewrite').length + 1}`, action: 'rewrite', key,
-      original: { summary: o.summary, description: o.description ?? '' }, summary, description: r.text, refs: es.map(e => e.ref) });
+    const repin = text => {
+      const r = repinLinks(Object.entries(pins).reduce((d, [from, to]) => d.split(from).join(to), text), shas, readLines);
+      repinned.kept += r.kept;
+      repinned.moved += r.moved;
+      problems.push(...r.problems.map(p => `${key}: ${p}`));
+      return r.text;
+    };
+    // Too long for JIRA: the description gets the links and a pointer, the added sections go to comments.
+    const refs = es.map(e => e.ref);
+    let spilled = [];
+    if (!fits(description)) {
+      spilled = spillComments(sections.filter(t => !holds([normalized(o.description)], t)));
+      if (!spilled) {
+        errors.push(`${key}: an added section of ${refs.join(', ')} is ${OVER} on its own: shorten it`);
+        continue;
+      }
+      description = extendDescription(normalized(o.description), tests, []);
+      if (!description.includes(POINTER_START)) description = `${description.replace(/\s*$/, '')}\n\n${POINTER_START}s below.`;
+      if (!fits(description)) {
+        errors.push(`${key}: ${OVER} even without the added sections: create a new issue for ${refs.join(', ')}`);
+        continue;
+      }
+    }
+    if (description !== normalized(o.description) || summary !== o.summary) {
+      plan.jira.push({ id: `e${plan.jira.filter(x => x.action === 'rewrite').length + 1}`, action: 'rewrite', key,
+        original: { summary: o.summary, description: o.description ?? '' }, summary, description: repin(description), refs });
+    }
+    for (const body of spilled) {
+      plan.jira.push({ id: `c${plan.jira.filter(x => x.action === 'comment').length + 1}`, action: 'comment', key, body: repin(body), refs });
+    }
   }
 
   // Comments, then closes.
@@ -192,6 +245,7 @@ export function buildPlan({ checks, verifications = [], candidates, overrides = 
     const t = test(e.ref);
     const text = String(e.extendText ?? '').trim();
     const body = linksTest(text, e.ref) ? text : `This also covers the manual test [${cleanTitle(t.title)}|${t.url}].\n\n${text}`;
+    if (!fits(body)) errors.push(`${e.ref}: its comment on ${e.extendKey} is ${OVER}: shorten it`);
     plan.jira.push({ id: `c${plan.jira.filter(x => x.action === 'comment').length + 1}`, action: 'comment', key: e.extendKey, body, refs: [e.ref] });
     issueOf[e.ref] = e.extendKey;
   }

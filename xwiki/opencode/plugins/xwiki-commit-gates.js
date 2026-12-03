@@ -3,8 +3,9 @@
 // Ports the Claude Code / Kimi Code PreToolUse commit hook (xwiki/scripts/check-diff.mjs) to opencode:
 // before a bash `git commit` runs, it throws — refusing the call — when the commit breaks a rule a diff
 // shows exactly, or that touches files whose skill the session has not loaded (once per skill; it
-// records the session's `skill` tool calls for that, through skill-gate.mjs) — see the shared scripts'
-// headers for the rules and the escape hatches. Its advice
+// records the session's `skill` tool calls for that, through skill-gate.mjs); and before a Maven install or
+// deploy on a feature-deploy-* branch still at the standard version (check-maven-install.mjs) — see the
+// shared scripts' headers for the rules and the escape hatches. Its advice
 // (heuristics that never refuse) is appended to the commit's tool result, since opencode cannot add
 // context before a tool runs without refusing it.
 //
@@ -25,9 +26,15 @@ const loadCheck = async () => {
   if (!home) return undefined;
   try {
     const { checkCommit } = await import(pathToFileURL(`${home}/xwiki/scripts/check-diff.mjs`).href);
+    const { checkMavenInstall } = await import(pathToFileURL(`${home}/xwiki/scripts/check-maven-install.mjs`).href);
     const { loadedBy, recordLoaded } = await import(pathToFileURL(`${home}/xwiki/scripts/skill-gate.mjs`).href);
     return {
       check: (command, cwd, sessionID) => {
+        let install = "";
+        try {
+          install = checkMavenInstall(command, { cwd });
+        } catch { /* a check that cannot run never refuses */ }
+        if (install) return { deny: install, context: "" };
         try {
           return checkCommit(command, { cwd, sessionId: sessionID });
         } catch {

@@ -52,6 +52,20 @@
         "Macros space translations"
       ]
     },
+    "Macro descriptors": {
+      "questions": [
+        "What translation keys does a new Java macro need so its name and description show in the editor's macro dialog?",
+        "I added a parameter to ScriptMacroParameters; which macros need keys for it?",
+        "Why does my macro's parameter show no description in the WYSIWYG macro dialog?",
+        "Do wiki macros also need translation keys for their name and description, or only Java macros?",
+        "What does the macro dialog show when an enum value or parameter group has no translation key?"
+      ],
+      "aliases": [
+        "macro descriptor",
+        "macro dialog",
+        "ScriptMacroParameters"
+      ]
+    },
     "Deprecating, renaming, never moving": {
       "questions": [
         "How do I remove an old translation key without breaking extensions that still use it?",
@@ -69,24 +83,24 @@
   },
   "proposed": {
     "related": [
-      "conventions/documentation.md",
-      "conventions/naming.md",
       "conventions/backward-compatibility.md",
+      "conventions/naming.md",
+      "conventions/versioning.md",
       "conventions/server-side-rendering.md"
     ],
     "applies-to": [
-      "**/ApplicationResources.properties",
-      "**/Translations.xml",
-      "**/*Translations.xml",
-      "**/src/main/resources/**/*.properties"
+      "**/ApplicationResources*.properties",
+      "**/*Translations*.xml",
+      "**/*MacroParameters.java"
     ]
   },
-  "source_hash": "c57a33a3e57c4d95b535f578892bd588ccb6cff23676a5e1741d41710852ddff",
+  "source_hash": "2b6d253151fc4089cecca09e4e64aa743c644a8eeacac4223b1fd7ad657ea805",
   "file_hash": "fb8556364b70b332c1c6db3de9078e800f70defcf4b3f353d1cd9bd9ee9d0bfe",
   "section_hashes": {
     "Translation key lifecycle (en_US only, registration, deprecation, moving)": "79fe85e4adab6a9f00b3597adbfaf14991ff325e128fa2d814fe482b09839ccb",
     "What committers maintain": "15071fb3a461681bbf8b517995b9efcfee91bffefca7d3dae74c0cbc73917fdf",
     "Where a translation resource lives": "19d564e760fe4fd02fe4aadfff73deaac2ca3b6e4ede132581559103a9099cff",
+    "Macro descriptors": "aa139195c08bbc8ab725426b9bb7e6e81684dc2f94fc0dcf263b37b692d9a3af",
     "Deprecating, renaming, never moving": "95a39aab194c93b9fdb79207d42ae5508181acf3ef92831097046696b41778ba"
   }
 }

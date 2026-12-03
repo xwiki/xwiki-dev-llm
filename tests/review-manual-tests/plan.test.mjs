@@ -1,7 +1,7 @@
 // What a review plan must hold before it can be previewed and applied, and the status object it writes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { itemDigest, jiraUrls, planHash, restValue, statusProps, unpinnedLinks, validatePlan } from '../../xwiki/skills/xwiki-review-manual-tests/tools/lib/plan.mjs';
+import { itemDigest, JIRA_TEXT_LIMIT, jiraUrls, planHash, restValue, statusProps, unpinnedLinks, validatePlan } from '../../xwiki/skills/xwiki-review-manual-tests/tools/lib/plan.mjs';
 
 const SHA = '7c8ae46f525c6f634f3303f4b1b8711e6751a552';
 const LINK = `https://github.com/xwiki/xwiki-platform/blob/${SHA}/a/LikeIT.java#L42`;
@@ -77,6 +77,14 @@ test('every GitHub link is pinned to the recorded commit of its repository', () 
   assert.deepEqual(unpinnedLinks(text, shas), ['https://github.com/xwiki/xwiki-platform/blob/master/',
     `https://github.com/xwiki/xwiki-commons/blob/${SHA}/`]);
   assert.ok(validatePlan({ review: { ...review, shas: {} } }).some(e => e.startsWith('review.shas')));
+});
+
+test('a JIRA text over the limit JIRA accepts is an error', () => {
+  const plan = { review, status: [] };
+  plan.jira = [{ id: 'c1', action: 'comment', key: 'XWIKI-1', body: 'x'.repeat(JIRA_TEXT_LIMIT + 1) }];
+  assert.ok(validatePlan(plan).some(e => e.includes('over JIRA\'s limit')));
+  plan.jira[0].body = 'x'.repeat(JIRA_TEXT_LIMIT);
+  assert.deepEqual(validatePlan(plan), []);
 });
 
 test('a redrafted item reusing an id is not taken for the one already applied', () => {
