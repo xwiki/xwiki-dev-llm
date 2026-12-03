@@ -98,7 +98,8 @@
       "questions": [
         "Who can see a confidential security issue in JIRA?",
         "How do I give an outside reporter access to a restricted JIRA security ticket?",
-        "Can the reporter of a security issue still see it if they are not in the security group?"
+        "Can the reporter of a security issue still see it if they are not in the security group?",
+        "Can a logged-out visitor see the name of the JIRA security group?"
       ],
       "aliases": [
         "JIRA security level",
@@ -120,11 +121,11 @@
       "conventions/security.md",
       "conventions/commit-messages.md",
       "servers/jira.md",
-      "conventions/code-comments.md"
+      "servers/index.md"
     ],
     "applies-to": []
   },
-  "source_hash": "07f074a8c6a3d46327cc15773015689802fb703143db7a0099c84f73c7172506",
+  "source_hash": "635470468f8390571e4d1b6db2a1fd26ebdee5262d146f47321a883791308323",
   "file_hash": "c4db5caeaeacde6fb9a81fd0392424e8d8728def19e1be1bfaf91e3bf3981119",
   "section_hashes": {
     "Do not disclose a vulnerability publicly until it is disclosed (durable rule)": "aaa0a71ea4e8223d15c49137ea043839067d0a08fd1a269524d9c78f29e364a9",
@@ -132,7 +133,7 @@
     "Merging a non-committer's security pull request": "08278abdc366872eccac67bdc86c724e4dbe1eaa6ac3e350d072610a5f4bbc4d",
     "Severity scoring — CVSS 4 (read the source before scoring)": "5a7780fa9ac7621790e281a7dd468464043ac79d57e6bebc67f16f5b4fcabe68",
     "JIRA security labels": "b8fe2212590c62a14f94c24b3840d93d6768336dee3de17fe53f777913cb39b1",
-    "Who can read a confidential issue": "d4ee0bbfb0868ceecd656b2fc009d19d8e060b2c78848c4fbf79887d316ff815",
+    "Who can read a confidential issue": "c410b7cab62de304e0bc136f41b4d6fb871e758c47c1dccae2d16b3d19207da8",
     "Related": "863eb2397ec3885432974b0b06fec13ecee28622d0feaa29fda76ecfaa104592"
   }
 }

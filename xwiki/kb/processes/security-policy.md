@@ -152,13 +152,12 @@ they achieve), per the policy's "Types of attackers/attacks":
 
 ## Who can read a confidential issue
 
-The **Security Level** field (`security`) set to the confidential level restricts the issue to the
+The **Security Level** field (`security`) set to `Confidential` restricts the issue to the
 security group. An outside person is given access through **Special Allowed Users**
 (`customfield_11570`, a user list) — for a later reporter of the same vulnerability, only when the
 issue reveals nothing beyond what they reported themselves. Whether being the issue's **Reporter**
-is enough on its own is unconfirmed: ask before relying on it. The level's exact name and the
-security group's name are visible only to an authenticated member; the `xwiki-jira` skill's REST
-reference says how to look them up.
+is enough on its own is unconfirmed: ask before relying on it. The security group's name is visible
+only to an authenticated member; the `xwiki-jira` skill's REST reference says how to look it up.
 
 ## Related
 

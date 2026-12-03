@@ -72,8 +72,8 @@ on the appropriate screen`). Set them right after, with the `update` block below
 field) and with `PUT /issue/KEY/assignee` and `{"name":"<username>"}` (204).
 
 **A confidential (security) issue** gets its level at creation, never afterwards — the issue would
-be public in between. Take the level's `id` from `GET /project/<KEY>/securitylevel` (empty unless the
-token's account is in the security group) and add `"security": {"id": "<id>"}` to the `fields`.
+be public in between: add `"security": {"name": "Confidential"}` to the `fields` (if refused,
+`GET /project/<KEY>/securitylevel` lists the levels — empty unless the account is in the security group).
 Who may read it, and `customfield_11570` (Special Allowed Users, set with
 `{"update":{"customfield_11570":[{"add":{"name":"<username>"}}]}}`): `kb/processes/security-policy.md`.
 
