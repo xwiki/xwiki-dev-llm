@@ -60,7 +60,7 @@ Every claim that would stop or retire a manual test goes to fresh verifier agent
 node <skill>/tools/build-plan.mjs <batch> --checks <checker outputs> --verify <verifier outputs>
 ```
 
-It writes `plan.json` (format and texts: `references/drafting.md`): one issue per `mergeGroup`, one rewrite per extended issue from its live JIRA text, its links re-pinned to `code-shas.txt`, comments, and each outcome's status object. It writes nothing and says why when judgment is missing: put each project's Affects Version and components, and one summary for an issue several tests extend, in `<batch>/plan-overrides.json` (`{"fields": {"XWIKI": {"affects", "components"}}, "summaries": {"<key>": "…"}}`); redo a merge group's differing drafts; re-check a test the verifier disagreed with, the verifier's missing parts in the brief, its output last. Pin each link it cannot re-pin in the overrides' `pins` (`{"<old link>": "<new link>"}`).
+It writes `plan.json` (format and texts: `references/drafting.md`): one issue per `mergeGroup`, one rewrite per extended issue from its live JIRA text, its links re-pinned to `code-shas.txt` (its added sections moved to comments when it would exceed JIRA's 32,767 characters), comments, and each outcome's status object. It writes nothing and says why when judgment is missing: put each project's Affects Version and components, and one summary for an issue several tests extend, in `<batch>/plan-overrides.json` (`{"fields": {"XWIKI": {"affects", "components"}}, "summaries": {"<key>": "…"}}`); redo a merge group's differing drafts; re-check a test the verifier disagreed with, the verifier's missing parts in the brief, its output last. Pin each link it cannot re-pin in the overrides' `pins` (`{"<old link>": "<new link>"}`).
 
 ## 6. Preview and approval
 
@@ -68,7 +68,7 @@ It writes `plan.json` (format and texts: `references/drafting.md`): one issue pe
 node <skill>/tools/preview.mjs <batch>/plan.json
 ```
 
-It escapes the JIRA texts, validates the plan, render-checks every text through JIRA, checks each rewrite's original is still live, computes every status object from the live one, and writes `PREVIEW.md` with the plan's hash (and `PREVIEW.json`, which apply checks). Fix every problem it lists and run it again, a text at its source (the checker output, then step 5 again): apply refuses a plan previewed with problems. Then give the user that one file for the whole batch, with the counts per outcome and the verifier disagreements first, and ask for approval of the hash. A change after approval means a new preview and a new approval.
+It escapes the JIRA texts, validates the plan (JIRA's length limit included), render-checks every text through JIRA, checks each rewrite's original is still live, computes every status object from the live one, and writes `PREVIEW.md` with the plan's hash (and `PREVIEW.json`, which apply checks). Fix every problem it lists and run it again, a text at its source (the checker output, then step 5 again): apply refuses a plan previewed with problems. Then give the user that one file for the whole batch, with the counts per outcome and the verifier disagreements first, and ask for approval of the hash. A change after approval means a new preview and a new approval.
 
 ## 7. Apply
 

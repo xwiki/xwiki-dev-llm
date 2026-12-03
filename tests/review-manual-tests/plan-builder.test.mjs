@@ -2,9 +2,9 @@
 // judgment is asked for.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPlan, cleanTitle, parseShas, rewriteKeys } from '../../xwiki/skills/xwiki-review-manual-tests/tools/lib/plan-builder.mjs';
+import { buildPlan, cleanTitle, parseShas, rewriteKeys, SPILL_TITLE, spillComments } from '../../xwiki/skills/xwiki-review-manual-tests/tools/lib/plan-builder.mjs';
 import { escapeMarkup } from '../../xwiki/skills/xwiki-review-manual-tests/tools/lib/jira-markup.mjs';
-import { validatePlan } from '../../xwiki/skills/xwiki-review-manual-tests/tools/lib/plan.mjs';
+import { JIRA_TEXT_LIMIT, validatePlan } from '../../xwiki/skills/xwiki-review-manual-tests/tools/lib/plan.mjs';
 
 const OLD = 'a'.repeat(40);
 const SHA = 'b'.repeat(40);
@@ -114,6 +114,41 @@ test('a link pinned by hand in the overrides replaces the inherited one before r
   const { plan, problems } = build({ overrides: { ...overrides, pins: { [gh(OLD, 2)]: pinned } } });
   assert.deepEqual(problems, []);
   assert.ok(plan.jira[2].description.includes(`[FooIT|${pinned}]`));
+});
+
+test('a rewrite over JIRA\'s limit keeps the links in the description and moves the added sections to comments', () => {
+  const long = n => `h4. ${n}\n${'* check that the macro is inserted with its parameters\n'.repeat(400).trimEnd()}`;
+  const big = checks.map(e => (e.ref === 'S.C' || e.ref === 'S.D' ? { ...e, extendText: long(e.ref.slice(2)) } : e));
+  const { plan, errors, problems } = build({ checks: big });
+  assert.deepEqual([errors, problems], [[], []]);
+  assert.deepEqual(validatePlan(plan), []);
+  const items = plan.jira.filter(x => x.key === 'XWIKI-1');
+  assert.deepEqual(items.map(x => `${x.id} ${x.action}`), ['e1 rewrite', 'c1 comment', 'c2 comment']);
+  assert.equal(items[0].description, `The manual tests are here:\n* [X|${page('X')}]\n* [C|${page('C')}]\n* [D|${page('D')}]\n\n` +
+    `h3. Existing automated coverage\n* [FooIT|${gh(SHA, 3)}]: a\n\nh3. Missing automated coverage\n* x\n\n` +
+    'Suggested location: {{FooIT}} (it)\n\n_Found by reviewing._\n\n' +
+    'The missing automated coverage of each manual test added to this issue is in the comments below.');
+  // Together the two sections are over the limit too: one comment each.
+  assert.deepEqual(items.slice(1).map(x => x.body), [`${SPILL_TITLE}\n\n${long('C')}`, `${SPILL_TITLE}\n\n${long('D')}`]);
+  assert.deepEqual(plan.status.find(s => s.ref === 'S.D').jira, ['XWIKI-1']);
+
+  // Rebuilt once applied: the sections are in a comment, nothing is left to write.
+  const applied = { summary: items[0].summary, description: items[0].description, resolution: null, comments: items.slice(1).map(x => x.body) };
+  const again = build({ checks: big, originals: { 'XWIKI-1': applied }, overrides: { fields: overrides.fields } });
+  assert.deepEqual(again.errors, []);
+  assert.ok(!again.plan.jira.some(x => x.key === 'XWIKI-1'));
+
+  // A single section over the limit is to shorten.
+  const huge = checks.map(e => (e.ref === 'S.C' ? { ...e, extendText: `h4. C\n${'* x'.repeat(JIRA_TEXT_LIMIT)}` } : e));
+  assert.ok(build({ checks: huge }).errors.some(e => e.includes('shorten it')));
+});
+
+test('spilled sections are split into comments under the limit', () => {
+  const sections = ['h4. A\n* a', 'h4. B\n* b', 'h4. C\n* c'];
+  assert.deepEqual(spillComments(sections), [`${SPILL_TITLE}\n\n${sections.join('\n\n')}`]);
+  const limit = SPILL_TITLE.length + 2 + 2 * sections[0].length + 2;
+  assert.deepEqual(spillComments(sections, limit), [`${SPILL_TITLE}\n\n${sections[0]}\n\n${sections[1]}`, `${SPILL_TITLE}\n\n${sections[2]}`]);
+  assert.equal(spillComments(sections, 10), null);
 });
 
 test('helpers', () => {
