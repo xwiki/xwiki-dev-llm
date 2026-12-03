@@ -89,7 +89,9 @@ below). When filing/curating an issue — Bug, Idea, Improvement, New Feature **
   Blocks`), and a screenshot of the element showing both the page and its DOM tree.
 - **Issue links** — link every related issue it names (the one that introduced the code involved, the
   one it follows up on, …) with a real JIRA link, by default **`Related`**; naming it in the
-  description alone does not show up in either issue's links.
+  description alone does not show up in either issue's links. A regression is linked to the issue
+  that introduced it with **`Causality`** and a dependency ("depends on") with **`Blocks`**, not
+  `Related`; the direction rule is in `xwiki-jira`'s `references/rest-api.md`.
 
 These conventions target the core projects (`XWIKI`, `XCOMMONS`, `XRENDERING`). **Some projects
 configure fewer fields** — e.g. `XDOCKER` has **no Component/s, no Affects Version/s and no Fix
