@@ -46,6 +46,11 @@ When a session establishes a fact worth keeping, run the **gate checklist** befo
       version needs it (an xwiki-contrib extension on an older parent).
 - [ ] **Generic** — true for XWiki developers in general, with no personal paths, machine state,
       credentials, or secrets. De-personalise it.
+- [ ] **Needed** — a model would get it wrong without it: not something it reads off the code, the
+      docs it is pointed at, or general knowledge. Only a non-obvious fact or trap pays its tokens.
+- [ ] **Agreed upstream** — a convention or process rule is stated on a dev.xwiki.org page the
+      committers agreed, cited in `sources:`. When no page says it, get it agreed and documented there
+      first; the KB follows dev.xwiki.org, it never leads it.
 - [ ] **Not already present** — search the KB with `kb-search` (and the relevant skills) first; if it exists, improve
       that entry instead of adding a duplicate. A fact has exactly one home.
 - [ ] **Right home** — a convention/architecture/process *fact* → the matching `kb/` subdirectory;
