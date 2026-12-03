@@ -16,6 +16,11 @@ per-module state behind, and stale `target/` (and locally-installed SNAPSHOTs) c
 hard-to-diagnose failures — including a jar from the Develocity build cache that lacks your edit,
 installed under `BUILD SUCCESS`.
 
+**On a `feature-deploy-*` branch, never install under the standard version.** Its poms keep
+`X.Y.Z-SNAPSHOT`, so an `install` replaces the standard snapshots in the shared `~/.m2` for every
+other build on the machine: switch the branch version first
+(`kb/processes/feature-deploy-branches.md#Building the branches locally`).
+
 ## Build with the JDK the branch targets — `xmvn`
 
 Never build on the machine default JDK without checking it: a too-new JDK fails in ways that read as

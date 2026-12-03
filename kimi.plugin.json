@@ -43,6 +43,11 @@
       "event": "PreToolUse",
       "matcher": "Bash",
       "command": "node \"./xwiki/scripts/check-diff.mjs\""
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "command": "node \"./xwiki/scripts/check-maven-install.mjs\""
     }
   ]
 }
