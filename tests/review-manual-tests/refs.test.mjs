@@ -33,6 +33,16 @@ test('every linked test is found once, in JIRA link syntax and bare', () => {
   assert.deepEqual(testRefsIn(text), ['S.A', 'S.B']);
 });
 
+test('parentheses inside a page name are part of the link, a closing one around it is not', () => {
+  const ref = 'Nested Spaces.Inherit permissions (no override)';
+  const url = viewUrl(ref);
+  assert.ok(url.includes('(no%20override)'));
+  for (const text of [`[Inherit|${url}]`, `see it (${url})`, `[Inherit](${url})`, `[Inherit|${url.replace('(', '%28').replace(')', '%29')}]`]) {
+    assert.ok(linksTest(text, ref), text);
+  }
+  assert.deepEqual(testRefsIn('(see https://test.xwiki.org/xwiki/bin/view/S/A)'), ['S.A']);
+});
+
 test('a dot inside a page name survives the round trip', () => {
   assert.equal(refOfUrl(viewUrl('Macros.Chart 1\\.2')), 'Macros.Chart 1\\.2');
 });
