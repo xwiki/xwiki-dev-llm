@@ -101,7 +101,7 @@ curl -s -w '\n%{http_code}\n' -X PUT \
 
 ## Link two issues
 
-The link types (`GET /rest/api/2/issueLinkType`, authenticated: the anonymous call returns no list) are
+The link types (`GET /rest/api/2/issueLinkType` lists them) are
 `Blocks` (inward "depends on", outward "blocks"), `Causality` ("is caused by" / "causes"), `Duplicate`
 ("is duplicated by" / "duplicates") and `Related` ("is related to" / "relates to"); `name` must be one
 of these, so `Dependency` fails with a 404. The link reads "<inwardIssue> <outward phrase>
