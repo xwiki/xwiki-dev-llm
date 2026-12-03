@@ -87,9 +87,10 @@ below). When filing/curating an issue — Bug, Idea, Improvement, New Feature **
 - **An accessibility issue** — search the open `wcag` issues first; a new one takes the label `wcag`,
   the broken success criterion's number and name in the `WCAG 2.1 Rule ids` field (`2.4.1 Bypass
   Blocks`), and a screenshot of the element showing both the page and its DOM tree.
-- **Issue links** — link every related issue it names (the one that introduced the code involved, the
-  one it follows up on, …) with a real JIRA link, by default **`Related`**; naming it in the
-  description alone does not show up in either issue's links.
+- **Issue links** — link every issue it names with a real JIRA link (naming it in the description
+  shows in neither issue's links): a regression to the issue that introduced it with **`Causality`**
+  ("is caused by"), others with **`Related`**. Type names and direction: `xwiki-jira`'s
+  `references/rest-api.md`.
 
 These conventions target the core projects (`XWIKI`, `XCOMMONS`, `XRENDERING`). **Some projects
 configure fewer fields** — e.g. `XDOCKER` has **no Component/s, no Affects Version/s and no Fix

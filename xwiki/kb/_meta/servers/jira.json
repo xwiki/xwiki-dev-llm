@@ -54,8 +54,7 @@
         "Which Component, Affects Version, and Fix Version fields are required on a new Jira bug or task?",
         "Which issue types can I pick for a Jira issue, and is Sub-task allowed?",
         "How do I link a new issue to the one that introduced the code, so the link shows up in Jira?",
-        "How should I word a Jira description so it explains the problem users see?",
-        "Does every Jira issue need an Affects Version, or can I skip it on a testneeded Task?"
+        "How should I word a Jira description so it explains the problem users see?"
       ],
       "aliases": [
         "required Jira fields",
@@ -228,20 +227,20 @@
   },
   "proposed": {
     "related": [
-      "conventions/versioning.md",
       "conventions/commit-messages.md",
+      "conventions/versioning.md",
       "processes/release-notes.md",
       "testing/flickers.md"
     ],
     "applies-to": []
   },
-  "source_hash": "25de328b61ce0af77991ac195b07661f0f3d914cac4f9d0a90f427ba7c6b792f",
+  "source_hash": "905b50258e9a76a9444e63716c11a079b9917079d3be9125b7756b89e4bb7c3e",
   "file_hash": "3cfc03db719c405cb5ed2b37926c2d0885273714bc7fcd211437a7275d3de69f",
   "section_hashes": {
     "JIRA (jira.xwiki.org) — access and issue-field conventions": "22f8c8fdd5dad93872a558af8f785059b48424c7faf447d48324655ff5311349",
     "Project keys": "0605a990f910e62b572b44a468737142a59b5124db44b3f6e7f30b9910e87ea9",
     "Whether to file an issue at all": "f710782c4ee0b0a3d0b3f3eadf73682f279d402094632a79047650a22b54de71",
-    "Issue-field conventions (every issue type)": "3c297671c834ea561a946057752e917e7445a233c88e31d36820919fad626664",
+    "Issue-field conventions (every issue type)": "aa39f7d99a7b80ab7eea91b72dfa7d10274d123dcfaeee7a63f2679c6037e062",
     "Tracking issues (work in several steps)": "a1f52542e82d984c14bb48775e6fc3692e34715f3b7598746eb017d7b2e9d2f7",
     "Dependency-upgrade issues": "5177237e72dd6cb1fe00eaf408b38338dc31da58e4fa149dd61019e1ac1e1079",
     "Flickering tests": "17683f0582ac801ca1519f13f2e8e0fd9e448b84a00109447e06da522fce9d08",

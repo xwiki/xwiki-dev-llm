@@ -101,8 +101,12 @@ curl -s -w '\n%{http_code}\n' -X PUT \
 
 ## Link two issues
 
-The link types are `Related` (relates to), `Causality` (causes / is caused by), `Dependency`
-(blocks / depends on) and `Duplicate`; `GET /rest/api/2/issueLinkType` lists them. Returns **201**:
+The link types (`GET /rest/api/2/issueLinkType` lists them) are
+`Blocks` (inward "depends on", outward "blocks"), `Causality` ("is caused by" / "causes"), `Duplicate`
+("is duplicated by" / "duplicates") and `Related` ("is related to" / "relates to"); `name` must be one
+of these, so `Dependency` fails with a 404. The link reads "<inwardIssue> <outward phrase>
+<outwardIssue>": "A depends on B" is `Blocks` with inwardIssue B and outwardIssue A, and "X is caused
+by Y" is `Causality` with inwardIssue Y and outwardIssue X. Returns **201**:
 
 ```bash
 curl -s -w '\n%{http_code}\n' -X POST \
