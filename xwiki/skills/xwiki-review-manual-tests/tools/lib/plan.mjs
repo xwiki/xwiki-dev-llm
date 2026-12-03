@@ -84,9 +84,7 @@ export function validatePlan(plan) {
     if ((x.summary ?? '').length > 255) errors.push(`${at}: summary over 255 characters`);
     pinned(at, x.description, x.body);
     for (const text of [x.description, x.body]) {
-      if ((text ?? '').length > JIRA_TEXT_LIMIT) {
-        errors.push(`${at}: ${text.length} characters, over JIRA's limit of ${JIRA_TEXT_LIMIT}: a rewrite moves its added sections to comments (build-plan.mjs does it), a new issue splits its merge group`);
-      }
+      if ((text ?? '').length > JIRA_TEXT_LIMIT) errors.push(`${at}: ${text.length} characters, over JIRA's limit of ${JIRA_TEXT_LIMIT}: build the plan again`);
     }
   }
   for (const [i, s] of (plan.status ?? []).entries()) {

@@ -5,7 +5,7 @@
  *   node preview.mjs <plan.json>
  *
  * It escapes every JIRA description and comment (lib/jira-markup.mjs) and saves the escaped plan back,
- * validates the plan (a text over JIRA's 32,767 characters included), checks each rewrite's original is still the issue's live text and each issue to
+ * validates the plan, checks each rewrite's original is still the issue's live text and each issue to
  * comment or close exists (and is open, to close), renders every text through JIRA and reports what
  * breaks, and computes each status object from the live one. PREVIEW.md, next to the plan, shows every
  * exact text (original and new for a rewrite), every status object, and the proof and verifier verdict
