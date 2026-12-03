@@ -41,6 +41,7 @@ test('installing a feature-deploy branch under the standard version is refused, 
   assert.match(deny, /feature-deploy-foo/);
   assert.match(deny, /19\.0\.0-SNAPSHOT/);
   assert.match(deny, /kb\/processes\/feature-deploy-branches\.md#Building the branches locally/);
+  assert.match(deny, /-Dmaven\.repo\.local=/);
   assert.ok(refused(dir, 'mvn -B -ntp deploy'));
   assert.ok(refused(dir, 'cd core && mvn install -N'));
 });
@@ -66,11 +67,16 @@ test('a build that installs nothing, another branch, or the branch version is le
   assert.ok(!refused(repo({ branch: 'XWIKI-123' }), 'mvn install'));
   assert.ok(!refused(repo({ version: '19.0.0-feature-deploy-foo-SNAPSHOT' }), 'mvn install'));
   assert.ok(!refused(repo({ version: '18.4.6' }), 'mvn install'));
+  assert.ok(!refused(dir, 'mvn -B -ntp install -Dmaven.repo.local=/tmp/m2-foo'));
+  assert.ok(!refused(dir, 'mvn -B -ntp install -D maven.repo.local=/tmp/m2-foo'));
+  assert.ok(refused(dir, 'mvn -B -ntp install -Dmaven.repo.local='));
 });
 
 test('repos out of scope and the escape hatch are let through', () => {
   assert.ok(!refused(repo({ remote: 'https://github.com/someone/fork.git' }), 'mvn install'));
   assert.ok(!refused(repo({ remote: null }), 'mvn install'));
-  assert.equal(checkMavenInstall('mvn install', { cwd: repo(), env: { XWIKI_LLM_COMMIT_GATES: 'off' } }), '');
+  assert.equal(checkMavenInstall('mvn install', { cwd: repo(), env: { XWIKI_LLM_INSTALL_CHECK: 'off' } }), '');
+  // The commit gates' switch is not this check's: turning those off keeps it.
+  assert.ok(checkMavenInstall('mvn install', { cwd: repo(), env: { XWIKI_LLM_COMMIT_GATES: 'off' } }) !== '');
   assert.ok(!refused(mkdtempSync(join(tmpdir(), 'check-maven-install-')), 'mvn install'));
 });

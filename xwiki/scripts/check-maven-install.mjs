@@ -6,8 +6,9 @@
 // `X.Y.Z-SNAPSHOT` version: the branch's artifacts would replace the standard snapshots in the shared
 // ~/.m2, and every other build on the machine (other sessions, other worktrees of the repo) would pick
 // them up. The rule and how to switch the version are in kb/processes/feature-deploy-branches.md.
+// An install into its own local repository (`-Dmaven.repo.local=…`) leaves ~/.m2 alone and is let through.
 //
-// Escape hatch, for a finding that is wrong: XWIKI_LLM_COMMIT_GATES=off in the environment.
+// Escape hatch, for a finding that is wrong: XWIKI_LLM_INSTALL_CHECK=off in the environment.
 //
 // Why a hook: the rule is in the KB, and nothing brings it up when a session runs a build: a session
 // working on such a branch installed its modules under master's version for days.
@@ -27,11 +28,12 @@ const HOME = "kb/processes/feature-deploy-branches.md#Building the branches loca
 const MAVEN = /^(?:.*\/)?(?:mvn|xmvn|mvnd|mvnw)(?:\.cmd)?$/;
 const PUBLISHING = new Set(["install", "deploy"]);
 const MAYBE_MAVEN = /mvn/;
+const OWN_REPO = /^(?:-D)?maven\.repo\.local=./;
 
 /**
- * The directories whose project a command line's Maven runs install or deploy: `cwd` as moved by every
- * `cd`/`pushd` before it, then by its `-f`/`--file` (a pom or its directory). Empty when the line does
- * not parse.
+ * The directories whose project a command line's Maven runs install or deploy into the shared local
+ * repository: `cwd` as moved by every `cd`/`pushd` before it, then by its `-f`/`--file` (a pom or its
+ * directory). Empty when the line does not parse.
  */
 export function installDirs(command, cwd) {
   const parsed = typeof command === "string" && MAYBE_MAVEN.test(command) && simpleCommands(command);
@@ -46,7 +48,7 @@ export function installDirs(command, cwd) {
     const i = tokens.findIndex((t) => t.flag && MAVEN.test(t.value));
     if (i === -1) continue;
     const args = tokens.slice(i + 1).map((t) => t.value);
-    if (!args.some((a) => PUBLISHING.has(a))) continue;
+    if (!args.some((a) => PUBLISHING.has(a)) || args.some((a) => OWN_REPO.test(a))) continue;
     let here = dir;
     const f = args.findIndex((a) => a === "-f" || a === "--file");
     const file = f !== -1 ? args[f + 1] : (/^--file=(.+)$/.exec(args.find((a) => a.startsWith("--file=")) || "") || [])[1];
@@ -91,12 +93,13 @@ function checkDir(dir, env) {
   return `XWiki feature-deploy check — this command installs the \`${branch}\` branch of ${root} under the`
     + ` standard version \`${version}\`: its artifacts would replace the standard snapshots in the shared`
     + ` ~/.m2, for every other build on this machine. Switch the repo to the branch version first, and reset`
-    + ` it before committing (${HOME}).\n`;
+    + ` it before committing (${HOME}), or install into a local repository of its own`
+    + ` (\`-Dmaven.repo.local=<dir>\`).\n`;
 }
 
 /** The whole hook for one Bash command in `cwd`: the refusal text, or "". */
 export function checkMavenInstall(command, { cwd = process.cwd(), env = process.env } = {}) {
-  if (/^off$/i.test(env.XWIKI_LLM_COMMIT_GATES || "")) return "";
+  if (/^off$/i.test(env.XWIKI_LLM_INSTALL_CHECK || "")) return "";
   return installDirs(command, cwd).map((dir) => checkDir(dir, env)).filter(Boolean).join("\n");
 }
 
