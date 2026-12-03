@@ -5,7 +5,7 @@
       "Where should translation strings for a Java or Velocity extension go, ApplicationResources.properties or a Translations page?",
       "What's the right way to rename a translation key that other extensions use?",
       "Can I move translation keys from one extension to another?",
-      "Why does my translated text not appear in other languages after I added a new bundle?"
+      "Do I need to register a new translation file on l10n.xwiki.org or in Weblate for it to be translated?"
     ],
     "aliases": [
       "i18n",
@@ -52,6 +52,19 @@
         "Macros space translations"
       ]
     },
+    "Macro descriptors": {
+      "questions": [
+        "What translation keys does a new Java macro need so its name and description show in the editor's macro dialog?",
+        "I added a parameter to ScriptMacroParameters; which macros need keys for it?",
+        "Why does my macro's parameter show no description in the WYSIWYG macro dialog?",
+        "Do wiki macros also need translation keys for their name and description, or only Java macros?"
+      ],
+      "aliases": [
+        "macro descriptor",
+        "macro dialog",
+        "ScriptMacroParameters"
+      ]
+    },
     "Deprecating, renaming, never moving": {
       "questions": [
         "How do I remove an old translation key without breaking extensions that still use it?",
@@ -69,24 +82,24 @@
   },
   "proposed": {
     "related": [
-      "conventions/documentation.md",
       "conventions/naming.md",
       "conventions/backward-compatibility.md",
-      "conventions/server-side-rendering.md"
+      "conventions/server-side-rendering.md",
+      "conventions/versioning.md"
     ],
     "applies-to": [
-      "**/ApplicationResources.properties",
-      "**/Translations.xml",
-      "**/*Translations.xml",
-      "**/src/main/resources/**/*.properties"
+      "**/ApplicationResources*.properties",
+      "**/*Translations*.xml",
+      "**/*MacroParameters.java"
     ]
   },
-  "source_hash": "c57a33a3e57c4d95b535f578892bd588ccb6cff23676a5e1741d41710852ddff",
+  "source_hash": "d976224a0c7013af48e614b1a8b0b159569a0891e986c804c8c1895b2f8d64af",
   "file_hash": "fb8556364b70b332c1c6db3de9078e800f70defcf4b3f353d1cd9bd9ee9d0bfe",
   "section_hashes": {
     "Translation key lifecycle (en_US only, registration, deprecation, moving)": "79fe85e4adab6a9f00b3597adbfaf14991ff325e128fa2d814fe482b09839ccb",
     "What committers maintain": "15071fb3a461681bbf8b517995b9efcfee91bffefca7d3dae74c0cbc73917fdf",
     "Where a translation resource lives": "19d564e760fe4fd02fe4aadfff73deaac2ca3b6e4ede132581559103a9099cff",
+    "Macro descriptors": "283dcf92515b8e56dbcce49cca959bb463985d2ce662323ec214b62f6b99b74d",
     "Deprecating, renaming, never moving": "95a39aab194c93b9fdb79207d42ae5508181acf3ef92831097046696b41778ba"
   }
 }

@@ -8,9 +8,9 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HTranslationBestPractices
   - https://dev.xwiki.org/xwiki/bin/view/Community/L10N/Conventions/
 provenance: official
-last-confirmed: 2026-08-13
+last-confirmed: 2026-12-03
 related: [conventions/documentation.md, conventions/naming.md, conventions/backward-compatibility.md, conventions/server-side-rendering.md]
-applies-to: ["**/ApplicationResources*.properties", "**/*Translations*.xml"]
+applies-to: ["**/ApplicationResources*.properties", "**/*Translations*.xml", "**/*MacroParameters.java"]
 ---
 
 # Translation key lifecycle
@@ -38,6 +38,14 @@ The rendering and escaping side (how to output a translation safely, in which sy
 - A **new** resource must additionally be declared on l10n.xwiki.org **and** in the Weblate
   synchronization scripts, otherwise it never gets translated.
 - Key names follow the L10N Conventions page (see `sources:`).
+
+## Macro descriptors
+
+Every macro, Java or wiki, needs keys for its name, description and content description, and for
+each parameter's name and description: `rendering.macro.<id>.name`, `.description`,
+`.content.description`, `.parameter.<name>.name`, `.parameter.<name>.description`, for every macro
+sharing a parameters bean (all script macros for `ScriptMacroParameters`). The macro dialog falls
+back to the Java source or wiki macro text, so a missing key goes unnoticed in English.
 
 ## Deprecating, renaming, never moving
 
