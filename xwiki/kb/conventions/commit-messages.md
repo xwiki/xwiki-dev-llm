@@ -4,7 +4,7 @@ stability: durable
 summary: The summary line is the JIRA key followed by the issue's title verbatim, with what this
   particular commit does listed as bullets in the body; or [Misc] when there is no issue.
 sources:
-  - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA/#HRule%3AAlwaysputaJIRAissuereferenceincommitmessages
+  - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/#HRule%3AAlwaysputanissuereferenceincommitmessages
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices
 provenance: official
 last-confirmed: 2026-10-24

@@ -11,7 +11,7 @@ summary: Every version has three parts (X.Y.Z), contrib included. Use the next r
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/
   - https://contrib.xwiki.org/xwiki/bin/view/Main/WebHome#HDevelopmentPractices
-  - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA/#HRule:Non-codeissuesareallowed
+  - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/#HRule:Non-codeissuesareallowed
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HDeprecation
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HUseone40sinceperversion
 provenance: official
