@@ -6,6 +6,7 @@ summary: Committers maintain only the en_US bundle (US spelling); translations s
   sync scripts; keys are never deleted or moved, only deprecated in place.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HTranslationBestPractices
+  - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HRenderingMacroTranslations
   - https://dev.xwiki.org/xwiki/bin/view/Community/L10N/Conventions/
 provenance: official
 last-confirmed: 2026-12-03
@@ -41,11 +42,13 @@ The rendering and escaping side (how to output a translation safely, in which sy
 
 ## Macro descriptors
 
-Every macro, Java or wiki, needs keys for its name, description and content description, and for
-each parameter's name and description: `rendering.macro.<id>.name`, `.description`,
-`.content.description`, `.parameter.<name>.name`, `.parameter.<name>.description`, for every macro
-sharing a parameters bean (all script macros for `ScriptMacroParameters`). The macro dialog falls
-back to the Java source or wiki macro text, so a missing key goes unnoticed in English.
+Every macro, Java or wiki, needs a key for each descriptor text the macro dialog shows (see
+`sources:`): `rendering.macro.<id>.name`, `.description`, `.content.description`,
+`.parameter.<name>.name`, `.parameter.<name>.description`, `.parameter.<name>.value.<VALUE>` (enum
+values), `.group.<groupId>.name`. Keys carry the macro id, so a parameter added to a shared bean needs
+them for every macro using it (all script macros for `ScriptMacroParameters`). Name and description
+fall back to the source text, so their absence goes unnoticed in English; enum values and groups fall
+back to the raw constant or id.
 
 ## Deprecating, renaming, never moving
 
