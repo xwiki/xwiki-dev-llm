@@ -1,0 +1,61 @@
+{
+  "file": {
+    "questions": [
+      "Why does my pull_request_target workflow fail with startup_failure on an xwiki repository?",
+      "Why can't I re-run a GitHub Actions run that failed at startup on a pull request?",
+      "How do I let a new workflow that uses pull_request_target run in xwiki-platform?",
+      "Why isn't the Sonar or backport workflow running on my pull request?"
+    ],
+    "aliases": [
+      "pull_request_target restriction",
+      "GitHub Actions startup failure",
+      "Actions policy allowlist",
+      "backport workflow",
+      "quality-pr-sonar"
+    ]
+  },
+  "sections": {
+    "GitHub Actions — the pull_request_target Actions policy": {
+      "questions": [
+        "How do the pull request workflows in xwiki-platform, xwiki-commons and xwiki-rendering get their CI configuration?",
+        "Which xwiki workflows depend on an organization Actions policy and why?",
+        "What do I need to know before adding or changing a GitHub Actions workflow that runs on pull requests?"
+      ],
+      "aliases": [
+        "xwiki/.github shared workflows",
+        "reusable workflows",
+        "PR workflow stubs"
+      ]
+    },
+    "Blocked by default": {
+      "questions": [
+        "Why did my GitHub run show 'GitHub restricts pull_request_target on public repositories by default'?",
+        "My pull request run ended with no job and no logs. How do I get it to run again?",
+        "How do I add a repository or workflow to the xwiki Actions policy so it stops failing at startup?",
+        "How can I check the xwiki organization's Actions policies with the gh CLI?"
+      ],
+      "aliases": [
+        "default policy for pull_request_target",
+        "restricted pull_request_target",
+        "startup_failure",
+        "Actions policy event allowlist",
+        "gh api actions policies"
+      ]
+    }
+  },
+  "proposed": {
+    "related": [
+      "servers/index.md"
+    ],
+    "applies-to": [
+      "**/.github/workflows/*.yml",
+      "**/.github/workflows/*.yaml"
+    ]
+  },
+  "source_hash": "969e3a935bdfb30d419896c385b0c2e10f4f3df9389ea56ada02c6005ddfcbde",
+  "file_hash": "55ee86721d47c8274924751b4948fdef8b2fd626e7d429831c5f24ca837821db",
+  "section_hashes": {
+    "GitHub Actions — the pull_request_target Actions policy": "94d12dea958175d3467bdb486824f62ef9d2e9a17c543dd5f2193829b5e170ad",
+    "Blocked by default": "15053e43a3e2dc466dd51dfdf18828271a7e0998a310d43f46bf1df86bc5bc22"
+  }
+}
