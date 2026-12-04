@@ -186,6 +186,10 @@ does not block. "Different" is decided per finding: one the original bug masked 
 error or an empty table in its place) is a regression. This classification applies to every
 severity, since the release decision depends on it.
 
+When the `wsg-check` MCP is configured (`docs/setup.md`, "wsg-check"), a fix that touches front-end weight may run
+`check_url` on its pages in both phases and report the difference between them. Absolute scores on a local
+instance mean nothing. Without the tool, skip this and say nothing about it.
+
 ## 6. Evidence
 
 Every check carries, whatever the evidence level (layout and details: the tester brief):

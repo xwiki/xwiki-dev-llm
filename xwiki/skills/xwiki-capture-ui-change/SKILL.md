@@ -278,6 +278,9 @@ If the assertions differ and the pixels do not, the *fixture* is the problem: fi
 state where the two diverge — keyboard focus is the reliable one — and say so in the caption rather
 than implying a visual regression that was never there.
 
+If the `wsg-check` MCP is configured (`docs/setup.md`), run `check_url` on the shot pages in both states, report
+the difference only (local scores mean nothing). Otherwise say nothing.
+
 ## 5. Deliver: attach to the JIRA issue and the PR body
 
 The images go on the **JIRA issue** and in the **PR body** — see `kb/servers/jira.md` (under the
