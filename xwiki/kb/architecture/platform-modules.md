@@ -63,8 +63,8 @@ configuration affects every artifact.
 
 A module tells the Extension Manager what it *provides*, beyond its own id, through the
 `xwiki.extension.features` property in its pom. That is how one artifact can stand in for another —
-a renamed module keeping its old id as a feature, or a `-legacy` variant standing in for the module
-it re-exports — so an installed extension depending on the old id still resolves. Changing or
+a renamed module keeping its old id as a feature, or a weaving `-legacy` module standing in for the
+module it wraps — so an installed extension depending on the old id still resolves. Changing or
 dropping a feature is therefore a compatibility change, not a rename.
 
 ## Where to go deeper

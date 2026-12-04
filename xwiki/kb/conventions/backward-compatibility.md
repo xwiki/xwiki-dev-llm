@@ -95,10 +95,11 @@ a VOTE. Never put new logic in a legacy module (see [[code-style]]).
 Each repo hosts its legacy modules in one place: `xwiki-commons-core/xwiki-commons-legacy/`,
 `xwiki-platform-core/xwiki-platform-legacy/`, `xwiki-rendering-legacy/`.
 
-A `-legacy` module is the backward-compatibility companion of a main module. It re-exports the same
-`xwiki.extension.features` as the main module and, when it must keep an API that the main module has
-dropped, it **weaves the main artifact's bytecode with AspectJ** (`aspectj-maven-plugin` +
-`<weaveDependency>`) so the produced legacy jar is a full *replacement* of the main jar:
+A `-legacy` module is the backward-compatibility companion of a main module. When it only adds
+classes, it depends on the main module and declares no feature of it. When it must keep an API that
+the main module has dropped, it **weaves the main artifact's bytecode with AspectJ**
+(`aspectj-maven-plugin` + `<weaveDependency>`) so the produced legacy jar is a full *replacement* of
+the main jar:
 
 - A removed **whole type** is re-added as a plain `.java` file in the legacy module (same package).
 - A removed **member** is re-added by an aspect: an inter-type declaration for a concrete class, or a
@@ -108,6 +109,10 @@ dropped, it **weaves the main artifact's bytecode with AspectJ** (`aspectj-maven
   main jar from the test classpath, and declares the main artifact once as `<type>pom</type>` (trigger)
   and once as `provided` (weaving source). Because it now bundles the main classes, its
   `xwiki.jacoco.instructionRatio` is pinned low.
+- A weaving legacy module, and only a weaving one, declares the main artifact's id
+  (`<groupId>:<artifactId>`) in `xwiki.extension.features`. Without it, the Extension Manager does not
+  see the main module as installed: an extension depending on it gets a second copy installed, or
+  fails to install offline.
 - Because the woven legacy jar *replaces* the main jar, the WAR must never contain both: the
   xwiki-platform `xwiki-platform-distribution-war-legacydependencies` pom **bans** the main artifact
   (enforcer `bannedDependencies`) and **excludes** it from the clean dependency tree. So the first
