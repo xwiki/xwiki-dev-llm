@@ -4,8 +4,8 @@
  *
  *   node select.mjs --out <batch dir> --tests <ref or URL>...      the tests the user named
  *   node select.mjs --out <batch dir> --tests-file <file>          one ref or URL per line
- *   node select.mjs --out <batch dir> --backlog [N]                the next N unreviewed: most runs on the last 3 majors
- *                                                                  first, then the tests with none (N=50)
+ *   node select.mjs --out <batch dir> --backlog [N]                the next N unreviewed with runs on the last 3 majors,
+ *                                                                  most runs first (N=50)
  *   node select.mjs --out <batch dir> --incremental [--since YYYY-MM-DD] [--limit N]
  *                                                                  tests changed since their review marker, then never-reviewed
  *                                                                  tests created since --since (default: the oldest marker)
@@ -157,11 +157,11 @@ if (opt('--tests') || opt('--tests-file')) {
   writeFileSync(cacheFile, JSON.stringify(counts));
   if (unread.length) console.log(`run pages not read (their runs are missing from the ranking; run again to retry): ${unread.join(', ')}`);
   const ranking = rankByRuns(Object.entries(counts).map(([name, runs]) => ({ name, runs })), tests, majors);
-  const ranked = new Set(ranking.map(x => x.ref));
-  const unrun = tests.map(canonical).filter(r => !ranked.has(r)).sort().map(ref => ({ ref, runs: 0, perMajor: {} }));
   const reviewed = new Set((await solr('property.QA.AutomatedTestStatusClass.notes:"Coverage reviewed on"')).map(r => canonical(r.pageFullName)));
-  console.log(`${tests.length} tests; majors ${majors.join(', ')}: ${ranking.length} with runs; ${reviewed.size} already reviewed`);
-  for (const [i, x] of [...ranking, ...unrun].entries()) {
+  // A test with no run on the last majors is one the QA team no longer executes: automating it would add build time
+  // for a check nobody misses, so the backlog leaves it out (name it with --tests to review it anyway).
+  console.log(`${tests.length} tests; majors ${majors.join(', ')}: ${ranking.length} with runs, ${tests.length - ranking.length} without (left out); ${reviewed.size} already reviewed`);
+  for (const [i, x] of ranking.entries()) {
     if (picked.length >= n) break;
     const extra = { rank: i + 1, runs: x.runs, perMajor: x.perMajor };
     if (reviewed.has(x.ref)) skipped.push({ ref: x.ref, rank: i + 1, skip: 'reviewed' });
