@@ -1,6 +1,6 @@
 ---
 name: xwiki-forum
-description: Draft, post or edit a topic or reply on forum.xwiki.org — brainstorming, proposal, vote, vote result. Load it when you start drafting, not only when posting. To only search or read the forum, use the discourse MCP directly; to close a developer's own topics in their daily sweep, use xwiki-daily-close.
+description: Draft, post or edit a topic or reply on forum.xwiki.org — brainstorming, proposal, vote, vote result. Load it when you start drafting, not only when posting. To only search or read the forum, use the discourse MCP directly; to close a developer's own topics in their daily sweep, use xwiki-daily-close; for feedback on or a reply to someone else's proposal use xwiki-proposal-feedback.
 ---
 
 The forum is reached through the plugin's `discourse` MCP. Its write tools exist only when a forum

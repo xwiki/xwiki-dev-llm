@@ -1,0 +1,19 @@
+{
+  "title": "Web Sustainability Guidelines",
+  "edition": "Group Note Draft",
+  "lastModified": "2026-08-25",
+  "category": [
+    { "id": "1", "name": "Introduction" },
+    {
+      "id": "3",
+      "name": "Web Development",
+      "guidelines": [
+        { "id": "set-goals", "url": "https://example.test/#set-goals", "guideline": "Set goals", "subheading": "Out of scope.", "criteria": [] },
+        { "id": "minify", "url": "https://example.test/#minify", "guideline": "Minify and remove unused code", "subheading": "Ship less code.", "criteria": [
+          { "id": "minification", "title": "Minification", "description": "Minify assets." }
+        ] },
+        { "id": "modularize", "url": "https://example.test/#modularize", "guideline": "Modularize bandwidth-heavy components", "subheading": "Load on demand.", "criteria": [] }
+      ]
+    }
+  ]
+}
