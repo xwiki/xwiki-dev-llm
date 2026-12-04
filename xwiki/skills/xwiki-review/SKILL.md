@@ -64,6 +64,7 @@ single `@since` fix.
 | **History** | always |
 | **Conventions** | always |
 | **Defensive conventions** | always — at `full` depth, replaced by §2b |
+| **Sustainability** | the change touches front-end or runtime-weight resources, as its section of `references/reviewers.md` lists; otherwise do not start it |
 
 Say in one line which ran and which did not, and why. Give each agent its role name, the pack
 directory, the plugin's absolute root (in Claude Code `${CLAUDE_PLUGIN_ROOT}`, in Kimi Code
