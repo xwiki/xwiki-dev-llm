@@ -192,3 +192,30 @@ and no `export` — the file is sourced:
 XWIKI_USER=MyUserName
 XWIKI_PASSWORD=<your-xwiki.org-password>
 ```
+
+## `wsg-check` (optional companion MCP server)
+
+[`wsg-check`](https://github.com/ivanoats/wsg-check) audits a URL against the W3C Web Sustainability Guidelines
+(WSG, the standard XWiki uses) and exposes it to Claude as the `check_url` tool. With it configured,
+`xwiki-capture-ui-change` measures whether a front-end change makes a page heavier, and `xwiki-manual-test` can do the
+same on the pages a fix touches. Without it both skills run exactly as before.
+
+It is not part of this plugin's MCP configuration: it is a local process started through `npx`, and the plugin ships
+remote servers only. Install it yourself (Apache-2.0, Node.js 22 or later, no account, stdio only):
+
+```bash
+claude mcp add wsg-check -- npx -y -p @sustainablewebsites/wsg-check wsg-check-mcp
+```
+
+Pin a version in the `npx` arguments (`@sustainablewebsites/wsg-check@<version>`) if you want reproducible scores. Other
+hosts: use the `command` and `args` shown in the [project's MCP section](https://github.com/ivanoats/wsg-check#use-with-ai-assistants-mcp).
+
+Notes:
+
+- Local URLs are allowed by default, which is what the skills need (`http://localhost:8080/xwiki/...`). A page the
+  assistant reads could try to steer it into requesting a service on your machine; add `--no-local` after
+  `wsg-check-mcp` if you never check a local instance.
+- `check_url` sends the page's hostname to the Green Web Foundation for a green-hosting lookup, except for local
+  hostnames.
+- The score of a local instance means little: no CDN, no compression, no green host. The skills compare the same page in
+  two states and report the difference only.

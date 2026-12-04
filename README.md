@@ -205,6 +205,17 @@ means it needs nothing.
 | **IT slot limiter** (`xwiki/scripts/xwiki-it-slot.mjs`) | Caps concurrent Docker IT runs on one machine (2 by default). Several agents starting one at once starve the Docker daemon, and starvation surfaces as a `beforeAll` failure that reads like a product bug. Also runs testcontainers with a ryuk the daemon accepts, so runs on old XWiki parents stop leaking containers and networks |
 | **Repeat-run oracle** (`xwiki/scripts/xwiki-it-repeat.mjs`) | Runs one functional test N times on one configuration and reports the pass **rate** — a flicker is a probability, and "it passed" is not evidence that a fix worked. Keeps each failing repetition's report, screenshot and video |
 
+### Optional companions
+
+Neither is required, and neither is a plugin dependency: a missing dependency would stop the whole `xwiki` plugin from loading.
+
+| Companion | What it adds | Install |
+|---|---|---|
+| [`wsg-check`](https://github.com/ivanoats/wsg-check) (Apache-2.0) | An MCP server with `check_url`, which scores a page against the W3C Web Sustainability Guidelines. `xwiki-capture-ui-change` runs it on the released and the patched page and reports the difference; `xwiki-manual-test` can run it on pages a fix touches | [docs/setup.md](docs/setup.md#wsg-check-optional-companion-mcp-server) |
+| [`green-claude`](https://github.com/Institut-du-Numerique-Responsable/green-claude) by the Institut du Numérique Responsable (code Apache-2.0, rules CC BY 4.0) | Eco-design rules applied while Claude writes code: general rules, rules for 24 languages and frameworks, and a local audit script, drawn from RGESN 2024, GR491, the Green Software Foundation and the WSG. Its hooks are opt-in and its plugin install does not enable them | `/plugin marketplace add Institut-du-Numerique-Responsable/green-claude` then `/plugin install green-claude@green-claude` |
+
+XWiki's reference standard is the WSG, which `xwiki-proposal-feedback` reads. The RGESN and GR491 advice of `green-claude` is supplementary.
+
 ## Setup
 
 Optional, all of it — see **[docs/setup.md](docs/setup.md)** for the environment variables and the
