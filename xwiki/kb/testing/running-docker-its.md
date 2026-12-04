@@ -10,7 +10,7 @@ summary: How the browser container reaches XWiki under each servlet engine and w
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/Testing/DockerTesting/
 provenance: official
-last-confirmed: 2026-11-14
+last-confirmed: 2026-12-04
 related: [testing/strategy.md, testing/docker-test-framework.md, servers/jenkins.md, testing/ci-watch.md, testing/flickers.md]
 ---
 
@@ -111,6 +111,13 @@ A run proves a fix only once the WAR is shown to carry it (`javap -p` the class 
   runs;
 - a remote timestamped SNAPSHOT in `~/.m2` beats your `install`: delete `<artifact>/<version>-SNAPSHOT/`
   there and install again;
+- the WAR ships the `-legacy` module that weaves your module (resources included), not your module:
+  `install` that legacy module too (`xwiki-build`);
+- the extension was provisioned from Nexus (`standardFlavor = true` especially): the extension manager
+  resolves an extension's dependencies in the repository it got that extension from first, so a
+  flavor you did not install brings its dependencies from nexus-snapshots, your installed ones
+  included. `install` the flavor modules (`-Pdistribution`); each extension's source is the
+  `<repository><id>` of its `.xed` under `target/<combo>/…/data/extension/repository/`;
 - the jar was installed without `clean` (`xwiki-build`);
 - the run was restored from the Develocity cache: no `Tests run:` line. Add
   `-Ddevelocity.cache.local.enabled=false -Ddevelocity.cache.remote.enabled=false`.
