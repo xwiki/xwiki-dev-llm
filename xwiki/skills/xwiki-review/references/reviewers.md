@@ -146,3 +146,19 @@ where. Nothing else. **Never write the word** above explains why this framing is
 
 Report a breach as the missing mechanism at a location: "line 42 writes `$doc.title` to the page
 without `$escapetool.xml`". That sentence is the entire finding.
+
+## Sustainability
+
+Runs only when the diff touches resources that weigh on the running instance or the browser: JavaScript,
+CSS or LESS, Velocity templates, XAR pages that ship JS/CSS extensions or pages, images and media,
+WebJar or npm dependencies, scheduled jobs or polling. Check the change against the W3C Web
+Sustainability Guidelines (WSG) rules in scope, read with
+`node <plugin root>/scripts/wsg.mjs <id|section>...` (3 for code and assets, 2 for media, animation and
+notifications; `--list` shows the rest), never from memory and never the whole guidelines file. When it
+fails (exit 2), still review, cite no WSG ID and say in one line that citations are missing.
+
+Report what the diff itself adds: asset weight, extra requests, missing caching or lazy loading, code
+shipped but unused, a heavy new dependency, polling where an event would do. Each finding names the
+WSG ID in `source:` and the added bytes, requests or frequency, as an estimate with its assumptions. No
+generic sustainability advice, and nothing on weight the change did not add. Findings are `minor` or
+`suggestion` unless the change makes a page measurably slower in a case that will happen.
