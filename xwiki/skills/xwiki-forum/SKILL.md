@@ -29,6 +29,11 @@ credential is set (see `kb/servers/index.md`); without one, give the developer t
   `short_url` as `![alt](upload://…)`.
 - Nothing about an undisclosed vulnerability, ever: `kb/processes/security-policy.md`.
 
+## Sustainability check
+
+For a brainstorming or proposal topic, run the advisory check of `xwiki-proposal-feedback` ("The
+developer's own proposal") on the draft before showing it for confirmation.
+
 ## Confirm, then post
 
 It posts under the developer's account. Before any create or edit call, show these fields

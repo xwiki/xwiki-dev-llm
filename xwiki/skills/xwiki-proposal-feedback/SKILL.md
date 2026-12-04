@@ -29,15 +29,27 @@ animation and notifications), or `--list`. When it fails (exit 2), still draft t
 rule IDs, and say the citations are missing. A KB topic of XWiki-specific notes keyed by WSG ID may
 exist; use it when `xwiki-knowledge` finds one, never rely on it.
 
-**Reply shape**, in this order:
+**Estimate and alternatives**, the same for any proposal:
 
-1. **Questions about the need**: who asked for it, expected usage, how often.
-2. **Order-of-magnitude cost estimates**, each with its assumptions stated (extra bytes per page
-   view, requests per minute, stored data growth) and labelled as an estimate. Never present a
-   guess as a measurement.
-3. **One or two lighter alternatives**, including dropping the feature or making it opt-in.
+- **Order-of-magnitude cost estimates**, each with its assumptions stated (extra bytes per page
+  view, requests per minute, stored data growth) and labelled as an estimate. Never present a
+  guess as a measurement.
+- **One or two lighter alternatives**, including dropping the feature or making it opt-in.
 
-Short, as `xwiki-forum` asks: bullets over paragraphs, end with the question wanted answered.
+**Reply shape** for someone else's proposal, in this order: questions about the need (who asked for
+it, expected usage, how often), the estimates, the alternatives. Short, as `xwiki-forum` asks:
+bullets over paragraphs, end with the question wanted answered.
+
+## The developer's own proposal
+
+`xwiki-forum` (brainstorming or proposal topic) and `xwiki-jira` (new feature or improvement issue)
+send the developer's own draft here, before it is shown for confirmation. Apply the gate; silent
+means no mention. Otherwise show the estimates and alternatives next to the draft as advice, not
+inside it. The developer decides whether the draft changes, and the check never blocks the post.
+Cite rule IDs as above; when `wsg.mjs` fails, draft anyway and say the citations are missing.
+
+For a JIRA issue the developer keeps as is, state the cost in the issue's risks or scope text. Add
+no field or label.
 
 ## When the developer only wants to read
 

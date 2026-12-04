@@ -83,6 +83,8 @@ per `kb/servers/jira.md`. Pass `--no-input` only when every required field is su
    **Fix Version/s** (usually none until the issue is closed — see that file). Write the description
    in JIRA wiki markup, explaining the *user-visible* problem, following "Wiki-markup gotchas" in that
    file, and preview it with the render endpoint described there.
+   For a new feature or improvement, also run the advisory check of `xwiki-proposal-feedback`
+   ("The developer's own proposal") on the draft.
 3. Show the user the drafted summary + description + fields, then create.
 4. Read the description back rendered, link the related issues (see `kb/servers/jira.md`), then
    report the created key and URL.
