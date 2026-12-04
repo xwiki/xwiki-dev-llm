@@ -20,10 +20,14 @@ To add a lens, add a section; the skill keeps its name. Only the sustainability 
 background jobs, stored data growth, external calls, or media. Otherwise stay silent, and do not
 mention the lens.
 
-**Rules.** The reference is the W3C Web Sustainability Guidelines (WSG):
-https://w3c.github.io/sustainableweb-wsg/. Cite rule IDs from it, fetched there rather than
-recalled. Search the KB for a sustainability topic with `xwiki-knowledge` first: once one exists, it
-holds the XWiki-specific reading of those rules.
+**Rules.** The reference is the W3C Web Sustainability Guidelines (WSG),
+https://w3c.github.io/sustainableweb-wsg/. Cite rule IDs (`3.7`) read through
+`node "$XWIKI_LLM_HOME/xwiki/scripts/wsg.mjs" <id|section>...` (in Claude Code, under
+`${CLAUDE_PLUGIN_ROOT}/scripts/`), never recalled: it prints only the in-scope rules, at the commit
+the plugin pins. Ask for the section matching the weight found (3 for code and assets, 2 for media,
+animation and notifications), or `--list`. When it fails (exit 2), still draft the reply, cite no
+rule IDs, and say the citations are missing. A KB topic of XWiki-specific notes keyed by WSG ID may
+exist; use it when `xwiki-knowledge` finds one, never rely on it.
 
 **Reply shape**, in this order:
 
