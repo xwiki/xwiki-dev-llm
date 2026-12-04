@@ -1,0 +1,55 @@
+name: wsg-pin
+
+# Keeps xwiki/scripts/wsg-pin.json current. Weekly, it asks whether the W3C Web Sustainability Guidelines
+# changed upstream since the pinned commit and, if so, opens (or updates) one pull request that bumps the
+# pin and lists what changed. Deciding what a new guideline means for wsg-scope.json stays with a human.
+# No LLM is called. The diff logic is scripts/wsg-pin-update.mjs.
+#
+# Pull requests opened with GITHUB_TOKEN do not trigger other workflows, so validate.yml does not run on
+# this PR by itself: push an empty commit to its branch, or close and reopen the PR, to get the checks.
+# The repository setting "Allow GitHub Actions to create and approve pull requests" must be on.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: wsg-pin
+  cancel-in-progress: false
+
+jobs:
+  wsg-pin:
+    # A fork has no upstream master to keep current and its schedule would only add noise.
+    if: github.repository == 'xwiki/xwiki-dev-llm'
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: automation/wsg-pin
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check upstream
+        id: check
+        run: node scripts/wsg-pin-update.mjs --body "$RUNNER_TEMP/body.md"
+      - name: Open or update the pull request
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add xwiki/scripts/wsg-pin.json
+          git commit -m "[Misc] Bump the WSG pin to the latest upstream guidelines"
+          # The branch is derived from master every run, so a force push replaces the previous attempt.
+          git push --force origin "$BRANCH"
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')" ]; then
+            gh pr edit "$BRANCH" --title "[Misc] Bump the WSG pin to the latest upstream guidelines" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$BRANCH" --base "${{ github.event.repository.default_branch }}" \
+              --title "[Misc] Bump the WSG pin to the latest upstream guidelines" --body-file "$RUNNER_TEMP/body.md"
+          fi

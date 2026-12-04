@@ -35,11 +35,12 @@ export async function fetchGuidelines(pin, fetchImpl = fetch) {
   return JSON.parse(await res.text());
 }
 
-// Every guideline of the document, keyed by its `<section>.<n>` ID.
+// Every guideline of the document, keyed by its `<section>.<n>` ID. `slug` keeps upstream's own stable
+// anchor name, which survives a renumbering.
 export function indexGuidelines(doc) {
   const byId = new Map();
   for (const section of doc.category ?? []) {
-    (section.guidelines ?? []).forEach((g, i) => byId.set(`${section.id}.${i + 1}`, { ...g, id: `${section.id}.${i + 1}` }));
+    (section.guidelines ?? []).forEach((g, i) => byId.set(`${section.id}.${i + 1}`, { ...g, slug: g.id, id: `${section.id}.${i + 1}` }));
   }
   return byId;
 }
