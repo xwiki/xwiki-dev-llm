@@ -3,7 +3,7 @@
  * evidence. Part of ci-check.mjs.
  */
 
-import { failedNodesOf, stagesOf, stepConsole, stepLog } from '../../../../scripts/jenkins.mjs';
+import { failedNodesOf, grepLog, stagesOf, stepConsole, stepLog } from '../../../../scripts/jenkins.mjs';
 
 // ---- What a red build says about itself ------------------------------------------------------
 // Narrow, explicitly listed patterns, matched in-script against the console log. Anything they do
@@ -15,7 +15,9 @@ const INFRA_PATTERNS = [
   { id: 'github-unreachable', re: /fatal: unable to access 'https:\/\/github\.com|Failed to connect to github\.com/ },
   {
     id: 'repository-unreachable',
-    re: /Could not transfer artifact .* (Connection timed out|Connection reset|502|503)/
+    // A 500 too: on 2026-12-03 nexus-snapshots answered `status code: 500` for hours, failing a deploy
+    // and two builds' parent POM, and the deploy was read as a break with 15 suspects to blame.
+    re: /Could not transfer artifact .* (Connection timed out|Connection reset|50[0-4])/
   },
   { id: 'agent-lost', re: /Agent went offline|channel is already closed|Connection was broken: java\.io\.IOException/ },
   { id: 'disk-full', re: /No space left on device/ },
@@ -181,6 +183,7 @@ const stageKey = name => (name || 'unknown stage')
 export async function diagnose(buildUrl) {
   const broken = (await stagesOf(buildUrl))
     .filter(stage => stage.status === 'FAILED' || stage.status === 'ABORTED');
+  if (!broken.length) return diagnoseStages([await preStageBag(buildUrl)]);
   // One bag per failed stage, never merged. A broken build usually fails in a *cascade* — Main
   // breaks, so TestRelease breaks, so the quality gate breaks — and pooling their logs lets the
   // highest-priority matcher anywhere in the pile decide, which makes the answer depend on how far
@@ -204,6 +207,21 @@ export async function diagnose(buildUrl) {
     stages.push(bag);
   }
   return diagnoseStages(stages);
+}
+
+/**
+ * The one bag of a red build no stage failed in: it died before its first stage (checkout, the
+ * parent POM, the agent), so its log is the few KB of that setup and holds the cause.
+ *
+ * The only place a build's own console is read, and only through `grepLog`, which streams it, keeps
+ * the lines worth matching and stops at `maxBytes`: the ~80 MB of a full build is never at stake.
+ * On 2026-12-03 two Environment Tests builds failed this way in two minutes, on the parent POM
+ * Nexus answered with a 500, and having no stage to read crashed the sweep.
+ */
+async function preStageBag(buildUrl) {
+  const lines = await grepLog(`${buildUrl}/consoleText`, [...NAMED_PATTERNS, /\[ERROR\]/],
+    { max: 60, lineLength: 1000, maxBytes: 2e6 });
+  return { name: null, lines: keep(lines), truncated: [], nodeError: null };
 }
 
 /** `diagnose` past the network: the cause of a build's failed-stage bags, and the infra beside it. */
@@ -263,8 +281,14 @@ async function causeOf(stages) {
   const infra = stages.map(bag => infraOf(bag));
   const code = stages.filter((bag, index) => !infra[index]);
   const fromCode = code.length ? await codeCauseOf(code) : null;
+  // `codeCauseOf` reads a stage's whole log when its tail named nothing, and the infrastructure line
+  // may only be there: stable-18.4.x #359's tail held `HttpResponseException: status code: 500`, the
+  // `Could not transfer artifact` line saying where came with the rest, and the deploy read as a
+  // break. Decide again on what the bags now hold; each fetches its log once, so this ends.
+  if (stages.some((bag, index) => !infra[index] && infraOf(bag))) return causeOf(stages);
   if (fromCode && fromCode.kind !== 'unclassified') return fromCode;
-  return infra.find(Boolean) || fromCode;
+  // No bag at all still has an answer: `unclassified`, never nothing for `alsoInfra` to read.
+  return infra.find(Boolean) || fromCode || codeCauseOf([]);
 }
 
 /** The code's cause among stages no infrastructure failure explains: the first one's, the rest its cascade. */
@@ -287,6 +311,7 @@ async function codeCauseOf(stages) {
     // and it is paid only on a stage the tail could not explain.
     if (!matched && bag.truncated.length) {
       for (const consoleUrl of bag.truncated) bag.lines.push(...keep(await stepConsole(consoleUrl)));
+      bag.truncated = [];
       matched = classify(bag.lines, bag.nodeError ?? nodeError, at, stage);
     }
     if (matched) break;
@@ -345,7 +370,18 @@ export const keep = lines => {
   });
   // `trimEnd`, not `trim`: a dependency tree is indented, and flattening it turns "who pulls what"
   // into an unreadable list of coordinates.
-  return [...wanted].sort((a, b) => a - b).map(index => lines[index].trimEnd().slice(0, 300)).slice(0, 240);
+  return [...wanted].sort((a, b) => a - b).map(index => cut(lines[index].trimEnd())).slice(0, 240);
+};
+
+/**
+ * A kept line, bounded — but never cut inside the infrastructure match that kept it, since `infraOf`
+ * matches it again: Maven puts `status code: 500` at the end of a `Could not transfer artifact` line
+ * that runs past 400 characters, and cut at 300 the Nexus failure read as a build break.
+ */
+const cut = line => {
+  const ends = INFRA_PATTERNS.map(pattern => line.match(pattern.re)).filter(Boolean)
+    .map(match => match.index + match[0].length);
+  return line.slice(0, Math.max(300, ...ends));
 };
 
 /**

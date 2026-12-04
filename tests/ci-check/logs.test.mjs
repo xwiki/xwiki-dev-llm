@@ -133,3 +133,44 @@ test('a build only the infrastructure broke is infrastructure, even beside an un
   assert.equal(diagnosis.signature, 'jenkins-xml-limit');
   assert.equal(diagnosis.also, undefined);
 });
+
+// 2026-12-03 evening: nexus-snapshots answered 500. Environment Tests master #1455 died on its parent
+// POM before any stage; stable-18.4.x #359 built green and failed on the deploy.
+const NEXUS_PARENT_1455 = "[ERROR]     Non-resolvable parent POM for org.xwiki.platform:xwiki-platform:19.0.0-SNAPSHOT: The"
+  + ' following artifacts could not be resolved: org.xwiki.commons:xwiki-commons-pom:pom:19.0.0-SNAPSHOT (absent):'
+  + ' Could not transfer artifact org.xwiki.commons:xwiki-commons-pom:pom:19.0.0-SNAPSHOT from/to xwiki-snapshots'
+  + ' (https://nexus-snapshots.xwiki.org/repository/snapshots): status code: 500, reason phrase: Server Error (500)'
+  + " and 'parent.relativePath' points at no local POM @ line 23, column 11";
+const NEXUS_DEPLOY_359 = [
+  '21:08:55,014 [ERROR] Failed to execute goal org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy'
+    + ' (default-deploy) on project xwiki-platform-wiki-user-default: Failed to deploy artifacts: Could not transfer'
+    + ' artifact org.xwiki.platform:xwiki-platform-wiki-user-default:pom:18.4.10-20261203.190241-1 from/to'
+    + ' nexus-snapshots.xwiki.org (https://nexus-snapshots.xwiki.org/repository/snapshots/): status code: 500,'
+    + ' reason phrase: Server Error (500) -> [Help 1]',
+  '21:08:55,019 [ERROR]   mvn <args> -rf :xwiki-platform-wiki-user-default'
+];
+
+test('a red build with no failed stage and nothing to read is unclassified, not a crash', async () => {
+  const diagnosis = await diagnoseStages([]);
+  assert.equal(diagnosis.kind, 'unclassified');
+  assert.equal(diagnosis.also, undefined);
+});
+
+test('a build that died on its parent POM before any stage is infrastructure when Nexus answered 500', async () => {
+  const diagnosis = await diagnoseStages([bag(null, null, keep([NEXUS_PARENT_1455]))]);
+  assert.equal(diagnosis.kind, 'infra');
+  assert.equal(diagnosis.signature, 'repository-unreachable');
+});
+
+test('a deploy Nexus refused with a 500 is infrastructure, not a break of the module it was deploying', async () => {
+  const diagnosis = await diagnoseStages([bag('Build for Main', 'script returned exit code 1', keep(NEXUS_DEPLOY_359))]);
+  assert.equal(diagnosis.kind, 'infra');
+  assert.equal(diagnosis.signature, 'repository-unreachable');
+});
+
+test('a kept line is bounded, but never cut inside the infrastructure match that kept it', () => {
+  const [kept] = keep([NEXUS_PARENT_1455]);
+  assert.ok(NEXUS_PARENT_1455.length > 300);
+  assert.match(kept, /status code: 500$/);
+  assert.equal(keep(['[ERROR] ' + 'x'.repeat(500)])[0].length, 300);
+});
