@@ -87,6 +87,9 @@ curl -s -w '\n%{http_code}\n' -X PUT \
   "https://jira.xwiki.org/rest/api/2/issue/XWIKI-12345"
 ```
 
+A multi-select, e.g. **Tests** (`customfield_10031`), takes option values in a `fields` block:
+`{"fields":{"customfield_10031":[{"value":"Unit"},{"value":"Integration"}]}}`.
+
 ## Change issue type or summary
 
 Use a `fields` block (it overwrites the named fields). jira-cli's `issue edit` has no type flag, so
@@ -134,7 +137,8 @@ Edit an existing comment with `PUT .../comment/<id>` and the same `{"body":…}`
 
 ## Transition an issue (status change)
 
-List the available transitions first — names/ids are workflow-specific, not universal:
+List the available transitions first — names/ids are workflow-specific, not universal. A close takes the resolution
+in `fields`:
 
 ```bash
 curl -s -H "Authorization: Bearer $JIRA_API_TOKEN" -H "Accept: application/json" \
@@ -142,7 +146,7 @@ curl -s -H "Authorization: Bearer $JIRA_API_TOKEN" -H "Accept: application/json"
 
 curl -s -w '\n%{http_code}\n' -X POST \
   -H "Authorization: Bearer $JIRA_API_TOKEN" -H "Content-Type: application/json" \
-  -d '{"transition":{"id":"<transition-id-from-the-list>"}}' \
+  -d '{"transition":{"id":"<transition-id-from-the-list>"},"fields":{"resolution":{"name":"Fixed"}}}' \
   "https://jira.xwiki.org/rest/api/2/issue/XWIKI-12345/transitions"
 ```
 
