@@ -71,6 +71,12 @@ creation**: the create screen does not carry them (400 `Field 'fixVersions' cann
 on the appropriate screen`). Set them right after, with the `update` block below (`set` for the
 field) and with `PUT /issue/KEY/assignee` and `{"name":"<username>"}` (204).
 
+**A confidential (security) issue** gets its level at creation, never afterwards — the issue would
+be public in between: add `"security": {"name": "Confidential"}` to the `fields` (if refused,
+`GET /project/<KEY>/securitylevel` lists the levels — empty unless the account is in the security group).
+Who may read it, and `customfield_11570` (Special Allowed Users, set with
+`{"update":{"customfield_11570":[{"add":{"name":"<username>"}}]}}`): `kb/processes/security-policy.md`.
+
 ## Update fields (add/remove without clobbering others)
 
 `PUT /issue/KEY` with an `update` block returns **204 No Content** on success:
@@ -128,6 +134,10 @@ curl -s -w '\n%{http_code}\n' -X POST \
   -d '{"body":"Comment in JIRA wiki markup."}' \
   "https://jira.xwiki.org/rest/api/2/issue/XWIKI-12345/comment"
 ```
+
+A comment only the security group may read adds `"visibility": {"type": "group", "value": "<group>"}`
+to the payload; the group is among those `GET /myself?expand=groups` lists — confirm which with the
+developer.
 
 Edit an existing comment with `PUT .../comment/<id>` and the same `{"body":…}` payload (returns
 **200**) — handy to fix a comment that jira-cli mangled by Markdown-converting wiki markup.

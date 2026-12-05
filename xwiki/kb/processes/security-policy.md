@@ -142,6 +142,22 @@ they achieve), per the policy's "Types of attackers/attacks":
 - `attack_stability` (DoS), `attack_escalation` (permanently gaining rights), `attack_login` (logging
   in as another user), `attack_xss` (any code injection), `attack_impersonation` (acting with another
   user's rights), `attack_dataleak` (reading what should not be viewable), `attack_spam`.
+- **Exactly one** `attacker_*`: the lowest privilege the whole chain needs. A case the policy does not
+  name maps onto these: admin is `attacker_script` (it implies script right); RCE, HQL/XWQL and
+  template injection are `attack_xss`; resource exhaustion is `attack_stability`; session fixation and
+  account takeover are `attack_login`; SSRF is usually `attack_dataleak`; CSRF, author restamping and
+  confused deputies are `attack_impersonation`.
+- `security_external_report` — reported by someone outside the security team (security@, a GHSA
+  private report, a forum message…), including an issue a committer filed on their behalf.
+
+## Who can read a confidential issue
+
+The **Security Level** field (`security`) set to `Confidential` restricts the issue to the
+security group. An outside person is given access through **Special Allowed Users**
+(`customfield_11570`, a user list) — for a later reporter of the same vulnerability, only when the
+issue reveals nothing beyond what they reported themselves. The issue's **Reporter** can read it, so
+the original reporter, made Reporter, needs nothing more. The security group's name is visible
+only to an authenticated member; the `xwiki-jira` skill's REST reference says how to look it up.
 
 ## Related
 

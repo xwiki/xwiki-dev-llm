@@ -89,7 +89,7 @@ export const orgMapBlock = (orgMd) => {
 // Only a name in a pointer phrase counts ("use `xwiki-x` instead", "the `xwiki-x` skill"): a bare
 // `xwiki-…` is usually a Maven module or a repo. The skills of another plugin, which this repo
 // cannot see, are listed so that a pointer to one is not reported as dangling.
-export const EXTERNAL_SKILLS = new Set(["xwiki-security-review", "xwiki-security-pass"]);
+export const EXTERNAL_SKILLS = new Set(["xwiki-security-review", "xwiki-security-pass", "xwiki-security-triage"]);
 const skillName = "(xwiki-[a-z0-9]+(?:-[a-z0-9]+)*)";
 // The third branch takes the later names of a list after a pointer verb: "use `xwiki-a` (unit) or
 // `xwiki-b` (functional)" points to both, as does "use `xwiki-a`, `xwiki-b`".
