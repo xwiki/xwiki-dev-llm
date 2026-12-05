@@ -120,6 +120,9 @@ the arbiter.
   it drags that infrastructure onto the older branch. That is a maintainer decision: abort that
   branch, report exactly what's missing (and any prerequisite issue that would have to be backported
   first), and leave it for manual handling.
+- **A conflict on a dependency's version line** means the branch missed earlier upgrades: never
+  resolve it by writing the target version — `kb/conventions/dependencies.md` (Backporting a
+  dependency upgrade) has the rule.
 - **A backport that reproduces the original commit's `--stat` (files/insertions) is a strong
   correctness signal.**
 - **Independent backport PRs touching the same file on the same branch** will conflict at merge time

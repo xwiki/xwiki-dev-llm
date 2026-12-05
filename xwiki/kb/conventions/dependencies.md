@@ -3,12 +3,14 @@ title: Accepting a new third-party dependency
 stability: durable
 summary: The checklist a third-party project must pass before it can be added to an XWiki
   distribution — license (non-negotiable), longevity, release cadence, support responsiveness, active
-  contributors, documentation, security; a VOTE can waive everything but the license. Also how a
-  security upgrade is backported: to the first fixed version of each stable branch's line.
+  contributors, documentation, security; a VOTE can waive everything but the license. Also how an
+  upgrade is backported: a security one to the first fixed version of each stable branch's line,
+  always through every intermediate master upgrade, never a jump.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HAddinganewDependency
+  - https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/#HWhattoBackport
 provenance: official
-last-confirmed: 2026-09-01
+last-confirmed: 2026-12-02
 related: [conventions/commit-messages.md, servers/jira.md, processes/release.md]
 applies-to: ["**/pom.xml", "**/package.json"]
 applies-when:
@@ -60,9 +62,16 @@ artifact XWiki ships is a security fix, backported like any security bug. When i
 - A CVE fixed in the dependency's *own* dependencies is irrelevant when XWiki manages those versions
   itself.
 - Per branch, target the **first fixed version of the line it uses** (a patch release of its minor),
-  not master's version, reusing the master commit (`cherry-pick -x`, adapted to that version).
+  not master's version.
 - The flavor's functional tests run a CVE scan (`ExtensionSecurityScanIT`, `ExtensionSecurityTest`
   on older branches) that fails the build of any branch shipping a vulnerable version whose CVE is
   still "to review". Such a CVE is either fixed by the upgrade, or marked reviewed on the
   [Security Reviews](https://extensions.xwiki.org/xwiki/bin/view/Extension/Extension/Security/Code/Reviews)
   page when it does not affect XWiki.
+
+Any backported upgrade, security or tooling, never jumps: it cherry-picks (`-x`) **every** master
+upgrade between the branch's version and the target, in order, with the adaptations master made for
+them (a configuration change, an exclusion a new major needed); each of those issues gets the
+branch's Fix Version. Only a step master never made (a patch release of a line master had already
+left) is a new commit, adapted from the master one. Never resolve a conflict by editing the version
+line to the target.
