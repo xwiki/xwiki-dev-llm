@@ -3,7 +3,8 @@ title: JIRA (jira.xwiki.org) — access and issue-field conventions
 stability: durable
 summary: How to reach the self-hosted XWiki JIRA (jira-cli or REST), when an issue should be filed at
   all, the durable conventions for an issue's type, Component, Affects Version/s, Fix Version/s,
-  labels (regression, wcag) and bug description, and whom to assign it to. Version values themselves are volatile.
+  labels (regression, wcag) and bug description, whom to assign it to, and the fields set on close.
+  Version values themselves are volatile.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/
   - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA/
@@ -13,7 +14,7 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/Accessibility/
   - https://www.xwiki.org/xwiki/bin/view/Main/Support/
 provenance: official
-last-confirmed: 2026-12-03
+last-confirmed: 2026-12-05
 related: [conventions/versioning.md, conventions/commit-messages.md, processes/release-notes.md, testing/flickers.md, testing/manual-tests.md]
 ---
 
@@ -243,11 +244,11 @@ in one that genuinely does not apply — never leave it empty.
   the release-note field still gets its `N/A`. Filling it in is the **last step of the doc task**, over
   every issue that task documents.
 
-Set the transition + resolution with `jira-cli` (`jira issue move {KEY} "Close Issue"`) or REST
-(`POST /rest/api/2/issue/{KEY}/transitions` with
-`{"transition":{"id":…},"fields":{"resolution":{"name":"Cannot Reproduce"}}}`). **List the issue's
-available transitions first** (`GET …/transitions`) — transition names/ids vary per project and
-workflow state, and a close may be gated behind an intermediate state.
+### Fill the Tests field when closing
+
+A **Fixed** issue's **Tests** (multi-select) names the kinds of automated tests its commits added or changed, on
+every branch: `Unit` for `*Test.java`, page tests and JavaScript unit tests (`*.test.js`/`.ts`); `Integration` for
+`*IT.java`, Docker functional tests included. Empty when none.
 
 ## Bulk edits
 

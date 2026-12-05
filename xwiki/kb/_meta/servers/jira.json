@@ -4,7 +4,8 @@
       "How do I reach the XWiki issue tracker from the command line or with a script?",
       "When should I file a new JIRA issue for XWiki, and when should I reopen an existing one?",
       "Which fields do I have to fill in on a jira.xwiki.org issue?",
-      "How do I choose Affects Version and Fix Version for an XWiki bug?"
+      "How do I choose Affects Version and Fix Version for an XWiki bug?",
+      "How do I verify which XWiki versions are current and released before I set an Affects or Fix Version?"
     ],
     "aliases": [
       "jira.xwiki.org",
@@ -227,15 +228,15 @@
   },
   "proposed": {
     "related": [
-      "conventions/commit-messages.md",
       "conventions/versioning.md",
+      "conventions/commit-messages.md",
       "processes/release-notes.md",
       "testing/flickers.md"
     ],
     "applies-to": []
   },
-  "source_hash": "905b50258e9a76a9444e63716c11a079b9917079d3be9125b7756b89e4bb7c3e",
-  "file_hash": "3cfc03db719c405cb5ed2b37926c2d0885273714bc7fcd211437a7275d3de69f",
+  "source_hash": "d3a1ce22b172215f891f724b7edd407d7ef0af929f7a2d6333861dfdab295bfa",
+  "file_hash": "b46e7ff5dfb23a35df1f5c3a6847751f3d4846517f256f3445e68a936649bbab",
   "section_hashes": {
     "JIRA (jira.xwiki.org) — access and issue-field conventions": "22f8c8fdd5dad93872a558af8f785059b48424c7faf447d48324655ff5311349",
     "Project keys": "0605a990f910e62b572b44a468737142a59b5124db44b3f6e7f30b9910e87ea9",
@@ -248,7 +249,7 @@
     "The documentation fields": "0a60fd8c32024564491556acf648c9d72281abf82fedd3da5438da1fcc849915",
     "Starting work on an issue": "b60b76441db877ddcaec98535613241a0e534447929ad134c19d08e99c2d7cbf",
     "Linking the pull request": "f92159a83dc9a7e30bb46137d341d36962c38cc1da66830ad509dcae6072c7f5",
-    "Resolving / closing an issue": "1d4d34cfd6c494446a9dfe745dfc1a04b2883c682e78481c2abd06f8829668d5",
+    "Resolving / closing an issue": "3839519936be3f6667e395c701c1347ab1abce46752691ade3f8eb8f933bd089",
     "Bulk edits": "85a639fcd12033a756ba4e444bab871712d096ad53a011ba0dbd08b108a188cb",
     "Attachments (screenshots)": "7daf36c7f8acb3de0f5d202992c38160571629eddc538a67d69834c44ecb06be",
     "Wiki-markup gotchas (descriptions and comments)": "c3762ccff325c824cc7bca6f4177e9cf6baa3d19285c05418e94a13c60682029",
