@@ -228,10 +228,10 @@ Component/s against its committed files (*Issue-field conventions*). The distinc
 - **Won't Fix, Duplicate, Cannot Reproduce, Invalid, Inactive** → **no Fix Version/s**, or the issue shows
   up in that version's release notes.
 
-### Fill the two documentation fields when closing
+### Fill the custom fields when closing
 
 Closing an issue is also where its documentation is accounted for, so that release notes are built
-progressively instead of being reconstructed on release day. Fill **both** fields (see *The
+progressively instead of being reconstructed on release day. Fill **both** documentation fields (see *The
 documentation fields* above), the release-note one for the version(s) in Fix Version/s, with **`N/A`**
 in one that genuinely does not apply — never leave it empty.
 
@@ -244,11 +244,9 @@ in one that genuinely does not apply — never leave it empty.
   the release-note field still gets its `N/A`. Filling it in is the **last step of the doc task**, over
   every issue that task documents.
 
-### Fill the Tests field when closing
-
 A **Fixed** issue's **Tests** (multi-select) names the kinds of automated tests its commits added or changed, on
-every branch: `Unit` for `*Test.java`, page tests and JavaScript unit tests (`*.test.js`/`.ts`); `Integration` for
-`*IT.java`, Docker functional tests included. Empty when none.
+every branch: `Unit` for `*Test.java`, page tests and JavaScript unit tests; `Integration` for `*IT.java`, Docker
+functional tests included. Empty when none.
 
 ## Bulk edits
 
