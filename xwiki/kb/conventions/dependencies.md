@@ -5,12 +5,12 @@ summary: The checklist a third-party project must pass before it can be added to
   distribution — license (non-negotiable), longevity, release cadence, support responsiveness, active
   contributors, documentation, security; a VOTE can waive everything but the license. Also how an
   upgrade is backported: a security one to the first fixed version of each stable branch's line,
-  always through every intermediate master upgrade, never a jump.
+  always through every intermediate master upgrade (each known safe), never a jump.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HAddinganewDependency
   - https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/#HWhattoBackport
 provenance: official
-last-confirmed: 2026-12-02
+last-confirmed: 2026-12-06
 related: [conventions/commit-messages.md, servers/jira.md, processes/release.md]
 applies-to: ["**/pom.xml", "**/package.json"]
 applies-when:
@@ -52,8 +52,9 @@ Whether the bump is `[Misc]` or needs an issue, and what that issue's descriptio
 
 ## Backporting a dependency upgrade
 
-Whether an upgrade is backported, and where, is in [[release]]: one fixing a vulnerability in an
-artifact XWiki ships is a security fix, backported like any security bug. When it is:
+Whether an upgrade is backported, and where, is in [[release]]: a tooling one goes to the LTS
+branches, and one fixing a vulnerability in an artifact XWiki ships is a security fix, backported
+like any security bug. For a security one:
 
 - Read the release notes of **every** version crossed. Only a CVE, a GHSA or an entry upstream labels
   as a vulnerability counts, and only in a version the branch actually uses; a fix that merely looks
@@ -70,8 +71,9 @@ artifact XWiki ships is a security fix, backported like any security bug. When i
   page when it does not affect XWiki.
 
 Any backported upgrade, security or tooling, never jumps: it cherry-picks (`-x`) **every** master
-upgrade between the branch's version and the target, in order, with the adaptations master made for
-them (a configuration change, an exclusion a new major needed); each of those issues gets the
-branch's Fix Version. Only a step master never made (a patch release of a line master had already
-left) is a new commit, adapted from the master one. Never resolve a conflict by editing the version
-line to the target.
+upgrade between the branch's version and the target, in order, with the adaptations each upgrade
+needed (a configuration change, an exclusion a new major needed), not master's other changes; each
+of those issues gets the branch's Fix Version. Only a step master never made (a patch release of a
+line master had already left) is a new commit, adapted from the master one. Never resolve a conflict
+by editing the version line to the target. A step not known to be safe for the branch ([[release]])
+blocks the backport until the forum or the chat agrees it is safe.
