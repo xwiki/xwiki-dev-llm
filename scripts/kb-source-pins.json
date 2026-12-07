@@ -1,6 +1,6 @@
 {
   "https://dev.xwiki.org/xwiki/bin/view/Community/Accessibility": "50.1",
-  "https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy": "1.1",
+  "https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy": "3.1",
   "https://dev.xwiki.org/xwiki/bin/view/Community/Building": "173.1",
   "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle": "28.1",
   "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle": "84.8",
@@ -15,7 +15,7 @@
   "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationResources": "21.4",
   "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle": "7.3",
   "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/HandleExtensionPages": "7.10",
-  "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/HighlightsPage": "4.1",
+  "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/HighlightsPage": "5.1",
   "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/HorizontalMenu": "1.6",
   "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/LandingPages": "5.8",
   "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/MigrateDocumentation": "3.1",
@@ -36,9 +36,9 @@
   "https://dev.xwiki.org/xwiki/bin/view/Community/SecurityPolicy": "65.1",
   "https://dev.xwiki.org/xwiki/bin/view/Community/SourceRepository": "43.2",
   "https://dev.xwiki.org/xwiki/bin/view/Community/SupportStrategy": "4.1",
-  "https://dev.xwiki.org/xwiki/bin/view/Community/Testing": "176.1",
+  "https://dev.xwiki.org/xwiki/bin/view/Community/Testing": "177.1",
   "https://dev.xwiki.org/xwiki/bin/view/Community/Testing/DockerTesting": "83.1",
-  "https://dev.xwiki.org/xwiki/bin/view/Community/Testing/JavaUnitTesting": "24.1",
+  "https://dev.xwiki.org/xwiki/bin/view/Community/Testing/JavaUnitTesting": "25.1",
   "https://dev.xwiki.org/xwiki/bin/view/Community/VelocityCodeStyle": "10.2",
   "https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices": "47.1"
 }

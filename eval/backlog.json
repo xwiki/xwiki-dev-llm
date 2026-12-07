@@ -551,6 +551,23 @@
     "note": "New (18.10.0RC1+); a model adding a distribution module would not set the project type."
   },
   {
+    "id": "S12",
+    "fact": "Since XWiki 19.0.0RC1 JUnit 3/4 and JMock are not supported: the XWiki parent POMs no longer provide JUnit 4 and the JUnit Vintage engine, and the build fails when JUnit 3/4, the Vintage engine or JMock is a dependency, even transitively. Migrate the tests to JUnit 5; if that cannot be done yet, declare JUnit 4 and the Vintage engine yourself (`test` scope) and set the `xwiki.enforcer.enforce-no-junit4.skip` property to `true`.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/Testing/JavaUnitTesting",
+        "version": "25.1",
+        "sections": [
+          "Using JUnit 4"
+        ]
+      }
+    ],
+    "kb_target": "kb/conventions/build-checks.md",
+    "probe": "My contrib extension now builds against XWiki 19.0 and the Enforcer fails on junit:junit, which I don't even depend on directly. How do I get the build to pass?",
+    "status": "candidate",
+    "note": "A model excludes the dependency or skips the whole Enforcer instead of migrating, and does not know the `enforce-no-junit4.skip` escape hatch or that a transitive JUnit 4/JMock fails too. partial: skills/xwiki-convert-tests/SKILL.md (how to convert, not that the build now bans JUnit 4)."
+  },
+  {
     "id": "D04",
     "fact": "Deprecated content is marked with the `{{deprecated}}` macro, not with `{{version}}`: \"Use {{deprecated}} when only part of a page is outdated: a parameter, UI element, or behavior… Don't use \"version\" macro for this\". The two can be combined, `{{version}}` wrapped around `{{deprecated}}`: \"The {{version}} macro gets removed eventually, but {{deprecated}} stays as long as the feature is still bundled.\"",
     "sources": [
@@ -1360,7 +1377,7 @@
     "kb_target": "kb/testing/strategy.md",
     "probe": "\"I'm adding a new core JAR every XWiki needs. Where do I declare it so functional tests get it?\"",
     "status": "candidate",
-    "note": "The model adds the dependency to the distribution WAR pom only, and Docker tests miss it. Partial: skills/xwiki-convert-tests-docker/SKILL.md (WARBuilder builds from minimaldependencies; no \"where to add\" rule). Target section: #Functional-test module layout."
+    "note": "The model adds the dependency to the distribution WAR pom only, and Docker tests miss it. Partial: skills/xwiki-convert-tests-docker/SKILL.md (WARBuilder builds from minimaldependencies; no \"where to add\" rule). Target section: #Functional-test module layout. The legacy-framework half applies to pre-19.0.0RC1 branches only (S13)."
   },
   {
     "id": "B40",
@@ -1378,6 +1395,23 @@
     "probe": "\"I ran a Clover build. Now unrelated tests fail with `NoClassDefFoundError: com_atlassian_clover`. Why?\"",
     "status": "candidate",
     "note": "Polluting ~/.m2 is a silent, delayed failure. Also DT § Test Coverage. Partial: kb/testing/strategy.md#Functional-test module layout (clover profile copied from a sibling, no why); docker-test-framework.md (profiles override loses clover). Target section: #Done once CI proves it; coverage."
+  },
+  {
+    "id": "S13",
+    "fact": "The JUnit 4 Selenium-based functional-test framework was removed in XWiki 19.0.0RC1: all functional tests use the Docker-based framework, and the Selenium-based framework's instructions only apply to older XWiki branches.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/Testing",
+        "version": "177.1",
+        "sections": [
+          "Selenium-based Framework"
+        ]
+      }
+    ],
+    "kb_target": "kb/testing/strategy.md",
+    "probe": "My contrib extension moves its parent to XWiki 19.0 and its functional tests extend `AbstractTest`. Can I keep adding tests there?",
+    "status": "candidate",
+    "note": "A model extends the nearest legacy functional test instead of writing a Docker one. partial: skills/xwiki-convert-tests-docker/SKILL.md (converts from the legacy framework, without saying it is gone from 19.0.0RC1 on)."
   },
   {
     "id": "D14",
