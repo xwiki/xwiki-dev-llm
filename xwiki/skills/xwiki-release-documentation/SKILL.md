@@ -5,7 +5,8 @@ description: "EXPLICIT INVOCATION ONLY. Audit the documentation of fixed XWiki i
 
 # XWiki release documentation
 
-**This skill is opt-in.** It is never the answer to "document this" — that is `xwiki-doc-writing`.
+**This skill is opt-in.** It is never the answer to "document this" — that is `xwiki-doc-writing` —
+nor to a page for deciding on the user-facing changes of several PRs or a release: `xwiki-review-help`.
 It runs only when the developer names it, because it reads the full diff of every issue in scope,
 writes to xwiki.org and writes back to JIRA. A SWEEP belongs before the version's release, while what
 it finds can still be fixed (`kb/conventions/documentation.md#Versioning and perspective`).
@@ -80,11 +81,9 @@ GET https://www.xwiki.org/xwiki/rest/wikis/xwiki/releasenotes?product=XWiki
 Match on the `version` field (the long dashed form). Missing is the normal case for a cycle in
 progress — see §6.2.
 
-**A bugfix release stores no entries of its own.** For an `X.Y.Z` with `Z > 0` the release-note page
-renders `{{jira}}` — the list of issues fixed, queried from JIRA — *instead of*
-`{{releasenotechanges/}}` (the page branches on this itself, and `kb/processes/release-notes.md`
-says so). An entry posted against that version is stored and never rendered, so **never post one
-there**. Say this at triage rather than discovering it afterwards.
+**A bugfix release (`X.Y.Z`, `Z > 0`) stores no entries of its own**: its page renders the `{{jira}}`
+list instead (`kb/processes/release-notes.md#How a release note is stored`), so an entry posted
+against it is stored but never rendered — **never post one there**. Say this at triage, not afterwards.
 
 Read `references/bugfix-releases.md` before triage **whenever the version is a bugfix release or
 an issue in scope has one among its Fix Versions**: it says where such an issue's entry goes instead.

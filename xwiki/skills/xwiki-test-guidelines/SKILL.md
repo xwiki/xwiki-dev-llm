@@ -32,4 +32,4 @@ When writing a test:
 * Once the PR adding or modifying a functional test (or a backport of it) is merged, ask the user whether to set up the CI watch in this session for every branch it landed on (`kb/testing/ci-watch.md`).
 * Apply XWiki's general code best practices and code style when writing tests.
 * Before writing a unit test, choose its level by the kind of code changed and assert outcomes, not calls (`kb/testing/test-value.md`). A test needing many stubs, a captor to reach the result, a `doAnswer` faking a side effect, `InOrder` or reflection is design feedback: extract the logic or test higher up (same file). Use `@OldcoreTest` only when needed — code saving documents needs it.
-* Verify if the jacoco coverage threshold cannot be increased after tests have been added, by running maven with `-Pquality -Dxwiki.jacoco.instructionRatio=1.00` which should fail but provide the current threshold value that can then be used to replace the current value.
+* Once tests are added, run the `xwiki-increase-test-coverage` skill on the module (it keeps `xwiki.jacoco.instructionRatio` current).

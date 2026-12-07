@@ -1,8 +1,7 @@
 # Bugfix releases
 
 Read by `xwiki-release-documentation` (§1) when the version is a bugfix release (`X.Y.Z`, `Z > 0`)
-or an issue in scope has one among its Fix Versions. An entry is **never** posted against a bugfix
-version: its release-note page renders the `{{jira}}` list of fixed issues instead of the entries.
+or an issue in scope has one among its Fix Versions; SKILL.md §1 says why no entry is posted there.
 
 **That is a fact about the page, not about the issues.** A bugfix release is mostly bug fixes, which
 §4 sends to `N/A` anyway — but **improvements do get slipped into one when they are what
