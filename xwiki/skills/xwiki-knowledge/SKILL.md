@@ -1,6 +1,6 @@
 ---
 name: xwiki-knowledge
-description: Search and extend XWiki declarative knowledge held in this plugin's knowledge base (KB, the kb/ directory) — conventions (code style, comments, commit format, versioning, backward compatibility), architecture (the component system), the dev-server ecosystem (JIRA, CI, Nexus, SonarCloud, forum), and release process. Use when a question is about how XWiki works or what its rules are rather than performing a task, or when you have learned a durable, generic XWiki fact worth saving for future sessions. For performing a task use the specific skill instead — building (xwiki-build), tests (xwiki-test-guidelines, xwiki-convert-tests, xwiki-convert-tests-docker), PRs (xwiki-pull-request), Sonar (xwiki-fix-sonarqube-issue), docs (xwiki-doc-writing, xwiki-doc-convert), translations (xwiki-translations), deploy (xwiki-deploy-extension).
+description: Search and extend XWiki declarative knowledge held in this plugin's knowledge base (KB, the kb/ directory) — conventions (code style, comments, commit format, versioning, backward compatibility), architecture (the component system), the dev-server ecosystem (JIRA, CI, Nexus, SonarCloud, forum), and release process. Use when a question is about how XWiki works or what its rules are rather than performing a task, when you have learned a durable, generic XWiki fact worth saving for future sessions, or when reviewing a pull request that changes XWiki LLM knowledge or skills (xwiki-dev-llm, or a private plugin built on it). For performing a task use the specific skill instead — building (xwiki-build), tests (xwiki-test-guidelines, xwiki-convert-tests, xwiki-convert-tests-docker), PRs (xwiki-pull-request), Sonar (xwiki-fix-sonarqube-issue), docs (xwiki-doc-writing, xwiki-doc-convert), translations (xwiki-translations), deploy (xwiki-deploy-extension).
 ---
 
 # Using and extending the XWiki KB
@@ -102,7 +102,7 @@ Then:
    change needs a bigger bump than its file list can show, say so with a `Release-Bump: minor` (or
    `major`) trailer in the commit message — trailers never conflict.
 5. Open a PR using the `xwiki-pull-request` skill's conventions (JIRA/`[Misc]` prefix, squashed
-   commit, AI-attribution trailers). The change is reviewed like code before it ships.
+   commit, AI-attribution trailers). Its reviewer applies this gate per fact: `references/review.md`.
 
 ### Recording an ADR (architectural decision)
 
