@@ -37,11 +37,14 @@ testing ended; default today). Then:
   release note must exist and be `notTested`. Note the **previous Validated version on X's branch**
   (same major.minor, earlier than X) and its `qaValidationDate`.
 - Read the "Manual QA Validation" section of https://dev.xwiki.org/xwiki/bin/view/Community/ManualTestStrategy.
-  Until it defines what blocks validation, apply the KB criterion and say so in the report; if it
+  Until it defines what blocks validation, apply the KB criterion (the report states it); if it
   defines something else, show the user both and ask which applies before judging anything.
 
-Tell the user the run directory once: `<work dir>/<date>-qa-validation-<X>/`. Every query result,
-batch file, verdict and the report go there.
+Create the run directory `<work root>/xwiki-platform/<date>-qa-validation-<X>/` and tell the user
+its path once. `node <skill dir>/../../scripts/state-dir.mjs` prints the work root for this machine
+(`%LOCALAPPDATA%\xwiki-llm\work` on Windows, `~/.local/state/xwiki-llm/work` on Linux and macOS,
+or `$XWIKI_LLM_WORK`); build the path with the OS's separator, never a hard-coded one. Every query
+result, batch file, verdict and the report go there, so the run can be read again later.
 
 ## 2. Candidates: every bug still present in X
 
@@ -73,10 +76,15 @@ and compare versions and release dates yourself, in a script.
 Otherwise its solver is the issue it `depends on` or `duplicates`, or an open issue it `is caused
 by`, or one a comment names as the fix — in any project (XDOCKER, a contrib project) — and its fix
 versions decide. With only `relates to` links, or none, keep the issue and mark it *fix unknown*: a
-doubt about whether X has the fix, shown next to the issue only if it is judged to block.
+doubt about whether X has the fix, shown next to the issue only if it is judged to block. **Name
+the solver even when the issue's own fix versions decide**, since the report shows it: the linked
+issue whose fix versions match, else the first by the order above; when several fit, keep them all
+and let the deep read, which sees the comments, name the one.
 
-Save the candidate list with each one's key, title, priority, affected and fix versions, resolution
-and why it is a candidate; tell the user the count per stage.
+Save the candidate list with each one's key, title, priority, status, created date, affected and
+fix versions, resolution, solver and why it is a candidate; tell the user the count per stage. Keep
+the keys each stage kept and every fetched issue's numeric JIRA `id`: the report links each count
+to its issues in JIRA.
 
 ## 3. Judge every candidate
 
@@ -113,19 +121,33 @@ evidence does not support it is *doubt*, not *blocks*. Note each agent's token u
 
 ## 4. Verdict, with the user
 
-Show, in the terminal and as `report.md` in the run directory:
+Write the run as `report.json` in the run directory (its format is at the top of
+`tools/report.mjs`) and render it with `node <skill dir>/tools/report.mjs <run dir>`, which writes a
+self-contained `report.html`, the same report as `report.md` and, when it finds Chrome, Chromium or
+Edge (`CHROME` names one elsewhere), the page printed as `report.pdf` (every ruled-out issue) and
+`report-short.pdf` (the ruled-out list closed) — every run, so the run directory always holds the
+report. Publish the page as a private artifact when the host can, with both PDFs beside it (a
+Claude artifact may not print, so its Export menu saves those files instead),
+and declare the artifact's `downloads` capability, without which its Export menu cannot save; then
+give the user its link and the run directory's path; in the terminal, show only the verdict and the
+blocks and doubt issues. Each section of the page has a Copy button that keeps its layout when
+pasted into a document or an XWiki page, and its Export menu downloads the Markdown, the page or its
+data, copies the Markdown, or prints. The page shows:
 
 - the **proposed verdict**: *Not validated* when at least one issue blocks, else *Validated*;
-- a table of the **blocks** and **doubt** issues: key (linked), title, priority, affected and fix
-  versions, criterion, reason, how X is affected;
-- the count of issues judged *does not block* at each pass, and the full list in the report;
+- the **scope**: what the page decides, the issues considered (Bugs of XWIKI, XCOMMONS and
+  XRENDERING, the window) and the criterion;
+- each **blocks** and **doubt** issue: key, title, priority, affected and fix versions, criterion,
+  reason, quote, how X is affected, whether the verdict was reused;
+- the counts per JIRA priority, the funnel of candidates per stage, then every ruled-out issue;
 - how many verdicts were reused from the shared file and how many judged now, and the tokens spent;
-- when X is **N.10.x** and no earlier N.10.x of that cycle is Validated, and the verdict is
-  Validated: one line saying it is the signal to do the last release of N-1.10.x and N.4.x and drop
-  those branches.
+- when X is **N.10.x**, no earlier N.10.x of that cycle is Validated and the verdict is Validated
+  (`lts`): that it is the signal to do the last release of N-1.10.x and N.4.x and drop those
+  branches.
 
 The user decides every *blocks* and *doubt* issue — for a *doubt*, the rule says to ask on the
-issue or on #xwiki, which the user does. Then restate the final verdict and date and ask for the OK
+issue or on #xwiki, which the user does. Record each decision in `report.json` (`decision`),
+render the page again and republish it to the same artifact. Then restate the final verdict and date and ask for the OK
 to record them.
 
 ## 5. Record it (after the OK)
