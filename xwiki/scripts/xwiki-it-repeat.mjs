@@ -28,7 +28,10 @@
  * What it refuses to count: a run that failed in `beforeAll` never executed the test, so it is
  * reported as a setup error and left **out** of the rate rather than counted as a failure (see
  * `kb/testing/running-docker-its.md` — a starved Docker daemon otherwise reads as a flickering
- * test). Same for a run killed by `--timeout`.
+ * test). Same for a run killed by `--timeout`. In reuse mode, a provisioning run that parked the
+ * wiki without starting the test (keepRunning parks it after a failed `beforeAll` too) runs no
+ * repetition. A run whose WAR core JARs were reused from `target/` is flagged: they can be an earlier
+ * session's.
  *
  * The whole session takes one Docker IT slot through `xwiki-it-slot.mjs`, released however it ends.
  *
@@ -41,6 +44,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isSetupFailure, reusedWar, testStarted } from './it-repeat-log.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const SLOT_SCRIPT = path.join(scriptDir, 'xwiki-it-slot.mjs');
@@ -253,6 +257,8 @@ function readExecutions(reportsDirectory, since) {
         execution.type = (details.match(/type="([^"]*)"/) || [])[1] || problem[1];
         execution.message = decodeXml((details.match(/message="([^"]*)"/) || [])[1] || '').slice(0, 300);
       }
+      // No test ran: left out so that the run counts as a setup error rather than as a failure.
+      if (isSetupFailure(execution.name)) continue;
       if (execution.name === 'executionError' && execution.message?.includes(STOP_FILE)) {
         noise++;
         continue;
@@ -333,6 +339,18 @@ function cleanSeriesCaveat(summary) {
     + '(95% confidence, rule of three) — not to zero.';
 }
 
+/**
+ * The framework builds the WAR only when `target/<configuration>/` has none, and this script runs
+ * `verify` without `clean`: in a reused checkout the core JARs come from an earlier session, while
+ * the module's own dependencies are still installed fresh as extensions.
+ */
+function reusedWarWarning(directory) {
+  return `WARNING: the WAR's core JARs were reused from [${directory}], possibly from an earlier session; `
+    + 'only the extensions under test come from this build. If you changed a core module, or provisioning '
+    + 'failed, delete that directory and run again '
+    + '(kb/testing/running-docker-its.md, "The run does not test the code you just built").';
+}
+
 function renderSummary(report, baseline) {
   const { summary, configuration } = report;
   const lines = [
@@ -341,6 +359,7 @@ function renderSummary(report, baseline) {
       + `${configuration.database || 'default database'} / ${configuration.servletEngine || 'default engine'})`,
     `passed ${summary.passed}/${summary.executions} (${percentage(summary.passRate)}), failed ${summary.failed}`
   ];
+  if (report.reusedWar) lines.push(reusedWarWarning(report.reusedWar));
   if (summary.setupErrors > 0) {
     lines.push(`${summary.setupErrors} run(s) failed to set up and are excluded from the rate — `
       + 'the machine, not the test (kb/testing/running-docker-its.md).');
@@ -387,6 +406,7 @@ function renderMarkdown(report, baseline) {
   }
   lines.push(`| ${baseline ? 'after' : report.label || 'run'} | ${summary.executions} | ${summary.passed} `
     + `| ${summary.failed} | ${percentage(summary.passRate)} |`);
+  if (report.reusedWar) lines.push('', reusedWarWarning(report.reusedWar));
   const caveat = cleanSeriesCaveat(summary);
   if (caveat) lines.push('', caveat);
   if (summary.setupErrors > 0 || summary.timeouts > 0) {
@@ -520,8 +540,12 @@ if (mode === 'fresh') {
   const since = Date.now();
   const logFile = path.join(outputDirectory, 'run-1.log');
   let parked = false;
+  let provisioningOutput = '';
   provisioning = start(withSlot(provisionCommand, options, `it-repeat ${options.test}`), options.module, logFile,
-    text => { if (text.includes(KEEP_RUNNING_MARKER)) parked = true; });
+    text => {
+      provisioningOutput += text;
+      if (provisioningOutput.includes(KEEP_RUNNING_MARKER)) parked = true;
+    });
 
   const exited = provisioning.exited.then(result => ({ ...result, ended: true }));
   while (!parked) {
@@ -552,9 +576,17 @@ if (mode === 'fresh') {
       executions: [], noise: 0, artifacts: archive(options.module, directory, since), directory
     };
     runs.push(first);
-    console.log(`\n=== run 1/${options.runs}: wiki provisioned and kept running ===\n`);
+    // keepRunning parks the wiki even when beforeAll failed: repeats against it would all fail at the
+    // first step and pass for a flicker rate.
+    const provisioned = testStarted(provisioningOutput);
+    if (provisioned) {
+      console.log(`\n=== run 1/${options.runs}: wiki provisioned and kept running ===\n`);
+    } else {
+      console.error('\nThe provisioning run parked the wiki without starting the test: its setup failed in '
+        + `beforeAll, so no repetition is run against it. Its log is in ${outputDirectory}.`);
+    }
 
-    for (let index = 2; index <= options.runs; index++) {
+    for (let index = 2; provisioned && index <= options.runs; index++) {
       const runSince = Date.now();
       const runLog = path.join(outputDirectory, `run-${index}.log`);
       const result = await run(repeatCommand, options.module, runLog, options.timeout, null);
@@ -581,11 +613,15 @@ if (mode === 'fresh') {
   }
 }
 
+// Read from run 1 only: the repeats of the reuse mode do not build the WAR.
+const firstLog = runs.length > 0 ? path.join(runs[0].directory, 'mvn.log') : null;
+const warReused = firstLog && fs.existsSync(firstLog) ? reusedWar(fs.readFileSync(firstLog, 'utf8')) : null;
+
 const baseline = options.baseline && fs.existsSync(options.baseline)
   ? JSON.parse(fs.readFileSync(options.baseline, 'utf8')) : null;
 const report = {
   test: options.test, label: options.label, startedAt: startedAt.toISOString(),
-  finishedAt: new Date().toISOString(), configuration, summary: summarise(runs),
+  finishedAt: new Date().toISOString(), configuration, summary: summarise(runs), reusedWar: warReused,
   baseline: baseline ? { label: baseline.label, startedAt: baseline.startedAt, summary: baseline.summary } : null,
   runs: runs.map(run => ({ ...run, directory: path.relative(outputDirectory, run.directory) }))
 };
