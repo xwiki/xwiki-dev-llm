@@ -8,7 +8,7 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy
   - https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiRESTfulAPI#HAuthentication
 provenance: official
-last-confirmed: 2026-12-02
+last-confirmed: 2026-12-07
 related: [servers/jenkins.md, servers/jira.md, servers/develocity.md, sonarqube/verification.md]
 ---
 
@@ -91,13 +91,14 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   (stdin then carries the header, so send a body with `--data-binary @file`, not `@-`). If a password does leak into the conversation, say so plainly and
   tell the developer to rotate it — a transcript cannot be un-sent. Same rule for any other secret
   store the developer points at (`~/.netrc`, an env file, a password-manager export).
-- **An unexpected `401` with the right credentials is the failed-login captcha, not a wrong
-  password.** XWiki Standard's `XWiki.Authentication.Configuration` puts a username behind a captcha
-  after 3 rejected authentications within 300 s, with **no expiry**: every later login of it, Basic or
-  form, is refused (a write reads as Guest, "Access denied in edit mode") until a browser login answers
-  the captcha or the node restarts. xwiki.org runs several nodes (`NODESESSIONID`), each counting on
-  its own, so a request landing on another node can look like the lock expired. Stop at the first such
-  `401` (a retry is one more failure) and ask the developer to log in once in the browser.
+- **On an unexpected `401`, read the `XWiki-User` response header** (the authenticated user, on every
+  REST response; absent for Guest). **Present**: the login worked but the write was refused, e.g. a
+  wiki read-only during an announced upgrade: wait. **Absent**: with the right credentials, the
+  failed-login captcha (`XWiki.Authentication.Configuration`: 3 rejections within 300 s lock the
+  username with **no expiry**, until a browser login answers it or the node restarts; each node
+  counts on its own). Stop at the first one (a retry is one more failure) and ask for one browser
+  login.
+- **Just after an upgrade, a starting node answers a Tomcat HTML `404`** on valid URLs: retry.
 - **Render test, no write:** edit a missing page (`/bin/edit/Sandbox/X?editor=wiki`),
   Preview, Cancel: creates nothing. Set it via `.CodeMirror` `.CodeMirror.setValue()`, not the
   textarea.
