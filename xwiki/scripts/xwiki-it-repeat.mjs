@@ -48,7 +48,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SETUP_FAILURE_MARKERS, isSetupFailure, reusedWar, testStarted, warConfigurations } from './it-repeat-log.mjs';
+import {
+  SETUP_FAILURE_MARKERS, isSetupFailure, provisioningWatcher, reusedWar, warAge, warConfigurations
+} from './it-repeat-log.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const SLOT_SCRIPT = path.join(scriptDir, 'xwiki-it-slot.mjs');
@@ -56,8 +58,6 @@ const SLOT_SCRIPT = path.join(scriptDir, 'xwiki-it-slot.mjs');
 /** The wiki is kept alive until this file appears in the Maven run's working directory. */
 const STOP_FILE = 'stop.txt';
 
-/** XWikiDockerExtension logs this once the wiki is up and parked, which is the repeats' green light. */
-const KEEP_RUNNING_MARKER = 'XWiki is kept running';
 
 function usage(message) {
   if (message) console.error(`${message}\n`);
@@ -341,8 +341,7 @@ function cleanSeriesCaveat(summary) {
  * same session apart from a stale one.
  */
 function reusedWarWarning(directory, builtAt) {
-  const days = builtAt ? Math.floor((Date.now() - Date.parse(builtAt)) / 86400000) : null;
-  const age = days === null ? '' : `, built ${days === 0 ? 'today' : `${days} day(s) ago`} (${builtAt.slice(0, 10)})`;
+  const age = builtAt ? `, ${warAge(builtAt)}` : '';
   return `WARNING: the WAR's core JARs were reused from [${directory}]${age}; `
     + 'only the extensions under test come from this build. If you changed a core module, or provisioning '
     + 'failed, run again without --keep-war, or delete that directory '
@@ -470,7 +469,8 @@ const repeatCommand = [
   `-Dit.test=${options.test}`, ...mavenConfiguration({ ...options, servletEngine: 'external' })
 ];
 
-const staleWars = options.keepWar ? [] : warConfigurations(path.join(options.module, 'target'));
+const staleWars = options.keepWar ? []
+  : warConfigurations(path.join(options.module, 'target'), [outputDirectory, options.baseline]);
 
 if (options.dryRun) {
   console.log(`mode: ${mode}\nmodule: ${options.module}\nreport: ${outputDirectory}\n`);
@@ -487,7 +487,13 @@ if (options.dryRun) {
 
 for (const directory of staleWars) {
   console.log(`Deleting the WAR an earlier run left, so that this one is built from ~/.m2: ${directory}`);
-  fs.rmSync(directory, { recursive: true, force: true });
+  try {
+    fs.rmSync(directory, { recursive: true, force: true });
+  } catch (error) {
+    // Half deleted, it would be reused as a broken WAR: no run until it is gone.
+    console.error(`Cannot delete [${directory}]: ${error.message}\nDelete it yourself, then run again.`);
+    await exitAfterOutput(2);
+  }
 }
 
 /** Records one finished run: what it executed, why it produced nothing, and where its artifacts are. */
@@ -545,22 +551,12 @@ if (mode === 'fresh') {
 
   const since = Date.now();
   const logFile = path.join(outputDirectory, 'run-1.log');
-  let parked = false;
-  let started = false;
-  // The end of the previous chunk, so that a marker split across two chunks is still seen. Nothing is
-  // kept once the wiki is parked: the parked JVM goes on logging for the whole session.
-  let tail = '';
+  const watcher = provisioningWatcher();
   provisioning = start(withSlot(provisionCommand, options, `it-repeat ${options.test}`), options.module, logFile,
-    text => {
-      if (parked) return;
-      const window = tail + text;
-      started ||= testStarted(window);
-      parked = window.includes(KEEP_RUNNING_MARKER);
-      tail = window.slice(-200);
-    });
+    watcher.feed);
 
   const exited = provisioning.exited.then(result => ({ ...result, ended: true }));
-  while (!parked) {
+  while (!watcher.parked) {
     const outcome = await Promise.race([exited, new Promise(resolve => setTimeout(() => resolve(null), 2000))]);
     if (outcome && outcome.ended) {
       provisioning = null;
@@ -576,7 +572,7 @@ if (mode === 'fresh') {
     }
   }
 
-  if (parked) {
+  if (watcher.parked) {
     // Run 1 is the provisioning run itself: it executed the test before parking, so its result counts.
     // Its screenshots exist already, but its Failsafe report does not — that JVM is parked inside
     // afterAll and writes the report only once stop.txt lets it finish. So the artifacts are taken
@@ -590,7 +586,7 @@ if (mode === 'fresh') {
     runs.push(first);
     // keepRunning parks the wiki even when beforeAll failed: repeats against it would all fail at the
     // first step and pass for a flicker rate.
-    const provisioned = started;
+    const provisioned = watcher.started;
     if (provisioned) {
       console.log(`\n=== run 1/${options.runs}: wiki provisioned and kept running ===\n`);
     } else {

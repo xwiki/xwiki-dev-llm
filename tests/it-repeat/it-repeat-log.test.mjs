@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isSetupFailure, reusedWar, testStarted, warConfigurations } from '../../xwiki/scripts/it-repeat-log.mjs';
+import {
+  isSetupFailure, provisioningWatcher, reusedWar, testStarted, warAge, warConfigurations
+} from '../../xwiki/scripts/it-repeat-log.mjs';
 
 const STARTED = '10:42:11.398 [main] INFO  o.x.t.d.i.j.XWikiDockerExtension - (*) Starting test [editWithConflict]';
 const KEPT_RUNNING = '10:42:36.694 [main] INFO  o.x.t.d.i.j.XWikiDockerExtension - XWiki is kept running for '
@@ -65,4 +67,45 @@ test('the configurations holding a WAR are found in both layouts, and nothing el
 
 test('a module never built has no WAR to delete', () => {
   assert.deepEqual(warConfigurations(path.join(os.tmpdir(), 'it-repeat-no-such-target')), []);
+});
+
+function watch(log, size) {
+  const watcher = provisioningWatcher();
+  for (let index = 0; index < log.length; index += size) watcher.feed(log.slice(index, index + size));
+  return { parked: watcher.parked, started: watcher.started };
+}
+
+test('the provisioning markers are seen whatever the chunks cut them into', () => {
+  for (const size of [1, 7, 13, 4096]) {
+    assert.deepEqual(watch([STARTED, KEPT_RUNNING, ''].join('\n'), size), { parked: true, started: true });
+    assert.deepEqual(watch([REUSED, KEPT_RUNNING, ''].join('\n'), size), { parked: true, started: false });
+  }
+});
+
+test('what the parked wiki logs afterwards is not read', () => {
+  const watcher = provisioningWatcher();
+  watcher.feed(`${REUSED}\n${KEPT_RUNNING}\n`);
+  watcher.feed(`${STARTED}\n`);
+  assert.equal(watcher.started, false);
+});
+
+test('a configuration holding the report or the baseline is kept', () => {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'it-repeat-target-'));
+  try {
+    const configuration = path.join(target, 'hsqldb-default-default-jetty_standalone-default-chrome');
+    fs.mkdirSync(path.join(configuration, 'jetty/webapps/xwiki/WEB-INF'), { recursive: true });
+    assert.deepEqual(warConfigurations(target, [path.join(configuration, 'reports')]), []);
+    assert.deepEqual(warConfigurations(target, [null, path.join(target, 'it-repeat/before/report.json')]),
+      [configuration]);
+  } finally {
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+});
+
+test("a WAR's age is counted in local calendar days", () => {
+  const now = new Date(2026, 11, 8, 9, 0);
+  assert.equal(warAge(new Date(2026, 11, 8, 1, 0).toISOString(), now), 'built today (2026-12-08)');
+  assert.equal(warAge(new Date(2026, 11, 7, 23, 0).toISOString(), now), 'built yesterday (2026-12-07)');
+  assert.equal(warAge(new Date(2026, 8, 3, 8, 49).toISOString(), now), 'built 96 days ago (2026-09-03)');
+  assert.equal(warAge(new Date(2026, 11, 9, 1, 0).toISOString(), now), 'built today (2026-12-09)');
 });
