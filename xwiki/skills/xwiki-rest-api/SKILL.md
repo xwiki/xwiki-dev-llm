@@ -274,9 +274,10 @@ and a link to its REST resource — feed that link back into use case 1 to fetch
   `xwiki-doc-writing` skill ships a client and a publish/audit CLI in its `tools/` directory that
   already handle the traps below (session-bound token, read-back asserts) — prefer them over fresh
   `curl` calls.
-- On a write failure, add `-i` and read the status line and `xwiki-user` header — a `401` almost
-  always means you posted as guest (wrong/missing `-u`), a `403` means either the authenticated user
-  lacks edit rights on that page or (body `Invalid or missing form token.`) a missing/stale CSRF
+- On a write failure, add `-i` and read the status line and `xwiki-user` header. A `401` is a refused
+  right, logged in or not: without `xwiki-user` you posted as guest (wrong/missing `-u`, or a refused
+  login — on xwiki.org see the KB's `servers/index.md`); with it, that user lacks the right on the page
+  or the wiki is read-only. A `403` (body `Invalid or missing form token.`) is a missing/stale CSRF
   token — see the `XWiki-Form-Token` note under Fundamentals.
 - The XML representations conform to the [REST model XSD](https://github.com/xwiki/xwiki-platform/blob/master/xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-model/src/main/resources/xwiki.rest.model.xsd);
   full endpoint reference: https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiRESTfulAPI
