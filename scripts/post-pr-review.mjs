@@ -12,9 +12,10 @@
 //          "not reviewed" (exit 3)
 //        node scripts/post-pr-review.mjs --pr <n> --commit <sha> --file review.json [--write]
 //          review.json: {"body": "…", "comments": [{"path": "…", "line": <n>, "body": "…"}]}, line
-//          numbers on the PR's new side. Appends the head marker to the body, moves a comment whose
-//          line the diff does not show into the body, and prints the review; posts it only with
-//          --write, and never twice for one head.
+//          numbers on the PR's new side. Refuses when the PR's head is no longer <sha>. Appends the
+//          head marker to the body, moves a comment whose line the diff does not show into the body,
+//          drops an empty one, and prints the review; posts it only with --write, and never twice for
+//          one head.
 // Environment: GH_TOKEN_BOT, and deliberately nothing else: without it, or when it is not the bot,
 // this refuses rather than writing as someone else. Exits 2 on a refusal, 1 on any other error.
 
@@ -45,13 +46,19 @@ export const commentableLines = (patch) => {
 export const splitComments = (comments, files) => {
   const byPath = new Map(files.map((f) => [f.filename, commentableLines(f.patch)]));
   const inline = [], outside = [];
-  for (const c of comments || []) (byPath.get(c.path)?.has(c.line) ? inline : outside).push(c);
+  for (const c of comments || []) {
+    if (!(c.body || "").trim()) continue;
+    (byPath.get(c.path)?.has(c.line) ? inline : outside).push(c);
+  }
   return { inline, outside };
 };
 
+// GitHub's limit on a review body; one over it is refused whole.
+export const MAX_BODY = 65536;
+
 export const buildReview = ({ body, comments }, files, sha) => {
   const { inline, outside } = splitComments(comments, files);
-  const moved = outside.map((c) => `- \`${c.path}:${c.line}\`: ${c.body}`).join("\n");
+  const moved = outside.map((c) => `- \`${c.path}:${c.line}\`: ${c.body.trim().replace(/\n/g, "\n  ")}`).join("\n");
   return {
     commit_id: sha,
     event: "COMMENT",
@@ -90,7 +97,7 @@ async function paged(token, path) {
 const refuse = (message) => { console.error(message); process.exit(2); };
 
 async function main(argv) {
-  const arg = (name) => { const i = argv.indexOf(name); return i < 0 ? null : argv[i + 1]; };
+  const arg = (name) => { const v = argv[argv.indexOf(name) + 1]; return argv.includes(name) && !v?.startsWith("--") ? v : null; };
   const token = process.env.GH_TOKEN_BOT;
   if (!token) refuse("GH_TOKEN_BOT is not set: this tool posts as the bot or not at all.");
   const login = (await github(token, "/user")).login;
@@ -106,14 +113,19 @@ async function main(argv) {
 
   const file = arg("--file");
   if (!file) refuse("--file review.json is required.");
+  // The files endpoint gives the PR's current diff, and GitHub places each line against commit_id:
+  // after a push the two differ, and a line valid in one is refused in the other.
+  const head = (await github(token, `/repos/${REPO}/pulls/${pr}`)).head.sha;
+  if (head !== sha) refuse(`PR ${pr}'s head is now ${head}, not ${sha}: review the new head instead.`);
   const review = buildReview(JSON.parse(readFileSync(file, "utf8")), await paged(token, `/repos/${REPO}/pulls/${pr}/files`), sha);
   console.log(JSON.stringify(review, null, 2));
+  if (review.body.length > MAX_BODY) refuse(`The review body is ${review.body.length} characters, over GitHub's ${MAX_BODY}.`);
   if (!argv.includes("--write")) { console.log("Not posted: no --write."); return; }
   if (reviewed) refuse(`PR ${pr} already has a review of ${BOT} for ${sha}: not posting a second one.`);
   const posted = await github(token, `/repos/${REPO}/pulls/${pr}/reviews`, { method: "POST", body: JSON.stringify(review) });
   console.log(`Posted: ${posted.html_url}`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(1); });
 }

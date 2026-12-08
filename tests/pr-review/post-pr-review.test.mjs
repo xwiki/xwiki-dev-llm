@@ -33,6 +33,7 @@ test('a comment on a line the diff does not show is kept apart, not sent inline'
     { path: 'a.md', line: 20, body: 'between hunks' },
     { path: 'image.png', line: 1, body: 'binary' },
     { path: 'missing.md', line: 1, body: 'not in the PR' },
+    { path: 'a.md', line: 11, body: '  ' },
   ], files);
   assert.deepEqual(inline.map(c => c.body), ['in']);
   assert.deepEqual(outside.map(c => c.body), ['between hunks', 'binary', 'not in the PR']);
@@ -41,12 +42,12 @@ test('a comment on a line the diff does not show is kept apart, not sent inline'
 test('the review is a COMMENT on the head, the refused comments in its body, the marker last', () => {
   const review = buildReview({ body: 'Report\n', comments: [
     { path: 'a.md', line: 41, body: 'inline one' },
-    { path: 'a.md', line: 99, body: 'moved one' },
+    { path: 'a.md', line: 99, body: 'moved one\nsecond line' },
   ] }, [{ filename: 'a.md', patch: PATCH }], SHA);
   assert.equal(review.event, 'COMMENT');
   assert.equal(review.commit_id, SHA);
   assert.deepEqual(review.comments, [{ path: 'a.md', line: 41, side: 'RIGHT', body: 'inline one' }]);
-  assert.match(review.body, /^Report\n\n\*\*Comments on lines outside the diff\*\*\n\n- `a\.md:99`: moved one\n\n/);
+  assert.match(review.body, /^Report\n\n\*\*Comments on lines outside the diff\*\*\n\n- `a\.md:99`: moved one\n  second line\n\n/);
   assert.ok(review.body.endsWith(marker(SHA)));
 });
 

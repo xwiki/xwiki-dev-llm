@@ -116,6 +116,8 @@ head and adds the marker:
   The trigger is the go `review.md` asks for.
 - **Inline comments** for findings anchored to a line of the PR's new side, each pointing to its number
   in the body. The tool moves one on a line the diff does not show into the body.
+- The tool refuses when the PR's head moved during the run: post nothing, and say in the run log that the
+  new head needs a run by hand.
 - No finding still posts a short review: what was checked and that it found nothing, so the author knows
   it ran.
 
