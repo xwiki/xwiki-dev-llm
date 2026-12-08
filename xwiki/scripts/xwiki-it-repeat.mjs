@@ -342,10 +342,13 @@ function cleanSeriesCaveat(summary) {
 /**
  * The framework builds the WAR only when `target/<configuration>/` has none, and this script runs
  * `verify` without `clean`: in a reused checkout the core JARs come from an earlier session, while
- * the module's own dependencies are still installed fresh as extensions.
+ * the module's own dependencies are still installed fresh as extensions. Its age tells a WAR of the
+ * same session apart from a stale one.
  */
-function reusedWarWarning(directory) {
-  return `WARNING: the WAR's core JARs were reused from [${directory}], possibly from an earlier session; `
+function reusedWarWarning(directory, builtAt) {
+  const days = builtAt ? Math.floor((Date.now() - Date.parse(builtAt)) / 86400000) : null;
+  const age = days === null ? '' : `, built ${days === 0 ? 'today' : `${days} day(s) ago`} (${builtAt.slice(0, 10)})`;
+  return `WARNING: the WAR's core JARs were reused from [${directory}]${age}; `
     + 'only the extensions under test come from this build. If you changed a core module, or provisioning '
     + 'failed, delete that directory and run again '
     + '(kb/testing/running-docker-its.md, "The run does not test the code you just built").';
@@ -359,7 +362,7 @@ function renderSummary(report, baseline) {
       + `${configuration.database || 'default database'} / ${configuration.servletEngine || 'default engine'})`,
     `passed ${summary.passed}/${summary.executions} (${percentage(summary.passRate)}), failed ${summary.failed}`
   ];
-  if (report.reusedWar) lines.push(reusedWarWarning(report.reusedWar));
+  if (report.reusedWar) lines.push(reusedWarWarning(report.reusedWar, report.reusedWarBuiltAt));
   if (summary.setupErrors > 0) {
     lines.push(`${summary.setupErrors} run(s) failed to set up and are excluded from the rate — `
       + 'the machine, not the test (kb/testing/running-docker-its.md).');
@@ -406,7 +409,7 @@ function renderMarkdown(report, baseline) {
   }
   lines.push(`| ${baseline ? 'after' : report.label || 'run'} | ${summary.executions} | ${summary.passed} `
     + `| ${summary.failed} | ${percentage(summary.passRate)} |`);
-  if (report.reusedWar) lines.push('', reusedWarWarning(report.reusedWar));
+  if (report.reusedWar) lines.push('', reusedWarWarning(report.reusedWar, report.reusedWarBuiltAt));
   const caveat = cleanSeriesCaveat(summary);
   if (caveat) lines.push('', caveat);
   if (summary.setupErrors > 0 || summary.timeouts > 0) {
@@ -540,11 +543,17 @@ if (mode === 'fresh') {
   const since = Date.now();
   const logFile = path.join(outputDirectory, 'run-1.log');
   let parked = false;
-  let provisioningOutput = '';
+  let started = false;
+  // The end of the previous chunk, so that a marker split across two chunks is still seen. Nothing is
+  // kept once the wiki is parked: the parked JVM goes on logging for the whole session.
+  let tail = '';
   provisioning = start(withSlot(provisionCommand, options, `it-repeat ${options.test}`), options.module, logFile,
     text => {
-      provisioningOutput += text;
-      if (provisioningOutput.includes(KEEP_RUNNING_MARKER)) parked = true;
+      if (parked) return;
+      const window = tail + text;
+      started ||= testStarted(window);
+      parked = window.includes(KEEP_RUNNING_MARKER);
+      tail = window.slice(-200);
     });
 
   const exited = provisioning.exited.then(result => ({ ...result, ended: true }));
@@ -578,7 +587,7 @@ if (mode === 'fresh') {
     runs.push(first);
     // keepRunning parks the wiki even when beforeAll failed: repeats against it would all fail at the
     // first step and pass for a flicker rate.
-    const provisioned = testStarted(provisioningOutput);
+    const provisioned = started;
     if (provisioned) {
       console.log(`\n=== run 1/${options.runs}: wiki provisioned and kept running ===\n`);
     } else {
@@ -616,12 +625,17 @@ if (mode === 'fresh') {
 // Read from run 1 only: the repeats of the reuse mode do not build the WAR.
 const firstLog = runs.length > 0 ? path.join(runs[0].directory, 'mvn.log') : null;
 const warReused = firstLog && fs.existsSync(firstLog) ? reusedWar(fs.readFileSync(firstLog, 'utf8')) : null;
+// WEB-INF/lib changes only when a JAR is added or removed, which a reuse does not do: its mtime is when
+// the WAR was built.
+const warLib = warReused ? path.join(warReused, 'WEB-INF', 'lib') : null;
+const warBuiltAt = warLib && fs.existsSync(warLib) ? fs.statSync(warLib).mtime.toISOString() : null;
 
 const baseline = options.baseline && fs.existsSync(options.baseline)
   ? JSON.parse(fs.readFileSync(options.baseline, 'utf8')) : null;
 const report = {
   test: options.test, label: options.label, startedAt: startedAt.toISOString(),
   finishedAt: new Date().toISOString(), configuration, summary: summarise(runs), reusedWar: warReused,
+  reusedWarBuiltAt: warBuiltAt,
   baseline: baseline ? { label: baseline.label, startedAt: baseline.startedAt, summary: baseline.summary } : null,
   runs: runs.map(run => ({ ...run, directory: path.relative(outputDirectory, run.directory) }))
 };
