@@ -30,10 +30,12 @@ of truth and changes over time — fetch it when actually releasing.
   November) — with master on `N.9`, `N.4.x` and `(N-1).10.x`. Derive them from the root `pom.xml`
   version rather than memorising them.
 - **What may be backported** ([rules](https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/#HWhattoBackport)):
-  bugs only — `Blocker`s and Critical security fixes must be, others at the committer's discretion.
-  Anything else needs a forum proposal or vote, except test/build or JDBC driver upgrades, an
-  upgrade a backported fix needs, and tooling changes, which go to every LTS branch that can take
-  them (bringing only runtime upgrades known safe).
+  a **runtime** change only when it is a bug — `Blocker`s and Critical security fixes must be, others
+  at the committer's discretion; any other needs a forum proposal or vote, except a JDBC driver
+  upgrade or one a backported fix needs. A **non-runtime** change is safe, since no user runs it:
+  tests (to keep them aligned), dev scripts and dev code shared by the branches, and the tooling
+  (build, test frameworks, quality checks), which goes to every LTS branch that can take it,
+  bringing only runtime upgrades known safe.
 - **The recent stable branches are not routine backport targets.** A new stable ships every month,
   so an ordinary fix rides the next release instead of paying for an extra one — a release is
   expensive and the wait is under a month. Backport to one only **on demand**: a mistake bad
