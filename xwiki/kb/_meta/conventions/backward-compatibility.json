@@ -79,12 +79,16 @@
       "questions": [
         "What are the steps to deprecate a Java method in XWiki and move it out of the way?",
         "When can I move a deprecated API into the legacy module?",
-        "Can I remove a deprecated API from a legacy module, and how is that decided?"
+        "Can I remove a deprecated API from a legacy module, and how is that decided?",
+        "Can I add new code or a new feature to a -legacy module when I'm touching an old API?",
+        "What happens if a legacy module declares the main module's artifact id in xwiki.extension.features without weaving the jar?"
       ],
       "aliases": [
         "@Deprecated",
         "deprecating an API",
-        "legacy module move"
+        "legacy module move",
+        "AspectJ weaving",
+        "xwiki.extension.features"
       ]
     },
     "Choosing the `<criticality>` of a Revapi ignore": {
@@ -106,7 +110,8 @@
       "questions": [
         "Why does a downstream module fail Revapi when I moved a class to a legacy module?",
         "Which modules does Revapi analyze and how do I exclude a wrapped artifact from its checks?",
-        "Why is a green build not proof that my API change is compatible?"
+        "Why is a green build not proof that my API change is compatible?",
+        "How do I stop Revapi from checking a module that has a -legacy wrapper?"
       ],
       "aliases": [
         "revapi coverage",
@@ -119,8 +124,8 @@
     "related": [
       "conventions/versioning.md",
       "conventions/code-style.md",
-      "processes/release-notes.md",
-      "decisions/check-binary-not-source-compatibility.md"
+      "decisions/check-binary-not-source-compatibility.md",
+      "processes/release-notes.md"
     ],
     "applies-to": [
       "**/*.java",
@@ -128,7 +133,7 @@
       "**/pom.xml"
     ]
   },
-  "source_hash": "a6d0fceb97519277f9c835f153d0486183d46aefa896bb157c1ae458e7686cbb",
+  "source_hash": "312b9e7cbfdce3f3ce09f9ec6c8719363f5871318ea312f7faad791db065bcd5",
   "file_hash": "3d2051700906c9f3ea68d34ae59e85e07516b3cf335c250330c0ff5b052faf04",
   "section_hashes": {
     "Backward compatibility policy": "223b876a27207ffd9e3edd2b4731a5f36451c729a33efd216bc308a34c1d72e3",
@@ -136,8 +141,8 @@
     "Test code is not API": "da617ebe5a47da2765688581a34fc9134761a1b8d778cbba0e7b9c9db8f4934b",
     "`@Unstable` annotation": "34d4da1a807c65cbbe0dda19e9cdc9ea49c9ed931dc566168a2e1fb6b36c6e40",
     "Evolving an interface without breaking it": "4f76aac653bfaa889d268ba101d0ec327e9be67290249b5fd685bf36ac243c4e",
-    "Deprecation": "45e97109cd60155bc828d7b8ef25df7c1e42a7c137157ed79ea8bb6ecb306853",
+    "Deprecation": "77025faba8db10ca967dcadecaad6203897f531696bbee69b2a261cfd9e900fa",
     "Choosing the `<criticality>` of a Revapi ignore": "d323871c87abcf6f1d447cba0e27281f51a5365bbd290383a0a3ff896ae3c3f1",
-    "Where Revapi does and does not look": "94cbebf1d4cf471ee22019c8c57d61f72d1eb7ba21649387aae03ea42611bf67"
+    "Where Revapi does and does not look": "80c7eb1b9e9e98b63806529ad1d37f661ee3ff0829b25048df442c2e7b59c393"
   }
 }
