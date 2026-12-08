@@ -14,11 +14,13 @@ description — and give each one row with one cell per gate item: ✅ passes, �
 letter), — does not apply. A skipped check then shows as a missing cell. Each ❌ gets a note under the
 table carrying its evidence: the page, the line, the query and what it returned.
 
-- **Agreed upstream** — open each dev.xwiki.org page in the file's `sources:`: it must state the rule,
-  and the rule must not contradict the rest of that page. In this plugin's repository, a rule that only
-  appears in `node scripts/kb-sources.mjs --diff <url>` (edited since its pin) is not agreed until that
-  revision's edit comment or a forum search names the thread that agreed it. A missing agreement is a
-  note, not a blocker.
+- **Agreed upstream** — open each dev.xwiki.org or contrib.xwiki.org page in the file's `sources:`: it
+  must state the rule, and the rule must not contradict the rest of that page. In this plugin's
+  repository, a rule that only appears in `node scripts/kb-sources.mjs --diff <url>` (edited since its
+  pin) is not agreed until that revision's edit comment or a forum search names the thread that agreed
+  it. For a rule no page states, search the forum for the thread that agreed it and compare the new
+  text with what it agreed, details included. A rule neither wiki states is a *Before merge* item,
+  agreed or not (the gate wants it documented there first); the forum search tells whether it still needs agreeing or only writing up.
 - **Not already present** — search every claim of the new text for overlap the author missed: in this
   plugin with `kb-search` (*READ*), in a private plugin its own knowledge base too, and the skills'
   `SKILL.md` and `references/`. Two homes for one fact is a ❌ even when both say the same thing.
