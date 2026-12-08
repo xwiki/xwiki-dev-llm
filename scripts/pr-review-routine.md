@@ -96,9 +96,10 @@ failing line (from the run's log), say which are still running. What CI does not
 ### 5. Have the findings verified
 
 Give one fresh sub-agent the diff, the base `CLAUDE.md`, `review.md` and your draft findings and table —
-not your reasoning — and ask it, read-only, to re-check each ❌ and each finding against its evidence,
-and to name any fact of the diff missing from the table. Drop what it refutes; when the two of you
-disagree on a cell, keep it and give both readings in its note. One round.
+not your reasoning — with step 1's rules (it inherits none of them), and ask it, read-only, to re-check
+each ❌ and each finding against its evidence, and to name any fact of the diff missing from the table.
+Drop what it refutes; when the two of you disagree on a cell, keep it and give both readings in its note.
+One round.
 
 ### 6. Post one review
 
