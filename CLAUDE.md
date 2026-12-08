@@ -52,7 +52,8 @@ the gate's items.
 
 A Claude routine runs this review on every pull request opened here and posts it as one review comment,
 under the bot's name; it never approves nor blocks. Its prompt is `scripts/pr-review-routine.md`, read
-from `master` so that a PR cannot rewrite its own review.
+from `master` so that a PR cannot rewrite its own review, and it writes only through
+`scripts/post-pr-review.mjs`.
 
 ## Release
 
