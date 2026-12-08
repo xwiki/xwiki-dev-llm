@@ -57,7 +57,7 @@
         "How do I write a page through the REST API and why do I get a 403 invalid form token?",
         "How do I authenticate to xwiki.org REST with my credentials without leaking the password?",
         "Why does my REST request to a subwiki like dev.xwiki.org return 404 or an empty list instead of an error?",
-        "How do I upload a file attachment via the XWiki REST API and why do I get a 400 error?"
+        "Why does my REST call return a Tomcat HTML 404 on a valid URL right after an XWiki upgrade?"
       ],
       "aliases": [
         "xwiki rest api",
@@ -98,18 +98,18 @@
     "related": [
       "servers/jenkins.md",
       "servers/jira.md",
-      "sonarqube/verification.md",
-      "servers/develocity.md"
+      "servers/develocity.md",
+      "sonarqube/verification.md"
     ],
     "applies-to": []
   },
-  "source_hash": "f69a2076c6df3da8e22d5ac34daee830477a968526f1a081fc2f68c9c462aa2e",
+  "source_hash": "172bc87fd9e23b054964564d90cd348cfb11afbd201824b710ebdef226086d1f",
   "file_hash": "45fda19810c700c3521446cb33506fe75a450902af5989df5f8c50b3c0b8faec",
   "section_hashes": {
     "XWiki development server ecosystem": "b01da2f6d80d820436a4109464c1861c36c710f5988c424d98e84b673130388f",
     "Server map": "073aeb8e9c490d6a158661e6c84fed32278770e8642842574d6fd705b3506ade",
     "What has MCP today vs. `curl`-only": "34e2f425f3bce52b1b06f9529190fb7f22d14d0abecfa3eed7d43355d674a06e",
-    "Accessing / writing to the XWiki-run sites via REST": "a6f9c4032f2e7277936e830f80301480b81444c2949ac50155494b9625f5046c",
+    "Accessing / writing to the XWiki-run sites via REST": "27eda048b06120a99d1819b9b2c4efbc76d8250795287f0ea4c076e9d1d1a5b5",
     "Posts an LLM co-wrote": "0078403ed71f6ba0ab7164adbe90f96380bc95aa1c4d0b9e65c93282454dd565",
     "Verifying volatile facts": "0098908c623e3d2dddcfb3fedfe382567bca7343e23c4fa789b59f1e775d5523"
   }

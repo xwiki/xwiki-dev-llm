@@ -91,13 +91,13 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   (stdin then carries the header, so send a body with `--data-binary @file`, not `@-`). If a password does leak into the conversation, say so plainly and
   tell the developer to rotate it — a transcript cannot be un-sent. Same rule for any other secret
   store the developer points at (`~/.netrc`, an env file, a password-manager export).
-- **On an unexpected `401`, read the `XWiki-User` response header** (the authenticated user, on every
-  REST response; absent for Guest). **Present**: the login worked but the write was refused, e.g. a
-  wiki read-only during an announced upgrade: wait. **Absent**: with the right credentials, the
-  failed-login captcha (`XWiki.Authentication.Configuration`: 3 rejections within 300 s lock the
-  username with **no expiry**, until a browser login answers it or the node restarts; each node
-  counts on its own). Stop at the first one (a retry is one more failure) and ask for one browser
-  login.
+- **An unexpected `401` on xwiki.org: read the `XWiki-User` header** (`xwiki-rest-api` skill).
+  **Present**: a right was refused — read-only during an announced upgrade (wait), else the user
+  lacks the right on that page. **Absent**, with the right credentials: the failed-login captcha
+  (`XWiki.Authentication.Configuration`: 3 rejections within 300 s lock the username with **no
+  expiry**, until a browser login answers it or the node restarts; each node counts on its own, so
+  another node can look unlocked). Stop at that first `401` (each retry is a failure)
+  and ask for a browser login.
 - **Just after an upgrade, a starting node answers a Tomcat HTML `404`** on valid URLs: retry.
 - **Render test, no write:** edit a missing page (`/bin/edit/Sandbox/X?editor=wiki`),
   Preview, Cancel: creates nothing. Set it via `.CodeMirror` `.CodeMirror.setValue()`, not the
