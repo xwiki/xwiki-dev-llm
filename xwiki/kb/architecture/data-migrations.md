@@ -7,7 +7,7 @@ summary: A Hibernate data migration runs once per wiki at startup; AbstractDocum
 sources:
   - https://github.com/xwiki/xwiki-platform/blob/master/xwiki-platform-core/xwiki-platform-oldcore/src/main/java/org/xwiki/internal/migration/AbstractDocumentsMigration.java
 provenance: official
-last-confirmed: 2026-10-22
+last-confirmed: 2026-12-08
 related: [architecture/wiki-application-data.md, architecture/component-system.md, testing/strategy.md]
 applies-to: ["**/src/main/java/**/*Migration*.java"]
 ---
@@ -18,6 +18,14 @@ A Hibernate data migration is a component named `R<version>XWIKI<issue>` declari
 `XWikiDBVersion`; `HibernateDataMigrationManager` runs those above the stored version **once per
 wiki** at startup, when `xwiki.cfg` sets `xwiki.store.migration=1`. A migration of wiki pages
 shipped by an application is a different thing: see `wiki-application-data`.
+
+Put it in the module whose data it changes — `xwiki-platform-oldcore`
+(`com.xpn.xwiki.store.migration.hibernate`) for the core store, else the feature's own module, in a
+`migration` package — extending `AbstractHibernateDataMigration`, and register it in that module's
+`META-INF/components.txt`. The class is `R<version>XWIKI<issue>DataMigration`, and `getVersion()`
+returns the same `<version>`: the release introducing it, two digits each for major, minor and
+bugfix, then a 3-digit counter for several migrations in one release (`R180900001XWIKI25211`: the
+second one of 18.9.0).
 
 `AbstractDocumentsMigration` subclasses change **no document**: `selectDocuments()` feeds
 `TaskManager.addTask(...)`, which only writes rows into the async indexing queue, and a
