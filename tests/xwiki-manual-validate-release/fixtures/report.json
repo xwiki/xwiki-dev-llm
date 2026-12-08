@@ -1,0 +1,41 @@
+{
+  "product": "XWiki",
+  "version": "17.10.2",
+  "date": "2026-12-08",
+  "dryRun": true,
+  "verdict": "notValidated",
+  "releaseNote": { "url": "https://www.xwiki.org/xwiki/bin/view/ReleaseNotes/Data/XWiki/17.10.2/", "status": "Not validated by Manual QA" },
+  "window": { "start": "2025-12-01", "basis": "one year before the release" },
+  "lts": "17.4.x and 16.10.x can get their last release",
+  "stages": [
+    { "label": "Bugs of XWIKI, XCOMMONS and XRENDERING still present in 17.10.2", "n": 412, "jql": "project in (XWIKI, XCOMMONS, XRENDERING) AND type = Bug AND affectedVersion = 17.10.2" },
+    { "label": "Recent or raised", "n": 6, "keys": ["XWIKI-23801", "XWIKI-23655", "XCOMMONS-3301", "XRENDERING-812", "XWIKI-23710", "XWIKI-23999"] }
+  ],
+  "tokens": [{ "role": "triage", "n": 120000 }, { "role": "deep read", "n": 340500 }, { "role": "broken" }],
+  "issues": [
+    { "key": "XWIKI-23801", "title": "Saving a page with a large table loses the last rows", "priority": "Major",
+      "affected": ["17.10.0"], "fix": [], "resolution": null, "status": "Open", "created": "2026-10-02",
+      "criterion": "Data loss", "verdict": "blocks", "stage": "deep",
+      "reason": "Content silently truncated on save in X, reproduced on 17.10.1.", "quote": "the last 20 rows are gone after Save",
+      "source": "new", "fixUnknown": false, "likelyAffects": false,
+      "decision": { "verdict": "does-not-block", "by": "jdoe" } },
+    { "key": "XWIKI-23655", "title": "</script><img src=x onerror=alert(1)>", "priority": "Blocker",
+      "affected": ["17.9.0"], "fix": ["18.0.0"], "resolution": "Fixed", "status": "Closed", "created": "2026-09-14",
+      "criterion": "Login broken", "verdict": "doubt", "stage": "deep",
+      "reason": "- not sure the <b>LDAP</b> setup is supported", "quote": "# Steps\n1. log in\n> twice ~~fails~~",
+      "source": "reused", "fixUnknown": true, "likelyAffects": true },
+    { "key": "XCOMMONS-3301", "title": "Job progress stuck at 99%", "priority": "Critical",
+      "affected": ["17.10.0"], "fix": [], "resolution": null, "status": "Open", "created": "2026-11-01",
+      "criterion": "", "verdict": "possibly", "stage": "triage",
+      "reason": "May block the upgrade of X", "source": "new" },
+    { "key": "XRENDERING-812", "title": "Odd spacing in macro output", "priority": "To be reviewed",
+      "affected": ["17.8.0"], "fix": [], "resolution": null, "status": "Open", "created": "2026-08-20",
+      "criterion": "", "verdict": "no", "stage": "triage", "reason": "Cosmetic.", "source": "new" },
+    { "key": "XWIKI-23710", "title": "Search box misaligned", "priority": "Minor",
+      "affected": ["17.10.0"], "fix": [], "resolution": null, "status": "Open", "created": "2026-10-20",
+      "criterion": "", "verdict": "no", "stage": "triage", "reason": "+ layout only", "source": "reused" },
+    { "key": "XWIKI-23999", "title": "Missing priority issue", "affected": ["17.10.0"], "fix": [], "status": "Open",
+      "created": "2026-11-20", "criterion": "Important feature unusable", "verdict": "doubt", "stage": "deep",
+      "reason": "1. Unclear whether a workaround exists", "source": "new" }
+  ]
+}

@@ -20,7 +20,8 @@
         "What does Manual QA validated mean for a XWiki release, and which known issues block it?",
         "How do I read or set the qaValidation field and qaValidationDate on a release note?",
         "Is a release still validated if a problem is found after the validation date?",
-        "When the first validated 10.x release comes out, which older LTS branches get dropped?"
+        "When the first validated 10.x release comes out, which older LTS branches get dropped?",
+        "Where is the Manual QA validation status stored on a release note, and which object and fields hold it?"
       ],
       "aliases": [
         "release QA sign-off",
@@ -39,9 +40,9 @@
     ],
     "applies-to": []
   },
-  "source_hash": "e1e04929e64de5db81190a3da6e269fe558b13cefb4c94a489cddeeb6c2a0046",
+  "source_hash": "50ae2236cbe35e476c34a09924e5b033ab91cd326121517ea54f5bf5fbab70e1",
   "file_hash": "63974a11ad4a66ac2493df62f6f8457bbceed878c5b7c9a7955388bffc9cec45",
   "section_hashes": {
-    "Manual QA Validation of a release — meaning, criterion and storage": "6e2c0af5a67e4572e9a84c612edb711a080bb687daf3dc945de72e37a43b69f0"
+    "Manual QA Validation of a release — meaning, criterion and storage": "76f85123a4812df1ccffb389ed1830d178ca704200a187e1fcb38cbecab3fff5"
   }
 }

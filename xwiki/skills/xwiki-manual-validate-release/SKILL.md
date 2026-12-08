@@ -1,5 +1,5 @@
 ---
-name: xwiki-manual-qa-validation
+name: xwiki-manual-validate-release
 description: Decide whether a manually tested XWiki version can be marked "Validated" or "Not validated" by Manual QA, and record it on its xwiki.org release note once the user approves. Use after the manual test plan of an XWiki version is done, or when asked "can 18.10.1 be validated?", "validate X", or "set the QA validation / Manual QA badge of X". Finds every JIRA bug of XWIKI, XCOMMONS and XRENDERING still present in that version (unresolved, fixed only later, or Solved By an issue fixed later) and has sub-agents judge each one, whatever its priority or title, against the criterion (data loss, XWiki cannot start or be upgraded, login broken, an important feature unusable). The user decides every blocking or doubtful issue. Writes nothing without approval of the exact values; drafts no Matrix announcement. Not for running the tests (use xwiki-manual-test), nor for release note entries (use xwiki-release-documentation), nor for contrib extensions.
 ---
 
@@ -40,11 +40,9 @@ testing ended; default today). Then:
   Until it defines what blocks validation, apply the KB criterion (the report states it); if it
   defines something else, show the user both and ask which applies before judging anything.
 
-Create the run directory `<work root>/xwiki-platform/<date>-qa-validation-<X>/` and tell the user
-its path once. `node <skill dir>/../../scripts/state-dir.mjs` prints the work root for this machine
-(`%LOCALAPPDATA%\xwiki-llm\work` on Windows, `~/.local/state/xwiki-llm/work` on Linux and macOS,
-or `$XWIKI_LLM_WORK`); build the path with the OS's separator, never a hard-coded one. Every query
-result, batch file, verdict and the report go there, so the run can be read again later.
+Create the run directory `<date>-qa-validation-<X>/` under the work directory and tell the user its
+path once. Every query result, batch file, verdict and the report go there, so the run can be read
+again later.
 
 ## 2. Candidates: every bug still present in X
 
@@ -105,7 +103,7 @@ Two passes of sub-agents, each briefed with `references/judge-brief.md` and
 `kb/processes/manual-qa-validation.md` (absolute paths). They read issues, not code.
 
 1. **Triage** — with fewer than about 20 issues to judge, skip it and send them all to the deep
-   read. Otherwise Haiku agents (`model: "haiku"`), about 100 issues each, from a batch file you write:
+   read. Otherwise agents on the host's smallest model (Haiku), about 100 issues each, from a batch file you write:
    key, summary, priority, versions, labels and the first ~1,000 characters of the description.
    Each issue gets *no*, *possibly* or *doubt*, with the criterion and a one-line reason.
 2. **Deep read** — agents on the default model, a handful of issues each: every *possibly* and
@@ -114,8 +112,7 @@ Two passes of sub-agents, each briefed with `references/judge-brief.md` and
    verdict.** Each gets **blocks**, **does not block** or **doubt**, with the criterion, a reason
    quoting the issue, and whether X is shown to be affected.
 
-**Spawn them in waves of at most 10 and wait for each wave**: the host caps concurrent sub-agents
-(20 at once in Claude Code, fewer when others are running), and a refused spawn must not be
+**Spawn them in waves of at most 10 and wait for each wave**: the host caps concurrent sub-agents, and a refused spawn must not be
 retried at once. Read their result files, not their reasoning. A *blocks* issue whose quoted
 evidence does not support it is *doubt*, not *blocks*. Note each agent's token use for the report.
 
@@ -134,15 +131,16 @@ blocks and doubt issues. Each section of the page has a Copy button that keeps i
 pasted into a document or an XWiki page, and its Export menu downloads the Markdown, the page or its
 data, copies the Markdown, or prints. The page shows:
 
-- the **proposed verdict**: *Not validated* when at least one issue blocks, else *Validated*;
+- the **proposed verdict**, which the script derives (write no `verdict`): *Not validated* when at
+  least one issue blocks once the user's decisions stand over the model's, else *Validated*;
 - the **scope**: what the page decides, the issues considered (Bugs of XWIKI, XCOMMONS and
   XRENDERING, the window) and the criterion;
-- each **blocks** and **doubt** issue: key, title, priority, affected and fix versions, criterion,
+- each **blocks** and **doubt** issue, and each *possibly* the deep read never reached: key, title, priority, affected and fix versions, criterion,
   reason, quote, how X is affected, whether the verdict was reused;
 - the counts per JIRA priority, the funnel of candidates per stage, then every ruled-out issue;
 - how many verdicts were reused from the shared file and how many judged now, and the tokens spent;
-- when X is **N.10.x**, no earlier N.10.x of that cycle is Validated and the verdict is Validated
-  (`lts`): that it is the signal to do the last release of N-1.10.x and N.4.x and drop those
+- when no earlier N.10.x of X's cycle is Validated, set `lts`; the script shows it only for a
+  Validated N.10.x: that it is the signal to do the last release of N-1.10.x and N.4.x and drop those
   branches.
 
 The user decides every *blocks* and *doubt* issue — for a *doubt*, the rule says to ask on the

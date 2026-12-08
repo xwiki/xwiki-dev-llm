@@ -5,13 +5,14 @@
  * every ruled-out issue read at a glance — and the page is the same from run to run, written by
  * this script rather than by the model.
  *
- *   node report.mjs <run dir>   reads <run dir>/report.json, writes report.html and report.md
+ *   node report.mjs <run dir> [--no-pdf]   reads <run dir>/report.json, writes report.html and
+ *                                          report.md, and the PDFs unless --no-pdf
  *
  * report.md is the same report in Markdown; the page embeds it and its Export menu downloads it,
  * the page itself or its data, copies the Markdown, or prints. Only Node's path API builds paths,
  * so the script runs the same on Windows, Linux and macOS.
  *
- * report.json: { product, version, date, dryRun?, verdict: "validated" | "notValidated",
+ * report.json: { product, version, date, dryRun?,
  *   releaseNote: { url, status }, window: { start, basis }, lts (string or null),
  *   stages: [{ label, n, keys?: [], jql? }], jiraIds?: { <key>: <JIRA numeric id> },
  *   tokens: [{ role, n }],
@@ -24,6 +25,9 @@
  * issues it kept; `jiraIds` lets a long list fit in a link. `affects` is free text, shown only when
  * the structured fields are missing. `decision`, once the user has decided an issue, is
  * { verdict: "blocks" | "does-not-block", by }.
+ * The verdict is derived, never read: Not validated when an issue blocks once the decisions stand
+ * over the model's verdicts. A "possibly" or a "doubt" left undecided is shown with the issues to
+ * decide. `lts` is shown only for a Validated N.10.x. `releaseNote.url` is linked only over https.
  * Every value is written as text, never markup: issue text comes from JIRA reporters.
  */
 
@@ -32,20 +36,18 @@ import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { derive, mdEscape, mdInline, nameVersion } from './lib/report-model.mjs';
 
-const dir = process.argv[2];
+const args = process.argv.slice(2);
+const noPdf = args.includes('--no-pdf');
+const dir = args.find((a) => !a.startsWith('--'));
 if (!dir) {
-  console.error('usage: node report.mjs <run dir>');
+  console.error('usage: node report.mjs <run dir> [--no-pdf]');
   process.exit(2);
 }
-const r = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
-// The skill writes "X" for the version under validation; the page names the version instead. Only
-// the run's own wording is changed: `affects` entirely, the reasons where "X" stands for a version.
-const named = (t, all) => String(t ?? '')
-  .replace(all ? /(?<![\w.-])X(?![\w.-])/g : /(?<=\b(?:in|affects?|of|on|than|before|after|for) )X\b|\bX(?='s\b)/g, r.version);
-for (const i of r.issues || []) {
-  i.affects = named(i.affects, true);
-  i.reason = named(i.reason, false);
+const r = nameVersion(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')));
+if (derive(r, String, String).verdictMismatch) {
+  console.error(`report.json says "${r.verdict}", but the issues left after the decisions say otherwise: the report shows the derived verdict`);
 }
 // The data goes into the page as JSON inside a script element: "<" is escaped so that no value can
 // close the element, and the page renders every value with textContent.
@@ -61,85 +63,6 @@ const icons = {
   fail: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   down: svg('<path d="M6 9l6 6 6-6"/>')
 };
-
-// What the page and report.md both show, computed once: this function runs here for report.md and
-// in the page, which is given its source, so it uses no template literal and nothing of this
-// module. `esc` makes a text safe for the output format and `link(key, title)` links an issue.
-function derive(R, esc, link) {
-  const fmt = (n) => Number(n).toLocaleString('en-US');
-  const final = (i) => (i.decision && i.decision.verdict) || i.verdict;
-  const issues = R.issues || [];
-  const blocks = issues.filter((i) => final(i) === 'blocks');
-  const doubts = issues.filter((i) => final(i) === 'doubt');
-  const outs = issues.filter((i) => ['does-not-block', 'no'].includes(final(i)));
-  const deepOut = outs.filter((i) => i.stage === 'deep').length;
-  const ver = R.verdict === 'validated';
-  const ask = 'Proposed on ' + R.date + '. ' + (blocks.length
-    ? blocks.length + (blocks.length > 1 ? ' issues block' : ' issue blocks') + ' and ' + doubts.length + ' ' + (doubts.length === 1 ? 'is' : 'are') + ' in doubt: you decide each one before anything is recorded.'
-    : doubts.length ? 'Nothing blocks; ' + doubts.length + ' ' + (doubts.length === 1 ? 'issue is' : 'issues are') + ' in doubt: you decide each one before anything is recorded.' : 'Nothing blocks and nothing is in doubt.');
-  const keysOf = (list) => list.map((i) => i.key);
-  const pr = ['Blocker', 'Critical', 'Major', 'Minor', 'Trivial'];
-  const order = (a, b) => (final(a) === 'blocks' ? 0 : 1) - (final(b) === 'blocks' ? 0 : 1) || pr.indexOf(a.priority) - pr.indexOf(b.priority);
-  const dec = blocks.concat(doubts).sort(order);
-  const stages = (R.stages || []).map((s) => Object.assign({}, s)).concat([
-    { label: 'Read in full (deep read)', n: blocks.length + doubts.length + deepOut, c: 'mid', keys: keysOf(issues.filter((i) => i.stage === 'deep' || ['blocks', 'doubt'].includes(final(i)))) },
-    { label: 'In doubt', n: doubts.length, c: 'd', keys: keysOf(doubts) },
-    { label: 'Block', n: blocks.length, c: 'b', keys: keysOf(blocks) }]);
-  // Per priority: the keys of its candidates, then of those ruled out at triage, ruled out after a
-  // deep read, in doubt and blocking.
-  const pri = pr.map((p) => {
-    const of = issues.filter((i) => i.priority === p);
-    const c = (f) => keysOf(of.filter(f));
-    return [p, keysOf(of), c((i) => final(i) === 'no'), c((i) => final(i) === 'does-not-block'), c((i) => final(i) === 'doubt'), c((i) => final(i) === 'blocks')];
-  }).filter((x) => x[1].length);
-  const outSorted = outs.slice().sort((a, b) => (a.stage === 'deep' ? 0 : 1) - (b.stage === 'deep' ? 0 : 1) || pr.indexOf(a.priority) - pr.indexOf(b.priority));
-
-  // Each count opens its issues in JIRA. JIRA answers 400 to a request over 8 KB, the URL and every
-  // header counted, and a signed-in user's cookies take several KB of it: a link stays under 3.5 KB.
-  // A list too long for that names the issues by their numeric id, shorter than the key, and is
-  // split into parts when even that is too long. A stage with a "jql" links that query instead.
-  const ids = R.jiraIds || {};
-  const MAXURL = 3500, KEYMAX = 3500;
-  const jurl = (q) => 'https://jira.xwiki.org/issues/?jql=' + encodeURIComponent(q).replace(/%2C/g, ',');
-  const jlists = (keys) => {
-    if (!keys || !keys.length) return [];
-    const ks = keys.slice().sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-    const one = jurl('key in (' + ks.join(',') + ') ORDER BY key');
-    if (one.length <= KEYMAX) return [one];
-    const refs = ks.map((k) => String(ids[k] || k));
-    const per = Math.floor((MAXURL - 100) / (Math.max(...refs.map((x) => x.length)) + 1));
-    const size = Math.ceil(refs.length / Math.ceil(refs.length / per));
-    const out = [];
-    for (let i = 0; i < refs.length; i += size) out.push(jurl('id in (' + refs.slice(i, i + size).join(',') + ') ORDER BY key'));
-    return out;
-  };
-
-  // One line saying where the bug stands against the tested version, from the structured fields:
-  // the versions are said once, and a "Solved By" issue names the issue that solved it.
-  const vs = (a) => esc((a || []).join(', '));
-  const where = (i) => {
-    if (!i.status && !i.created && !(i.affected || []).length) return esc(i.affects);
-    const parts = [(i.affected || []).length ? 'Affected ' + vs(i.affected) : 'No affected version'];
-    const notIn = i.fixUnknown ? ', whether ' + esc(R.version) + ' has the fix is unknown' : ', not in ' + esc(R.version);
-    if (i.resolution === 'Solved By') {
-      const by = i.solvedBy || [];
-      const fix = (i.fix || []).length ? i.fix : (by[0] && by[0].fix) || [];
-      parts.push(by.length
-        ? 'Solved by ' + by.map((s) => link(s.key, s.title)).join(' or ') + (fix.length ? ', fixed in ' + vs(fix) : ', not fixed yet') + notIn
-        : 'Solved By an issue not identified' + notIn);
-    } else if ((i.fix || []).length) {
-      parts.push('Fixed in ' + vs(i.fix) + notIn);
-    } else {
-      parts.push('Unresolved' + (i.status ? ' (' + esc(i.status) + ')' : ''));
-    }
-    if (i.likelyAffects) parts.push('fixed on the branch after ' + esc(R.version) + ', so likely in it');
-    if (i.created) parts.push('created ' + esc(i.created));
-    return parts.join(' · ');
-  };
-  const reused = issues.filter((i) => i.source === 'reused').length;
-  const tokens = (R.tokens || []).reduce((s, t) => s + t.n, 0);
-  return { fmt, final, issues, blocks, doubts, outs, deepOut, ver, ask, keysOf, pr, order, dec, stages, pri, outSorted, jurl, jlists, where, reused, tokens };
-}
 
 // The scope, stated before any result: what the page decides, which issues it considers and the
 // criterion they are judged on. "**" marks bold, in an intro or an item's text; the page and report.md render it each their way.
@@ -168,7 +91,7 @@ const scopeHtml = scope.map((s) => `<dt>${esc(s.t)}</dt><dd>${s.intro ? bold(s.i
 // report.md: the same report as Markdown, saved next to report.html and offered by the page's
 // Export menu. Values are escaped so that issue text cannot add Markdown of its own.
 const md = (() => {
-  const me = (s) => String(s ?? '').replace(/\s*\n\s*/g, ' ').replace(/([\\`*_[\]<>|#])/g, '\\$1');
+  const me = mdEscape;
   const url = (u) => u.replace(/\(/g, '%28').replace(/\)/g, '%29');
   const browse = (k) => `https://jira.xwiki.org/browse/${encodeURIComponent(k)}`;
   const D = derive(r, me, (k) => `[${me(k)}](${browse(k)})`);
@@ -182,24 +105,24 @@ const md = (() => {
     ...rows.map((x) => `| ${x.join(' | ')} |`)].join('\n');
   const name = `${r.product} ${r.version}`;
   const rn = r.releaseNote || {};
-  const out = [`# ${rn.url ? `[${me(name)}](${url(rn.url)})` : me(name)} QA validation`, ''];
+  const rnLink = D.rnUrl ? `[${me(name)}](${url(D.rnUrl)})` : '';
+  const out = [`# ${rnLink || me(name)} QA validation`, ''];
   if (r.dryRun) out.push('> **Dry run: nothing recorded**', '');
   out.push(`**Proposed verdict: ${D.ver ? 'Validated' : 'Not validated'}**`, '', me(D.ask), '',
     table(['Block', 'In doubt', 'Candidates', 'Ruled out'], [[D.blocks.length, D.doubts.length, D.issues.length, D.outs.length].map(D.fmt)], [0, 1, 2, 3]), '');
   out.push('## Scope', '');
   for (const s of scope) {
     out.push(`### ${me(s.t)}`, '');
-    if (s.intro) out.push(bold(s.intro, me, (x) => `**${x}**`), '');
-    if (s.items) out.push(...s.items.map(([l, t]) => `- **${me(l)}**${bold(t, me, (x) => `**${x}**`)}`), '');
+    if (s.intro) out.push(bold(s.intro, mdInline, (x) => `**${x}**`), '');
+    if (s.items) out.push(...s.items.map(([l, t]) => `- **${me(l)}**${bold(t, mdInline, (x) => `**${x}**`)}`), '');
     if (s.outro) out.push(me(s.outro), '');
   }
-  out.push('## Issues to decide', '', 'Each one meets, or may meet, the validation criterion. For a doubt, ask on the issue or on #xwiki.', '');
+  out.push('## Issues to decide', '', 'Each one meets, or may meet, the validation criterion. For a doubt, ask on the issue or on #xwiki; an issue never read in full needs a deep read first.', '');
   if (!D.dec.length) out.push('None.', '');
   for (const i of D.dec) {
-    const v = D.final(i);
-    out.push(`### ${v === 'blocks' ? 'Blocks' : 'Doubt'}: [${me(i.key)}](${browse(i.key)}) ${me(i.title)}`, '',
-      [me(i.priority), me(i.criterion || 'no criterion')]
-        .concat(i.fixUnknown ? ['fix unknown'] : [], i.decision ? [`decided: ${me(v)}${i.decision.by ? ` by ${me(i.decision.by)}` : ''}`] : [],
+    out.push(`### ${D.label(i)}: [${me(i.key)}](${browse(i.key)}) ${me(i.title)}`, '',
+      [me(i.priority || 'no priority'), me(i.criterion || 'no criterion')]
+        .concat(i.fixUnknown ? ['fix unknown'] : [], D.decided(i) ? [D.decided(i)] : [],
           [i.source === 'reused' ? 'verdict reused' : 'judged this run']).join(' · '), '',
       me(i.reason), '');
     if (i.quote) out.push(`> ${me(i.quote)}`, '');
@@ -211,14 +134,16 @@ const md = (() => {
   out.push('## From every bug to the few that decide', '',
     `JIRA bugs of XWIKI, XCOMMONS and XRENDERING, filtered to those still present in ${me(r.version)}, then judged against the criterion whatever their priority.`, '',
     table(['Stage', 'Issues'], D.stages.map((s) => [me(s.label), count(s.n, s.keys, s.jql)]), [1]), '');
-  out.push(`## Ruled out: ${D.fmt(D.outs.length)} issues (${D.fmt(D.deepOut)} read in full)`, '',
-    'Judged not to meet the criterion: read in full (deep read) or obviously not (triage).', '',
+  out.push(`## Ruled out: ${D.plural(D.outs.length, 'issue')} (${D.fmt(D.deepOut)} read in full)`, '',
+    'Judged not to meet the criterion: read in full (deep read) or obviously not (triage), or decided so.', '',
     table(['Issue', 'Priority', 'Judged at', 'Title', 'Why not'],
-      D.outSorted.map((i) => [`[${me(i.key)}](${browse(i.key)})`, me(i.priority), i.stage === 'deep' ? 'deep read' : 'triage', me(i.title), me(i.reason)])), '');
+      D.outSorted.map((i) => [`[${me(i.key)}](${browse(i.key)})`, me(i.priority), i.stage === 'deep' ? 'deep read' : 'triage', me(i.title),
+        (D.decided(i) ? `**${D.decided(i)}**. ` : '') + me(i.reason)])), '');
   out.push('## Run', '');
-  if (rn.url || rn.status) out.push(`- **Release note**: ${rn.url ? `[${me(name)}](${url(rn.url)})` : ''}${rn.status ? `${rn.url ? ', ' : ''}current status: ${me(rn.status)}` : ''}`);
+  const rnText = rnLink || (rn.url ? me(rn.url) : '');
+  if (rnText || rn.status) out.push(`- **Release note**: ${rnText}${rn.status ? `${rnText ? ', current' : 'Current'} status: ${me(rn.status)}` : ''}`);
   out.push(`- **Verdicts**: ${D.fmt(D.reused)} reused from the shared file, ${D.fmt(D.issues.length - D.reused)} judged this run`);
-  if (r.lts) out.push(`- **LTS branches**: ${me(r.lts)}`);
+  if (D.showLts) out.push(`- **LTS branches**: ${me(r.lts)}`);
   if (D.tokens) out.push(`- **Total cost**: ${D.fmt(D.tokens)} tokens`);
   return out.join('\n') + '\n';
 })();
@@ -385,7 +310,7 @@ h1 a.rn:hover{text-decoration-color:currentColor}
   <section class="band" id="issues"><div class="wrap">
     <button type="button" class="cp" data-copy="issues" aria-label="Copy the issues to decide" title="Copy the issues to decide">${icons.copy}</button>
     <h2 id="dech">Issues to decide</h2>
-    <p class="lede">Each one meets, or may meet, the validation criterion. Red blocks, amber is in doubt: for a doubt, ask on the issue or on #xwiki.</p>
+    <p class="lede">Each one meets, or may meet, the validation criterion. Red blocks, amber is in doubt: for a doubt, ask on the issue or on #xwiki; an issue never read in full needs a deep read first.</p>
     <div class="ctl" role="group" aria-label="Filter and sort the issues">
       <div class="chips" id="vf" role="radiogroup" aria-label="Verdict"></div>
       <label class="sel">Criterion <select id="cf"><option value="">All</option></select></label>
@@ -416,7 +341,7 @@ h1 a.rn:hover{text-decoration-color:currentColor}
   <section class="band" id="ruled-out" style="padding-top:0"><div class="wrap">
     <button type="button" class="cp" data-copy="out" aria-label="Copy the ruled-out issues" title="Copy the ruled-out issues">${icons.copy}</button>
     <h2>Ruled out</h2>
-    <p class="lede">Judged not to meet the criterion: read in full (deep read) or obviously not (triage).</p>
+    <p class="lede">Judged not to meet the criterion: read in full (deep read) or obviously not (triage), or decided so.</p>
     <details id="out"><summary id="outs"></summary>
       <div class="ctl" role="group" aria-label="Filter the ruled-out issues">
         <label class="sel">Priority <select id="qp"><option value="">All</option></select></label>
@@ -463,11 +388,11 @@ ${derive.toString()}
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const jira = (k) => '<a href="https://jira.xwiki.org/browse/' + encodeURIComponent(k) + '">' + esc(k) + '</a>';
   const D = derive(R, esc, (k, t) => (t ? '<span title="' + esc(t) + '">' + jira(k) + '</span>' : jira(k)));
-  const { fmt, final, issues, blocks, doubts, outs, deepOut, ver, keysOf, pr, order, dec, jurl, jlists, where } = D;
+  const { fmt, final, group, label, decided, issues, blocks, doubts, outs, deepOut, ver, keysOf, prio, prios, rank, order, dec, jurl, jlists, where } = D;
 
   if (R.dryRun) $('dry').innerHTML = '<span class="dry">Dry run: nothing recorded</span>';
   // The title opens the version's release note on xwiki.org.
-  const rnUrl = R.releaseNote && R.releaseNote.url;
+  const rnUrl = D.rnUrl;
   const name = R.product + ' ' + R.version;
   $('h').innerHTML = rnUrl ? '<a class="rn" href="' + esc(rnUrl) + '"' + ' target="_blank" rel="noopener" title="Open the release note of ' + esc(name) + '">' + esc(name) + '</a>' : esc(name);
   $('stamp').innerHTML = '<span class="stamp ' + (ver ? 'yes' : 'no') + '">' + (ver ? 'Validated' : 'Not validated') + '</span>';
@@ -475,7 +400,7 @@ ${derive.toString()}
   // Each figure links to the section that lists it; with the filter bar, block and in doubt also
   // select their verdict there, and ruled out opens its list.
   $('figs').innerHTML = [[blocks.length, blocks.length === 1 ? 'blocks' : 'block', 'b', 'issues', 'blocks'],
-    [doubts.length, 'in doubt', 'd', 'issues', 'doubt'], [issues.length, 'candidates', 'c', 'by-priority', ''],
+    [doubts.length, 'in doubt', 'd', 'issues', 'doubt'], [issues.length, issues.length === 1 ? 'candidate' : 'candidates', 'c', 'by-priority', ''],
     [outs.length, 'ruled out', 'o', 'ruled-out', '']]
     .map(([n, l, c, h, v]) => '<a class="' + c + '" href="#' + h + '" data-v="' + v + '"><span class="num">' + fmt(n) + '</span><span class="lab">' + l + '</span></a>').join('');
 
@@ -484,7 +409,7 @@ ${derive.toString()}
   const jcount = (n, keys, jql) => {
     const L = jql ? [jurl(jql)] : jlists(keys);
     if (!n || !L.length) return [fmt(n), ''];
-    const tip = jql ? 'Open this query in JIRA; issues changed since the run may make its list differ' : 'List these ' + fmt(n) + ' issues in JIRA';
+    const tip = jql ? 'Open this query in JIRA; issues changed since the run may make its list differ' : 'List ' + (n === 1 ? 'this issue' : 'these ' + fmt(n) + ' issues') + ' in JIRA';
     return ['<a class="jl" href="' + esc(L[0]) + '"' + ext + ' title="' + esc(tip + (L.length > 1 ? ', part 1 of ' + L.length : '')) + '">' + fmt(n) + '</a>',
       L.length > 1 ? 'JIRA lists: ' + L.map((u, i) => '<a href="' + esc(u) + '"' + ext + ' title="Part ' + (i + 1) + ' of ' + L.length + '">' + (i + 1) + '</a>').join(' ') : ''];
   };
@@ -495,10 +420,10 @@ ${derive.toString()}
   $('fun').innerHTML = stages.map((s) => '<div class="row"><span class="t">' + esc(s.label) + (s.link[1] ? ' · <span class="parts">' + s.link[1] + '</span>' : '') + '</span><div class="bar ' + (s.c || '') + '" style="width:' + Math.max(0.4, 100 * s.n / max).toFixed(2) + '%"></div><span class="v">' + s.link[0] + '</span></div>').join('');
 
   const card = (i) => {
-    const v = final(i);
-    const dec = i.decision ? '<span class="pill ' + esc(v) + '">Decided: ' + esc(v) + (i.decision.by ? ' by ' + esc(i.decision.by) : '') + '</span>' : '';
-    return '<article class="card ' + esc(v) + '"><div class="meta"><span class="pill ' + esc(v) + '">' + (v === 'blocks' ? 'Blocks' : 'Doubt') + '</span>'
-      + '<span>' + jira(i.key) + '</span><span>' + esc(i.priority) + '</span><span>' + esc(i.criterion || 'no criterion') + '</span>'
+    const g = group(i);
+    const dec = decided(i) ? '<span class="pill ' + g + '">' + decided(i) + '</span>' : '';
+    return '<article class="card ' + g + '"><div class="meta"><span class="pill ' + g + '">' + label(i) + '</span>'
+      + '<span>' + jira(i.key) + '</span><span>' + esc(i.priority || 'no priority') + '</span><span>' + esc(i.criterion || 'no criterion') + '</span>'
       + (i.fixUnknown ? '<span class="pill flag">Fix unknown</span>' : '') + dec + '<span>' + (i.source === 'reused' ? 'verdict reused' : 'judged this run') + '</span></div>'
       + '<h3>' + esc(i.title) + '</h3><p style="margin:0">' + esc(i.reason) + '</p>'
       + (i.quote ? '<blockquote>' + esc(i.quote) + '</blockquote>' : '')
@@ -514,7 +439,7 @@ ${derive.toString()}
   });
   const sorts = {
     verdict: order,
-    priority: (a, b) => pr.indexOf(a.priority) - pr.indexOf(b.priority) || order(a, b),
+    priority: (a, b) => rank(a) - rank(b) || order(a, b),
     criterion: (a, b) => String(a.criterion).localeCompare(String(b.criterion)) || order(a, b),
     key: (a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }),
     source: (a, b) => (a.source === 'new' ? 0 : 1) - (b.source === 'new' ? 0 : 1) || order(a, b)
@@ -522,7 +447,7 @@ ${derive.toString()}
   const show = () => {
     const q = $('dq').value.trim().toLowerCase();
     const c = $('cf').value;
-    const rows = dec.filter((i) => (!vsel || final(i) === vsel) && (!c || i.criterion === c)
+    const rows = dec.filter((i) => (!vsel || group(i) === vsel) && (!c || i.criterion === c)
       && (!q || (i.key + ' ' + i.title + ' ' + i.reason + ' ' + (i.quote || '')).toLowerCase().includes(q)))
       .sort(sorts[$('so').value] || order);
     shown = rows;
@@ -547,24 +472,24 @@ ${derive.toString()}
   $('pri').innerHTML = '<thead><tr><th>Priority</th><th class="n">Candidates</th><th class="n">Ruled out at triage</th><th class="n">Ruled out, deep read</th><th class="n">Doubt</th><th class="n">Block</th></tr></thead><tbody>'
     + pri.map((x) => '<tr><td>' + esc(x[0]) + '</td>' + x.slice(1).map((k) => '<td class="n">' + pcell(k) + '</td>').join('') + '</tr>').join('') + '</tbody>';
 
-  $('outs').textContent = 'Show the ' + fmt(outs.length) + ' ruled-out issues (' + fmt(deepOut) + ' read in full)';
+  $('outs').textContent = 'Show the ' + (outs.length === 1 ? 'ruled-out issue' : fmt(outs.length) + ' ruled-out issues') + ' (' + fmt(deepOut) + ' read in full)';
   const sorted = D.outSorted;
   // The ruled-out list filters by priority (each with its count) and by a search on key, title and reason.
-  pr.forEach((p) => {
-    const n = outs.filter((i) => i.priority === p).length;
+  prios.forEach((p) => {
+    const n = outs.filter((i) => prio(i) === p).length;
     if (!n) return;
     const o = document.createElement('option'); o.value = p; o.textContent = p + ' (' + fmt(n) + ')'; $('qp').appendChild(o);
   });
   const outRows = () => {
     const q = $('q').value.trim().toLowerCase();
     const p = $('qp').value;
-    return sorted.filter((i) => (!p || i.priority === p) && (!q || (i.key + ' ' + i.title + ' ' + i.reason).toLowerCase().includes(q)));
+    return sorted.filter((i) => (!p || prio(i) === p) && (!q || (i.key + ' ' + i.title + ' ' + i.reason).toLowerCase().includes(q)));
   };
   const draw = () => {
     const rows = outRows();
     $('qcount').textContent = 'Showing ' + fmt(rows.length) + ' of ' + fmt(outs.length);
     $('outt').innerHTML = '<thead><tr><th>Issue</th><th>Priority</th><th>Judged at</th><th>Title</th><th>Why not</th></tr></thead><tbody>'
-      + rows.map((i) => '<tr><td>' + jira(i.key) + '</td><td>' + esc(i.priority) + '</td><td>' + (i.stage === 'deep' ? 'deep read' : 'triage') + '</td><td>' + esc(i.title) + '</td><td>' + esc(i.reason) + '</td></tr>').join('')
+      + rows.map((i) => '<tr><td>' + jira(i.key) + '</td><td>' + esc(i.priority) + '</td><td>' + (i.stage === 'deep' ? 'deep read' : 'triage') + '</td><td>' + esc(i.title) + '</td><td>' + (decided(i) ? '<b>' + decided(i) + '</b>. ' : '') + esc(i.reason) + '</td></tr>').join('')
       + '</tbody>';
   };
   $('out').addEventListener('toggle', () => { if ($('out').open && !$('outt').rows.length) draw(); });
@@ -582,9 +507,10 @@ ${derive.toString()}
   const rn = R.releaseNote || {};
   const reused = D.reused;
   const runRows = [
-    ['Release note', rn.url ? '<a href="' + esc(rn.url) + '">' + esc(R.product + ' ' + R.version) + '</a>, current status: ' + esc(rn.status) : 'Current status: ' + esc(rn.status)],
+    rnUrl || rn.url || rn.status ? ['Release note', (rnUrl ? '<a href="' + esc(rnUrl) + '">' + esc(name) + '</a>' : esc(rn.url || ''))
+      + (rn.status ? (rnUrl || rn.url ? ', current' : 'Current') + ' status: ' + esc(rn.status) : '')] : null,
     ['Verdicts', fmt(reused) + ' reused from the shared file, ' + fmt(issues.length - reused) + ' judged this run'],
-    R.lts ? ['LTS branches', esc(R.lts)] : null,
+    D.showLts ? ['LTS branches', esc(R.lts)] : null,
     D.tokens ? ['Total cost', fmt(D.tokens) + ' tokens'] : null].filter(Boolean);
   $('run').innerHTML = runRows.map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('');
 
@@ -628,9 +554,9 @@ ${derive.toString()}
     issues: () => h2('Issues to decide') + lede('Each one meets, or may meet, the validation criterion. Red blocks, amber is in doubt.'
       + (shown.length < dec.length ? ' Showing ' + shown.length + ' of ' + dec.length + ', as filtered.' : ''))
       + shown.map((i) => {
-        const v = final(i);
-        const meta = [pill(v === 'blocks' ? 'Blocks' : 'Doubt', vc(v)), jira(i.key), esc(i.priority), esc(i.criterion || 'no criterion')]
-          .concat(i.fixUnknown ? ['Fix unknown'] : [], i.decision ? ['Decided: ' + esc(v) + (i.decision.by ? ' by ' + esc(i.decision.by) : '')] : [], [i.source === 'reused' ? 'verdict reused' : 'judged this run']);
+        const v = group(i);
+        const meta = [pill(label(i), vc(v)), jira(i.key), esc(i.priority || 'no priority'), esc(i.criterion || 'no criterion')]
+          .concat(i.fixUnknown ? ['Fix unknown'] : [], decided(i) ? [decided(i)] : [], [i.source === 'reused' ? 'verdict reused' : 'judged this run']);
         return '<table style="border-collapse:collapse;width:100%;margin:0 0 12px"><tr><td bgcolor="' + C.panel + '" style="' + F + 'background:' + C.panel + ';border:1px solid ' + C.rule + ';border-left:6px solid ' + vc(v) + ';padding:12px 16px;color:' + C.ink + '">'
           + '<p style="' + F + 'font-size:13px;color:' + C.soft + ';margin:0 0 6px">' + meta.join(' &middot; ') + '</p>'
           + '<h3 style="' + F + 'font-size:17px;color:' + C.ink + ';margin:0 0 6px">' + esc(i.title) + '</h3>'
@@ -643,10 +569,10 @@ ${derive.toString()}
         pri.map((x) => [esc(x[0])].concat(x.slice(1).map(pcell))), [1, 2, 3, 4, 5]),
     out: () => {
       const rows = outRows();
-      return h2('Ruled out') + lede('Judged not to meet the criterion: read in full (deep read) or obviously not (triage).'
+      return h2('Ruled out') + lede('Judged not to meet the criterion: read in full (deep read) or obviously not (triage), or decided so.'
         + (rows.length < outs.length ? ' Showing ' + rows.length + ' of ' + outs.length + ', as filtered.' : ''))
         + tbl(['Issue', 'Priority', 'Judged at', 'Title', 'Why not'],
-          rows.map((i) => [jira(i.key), esc(i.priority), i.stage === 'deep' ? 'deep read' : 'triage', esc(i.title), esc(i.reason)]));
+          rows.map((i) => [jira(i.key), esc(i.priority), i.stage === 'deep' ? 'deep read' : 'triage', esc(i.title), (decided(i) ? '<b>' + decided(i) + '</b>. ' : '') + esc(i.reason)]));
     },
     run: () => h2('Run') + '<table style="border-collapse:collapse">' + runRows.map(([k, v]) => '<tr>'
       + '<td style="' + F + 'font-size:14px;color:' + C.soft + ';padding:3px 16px 3px 0;vertical-align:top;white-space:nowrap">' + k + '</td>'
@@ -778,24 +704,29 @@ console.log(join(dir, 'report.md'));
 // report.pdf and report-short.pdf: the page printed by a headless Chrome, Chromium or Edge (CHROME
 // names one found nowhere else), as a browser prints it, with every ruled-out issue or, short, with
 // the list closed. A page published where it may not print offers these files instead. No browser,
-// or a failed print: no PDF, and the run goes on.
+// or a failed print: no PDF, and the run goes on. --no-pdf prints none and removes those of an
+// earlier render, which would no longer match the page.
 const onPath = (n) => (process.env.PATH || '').split(delimiter).filter(Boolean).map((d) => join(d, n)).find((f) => existsSync(f));
-const chrome = [process.env.CHROME,
+const chrome = noPdf ? null : [process.env.CHROME,
   ...['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'].filter((v) => process.env[v]).flatMap((v) => [
     join(process.env[v], 'Google', 'Chrome', 'Application', 'chrome.exe'), join(process.env[v], 'Microsoft', 'Edge', 'Application', 'msedge.exe')]),
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
   ...['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'].map(onPath)]
   .find((c) => c && existsSync(c));
 for (const [file, hash] of [['report.pdf', 'print'], ['report-short.pdf', 'print-short']]) {
   const pdf = join(dir, file);
   rmSync(pdf, { force: true });
+  if (noPdf) continue;
   if (chrome) {
     // A profile of its own, so that a browser the developer has open does not take the job.
     const profile = mkdtempSync(join(tmpdir(), 'qa-report-'));
     spawnSync(chrome, ['--headless', '--disable-gpu', '--no-first-run', '--no-pdf-header-footer', `--user-data-dir=${profile}`,
       '--virtual-time-budget=20000', `--print-to-pdf=${pdf}`, `${pathToFileURL(join(dir, 'report.html')).href}#${hash}`],
     { stdio: 'ignore', timeout: 180000 });
-    rmSync(profile, { recursive: true, force: true });
+    // On Windows the browser may still hold the profile for a moment: a profile left behind in the
+    // temporary directory must not cost the second PDF.
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { /* left in tmpdir */ }
   }
   // Success is judged on the file, not the exit code, which some platforms get wrong.
   if (existsSync(pdf) && statSync(pdf).size > 0) console.log(pdf);
