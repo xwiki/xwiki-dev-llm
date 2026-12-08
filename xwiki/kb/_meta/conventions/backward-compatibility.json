@@ -110,7 +110,8 @@
       "questions": [
         "Why does a downstream module fail Revapi when I moved a class to a legacy module?",
         "Which modules does Revapi analyze and how do I exclude a wrapped artifact from its checks?",
-        "Why is a green build not proof that my API change is compatible?"
+        "Why is a green build not proof that my API change is compatible?",
+        "How do I stop Revapi from checking a module that has a -legacy wrapper?"
       ],
       "aliases": [
         "revapi coverage",
@@ -132,7 +133,7 @@
       "**/pom.xml"
     ]
   },
-  "source_hash": "366b8f486226b57dd89001af5be38d7f0e94660ba9dc5483657b07c15db86d6d",
+  "source_hash": "b22e5fbe1ae3dcc896f755395c1accc135524e0ca24815854b0be286ae68a1ca",
   "file_hash": "3d2051700906c9f3ea68d34ae59e85e07516b3cf335c250330c0ff5b052faf04",
   "section_hashes": {
     "Backward compatibility policy": "223b876a27207ffd9e3edd2b4731a5f36451c729a33efd216bc308a34c1d72e3",
@@ -142,6 +143,6 @@
     "Evolving an interface without breaking it": "4f76aac653bfaa889d268ba101d0ec327e9be67290249b5fd685bf36ac243c4e",
     "Deprecation": "77025faba8db10ca967dcadecaad6203897f531696bbee69b2a261cfd9e900fa",
     "Choosing the `<criticality>` of a Revapi ignore": "d323871c87abcf6f1d447cba0e27281f51a5365bbd290383a0a3ff896ae3c3f1",
-    "Where Revapi does and does not look": "94cbebf1d4cf471ee22019c8c57d61f72d1eb7ba21649387aae03ea42611bf67"
+    "Where Revapi does and does not look": "df882f14cd811085b2f70b9f519234ead3dfdfaeb98cb86cc1c1cd128d702294"
   }
 }

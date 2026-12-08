@@ -155,7 +155,7 @@ Revapi analyses the primary artifact **and its transitive dependencies**, but on
 on dependency classes the primary artifact's own API *reaches*. Its coverage is therefore **not uniform
 per module**: a module can opt out with `<xwiki.revapi.skip>true</xwiki.revapi.skip>`
 (every main module wrapped by a weaving `-legacy` module does, the legacy module checking the woven jar
-in its place). A downstream module that depends on the **clean** main jar still sees the dropped API as
+in its place; a non-weaving one checks only its own classes, so its main module keeps its own check). A downstream module that depends on the **clean** main jar still sees the dropped API as
 removed when its own API *reaches* the class, and fails far from the change (moving the
 `XWikiHibernateStore` constructors to legacy failed `xwiki-platform-extension-script`, which reaches the
 class via `XWiki.getHibernateStore()`). The fix is **not** a per-method ignore: exclude the wrapped main
