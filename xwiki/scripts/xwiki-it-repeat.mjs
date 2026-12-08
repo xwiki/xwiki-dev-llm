@@ -28,7 +28,14 @@
  * What it refuses to count: a run that failed in `beforeAll` never executed the test, so it is
  * reported as a setup error and left **out** of the rate rather than counted as a failure (see
  * `kb/testing/running-docker-its.md` — a starved Docker daemon otherwise reads as a flickering
- * test). Same for a run killed by `--timeout`.
+ * test). Same for a run killed by `--timeout`. In reuse mode, a provisioning run that parked the
+ * wiki without starting the test (keepRunning parks it after a failed `beforeAll` too) runs no
+ * repetition.
+ *
+ * It deletes the WARs under `target/<configuration>/` before run 1, so that the wiki is built from the
+ * JARs in `~/.m2` rather than reusing an earlier session's (it runs `verify`, never `clean`, which
+ * would also delete the reports under `target/it-repeat/`). That costs about 40 s per session. With
+ * `--keep-war` they are kept, and a run that reused one is flagged with its age.
  *
  * The whole session takes one Docker IT slot through `xwiki-it-slot.mjs`, released however it ends.
  *
@@ -41,6 +48,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  SETUP_FAILURE_MARKERS, isSetupFailure, provisioningWatcher, reusedWar, warAge, warConfigurations
+} from './it-repeat-log.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const SLOT_SCRIPT = path.join(scriptDir, 'xwiki-it-slot.mjs');
@@ -48,20 +58,6 @@ const SLOT_SCRIPT = path.join(scriptDir, 'xwiki-it-slot.mjs');
 /** The wiki is kept alive until this file appears in the Maven run's working directory. */
 const STOP_FILE = 'stop.txt';
 
-/** XWikiDockerExtension logs this once the wiki is up and parked, which is the repeats' green light. */
-const KEEP_RUNNING_MARKER = 'XWiki is kept running';
-
-/**
- * Lines that prove the run never reached the test. Straight from the symptom table in
- * `kb/testing/running-docker-its.md`: each one is about the machine, not about the code.
- */
-const SETUP_FAILURE_MARKERS = [
-  'Error setting up the XWiki testing environment',
-  'Failed to start XWiki in',
-  'Failed to install Extension',
-  'Could not start container',
-  'dnsNotFound'
-];
 
 function usage(message) {
   if (message) console.error(`${message}\n`);
@@ -83,6 +79,8 @@ function usage(message) {
   --slot-wait SECS    how long to queue for a slot (default: the slot script's)
   --mvn CMD           Maven command (default: xmvn when on PATH, else mvn)
   -D key=value        extra Maven property, repeatable
+  --keep-war          reuse the WAR an earlier run left in target/<configuration>/ instead of
+                      rebuilding it (for a hand-patched WAR)
   --dry-run           print the commands instead of running them`);
   process.exit(2);
 }
@@ -91,7 +89,7 @@ function parseArgs(argv) {
   const options = {
     test: null, module: process.cwd(), runs: 10, mode: null, browser: null, database: null,
     servletEngine: null, label: null, out: null, baseline: null, timeout: 30, slotMax: null,
-    slotWait: null, mvn: null, properties: [], dryRun: false
+    slotWait: null, mvn: null, properties: [], keepWar: false, dryRun: false
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -111,6 +109,7 @@ function parseArgs(argv) {
     else if (arg === '--mvn') options.mvn = argv[++i];
     else if (arg === '-D') options.properties.push(argv[++i]);
     else if (arg.startsWith('-D')) options.properties.push(arg.slice(2));
+    else if (arg === '--keep-war') options.keepWar = true;
     else if (arg === '--dry-run') options.dryRun = true;
     else if (arg === '--help' || arg === '-h') usage();
     else usage(`Unknown argument [${arg}].`);
@@ -253,6 +252,8 @@ function readExecutions(reportsDirectory, since) {
         execution.type = (details.match(/type="([^"]*)"/) || [])[1] || problem[1];
         execution.message = decodeXml((details.match(/message="([^"]*)"/) || [])[1] || '').slice(0, 300);
       }
+      // The wiki's setup failed and no test ran: left out so that the run counts as a setup error.
+      if (isSetupFailure(execution.name, execution.message)) continue;
       if (execution.name === 'executionError' && execution.message?.includes(STOP_FILE)) {
         noise++;
         continue;
@@ -333,6 +334,20 @@ function cleanSeriesCaveat(summary) {
     + '(95% confidence, rule of three) — not to zero.';
 }
 
+/**
+ * The framework builds the WAR only when `target/<configuration>/` has none, and this script runs
+ * `verify` without `clean`: in a reused checkout the core JARs come from an earlier session, while
+ * the module's own dependencies are still installed fresh as extensions. Its age tells a WAR of the
+ * same session apart from a stale one.
+ */
+function reusedWarWarning(directory, builtAt) {
+  const age = builtAt ? `, ${warAge(builtAt)}` : '';
+  return `WARNING: the WAR's core JARs were reused from [${directory}]${age}; `
+    + 'only the extensions under test come from this build. If you changed a core module, or provisioning '
+    + 'failed, run again without --keep-war, or delete that directory '
+    + '(kb/testing/running-docker-its.md, "The run does not test the code you just built").';
+}
+
 function renderSummary(report, baseline) {
   const { summary, configuration } = report;
   const lines = [
@@ -341,6 +356,7 @@ function renderSummary(report, baseline) {
       + `${configuration.database || 'default database'} / ${configuration.servletEngine || 'default engine'})`,
     `passed ${summary.passed}/${summary.executions} (${percentage(summary.passRate)}), failed ${summary.failed}`
   ];
+  if (report.reusedWar) lines.push(reusedWarWarning(report.reusedWar, report.reusedWarBuiltAt));
   if (summary.setupErrors > 0) {
     lines.push(`${summary.setupErrors} run(s) failed to set up and are excluded from the rate — `
       + 'the machine, not the test (kb/testing/running-docker-its.md).');
@@ -387,6 +403,7 @@ function renderMarkdown(report, baseline) {
   }
   lines.push(`| ${baseline ? 'after' : report.label || 'run'} | ${summary.executions} | ${summary.passed} `
     + `| ${summary.failed} | ${percentage(summary.passRate)} |`);
+  if (report.reusedWar) lines.push('', reusedWarWarning(report.reusedWar, report.reusedWarBuiltAt));
   const caveat = cleanSeriesCaveat(summary);
   if (caveat) lines.push('', caveat);
   if (summary.setupErrors > 0 || summary.timeouts > 0) {
@@ -452,8 +469,12 @@ const repeatCommand = [
   `-Dit.test=${options.test}`, ...mavenConfiguration({ ...options, servletEngine: 'external' })
 ];
 
+const staleWars = options.keepWar ? []
+  : warConfigurations(path.join(options.module, 'target'), [outputDirectory, options.baseline]);
+
 if (options.dryRun) {
   console.log(`mode: ${mode}\nmodule: ${options.module}\nreport: ${outputDirectory}\n`);
+  for (const directory of staleWars) console.log(`rm -rf ${directory}`);
   if (mode === 'fresh') {
     console.log(`${options.runs}× ${withSlot(freshCommand, options, 'it-repeat').join(' ')}`);
   } else {
@@ -462,6 +483,17 @@ if (options.dryRun) {
     console.log(`then: touch ${path.join(options.module, STOP_FILE)}`);
   }
   await exitAfterOutput(0);
+}
+
+for (const directory of staleWars) {
+  console.log(`Deleting the WAR an earlier run left, so that this one is built from ~/.m2: ${directory}`);
+  try {
+    fs.rmSync(directory, { recursive: true, force: true });
+  } catch (error) {
+    // Half deleted, it would be reused as a broken WAR: no run until it is gone.
+    console.error(`Cannot delete [${directory}]: ${error.message}\nDelete it yourself, then run again.`);
+    await exitAfterOutput(2);
+  }
 }
 
 /** Records one finished run: what it executed, why it produced nothing, and where its artifacts are. */
@@ -519,12 +551,12 @@ if (mode === 'fresh') {
 
   const since = Date.now();
   const logFile = path.join(outputDirectory, 'run-1.log');
-  let parked = false;
+  const watcher = provisioningWatcher();
   provisioning = start(withSlot(provisionCommand, options, `it-repeat ${options.test}`), options.module, logFile,
-    text => { if (text.includes(KEEP_RUNNING_MARKER)) parked = true; });
+    watcher.feed);
 
   const exited = provisioning.exited.then(result => ({ ...result, ended: true }));
-  while (!parked) {
+  while (!watcher.parked) {
     const outcome = await Promise.race([exited, new Promise(resolve => setTimeout(() => resolve(null), 2000))]);
     if (outcome && outcome.ended) {
       provisioning = null;
@@ -540,7 +572,7 @@ if (mode === 'fresh') {
     }
   }
 
-  if (parked) {
+  if (watcher.parked) {
     // Run 1 is the provisioning run itself: it executed the test before parking, so its result counts.
     // Its screenshots exist already, but its Failsafe report does not — that JVM is parked inside
     // afterAll and writes the report only once stop.txt lets it finish. So the artifacts are taken
@@ -552,9 +584,17 @@ if (mode === 'fresh') {
       executions: [], noise: 0, artifacts: archive(options.module, directory, since), directory
     };
     runs.push(first);
-    console.log(`\n=== run 1/${options.runs}: wiki provisioned and kept running ===\n`);
+    // keepRunning parks the wiki even when beforeAll failed: repeats against it would all fail at the
+    // first step and pass for a flicker rate.
+    const provisioned = watcher.started;
+    if (provisioned) {
+      console.log(`\n=== run 1/${options.runs}: wiki provisioned and kept running ===\n`);
+    } else {
+      console.error('\nThe provisioning run parked the wiki without starting the test: its setup failed in '
+        + `beforeAll, so no repetition is run against it. Its log is in ${outputDirectory}.`);
+    }
 
-    for (let index = 2; index <= options.runs; index++) {
+    for (let index = 2; provisioned && index <= options.runs; index++) {
       const runSince = Date.now();
       const runLog = path.join(outputDirectory, `run-${index}.log`);
       const result = await run(repeatCommand, options.module, runLog, options.timeout, null);
@@ -581,11 +621,20 @@ if (mode === 'fresh') {
   }
 }
 
+// Read from run 1 only: the repeats of the reuse mode do not build the WAR.
+const firstLog = runs.length > 0 ? path.join(runs[0].directory, 'mvn.log') : null;
+const warReused = firstLog && fs.existsSync(firstLog) ? reusedWar(fs.readFileSync(firstLog, 'utf8')) : null;
+// WEB-INF/lib changes only when a JAR is added or removed, which a reuse does not do: its mtime is when
+// the WAR was built.
+const warLib = warReused ? path.join(warReused, 'WEB-INF', 'lib') : null;
+const warBuiltAt = warLib && fs.existsSync(warLib) ? fs.statSync(warLib).mtime.toISOString() : null;
+
 const baseline = options.baseline && fs.existsSync(options.baseline)
   ? JSON.parse(fs.readFileSync(options.baseline, 'utf8')) : null;
 const report = {
   test: options.test, label: options.label, startedAt: startedAt.toISOString(),
-  finishedAt: new Date().toISOString(), configuration, summary: summarise(runs),
+  finishedAt: new Date().toISOString(), configuration, summary: summarise(runs), reusedWar: warReused,
+  reusedWarBuiltAt: warBuiltAt,
   baseline: baseline ? { label: baseline.label, startedAt: baseline.startedAt, summary: baseline.summary } : null,
   runs: runs.map(run => ({ ...run, directory: path.relative(outputDirectory, run.directory) }))
 };
