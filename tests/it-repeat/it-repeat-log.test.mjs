@@ -1,7 +1,10 @@
 // What xwiki-it-repeat.mjs reads in a Docker functional test log, on lines copied from real runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSetupFailure, reusedWar, testStarted } from '../../xwiki/scripts/it-repeat-log.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { isSetupFailure, reusedWar, testStarted, warConfigurations } from '../../xwiki/scripts/it-repeat-log.mjs';
 
 const STARTED = '10:42:11.398 [main] INFO  o.x.t.d.i.j.XWikiDockerExtension - (*) Starting test [editWithConflict]';
 const KEPT_RUNNING = '10:42:36.694 [main] INFO  o.x.t.d.i.j.XWikiDockerExtension - XWiki is kept running for '
@@ -27,8 +30,39 @@ test('a freshly built WAR is not reported as reused', () => {
   assert.equal(reusedWar([STARTED, KEPT_RUNNING].join('\n')), null);
 });
 
-test('only the class-level stand-in counts as a setup failure', () => {
-  assert.equal(isSetupFailure('initializationError'), true);
-  assert.equal(isSetupFailure('editWithConflict'), false);
-  assert.equal(isSetupFailure('executionError'), false);
+// The <error message> of the only testcase of a real run whose extension provisioning failed.
+const FRAMEWORK_SETUP_ERROR = 'Error setting up the XWiki testing environment';
+
+test('a class-level failure of the wiki setup counts as a setup failure', () => {
+  assert.equal(isSetupFailure('initializationError', FRAMEWORK_SETUP_ERROR), true);
+});
+
+test("a class-level failure of the test's own beforeAll does not", () => {
+  assert.equal(isSetupFailure('initializationError', 'Failed to create page [Sandbox.WebHome]'), false);
+  assert.equal(isSetupFailure('initializationError'), false);
+});
+
+test('a test method failure is never a setup failure', () => {
+  assert.equal(isSetupFailure('editWithConflict', FRAMEWORK_SETUP_ERROR), false);
+  assert.equal(isSetupFailure('executionError', FRAMEWORK_SETUP_ERROR), false);
+});
+
+test('the configurations holding a WAR are found in both layouts, and nothing else under target/', () => {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'it-repeat-target-'));
+  try {
+    const standalone = path.join(target, 'hsqldb-default-default-jetty_standalone-default-chrome');
+    const containerised = path.join(target, 'mysql-default-default-tomcat-default-firefox');
+    fs.mkdirSync(path.join(standalone, 'jetty/webapps/xwiki/WEB-INF/lib'), { recursive: true });
+    fs.mkdirSync(path.join(containerised, 'xwiki/WEB-INF'), { recursive: true });
+    for (const kept of ['it-repeat/before-20260920-124440', 'failsafe-reports', 'classes']) {
+      fs.mkdirSync(path.join(target, kept), { recursive: true });
+    }
+    assert.deepEqual(warConfigurations(target).sort(), [standalone, containerised].sort());
+  } finally {
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+});
+
+test('a module never built has no WAR to delete', () => {
+  assert.deepEqual(warConfigurations(path.join(os.tmpdir(), 'it-repeat-no-such-target')), []);
 });
