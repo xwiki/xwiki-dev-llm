@@ -31,7 +31,8 @@
         "Can I backport my fix to the latest stable branch or only to the LTS branches?",
         "What kinds of changes are allowed to be backported, and who decides on the ones that are not routine?",
         "Which XWiki LTS branches are currently maintained, and how do I work out their version numbers from the root pom.xml?",
-        "Do Commons, Rendering and Platform all get released with the same version number?"
+        "Do Commons, Rendering and Platform all get released with the same version number?",
+        "Can I backport test, build-tooling or dev-script changes to the older LTS branches even though no end user runs them?"
       ],
       "aliases": [
         "backport targets",
@@ -58,17 +59,17 @@
   "proposed": {
     "related": [
       "conventions/versioning.md",
-      "conventions/backward-compatibility.md",
+      "processes/release-notes.md",
       "processes/security-policy.md",
-      "processes/release-notes.md"
+      "conventions/backward-compatibility.md"
     ],
     "applies-to": []
   },
-  "source_hash": "f3b805a489b448e8299130340c627821d7f722ea5338ec1c2e5fa15b2e84594b",
+  "source_hash": "b7154a364ba77759fc2df72d3ae9087a2be5a77ca80ded0876257ef081e90db6",
   "file_hash": "405ff0f53e58ab3018e911f7685c5fce5c60db6566034335cd604f1d5138472b",
   "section_hashes": {
     "Release and versioning process (outline)": "a2637067f756da1f583949a865442eeedee4ff5be91f3bf02afc5c59b5883dd5",
-    "Durable facts": "de72326311b4ee34ce7b19e8092f360e07a9aaadda6f780f5d3422db12480e62",
+    "Durable facts": "1407ee193b8ae4e0b0388a1c79b2efcae334e163363c935fbc3af6cd48d4e3b1",
     "Volatile — follow the pointer, do not cache": "c7a3d2c939e9b12c30f1b77b042b271c2cf3c993341e8566ee892ce92cd65cf3"
   }
 }
