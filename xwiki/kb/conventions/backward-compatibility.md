@@ -8,9 +8,10 @@ summary: Revapi enforces binary/semantic compatibility of public APIs, though no
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HBackwardCompatibility
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HCodeThatIsNotAPI
+  - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HDeprecationRules
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HPackagenames
 provenance: official
-last-confirmed: 2026-10-17
+last-confirmed: 2026-12-08
 related: [conventions/versioning.md, conventions/code-style.md, processes/release-notes.md, decisions/check-binary-not-source-compatibility.md]
 applies-to: ["**/*.java", "**/*.aj", "**/pom.xml"]
 applies-when:
@@ -112,7 +113,8 @@ the main jar:
 - A weaving legacy module, and only a weaving one, declares the main artifact's id
   (`<groupId>:<artifactId>`) in `xwiki.extension.features`. Without it, the Extension Manager does not
   see the main module as installed: an extension depending on it gets a second copy installed, or
-  fails to install offline.
+  fails to install offline. A non-weaving one that declares it cannot be installed next to a core main
+  module, and replaces (uninstalls) an installed one.
 - Because the woven legacy jar *replaces* the main jar, the WAR must never contain both: the
   xwiki-platform `xwiki-platform-distribution-war-legacydependencies` pom **bans** the main artifact
   (enforcer `bannedDependencies`) and **excludes** it from the clean dependency tree. So the first
