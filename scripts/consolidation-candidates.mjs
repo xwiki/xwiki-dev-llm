@@ -194,7 +194,9 @@ for (const s of skills) {
   const text = docs.map(read).join("\n");
   for (const r of docs.filter((d) => d.includes("/references/"))) {
     const ref = r.slice(`xwiki/skills/${s}/`.length);
-    if (!text.includes(ref) && kept(r)) orphans.push({ score: 3, files: [r], why: `nothing in ${s} names ${ref}` });
+    // A brief handed to a sub-agent names a sibling reference by its bare file name.
+    const named = text.includes(ref) || docs.some((d) => d !== r && read(d).includes(ref.slice("references/".length)));
+    if (!named && kept(r)) orphans.push({ score: 3, files: [r], why: `nothing in ${s} names ${ref}` });
   }
 }
 
