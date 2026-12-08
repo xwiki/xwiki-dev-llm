@@ -223,13 +223,15 @@ PR and `--lossless` does not apply.
   open-PR files of step 1, plus those of the PR step 7 just opened, are off limits.
 - `node scripts/kb-sources.mjs` lists the pages edited since their pin, with each edit's author and
   comment and the KB files citing the page; `--diff <url>` prints the page's wiki-syntax diff. Exit 2
-  means the wiki cannot be read: skip this step and say so in the run log. Take at most **5** changed
-  pages whose citing files are not off limits; the rest wait.
+  means the wiki cannot be read: skip this step and say so in the run log. Take at most **10** changed
+  pages whose citing files are not off limits, the oldest edits first; the rest wait. A page whose
+  diff only retargets links (a renamed page's back-links) is pinned without counting in the 10; one
+  with many substantive revisions may count as 2.
 - `node scripts/kb-sources.mjs --new` lists the documentation pages created in the last 8 weeks that
   no KB file, backlog fact or `scripts/kb-source-seen.json` record cites, oldest first. Take at most
   **5** of them too, and read each whole; the rest wait, and stay listed until handled.
 - **`eval/backlog.json` is off limits** (an open PR changes it): skip every page that adds a rule the
-  KB lacks — no KB edit, no pin, no seen record, not counted in the 5 — so a later run still sees it.
+  KB lacks — no KB edit, no pin, no seen record, not counted in the 10 — so a later run still sees it.
 - For each page, read its diff against every citing file:
   - **It changes a rule a citing file states:** edit the file to say what the page now says, at the
     same strength. CLAUDE.md's conventions hold — the KB summarizes, detail stays upstream where
@@ -276,10 +278,11 @@ PR and `--lossless` does not apply.
   page now says — no more, no less, same strength; was a pin moved past a rule change the KB states
   but was not edited; does an edit copy upstream detail; does the edited text sit in a section whose
   heading and first line name it; does each backlog entry state one rule as its page does, which the
-  KB and the backlog do not already hold; was a page recorded as seen although it holds a rule.
+  KB and the backlog do not already hold; was a page recorded as seen although it holds a rule; does
+  a page pinned outside the 10 change anything but link targets.
 - Nothing to edit, pin, add to the backlog or record as seen: open nothing. Otherwise branch
   `claude/kb-source-sync-<YYYY-MM-DD>`, one commit and the PR as in step 7, titled `[Misc] Weekly KB
   source sync: <what changed, in a few words>`. The body: a table — page | versions (the
   `viewer=changes` link the finder prints, none for a `--new` page) | edit authors | KB edit, "pin
-  only", backlog ids added or "seen", and why; `## For a committer`, when there is anything; the
-  validator results in one line.
+  only", backlog ids added or "seen", and why — the link-only pages in one row, "pin only: link
+  renames"; `## For a committer`, when there is anything; the validator results in one line.
