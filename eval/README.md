@@ -24,9 +24,9 @@ group (a)/(b) question with the default Sonnet, more for a group (c) task, plus 
 - `questions/e-<batch>.json` — group (e): one question per dev.xwiki.org fact of a KB batch (see
   [KB batches](#kb-batches)), in the group (a) format. Gold = `gold.reference`, the page text with its
   `gold.source` (`<url>@<version>`).
-- `backlog.json` — the dev.xwiki.org facts a KB batch can take, most valuable first and grouped by
-  `kb_target` (an existing KB file or a new one to create); the weekly source sync adds the new rules
-  it finds, with ids `S01`, `S02`…. Each fact is one rule as its page states it, and cites its `sources`
+- `backlog.json` — the dev.xwiki.org and contrib.xwiki.org facts a KB batch can take, most valuable
+  first and grouped by `kb_target` (an existing KB file or a new one to create); the weekly source sync
+  adds the new rules it finds, with ids `S01`, `S02`…. Each fact is one rule as its page states it, and cites its `sources`
   (`url`, the page `version` it was read at, `sections`), a `probe` question a developer would ask
   without naming it, and a `note` saying what a model gets wrong without it, then after `partial:` any
   `<file>#<section>` holding part of it; `status` `done` or `dropped` (with where or why in `note`)

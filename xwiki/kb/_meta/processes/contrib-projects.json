@@ -1,0 +1,122 @@
+{
+  "file": {
+    "questions": [
+      "How do I get a new extension repository created under the xwiki-contrib GitHub organization?",
+      "What do I need to do to start a new community extension project for XWiki?",
+      "What name and groupId should my new xwiki-contrib extension use?",
+      "How are committers added to a contrib project repository?"
+    ],
+    "aliases": [
+      "contrib project",
+      "xwiki-contrib organization",
+      "community extension repository",
+      "contrib repo request",
+      "new extension project"
+    ]
+  },
+  "sections": {
+    "xwiki-contrib projects — requesting, naming, creating, committers": {
+      "questions": [
+        "How do I start a new community extension in xwiki-contrib?",
+        "What is the whole process from idea to a working contrib repository?",
+        "Who can add committers to an xwiki-contrib project and how?"
+      ],
+      "aliases": [
+        "xwiki-contrib",
+        "contrib org",
+        "community extensions"
+      ]
+    },
+    "Requesting a project": {
+      "questions": [
+        "How do I ask for a new xwiki-contrib repository on the forum?",
+        "What information do I put in a contrib project request?",
+        "Which forum category and tag should I use to request a new contrib project?",
+        "Is there a separate forum category or chat room for a contrib project?",
+        "Do I have to wait for a vote before my contrib project gets created?"
+      ],
+      "aliases": [
+        "contrib request",
+        "forum request for repository",
+        "project proposal"
+      ]
+    },
+    "Choosing the name": {
+      "questions": [
+        "What should I call my XWiki extension repository?",
+        "Can I put an xwiki- or macro- prefix in my contrib repository name?",
+        "My repository name is already taken on xwiki-contrib, what should I do?",
+        "What are the naming rules for dashes and joined words in extension repo names?"
+      ],
+      "aliases": [
+        "repository naming",
+        "repo name rules",
+        "contrib naming convention"
+      ]
+    },
+    "groupId and Java packages": {
+      "questions": [
+        "What groupId should I use for a new xwiki-contrib extension?",
+        "Which Java package prefix should my contrib module use when the repo name has dashes?",
+        "Why is my contrib groupId org.xwiki.contrib with no dashes in it?",
+        "Do I need a different groupId for each module in a multi-module contrib project?"
+      ],
+      "aliases": [
+        "group id",
+        "maven groupId",
+        "java package prefix",
+        "org.xwiki.contrib"
+      ]
+    },
+    "Creating a project": {
+      "questions": [
+        "What does an organization owner set up when creating a new contrib repository?",
+        "Where do I turn off wiki, issues and projects on a new contrib GitHub repo, and where do its notification emails go?",
+        "How do I create a JIRA project for a contrib extension, and why is my project key rejected?",
+        "How do committers get access to the GitHub repository after it is created?",
+        "What is the maximum length of a JIRA project key on jira.xwiki.org?"
+      ],
+      "aliases": [
+        "repository setup",
+        "jira project creation",
+        "github template repository",
+        "LATEX jira project",
+        "matrix room"
+      ]
+    },
+    "Committer changes": {
+      "questions": [
+        "How do I add or remove a committer on an xwiki-contrib project?",
+        "How do I run the team sync script so GitHub teams match the committer lists?",
+        "How do I move a committer to emeritus status?",
+        "How does a core committer get access to a contrib repository, and when are they listed on it?"
+      ],
+      "aliases": [
+        "committer list",
+        "emeritus committer",
+        "sync-github-teams",
+        "xwiki-committers repository",
+        "committership vote"
+      ]
+    }
+  },
+  "proposed": {
+    "related": [
+      "conventions/naming.md",
+      "processes/module-lifecycle.md",
+      "servers/jira.md",
+      "conventions/versioning.md"
+    ],
+    "applies-to": []
+  },
+  "source_hash": "fa26a0422e409a21264fb40c274027b6f3b4b162e3cc5baa6ce8ef63ad211c4d",
+  "file_hash": "d7751d6891f67ab4c6d0872aa054e45725073b0beaca8b46851b240d986f774b",
+  "section_hashes": {
+    "xwiki-contrib projects — requesting, naming, creating, committers": "d79be9e74aefffbb3fb0a773d900eabb85e19bc9c1d14a570024bff9fbfe73a9",
+    "Requesting a project": "ad7039bcb8a50fceaba31141619d34f326a285c5ec5169233765cf63189322a2",
+    "Choosing the name": "7aa5e8f1647864e296b6951e6ea303fbfd2c0ea19a4e8533910cb9d59d5bebbd",
+    "groupId and Java packages": "a50ebf12f85be985117b2b198bab289aa24496c13cd7f9d6d26e6b4fd82df6a2",
+    "Creating a project": "3cdb4029519544bd9b4f45e9dccfea31e3f02e977c7943ec4ec238eeb04dd521",
+    "Committer changes": "8081810c3210a3405a778d912dd9af068da94e41f110a6de75bb8baf888596c5"
+  }
+}

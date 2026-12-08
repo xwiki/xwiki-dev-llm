@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Upstream drift finder for the KB (step 8 of scripts/consolidation-routine.md). A KB file summarizes
-// the dev.xwiki.org pages in its `sources:` frontmatter; scripts/kb-source-pins.json records, per
+// the dev.xwiki.org and contrib.xwiki.org pages in its `sources:` frontmatter; scripts/kb-source-pins.json records, per
 // page, the wiki version the KB currently reflects. This lists the pages edited since their pin, so
 // the routine reads only those diffs. It narrows, it does not decide what the KB should absorb.
 //
@@ -12,9 +12,10 @@
 //                                                  the page's wiki syntax at that version (default: current),
 //                                                  preceded by a line naming the page and version
 //        node scripts/kb-sources.mjs --new [YYYY-MM-DD]
-//                                                  the documentation pages created since that date (default:
-//                                                  8 weeks ago) that no KB file, eval/backlog.json fact or
-//                                                  seen record cites yet, oldest first
+//                                                  the documentation pages of both wikis created since
+//                                                  that date (default: 8 weeks ago) that no KB file,
+//                                                  eval/backlog.json fact or seen record cites yet,
+//                                                  oldest first
 //        node scripts/kb-sources.mjs --seen url@version…
 //                                                  record --new pages read and found to hold nothing for the KB
 //        node scripts/kb-sources.mjs --pin [url[@version]…]
@@ -22,7 +23,7 @@
 //                                                  given or current version; drop pins no KB file cites.
 //                                                  Name each page with the version its KB text was written
 //                                                  from: a bare --pin hides every edit made since then.
-// Exits 2 when the wiki cannot be read at all, 1 on a local error (bad argument, unreadable JSON).
+// Exits 2 when the wikis cannot be read at all, 1 on a local error (bad argument, unreadable JSON).
 // Node built-ins and git only; anonymous REST reads.
 
 import { execFileSync } from "node:child_process";
@@ -31,34 +32,42 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VIEW = "https://dev.xwiki.org/xwiki/bin/view/";
-const REST = "https://dev.xwiki.org/xwiki/rest/wikis/dev/";
+// The wikis whose pages the KB cites, each a subwiki of the xwiki.org farm (its REST path names the wiki
+// id, not the host), with the spaces holding its documentation: the rest is application code, release
+// plans, scheduler pages and demos.
+export const WIKIS = [
+  { host: "dev.xwiki.org", id: "dev", docSpaces: ["Community", "Onboarding"] },
+  { host: "contrib.xwiki.org", id: "contrib", docSpaces: ["Main"] },
+];
+const view = (wiki) => `https://${wiki.host}/xwiki/bin/view/`;
+const rest = (wiki) => `https://${wiki.host}/xwiki/rest/wikis/${wiki.id}/`;
+const wikiOf = (key) => WIKIS.find((w) => String(key).startsWith(view(w)));
+const restOf = (key) => rest(wikiOf(key));
+const HOSTS = WIKIS.map((w) => w.host).join(" or ");
+const HOST_RE = WIKIS.map((w) => w.host.replace(/\./g, "\\.")).join("|");
 export const PINS_FILE = "scripts/kb-source-pins.json";
 export const BACKLOG_FILE = "eval/backlog.json";
 const SEEN_FILE = "scripts/kb-source-seen.json";
-// The spaces holding the development documentation; the rest of the wiki is application code, release
-// plans and scheduler pages.
-const DOC_SPACES = ["Community", "Onboarding"];
 const NEW_WINDOW_DAYS = 56;
 const NEW_MAX_DAYS = 182;
-const DEV_URL = /https?:\/\/dev\.xwiki\.org\/xwiki\/bin\/view\/[^\s"'<>()[\]]*/;
+const SOURCE_URL = new RegExp(`https?://(?:${HOST_RE})/xwiki/bin/view/[^\\s"'<>()[\\]]*`);
 
 // The page a source URL names, as a canonical view URL (no anchor, query or trailing slash), or null
-// when the URL is not a dev.xwiki.org page. Several KB files cite one page through different anchors.
+// when the URL is not a page of WIKIS. Several KB files cite one page through different anchors.
 export const pageKey = (url) => {
-  const m = String(url).trim().match(/^https?:\/\/dev\.xwiki\.org\/xwiki\/bin\/view\/([^#?\s]*)/);
+  const m = String(url).trim().match(new RegExp(`^https?://(${HOST_RE})/xwiki/bin/view/([^#?\\s]*)`));
   if (!m) return null;
   try {
-    const segments = m[1].split("/").filter(Boolean).map((s) => decodeURIComponent(s.replace(/\+/g, " ")));
-    return segments.length ? VIEW + segments.map(encodeURIComponent).join("/") : null;
+    const segments = m[2].split("/").filter(Boolean).map((s) => decodeURIComponent(s.replace(/\+/g, " ")));
+    return segments.length ? `https://${m[1]}/xwiki/bin/view/${segments.map(encodeURIComponent).join("/")}` : null;
   } catch {
     return null; // a malformed %-escape names no page
   }
 };
 
-// The dev.xwiki.org pages cited in a markdown file's `sources:` frontmatter list, wherever the URL
-// sits in the item (bare, quoted, a markdown link, followed by a note).
-export const devSources = (markdown) => {
+// The wiki pages cited in a markdown file's `sources:` frontmatter list, wherever the URL sits in the
+// item (bare, quoted, a markdown link, followed by a note).
+export const wikiSources = (markdown) => {
   const fm = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!fm) return [];
   const out = [];
@@ -66,7 +75,7 @@ export const devSources = (markdown) => {
   for (const line of fm[1].split(/\r?\n/)) {
     if (/^sources:/.test(line)) inSources = true;
     else if (inSources && /^\s+-\s+/.test(line)) {
-      const key = pageKey(line.match(DEV_URL)?.[0] ?? "");
+      const key = pageKey(line.match(SOURCE_URL)?.[0] ?? "");
       if (key && !out.includes(key)) out.push(key);
     } else if (!/^\s/.test(line)) inSources = false;
   }
@@ -77,7 +86,7 @@ export const devSources = (markdown) => {
 // terminal one (A.B.C). Nested comes first because a terminal page left beside a nested one is
 // usually the redirect stub of a move.
 export const restPaths = (key) => {
-  const segs = key.slice(VIEW.length).split("/").map(decodeURIComponent);
+  const segs = key.slice(view(wikiOf(key)).length).split("/").map(decodeURIComponent);
   const spaces = (list) => list.map((s) => `spaces/${encodeURIComponent(s)}/`).join("");
   const paths = [`${spaces(segs)}pages/WebHome`];
   if (segs.length > 1) paths.push(`${spaces(segs.slice(0, -1))}pages/${encodeURIComponent(segs.at(-1))}`);
@@ -115,9 +124,12 @@ export const classify = (cited, pins, current) => {
 };
 
 // The page a REST `pageId` names ("dev:Community.Some\\.Page.WebHome"), as pageKey's canonical view URL:
-// references split on unescaped dots, and a nested page is named without its WebHome.
+// its prefix names the wiki (null for one not in WIKIS), references split on unescaped dots, and a nested
+// page is named without its WebHome.
 export const pageIdKey = (pageId) => {
-  const ref = String(pageId).replace(/^[^:]*:/, "");
+  const wiki = WIKIS.find((w) => String(pageId).startsWith(`${w.id}:`));
+  if (!wiki) return null;
+  const ref = String(pageId).slice(wiki.id.length + 1);
   const segments = [];
   let current = "";
   for (let i = 0; i < ref.length; i++) {
@@ -127,7 +139,7 @@ export const pageIdKey = (pageId) => {
   }
   segments.push(current);
   if (segments.length > 1 && segments.at(-1) === "WebHome") segments.pop();
-  return pageKey(VIEW + segments.map(encodeURIComponent).join("/"));
+  return pageKey(view(wiki) + segments.map(encodeURIComponent).join("/"));
 };
 
 // The documentation pages created at or after `since` (ms) that `known` (a Set of keys: cited, pinned,
@@ -138,7 +150,8 @@ export const newPages = (summaries, since, known) => {
   for (const m of summaries) {
     if (m.version !== "1.1" || m.modified < since || m.language) continue;
     const key = pageIdKey(m.pageId);
-    if (!key || known.has(key) || !DOC_SPACES.some((d) => key.startsWith(`${VIEW}${d}/`))) continue;
+    const wiki = wikiOf(key);
+    if (!key || known.has(key) || !wiki.docSpaces.some((d) => key.startsWith(`${view(wiki)}${d}/`))) continue;
     found.set(key, { key, modified: m.modified, date: new Date(m.modified).toISOString().slice(0, 10),
       author: String(m.modifier ?? "").replace(/^.*\./, "") });
   }
@@ -168,7 +181,7 @@ export const backlogErrors = (entries) => {
     }
     const badSource = (s) => !pageKey(String(s?.url ?? "").replace(/ /g, "+")) || !s.version;
     if (!Array.isArray(e?.sources) || !e.sources.length || e.sources.some(badSource)) {
-      errors.push(`${at}: sources need a dev.xwiki.org url and the version read`);
+      errors.push(`${at}: sources need a ${HOSTS} url and the version read`);
     }
     const needs = { candidate: "probe", done: "note", dropped: "note" }[e?.status];
     if (!needs) errors.push(`${at}: status is not candidate, done or dropped`);
@@ -194,7 +207,7 @@ export const editsSince = (summaries, from) =>
 // same change — the routine pinning it later could only guess the version it found then.
 export const unpinnedSources = (files, pins) =>
   files.flatMap(({ file, markdown }) =>
-    devSources(markdown).filter((key) => pins[key] === undefined).map((key) => ({ file, key })));
+    wikiSources(markdown).filter((key) => pins[key] === undefined).map((key) => ({ file, key })));
 
 // "url@1.2" → [key, "1.2"]; "url" → [key, undefined]. A page name may hold literal spaces, which
 // pageKey reads as the end of the URL.
@@ -207,7 +220,7 @@ export const pinArg = (arg) => {
 // The page and the version a --diff starts from: the one the argument names, else the page's pin.
 export const diffFrom = (arg, pins) => {
   const [key, version] = pinArg(arg);
-  if (!key) throw new Error(`${arg}: not a dev.xwiki.org page`);
+  if (!key) throw new Error(`${arg}: not a ${HOSTS} page`);
   const from = version ?? pins[key];
   if (!from) throw new Error(`${arg}: not pinned; name the version to diff from: <url>@<version>`);
   return { key, from };
@@ -219,10 +232,10 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // The JSON at a REST path, null on a 404; a 5xx is retried once, any other failure throws. The wiki's
 // Cloudflare answers 403 to Node's default User-Agent and accepts curl's.
-const getJson = async (path, retry = true) => {
-  const res = await fetch(REST + path, { headers: { Accept: "application/json", "User-Agent": "curl/8.7.1" } });
+const getJson = async (url, retry = true) => {
+  const res = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "curl/8.7.1" } });
   if (res.status === 404) return null;
-  if (res.status >= 500 && retry) return getJson(path, false);
+  if (res.status >= 500 && retry) return getJson(url, false);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 };
@@ -231,7 +244,7 @@ const getJson = async (path, retry = true) => {
 const resolve = async (key) => {
   try {
     for (const path of restPaths(key)) {
-      const page = await getJson(path);
+      const page = await getJson(restOf(key) + path);
       if (page?.version) return { path, version: page.version };
     }
     return { error: "no such page" };
@@ -243,7 +256,7 @@ const resolve = async (key) => {
 const resolveAll = async (keys) => {
   const current = new Map(await Promise.all(keys.map(async (k) => [k, await resolve(k)])));
   if (keys.length && [...current.values()].every((p) => p.failed)) {
-    throw new Error(`dev.xwiki.org cannot be read: ${current.values().next().value.error}`);
+    throw new Error(`${HOSTS} cannot be read: ${current.values().next().value.error}`);
   }
   return current;
 };
@@ -253,7 +266,7 @@ const citedPages = () => {
     .split("\n").filter(Boolean);
   const cited = new Map();
   for (const f of files) {
-    for (const key of devSources(readFileSync(join(repoRoot, f), "utf8"))) {
+    for (const key of wikiSources(readFileSync(join(repoRoot, f), "utf8"))) {
       cited.set(key, [...(cited.get(key) ?? []), f]);
     }
   }
@@ -271,11 +284,12 @@ const report = async (json) => {
   const current = await resolveAll([...cited.keys()]);
   const r = classify(cited, readPins(), current);
   for (const c of r.changed) {
-    c.edits = editsSince((await getJson(`${current.get(c.key).path}/history?number=500`))?.historySummaries ?? [], c.from);
+    const history = await getJson(`${restOf(c.key)}${current.get(c.key).path}/history?number=500`);
+    c.edits = editsSince(history?.historySummaries ?? [], c.from);
   }
   if (json) return console.log(JSON.stringify(r, null, 2));
   const files = (fs) => fs.map((f) => f.replace(/^xwiki\/kb\//, "")).join(", ");
-  console.log(`${cited.size} dev.xwiki.org pages cited in the KB`);
+  console.log(`${cited.size} wiki pages cited in the KB`);
   for (const c of r.changed) {
     console.log(`\nchanged      ${c.key}  ${c.from} -> ${c.to}  (${files(c.files)})\n             ${c.changes}`);
     for (const e of c.edits) console.log(`             ${e.version}  ${e.date}  ${e.author}  ${e.comment}`);
@@ -309,11 +323,24 @@ const listNew = async (date) => {
   const known = new Set([...citedPages().keys(), ...Object.keys(readPins()),
     ...backlogKeys(readJson(BACKLOG_FILE)), ...Object.keys(readSeen())]);
   const summaries = [];
-  for (let start = 0; ; start += 100) {
-    const page = (await getJson(`modifications?start=${start}&number=100`))?.historySummaries ?? [];
-    summaries.push(...page);
-    if (page.length < 100 || page.at(-1).modified < since) break;
+  const unread = [];
+  for (const wiki of WIKIS) {
+    try {
+      for (let start = 0; ; start += 100) {
+        const url = `${rest(wiki)}modifications?start=${start}&number=100`;
+        const page = (await getJson(url))?.historySummaries ?? [];
+        summaries.push(...page);
+        // A full page may come back short (the wiki drops entries the reader may not see): only an empty
+        // one ends the listing.
+        if (!page.length || page.at(-1).modified < since) break;
+      }
+    } catch (e) {
+      // One wiki down still lists the other's new pages, saying which wiki was skipped.
+      unread.push(`${wiki.host} cannot be read: ${e.message}`);
+    }
   }
+  unread.forEach((u) => console.error(u));
+  if (unread.length === WIKIS.length) throw new Error("no wiki can be read");
   const found = newPages(summaries, since, known);
   for (const p of found) console.log(`new          ${p.key}  ${p.date}  ${p.author}`);
   const from = new Date(since).toISOString().slice(0, 10);
@@ -333,11 +360,11 @@ const seen = (args) => {
 
 const text = async (arg) => {
   const [key, version] = pinArg(arg);
-  if (!key) throw local(`${arg}: not a dev.xwiki.org page`);
+  if (!key) throw local(`${arg}: not a ${HOSTS} page`);
   const page = await resolve(key);
   if (page.error) throw new Error(`${key}: ${page.error}`);
   const v = version ?? page.version;
-  const rev = await getJson(`${page.path}/history/${v}`);
+  const rev = await getJson(`${restOf(key)}${page.path}/history/${v}`);
   if (!rev) throw new Error(`${key}: version ${v} is gone from the wiki's history`);
   console.log(`${key}@${v} (current: ${page.version})\n`);
   console.log((rev.content ?? "").replace(/\r\n/g, "\n"));
@@ -348,7 +375,7 @@ const diff = async (arg) => {
   const page = await resolve(key);
   if (page.error) throw new Error(`${key}: ${page.error}`);
   const content = async (v) => {
-    const rev = await getJson(`${page.path}/history/${v}`);
+    const rev = await getJson(`${restOf(key)}${page.path}/history/${v}`);
     if (!rev) throw new Error(`${key}: version ${v} is gone from the wiki's history; read the page whole`);
     return (rev.content ?? "").replace(/\r\n/g, "\n");
   };

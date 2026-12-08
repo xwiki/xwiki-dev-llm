@@ -21,7 +21,7 @@ on top: finding the PR, what must never be trusted or run, and how the result is
   **Connectors:** none (`clear_mcp_connections`): the server otherwise attaches every connector of the
   owner's account to a run that reads untrusted text.
 - **Environment:** the one the `xwiki-ci-check` routine runs in: full network (the gate opens
-  dev.xwiki.org and forum.xwiki.org pages), `xwiki/scripts/routine-setup.sh` as setup script (it
+  dev.xwiki.org, contrib.xwiki.org and forum.xwiki.org pages), `xwiki/scripts/routine-setup.sh` as setup script (it
   installs `gh`), and `GH_TOKEN_BOT`, the `xwikiorg-llm-bot` token of `docs/setup.md` — the only
   identity the routine writes with, through `scripts/post-pr-review.mjs` alone (step 1).
 - **Prompt:**

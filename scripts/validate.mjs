@@ -48,10 +48,10 @@
 //  12. No JSON manifest repeats a key in one object: JSON.parse keeps the last, so a hook event named
 //      twice (as a merge can leave it) silently loses the first entry's hooks. Nor does a hook
 //      manifest declare one hook twice (same event, matcher, `if`, command), which runs it twice.
-//  13. Every dev.xwiki.org page a KB file cites in `sources:` has a pin in scripts/kb-source-pins.json
-//      (the page version the KB reflects). The weekly source sync diffs each page from its pin; a
-//      page pinned only when that routine first meets it gets the version current then, so any
-//      edit made between writing the KB text and that run would never be reviewed.
+//  13. Every dev.xwiki.org or contrib.xwiki.org page a KB file cites in `sources:` has a pin in
+//      scripts/kb-source-pins.json (the page version the KB reflects). The weekly source sync diffs
+//      each page from its pin; a page pinned only when that routine first meets it gets the version
+//      current then, so any edit made between writing the KB text and that run would never be reviewed.
 // Node built-ins only. Run from anywhere: `node scripts/validate.mjs`.
 // Exit 0 = all invariants hold; exit 1 = violations (each printed on its own line).
 
@@ -439,7 +439,7 @@ for (const f of ["xwiki/hooks/hooks.json", "kimi.plugin.json"]) {
   }
 }
 
-// ---- 13. Every cited dev.xwiki.org page is pinned ---------------------------------------------------
+// ---- 13. Every cited wiki page is pinned ------------------------------------------------------------
 const pins = JSON.parse(read(PINS_FILE));
 const kbFiles = (git(["ls-files", "--", "xwiki/kb/*.md"]) ?? "").split("\n").filter(Boolean)
   .map((file) => ({ file, markdown: read(file) }));
