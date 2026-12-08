@@ -119,5 +119,6 @@ Notes:
   never add `@SuppressWarnings("checkstyle:MissingJavadocType"|"checkstyle:MissingJavadocMethod")` to silence them.**
   If a method legitimately needs many parameters, keep only the unrelated suppression it already carries (for example
   `@SuppressWarnings("checkstyle:ParameterNumber")`).
+- For what each Checkstyle rule checks and how to fix it, use the `xwiki-checkstyle-rules` skill.
 - Verify with the `-Pquality` profile using the **xwiki-build** skill, for example (single module):
   `mvn -B -ntp checkstyle:check@default -Pquality -pl <module>`. Aim for `0 Checkstyle violations`.

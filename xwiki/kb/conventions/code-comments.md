@@ -25,6 +25,8 @@ Write comments about the code **as it is now**, explaining the real reason for i
 requirement, constraint, or edge case being handled — stated inline, so the comment still explains
 the code when everything it points to is gone.
 
+- **A comment line must not exceed 120 characters**, like any other source line: Checkstyle enforces the
+  limit on comments too, and a long Javadoc sentence is wrapped, never left on one line.
 - **Never justify code by a previous, old, or removed implementation, or by the change itself**
   ("like the previous X did", "as it was before", "to keep the old behavior", "changed because…").
   A future reader has no knowledge of that history, and the reference becomes misleading once the
