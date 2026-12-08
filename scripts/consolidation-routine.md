@@ -50,7 +50,9 @@ node scripts/consolidation-candidates.mjs --exclude <files of open PRs, comma-se
 
 It lists near-duplicate paragraphs (25–50% shared, below the validator's 50%), files at ≥95% of
 their size budget, similar skill descriptions, one-way skill pointers, KB text restated in skills,
-orphan `references/` files, and split candidates. **It narrows, it does not decide**:
+orphan `references/` files, and split candidates. It does not compare skills with each other's
+procedures: look yourself for a skill restating what another skill owns (a property, flag or command).
+**It narrows, it does not decide**:
 open both sides of every candidate you consider and judge whether they really state the same rule.
 These overlaps are intended and stay:
 
