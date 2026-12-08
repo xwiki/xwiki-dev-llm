@@ -108,7 +108,8 @@ Write the review as `{"body": …, "comments": [{"path", "line", "body"}]}` and 
 head and adds the marker:
 
 - **Body:** the report of `review.md` (*The report*) for a knowledge change, the `CLAUDE.md` and code
-  findings in its *Before merge* / *Minor* lists, the CI line, then the attribution:
+  findings in its *Before merge* / *Minor* lists, the CI line, then the attribution. It opens on what the
+  PR changes; `review.md` and `CLAUDE.md` are what it was checked against, never its subject:
 
   ```
   Automated review by Claude Code (`scripts/pr-review-routine.md`), for <head sha>. It neither approves nor blocks: a committer decides.
