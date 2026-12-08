@@ -2,11 +2,12 @@
 // keeps them, and which ones the routine must read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backlogErrors, backlogKeys, changesUrl, classify, devSources, diffFrom, editsSince, newPages, pageIdKey, pageKey, pinArg,
+import { backlogErrors, backlogKeys, changesUrl, classify, wikiSources, diffFrom, editsSince, newPages, pageIdKey, pageKey, pinArg,
   restPaths, unpinnedSources, versionCmp }
   from '../../scripts/kb-sources.mjs';
 
 const VIEW = 'https://dev.xwiki.org/xwiki/bin/view/';
+const CONTRIB = 'https://contrib.xwiki.org/xwiki/bin/view/';
 
 test('one page per dev.xwiki.org URL, whatever its anchor, query, slash or encoding', () => {
   assert.equal(pageKey(`${VIEW}Community/CodeStyle/JavaCodeStyle/#HDeprecation`), `${VIEW}Community/CodeStyle/JavaCodeStyle`);
@@ -16,9 +17,10 @@ test('one page per dev.xwiki.org URL, whatever its anchor, query, slash or encod
   assert.equal(pageKey('https://extensions.xwiki.org/xwiki/bin/view/Extension/Component+Module'), null);
   assert.equal(pageKey(VIEW), null);
   assert.equal(pageKey(`${VIEW}Community/Bad%E0`), null);
+  assert.equal(pageKey(`${CONTRIB}Main/RequestingAProject#HNaming`), `${CONTRIB}Main/RequestingAProject`);
 });
 
-test('only the dev.xwiki.org pages of the sources: frontmatter list are cited', () => {
+test('only the dev.xwiki.org and contrib.xwiki.org pages of the sources: frontmatter list are cited', () => {
   const md = [
     '---',
     'title: T',
@@ -30,20 +32,23 @@ test('only the dev.xwiki.org pages of the sources: frontmatter list are cited', 
     `  - ${VIEW}Community/CodeStyle — the rules common to all languages`,
     `  - "${VIEW}Community/Quoted"`,
     `  - [Docker testing](${VIEW}Community/Testing/DockerTesting/)`,
+    `  - ${CONTRIB}Main/Administration#HGitHubrepository`,
     'verify: |',
     `  curl ${VIEW}Community/ReleaseProcess`,
     '---',
     `See ${VIEW}Community/DevelopmentPractices in the body.`,
   ].join('\n');
-  assert.deepEqual(devSources(md), [`${VIEW}Community/Testing/JavaUnitTesting`, `${VIEW}Community/CodeStyle`,
-    `${VIEW}Community/Quoted`, `${VIEW}Community/Testing/DockerTesting`]);
-  assert.deepEqual(devSources('no frontmatter'), []);
+  assert.deepEqual(wikiSources(md), [`${VIEW}Community/Testing/JavaUnitTesting`, `${VIEW}Community/CodeStyle`,
+    `${VIEW}Community/Quoted`, `${VIEW}Community/Testing/DockerTesting`, `${CONTRIB}Main/Administration`]);
+  assert.deepEqual(wikiSources('no frontmatter'), []);
 });
 
 test('a view URL resolves to the nested page first, then the terminal one', () => {
   assert.deepEqual(restPaths(`${VIEW}Community/CodeStyle`),
     ['spaces/Community/spaces/CodeStyle/pages/WebHome', 'spaces/Community/pages/CodeStyle']);
   assert.deepEqual(restPaths(`${VIEW}Community`), ['spaces/Community/pages/WebHome']);
+  assert.deepEqual(restPaths(`${CONTRIB}Main/Committers`),
+    ['spaces/Main/spaces/Committers/pages/WebHome', 'spaces/Main/pages/Committers']);
   assert.deepEqual(restPaths(pageKey(`${VIEW}Community/Some+Page`)),
     ['spaces/Community/spaces/Some%20Page/pages/WebHome', 'spaces/Community/pages/Some%20Page']);
 });
@@ -101,7 +106,7 @@ test('a diff starts from the version named, else from the pin; an unpinned page 
   assert.deepEqual(diffFrom(`${VIEW}Community/Testing/DockerTesting/@81.1`, {}),
     { key: `${VIEW}Community/Testing/DockerTesting`, from: '81.1' });
   assert.throws(() => diffFrom(`${VIEW}Community/Testing/DockerTesting/`, pins), /not pinned.*@<version>/);
-  assert.throws(() => diffFrom('https://www.xwiki.org/xwiki/bin/view/Main/', pins), /not a dev\.xwiki\.org page/);
+  assert.throws(() => diffFrom('https://www.xwiki.org/xwiki/bin/view/Main/', pins), /not a dev\.xwiki\.org or contrib\.xwiki\.org page/);
 });
 
 test('a cited page without a pin is reported, once per citing file', () => {
@@ -124,9 +129,11 @@ test('a REST pageId names the same page as its view URL, escaped dots included',
   assert.equal(pageIdKey('dev:Community.Accessibility.DevelopmentRules.Target size exceptions.WebHome'),
     pageKey(`${VIEW}Community/Accessibility/DevelopmentRules/Target+size+exceptions/`));
   assert.equal(pageIdKey('dev:ReleasePlans.ReleasePlan18\\.10\\.0'), `${VIEW}ReleasePlans/ReleasePlan18.10.0`);
+  assert.equal(pageIdKey('contrib:Main.RequestingAProject'), `${CONTRIB}Main/RequestingAProject`);
+  assert.equal(pageIdKey('extensions:Extension.Some Page'), null);
 });
 
-test('a new page is a Community page created in the window that nothing here cites yet', () => {
+test('a new page is a documentation page of either wiki created in the window that nothing here cites yet', () => {
   const since = Date.UTC(2026, 10, 2);
   const at = (d) => Date.UTC(2026, 10, d);
   const summaries = [
@@ -138,9 +145,13 @@ test('a new page is a Community page created in the window that nothing here cit
     { pageId: 'dev:Community.Translated.WebHome', version: '1.1', modified: at(4), language: 'fr' },
     { pageId: 'dev:ReleasePlans.ReleasePlan18\\.10\\.0', version: '1.1', modified: at(5) },
     { pageId: 'dev:Onboarding.NewTopic.WebHome', version: '1.1', modified: at(6), modifier: 'xwiki:XWiki.surli' },
+    { pageId: 'contrib:Main.NewContribPage', version: '1.1', modified: at(7), modifier: 'xwiki:XWiki.tmortagne' },
+    { pageId: 'contrib:Movies.Demo', version: '1.1', modified: at(8) },
+    { pageId: 'extensions:Extension.New.WebHome', version: '1.1', modified: at(9) },
   ];
   assert.deepEqual(newPages(summaries, since, new Set([`${VIEW}Community/Building`])), [
     { key: `${VIEW}Onboarding/NewTopic`, date: '2026-11-06', author: 'surli' },
+    { key: `${CONTRIB}Main/NewContribPage`, date: '2026-11-07', author: 'tmortagne' },
     { key: `${VIEW}Community/Accessibility/Resources`, date: '2026-11-14', author: 'VincentMassol' },
   ]);
 });
@@ -158,7 +169,7 @@ test('a backlog the batch routine cannot use is reported', () => {
   assert.deepEqual(backlogErrors([ok, ok]), ['entry 1 (S01): duplicate id']);
   assert.deepEqual(backlogErrors([{ ...ok, status: 'done' }]), ['entry 0 (S01): a done fact needs a note']);
   assert.deepEqual(backlogErrors([{ ...ok, status: 'open', sources: [{ url: 'https://example.org/' }] }]), [
-    'entry 0 (S01): sources need a dev.xwiki.org url and the version read',
+    'entry 0 (S01): sources need a dev.xwiki.org or contrib.xwiki.org url and the version read',
     'entry 0 (S01): status is not candidate, done or dropped',
   ]);
 });

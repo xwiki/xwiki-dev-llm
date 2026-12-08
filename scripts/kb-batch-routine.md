@@ -1,7 +1,7 @@
 # Weekly KB batch routine
 
 The prompt of the weekly scheduled Claude routine that grows the KB by one measured batch of the
-dev.xwiki.org facts in `eval/backlog.json`. The routine's config says only "follow
+dev.xwiki.org and contrib.xwiki.org facts in `eval/backlog.json`. The routine's config says only "follow
 `scripts/kb-batch-routine.md`", so this file *is* the prompt: changing what the routine does is a pull
 request here. It is separate from `scripts/consolidation-routine.md` because a batch runs for about an
 hour, costs tens of dollars and must fail on its own.

@@ -179,6 +179,7 @@ means it needs nothing.
 | [`xwiki-doc-convert`](xwiki/skills/xwiki-doc-convert/) | Migrate an old page into the new `/documentation` tree, as a resumable plan | `~/.xwiki-credentials` | "convert the Skin Extensions page" |
 | [`xwiki-doc-export`](xwiki/skills/xwiki-doc-export/) | Export a `/documentation` subtree to one PDF in navigation order, optionally translated (official UI terms), re-translating only what changed since the last export — as a resumable plan | Chrome/Chromium; `pdftotext` for page numbers; an xwiki-platform checkout to translate | "export the XS user documentation to a German PDF" |
 | [`xwiki-release-documentation`](xwiki/skills/xwiki-release-documentation/) ⚠ | Audit a release's fixed issues: what needs a page, what needs a release note, then write both and fill the JIRA fields | `~/.xwiki-credentials`, `JIRA_API_TOKEN` | `/xwiki-release-documentation 18.8.0` |
+| [`xwiki-contrib-create-project`](xwiki/skills/xwiki-contrib-create-project/) | Answer a forum request for a new contrib project: check it, then create the GitHub repository, its committers in xwiki-committers, the JIRA project, and reply | xwiki-contrib org owner via `gh`, `JIRA_API_TOKEN` (JIRA admin), `DISCOURSE_API_*` | "handle the contrib project request in forum topic 19194" |
 | [`xwiki-contrib-release`](xwiki/skills/xwiki-contrib-release/) | Release a contrib extension: `release:prepare`/`perform` to Nexus, issue-tracker version, extensions.xwiki.org, hand-off to the blog post | Nexus `xwiki-staging` account + GPG in `~/.m2/settings.xml`, `JIRA_API_TOKEN` or `OPENPROJECT_API_TOKEN` | "release v1.15 of the doc app" |
 | [`xwiki-xs-release`](xwiki/skills/xwiki-xs-release/) | Drive an XWiki Standard release's Release Plan with the release manager: pre-build checks, release notes, JIRA dashboard, wiki pages, branch cleanup, announcement drafts | `~/.xwiki-credentials`, `JIRA_API_TOKEN`, `gh`, a logged-in browser for the JIRA dashboard and Jenkins | "help me release 18.10.0RC1" |
 | [`xwiki-contrib-release-blog-post`](xwiki/skills/xwiki-contrib-release-blog-post/) | The "<Extension> Extension X.Y Released" blog post on xwiki.org | `~/.xwiki-credentials` | "announce the Jira extension 9.2 release" |
@@ -220,7 +221,7 @@ node scripts/validate.mjs        # repo consistency (skill inventory, version un
 A weekly Claude routine ([`scripts/consolidation-routine.md`](scripts/consolidation-routine.md))
 then looks for what the validator cannot judge — near-duplicate rules, wordiness, files to split — and
 opens at most one `[Misc] Weekly consolidation:` PR for a committer to review; it never merges. It
-also syncs the KB with the dev.xwiki.org pages it cites, in a separate PR.
+also syncs the KB with the dev.xwiki.org and contrib.xwiki.org pages it cites, in a separate PR.
 
 ## Versioning and releases
 

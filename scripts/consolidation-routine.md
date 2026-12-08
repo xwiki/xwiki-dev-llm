@@ -2,7 +2,7 @@
 
 The prompt of the weekly scheduled Claude routine that keeps this repo consistent, deduplicated and
 concise now that committers merge without a maintainer reviewing every PR, and keeps the KB in step
-with the dev.xwiki.org pages it summarizes. The routine's config says
+with the dev.xwiki.org and contrib.xwiki.org pages it summarizes. The routine's config says
 only "follow `scripts/consolidation-routine.md`", so this file *is* the prompt: changing what the
 routine does is a pull request here. It lives outside `xwiki/` because it is repo maintenance, not
 something the plugin ships.
@@ -210,9 +210,9 @@ can apply it without a session. Never apply one in this PR.
   - `## Routine notes`, when the critic left any (step 6);
   - the validator results in one line.
 
-### 8. Sync the KB with its dev.xwiki.org sources
+### 8. Sync the KB with its wiki sources
 
-A KB file summarizes the dev.xwiki.org pages in its `sources:`; `scripts/kb-source-pins.json` holds,
+A KB file summarizes the dev.xwiki.org and contrib.xwiki.org pages in its `sources:`; `scripts/kb-source-pins.json` holds,
 per page, the wiki version the KB reflects. This step changes what the KB states, so it has its own
 PR and `--lossless` does not apply.
 
@@ -225,7 +225,7 @@ PR and `--lossless` does not apply.
   open-PR files of step 1, plus those of the PR step 7 just opened, are off limits.
 - `node scripts/kb-sources.mjs` lists the pages edited since their pin, with each edit's author and
   comment and the KB files citing the page; `--diff <url>` prints the page's wiki-syntax diff. Exit 2
-  means the wiki cannot be read: skip this step and say so in the run log. Take at most **10** changed
+  means the wikis cannot be read: skip this step and say so in the run log. Take at most **10** changed
   pages whose citing files are not off limits, the oldest edits first; the rest wait. A page whose
   diff only retargets links (a renamed page's back-links) is pinned without counting in the 10; one
   with many substantive revisions may count as 2.
@@ -253,7 +253,7 @@ PR and `--lossless` does not apply.
     up with what the KB already says (a KB rule written back upstream): no KB edit.
   - **It contradicts the KB**: no KB edit; quote both texts under `## For a committer`. The KB may
     be ahead of the wiki — a decision captured before the page was updated — and then the fix
-    belongs on dev.xwiki.org.
+    belongs on the wiki.
 
   Then `node scripts/kb-sources.mjs --pin <url>@<version>…` pins each handled page to the version
   you read (never a later one the diff did not show), flagged ones included: the committer settles
@@ -263,11 +263,11 @@ PR and `--lossless` does not apply.
   page history's dates against `git log -S<url>`), never today's, which would hide the edits made
   since. When that cannot be told, list it under `## For a committer`.
 - A **moved** page (its version fell below the pin) or one **unreachable** with `no such page` is a
-  dead source: look for its content on dev.xwiki.org, www.xwiki.org (`documentation/`,
+  dead source: look for its content on dev.xwiki.org, contrib.xwiki.org, www.xwiki.org (`documentation/`,
   `Documentation/DevGuide/`) and extensions.xwiki.org — it may have moved, or the URL may never have
   been right. When found, fix the `sources:` URL and read the new page whole against the citing files
-  — no diff spans a move — then pin it if it is on dev.xwiki.org (`kb-sources.mjs` tracks no other
-  wiki, so a source elsewhere stays unpinned). Otherwise list it under `## For a committer`. Any
+  — no diff spans a move — then pin it if it is on dev.xwiki.org or contrib.xwiki.org (`kb-sources.mjs` tracks
+  no other wiki, so a source elsewhere stays unpinned). Otherwise list it under `## For a committer`. Any
   other unreachable reason is transient: leave it. `--pin` also drops unused pins.
 - For each `--new` page: a rule a KB file states puts the page in that file's `sources:`, pinned at
   the version you read; a rule the KB lacks becomes a backlog entry as above; a page with neither (an

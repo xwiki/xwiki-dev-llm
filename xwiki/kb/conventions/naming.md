@@ -24,7 +24,7 @@ applies-when:
 
 - **groupId** — `org.xwiki.<short project name>`: `org.xwiki.commons`, `org.xwiki.rendering`,
   `org.xwiki.platform`. A top-level extension with its own repo uses `org.xwiki.<short project name>`
-  too; xwiki-contrib extensions use `org.xwiki.contrib`.
+  too; an xwiki-contrib project's groupId is in `processes/contrib-projects.md`.
 - **artifactId** — `xwiki-<short project name>-<module name>-<qualifiers>`, e.g.
   `xwiki-platform-watchlist-ui`.
 - **Directory name = the artifactId** (this is why paths get long on Windows).
