@@ -90,8 +90,8 @@ below). When filing/curating an issue — Bug, Idea, Improvement, New Feature **
   Blocks`), and a screenshot of the element showing both the page and its DOM tree.
 - **Issue links** — link every issue it names with a real JIRA link (naming it in the description
   shows in neither issue's links): a regression to the issue that introduced it with **`Causality`**
-  ("is caused by"), others with **`Related`**. Type names and direction: `xwiki-jira`'s
-  `references/rest-api.md`.
+  ("is caused by"), an issue that must be done first with **`Blocks`** ("depends on"), others with
+  **`Related`**. Type names and direction: `xwiki-jira`'s `references/rest-api.md`.
 
 These conventions target the core projects (`XWIKI`, `XCOMMONS`, `XRENDERING`). **Some projects
 configure fewer fields** — e.g. `XDOCKER` has **no Component/s, no Affects Version/s and no Fix
