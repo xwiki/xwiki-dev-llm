@@ -108,8 +108,9 @@ Write the review as `{"body": …, "comments": [{"path", "line", "body"}]}` and 
 head and adds the marker:
 
 - **Body:** the report of `review.md` (*The report*) for a knowledge change, the `CLAUDE.md` and code
-  findings in its *Before merge* / *Minor* lists, the CI line, then the attribution. It opens on what the
-  PR changes; `review.md` and `CLAUDE.md` are what it was checked against, never its subject:
+  findings in its *Before merge* / *Minor* lists, the CI line, then the attribution. It opens with a line
+  on what the PR changes, before that report; `review.md` and `CLAUDE.md` are what it was checked against,
+  never its subject. The attribution:
 
   ```
   Automated review by Claude Code (`scripts/pr-review-routine.md`), for <head sha>. It neither approves nor blocks: a committer decides.
@@ -120,7 +121,7 @@ head and adds the marker:
   in the body. The tool moves one on a line the diff does not show into the body.
 - The tool refuses when the PR's head moved during the run: post nothing, and say in the run log that the
   new head needs a run by hand.
-- No finding still posts a short review: what was checked and that it found nothing, so the author knows
+- No finding still posts a short review: what in the PR was checked and that it found nothing, so the author knows
   it ran.
 
 ### 7. Run log
