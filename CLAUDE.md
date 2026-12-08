@@ -50,6 +50,10 @@ A PR that touches `xwiki/kb/`, a skill or `xwiki-org.md` is also judged against 
 gate, per fact: load that skill and follow its `references/review.md`. This repository changes none of
 the gate's items.
 
+A Claude routine runs this review on every pull request opened here and posts it as one review comment,
+under the bot's name; it never approves nor blocks. Its prompt is `scripts/pr-review-routine.md`, read
+from `master` so that a PR cannot rewrite its own review.
+
 ## Release
 
 ```

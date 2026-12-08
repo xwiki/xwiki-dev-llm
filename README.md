@@ -221,6 +221,9 @@ A weekly Claude routine ([`scripts/consolidation-routine.md`](scripts/consolidat
 then looks for what the validator cannot judge — near-duplicate rules, wordiness, files to split — and
 opens at most one `[Misc] Weekly consolidation:` PR for a committer to review; it never merges. It
 also syncs the KB with the dev.xwiki.org pages it cites, in a separate PR.
+Every pull request opened here gets one automated review comment from a third routine
+([`scripts/pr-review-routine.md`](scripts/pr-review-routine.md)): the `CLAUDE.md` checks and, for a KB
+or skill change, the knowledge gate table, per fact.
 
 ## Versioning and releases
 
