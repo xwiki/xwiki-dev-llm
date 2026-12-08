@@ -58,8 +58,8 @@ changes, merge, close, label, push, edit the PR or comment anywhere else.
 - A PR number given with the prompt (*Routine config*): that one. Otherwise the open PR whose `head.sha` is the
   checkout's `HEAD`: `gh api repos/xwiki/xwiki-dev-llm/commits/<sha>/pulls`. None found: stop and say
   so in the run log.
-- Stop when the PR is closed or a draft (unless named by hand), or when a review of `xwikiorg-llm-bot`
-  already carries this head's marker (step 6): a trigger can fire twice for one event.
+- Stop when a review of `xwikiorg-llm-bot` already carries this head's marker (step 6): a trigger can
+  fire twice for one event. Also stop on a closed PR or a draft, unless its number was given by hand.
 - Fetch the PR's head (`git fetch origin pull/<n>/head`) and enough of both histories for
   `git merge-base`: the change is `git diff <merge-base> <head>`, never against today's master.
 - Read the PR body, its commits, and every comment already on it — issue comments, reviews and the
