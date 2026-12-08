@@ -32,7 +32,8 @@
         "How do I ask for a new xwiki-contrib repository on the forum?",
         "What information do I put in a contrib project request?",
         "Which forum category and tag should I use to request a new contrib project?",
-        "Is there a separate forum category or chat room for a contrib project?"
+        "Is there a separate forum category or chat room for a contrib project?",
+        "Do I have to wait for a vote before my contrib project gets created?"
       ],
       "aliases": [
         "contrib request",
@@ -72,7 +73,8 @@
         "What does an organization owner set up when creating a new contrib repository?",
         "Where do I turn off wiki, issues and projects on a new contrib GitHub repo, and where do its notification emails go?",
         "How do I create a JIRA project for a contrib extension, and why is my project key rejected?",
-        "How do committers get access to the GitHub repository after it is created?"
+        "How do committers get access to the GitHub repository after it is created?",
+        "What is the maximum length of a JIRA project key on jira.xwiki.org?"
       ],
       "aliases": [
         "repository setup",
@@ -101,22 +103,20 @@
   "proposed": {
     "related": [
       "conventions/naming.md",
-      "servers/jira.md",
       "processes/module-lifecycle.md",
+      "servers/jira.md",
       "conventions/versioning.md"
     ],
-    "applies-to": [
-      "**/xwiki-committers/*.yaml"
-    ]
+    "applies-to": []
   },
-  "source_hash": "ae3191669076ecb705885dca6e67029e1f4177ff02ee545534c45331fb11b671",
-  "file_hash": "54ba6ed4b4c1d9a905f39ed687ed2e1001cf9d84ab2a18d9d4b976f87fb9d5dc",
+  "source_hash": "fa26a0422e409a21264fb40c274027b6f3b4b162e3cc5baa6ce8ef63ad211c4d",
+  "file_hash": "d7751d6891f67ab4c6d0872aa054e45725073b0beaca8b46851b240d986f774b",
   "section_hashes": {
     "xwiki-contrib projects — requesting, naming, creating, committers": "d79be9e74aefffbb3fb0a773d900eabb85e19bc9c1d14a570024bff9fbfe73a9",
-    "Requesting a project": "884c699857365d27499eabd0b104171d7ef3bb4ad92be8f7fa016a0fa5f9771b",
+    "Requesting a project": "ad7039bcb8a50fceaba31141619d34f326a285c5ec5169233765cf63189322a2",
     "Choosing the name": "7aa5e8f1647864e296b6951e6ea303fbfd2c0ea19a4e8533910cb9d59d5bebbd",
     "groupId and Java packages": "a50ebf12f85be985117b2b198bab289aa24496c13cd7f9d6d26e6b4fd82df6a2",
-    "Creating a project": "fc53e201ccf5e481e4883fdf66417b2afac27e2a9ac001f40fe9fc178f7f4f67",
+    "Creating a project": "3cdb4029519544bd9b4f45e9dccfea31e3f02e977c7943ec4ec238eeb04dd521",
     "Committer changes": "8081810c3210a3405a778d912dd9af068da94e41f110a6de75bb8baf888596c5"
   }
 }

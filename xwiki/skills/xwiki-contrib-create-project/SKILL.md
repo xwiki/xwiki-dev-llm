@@ -31,13 +31,13 @@ Read the whole topic, replies included: the requester may have corrected their p
 the KB topic:
 
 - the repository name follows the naming rules and is free on GitHub;
-- the groupId, when the request states one, is `org.xwiki.contrib.<name>`, and its Java packages too;
-- the JIRA key, when one is wanted, has at most 10 characters and is free;
+- the groupId and Java packages, when the request states them, follow the topic's rule;
+- the JIRA key, when one is wanted, fits the topic's limit and is free;
 - every committer has a GitHub login that exists, and a JIRA username when a JIRA project is wanted.
 
 A groupId or package that breaks the rule is **flagged in the reply, never a reason to wait**: it lives
 in the requester's pom. A name, key or username that is missing or unusable blocks only what needs it.
-There is no waiting period: the request is not a vote.
+Create as soon as the request is complete (the topic says why there is no waiting period).
 
 If the topic is not tagged `contrib`, retag it (`proposal` replaced by `contrib`) without mentioning it.
 

@@ -4,7 +4,7 @@ stability: durable
 summary: How a new xwiki-contrib project is requested on the forum and named (repository name, the
   org.xwiki.contrib.<name> groupId), what an organization owner creates for it (GitHub repository from
   the template, committers through xwiki-committers, JIRA project copied from LATEX, Matrix room), and
-  how committer changes are applied, with the traps of jira.xwiki.org keys and the GitHub team sync.
+  how committer changes are applied, with the jira.xwiki.org key-length trap.
 sources:
   - https://contrib.xwiki.org/xwiki/bin/view/Main/RequestingAProject
   - https://contrib.xwiki.org/xwiki/bin/view/Main/Administration
@@ -29,8 +29,8 @@ A forum topic in the Development category with the `contrib` tag. It gives:
 - the committers, each with a GitHub username and, when a JIRA project is wanted, a JIRA username.
 
 The people named become the repository's committers **without a vote**. The request is not a vote
-either: an administrator creates the project once the request is complete. There is no dedicated
-forum category or chat room unless the project later becomes too active for the shared ones.
+either, so there is no waiting period: an administrator creates the project once the request is
+complete.
 
 ## Choosing the name
 
@@ -76,13 +76,8 @@ An organization owner creates what the request asks for:
 - **Matrix room**, only if requested and the project is large enough: public, with the address agreed
   in the request.
 
-Traps:
-
-- **A jira.xwiki.org project key has at most 10 characters** (every key there does; JIRA's default
-  limit), so a requested `APPLAUNCHER` cannot be created: ask for a shorter one.
-- **The team sync is throttled by GitHub's secondary rate limit** (about 80 writes a minute, 500 an
-  hour): a run with hundreds of changes takes hours, and must pace its writes and retry the refused
-  ones instead of stopping. A one-repository change is a handful of writes.
+Trap: **a jira.xwiki.org project key has at most 10 characters** (every key there does; JIRA's
+default limit), so a requested `APPLAUNCHER` cannot be created: ask for a shorter one.
 
 ## Committer changes
 

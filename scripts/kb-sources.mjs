@@ -323,15 +323,24 @@ const listNew = async (date) => {
   const known = new Set([...citedPages().keys(), ...Object.keys(readPins()),
     ...backlogKeys(readJson(BACKLOG_FILE)), ...Object.keys(readSeen())]);
   const summaries = [];
+  const unread = [];
   for (const wiki of WIKIS) {
-    for (let start = 0; ; start += 100) {
-      const page = (await getJson(`${rest(wiki)}modifications?start=${start}&number=100`))?.historySummaries ?? [];
-      summaries.push(...page);
-      // A full page may come back short (the wiki drops entries the reader may not see): only an empty
-      // one ends the listing.
-      if (!page.length || page.at(-1).modified < since) break;
+    try {
+      for (let start = 0; ; start += 100) {
+        const url = `${rest(wiki)}modifications?start=${start}&number=100`;
+        const page = (await getJson(url))?.historySummaries ?? [];
+        summaries.push(...page);
+        // A full page may come back short (the wiki drops entries the reader may not see): only an empty
+        // one ends the listing.
+        if (!page.length || page.at(-1).modified < since) break;
+      }
+    } catch (e) {
+      // One wiki down still lists the other's new pages, saying which wiki was skipped.
+      unread.push(`${wiki.host} cannot be read: ${e.message}`);
     }
   }
+  unread.forEach((u) => console.error(u));
+  if (unread.length === WIKIS.length) throw new Error("no wiki can be read");
   const found = newPages(summaries, since, known);
   for (const p of found) console.log(`new          ${p.key}  ${p.date}  ${p.author}`);
   const from = new Date(since).toISOString().slice(0, 10);
