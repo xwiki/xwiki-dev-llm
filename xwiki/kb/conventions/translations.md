@@ -26,6 +26,7 @@ The rendering and escaping side (how to output a translation safely, in which sy
   "color", not "colour".
 - All other languages are contributed by the community on **l10n.xwiki.org** (Weblate); do not hand-edit
   a translated file in git.
+  Such a translation gets no JIRA issue; a missing key does ([[jira]], *Whether to file an issue at all*).
 
 ## Where a translation resource lives
 

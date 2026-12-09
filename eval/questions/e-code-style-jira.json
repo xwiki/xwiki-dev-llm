@@ -1,0 +1,216 @@
+[
+  {
+    "id": "e01",
+    "group": "e",
+    "question": "I'm triaging a JIRA ticket for XWiki that's a small, self-contained fix — a good first task for someone new to the project. How should I flag it so newcomers can find it? Is there a tag for that, and is there also a field for how hard it is that I should set?",
+    "kind": "fact",
+    "key_points": [
+      "Add the lowercase 'onboarding' label to simple issues that developers onboarding on XWiki can handle",
+      "There is an optional Difficulty custom field, and it's rarely used",
+      "Difficulty values: Trivial, Easy, Medium, Hard, Very hard, or Unknown when it hasn't been evaluated",
+      "Issues rated Easy are good candidates for newcomers"
+    ],
+    "avoided_terms": [
+      "onboarding",
+      "labels",
+      "custom fields",
+      "Difficulty",
+      "Fill the custom fields",
+      "Use the right labels",
+      "IssueTracker"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker@6.1",
+      "section": "Rule: Use the right labels / Rule: Fill the custom fields",
+      "gap": "B42",
+      "reference": "== Rule: Use the right labels ==\n\nUse the following labels:\n\n...\n* ##onboarding## label for simple issues that can be tackled by developers doing onboarding on the XWiki project\n\nSee also the use of lowercase labels.\n\n== Rule: Fill the custom fields ==\n\n|=Field|=When to fill it\n|Difficulty|Optional, rarely used: how hard the issue is to implement (Trivial, Easy, Medium, Hard, Very hard, or Unknown when not evaluated). Easy ones are good candidates for newcomers.\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker , page version 6.1, section \"Rule: Use the right labels / Rule: Fill the custom fields\")"
+    }
+  },
+  {
+    "id": "e02",
+    "group": "e",
+    "question": "I opened a JIRA ticket to track a UX mockup for a new page layout. There won't be any commit for it, just a design discussion. When can I mark it resolved, and is there anything I need to fill in when I close it?",
+    "kind": "fact",
+    "key_points": [
+      "It can only be closed once a proposal has been made on the forum and an up-to-date design page exists on design.xwiki.org",
+      "When closing, the Documentation field must point to the design page on design.xwiki.org, updated with the results of the forum discussion",
+      "Such issues use the 'Development Issues only' component with the Task issue type",
+      "Fix Version is the XWiki version before which the work needs to be done"
+    ],
+    "avoided_terms": [
+      "Non-code issues",
+      "UI Design issues",
+      "Development Issues only",
+      "Task",
+      "Documentation field",
+      "design.xwiki.org",
+      "Fix Version",
+      "Affects Version"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker@6.1",
+      "section": "Rule: Non-code issues are allowed",
+      "gap": "C18",
+      "reference": "== Rule: Non-code issues are allowed ==\n\nAlso see the [[Don't create unnecessary issues rule>>||anchor=\"HRule:Don27tcreateunnecessaryissues\"]].\n\nWe allow creating issues related to the development of a given version of the XWiki product but that don't result in code commits. This allows to materialize all the issues that need to be fixed for a given release (i.e. it allows to define the roadmap fully in the issue tracker).\n\nExamples:\n\n* UI Design issues (resulting in design proposals on design.xwiki.org and the forum).\n* Asking the community about something to decide of how to implement something.\n* Investigate some library or software that could be useful prior to deciding to use it.\n* etc\n\nThe rules are:\n\n* Use the ##Development Issues only## component and a ##Task## issue type.\n* Use the \"Fix Version\" corresponding to the timeframe in which the issue needs to be fixed (ie the version of XWiki before which it needs to be fixed).\n* For \"Affects Version\" you can use the latest released version or the LTS version, as you wish.\n* See also the [[Labels rule>>||anchor=\"HRule:Usetherightlabels\"]] for any additional label that can be used.\n\nSpecial rules for UI Design issues:\n\n* The condition to close these issues is that a proposal has been made on the forum and an up to date design page on design.xwiki.org exists.\n* When closing, the “Documentation” field must point to an updated design page on design.xwiki.org (updated from the results of the forum discussion).\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker , page version 6.1, section \"Rule: Non-code issues are allowed\")"
+    }
+  },
+  {
+    "id": "e03",
+    "group": "e",
+    "question": "I'm fixing a page in the platform where the UI shows a raw message identifier because its English resource entry was never defined in the module's ApplicationResources file. I also polished some German wording for other strings on the Weblate instance. Should I open JIRA tickets for these two things, and if so, in which project, and will they show up in the release notes?",
+    "kind": "fact",
+    "key_points": [
+      "Wording changes made on l10n.xwiki.org (Weblate) need no JIRA issue and shouldn't appear in the Release Notes",
+      "Never file such a localization issue in a product project like XWIKI/XCOMMONS/XRENDERING; if you want to track it anyway, use the XINFRA project's l10n.xwiki.org component",
+      "The missing message key is the exception: file it in the project of the module that holds the key, and it appears in the Release Notes"
+    ],
+    "avoided_terms": [
+      "unnecessary issues",
+      "translation",
+      "translation key",
+      "l10n.xwiki.org",
+      "missing key",
+      "create an issue"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker@6.1",
+      "section": "Rule: Don't create unnecessary issues",
+      "gap": "C21",
+      "reference": "== Rule: Don't create unnecessary issues ==\n\n* If you want to know whether you should create an issue or not, ask yourself the question: \"is my change going to affect any user or any extension developer in any way\"? If the answer is yes then you must create an issue. This question doesn't cover changes to test code, test frameworks or page objects, which [[aren't API>>Community.DevelopmentPractices||anchor=\"HCodeThatIsNotAPI\"]] and don't require an issue.\n...\n* Translations made on [[l10n.xwiki.org>>https://l10n.xwiki.org]] don't need an issue: it would cause too much overhead, and they shouldn't appear in the Release Notes. Never create a translation issue in a product project (##XWIKI##, ##XCOMMONS##, ##XRENDERING##, etc.); if you want to track one anyway, use the ##l10n.xwiki.org## component of the [[XINFRA project>>https://jira.xwiki.org/issues/?jql=project%20%3D%20XINFRA%20AND%20component%20%3D%20%22l10n.xwiki.org%22]]. The exception is an issue about a translation key (e.g. a missing key): it goes in the project of the module holding the key, and appears in the Release Notes.\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker , page version 6.1, section \"Rule: Don't create unnecessary issues\")"
+    }
+  },
+  {
+    "id": "e04",
+    "group": "e",
+    "question": "I'm adding an interface method that returns a Boolean wrapper, and it returns null when the answer is unknown. I want Sonar to warn callers who unbox the result without checking it first. Do I need a second, stronger annotation on top of the usual \"may be null\" one? And should I repeat the annotation on the implementing class too?",
+    "kind": "fact",
+    "key_points": [
+      "Use only JSpecify's @Nullable (org.jspecify.annotations.Nullable); do not add @CheckForNull",
+      "SonarQube treats JSpecify @Nullable as a strong nullable marker, so it still flags callers that dereference the value without a null check (e.g. rule S2447 for Boolean methods)",
+      "Put the annotation on the API contract (the interface or abstract method); the implementation inherits it and should not repeat it",
+      "Do not use javax.annotation (JSR-305) or jakarta.annotation nullability annotations"
+    ],
+    "avoided_terms": [
+      "Nullability annotations",
+      "@CheckForNull",
+      "java:S2447",
+      "JSpecify",
+      "API contract",
+      "strong nullable marker",
+      "@NullMarked"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle@83.1",
+      "section": "Nullability annotations",
+      "gap": "A04",
+      "reference": "= Nullability annotations =\n\nWe use [[JSpecify>>https://jspecify.dev/]] annotations (##org.jspecify.annotations.*##) to document nullability in our APIs.\n\n{{info}}\nDo not use the older ##javax.annotation.*## (JSR-305) or ##jakarta.annotation.*## nullability annotations in new code. JSR-305 was never officially released and is dormant, and ##jakarta.annotation.Nullable## cannot annotate generic type arguments.\n{{/info}}\n\nThese annotations complement (they do not replace) our [[Optional guidelines>>#HOptional]]: prefer ##Optional## for return values where it is appropriate, and use nullability annotations for the remaining cases (parameters, fields, and return values where ##Optional## cannot be used, e.g. APIs called from scripting).\n\n== Using @Nullable ==\n\nAnnotate with ##@Nullable## any element (method return value, parameter or field) that can legitimately be ##null##:\n\n{{code language=\"java\"}}\nimport org.jspecify.annotations.Nullable;\n...\n/**\n * @param namespace the namespace for which to check compatibility\n * @return true if compatible, false if incompatible, or null if unknown\n */\n@Nullable\nBoolean isCompatible(String namespace);\n{{/code}}\n\nFor a parameter that accepts ##null##, place the annotation on the parameter:\n\n{{code language=\"java\"}}\npublic String resolve(String reference, @Nullable List<String> parameters)\n{{/code}}\n\nRules:\n\n* Place the annotation on the **API contract**, i.e. on the interface method (or abstract method) when there is one. The implementation inherits the contract and should not repeat it.\n* A single ##@Nullable## is enough. We do **not** use ##@CheckForNull##: SonarQube treats JSpecify's ##@Nullable## as a \"strong\" nullable marker, so it will still report an issue (e.g. rule ##java:S2447## for ##Boolean## methods) when calling code dereferences the value without anull check.\n\n== @NullMarked ==\n\n##@NullMarked## flips the default inside its scope (package, class or module, typically declared in ##package-info.java##) so that every unannotated type is considered **non-null** and only ##@Nullable## elements may be ##null##. This is the recommended long-term direction as it makes the //absence// of an annotation meaningful.\n\n{{info}}\n##@NullMarked## is a static-analysis construct only: it is neither enforced by ##javac## nor checked at runtime. It only produces findings when a static-analysis tool runs (SonarQube in CI, IntelliJ IDEA in the editor, or NullAway if it is wired into the compiler).\n{{/info}}\n\nAdopt ##@NullMarked## deliberately, one module at a time, and only once you are ready to annotate all the nullable elements in that scope. Do not blanket-apply it to legacy modules such as ##xwiki-platform-oldcore##.\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle , page version 83.1, section \"Nullability annotations\")"
+    }
+  },
+  {
+    "id": "e05",
+    "group": "e",
+    "question": "I'm adding a new public method to a script service that looks up a user preference and might find nothing. Normally I'd make it return a wrapper type instead of null — is that the right choice here, or should I do something different?",
+    "kind": "fact",
+    "key_points": [
+      "The general rule is to return Optional instead of null; departing from it needs a justification",
+      "Don't return Optional from methods that can be called from scripts (Velocity), such as script service methods",
+      "The reason is a known limitation with Optional in Velocity (issue XCOMMONS-1930); the exception holds until that issue is fixed"
+    ],
+    "avoided_terms": [
+      "Optional",
+      "Optional<>",
+      "Velocity",
+      "scripting",
+      "return values",
+      "XCOMMONS-1930",
+      "JavaCodeStyle"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle@83.1",
+      "section": "Optional",
+      "gap": "A05",
+      "reference": "= Optional =\n\nOur rules around the Java ##Optional<>## class are:\n\n* Always try to use Optional in return values for methods that can return null and don’t do it if there’s a good-enough reason (to be justified since it deviates from the best practice).\n* Don't use Optional in return values of methods when these methods can be used from scripting (Velocity). Until [[this issue is fixed>>https://jira.xwiki.org/browse/XCOMMONS-1930]] at least.\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle , page version 83.1, section \"Optional\")"
+    }
+  },
+  {
+    "id": "e06",
+    "group": "e",
+    "question": "Our build's static analysis is flagging a single return statement inside an anonymous inner class method because it has too many && / || conditions, but the expression really needs to be that way. I can't put an annotation on a return statement. How am I supposed to silence just that one line (or a handful of lines) the XWiki way, and is there anything else I have to add?",
+    "kind": "fact",
+    "key_points": [
+      "Use a line comment of the form // CHECKSTYLE:<rule name> placed right before the line to ignore the next line (e.g. // CHECKSTYLE:BooleanExpressionComplexity)",
+      "Use // CHECKSTYLE:<rule name>(n) to ignore the next n lines",
+      "Always add a comment explaining why the ignore is there, placed before the ignore comment",
+      "Annotations (@SuppressWarnings(\"checkstyle:<rule>\")) are for class/method/variable declaration scope; the comment form is for when an annotation is not allowed"
+    ],
+    "avoided_terms": [
+      "Quality check ignores",
+      "SuppressWarnings",
+      "BooleanExpressionComplexity",
+      "CHECKSTYLE:",
+      "checkstyle",
+      "false positive",
+      "JavaCodeStyle"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle@83.1",
+      "section": "Quality check ignores",
+      "gap": "A12",
+      "reference": "= Quality check ignores =\n\nXWiki executes different quality checks during the build, using different tools (checkstyle, spoon, sonarqube). Sometimes, some of these checks are either false positives or checks that we want to temporarily disable (not a good practice but it may happen). The instructions below provide a best practice approach for doing this.\n\n== Checkstyle ==\n\n* If the issue affects the whole class/interface/etc, use {{code language=\"none\"}}@SuppressWarnings(\"checkstyle:<rule name here>\"){{/code}} on the class/interface/etc.\n* If the issue affects a whole method, use {{code language=\"none\"}}@SuppressWarnings(\"checkstyle:<rule name here>\"){{/code}} on the method.\n* If the issue affects a variable declaration, use {{code language=\"none\"}}@SuppressWarnings(\"checkstyle:<rule name here>\"){{/code}} on the variable declaration.\n* If the issue affects a line (basically whenever an annotation is not allowed), use {{code language=\"none\"}}// CHECKSTYLE:<rule name>{{/code}} to ignore the next line or {{code language=\"none\"}}// CHECKSTYLE:<rule name>(n){{/code}} to ignore the next ##n## lines.(((\nExample:\n\n{{code language=\"java\"}}\n@Override\nInternalBinaryStringEncoder getEncoder()\n{\n    return new AbstractBouncyCastleInternalBinaryStringEncoder(new HexEncoder(), BLOCK_SIZE, CHAR_SIZE)\n    {\n        @Override\n        public boolean isValidEncoding(byte b)\n        {\n            // Cryptography requires complex expressions, allow a few such expressions\n            // CHECKSTYLE:BooleanExpressionComplexity\n            return ((b >= 0x2f && b <= 0x39) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66));\n        }\n    };\n}\n{{/code}}\n)))\n* (((\nAlways make sure to add a comment explaining why the ignore is there, using the following formats* When using an annotation:\n\n(((\n{{code language=\"java\"}}\n// This file has lists of strings copied from a source, making them constants would complicate updating from\n// upstream.\n@SuppressWarnings(\"checkstyle:MultipleStringLiterals\")\npublic class HTMLDefinitions\n...\n{{/code}}\n)))\n\n* When using a comment:(((\n{{code language=\"java\"}}\n// Cryptography requires complex expressions, allow a few such expressions\n// CHECKSTYLE:BooleanExpressionComplexity\nreturn ((b >= 0x2f && b <= 0x39) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66));\n{{/code}}\n)))\n)))\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle , page version 83.1, section \"Quality check ignores\")"
+    }
+  },
+  {
+    "id": "e07",
+    "group": "e",
+    "question": "I'm adding a way to duplicate one of our model objects so callers get an independent instance. Can I just have the class support Java's built-in object-copying mechanism and override the copying method from Object? And this old class next to it already does that. Should I remove that, or what should I do with it?",
+    "kind": "fact",
+    "key_points": [
+      "Don't implement Object.clone() or Cloneable for new code (a SonarQube rule enforces this)",
+      "Use a copy constructor (e.g. Foo(Foo original)) or a copy/factory method (e.g. copy()) instead",
+      "Deprecate existing clone() methods progressively, on a best-effort basis, in favour of a copy constructor/method, and only where this doesn't break backward compatibility (so don't just remove them)",
+      "Existing clone() occurrences flagged by SonarQube have been marked as Accepted"
+    ],
+    "avoided_terms": [
+      "clone()",
+      "Cloneable",
+      "java:S2975",
+      "S2975",
+      "copy constructor",
+      "factory/copy method",
+      "JavaCodeStyle",
+      "Don't implement clone() methods"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle@83.1",
+      "section": "Don't implement clone() methods",
+      "gap": "A09",
+      "reference": "= Don't implement clone() methods =\n\nDo not implement Java's ##Object.clone()## method (nor implement the ##Cloneable## interface). This is enforced by SonarQube rule ##java:S2975##.\n\nThe ##clone()## / ##Cloneable## mechanism is broadly considered broken: ##Cloneable## doesn't declare a ##clone()## method, the contract is loosely specified, it bypasses constructors, it interacts poorly with final fields, and it makes deep-versus-shallow copy semantics hard to reason about.\n\nInstead, provide a copy constructor or a factory/copy method:\n\n{{code language=\"java\"}}\n// Bad\npublic class Foo implements Cloneable\n{\n    @Override\n    public Object clone()\n    {\n        ...\n    }\n}\n\n// Good - copy constructor\npublic class Foo\n{\n    public Foo(Foo original)\n    {\n        // Copy the state of \"original\" into this new instance\n    }\n}\n\n// Good - factory/copy method\npublic class Foo\n{\n    public Foo copy()\n    {\n        ...\n    }\n}\n{{/code}}\n\nFor existing ##clone()## methods, progressively deprecate them in favor of a copy constructor or copy method, on a best-effort basis and only where it doesn't break backward compatibility. The existing occurrences reported by SonarQube have been marked as \"Accepted\".\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle , page version 83.1, section \"Don't implement clone() methods\")"
+    }
+  },
+  {
+    "id": "e08",
+    "group": "e",
+    "question": "I'm adding a new value class to an XWiki module and need to write its debug string method. Should I just use the plain Commons Lang builder with one of its stock styles, or does XWiki expect something else so the output looks consistent with the rest of the codebase? And what's the expected approach for the equality and hash methods in the same class?",
+    "kind": "fact",
+    "key_points": [
+      "Use XWiki's own XWikiToStringBuilder (a ToStringBuilder subclass with XWiki's custom toString style, from the Text Module) rather than a stock Commons Lang style",
+      "equals/hashCode should be implemented with Apache Commons Lang EqualsBuilder and HashCodeBuilder",
+      "equals first checks null, identity and exact getClass() equality before comparing the fields with EqualsBuilder"
+    ],
+    "avoided_terms": [
+      "Equals/HashCode",
+      "ToString implementations",
+      "XWikiToStringBuilder",
+      "HashCodeBuilder",
+      "EqualsBuilder",
+      "ToStringBuilder",
+      "Text Module"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle@83.1",
+      "section": "Equals/HashCode and ToString implementations",
+      "gap": "A10",
+      "reference": "= Equals/HashCode and ToString implementations =\n\nWe've decided to standardize on using Apache Commons Lang [[HashCodeBuilder>>http://commons.apache.org/proper/commons-lang//apidocs/org/apache/commons/lang3/builder/HashCodeBuilder.html]], [[EqualsBuilder>>http://commons.apache.org/proper/commons-lang//apidocs/org/apache/commons/lang3/builder/EqualsBuilder.html]] and [[ToStringBuilder>>http://commons.apache.org/proper/commons-lang//apidocs/org/apache/commons/lang3/builder/ToStringBuilder.html]].\n\nFor example:\n\n{{code language=\"java\"}}\n...\n    @Override\n    public boolean equals(Object object)\n    {\n        if (object == null) {\n            return false;\n        }\n        if (object == this) {\n            return true;\n        }\n        if (object.getClass() != getClass()) {\n            return false;\n        }\n        WikiBotListenerData rhs = (WikiBotListenerData) object;\n        return new EqualsBuilder()\n            .appendSuper(super.equals(object))\n            .append(getReference(), rhs.getReference())\n            .isEquals();\n    }\n\n    @Override\n    public int hashCode()\n    {\n        return new HashCodeBuilder(3, 17)\n            .appendSuper(super.hashCode())\n            .append(getReference())\n            .toHashCode();\n    }\n...\n{{/code}}\n\nXWiki provides a custom ##ToStringBuilder## implementation named ##XWikiToStringBuilder## that uses a custom XWiki's ##toString## style (see the [[Text Module>>extensions:Extension.Text Module]] for information).\n\nFor example:\n\n{{code language=\"java\"}}\n...\n    @Override\n    public String toString()\n    {\n        ToStringBuilder builder = new XWikiToStringBuilder(this);\n        builder = builder.append(\"Typed\", isTyped())\n            .append(\"Type\", getType().getScheme());\n\n        if (getReference() != null) {\n            builder = builder.append(\"Reference\", getReference());\n        }\n\n        if (!getBaseReferences().isEmpty()) {\n            builder = builder.append(\"Base References\", getBaseReferences());\n        }\n\n        Map<String, String> params = getParameters();\n        if (!params.isEmpty()) {\n            builder = builder.append(\"Parameters\", params);\n        }\n\n        return builder.toString();\n    }\n...\n{{/code}}\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle , page version 83.1, section \"Equals/HashCode and ToString implementations\")"
+    }
+  }
+]

@@ -30,7 +30,8 @@
       "questions": [
         "Do I edit the French or German translation files when I add a message in XWiki?",
         "Should I use American or British spelling in XWiki translation strings?",
-        "Where do community translators contribute translations for XWiki?"
+        "Where do community translators contribute translations for XWiki?",
+        "Do I need to file a JIRA issue when a translation is missing or wrong in XWiki?"
       ],
       "aliases": [
         "en_US bundle",
@@ -84,9 +85,9 @@
   "proposed": {
     "related": [
       "conventions/backward-compatibility.md",
-      "conventions/naming.md",
-      "conventions/versioning.md",
-      "conventions/server-side-rendering.md"
+      "conventions/server-side-rendering.md",
+      "servers/jira.md",
+      "conventions/naming.md"
     ],
     "applies-to": [
       "**/ApplicationResources*.properties",
@@ -94,11 +95,11 @@
       "**/*MacroParameters.java"
     ]
   },
-  "source_hash": "2b6d253151fc4089cecca09e4e64aa743c644a8eeacac4223b1fd7ad657ea805",
+  "source_hash": "1afa2c2284b1ee09f75c97a8d1ee6f219067372b62b402894759464937e6766e",
   "file_hash": "fb8556364b70b332c1c6db3de9078e800f70defcf4b3f353d1cd9bd9ee9d0bfe",
   "section_hashes": {
     "Translation key lifecycle (en_US only, registration, deprecation, moving)": "79fe85e4adab6a9f00b3597adbfaf14991ff325e128fa2d814fe482b09839ccb",
-    "What committers maintain": "15071fb3a461681bbf8b517995b9efcfee91bffefca7d3dae74c0cbc73917fdf",
+    "What committers maintain": "0890226ae9b1f39b2f928128cc84e85aa8d9a1ca834772402c21197f399860af",
     "Where a translation resource lives": "19d564e760fe4fd02fe4aadfff73deaac2ca3b6e4ede132581559103a9099cff",
     "Macro descriptors": "aa139195c08bbc8ab725426b9bb7e6e81684dc2f94fc0dcf263b37b692d9a3af",
     "Deprecating, renaming, never moving": "95a39aab194c93b9fdb79207d42ae5508181acf3ef92831097046696b41778ba"

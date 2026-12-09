@@ -42,12 +42,14 @@
         "Do I need a new JIRA issue if I am fixing a bug my own unreleased change introduced?",
         "When is a refactoring or build change not worth a JIRA issue?",
         "My fix was incomplete and already merged, should I reopen the issue or file a follow-up?",
-        "How do I tell whether a bug predates the dev version or was introduced by the current work?"
+        "How do I tell whether a bug predates the dev version or was introduced by the current work?",
+        "Do I need a JIRA issue for a translation I made on Weblate or for a missing translation key?"
       ],
       "aliases": [
         "reopen issue",
         "follow-up issue",
-        "Development Issues only component"
+        "Development Issues only component",
+        "translation key issue"
       ]
     },
     "Issue-field conventions (every issue type)": {
@@ -56,7 +58,8 @@
         "Which issue types can I pick for a Jira issue, and is Sub-task allowed?",
         "How do I link a new issue to the one that introduced the code, so the link shows up in Jira?",
         "How should I word a Jira description so it explains the problem users see?",
-        "How do I link a Jira issue that cannot be done until another one is fixed?"
+        "How do I link a Jira issue that cannot be done until another one is fixed?",
+        "How do I label a Jira issue for localization or as a newcomer task, and what does the Difficulty field mean?"
       ],
       "aliases": [
         "required Jira fields",
@@ -154,7 +157,6 @@
         "Which resolution should I choose when closing a JIRA issue fixed by a commit without the issue key?",
         "How do I close an issue that was fixed as a side effect of other work?",
         "Which Fix Version do I set when my fix lands on master and a stable branch?",
-        "How do I link a security advisory to a JIRA issue that another issue's fix already solved?",
         "Which documentation and Tests fields should I fill in when I close a JIRA issue?"
       ],
       "aliases": [
@@ -237,13 +239,13 @@
     ],
     "applies-to": []
   },
-  "source_hash": "6ad9a3e8cfa7a8f43260b02353492bbb235803c60444a1dea8260e58de5eadcc",
+  "source_hash": "918a7caa12ec99fd6260f4c5f9a6904cfeaef419696eaed74c79d8eae1e3e7b1",
   "file_hash": "b46e7ff5dfb23a35df1f5c3a6847751f3d4846517f256f3445e68a936649bbab",
   "section_hashes": {
     "JIRA (jira.xwiki.org) — access and issue-field conventions": "22f8c8fdd5dad93872a558af8f785059b48424c7faf447d48324655ff5311349",
     "Project keys": "0605a990f910e62b572b44a468737142a59b5124db44b3f6e7f30b9910e87ea9",
-    "Whether to file an issue at all": "f710782c4ee0b0a3d0b3f3eadf73682f279d402094632a79047650a22b54de71",
-    "Issue-field conventions (every issue type)": "f3b2d5785889820a8d548040221d466d27ce825a31c7b14d7f2d1e9d0e9de826",
+    "Whether to file an issue at all": "8634c196396e3848d257ab7aa3f6f15a5f89d230671d079cb3ac8d5dbd994437",
+    "Issue-field conventions (every issue type)": "cfa4f2696cca1699592fdc95f290947cfbdb271eba910eeae2cf700e4925df95",
     "Tracking issues (work in several steps)": "a1f52542e82d984c14bb48775e6fc3692e34715f3b7598746eb017d7b2e9d2f7",
     "Dependency-upgrade issues": "5177237e72dd6cb1fe00eaf408b38338dc31da58e4fa149dd61019e1ac1e1079",
     "Flickering tests": "17683f0582ac801ca1519f13f2e8e0fd9e448b84a00109447e06da522fce9d08",
@@ -251,7 +253,7 @@
     "The documentation fields": "0a60fd8c32024564491556acf648c9d72281abf82fedd3da5438da1fcc849915",
     "Starting work on an issue": "b60b76441db877ddcaec98535613241a0e534447929ad134c19d08e99c2d7cbf",
     "Linking the pull request": "f92159a83dc9a7e30bb46137d341d36962c38cc1da66830ad509dcae6072c7f5",
-    "Resolving / closing an issue": "620006aa34ae43ec1f3fe4838b347304ba8368ef2309c01fbf723a7d9bad6904",
+    "Resolving / closing an issue": "e42b251bf333c16a40bbf214c4c48e49c71f3f0af09a8376f728589d04d75f88",
     "Bulk edits": "85a639fcd12033a756ba4e444bab871712d096ad53a011ba0dbd08b108a188cb",
     "Attachments (screenshots)": "7daf36c7f8acb3de0f5d202992c38160571629eddc538a67d69834c44ecb06be",
     "Wiki-markup gotchas (descriptions and comments)": "c3762ccff325c824cc7bca6f4177e9cf6baa3d19285c05418e94a13c60682029",
