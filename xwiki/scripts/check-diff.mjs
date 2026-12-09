@@ -510,8 +510,9 @@ export function commits(command, cwd) {
       const { value, flag } = git.args[i];
       if (!flag || !value.startsWith("-")) continue;
       // A short option taking a value ends a cluster (`-am msg`): the rest, or the next token, is its value.
-      const short = /^-[a-zA-Z]/.test(value) ? /^-([^mFcCt]*)([mFcCt]?)(.*)$/.exec(value) : null;
-      if (short?.[2] && !short[3]) i++;
+      // `-S` and `-u` take an optional value that only the rest of the cluster can hold (`-S3a5c`, `-uall`).
+      const short = /^-[a-zA-Z]/.test(value) ? /^-([^mFcCtSu]*)([mFcCtSu]?)(.*)$/.exec(value) : null;
+      if (/^[mFcCt]$/.test(short?.[2] ?? "") && !short[3]) i++;
       options.push(short ? `-${short[1]}` : value);
     }
     const all = options.some((o) => o === "--all" || (/^-[a-zA-Z]/.test(o) && o.includes("a")));

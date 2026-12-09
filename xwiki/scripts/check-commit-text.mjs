@@ -18,7 +18,8 @@
 //
 // hooks.json gates each handler with `if` (`Bash(git *)`, `Bash(gh pr*)`, plus `Bash(bash *)`,
 // `Bash(sh *)`, `Bash(zsh *)`), so Node's ~35 ms startup — the entire cost of this check, which
-// itself runs in microseconds — is paid only by a command that could be writing a message. The `if`
+// itself runs in microseconds — is paid by git, `gh pr` and shell commands only, not by every Bash
+// call; `git status` or `git log` pays it too, the price of not missing a commit. The `if`
 // is a prefix glob on the command, so `Bash(git commit*)` would miss `git -c k=v commit`. The three
 // shell patterns exist for the wrappers parseLine() reads into: Claude Code resolves
 // `bash -c "git commit …"` to the command `bash` and does not look inside the `-c` string, so
