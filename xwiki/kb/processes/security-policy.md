@@ -6,6 +6,7 @@ summary: How XWiki rates security issues (CVSS 4) and the rule that a vulnerabil
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/SecurityPolicy/
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices
+  - https://forum.xwiki.org/t/a-jira-label-for-security-issues-reported-by-external-people/19062
 verify: |
   Every CVSS metric value and the Critical/Major threshold are set by policy and can be refined by
   the community. Do not score from this file: read the Security Policy's "Best practices for
@@ -138,26 +139,23 @@ they achieve), per the policy's "Types of attackers/attacks":
 
 - `attacker_guest` no login; `attacker_account` logged in; `attacker_view` view right on the target;
   `attacker_comment` logged in with comment right; `attacker_edit` edit right; `attacker_script`
-  script right; `attacker_socialeng` physical access to the device.
+  script right, or one implying it such as admin; `attacker_socialeng` physical access to the device.
 - `attack_stability` (DoS), `attack_escalation` (permanently gaining rights), `attack_login` (logging
-  in as another user), `attack_xss` (any code injection), `attack_impersonation` (acting with another
-  user's rights), `attack_dataleak` (reading what should not be viewable), `attack_spam`.
-- **Exactly one** `attacker_*`: the lowest privilege the whole chain needs. A case the policy does not
-  name maps onto these: admin is `attacker_script` (it implies script right); RCE, HQL/XWQL and
-  template injection are `attack_xss`; resource exhaustion is `attack_stability`; session fixation and
-  account takeover are `attack_login`; SSRF is usually `attack_dataleak`; CSRF, author restamping and
-  confused deputies are `attack_impersonation`.
-- `security_external_report` — reported by someone outside the security team (security@, a GHSA
-  private report, a forum message…), including an issue a committer filed on their behalf.
+  in as another user), `attack_xss` (any code injection, RCE and template injection included),
+  `attack_impersonation` (acting with another user's rights), `attack_dataleak` (reading what should
+  not be viewable), `attack_spam`.
 
-## Who can read a confidential issue
+## External reports
 
-The **Security Level** field (`security`) set to `Confidential` restricts the issue to the
-security group. An outside person is given access through **Special Allowed Users**
-(`customfield_11570`, a user list) — for a later reporter of the same vulnerability, only when the
-issue reveals nothing beyond what they reported themselves. The issue's **Reporter** can read it, so
-the original reporter, made Reporter, needs nothing more. The security group's name is visible
-only to an authenticated member; the `xwiki-jira` skill's REST reference says how to look it up.
+A security issue reported by someone who is neither an XWiki committer nor an employee of a
+Sponsoring Company (a researcher, a user, a security-list member who is neither) gets the
+`security_external_report` label — whether it came through security@, a GitHub private advisory
+report or straight into JIRA — and the reporter's name in its description, for the advisory credit. A
+report duplicating an existing issue creates no new one: the existing issue gets the label and a comment
+with the report's date, its channel and any disclosure date the reporter asked for.
+
+The issue's **Reporter** can read it without being in the `security` group; another outside person
+needs to be added to **Special Allowed Users** (`xwiki-jira`'s REST reference has the call).
 
 ## Related
 
