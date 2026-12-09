@@ -64,15 +64,20 @@ An organization owner creates what the request asks for:
   access is given by hand.
 - **Committers**: a pull request on `xwiki/xwiki-committers` adds the repository to
   `xwiki-contrib.yaml` with the requested GitHub usernames as committers, adds anyone missing to
-  `people.yaml` with their JIRA username, and links the forum request. Once merged, the GitHub team
-  sync (below) creates `<repository>-committers` with Admin on the repository; `core-committers` gets
-  Admin on it too.
+  `people.yaml` with their JIRA username, records the JIRA project's key (`jira:`) when one is
+  created, and links the forum request. Once merged, the team sync
+  (below) creates `<repository>-committers` with Admin on the repository, `core-committers` gets Admin
+  on it too, and the ruleset sync protects its `master`, `stable-*` and default branches against
+  force-pushes and deletion.
 - **JIRA project**, if requested: "Create with shared configuration" from the **LATEX** project, a
   first version **`1.0.0`** (three parts, `conventions/versioning.md`), the contributed-projects
   category (the one LATEX is in), and a committer as the mandatory Project Lead, which means nothing
-  else: the project has a group of committers, no lead. The LATEX configuration gives the
-  `contrib-committers` and `xwiki-committers` groups the Committers and Administrators roles, so that
-  committers can release versions.
+  else: the project has a group of committers, no lead. The JIRA sync (below) gives that group the
+  project's Committers and Administrators roles, so that they release versions, administer the project
+  and handle confidential issues. It finds the project through the repository's `jira:` key in
+  `xwiki-contrib.yaml`, which is why a new project's is recorded there: a new repository has no
+  `pom.xml` naming it yet. The LATEX configuration also gives these roles to the `contrib-committers`
+  and `xwiki-committers` groups.
 - **Matrix room**, only if requested and the project is large enough: public, with the address agreed
   in the request.
 
@@ -85,10 +90,13 @@ Every committer, emeritus and core committer is in `xwiki/xwiki-committers`: `xw
 (per repository; a repository missing from it has no committers), `xwiki.yaml` (core) and
 `people.yaml` (each person's usernames on our servers, keyed by GitHub login). Every change is a pull
 request linking the vote, or for a move to emeritus the forum notice; an organization owner checks
-the link, merges it, then runs `node scripts/sync-github-teams.mjs` (dry run) and `--apply` with an
-owner token in `GH_TOKEN`. The sync makes the GitHub teams match the lists, and reverts access changes
-made outside them. Until a JIRA sync exists, a new committer is also added to the
-`contrib-committers` JIRA group.
+the link, merges it, then runs the syncs of that repository, each a dry run unless `--apply` is passed:
+`scripts/sync-github-teams.mjs` and `scripts/sync-github-rulesets.mjs` with an owner token in
+`GH_TOKEN`, `scripts/sync-jira-groups.mjs` with a JIRA administrator token in `JIRA_API_TOKEN`. The
+team sync makes the GitHub teams match the lists, and reverts access changes made outside them. The
+JIRA sync gives each project a `contrib-<key>-committers` group of its committers' JIRA usernames; its
+dry run prints the project it found for each repository (its `jira:` key, else its `pom.xml`, else its
+commits), which is what grants them administration: check it.
 
 Core committers have access to every repository through `core-committers`, without a vote, and are
 **listed** on a repository only when they worked on it in the past 3 years. A new committer is
