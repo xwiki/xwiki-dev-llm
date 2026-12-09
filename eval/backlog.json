@@ -396,7 +396,7 @@
     "kb_target": "kb/conventions/code-style.md",
     "probe": "I need a copy of my `FooConfiguration`; should I implement `clone()`?",
     "status": "done",
-    "note": "`implements Cloneable` is common Java practice and present in old XWiki code; kb/sonarqube/index.md lists only S2157. Landed in the KB batch of 2026-12-09: kb/conventions/code-style.md#Copying, equality and `toString()`."
+    "note": "`implements Cloneable` is common Java practice and present in old XWiki code; kb/sonarqube/index.md lists only S2157. Landed in the KB batch of 2026-12-09: kb/conventions/code-style.md#Copying an object: no `clone()`."
   },
   {
     "id": "A10",
@@ -412,8 +412,8 @@
     ],
     "kb_target": "kb/conventions/code-style.md",
     "probe": "How should I implement toString() on a new XWiki model class?",
-    "status": "done",
-    "note": "Modern default is `Objects.equals`/`Objects.hash` or IDE-generated code; `XWikiToStringBuilder` is unguessable. Landed in the KB batch of 2026-12-09: kb/conventions/code-style.md#Copying, equality and `toString()`. No HashCodeBuilder seed: the code uses (), (17, 37) and (3, 17)."
+    "status": "dropped",
+    "note": "Modern default is `Objects.equals`/`Objects.hash` or IDE-generated code; `XWikiToStringBuilder` is unguessable. Dropped in the KB batch of 2026-12-09: findable in the code (master 3,3,3 against the corrected key points); no HashCodeBuilder seed: the code uses (), (17, 37) and (3, 17)."
   },
   {
     "id": "A11",

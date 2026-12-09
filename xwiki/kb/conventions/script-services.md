@@ -46,8 +46,7 @@ throws breaks backward compatibility. Add a new signature, deprecate the old one
 legacy — see [[backward-compatibility]]. This is also why the `S2447` Sonar rule is dropped rather
 than fixed on an existing service (`kb/sonarqube/index.md`).
 
-A new lookup that may find nothing (not an error) returns `null`, never `Optional` ([[code-style]], *Null
-and `Optional` in APIs*).
+For what a lookup that finds nothing returns, see [[code-style]], *Null and `Optional` in APIs*.
 
 ## Arguments: no bean factories
 

@@ -157,6 +157,7 @@
         "Which resolution should I choose when closing a JIRA issue fixed by a commit without the issue key?",
         "How do I close an issue that was fixed as a side effect of other work?",
         "Which Fix Version do I set when my fix lands on master and a stable branch?",
+        "How do I link a security advisory to a JIRA issue that another issue's fix already solved?",
         "Which documentation and Tests fields should I fill in when I close a JIRA issue?"
       ],
       "aliases": [

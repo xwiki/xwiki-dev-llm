@@ -91,14 +91,11 @@ Use the XWiki **Component system** (`@Component`, `@Inject`, `@Role`, declared i
   `@NullMarked` (usually in `package-info.java`) is adopted one module at a time, never blanket on a
   legacy module such as oldcore.
 
-## Copying, equality and `toString()`
+## Copying an object: no `clone()`
 
 - Never implement `clone()`/`Cloneable` (Sonar `java:S2975`): write a copy constructor or a `copy()`
   method. Deprecate an existing `clone()` in favour of one progressively, where compatibility
-  allows; never remove it. Its Sonar findings are marked Accepted.
-- `equals`/`hashCode` use Commons Lang `EqualsBuilder`/`HashCodeBuilder`,
-  `equals` first checking `null`, identity and `getClass()` equality; `toString()` uses XWiki's
-  **`XWikiToStringBuilder`** (`new XWikiToStringBuilder(this).append("Name", value)`), not a stock style.
+  allows. Its Sonar findings are marked Accepted.
 
 ## javax → jakarta migration
 
@@ -138,9 +135,8 @@ Conventions (all verifiable with `grep -rn -B4 '@SuppressWarnings("java:S'`):
 A Checkstyle suppression is a different mechanism and does not affect Sonar: a class-level
 `@SuppressWarnings("checkstyle:MultipleStringLiterals")` does **not** suppress `java:S1192`. Where no
 annotation is allowed (a statement), `// CHECKSTYLE:<Rule>` skips the next line and
-`// CHECKSTYLE:<Rule>(n)` the next n, below the `//` comment stating why — not `CHECKSTYLE:OFF`/`ON`.
-A Sonar issue on such a statement, where `@SuppressWarnings` cannot go, is the one exception marked in
-the SonarCloud UI.
+`// CHECKSTYLE:<Rule>(n)` the next n, below the `//` comment stating why. A Sonar issue on such a
+statement, where `@SuppressWarnings` cannot go, is an exception: it is marked in the SonarCloud UI.
 
 When the same reason would be repeated at many sites, silence the rule once instead: declare it in the
 `<properties>` of the xwiki-commons **root** `pom.xml` (SonarQube only honours issue exclusions on the
