@@ -8,65 +8,35 @@
 // checks the diff and commits again. Each skill refuses one commit per session at most, so the gate
 // cannot loop, and a session that already loaded the skill is never stopped.
 //
-// skill-gates.json maps each gated skill to the files that call for it: `paths` (globs), optionally
-// `added` (regexes, one of which the lines the commit adds to the file must match) and
-// `file-contains` (a regex the committed file must match: a XAR page holds an `<xwikidoc>`).
+// The gated skills are the entries of the KB's skill map with `gate`, matched by applicability.mjs:
+// the same map tells the KB pointer hooks which skill to advise on an edit.
 //
 // This file is also the hook recording the loads (CLI at the bottom), per session, under
 // state-dir.mjs's skillGateDir(): Claude Code's PostToolUse on the Skill tool, and its
 // UserPromptSubmit for a skill the developer invokes as `/xwiki-…`, which runs no Skill tool. opencode
 // records them from xwiki-commit-gates.js. Kimi Code records none, so check-diff.mjs skips the gate
 // there.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { applies, gateRules, readSkillMap, SKILL_MAP } from "./applicability.mjs";
 import { invokedDirectly } from "./cli-entry.mjs";
+import { sessionStore } from "./session-state.mjs";
 import { skillGateDir } from "./state-dir.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const MAPPING = join(HERE, "skill-gates.json");
-
-/** A glob (`**`, `*`, `?`) as an anchored regex over a `/`-separated repo-relative path. */
-export function globToRegExp(glob) {
-  let re = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === "*" && glob[i + 1] === "*") {
-      i++;
-      if (glob[i + 1] === "/") {
-        i++;
-        re += "(?:.*/)?";
-      } else {
-        re += ".*";
-      }
-    } else if (c === "*") {
-      re += "[^/]*";
-    } else if (c === "?") {
-      re += "[^/]";
-    } else {
-      re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-    }
-  }
-  return new RegExp(`^${re}$`);
-}
-
-const stateFile = (dir, sessionId) => join(dir, `${String(sessionId).replace(/[^\w-]/g, "_").slice(0, 100)}.json`);
+const MAPPING = join(dirname(fileURLToPath(import.meta.url)), "..", "kb", SKILL_MAP);
+// CURRENT BEHAVIOUR (known bug): the gate's files are never pruned.
+const store = (dir) => sessionStore(dir, { retentionDays: Infinity });
 
 /** What a session loaded and was already refused a commit for: `{ loaded, denied }` sets of skill names. */
 export function loadGate(sessionId, dir = skillGateDir()) {
-  try {
-    const g = JSON.parse(readFileSync(stateFile(dir, sessionId), "utf8"));
-    return { loaded: new Set(g.loaded), denied: new Set(g.denied) };
-  } catch {
-    return { loaded: new Set(), denied: new Set() };
-  }
+  const g = store(dir).get(sessionId);
+  return { loaded: new Set(g?.loaded), denied: new Set(g?.denied) };
 }
 
 export function saveGate(sessionId, gate, dir = skillGateDir()) {
-  if (!sessionId) return;
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(stateFile(dir, sessionId), JSON.stringify({ loaded: [...gate.loaded], denied: [...gate.denied] }));
+  store(dir).put(sessionId, { loaded: [...gate.loaded], denied: [...gate.denied] });
 }
 
 /** The skill names a Skill-tool argument or a prompt names: `xwiki:xwiki-build` and `xwiki-build` → `xwiki-build`. */
@@ -90,30 +60,17 @@ export function loadedBy(payload) {
   return skillNames(payload?.tool_input?.skill ?? payload?.tool_input?.name);
 }
 
-/** The gated skills of skill-gates.json: `[{ skill, globs, added, contains }]`. */
+/** The gated skills of the skill map, as applicability.mjs rules: `[{ skill, appliesTo, appliesWhen, fileContains }]`. */
 export function gateSkills(file = MAPPING) {
-  let mapping;
-  try {
-    mapping = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return [];
-  }
-  const re = (src) => { try { return new RegExp(src, "m"); } catch { return null; } };
-  return Object.entries(mapping).map(([skill, m]) => ({
-    skill,
-    globs: (m.paths || []).map(globToRegExp),
-    added: (m.added || []).map(re).filter(Boolean),
-    contains: m["file-contains"] ? re(m["file-contains"]) : null,
-  }));
+  return gateRules(readSkillMap(file));
 }
 
 /** The gated skills a commit's files call for: `Map(skill → first matching path)`. */
 export function skillsFor(files, read, gates) {
   const out = new Map();
   for (const g of gates) {
-    const f = files.find((x) => g.globs.some((r) => r.test(x.path))
-      && (!g.added.length || g.added.some((r) => r.test(x.added.map((a) => a.text).join("\n"))))
-      && (!g.contains || g.contains.test(read(x.path) || "")));
+    const f = files.find((x) => applies(g, x.path,
+      { added: x.added.map((a) => a.text).join("\n"), read: () => read(x.path) }));
     if (f) out.set(g.skill, f.path);
   }
   return out;

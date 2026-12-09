@@ -11,11 +11,12 @@
 // payload without a session id gets nothing rather than the text on every prompt. That mode never
 // breaks a prompt: any error exits 0 with nothing written.
 
-import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { exitAfterOutput } from "./cli-entry.mjs";
 import { isScopedRepo } from "./repo-scope.mjs";
+import { sessionStore } from "./session-state.mjs";
 import { LEGACY_WORK_ROOT, orgInjectDir, workRoot } from "./state-dir.mjs";
 
 const promptMode = process.argv[2] === "prompt";
@@ -29,29 +30,8 @@ function hasEntries(dir) {
   }
 }
 
-/** A prompt-mode session's marker file. */
-const markerFile = (dir, sessionId) => join(dir, String(sessionId).replace(/[^\w-]/g, "_").slice(0, 100));
-
-/**
- * Claims the session's injection: true the first time, false once the session has had it (or another
- * process claimed it concurrently). Markers untouched for a month are pruned when a new one is made.
- */
-function claimSession(sessionId, dir = orgInjectDir()) {
-  mkdirSync(dir, { recursive: true });
-  try {
-    writeFileSync(markerFile(dir, sessionId), "", { flag: "wx" });
-  } catch (e) {
-    if (e.code === "EEXIST") return false;
-    throw e;
-  }
-  const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
-  for (const name of readdirSync(dir)) {
-    try {
-      if (statSync(join(dir, name)).mtimeMs < cutoff) unlinkSync(join(dir, name));
-    } catch { /* raced with another session: harmless */ }
-  }
-  return true;
-}
+// One empty marker file per session, pruned after session-state.mjs's default retention.
+const markers = sessionStore(orgInjectDir(), { ext: "" });
 
 try {
   // Kimi passes the project directory in the hook payload's `cwd`; Claude sets CLAUDE_PROJECT_DIR.
@@ -121,7 +101,7 @@ Early in the session, ask the developer to move its contents to \`${root}\` and 
   }
 
   if (promptMode) {
-    if (!claimSession(payload.session_id)) {
+    if (!markers.claim(payload.session_id)) {
       process.exit(0);
     }
     if (process.env.KIMI_PLUGIN_ROOT && !process.env.CLAUDE_PLUGIN_ROOT) {

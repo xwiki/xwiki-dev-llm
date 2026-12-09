@@ -52,6 +52,10 @@
 //      scripts/kb-source-pins.json (the page version the KB reflects). The weekly source sync diffs
 //      each page from its pin; a page pinned only when that routine first meets it gets the version
 //      current then, so any edit made between writing the KB text and that run would never be reviewed.
+//  15. The skill map (kb/_meta/skills.json) — which files each skill applies to, read by both the KB
+//      pointer hooks and the commit skill gate — names real skills, only the keys applicability.mjs
+//      reads, and regexes that compile: applicability.mjs ignores a bad one, so the skill would
+//      silently stop being advised or gating.
 // Node built-ins only. Run from anywhere: `node scripts/validate.mjs`.
 // Exit 0 = all invariants hold; exit 1 = violations (each printed on its own line).
 
@@ -67,6 +71,7 @@ import {
 import { corpus, sidecarCurrent } from "./kb-pipeline/gen-metadata.mjs";
 import { duplicateHooks, duplicateKeys } from "./json-keys.mjs";
 import { sidecarOf } from "../xwiki/scripts/kb-search.mjs";
+import { SKILL_MAP } from "../xwiki/scripts/applicability.mjs";
 import { BACKLOG_FILE, PINS_FILE, backlogErrors, unpinnedSources } from "./kb-sources.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -421,7 +426,7 @@ for (const t of topics) {
 const sidecars = new Set(topics.map((t) => sidecarOf(t.rel)));
 for (const abs of walk(join(kbRoot, "_meta"))) {
   const rel = relative(kbRoot, abs).split(sep).join("/");
-  if (rel.endsWith(".json") && rel !== "_meta/skills.json" && !sidecars.has(rel)) {
+  if (rel.endsWith(".json") && rel !== SKILL_MAP && !sidecars.has(rel)) {
     errors.push(`xwiki/kb/${rel}: its topic no longer exists — remove it`);
   }
 }
@@ -457,6 +462,38 @@ try {
   errors.push(`${BACKLOG_FILE}: ${e.message}`);
 }
 if (backlog) for (const e of backlogErrors(backlog)) errors.push(`${BACKLOG_FILE}: ${e}`);
+
+// ---- 15. The skill map is well-formed -----------------------------------------------------------
+{
+  const f = `xwiki/kb/${SKILL_MAP}`;
+  let map = {};
+  try {
+    map = JSON.parse(read(f));
+  } catch (e) {
+    errors.push(`${f}: ${e.message}`);
+  }
+  const compiles = (src) => {
+    try {
+      return typeof src === "string" && Boolean(new RegExp(src, "m"));
+    } catch {
+      return false;
+    }
+  };
+  const strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
+  for (const [name, e] of Object.entries(map)) {
+    const bad = (what) => errors.push(`${f}: '${name}' ${what}`);
+    if (!skills.includes(name)) bad("is not a skill under xwiki/skills/");
+    for (const k of Object.keys(e ?? {})) if (!["applies-to", "applies-when", "gate"].includes(k)) bad(`has unknown key '${k}'`);
+    if (!strings(e?.["applies-to"] ?? []) || !strings(e?.["applies-when"] ?? [])) bad("needs lists of strings in applies-to / applies-when");
+    if (!(e?.["applies-to"] ?? []).length && !(e?.["applies-when"] ?? []).length) bad("applies to nothing: give applies-to or applies-when");
+    for (const re of e?.["applies-when"] ?? []) if (!compiles(re)) bad(`has an applies-when regex that does not compile: ${re}`);
+    const g = e?.gate;
+    if (g !== undefined && g !== true && !(g && typeof g === "object" && Object.keys(g).join() === "file-contains"
+      && compiles(g["file-contains"]))) {
+      bad("has a gate that is neither true nor { \"file-contains\": \"<regex that compiles>\" }");
+    }
+  }
+}
 
 // ---- Report ----------------------------------------------------------------------------------
 if (errors.length) {
