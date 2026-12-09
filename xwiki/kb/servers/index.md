@@ -111,7 +111,7 @@ developer's name, so it ends with `PS: This post was co-written with Claude Code
 did, when that matters). Commits and PRs (`xwiki-pull-request`) and comments whose tool appends its
 own footer (`xwiki-ci-check`) are attributed their own way. The PS is this plugin's rule: the project's
 [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) (all rules on AI use) requires
-disclosure only in commits and security reports.
+a contributor's disclosure only in commits and security reports.
 
 ## Verifying volatile facts
 

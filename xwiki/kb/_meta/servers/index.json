@@ -71,16 +71,17 @@
     "Posts an LLM co-wrote": {
       "questions": [
         "How do I attribute a forum post I wrote with Claude Code?",
-        "What signature must a JIRA comment have when an AI assistant helped write it?",
         "Do commits and pull requests need the same AI attribution as forum posts?",
         "Where are XWiki's rules on using AI tools, disclosure and confidential data?",
-        "Does XWiki's AI policy require me to disclose AI help in forum posts, or only in commits and security reports?"
+        "Does XWiki's AI policy require me to disclose AI help in forum posts, or only in commits and security reports?",
+        "Is the 'co-written with Claude Code' PS line an XWiki-wide rule or just a convention this plugin uses?"
       ],
       "aliases": [
         "ai attribution",
         "co-written with claude",
         "llm disclosure",
-        "ai policy"
+        "ai policy",
+        "PS line"
       ]
     },
     "Verifying volatile facts": {
@@ -101,18 +102,18 @@
       "servers/jenkins.md",
       "servers/jira.md",
       "servers/develocity.md",
-      "sonarqube/verification.md"
+      "conventions/versioning.md"
     ],
     "applies-to": []
   },
-  "source_hash": "263deb5af4fdba996482656fd70129f3563f17a5d78afc1e1adee3ed29be8b31",
+  "source_hash": "4f64d9b7060c5aef741d3d42706aab259f5b5bb3d43d45465d2dbaabbda79b90",
   "file_hash": "45fda19810c700c3521446cb33506fe75a450902af5989df5f8c50b3c0b8faec",
   "section_hashes": {
     "XWiki development server ecosystem": "b01da2f6d80d820436a4109464c1861c36c710f5988c424d98e84b673130388f",
     "Server map": "073aeb8e9c490d6a158661e6c84fed32278770e8642842574d6fd705b3506ade",
     "What has MCP today vs. `curl`-only": "34e2f425f3bce52b1b06f9529190fb7f22d14d0abecfa3eed7d43355d674a06e",
     "Accessing / writing to the XWiki-run sites via REST": "3e87450c345c28287bac86f35458985e5e0f42ba89cc027fc543d8e4cbfc262f",
-    "Posts an LLM co-wrote": "cd97a023e149c0e81f4412d139958d1806159fa02bd21515f693d7b72bb27570",
+    "Posts an LLM co-wrote": "c4d324195fb2aaf53822183821390f35a9b2aac46cae1f50833b624011c4aa28",
     "Verifying volatile facts": "0098908c623e3d2dddcfb3fedfe382567bca7343e23c4fa789b59f1e775d5523"
   }
 }
