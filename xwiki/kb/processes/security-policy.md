@@ -12,7 +12,7 @@ verify: |
   computing CVSS" section (linked in the scoring section) and take each metric from it. What is kept
   below is XWiki's *interpretation* — how its rights map onto the scale, and the traps — not values.
 provenance: official
-last-confirmed: 2026-11-20
+last-confirmed: 2026-12-09
 related: [conventions/security.md, conventions/commit-messages.md, servers/jira.md, servers/index.md]
 ---
 
