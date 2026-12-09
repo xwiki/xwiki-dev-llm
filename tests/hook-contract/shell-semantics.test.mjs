@@ -1,9 +1,8 @@
-// How the Bash guards read a command line today, seen through their Claude Code hooks: which directory
-// each command runs in after `cd`, `pushd`, `cd -` and `git -C`, and what they find inside heredocs,
-// `$(cat <<EOF)`, `bash -c '…'` and `--body-file -`. The guards do not all agree: check-commit-text.mjs
-// (and check-comment-attribution.mjs, which shares its reader) follows `cd` only, while check-diff.mjs and
-// check-maven-install.mjs follow `cd` and `pushd` and skip `cd -`. Those disagreements are pinned as they
-// are, marked, for the shell-commands refactor to flip deliberately.
+// How the Bash guards read a command line, seen through their Claude Code hooks: which directory each
+// command runs in after `cd`, `pushd`, `popd`, `cd -` and `git -C`, inside `bash -c '…'` too, and what
+// they find inside heredocs, `$(cat <<EOF)` and `--body-file -`. All of it is shell-commands.mjs's
+// parseLine() (tests/shell-commands/ tests it directly); a guard only decides what a directory it cannot
+// know means to it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -88,7 +87,7 @@ test('comment attribution: the repo a gh comment goes to follows `cd` and `pushd
     refused(UNATTRIBUTED));
 });
 
-// ---- check-diff.mjs: commitDirs() --------------------------------------------------------------
+// ---- check-diff.mjs: commits() -----------------------------------------------------------------
 
 test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `popd`, `cd -` and `git -C`', () => {
   const clean = makeRepo(SCOPED, { files: { 'pom.xml': JIRA_POM } });

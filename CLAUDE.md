@@ -111,8 +111,9 @@ Inside `xwiki/`:
   `scripts/repo-scope.mjs`, shared with the KB pointer hooks (`scripts/kb-hooks.mjs`) and the commit
   diff check. The pointer hooks see an edit made through Bash (`sed -i`, a heredoc, a script) by a
   `PostToolUse` hook that diffs the work tree against a per-session snapshot; `scripts/shell-commands.mjs`
-  is the shell-command parser they share with the commit/PR text guard, the comment attribution guard
-  and the commit diff check.
+  is the one reader of a shell command line they share with the commit/PR text guard, the comment
+  attribution guard, the commit diff check and the Maven install check: each command with the directory
+  it runs in and its git or gh subcommand, `bash -c` scripts included, so the hooks only filter.
 - **`scripts/state-dir.mjs`** — the only place that decides where the plugin keeps per-machine state
   outside a repo (`XDG_STATE_HOME`/`LOCALAPPDATA` and their fallbacks): the work directory
   (`workRoot()`, used by the `SessionStart` hook), the Docker IT slot files (`itSlotDir()`, used
