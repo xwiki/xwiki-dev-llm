@@ -22,10 +22,13 @@ test('cd moves the commands after it, relative to where it runs; ~ and absolute 
   assert.deepEqual(dirOf('cd && pwd', 'pwd'), [homedir()]);
 });
 
-test('cd - returns to the directory the previous move left, unknown before the line moved', () => {
+test('cd - returns to the directory the previous move left, and stays before any move', () => {
   assert.deepEqual(dirOf('cd a && cd - && pwd', 'pwd'), [CWD]);
   assert.deepEqual(dirOf('cd a && cd b && cd - && pwd && cd - && pwd', 'pwd'), [at('a'), at('a', 'b')]);
-  assert.deepEqual(dirOf('cd - && pwd', 'pwd'), [null]);
+  // A fresh shell has no previous directory: `cd -` fails and stays.
+  assert.deepEqual(dirOf('cd - ; pwd', 'pwd'), [CWD]);
+  assert.deepEqual(dirOf('cd "$X" && cd - && pwd', 'pwd'), [CWD]);
+  assert.deepEqual(dirOf('cd "$X" && cd a && cd - && pwd', 'pwd'), [null]);
 });
 
 test('pushd and popd keep a stack; a bare pushd swaps its top', () => {

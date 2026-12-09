@@ -13,8 +13,9 @@
 //       its turn, MAX_WRAPPER_DEPTH deep, its commands following the wrapper's and starting in its
 //       directory; a script that does not parse adds nothing;
 //     - dir: the absolute directory it runs in, `cwd` moved as a shell would by the `cd`, `cd -`,
-//       `pushd` and `popd` before it, or null when that cannot be known (`cd "$X"`, a `cd -` before any
-//       move); each caller decides what an unknown directory means to it.
+//       `pushd` and `popd` before it (a `cd -` before any move fails, as in a fresh shell, and stays), or
+//       null when that cannot be known (`cd "$X"`); each caller decides what an unknown directory means
+//       to it.
 //   subcommand(cmd, "git" | "gh") → { name, args, dir } or null: the subcommand after the program's
 //   global options (`git -C dir -c k=v commit`), the tokens after it, and `cmd.dir` moved by git's `-C`.
 //   resolvePath(dir, path) → an absolute path, `~` expanded, or null when it cannot be known.
@@ -174,12 +175,12 @@ export function resolvePath(dir, path) {
 }
 
 // The directory each command of a line runs in, as a shell moves it: `cd dir`, a bare `cd` (home),
-// `cd -` (back to the directory the previous move left, unknown before the line's first move), `pushd
+// `cd -` (back to the directory the previous move left; before any move it fails and stays), `pushd
 // dir` and `popd` (a stack the line starts empty). Returns a function taking one command's tokens, which
 // answers where that command runs, then applies the command's own move to those after it.
 function directories(cwd) {
   let dir = cwd ?? null;
-  let previous = null;
+  let previous; // undefined until the line moves; null when the directory left was unknown
   const stack = [];
   const go = (to) => {
     previous = dir;
@@ -195,7 +196,12 @@ function directories(cwd) {
       while (k < args.length && /^-[LPe@]+$/.test(args[k])) k++;
       if (args[k] === "--") k++;
       const target = args[k];
-      go(target === undefined ? homedir() : target === "-" ? previous : resolvePath(dir, target));
+      // A fresh shell has no previous directory: a `cd -` before any move fails and stays.
+      if (target === "-") {
+        if (previous !== undefined) go(previous);
+      } else {
+        go(target === undefined ? homedir() : resolvePath(dir, target));
+      }
     } else if (name === "pushd") {
       if (args.length === 0) {
         // A bare `pushd` swaps the two top directories.

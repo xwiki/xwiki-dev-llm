@@ -38,15 +38,15 @@ test('commit text: `pushd` moves the repo a message is judged in, and where its 
   assert.deepEqual(claude(COMMIT_TEXT, jira, 'pushd sub && git commit -F msg.txt'), refused(AUTOLINK_BOB));
 });
 
-test('commit text: `cd -` and `popd` go back where a shell would; a `cd -` with nowhere known to go reads nothing', () => {
+test('commit text: `cd -` and `popd` go back where a shell would; a `cd -` before any move stays', () => {
   const jira = makeRepo(SCOPED, { files: { 'pom.xml': JIRA_POM, 'msg.txt': MENTION } });
   const gh = makeRepo(SCOPED, { files: { 'pom.xml': GH_POM } });
   writeFiles(jira, { 'sub/other.txt': '' });
   assert.deepEqual(claude(COMMIT_TEXT, jira, 'git commit -F msg.txt'), refused(AUTOLINK_BOB));
   assert.deepEqual(claude(COMMIT_TEXT, jira, 'cd sub && cd - && git commit -F msg.txt'), refused(AUTOLINK_BOB));
   assert.deepEqual(claude(COMMIT_TEXT, gh, `pushd ${jira} && popd && git commit -m ${REF}`), NOTHING);
-  // The directory the session was in before is not known: the relative file is unreadable, and passes.
-  assert.deepEqual(claude(COMMIT_TEXT, jira, 'cd - && git commit -F msg.txt'), NOTHING);
+  // In a fresh shell a `cd -` before any move fails and stays: the file is read where the line starts.
+  assert.deepEqual(claude(COMMIT_TEXT, jira, 'cd - ; git commit -F msg.txt'), refused(AUTOLINK_BOB));
 });
 
 test('commit text: heredocs, $(cat <<EOF), stdin and sh -c wrappers carry the message', () => {
@@ -99,8 +99,8 @@ test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `popd`, `
   assert.deepEqual(claude(DIFF, clean, `git -C ${dirty} commit -m x`), deny);
   assert.deepEqual(claude(DIFF, dirty, `cd ${clean} && cd - && git commit -m x`), deny);
   assert.deepEqual(claude(DIFF, dirty, `pushd ${clean} && popd && git commit -m x`), deny);
-  // A commit whose repo cannot be known (`cd -` before the line moved) is not checked.
-  assert.deepEqual(claude(DIFF, dirty, 'cd - && git commit -m x'), NOTHING);
+  // A `cd -` before any move stays where the line starts.
+  assert.deepEqual(claude(DIFF, dirty, 'cd - && git commit -m x'), deny);
   // The trailer is read from a heredoc message.
   assert.deepEqual(claude(DIFF, dirty, "git commit -F - <<'EOF'\nXWIKI-1: x\n\nDiff-Check: skip\nEOF"), NOTHING);
   // A commit wrapped in `bash -c '…'` is read where the wrapper's script runs.
@@ -135,8 +135,8 @@ test('maven install: the repo an install builds follows `cd`, `pushd`, `cd -` an
   assert.deepEqual(claude(MAVEN, elsewhere, `mvn -f ${repo}/core/pom.xml install`), deny);
   assert.deepEqual(claude(MAVEN, elsewhere, `cd ${repo} && cd - && mvn install`), NOTHING);
   assert.deepEqual(claude(MAVEN, repo, `cd ${elsewhere} && cd - && mvn install`), deny);
-  // An install whose repo cannot be known (`cd -` before the line moved) is let through.
-  assert.deepEqual(claude(MAVEN, repo, 'cd - && mvn install'), NOTHING);
+  // A `cd -` before any move stays where the line starts.
+  assert.deepEqual(claude(MAVEN, repo, 'cd - && mvn install'), deny);
   // An install wrapped in `bash -c "…"` is read where the wrapper's script runs.
   assert.deepEqual(claude(MAVEN, elsewhere, `bash -c "cd ${repo} && mvn install"`), deny);
   assert.deepEqual(claude(MAVEN, repo, `bash -c "cd ${elsewhere} && mvn install"`), NOTHING);
