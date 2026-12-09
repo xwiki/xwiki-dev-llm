@@ -35,7 +35,7 @@ import { readFileSync } from "node:fs";
 import {
   commandReader, MAX_WRAPPER_DEPTH, messageOptions, subcommand, wrappedScripts,
 } from "./check-commit-text.mjs";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, isScopedRepo } from "./repo-scope.mjs";
 import { simpleCommands } from "./shell-commands.mjs";
 
@@ -155,7 +155,7 @@ function runAsHook() {
   const tool = payload?.tool_name;
   if (!checkCommentAttribution(tool, payload?.tool_input, { cwd: payload?.cwd || process.cwd() })) process.exit(0);
   process.stderr.write(COMMENT_ATTRIBUTION_MESSAGE);
-  process.exit(2);
+  return exitAfterOutput(2);
 }
 
 if (invokedDirectly(import.meta.url)) {

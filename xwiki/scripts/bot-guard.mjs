@@ -29,7 +29,7 @@
 // 2 does), so what it promises is that the commands a model plausibly types are refused.
 
 import { readFileSync } from "node:fs";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { invokedDirectly } from "./cli-entry.mjs";
 import { simpleCommands } from "./shell-commands.mjs";
 
 // `gh <group> <verb>` pairs that write. `gh pr checkout`, `view`, `list`, `diff`, `status`, `checks`

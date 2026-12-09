@@ -19,7 +19,7 @@
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname } from "node:path";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 
 // Inspect filePath and return { eol, problem } when it violates the repo's declared line-ending
 // policy, or null when there is nothing to enforce (not a git repo, binary file, no eol declared,
@@ -111,7 +111,7 @@ function runAsHook() {
   if (!result) process.exit(0);
 
   process.stderr.write(formatLineEndingMessage(payload.tool_input.file_path, result));
-  process.exit(2);
+  return exitAfterOutput(2);
 }
 
 if (invokedDirectly(import.meta.url)) {

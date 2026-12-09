@@ -20,7 +20,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { subcommand } from "./check-commit-text.mjs";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { invokedDirectly } from "./cli-entry.mjs";
 import { simpleCommands } from "./shell-commands.mjs";
 
 // The repos where a routine reviews every pull request, each with the account that posts its reviews,

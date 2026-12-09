@@ -36,7 +36,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { extractMessages } from "./check-commit-text.mjs";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, originRemote } from "./repo-scope.mjs";
 import { commitDirs, isGitCommit, takesUnstaged } from "./shell-commands.mjs";
 import { skillGate } from "./skill-gate.mjs";
@@ -531,7 +531,7 @@ if (invokedDirectly(import.meta.url)) {
   }
   if (result.deny) {
     process.stderr.write(result.deny);
-    process.exit(2);
+    await exitAfterOutput(2);
   }
   // Kimi Code's tool hooks cannot add context: the advice is Claude Code's only.
   if (result.context && !(process.env.KIMI_PLUGIN_ROOT && !process.env.CLAUDE_PLUGIN_ROOT)) {

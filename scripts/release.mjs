@@ -27,6 +27,7 @@
 // run unattended on every push to master (see .github/workflows/release.yml).
 // Node built-ins only.
 
+import { exitAfterOutput } from "../xwiki/scripts/cli-entry.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -45,10 +46,6 @@ const git = (args, { allowFailure = false } = {}) => {
     throw new Error(`git ${args.join(" ")} failed: ${e.stderr || e.message}`);
   }
 };
-
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write("", () => process.exit(code)));
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);

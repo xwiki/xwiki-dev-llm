@@ -26,7 +26,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { invokedDirectly } from './invoked-directly.mjs';
+import { invokedDirectly } from './cli-entry.mjs';
 
 export const DEFAULT_BOT = 'xwikiorg-llm-bot';
 const WRITE = new Set(['admin', 'maintain', 'write']);

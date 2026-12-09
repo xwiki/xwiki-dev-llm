@@ -20,7 +20,7 @@ import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { pomVersion } from "./check-diff.mjs";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, originRemote } from "./repo-scope.mjs";
 import { resolvePath, simpleCommands } from "./shell-commands.mjs";
 
@@ -114,7 +114,7 @@ if (invokedDirectly(import.meta.url)) {
   }
   if (deny) {
     process.stderr.write(deny);
-    process.exit(2);
+    await exitAfterOutput(2);
   }
   process.exitCode = 0;
 }

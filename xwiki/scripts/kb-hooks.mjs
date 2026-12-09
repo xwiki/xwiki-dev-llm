@@ -49,7 +49,7 @@ import { defaultRoot, defaultSkillsRoot, loadIndex, promptToQuery, search, secti
 import { isScopedRepo } from "./repo-scope.mjs";
 import { simpleCommands } from "./shell-commands.mjs";
 import { kbHookStateDir } from "./state-dir.mjs";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { invokedDirectly } from "./cli-entry.mjs";
 
 export const PROMPT_K = 5;
 export const EDIT_K = 3;

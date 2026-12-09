@@ -14,6 +14,7 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { exitAfterOutput } from "./cli-entry.mjs";
 import { isScopedRepo } from "./repo-scope.mjs";
 import { LEGACY_WORK_ROOT, orgInjectDir, workRoot } from "./state-dir.mjs";
 
@@ -125,7 +126,7 @@ Early in the session, ask the developer to move its contents to \`${root}\` and 
     }
     if (process.env.KIMI_PLUGIN_ROOT && !process.env.CLAUDE_PLUGIN_ROOT) {
       process.stdout.write(text);
-      process.exit(0);
+      await exitAfterOutput(0);
     }
   }
 

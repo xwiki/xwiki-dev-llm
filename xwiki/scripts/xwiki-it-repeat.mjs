@@ -43,6 +43,7 @@
  * refusal · 3 no run produced a usable execution.
  */
 
+import { exitAfterOutput } from './cli-entry.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -412,10 +413,6 @@ function renderMarkdown(report, baseline) {
   lines.push('', 'These runs are local: the integration tests were not run in CI.');
   return lines.join('\n');
 }
-
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
 
 const options = parseArgs(process.argv.slice(2));
 
