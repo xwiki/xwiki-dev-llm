@@ -1,6 +1,6 @@
 ---
 name: xwiki-contrib-create-project
-description: Create a new xwiki-contrib project from its forum request — "handle the contrib project request in forum topic 19194", "create the contrib project X asks for", "set up a new xwiki-contrib repository". For an xwiki-contrib organization owner. Checks the request against the contrib rules (name, groupId, JIRA key, committers' usernames), then, after one approval of the plan, creates the GitHub repository from the template, opens and merges the xwiki-committers pull request and runs the team sync, creates the JIRA project copied from LATEX, lists what has no API, and answers the request on the forum, asking for what is missing and marking the reply that completes it as the solution. Not for releasing a contrib extension (xwiki-contrib-release), nor for moving existing code into xwiki-contrib (kb/processes/module-lifecycle.md). For the forum post mechanics it relies on xwiki-forum; for JIRA access on xwiki-jira.
+description: Create a new xwiki-contrib project from its forum request — "handle the contrib project request in forum topic 19194", "create the contrib project X asks for", "set up a new xwiki-contrib repository". For an xwiki-contrib organization owner. Checks the request against the contrib rules (name, groupId, JIRA key, committers' usernames), then, after one approval of the plan, creates the GitHub repository from the template, opens and merges the xwiki-committers pull request and runs the syncs, creates the JIRA project copied from LATEX, lists what has no API, and answers the request on the forum, asking for what is missing and marking the reply that completes it as the solution. Not for releasing a contrib extension (xwiki-contrib-release), nor for moving existing code into xwiki-contrib (kb/processes/module-lifecycle.md). For the forum post mechanics it relies on xwiki-forum; for JIRA access on xwiki-jira.
 ---
 
 # Create an xwiki-contrib project
@@ -53,19 +53,22 @@ and the draft reply. One approval covers creating everything in the plan.
   xwiki-contrib/github-template-repository --description …`, then Wiki, Issues and Projects off
   (`gh api -X PATCH repos/xwiki-contrib/<name>` with `has_wiki`, `has_issues`, `has_projects` false).
 - **Committers**: the pull request on `xwiki/xwiki-committers` that the KB topic describes (link the
-  forum request); merge it once its check passes, then run the team sync — dry run first, and its
-  `--apply` only when the dry run shows the changes for this repository and nothing else.
+  forum request); merge it once its check passes, then run the team and ruleset syncs — dry run
+  first, and its `--apply` only when the dry run shows the changes for this repository and nothing
+  else (pending organization invitations reappear until accepted).
 - **JIRA project**: jira.xwiki.org is Jira Server 9.3, whose UI's "Create with shared configuration"
   is `POST /rest/project-templates/1.0/createshared/<LATEX project id>` with `{"key", "name",
   "lead"}` (an internal endpoint, not the public REST API: send `X-Atlassian-Token: no-check`). Then
   the `1.0.0` version (`POST /rest/api/2/version`) and the category, matching LATEX's
   (`PUT /rest/api/2/project/<key>` with its `categoryId`). If the endpoint refuses, create it in the
-  browser as the Administration page describes, and say so.
+  browser as the Administration page describes, and say so. Then the JIRA sync, the same way, once
+  the repository's `pom.xml` names the key: until then it cannot find the project, so the reply asks
+  the requester to push it, and the sync runs on a later round.
 - **No API**: the repository's "Email notifications" address (GitHub has no REST endpoint for it) and
   the Matrix room are a checklist the developer does by hand; the reply waits for neither.
 
-Then read each result back (repository settings, the team on the repository, the JIRA project's key,
-lead, category and version) before reporting it created.
+Then read each result back (repository settings, the team and ruleset on the repository, the JIRA
+project's key, lead, category, version and committer group) before reporting it created.
 
 ## 5. Reply — second approval
 
