@@ -53,17 +53,18 @@ and the draft reply. One approval covers creating everything in the plan.
   xwiki-contrib/github-template-repository --description …`, then Wiki, Issues and Projects off
   (`gh api -X PATCH repos/xwiki-contrib/<name>` with `has_wiki`, `has_issues`, `has_projects` false).
 - **Committers**: the pull request on `xwiki/xwiki-committers` that the KB topic describes (link the
-  forum request); merge it once its check passes, then run the team and ruleset syncs — dry run
-  first, and its `--apply` only when the dry run shows the changes for this repository and nothing
-  else (pending organization invitations reappear until accepted).
+  forum request, and the JIRA key once the project exists); merge it once its check passes, then run
+  the team and ruleset syncs — dry run first, and their `--apply` only when the dry run shows the
+  changes for this repository and nothing else (the team sync counts a pending organization
+  invitation as a missing member, so it shows again until accepted).
 - **JIRA project**: jira.xwiki.org is Jira Server 9.3, whose UI's "Create with shared configuration"
   is `POST /rest/project-templates/1.0/createshared/<LATEX project id>` with `{"key", "name",
   "lead"}` (an internal endpoint, not the public REST API: send `X-Atlassian-Token: no-check`). Then
   the `1.0.0` version (`POST /rest/api/2/version`) and the category, matching LATEX's
   (`PUT /rest/api/2/project/<key>` with its `categoryId`). If the endpoint refuses, create it in the
-  browser as the Administration page describes, and say so. Then the JIRA sync, the same way, once
-  the repository's `pom.xml` names the key: until then it cannot find the project, so the reply asks
-  the requester to push it, and the sync runs on a later round.
+  browser as the Administration page describes, and say so. Then record its key as the repository's
+  `jira:` in `xwiki-contrib.yaml` (in the committers pull request, or a follow-up one when the
+  project is created later) and run the JIRA sync the same way.
 - **No API**: the repository's "Email notifications" address (GitHub has no REST endpoint for it) and
   the Matrix room are a checklist the developer does by hand; the reply waits for neither.
 
@@ -79,6 +80,7 @@ posting, attributed as `kb/servers/index.md` "Posts an LLM co-wrote" says):
   JIRA key of at most 10 characters, a JIRA username), with suggestions where they help. Create the
   rest once they answer, and reply again.
 - **Request complete**: what was created, with links; any groupId or naming advice; and the
-  requester's next steps — a `README.md` following the RequestingAProject template, CI and l10n
+  requester's next steps — the JIRA key in their pom (`xwiki.issueManagement.jira.id`), a
+  `README.md` following the RequestingAProject template, CI and l10n
   through DevelopingAProject, publishing on extensions.xwiki.org once ready. Mark that reply as the
   topic's solution (`xwiki-forum` holds how).

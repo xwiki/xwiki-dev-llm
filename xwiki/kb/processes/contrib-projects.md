@@ -64,7 +64,8 @@ An organization owner creates what the request asks for:
   access is given by hand.
 - **Committers**: a pull request on `xwiki/xwiki-committers` adds the repository to
   `xwiki-contrib.yaml` with the requested GitHub usernames as committers, adds anyone missing to
-  `people.yaml` with their JIRA username, and links the forum request. Once merged, the team sync
+  `people.yaml` with their JIRA username, records the JIRA project's key (`jira:`) when one is
+  created, and links the forum request. Once merged, the team sync
   (below) creates `<repository>-committers` with Admin on the repository, `core-committers` gets Admin
   on it too, and the ruleset sync protects its `master`, `stable-*` and default branches against
   force-pushes and deletion.
@@ -73,8 +74,10 @@ An organization owner creates what the request asks for:
   category (the one LATEX is in), and a committer as the mandatory Project Lead, which means nothing
   else: the project has a group of committers, no lead. The JIRA sync (below) gives that group the
   project's Committers and Administrators roles, so that they release versions, administer the project
-  and handle confidential issues; it finds the project through the `xwiki.issueManagement.jira.id`
-  property of the repository's root `pom.xml`, so it is run once that property is pushed.
+  and handle confidential issues. It finds the project through the repository's `jira:` key in
+  `xwiki-contrib.yaml`, which is why a new project's is recorded there: a new repository has no
+  `pom.xml` naming it yet. The LATEX configuration also gives these roles to the `contrib-committers`
+  and `xwiki-committers` groups.
 - **Matrix room**, only if requested and the project is large enough: public, with the address agreed
   in the request.
 
@@ -92,8 +95,8 @@ the link, merges it, then runs the syncs of that repository, each a dry run unle
 `GH_TOKEN`, `scripts/sync-jira-groups.mjs` with a JIRA administrator token in `JIRA_API_TOKEN`. The
 team sync makes the GitHub teams match the lists, and reverts access changes made outside them. The
 JIRA sync gives each project a `contrib-<key>-committers` group of its committers' JIRA usernames; its
-dry run prints the project it found for each repository (from its `pom.xml`, else its commits), which
-is what grants them administration: check it.
+dry run prints the project it found for each repository (its `jira:` key, else its `pom.xml`, else its
+commits), which is what grants them administration: check it.
 
 Core committers have access to every repository through `core-committers`, without a vote, and are
 **listed** on a repository only when they worked on it in the past 3 years. A new committer is
