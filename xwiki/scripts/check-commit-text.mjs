@@ -16,13 +16,14 @@
 // Why the SUMMARY line is skipped: the convention is that it is the JIRA issue title verbatim, so it
 // cannot take backticks. A bare token there is fixed by renaming the issue.
 //
-// hooks.json gates each handler with `if` (`Bash(git commit*)`, `Bash(gh pr*)`, plus `Bash(bash *)`,
+// hooks.json gates each handler with `if` (`Bash(git *)`, `Bash(gh pr*)`, plus `Bash(bash *)`,
 // `Bash(sh *)`, `Bash(zsh *)`), so Node's ~35 ms startup — the entire cost of this check, which
-// itself runs in microseconds — is paid only by a command that could be writing a message. The three
+// itself runs in microseconds — is paid only by a command that could be writing a message. The `if`
+// is a prefix glob on the command, so `Bash(git commit*)` would miss `git -c k=v commit`. The three
 // shell patterns exist for the wrappers parseLine() reads into: Claude Code resolves
 // `bash -c "git commit …"` to the command `bash` and does not look inside the `-c` string, so
-// without them a wrapped commit never reaches this script. The
-// filter is best-effort and errs toward running the hook, which is the safe direction.
+// without them a wrapped commit never reaches this script. The filter is best-effort and errs toward
+// running the hook, which is the safe direction.
 //
 // Written in Node (which ships with Claude Code and Kimi Code, and runs under opencode's Bun) so it
 // works on Windows, macOS and Linux with no shell dependency. Two consumers share checkCommitText():

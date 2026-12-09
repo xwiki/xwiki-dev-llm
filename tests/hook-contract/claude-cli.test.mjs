@@ -15,7 +15,7 @@ import {
 
 const claude = (selector, input, opts) => runHook('claude', selector, input, opts);
 
-// ---- check-commit-text.mjs (PreToolUse Bash, `if` git commit* / gh pr* / bash|sh|zsh *) ---------------
+// ---- check-commit-text.mjs (PreToolUse Bash, `if` git * / gh pr* / bash|sh|zsh *) ---------------------
 
 test('check-commit-text: a body mention and issue reference are refused on stderr with exit 2', () => {
   const repo = makeRepo(SCOPED, { files: { 'pom.xml': POM } });
@@ -33,7 +33,7 @@ test('check-commit-text: a clean message, another command or an unreadable paylo
   assert.deepEqual(claude(COMMIT_TEXT, { tool_input: {} }), NOTHING);
 });
 
-// ---- check-diff.mjs (PreToolUse Bash, `if` git *) ------------------------------------------------
+// ---- check-diff.mjs (PreToolUse Bash, `if` git * / bash|sh|zsh *) -----------------------------------
 
 test('check-diff: rule findings are refused on stderr, grouped by their KB home', () => {
   const repo = makeRepo(SCOPED, { files: { 'pom.xml': POM }, staged: { [FOO_PATH]: FOO } });
