@@ -32,6 +32,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
+import { hookCommands } from "./hook-inventory.mjs";
+
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(repoRoot, p), "utf8");
 
@@ -130,7 +132,7 @@ const release = async () => {
     return {
       skill: skills,
       "MCP server": mcp ? keys(mcp, (o) => o.mcpServers) : [],
-      hook: hooks ? keys(hooks, (o) => o.hooks) : [],
+      hook: hooks ? hookCommands(hooks) : [],
       "opencode plugin": plugins,
     };
   };

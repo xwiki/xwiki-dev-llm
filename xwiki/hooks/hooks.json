@@ -21,11 +21,6 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/skill-gate.mjs\""
-          },
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/pr-review-watch.mjs\" prompt",
-            "timeout": 15
           }
         ]
       }
@@ -38,16 +33,6 @@
             "type": "command",
             "if": "Bash(git commit*)",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/check-commit-text.mjs\""
-          },
-          {
-            "type": "command",
-            "if": "Bash(git *)",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/pr-review-watch.mjs\" record"
-          },
-          {
-            "type": "command",
-            "if": "Bash(gh pr*)",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/pr-review-watch.mjs\" record"
           },
           {
             "type": "command",
@@ -141,6 +126,11 @@
       {
         "matcher": "Bash",
         "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/pr-review-watch.mjs\" created"
+          },
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/kb-hooks.mjs\" bash",

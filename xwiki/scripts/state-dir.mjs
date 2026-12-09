@@ -49,11 +49,6 @@ export function skillGateDir() {
   return join(stateRoot(), "skill-gate");
 }
 
-/** Directory holding the PR review watcher's per-session files: the pull requests a session pushed to. */
-export function prReviewWatchDir() {
-  return join(stateRoot(), "pr-review-watch");
-}
-
 /** Directory marking the Kimi Code sessions already given the org conventions, one file per session. */
 export function orgInjectDir() {
   return join(stateRoot(), "org-instructions");
