@@ -31,7 +31,9 @@
 # <repo>). It implies `plugins`. The routine's attached checkout of <repo> is used when there is one,
 # since the setup runs after the checkouts are cloned and a private repository is not reachable
 # otherwise; https://github.com/<owner>/<repo> is the fallback. A failure to install it warns and goes
-# on: a routine relying on such a plugin must say what it does without it.
+# on: a routine relying on such a plugin must say what it does without it. The checkout is installed
+# as it is, so it must be a trusted branch: a routine triggered by a pull request on <repo> would
+# load that unmerged branch's hooks and skills, and must not pass `--plugin` for <repo>.
 #
 # Network: the shared environment of this repository's routines needs **full** network access,
 # since its skills reach ci.xwiki.org, jira.xwiki.org, sonarcloud.io, matrix.org,
@@ -283,7 +285,7 @@ module_plugins() {
     plugin="${spec#*:}"
     if checkout="$(checkout_of "${repo#*/}")"; then
       if install_plugin_from_checkout "${checkout}" "${plugin}"; then
-        echo "routine-setup: ${plugin} from ${checkout} at $(git -C "${checkout}" rev-parse --short HEAD 2> /dev/null)"
+        echo "routine-setup: ${plugin} from ${checkout} at $(git -C "${checkout}" rev-parse --short HEAD 2> /dev/null || echo 'an unknown commit')"
         continue
       fi
       echo "SETUP-WARNING: plugin ${spec} not installed from ${checkout}; trying GitHub"
