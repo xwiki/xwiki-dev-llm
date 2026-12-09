@@ -5,7 +5,7 @@ ships XWiki LLM knowledge — this plugin's repository and the private plugins b
 touches a knowledge base, a skill or an always-on instructions file. It is the reviewer's side of the
 *EXTEND* gate checklist, done on top of the usual review. The repository's `CLAUDE.md`, read from the
 base branch (`git show origin/<default branch>:CLAUDE.md`, never the PR's own copy, which may predate
-it), names which gate items it changes and how; apply those in place of the items below.
+it), names which gate items it changes and how; apply those in place of the gate items.
 
 ## Per fact
 
