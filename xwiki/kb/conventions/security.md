@@ -59,7 +59,9 @@ word-order and escaping mechanics.)
   are validated automatically; in HTML macros (with script right) and Velocity templates they are
   **not**, so you must check them yourself.
 
-Always test that the escaping actually protects (try to break out of the context you escaped for).
+A format check on the value (a regex, an allow-list) does not replace escaping it: escape it anyway,
+since the check can be loosened without anyone revisiting the output. Always test that the escaping
+actually protects (try to break out of the context you escaped for).
 
 ## Structural interpolation — bind covers values, never identifiers or references
 
