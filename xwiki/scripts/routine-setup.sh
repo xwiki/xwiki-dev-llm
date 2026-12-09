@@ -323,8 +323,9 @@ module_ci_check_automode() {
 # and the GitHub MCP server write under the routine owner's name whatever token they carry, as the
 # proxy re-signs api.github.com requests. A prompt's rule can be skimmed, so a PreToolUse hook refuses
 # such a write, and says what to use instead. It goes in the user settings of the routine alone: on a
-# developer's machine `gh pr create` is the right tool. The guard and the modules it imports are
-# fetched from the same branch as this script, into a directory of their own.
+# developer's machine `gh pr create` is the right tool. It sees Bash commands and the calls of any MCP
+# server, refusing those of a GitHub one that write. The guard and the modules it imports are fetched
+# from master (ROUTINE_SETUP_RAW overrides it, for a test), into a directory of their own.
 
 module_bot_guard() {
   local raw="${ROUTINE_SETUP_RAW:-https://raw.githubusercontent.com/xwiki/xwiki-dev-llm/master}"
@@ -341,7 +342,8 @@ module_bot_guard() {
     settings.hooks = settings.hooks || {};
     settings.hooks.PreToolUse = (settings.hooks.PreToolUse || [])
       .filter((entry) => !(entry.hooks || []).some((hook) => hook.command === guard))
-      .concat([{ matcher: 'Bash', hooks: [{ type: 'command', command: guard }] }]);
+      .concat([{ matcher: 'Bash', hooks: [{ type: 'command', command: guard }] },
+        { matcher: 'mcp__.*', hooks: [{ type: 'command', command: guard }] }]);
   "
 }
 

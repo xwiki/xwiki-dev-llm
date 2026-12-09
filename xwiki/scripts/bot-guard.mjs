@@ -14,7 +14,12 @@
 // Reads stay allowed — `gh pr list`, `gh api <path>`, `gh api -X GET … -f q=…` — since their identity
 // does not matter. Pushing a branch with git is not a GitHub API write and stays allowed. Not a shell:
 // it reads the simple commands of the line, heredocs pulled out, as shell-commands.mjs parses them; a
-// command it cannot parse is refused only when its raw text names a GitHub write.
+// command it cannot parse is refused only when its raw text names a GitHub write. It also sees the
+// tool calls of a GitHub MCP server, refusing any whose name is not a read.
+//
+// It stops a slip, not a determined program: a Node or Python script calling the API is not a Bash
+// command it sees, and a guard that crashes or reads no input lets the command through (any exit but
+// 2 does), so what it promises is that the commands a model plausibly types are refused.
 
 import { readFileSync } from "node:fs";
 import { invokedDirectly } from "./invoked-directly.mjs";
@@ -52,45 +57,93 @@ function ghApiWrites(args) {
   return fields;
 }
 
-/** Whether `curl` arguments send a write to api.github.com. */
+// A GitHub API URL: the host spelled out, or a `/repos/<owner>/<name>/` path behind a variable.
+const GITHUB_URL = /api\.github\.com|(^|[/"'$}])repos\/[^/\s]+\/[^/\s]+\//;
+
+/** Whether `curl` arguments send a write to GitHub's API. */
 function curlWrites(args) {
-  if (!args.some((arg) => /(^|\/\/)api\.github\.com(\/|$)/.test(arg) || /^https?:\/\/api\.github\.com/.test(arg))) return false;
+  if (!args.some((arg) => GITHUB_URL.test(arg))) return false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "-X" || arg === "--request") {
-      if (WRITE_METHOD.test(args[i + 1] ?? "")) return true;
-    } else if (/^-X(.+)$/.test(arg) || /^--request=/.test(arg)) {
-      if (WRITE_METHOD.test(arg.replace(/^(-X|--request=)/, ""))) return true;
-    } else if (/^(-d|--data|--data-raw|--data-binary|--data-urlencode|--json|-F|--form)(=|$)/.test(arg) || /^-d./.test(arg)) {
+    if (arg === "--request" || /^--request=/.test(arg)) {
+      if (WRITE_METHOD.test(arg === "--request" ? args[i + 1] ?? "" : arg.slice(10))) return true;
+    } else if (/^--(data|data-raw|data-binary|data-urlencode|json|form|upload-file)(=|$)/.test(arg)) {
       return true;
+    } else if (/^-[A-Za-z]/.test(arg)) {
+      // Short flags combine (`-sSX POST`, `-sXPOST`, `-sSd @f`): read the cluster letter by letter.
+      const letters = arg.slice(1);
+      for (let j = 0; j < letters.length; j++) {
+        const letter = letters[j];
+        if (letter === "X") {
+          const method = j + 1 < letters.length ? letters.slice(j + 1) : args[i + 1] ?? "";
+          if (WRITE_METHOD.test(method)) return true;
+          break;
+        }
+        if (letter === "d" || letter === "F" || letter === "T") return true;
+        if ("oHuAeEbcwKrmyYzC".includes(letter)) break; // takes a value: the rest is that value
+      }
     }
   }
   return false;
 }
 
+/**
+ * Every `gh`, `curl` or shell invocation in a command line, wherever it sits: after `timeout 60`,
+ * `xargs -I{}`, `{`, `then` or `do`, inside `bash -lc '…'`. A word is taken for a command when it is
+ * one of those names; `echo gh pr create` is therefore judged too, which errs toward refusing.
+ *
+ * @returns {{base: string, args: string[]}[] | null} null when the line cannot be parsed
+ */
+export function invocations(command) {
+  const parsed = simpleCommands(command);
+  if (!parsed) return null;
+  const found = [];
+  for (const { tokens } of parsed.commands) {
+    const words = tokens.map((token) => token.value);
+    for (let i = 0; i < words.length; i++) {
+      const base = words[i].split("/").pop();
+      if (base === "gh" || base === "curl" || base === "wget") {
+        found.push({ base, args: words.slice(i + 1) });
+        break;
+      }
+      if (/^(bash|sh|zsh|dash)$/.test(base)) {
+        // `-c`, or a cluster holding it (`-lc`, `-ec`): the script is the next argument.
+        const index = words.findIndex((word, k) => k > i && /^-[a-z]*c[a-z]*$/.test(word));
+        if (index !== -1 && words[index + 1] !== undefined) {
+          const inner = invocations(words[index + 1]);
+          if (inner === null) found.push({ base: "unparsed", args: [words[index + 1]] });
+          else found.push(...inner);
+        }
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+/** The `gh` group and verb, past global flags such as `-R owner/repo`. */
+function ghCommand(args) {
+  const rest = [...args];
+  while (rest.length && rest[0].startsWith("-")) rest.splice(0, /^(-R|--repo)$/.test(rest[0]) ? 2 : 1);
+  const [group, verb, ...more] = rest;
+  return { group, verb, more };
+}
+
+const UNPARSED_WRITE = (command) => /\bgh\s+(pr|issue)\s+(create|comment|edit|merge|review|close)\b/.test(command)
+  || /\bgh\s+api\b[^\n]*(-X\s*|--method[ =])(POST|PUT|PATCH|DELETE)\b/i.test(command)
+  || /\bcurl\b[^\n]*api\.github\.com[^\n]*(-X\s*(POST|PUT|PATCH|DELETE)|\s-d\b|--data)/i.test(command);
+
 /** The first GitHub write a command line holds, as a short description, or null. */
 export function githubWrite(command) {
   if (typeof command !== "string" || !command.trim()) return null;
-  const parsed = simpleCommands(command);
-  if (!parsed) {
-    // Unbalanced quoting: no parse, so judge the raw text, erring toward refusing a likely write.
-    return /\bgh\s+(pr|issue)\s+(create|comment|edit|merge|review|close)\b/.test(command)
-      || /\bgh\s+api\b[^\n]*(-X\s*|--method[ =])(POST|PUT|PATCH|DELETE)\b/i.test(command)
-      ? "a GitHub write (the command could not be parsed)" : null;
-  }
-  for (const { tokens } of parsed.commands) {
-    const words = tokens.map((token) => token.value);
-    // Skip `env A=b`, `VAR=x`, `sudo`, `time`, `command` in front of the real command.
-    let start = 0;
-    while (start < words.length && (/^\w+=/.test(words[start]) || /^(env|sudo|time|command|exec|nohup)$/.test(words[start]))) start++;
-    const [name, ...args] = words.slice(start);
-    if (!name) continue;
-    const base = name.split("/").pop();
-    if (base === "gh") {
-      // Global flags such as `-R owner/repo` may come before the group.
-      const rest = [...args];
-      while (rest.length && rest[0].startsWith("-")) rest.splice(0, /^(-R|--repo)$/.test(rest[0]) ? 2 : 1);
-      const [group, verb, ...more] = rest;
+  const found = invocations(command);
+  // Unbalanced quoting: no parse, so judge the raw text, erring toward refusing a likely write.
+  if (found === null) return UNPARSED_WRITE(command) ? "a GitHub write (the command could not be parsed)" : null;
+  for (const { base, args } of found) {
+    if (base === "unparsed") {
+      if (UNPARSED_WRITE(args[0])) return "a GitHub write (the command could not be parsed)";
+    } else if (base === "gh") {
+      const { group, verb, more } = ghCommand(args);
       if (group === "api" && verb === "graphql") {
         // A GraphQL query sends fields too; only a mutation writes.
         if (more.some((arg) => /\bmutation\b/.test(arg))) return "gh api graphql mutation";
@@ -101,15 +154,22 @@ export function githubWrite(command) {
       }
     } else if (base === "curl" && curlWrites(args)) {
       return "curl write to api.github.com";
-    } else if (/^(bash|sh|zsh)$/.test(base)) {
-      const index = args.indexOf("-c");
-      if (index !== -1 && args[index + 1]) {
-        const inner = githubWrite(args[index + 1]);
-        if (inner) return inner;
-      }
+    } else if (base === "wget" && args.some((arg) => GITHUB_URL.test(arg))
+      && args.some((arg) => /^--(method|post-data|post-file|body-data|body-file)(=|$)/.test(arg))) {
+      return "wget write to api.github.com";
     }
   }
   return null;
+}
+
+/**
+ * Whether an MCP tool call writes to GitHub: a GitHub server's tool whose name is not a read. Matched
+ * by name, since the server's name and tool set depend on how the routine attaches it.
+ */
+export function githubMcpWrite(toolName) {
+  if (typeof toolName !== "string" || !/^mcp__.*github/i.test(toolName)) return null;
+  const tool = toolName.split("__").pop();
+  return /^(get|list|search|read|fetch|download|whoami)(_|$)/i.test(tool) ? null : `GitHub MCP ${tool}`;
 }
 
 export function message(write) {
@@ -127,7 +187,8 @@ if (invokedDirectly(import.meta.url)) {
   } catch {
     process.exit(0);
   }
-  const write = githubWrite(payload?.tool_input?.command);
+  const write = payload?.tool_name?.startsWith("mcp__")
+    ? githubMcpWrite(payload.tool_name) : githubWrite(payload?.tool_input?.command);
   if (!write) process.exit(0);
   process.stderr.write(message(write));
   process.exit(2);

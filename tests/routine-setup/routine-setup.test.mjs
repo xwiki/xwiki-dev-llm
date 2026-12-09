@@ -100,6 +100,7 @@ test('bot-guard installs the guard with its parser and hooks it on Bash, once', 
   assert.equal(again.status, 0, again.out);
   assert.deepEqual(again.settings.hooks.PreToolUse, [
     { matcher: 'Bash', hooks: [{ type: 'command', command: `node ${join(lib, 'bot-guard.mjs')}` }] },
+    { matcher: 'mcp__.*', hooks: [{ type: 'command', command: `node ${join(lib, 'bot-guard.mjs')}` }] },
   ]);
   const guard = spawnSync('node', [join(lib, 'bot-guard.mjs')], {
     input: JSON.stringify({ tool_input: { command: 'gh pr create --title x --body y' } }), encoding: 'utf8' });

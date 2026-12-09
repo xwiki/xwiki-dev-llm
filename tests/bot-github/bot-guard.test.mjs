@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { githubWrite } from '../../xwiki/scripts/bot-guard.mjs';
+import { githubMcpWrite, githubWrite } from '../../xwiki/scripts/bot-guard.mjs';
 
 const guard = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'xwiki', 'scripts', 'bot-guard.mjs');
 
@@ -59,4 +59,39 @@ test('as a hook: exit 2 with what to use instead, or exit 0 in silence', () => {
   assert.equal(allowed.status, 0);
   assert.equal(allowed.stderr, '');
   assert.equal(spawnSync('node', [guard], { input: 'not json', encoding: 'utf8' }).status, 0);
+});
+
+test('a write behind a wrapper, a shell keyword, a combined flag or a variable is refused too', () => {
+  for (const command of [
+    'bash -lc "gh pr create --fill"',
+    'sh -ec "gh pr comment 1 -b x"',
+    'timeout 60 gh pr create --fill',
+    'xargs -I{} gh pr comment {} -b x',
+    '{ gh pr create --fill; }',
+    'if true; then gh pr create --fill; fi',
+    'for n in 1 2; do gh pr comment $n -b x; done',
+    'while read n; do gh pr comment $n -b x; done < f',
+    'curl -sSX POST https://api.github.com/repos/o/r/issues/1/comments',
+    'curl -sXDELETE https://api.github.com/repos/o/r/issues/1/labels/x',
+    'curl -sSd @b.json https://api.github.com/repos/o/r/issues/1/comments',
+    'curl -X POST "$API/repos/o/r/issues/1/comments" -d @b.json',
+    'wget --method=POST https://api.github.com/repos/o/r/issues/1/comments',
+  ]) {
+    assert.ok(githubWrite(command), command);
+  }
+  for (const command of ['curl -sS https://api.github.com/repos/o/r/pulls/1', 'curl -o out.json "$API/repos/o/r/pulls"',
+    'for f in *.md; do grep -l gh "$f"; done', 'timeout 60 mvn -B verify']) {
+    assert.equal(githubWrite(command), null, command);
+  }
+});
+
+test('a GitHub MCP tool that writes is refused, its reads and other servers are not', () => {
+  assert.ok(githubMcpWrite('mcp__github__create_pull_request'));
+  assert.ok(githubMcpWrite('mcp__plugin_github_github__add_issue_comment'));
+  assert.equal(githubMcpWrite('mcp__github__get_pull_request'), null);
+  assert.equal(githubMcpWrite('mcp__github__list_commits'), null);
+  assert.equal(githubMcpWrite('mcp__plugin_xwiki_discourse__discourse_create_post'), null);
+  const hook = spawnSync('node', [guard], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'mcp__github__merge_pull_request', tool_input: {} }) });
+  assert.equal(hook.status, 2);
 });
