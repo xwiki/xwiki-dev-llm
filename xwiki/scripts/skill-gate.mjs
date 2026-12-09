@@ -12,7 +12,8 @@
 // the same map tells the KB pointer hooks which skill to advise on an edit.
 //
 // This file is also the hook recording the loads (CLI at the bottom), per session, under
-// state-dir.mjs's skillGateDir(): Claude Code's PostToolUse on the Skill tool, and its
+// state-dir.mjs's skillGateDir() (a session-state.mjs store, pruned like the others): Claude Code's
+// PostToolUse on the Skill tool, and its
 // UserPromptSubmit for a skill the developer invokes as `/xwiki-…`, which runs no Skill tool. opencode
 // records them from xwiki-commit-gates.js. Kimi Code records none, so check-diff.mjs skips the gate
 // there.
@@ -26,8 +27,7 @@ import { sessionStore } from "./session-state.mjs";
 import { skillGateDir } from "./state-dir.mjs";
 
 const MAPPING = join(dirname(fileURLToPath(import.meta.url)), "..", "kb", SKILL_MAP);
-// CURRENT BEHAVIOUR (known bug): the gate's files are never pruned.
-const store = (dir) => sessionStore(dir, { retentionDays: Infinity });
+const store = (dir) => sessionStore(dir);
 
 /** What a session loaded and was already refused a commit for: `{ loaded, denied }` sets of skill names. */
 export function loadGate(sessionId, dir = skillGateDir()) {
