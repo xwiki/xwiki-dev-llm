@@ -47,7 +47,7 @@
  * Environment: GH_TOKEN_BOT — the bot account's token, and deliberately nothing else.
  */
 
-import { exitAfterOutput } from '../../../scripts/cli-entry.mjs';
+import { exitAfterOutput, invokedDirectly } from '../../../scripts/cli-entry.mjs';
 import { readFileSync } from 'node:fs';
 
 // Only the bot's token, with no fallback to GITHUB_TOKEN or GH_TOKEN. Those hold a developer's own
@@ -217,7 +217,7 @@ export async function comment(repo, sha, incident, state, body,
   return { posted: true, url: created.html_url, reason: 'posted' };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(import.meta.url)) {
   const argv = process.argv.slice(2);
   // Default-safe: writing is opt-in. `--dry-run` stays accepted, so that saying "do not post" out
   // loud remains possible and older invocations keep working; it is simply what happens anyway.

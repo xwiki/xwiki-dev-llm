@@ -34,7 +34,7 @@
  * Environment: GH_TOKEN_BOT — the bot account's token, and deliberately nothing else.
  */
 
-import { exitAfterOutput } from '../../../scripts/cli-entry.mjs';
+import { exitAfterOutput, invokedDirectly } from '../../../scripts/cli-entry.mjs';
 import { readFileSync } from 'node:fs';
 import { LABEL, commentOnPullRequest as commentAsBot, github, openPullRequest as openAsBot }
   from '../../../scripts/bot-github.mjs';
@@ -97,7 +97,7 @@ export async function commentOnPullRequest({ repo, number, body, write = false }
   return commentAsBot({ repo: `xwiki/${repo}`, number, body, write });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(import.meta.url)) {
   const argv = process.argv.slice(2);
   const options = { write: false, draft: false };
   for (let i = 0; i < argv.length; i++) {

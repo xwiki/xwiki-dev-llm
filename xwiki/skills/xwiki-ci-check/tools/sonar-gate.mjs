@@ -20,6 +20,8 @@
  * before — no gate facts this morning, which is a fact worth printing and not a failure.
  */
 
+import { invokedDirectly } from '../../../scripts/cli-entry.mjs';
+
 const SONAR = process.env.SONARQUBE_URL || 'https://sonarcloud.io';
 
 /** The three repos this skill sweeps, and their SonarCloud projects. */
@@ -182,7 +184,7 @@ export function nameAuthors(issues) {
   return issues;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(import.meta.url)) {
   const [repo, branch = 'master'] = process.argv.slice(2);
   if (!repo) {
     process.stderr.write('Usage: node sonar-gate.mjs <repo> [branch]\n');

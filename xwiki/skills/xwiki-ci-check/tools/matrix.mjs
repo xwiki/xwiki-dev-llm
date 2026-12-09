@@ -50,7 +50,7 @@
  * and when it is rejected the password takes over, which is the normal path, not an error.
  */
 
-import { exitAfterOutput } from '../../../scripts/cli-entry.mjs';
+import { exitAfterOutput, invokedDirectly } from '../../../scripts/cli-entry.mjs';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { memoryOf } from './memory.mjs';
@@ -458,7 +458,7 @@ export async function send(text, { server = homeserver, token = null, roomId = r
 
 // ---- CLI -------------------------------------------------------------------------------------
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(import.meta.url)) {
   const argv = process.argv.slice(2);
   let file = null;
   let stateFile = null;
