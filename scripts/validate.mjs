@@ -54,7 +54,7 @@
 //      current then, so any edit made between writing the KB text and that run would never be reviewed.
 //  15. The skill map (kb/_meta/skills.json) — which files each skill applies to, read by both the KB
 //      pointer hooks and the commit skill gate — names real skills, only the keys applicability.mjs
-//      reads, and regexes that compile: applicability.mjs ignores a bad one, so the skill would
+//      reads, globs for every entry that gates commits, and regexes that compile: applicability.mjs ignores a bad one, so the skill would
 //      silently stop being advised or gating.
 // Node built-ins only. Run from anywhere: `node scripts/validate.mjs`.
 // Exit 0 = all invariants hold; exit 1 = violations (each printed on its own line).
@@ -492,6 +492,8 @@ if (backlog) for (const e of backlogErrors(backlog)) errors.push(`${BACKLOG_FILE
       && compiles(g["file-contains"]))) {
       bad("has a gate that is neither true nor { \"file-contains\": \"<regex that compiles>\" }");
     }
+    // Without applies-to, an entry applies to every path: as a gate, it would refuse every commit.
+    if (g !== undefined && !(e?.["applies-to"] ?? []).length) bad("gates commits but has no applies-to globs");
   }
 }
 
