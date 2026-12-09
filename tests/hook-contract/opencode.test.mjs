@@ -83,7 +83,7 @@ test('commit-text 2.x: execute.before throws the refusal', async () => {
   assert.equal(call('bash', { command: 'git status' }), undefined);
 });
 
-test('commit-text: the 2.x hook judges a message in the bash call\'s workdir, the 1.x one in the session directory', async () => {
+test('commit-text: both hooks judge a message in the bash call\'s workdir', async () => {
   const jira = makeRepo(SCOPED, { files: { 'pom.xml': POM } });
   const gh = makeRepo(SCOPED, { files: { 'pom.xml': `${LICENSE}<project><issueManagement><system>GitHub</system></issueManagement></project>\n` } });
   const command = "git commit -m 'XWIKI-1: Fix\n\nSee #12'";
@@ -92,11 +92,9 @@ test('commit-text: the 2.x hook judges a message in the bash call\'s workdir, th
   assert.throws(() => v2['execute.before']({ tool: 'bash', input: { command, workdir: jira }, sessionID: 's', callID: 'c' }),
     message(AUTOLINK_12));
   const v1 = await p.server({ directory: gh });
-  // CURRENT BEHAVIOUR (suspected bug: the 1.x hook ignores `args.workdir`, which the commit-gates plugin
-  // honours, and judges the message in the session directory: a `#12` committed to a JIRA repo from a
-  // session opened in a GitHub-Issues repo passes).
-  assert.equal(await v1['tool.execute.before']({ tool: 'bash', sessionID: 's', callID: 'c' }, { args: { command, workdir: jira } }),
-    undefined);
+  await assert.rejects(v1['tool.execute.before']({ tool: 'bash', sessionID: 's', callID: 'c' }, { args: { command, workdir: jira } }),
+    message(AUTOLINK_12));
+  assert.equal(await v1['tool.execute.before']({ tool: 'bash', sessionID: 's', callID: 'c' }, { args: { command } }), undefined);
 });
 
 // ---- xwiki-commit-gates.js ---------------------------------------------------------------------------
