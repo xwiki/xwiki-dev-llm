@@ -5,7 +5,9 @@
 // contains a bare `@token` or `#123`, which GitHub would autolink into a mention of an unrelated
 // account or a reference to the wrong issue tracker. It throws so the model rewrites the message
 // with backticks — a pushed commit message can no longer be corrected. The `#123` check only applies
-// to a repo whose issues live in JIRA (see usesJiraIssues() in the shared script).
+// to a repo whose issues live in JIRA (see usesJiraIssues() in the shared script). It also refuses a
+// GitHub, JIRA or forum comment (bash, or the discourse MCP's post tools) that does not say an LLM
+// co-wrote it (xwiki/scripts/check-comment-attribution.mjs).
 //
 // Install it by symlinking (or copying) this file into one of opencode's plugin directories:
 //   ~/.config/opencode/plugins/   (global)   or   <repo>/.opencode/plugins/   (per project)
@@ -17,7 +19,8 @@
 
 import { pathToFileURL } from "node:url";
 
-// Returns the shared check as (command, cwd) => message | undefined, or undefined when it cannot load.
+// Returns the shared checks as (tool, args, cwd) => message | undefined, or undefined when they cannot
+// load.
 const loadCheck = async () => {
   const home = process.env.XWIKI_LLM_HOME;
   if (!home) return undefined;
@@ -25,9 +28,13 @@ const loadCheck = async () => {
     const { checkCommitText, formatCommitTextMessage } = await import(
       pathToFileURL(`${home}/xwiki/scripts/check-commit-text.mjs`).href
     );
-    return (command, cwd) => {
-      const result = checkCommitText(command, { cwd });
-      return result ? formatCommitTextMessage(result) : undefined;
+    const { checkCommentAttribution, COMMENT_ATTRIBUTION_MESSAGE } = await import(
+      pathToFileURL(`${home}/xwiki/scripts/check-comment-attribution.mjs`).href
+    );
+    return (tool, args, cwd) => {
+      const result = tool === "bash" ? checkCommitText(args?.command, { cwd }) : null;
+      if (result) return formatCommitTextMessage(result);
+      return checkCommentAttribution(tool, args, { cwd }) ? COMMENT_ATTRIBUTION_MESSAGE : undefined;
     };
   } catch {
     return undefined; // shared script not found — nothing to enforce
@@ -40,8 +47,7 @@ const server = async ({ directory }) => {
   if (!check) return {};
   return {
     "tool.execute.before": async (input, output) => {
-      if (input.tool !== "bash") return;
-      const message = check(output?.args?.command, directory);
+      const message = check(input.tool, output?.args, directory);
       if (message) throw new Error(message);
     },
   };
@@ -52,8 +58,7 @@ const setup = async (ctx) => {
   const check = await loadCheck();
   if (!check) return;
   await ctx.tool.hook("execute.before", (event) => {
-    if (event.tool !== "bash") return;
-    const message = check(event.input?.command, event.input?.workdir ?? ctx.location?.directory);
+    const message = check(event.tool, event.input, event.input?.workdir ?? ctx.location?.directory);
     if (message) throw new Error(message);
   });
 };

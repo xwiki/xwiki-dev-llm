@@ -42,6 +42,11 @@
     {
       "event": "PreToolUse",
       "matcher": "Bash",
+      "command": "node \"./xwiki/scripts/check-comment-attribution.mjs\""
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
       "command": "node \"./xwiki/scripts/check-diff.mjs\""
     },
     {
