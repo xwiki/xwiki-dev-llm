@@ -68,8 +68,10 @@ and 17.10.16.
   lists all violations, each page once.
 - **Scope** — on the class it is `@Inherited` but does not reach `@Nested` classes; on a method it
   replaces the class one. Every collected output is validated as HTML: a method rendering anything
-  else needs `@WCAG(enabled = false)`. `disabledRules` turns off more axe rules for outputs they do
-  not apply to; fix the output or the fixture first.
+  else needs `@WCAG(enabled = false)`. When only one rule cannot apply to a fixture's output (an
+  escaping test putting markup in names that tab ids come from breaks `aria-controls`), keep the
+  validation and set `@WCAG(disabledRules = "aria-valid-attr-value")`: it adds to the default
+  disabled rules, and on a method replaces the class value. Fix the output or the fixture first.
 - **A fragment** — `assertWCAG(html)` or `assertWCAG(html, WCAGCustomizer)` (`withDisabledRules`,
   `withTags`, `withPageLabel`) validates a string. A fragment valid only inside its includer's
   container (a sheet emitting `<li>` or `<dt>`) is validated wrapped in that container.
