@@ -15,10 +15,9 @@ const stubs = {
   sudo: '#!/bin/bash\nexec "$@"\n',
   'apt-get': `#!/bin/bash
 echo "apt-get $*" >> "$STUB_LOG"
-case "$1" in
-  update) exit "\${STUB_APT_UPDATE_EXIT:-0}" ;;
-  *) [[ " $* " == *" install "* ]] && exit "\${STUB_APT_INSTALL_EXIT:-0}"; exit 0 ;;
-esac
+if [[ " $* " == *" update "* ]]; then sleep "\${STUB_APT_UPDATE_SLEEP:-0}"; exit "\${STUB_APT_UPDATE_EXIT:-0}"; fi
+[[ " $* " == *" install "* ]] && exit "\${STUB_APT_INSTALL_EXIT:-0}"
+exit 0
 `,
   git: `#!/bin/bash
 echo "git $*" >> "$STUB_LOG"
@@ -58,6 +57,7 @@ function run(args, { env = {}, settings, root = mkdtempSync(join(tmpdir(), 'rout
       PATH: `${stubDir}:${process.env.PATH}`,
       HOME: home,
       ROUTINE_SETUP_BIN_DIR: bin,
+      ROUTINE_SETUP_LOG: join(root, 'setup.log'),
       STUB_LOG: log,
       ...env,
     },
@@ -69,6 +69,7 @@ function run(args, { env = {}, settings, root = mkdtempSync(join(tmpdir(), 'rout
     settings: existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, 'utf8')) : {},
     bin,
     root,
+    setupLog: existsSync(join(root, 'setup.log')) ? readFileSync(join(root, 'setup.log'), 'utf8') : '',
   };
 }
 
@@ -76,9 +77,9 @@ test('with no module, every module but the extra plugins runs, as for the shared
   const r = run([]);
   assert.equal(r.status, 0, r.out);
   for (const module of ['base', 'docker', 'plugins', 'ci-check-automode']) {
-    assert.match(r.out, new RegExp(`routine-setup: ${module}\\n`));
+    assert.match(r.out, new RegExp(`routine-setup: ${module} \\(`));
   }
-  assert.match(r.log, /apt-get install -y -qq gh jq openjdk-17-jdk openjdk-21-jdk/);
+  assert.match(r.log, /apt-get .*install -y -qq gh jq openjdk-17-jdk openjdk-21-jdk/);
   assert.match(r.log, /claude plugin install xwiki@xwiki-dev-llm --scope user/);
   assert.ok(existsSync(join(r.bin, 'xmvn')));
   assert.ok(existsSync(join(r.bin, 'xwiki-start-dockerd')));
@@ -150,4 +151,18 @@ test('an unknown module or a malformed --plugin is refused before anything runs'
     assert.match(r.out, /SETUP-FAILED: arguments/);
     assert.equal(r.log, '');
   }
+});
+
+test('a download that hangs is stopped at the time limit and says so', () => {
+  const r = run(['base'], { env: { STUB_APT_UPDATE_SLEEP: '5', ROUTINE_SETUP_TIMEOUT: '1' } });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /timed out after 1s: .*apt-get .*update/);
+  assert.match(r.out, /some apt sources could not be updated/);
+});
+
+test('the output, with each module\'s start time, is also written to the setup log', () => {
+  const r = run(['base', 'docker']);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.setupLog, /routine-setup: base \(\d\d:\d\d:\d\d\)/);
+  assert.match(r.setupLog, /routine-setup: docker \(\d\d:\d\d:\d\d\)/);
 });

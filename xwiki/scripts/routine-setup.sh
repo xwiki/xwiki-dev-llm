@@ -41,8 +41,28 @@
 #
 # A module that fails prints `SETUP-FAILED: <module>` and the script exits non-zero, so the setup
 # log says which part broke rather than a skill failing on a missing tool three steps later.
+#
+# Nothing waits forever: a network that drops the packets of a refused host, instead of refusing
+# them, would otherwise hold the setup until the platform gives up, with no line saying where. Each
+# download has a time limit, git never asks for a password, and the output, each module's start time
+# included, is also written to /tmp/routine-setup.log, where a session can read it: the environment
+# caches the setup's result, so a session does not always see the setup run.
 
 set -euo pipefail
+
+LOG="${ROUTINE_SETUP_LOG:-/tmp/routine-setup.log}"
+exec > >(tee -a "${LOG}") 2>&1
+export GIT_TERMINAL_PROMPT=0
+# Seconds a download may take, apt's included; only a test changes it.
+NETWORK_TIMEOUT="${ROUTINE_SETUP_TIMEOUT:-600}"
+
+# Runs a command under the time limit, saying so when it is reached.
+limited() {
+  local status=0
+  timeout "${NETWORK_TIMEOUT}" "$@" || status=$?
+  [[ ${status} -eq 124 ]] && echo "routine-setup: timed out after ${NETWORK_TIMEOUT}s: $*"
+  return ${status}
+}
 
 SUDO=
 [[ $(id -u) -ne 0 ]] && SUDO=sudo
@@ -116,8 +136,12 @@ EOF
 # source is reported and the install decides: it fails if the archive was not reachable either.
 
 module_base() {
-  ${SUDO} apt-get update -qq || echo "routine-setup: some apt sources could not be updated; installing from the others"
-  ${SUDO} env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gh jq openjdk-17-jdk openjdk-21-jdk
+  # apt's own limits make an unreachable source fail in seconds, rather than at the overall limit.
+  local apt_opts=(-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=1)
+  limited ${SUDO} apt-get "${apt_opts[@]}" update -qq \
+    || echo "routine-setup: some apt sources could not be updated; installing from the others"
+  limited ${SUDO} env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y -qq \
+    gh jq openjdk-17-jdk openjdk-21-jdk
 
   # `xmvn` reads `xwiki.java.version` from the pom being built, exports the matching JAVA_HOME, then
   # delegates to `mvn` — which is what makes one sandbox able to build every maintained branch. It
@@ -125,9 +149,9 @@ module_base() {
   # the apt packages above register.
   local tools="${HOME}/.xwiki-dev-tools"
   if [[ -d "${tools}/.git" ]]; then
-    git -C "${tools}" pull --quiet --ff-only
+    limited git -C "${tools}" pull --quiet --ff-only
   else
-    git clone --depth 1 --quiet https://github.com/xwiki/xwiki-dev-tools.git "${tools}"
+    limited git clone --depth 1 --quiet https://github.com/xwiki/xwiki-dev-tools.git "${tools}"
   fi
   ${SUDO} ln -sf "${tools}/bash/xmvn" "${BIN_DIR}/xmvn"
   ${SUDO} chmod +x "${tools}/bash/xmvn"
@@ -242,10 +266,10 @@ EOF
 install_plugin() {
   local repo="$1" plugin="$2"
   local marketplace="${repo#*/}"
-  claude plugin marketplace add "https://github.com/${repo}" \
-    && claude plugin marketplace update "${marketplace}" \
-    && claude plugin install "${plugin}@${marketplace}" --scope user \
-    && claude plugin update "${plugin}@${marketplace}" --scope user
+  limited claude plugin marketplace add "https://github.com/${repo}" \
+    && limited claude plugin marketplace update "${marketplace}" \
+    && limited claude plugin install "${plugin}@${marketplace}" --scope user \
+    && limited claude plugin update "${plugin}@${marketplace}" --scope user
 }
 
 module_plugins() {
@@ -294,7 +318,7 @@ module_ci_check_automode() {
 
 for module in base docker plugins ci-check-automode; do
   [[ " ${MODULES[*]} " =~ " ${module} " ]] || continue
-  echo "routine-setup: ${module}"
+  echo "routine-setup: ${module} ($(date -u +%H:%M:%S))"
   # A subshell outside any condition, so that `set -e` stops the module at its first failing
   # command: inside an `if` it would be ignored, and the module would report only its last one.
   set +e
