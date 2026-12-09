@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const script = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'xwiki', 'scripts', 'routine-setup.sh');
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const script = join(repoRoot, 'xwiki', 'scripts', 'routine-setup.sh');
 
 const stubs = {
   sudo: '#!/bin/bash\nexec "$@"\n',
@@ -58,6 +59,9 @@ function run(args, { env = {}, settings, root = mkdtempSync(join(tmpdir(), 'rout
       HOME: home,
       ROUTINE_SETUP_BIN_DIR: bin,
       ROUTINE_SETUP_LOG: join(root, 'setup.log'),
+      // The bot-guard module fetches its files from this checkout rather than from GitHub's master.
+      ROUTINE_SETUP_RAW: `file://${repoRoot}`,
+      ROUTINE_SETUP_LIB_DIR: join(root, 'lib'),
       STUB_LOG: log,
       ...env,
     },
@@ -76,7 +80,7 @@ function run(args, { env = {}, settings, root = mkdtempSync(join(tmpdir(), 'rout
 test('with no module, every module but the extra plugins runs, as for the shared environment', () => {
   const r = run([]);
   assert.equal(r.status, 0, r.out);
-  for (const module of ['base', 'docker', 'plugins', 'ci-check-automode']) {
+  for (const module of ['base', 'docker', 'plugins', 'ci-check-automode', 'bot-guard']) {
     assert.match(r.out, new RegExp(`routine-setup: ${module} \\(`));
   }
   assert.match(r.log, /apt-get .*install -y -qq gh jq openjdk-17-jdk openjdk-21-jdk/);
@@ -84,6 +88,30 @@ test('with no module, every module but the extra plugins runs, as for the shared
   assert.ok(existsSync(join(r.bin, 'xmvn')));
   assert.ok(existsSync(join(r.bin, 'xwiki-start-dockerd')));
   assert.ok(r.settings.autoMode.allow.includes('$defaults'));
+});
+
+test('bot-guard installs the guard with its parser and hooks it on Bash, once', () => {
+  const first = run(['bot-guard']);
+  assert.equal(first.status, 0, first.out);
+  const lib = join(first.root, 'lib');
+  assert.ok(existsSync(join(lib, 'bot-guard.mjs')));
+  assert.ok(existsSync(join(lib, 'shell-commands.mjs')));
+  const again = run(['bot-guard'], { root: first.root });
+  assert.equal(again.status, 0, again.out);
+  assert.deepEqual(again.settings.hooks.PreToolUse, [
+    { matcher: 'Bash', hooks: [{ type: 'command', command: `node ${join(lib, 'bot-guard.mjs')}` }] },
+    { matcher: 'mcp__.*', hooks: [{ type: 'command', command: `node ${join(lib, 'bot-guard.mjs')}` }] },
+  ]);
+  const guard = spawnSync('node', [join(lib, 'bot-guard.mjs')], {
+    input: JSON.stringify({ tool_input: { command: 'gh pr create --title x --body y' } }), encoding: 'utf8' });
+  assert.equal(guard.status, 2, 'the installed copy runs on its own');
+  assert.match(guard.stderr, /bot-github\.mjs/);
+});
+
+test('a guard file that cannot be fetched fails the bot-guard module', () => {
+  const r = run(['bot-guard'], { env: { ROUTINE_SETUP_RAW: 'file:///nonexistent' } });
+  assert.equal(r.status, 1);
+  assert.match(r.out, /SETUP-FAILED: bot-guard/);
 });
 
 test('only the modules named run', () => {

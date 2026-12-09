@@ -25,7 +25,7 @@ Memory — the xwikiorg-llm-bot/sonarcloud-routine-memory repo:
 
 Per-run overrides on top of the skill:
 * Use llm-bot@xwiki.org (xwikiorg-llm-bot) as the commit author/co-author email.
-* Once a PR is created, assign it to xwikiorg-llm-bot, and immediately lock it so that only collaborators can write comments, by issuing a PUT request to /repos/{owner}/{repo}/issues/{pull_number}/lock.
+* Open each PR as the bot, never with gh: push its branch, then run `node <xwiki-dev-llm checkout>/xwiki/scripts/bot-github.mjs pr --repo xwiki/<repo> --head <branch> --base master --title "…" --file <body file> --assignee xwikiorg-llm-bot --write`. It opens, labels, assigns and locks the PR to collaborators; report any exit but 0 rather than retrying another way.
 ```
 
 ## Environment
@@ -34,7 +34,7 @@ Per-run overrides on top of the skill:
 
 | Variable | What it is |
 |---|---|
-| `GH_TOKEN` | The bot's GitHub token. `gh` assigns and locks the pull requests with it, and pushes the memory repo. It is **not** what pushes a fix branch — see below. |
+| `GH_TOKEN_BOT` | The bot's GitHub token, read by `bot-github.mjs` alone, which opens, labels, assigns and locks the pull requests with it. It is **not** what pushes a branch — see below — nor the memory repo, an attached checkout pushed like the other checkouts. |
 | `SONARQUBE_TOKEN` | The SonarCloud token for the `sonarqube` MCP server. `.mcp.json` declares it `${SONARQUBE_TOKEN}` with no default, so an unset token is a *missing* MCP server, not a degraded one. |
 
 ### Checkouts
@@ -54,16 +54,16 @@ and why.
 
 ### How the PRs are opened
 
-By the **Claude GitHub App** installed on the `xwiki` org: the author is `claude[bot]` and the head
-branch (`claude/<slug>`) lives in the upstream repo itself. No fork, and no personal access token
-pushes anything — the bot identity is carried by the commit author. `xwikiorg-llm-bot` has
-`push: false` on all three repos, and that is correct rather than a misconfiguration.
+The head branch (`claude/<slug>`) is pushed by the **Claude GitHub App** installed on the `xwiki`
+org, into the upstream repo itself: no fork, and no personal access token pushes anything. The PR is
+then opened, labelled, assigned and locked by `xwiki/scripts/bot-github.mjs` as `xwikiorg-llm-bot`,
+which holds the Write role on all three repos for the lock; its header says why never `gh`.
 
 ## The memory repo
 
 `xwikiorg-llm-bot/sonarcloud-routine-memory` (public, default branch `main`) — read before acting,
-written back after, which is the whole of how the routine improves between runs. `GH_TOKEN` owns it,
-so `push: true` and `admin: true`.
+written back after, which is the whole of how the routine improves between runs. `xwikiorg-llm-bot`
+owns it, so `push: true` and `admin: true`.
 
 | Path | What it holds |
 |---|---|

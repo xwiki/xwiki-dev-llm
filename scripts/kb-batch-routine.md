@@ -116,8 +116,9 @@ projection to what is spent; over the cap, do not start it: shrink the batch fir
 
   It carries the KB edits with their pins, sidecars and budget entries, the questions file, and
   the backlog status of every fact this run settled: `done` with its `<file>#<section>`, `dropped` with
-  why. Push to `xwiki/xwiki-dev-llm` itself (no fork) and open the PR over REST, as the consolidation
-  routine does. The body, short, written to a file with a quoted heredoc (`<<'EOF'`: an unquoted one
+  why. Push to `xwiki/xwiki-dev-llm` itself (no fork) and open the PR as the bot with
+  `xwiki/scripts/bot-github.mjs pr --no-lock --write`, as the consolidation routine does (its step 7). The body, short,
+  written to a file with a quoted heredoc (`<<'EOF'`: an unquoted one
   expands `$63.40`): the `analyze.mjs --gate` output of both calls; the dropped facts and why; the three
   clones' commits; the cost; `## For a committer` (upstream page fixes,
   findings elsewhere in the repo) and `## Routine notes` when there are any; the validator results in one

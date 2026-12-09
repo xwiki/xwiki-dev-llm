@@ -27,6 +27,7 @@
 # | `docker`            | a dockerd starter, run by a SessionStart hook                     |
 # | `plugins`           | the xwiki plugin, plus each `--plugin <owner>/<repo>:<plugin>`    |
 # | `ci-check-automode` | the auto mode classifier entries of the xwiki-ci-check routine    |
+# | `bot-guard`         | a hook refusing GitHub writes made with the session's own access   |
 #
 # `--plugin <owner>/<repo>:<plugin>` adds the marketplace https://github.com/<owner>/<repo>, whose
 # name must be <repo>, and installs <plugin> from it. It implies `plugins`. A failure to install it
@@ -83,18 +84,18 @@ while [[ $# -gt 0 ]]; do
       EXTRA_PLUGINS+=("$2")
       shift 2
       ;;
-    base | docker | plugins | ci-check-automode)
+    base | docker | plugins | ci-check-automode | bot-guard)
       MODULES+=("$1")
       shift
       ;;
     *)
-      echo "SETUP-FAILED: arguments: unknown module '$1' (base, docker, plugins, ci-check-automode, --plugin)"
+      echo "SETUP-FAILED: arguments: unknown module '$1' (base, docker, plugins, ci-check-automode, bot-guard, --plugin)"
       exit 2
       ;;
   esac
 done
 if [[ ${#MODULES[@]} -eq 0 && ${#EXTRA_PLUGINS[@]} -eq 0 ]]; then
-  MODULES=(base docker plugins ci-check-automode)
+  MODULES=(base docker plugins ci-check-automode bot-guard)
 fi
 if [[ ${#EXTRA_PLUGINS[@]} -gt 0 && ! " ${MODULES[*]} " =~ " plugins " ]]; then
   MODULES+=(plugins)
@@ -292,9 +293,8 @@ module_plugins() {
 # Data-Sharing Upload", and the Matrix digest goes out with no link to its detail. `$defaults` keeps
 # every built-in rule; these only add XWiki's own hosts and name the paste as intended. A routine
 # that reads untrusted input and reports only privately (a security review) never takes this module:
-# it would let an injected instruction pass a paste off as the intended output. The PR review
-# routine has it, as it shares this repository's environment; its own writes go through
-# `scripts/post-pr-review.mjs` alone.
+# it would let an injected instruction pass a paste off as the intended output, which is why the PR
+# review routine, which reads untrusted pull requests, has an environment without it.
 
 module_ci_check_automode() {
   merge_user_settings "
@@ -317,9 +317,39 @@ module_ci_check_automode() {
   "
 }
 
+# --- bot-guard ------------------------------------------------------------------------------------
+#
+# A routine writes to GitHub as the bot, through scripts/bot-github.mjs: in the sandbox, `gh`, `curl`
+# and the GitHub MCP server write under the routine owner's name whatever token they carry, as the
+# proxy re-signs api.github.com requests. A prompt's rule can be skimmed, so a PreToolUse hook refuses
+# such a write, and says what to use instead. It goes in the user settings of the routine alone: on a
+# developer's machine `gh pr create` is the right tool. It sees Bash commands and the calls of any MCP
+# server, refusing those of a GitHub one that write. The guard and the modules it imports are fetched
+# from master (ROUTINE_SETUP_RAW overrides it, for a test), into a directory of their own.
+
+module_bot_guard() {
+  local raw="${ROUTINE_SETUP_RAW:-https://raw.githubusercontent.com/xwiki/xwiki-dev-llm/master}"
+  local dir="${ROUTINE_SETUP_LIB_DIR:-/usr/local/lib/xwiki-routine}"
+  ${SUDO} mkdir -p "${dir}"
+  local file
+  for file in bot-guard.mjs shell-commands.mjs invoked-directly.mjs; do
+    curl -fsSL --max-time 60 "${raw}/xwiki/scripts/${file}" -o "/tmp/routine-setup-${file}"
+    ${SUDO} mv "/tmp/routine-setup-${file}" "${dir}/${file}"
+  done
+
+  merge_user_settings "
+    const guard = 'node ${dir}/bot-guard.mjs';
+    settings.hooks = settings.hooks || {};
+    settings.hooks.PreToolUse = (settings.hooks.PreToolUse || [])
+      .filter((entry) => !(entry.hooks || []).some((hook) => hook.command === guard))
+      .concat([{ matcher: 'Bash', hooks: [{ type: 'command', command: guard }] },
+        { matcher: 'mcp__.*', hooks: [{ type: 'command', command: guard }] }]);
+  "
+}
+
 # --- Run ------------------------------------------------------------------------------------------
 
-for module in base docker plugins ci-check-automode; do
+for module in base docker plugins ci-check-automode bot-guard; do
   [[ " ${MODULES[*]} " =~ " ${module} " ]] || continue
   echo "routine-setup: ${module} ($(date -u +%H:%M:%S))"
   # A subshell outside any condition, so that `set -e` stops the module at its first failing
