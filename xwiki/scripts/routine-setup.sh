@@ -11,7 +11,10 @@
 # reviewed one the day it is pasted. The field holds one line that fetches this file from master and
 # names the modules the environment needs:
 #
-#   curl -fsSL https://raw.githubusercontent.com/xwiki/xwiki-dev-llm/master/xwiki/scripts/routine-setup.sh | bash -s -- <modules>
+#   curl -fsSL https://raw.githubusercontent.com/xwiki/xwiki-dev-llm/master/xwiki/scripts/routine-setup.sh -o /tmp/routine-setup.sh && bash /tmp/routine-setup.sh <modules>
+#
+# Downloaded first, never piped into bash: a failed fetch then fails the setup, where `curl … | bash`
+# would give bash an empty script and report success with nothing installed.
 #
 # The modules go on that line because the environment's variables are not set yet when its setup
 # script runs. With no module, every module but the extra plugins runs, which is what the shared
@@ -261,7 +264,10 @@ module_plugins() {
 # publication: without these entries the classifier blocks the PrivateBin paste as a "Public
 # Data-Sharing Upload", and the Matrix digest goes out with no link to its detail. `$defaults` keeps
 # every built-in rule; these only add XWiki's own hosts and name the paste as intended. A routine
-# that reads untrusted input and must not publish (a security review) never takes this module.
+# that reads untrusted input and reports only privately (a security review) never takes this module:
+# it would let an injected instruction pass a paste off as the intended output. The PR review
+# routine has it, as it shares this repository's environment; its own writes go through
+# `scripts/post-pr-review.mjs` alone.
 
 module_ci_check_automode() {
   merge_user_settings "

@@ -23,7 +23,8 @@ on top: finding the PR, what must never be trusted or run, and how the result is
   owner's account to a run that reads untrusted text.
 - **Environment:** the one the `xwiki-ci-check` routine runs in: full network (the gate opens
   dev.xwiki.org, contrib.xwiki.org and forum.xwiki.org pages), the setup line of `xwiki/scripts/routine-setup.sh`
-  with no module (it installs `gh`), and `GH_TOKEN_BOT`, the `xwikiorg-llm-bot` token of `docs/setup.md` — the only
+  with no module (it installs `gh`; the `ci-check-automode` allowance it also brings is the accepted
+  exception its header names), and `GH_TOKEN_BOT`, the `xwikiorg-llm-bot` token of `docs/setup.md` — the only
   identity the routine writes with, through `scripts/post-pr-review.mjs` alone (step 1).
 - **Prompt:**
 
