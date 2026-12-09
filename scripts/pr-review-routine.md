@@ -23,10 +23,11 @@ on top: finding the PR, what must never be trusted or run, and how the result is
   owner's account to a run that reads untrusted text.
 - **Environment:** one of its own, since the routine reads untrusted text: full network (the gate
   opens dev.xwiki.org, contrib.xwiki.org and forum.xwiki.org pages), the setup line of
-  `xwiki/scripts/routine-setup.sh` with the modules `base plugins bot-guard`, and one variable,
+  `xwiki/scripts/routine-setup.sh` with the modules `base plugins bot-guard`, and two variables:
   `GH_TOKEN_BOT`, the `xwikiorg-llm-bot` token of `docs/setup.md` — the only identity the routine
-  writes with, through `scripts/post-pr-review.mjs` alone (step 1). No other token is in reach of an
-  injected instruction.
+  writes with, through `scripts/post-pr-review.mjs` alone (step 1); and `XWIKI_ROUTINE_COMMENT_READS`
+  set to `allow`, since step 2 reads every comment, which the guard refuses otherwise. No other token
+  is in reach of an injected instruction.
 - **Prompt:**
 
   ```

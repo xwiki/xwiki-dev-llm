@@ -1,0 +1,67 @@
+# Starts the routine that answers a mention of the bot, for a comment or review on one of the bot's
+# pull requests, when its author holds write access. Called by every repository whose bot PRs should
+# answer, with a few lines (see bot-mention.yml, this repository's own caller):
+#
+#   on:
+#     issue_comment: { types: [created] }
+#     pull_request_review: { types: [submitted] }
+#   permissions: { contents: read, issues: read, pull-requests: read }
+#   jobs:
+#     mention:
+#       uses: xwiki/xwiki-dev-llm/.github/workflows/routine-mention.yml@master
+#       with: { routine_id: "${{ vars.XWIKI_MENTION_ROUTINE_ID }}" }
+#       secrets: { routine_token: "${{ secrets.XWIKI_MENTION_ROUTINE_TOKEN }}" }
+#
+# What may start the routine is decided by xwiki/scripts/mention-gate.mjs, whose header says why. This
+# file only runs it, and never checks out or runs the pull request's code: a comment event runs with
+# the repository's secrets, even on a pull request from a fork.
+name: routine-mention
+
+on:
+  workflow_call:
+    inputs:
+      routine_id:
+        description: The id (trig_…) of the routine answering a mention.
+        type: string
+        required: true
+      bot:
+        description: The bot's GitHub login.
+        type: string
+        default: xwikiorg-llm-bot
+    secrets:
+      routine_token:
+        description: The API token of that routine.
+        required: true
+
+jobs:
+  gate:
+    # A cheap first filter, case-insensitive like the mention itself, so that the thousands of
+    # comments that do not name the bot never start a runner. The script checks it exactly. A review
+    # always passes: its mention may be in one of its inline comments, which the event does not carry.
+    if: >-
+      github.event_name == 'pull_request_review'
+      || contains(github.event.comment.body, format('@{0}', inputs.bot))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One gate at a time per pull request, in the order the comments came.
+    concurrency:
+      group: routine-mention-${{ github.repository }}-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      # The gate's own code, from this repository: never the pull request's.
+      - uses: actions/checkout@v4
+        with:
+          repository: xwiki/xwiki-dev-llm
+          ref: master
+          sparse-checkout: xwiki/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check the commenter, then start the routine
+        run: node xwiki/scripts/mention-gate.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BOT: ${{ inputs.bot }}
+          ROUTINE_ID: ${{ inputs.routine_id }}
+          ROUTINE_TOKEN: ${{ secrets.routine_token }}

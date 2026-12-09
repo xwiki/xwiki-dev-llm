@@ -69,7 +69,8 @@ async function openedThisRun(kind, run, repo) {
 export async function openPullRequest({ repo, head, base, title, body: text, assignee = null, draft = false,
   write = false, kind, run }) {
   const body = `${text.trimEnd()}\n\n${runMarker(kind, run)}\n`;
-  const result = await openAsBot({ repo: `xwiki/${repo}`, head, base, title, body, draft, write,
+  const result = await openAsBot({ repo: `xwiki/${repo}`, routine: 'xwiki-ci-check', head, base, title, body,
+    draft, write,
     assignees: assignee ? [assignee] : [],
     beforeOpen: async () => {
       const opened = await openedThisRun(kind, run, repo);
