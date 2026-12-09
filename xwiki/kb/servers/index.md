@@ -74,10 +74,11 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   `404` or an empty list, never an error naming the wiki.
 - **Credentials convention: `~/.xwiki-credentials`** — the developer's xwiki.org write credentials, two
   lines, no quotes and no `export`: `XWIKI_USER=…` / `XWIKI_PASSWORD=…`. Look for that file before
-  asking for credentials, but **never print its contents** — not `Read`, not `cat`/`head`/`less`, not
-  an `ls`-then-dump of its directory, not a "keys only" probe: the format is documented right here, so
-  opening it teaches nothing, while anything printed enters the context *and* the session transcript
-  on disk, which outlives the file. Test the *effect* instead: `test -f ~/.xwiki-credentials` answers
+  asking for credentials or concluding you have none on an unauthenticated `401`, but **never
+  print its contents** — not `Read`, not `cat`/`head`/`less`, not an `ls`-then-dump of its directory,
+  not a "keys only" probe: the format is documented right here, so opening it teaches nothing, while
+  anything printed enters the context *and* the session transcript on disk, which outlives the file.
+  Test the *effect* instead: `test -f ~/.xwiki-credentials` answers
   "is it there", an authenticated `/rest` GET answers "does it work". **Parse the file, never `source`
   it.** The values are unquoted, so a password containing `(`, `)`, `$`, `` ` ``, `&`, `;` or a space —
   ordinary in a generated password — makes `. ~/.xwiki-credentials` a shell **syntax error**, and bash
@@ -90,7 +91,7 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   `python3 -c "import base64,os; d=dict(l.strip().split('=',1) for l in open(os.path.expanduser('~/.xwiki-credentials')) if '=' in l); print('Authorization: Basic '+base64.b64encode((d['XWIKI_USER']+':'+d['XWIKI_PASSWORD']).encode()).decode())" | curl -H @- …`
   (stdin then carries the header, so send a body with `--data-binary @file`, not `@-`). If a password does leak into the conversation, say so plainly and
   tell the developer to rotate it — a transcript cannot be un-sent. Same rule for any other secret
-  store the developer points at (`~/.netrc`, an env file, a password-manager export).
+  store the developer points at.
 - **An unexpected `401` on xwiki.org: read the `XWiki-User` header** (`xwiki-rest-api` skill).
   **Present**: a right was refused — read-only during an announced upgrade (wait), else the user
   lacks the right on that page. **Absent**, with the right credentials: the failed-login captcha

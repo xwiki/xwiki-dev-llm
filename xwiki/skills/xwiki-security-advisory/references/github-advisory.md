@@ -49,9 +49,11 @@ assumed. When the user asks for that step:
   advisories. Re-import the same way whenever the advisory is edited afterwards, e.g. once a
   backport lands on another branch or the version ranges change. Remind the user of it, with the
   link, rather than treating the GHSA draft as the end of the job; do it for them only when asked:
-  - The import page needs wiki admin rights (SPAPP-35). It and the advisory sheet's status buttons
-    are `/bin/` pages, which take Basic auth (`kb/servers/index.md`). "Mark announced" only appears
-    once the advisory is completed.
+  - The import page needs wiki admin rights (SPAPP-35), and the imported entries are restricted:
+    authenticate with the developer's `~/.xwiki-credentials` (`kb/servers/index.md`) for every
+    request, never conclude from an unauthenticated `401` that you lack access. The import page and
+    the advisory sheet's status buttons are `/bin/` pages, which take that Basic auth too. "Mark
+    announced" only appears once the advisory is completed.
   - Check the import over REST: the page `SecurityAdvisoryApplication.SecurityEntries.<GHSA ID>`
     (read it by name: `/query` takes Solr only), its `SecurityAdvisoryApplicationClass` object and
     one `SecurityAdvisoryImpactedPackageClass` per package, ranges in Maven syntax.
