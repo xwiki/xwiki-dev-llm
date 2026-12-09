@@ -12,7 +12,7 @@ verify: |
   computing CVSS" section (linked in the scoring section) and take each metric from it. What is kept
   below is XWiki's *interpretation* — how its rights map onto the scale, and the traps — not values.
 provenance: official
-last-confirmed: 2026-11-20
+last-confirmed: 2026-12-09
 related: [conventions/security.md, conventions/commit-messages.md, servers/jira.md, servers/index.md]
 ---
 
@@ -142,6 +142,11 @@ they achieve), per the policy's "Types of attackers/attacks":
 - `attack_stability` (DoS), `attack_escalation` (permanently gaining rights), `attack_login` (logging
   in as another user), `attack_xss` (any code injection), `attack_impersonation` (acting with another
   user's rights), `attack_dataleak` (reading what should not be viewable), `attack_spam`.
+
+An issue reported by someone who is neither a committer nor an employee of a Sponsoring Company also
+takes `security_external_report` (set at creation or triage), with the reporter's name in the
+description for the advisory credit. A report duplicating an existing issue files nothing new: add
+the label there, with a comment giving the report's date, channel and any requested disclosure date.
 
 ## Related
 

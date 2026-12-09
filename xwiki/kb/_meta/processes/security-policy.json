@@ -84,7 +84,8 @@
       "questions": [
         "Which labels do I add to a JIRA security issue to say who the attacker is and what they can do?",
         "Which attacker label applies when the attacker needs the script right?",
-        "How do I tag a security ticket as an XSS or data leak issue in JIRA?"
+        "How do I tag a security ticket as an XSS or data leak issue in JIRA?",
+        "How do I flag a security ticket from an outside reporter so they get credit in the advisory?"
       ],
       "aliases": [
         "JIRA security tags",
@@ -110,14 +111,14 @@
     ],
     "applies-to": []
   },
-  "source_hash": "9ae700ad7f93c7bbd286d1d46bebb1fb9447e2e432e54db2b5c06ab98d4fe046",
+  "source_hash": "617bf017cd1c205e37a7da8a10324996ee606e0bb1a51a675f9253282f099ce6",
   "file_hash": "c4db5caeaeacde6fb9a81fd0392424e8d8728def19e1be1bfaf91e3bf3981119",
   "section_hashes": {
     "Do not disclose a vulnerability publicly until it is disclosed (durable rule)": "aaa0a71ea4e8223d15c49137ea043839067d0a08fd1a269524d9c78f29e364a9",
     "One vulnerability per confidential JIRA issue": "c45725c06aede7e73a07dd83a8e0432f4ea6c9310688b1650b3b02d334820ee2",
     "Merging a non-committer's security pull request": "08278abdc366872eccac67bdc86c724e4dbe1eaa6ac3e350d072610a5f4bbc4d",
     "Severity scoring — CVSS 4 (read the source before scoring)": "5a7780fa9ac7621790e281a7dd468464043ac79d57e6bebc67f16f5b4fcabe68",
-    "JIRA security labels": "77312b5fd2371ff4e6a0bdba5cda7529e890e4f16965adcb8836d9f13a0a5a29",
+    "JIRA security labels": "0146402934a88c0d498d6d037e7433523a63d249170e049a573f8488b8984294",
     "Related": "863eb2397ec3885432974b0b06fec13ecee28622d0feaa29fda76ecfaa104592"
   }
 }
