@@ -32,6 +32,7 @@
  * Exit codes: the command's own, or 75 (EX_TEMPFAIL) when no slot came free in time.
  */
 
+import { exitAfterOutput } from './cli-entry.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -225,10 +226,6 @@ function warnAboutEmptyNetworks(resources) {
     + 'pool, and once they are exhausted every run dies in beforeAll ("all predefined address pools have been '
     + 'fully subnetted", or "networkMode was not specified"). To remove the leftovers:\n' + CLEANUP_COMMANDS);
 }
-
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
 
 const { options, command } = parseArgs(process.argv.slice(2));
 const max = Math.max(1, options.max || Number(process.env.XWIKI_LLM_IT_SLOTS) || 2);

@@ -332,7 +332,7 @@ module_bot_guard() {
   local dir="${ROUTINE_SETUP_LIB_DIR:-/usr/local/lib/xwiki-routine}"
   ${SUDO} mkdir -p "${dir}"
   local file
-  for file in bot-guard.mjs shell-commands.mjs invoked-directly.mjs; do
+  for file in bot-guard.mjs shell-commands.mjs cli-entry.mjs; do
     curl -fsSL --max-time 60 "${raw}/xwiki/scripts/${file}" -o "/tmp/routine-setup-${file}"
     ${SUDO} mv "/tmp/routine-setup-${file}" "${dir}/${file}"
   done

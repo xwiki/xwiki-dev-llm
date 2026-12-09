@@ -19,6 +19,7 @@
  * repository root, which the plugin does not ship.
  */
 
+import { exitAfterOutput } from '../../../scripts/cli-entry.mjs';
 import { isPseudoTest } from '../../../scripts/jenkins.mjs';
 import { closedFlickers, knownFlickers } from '../../../scripts/jira-flickers.mjs';
 import { develocityFacts, regressionOf } from './dv-test-history.mjs';
@@ -117,10 +118,6 @@ function parseArgs(argv) {
 
 
 // ---- Run -------------------------------------------------------------------------------------
-
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
 
 const args = parseArgs(process.argv.slice(2));
 if (args.help) {

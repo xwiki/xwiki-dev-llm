@@ -1,5 +1,5 @@
 // Whether a script still runs as a CLI when reached through a path holding a space, or through a
-// symlink. The hook scripts decide with invoked-directly.mjs (real paths compared); the skill tools
+// symlink. The hook scripts decide with cli-entry.mjs (real paths compared); the skill tools
 // compare `import.meta.url` with `file://${process.argv[1]}`, which neither a percent-encoded space nor
 // a symlink survives: they then load, do nothing and exit 0.
 import { test } from 'node:test';

@@ -21,7 +21,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { invokedDirectly } from "./cli-entry.mjs";
 import { skillGateDir } from "./state-dir.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

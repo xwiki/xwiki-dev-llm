@@ -35,7 +35,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { invokedDirectly } from './invoked-directly.mjs';
+import { exitAfterOutput, invokedDirectly } from './cli-entry.mjs';
 
 export const BOT = 'xwikiorg-llm-bot';
 
@@ -249,10 +249,6 @@ function printThread({ pull, routine, items, omitted }) {
   lines.push(`(${omitted} comment(s) or review(s) by people without write access not shown.)`);
   console.log(lines.join('\n'));
 }
-
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-export const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
 
 function parse(argv) {
   const [command, ...rest] = argv;

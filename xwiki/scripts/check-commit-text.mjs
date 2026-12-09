@@ -34,7 +34,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { HEREDOC, resolvePath, simpleCommands } from "./shell-commands.mjs";
 
 // A code span suppresses the autolink, so blank one out before looking for violations. Markdown
@@ -325,7 +325,7 @@ function runAsHook() {
   if (!result) process.exit(0);
 
   process.stderr.write(formatCommitTextMessage(result));
-  process.exit(2);
+  return exitAfterOutput(2);
 }
 
 if (invokedDirectly(import.meta.url)) {

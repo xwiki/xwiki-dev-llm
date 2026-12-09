@@ -47,6 +47,7 @@
  * Environment: GH_TOKEN_BOT — the bot account's token, and deliberately nothing else.
  */
 
+import { exitAfterOutput } from '../../../scripts/cli-entry.mjs';
 import { readFileSync } from 'node:fs';
 
 // Only the bot's token, with no fallback to GITHUB_TOKEN or GH_TOKEN. Those hold a developer's own
@@ -215,10 +216,6 @@ export async function comment(repo, sha, incident, state, body,
   });
   return { posted: true, url: created.html_url, reason: 'posted' };
 }
-
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2);

@@ -28,7 +28,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { kbIndexDir } from "./state-dir.mjs";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { invokedDirectly } from "./cli-entry.mjs";
 
 // Bump whenever the index's shape or anything feeding it (tokenizer, fields, weights) changes.
 export const INDEX_FORMAT = 5;

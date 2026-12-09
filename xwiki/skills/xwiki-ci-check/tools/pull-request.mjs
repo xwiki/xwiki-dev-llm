@@ -34,6 +34,7 @@
  * Environment: GH_TOKEN_BOT — the bot account's token, and deliberately nothing else.
  */
 
+import { exitAfterOutput } from '../../../scripts/cli-entry.mjs';
 import { readFileSync } from 'node:fs';
 import { LABEL, commentOnPullRequest as commentAsBot, github, openPullRequest as openAsBot }
   from '../../../scripts/bot-github.mjs';
@@ -95,10 +96,6 @@ export async function commentOnPullRequest({ repo, number, body, write = false }
   }
   return commentAsBot({ repo: `xwiki/${repo}`, number, body, write });
 }
-
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2);

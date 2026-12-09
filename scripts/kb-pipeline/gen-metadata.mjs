@@ -45,7 +45,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { invokedDirectly } from "../../xwiki/scripts/invoked-directly.mjs";
+import { invokedDirectly } from "../../xwiki/scripts/cli-entry.mjs";
 import {
   bodyHash, buildIndex, defaultRoot, isCorpusFile, loadSidecar, parseFrontmatter, search, sidecarOf,
   splitSections,

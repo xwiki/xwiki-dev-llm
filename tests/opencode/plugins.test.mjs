@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { invokedDirectly } from '../../xwiki/scripts/invoked-directly.mjs';
+import { invokedDirectly } from '../../xwiki/scripts/cli-entry.mjs';
 
 const HOME = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BUNFS_ARGV1 = '/$bunfs/root/src/index.js';
