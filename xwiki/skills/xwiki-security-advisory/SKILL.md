@@ -56,7 +56,7 @@ From the response's `fields`, collect:
 
 - `summary`, `description` (the vulnerability write-up, in JIRA wiki markup — usually has an
   `h2. Impact` / `h2. PoC` structure — lift the impact from it, never the PoC), `security` (confirms it's
-  restricted), `priority`, `versions` (Affects), `fixVersions`, `reporter`. An empty `security`
+  restricted), `priority`, `versions` (Affects), `fixVersions`, `reporter`, `labels`. An empty `security`
   means the issue is public: either it was disclosed, and the check below finds its published
   advisory, or it was filed public, and the policy's checklist ("Verify that the Confidential level
   is set") comes first — tell the user before drafting.
@@ -183,7 +183,7 @@ the vector of its own impact in JIRA and gets the advisory link (Step 6).
 | Patches | `fixVersions`: "has been patched in…" once the fix is committed on every branch, released or not (the advisory is only published after the releases); "will be fixed in…" before that. While `fixVersions` is still empty, take each maintained branch's next release from its root `pom.xml` (`kb/conventions/versioning.md`), and mark them as to be confirmed |
 | Workarounds | From the JIRA description if a mitigation is mentioned, or patching the fixed file in the deployed WAR (e.g. a template), else "no known workaround other than upgrading" |
 | References | The JIRA issue URL, plus the fix commit's SHA/URL on `master` (no backports) — use an explicit placeholder such as `[commit SHA once merged]` until the fix actually lands, matching the Patches row above |
-| Credit / Attribution | The name in the description when the issue has the `security_external_report` label (its JIRA `reporter` is then usually the security-list member who filed it); otherwise `reporter`, or a named security researcher from the description — **ask the user to confirm the reporter consents to be credited** before naming them. Credit type (GitHub's definitions): `finder` for the person who discovered the vulnerability, also when they reported it themselves; `reporter` only for someone who passed on a finding that isn't theirs. Also link their account in the Attribution section: `[@login](https://github.com/login)` |
+| Credit / Attribution | A security researcher named in the description, or, when the issue has the `security_external_report` label, in the comment recording a duplicate report — the JIRA `reporter` may have filed it for them; otherwise `reporter`. **Ask the user to confirm the person credited consents to it** before naming them. Credit type (GitHub's definitions): `finder` for the person who discovered the vulnerability, also when they reported it themselves; `reporter` only for someone who passed on a finding that isn't theirs. Also link their account in the Attribution section: `[@login](https://github.com/login)` |
 
 CWE: pick the closest match from https://cwe.mitre.org/data/index.html — this is a per-vulnerability
 judgment call, not something to default without reasoning about the actual flaw (e.g. broken access
