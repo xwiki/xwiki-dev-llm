@@ -184,7 +184,7 @@ export function extractMessages(command, cwd = process.cwd()) {
 // else), so the lazy quantifier cannot backtrack catastrophically on a long or hostile command.
 // Matching `\"` as a unit is what lets a doubly-wrapped script be extracted whole.
 const SHELL_WRAPPER = /\b(?:ba|z|k|d)?sh\s+-[A-Za-z]*c\s+(['"])((?:[^\\]|\\[\s\S])*?)\1/g;
-const MAX_WRAPPER_DEPTH = 3;
+export const MAX_WRAPPER_DEPTH = 3;
 
 // The directory holding `.git` (a directory, or a file in a worktree) above `dir`, or null.
 function findRepoRoot(dir) {
@@ -269,15 +269,21 @@ function messageViolations(message, cwd) {
 // and the code-span blanking apply to a wrapped message exactly as to a plain one.
 function checkWrappers(command, cwd, depth) {
   if (depth >= MAX_WRAPPER_DEPTH) return null;
-  SHELL_WRAPPER.lastIndex = 0; // the regex is module-level and /g — reset before each use
-  for (const m of command.matchAll(SHELL_WRAPPER)) {
-    // Inside a double-quoted shell string a backslash escapes the quote; inside a single-quoted one
-    // it is literal. Undo only the former, so the inner script is the text the shell would run.
-    const inner = m[1] === '"' ? m[2].replace(/\\(["\\$`])/g, "$1") : m[2];
+  for (const inner of wrappedScripts(command)) {
     const found = checkCommitText(inner, { cwd }, depth + 1);
     if (found) return found;
   }
   return null;
+}
+
+// The scripts a command runs through `sh -c "<script>"` (bash, zsh…), as the shell would see them.
+// Shared with check-comment-attribution.mjs, which bounds its recursion by MAX_WRAPPER_DEPTH too.
+export function wrappedScripts(command) {
+  SHELL_WRAPPER.lastIndex = 0; // the regex is module-level and /g — reset before each use
+  // Inside a double-quoted shell string a backslash escapes the quote; inside a single-quoted one
+  // it is literal. Undo only the former, so the inner script is the text the shell would run.
+  return [...command.matchAll(SHELL_WRAPPER)]
+    .map((m) => (m[1] === '"' ? m[2].replace(/\\(["\\$`])/g, "$1") : m[2]));
 }
 
 // Format the guidance shown to the model on a violation. Shared so every host reports the same
