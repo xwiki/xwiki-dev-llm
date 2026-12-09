@@ -39,11 +39,14 @@ test('commit text: `pushd` moves the repo a message is judged in, and where its 
   assert.deepEqual(claude(COMMIT_TEXT, jira, 'pushd sub && git commit -F msg.txt'), refused(AUTOLINK_BOB));
 });
 
-test('commit text: `cd -` is taken for a directory named `-`', () => {
+test('commit text: `cd -` and `popd` go back where a shell would; a `cd -` with nowhere known to go reads nothing', () => {
   const jira = makeRepo(SCOPED, { files: { 'pom.xml': JIRA_POM, 'msg.txt': MENTION } });
+  const gh = makeRepo(SCOPED, { files: { 'pom.xml': GH_POM } });
+  writeFiles(jira, { 'sub/other.txt': '' });
   assert.deepEqual(claude(COMMIT_TEXT, jira, 'git commit -F msg.txt'), refused(AUTOLINK_BOB));
-  // CURRENT BEHAVIOUR (known drift, fixed in the shell-commands PR): `cd -` moves to `<cwd>/-`, where
-  // msg.txt is not, so the message is unreadable and passes; commitDirs() would stay in the repo and read it.
+  assert.deepEqual(claude(COMMIT_TEXT, jira, 'cd sub && cd - && git commit -F msg.txt'), refused(AUTOLINK_BOB));
+  assert.deepEqual(claude(COMMIT_TEXT, gh, `pushd ${jira} && popd && git commit -m ${REF}`), NOTHING);
+  // The directory the session was in before is not known: the relative file is unreadable, and passes.
   assert.deepEqual(claude(COMMIT_TEXT, jira, 'cd - && git commit -F msg.txt'), NOTHING);
 });
 
@@ -84,7 +87,7 @@ test('comment attribution: the repo a gh comment goes to follows `cd` and `pushd
 
 // ---- check-diff.mjs: commitDirs() --------------------------------------------------------------
 
-test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `git -C`, and skips `cd -`', () => {
+test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `popd`, `cd -` and `git -C`', () => {
   const clean = makeRepo(SCOPED, { files: { 'pom.xml': JIRA_POM } });
   const dirty = makeRepo(SCOPED, { files: { 'pom.xml': JIRA_POM }, staged: { 'src/main/js/x.js': 'x();\n' } });
   const deny = refused(DIFF_LICENSE('src/main/js/x.js'));
@@ -92,7 +95,10 @@ test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `git -C`,
   assert.deepEqual(claude(DIFF, clean, `cd ${dirty} && git commit -m x`), deny);
   assert.deepEqual(claude(DIFF, clean, `pushd ${dirty} && git commit -m x`), deny);
   assert.deepEqual(claude(DIFF, clean, `git -C ${dirty} commit -m x`), deny);
-  assert.deepEqual(claude(DIFF, dirty, 'cd - && git commit -m x'), deny);
+  assert.deepEqual(claude(DIFF, dirty, `cd ${clean} && cd - && git commit -m x`), deny);
+  assert.deepEqual(claude(DIFF, dirty, `pushd ${clean} && popd && git commit -m x`), deny);
+  // A commit whose repo cannot be known (`cd -` before the line moved) is not checked.
+  assert.deepEqual(claude(DIFF, dirty, 'cd - && git commit -m x'), NOTHING);
   // The trailer is read from a heredoc message.
   assert.deepEqual(claude(DIFF, dirty, "git commit -F - <<'EOF'\nXWIKI-1: x\n\nDiff-Check: skip\nEOF"), NOTHING);
   // CURRENT BEHAVIOUR (suspected bug: a commit inside `bash -c '…'` is read in the session's cwd, since
@@ -105,7 +111,7 @@ test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `git -C`,
 
 // ---- check-maven-install.mjs: installDirs() ---------------------------------------------------------
 
-test('maven install: the repo an install builds follows `cd`, `pushd`, `-f`, and skips `cd -`', () => {
+test('maven install: the repo an install builds follows `cd`, `pushd`, `cd -` and `-f`', () => {
   const repo = makeRepo(SCOPED, { files: { 'pom.xml': `${LICENSE}<project><version>1.0-SNAPSHOT</version></project>\n`,
     'core/pom.xml': '<project/>\n' } });
   git(repo, 'checkout', '-q', '-b', 'feature-deploy-x');
@@ -115,11 +121,10 @@ test('maven install: the repo an install builds follows `cd`, `pushd`, `-f`, and
   assert.deepEqual(claude(MAVEN, elsewhere, `cd ${repo}/core && mvn install`), deny);
   assert.deepEqual(claude(MAVEN, elsewhere, `pushd ${repo} && mvn install`), deny);
   assert.deepEqual(claude(MAVEN, elsewhere, `mvn -f ${repo}/core/pom.xml install`), deny);
-  assert.deepEqual(claude(MAVEN, repo, 'cd - && mvn install'), deny);
-  // CURRENT BEHAVIOUR (suspected bug: `cd -` is skipped rather than taken back to the previous directory,
-  // so after `cd <repo> && cd -` the install is still read as the repo's, where a shell would be back in
-  // the plain directory; the refusal errs on the safe side).
-  assert.deepEqual(claude(MAVEN, elsewhere, `cd ${repo} && cd - && mvn install`), deny);
+  assert.deepEqual(claude(MAVEN, elsewhere, `cd ${repo} && cd - && mvn install`), NOTHING);
+  assert.deepEqual(claude(MAVEN, repo, `cd ${elsewhere} && cd - && mvn install`), deny);
+  // An install whose repo cannot be known (`cd -` before the line moved) is let through.
+  assert.deepEqual(claude(MAVEN, repo, 'cd - && mvn install'), NOTHING);
   // CURRENT BEHAVIOUR (suspected bug: an install inside `bash -c "…"` is not seen at all, the quoted script
   // being one token, unlike the commit/PR text and attribution guards, which parse sh -c wrappers).
   assert.deepEqual(claude(MAVEN, elsewhere, `bash -c "cd ${repo} && mvn install"`), NOTHING);

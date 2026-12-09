@@ -36,8 +36,7 @@ const OWN_REPO = /^(?:-D)?maven\.repo\.local=./;
  * directory). A run whose directory cannot be known is left out. Empty when the line does not parse.
  */
 export function installDirs(command, cwd) {
-  // TEMPORARY, until the `cd -` fix after the shell-commands refactor: `cd -` is ignored.
-  const parsed = typeof command === "string" && MAYBE_MAVEN.test(command) && parseLine(command, cwd, { legacyCd: "stay" });
+  const parsed = typeof command === "string" && MAYBE_MAVEN.test(command) && parseLine(command, cwd);
   if (!parsed) return [];
   const dirs = new Set();
   for (const { tokens, dir } of parsed.commands) {

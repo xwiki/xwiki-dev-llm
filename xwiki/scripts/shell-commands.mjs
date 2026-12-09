@@ -3,13 +3,14 @@
 // shell, so its callers only filter what it returns. Not a shell: good enough for the shapes an agent
 // writes. Its contract:
 //
-//   parseLine(command, cwd, options) → { commands, bodies }, or null when the quoting does not balance
+//   parseLine(command, cwd) → { commands, bodies }, or null when the quoting does not balance
 //   (every caller then treats the line as "cannot tell"). Each command is `{ tokens, piped, dir }`:
 //     - tokens: `{ value, flag }`, `flag` telling an unquoted token (`-m`) from a quoted value that
 //       merely looks like one; a token holding a HEREDOC placeholder is fed the body of `bodies` it names;
 //     - piped: its stdin is the previous command's output;
-//     - dir: the absolute directory it runs in, `cwd` moved by the `cd`s and `pushd`s before it, or null
-//       when that cannot be known (`cd "$X"`); each caller decides what an unknown directory means to it.
+//     - dir: the absolute directory it runs in, `cwd` moved as a shell would by the `cd`, `cd -`,
+//       `pushd` and `popd` before it, or null when that cannot be known (`cd "$X"`, a `cd -` before any
+//       move); each caller decides what an unknown directory means to it.
 //   subcommand(cmd, "git" | "gh") → { name, args, dir } or null: the subcommand after the program's
 //   global options (`git -C dir -c k=v commit`), the tokens after it, and `cmd.dir` moved by git's `-C`.
 //   resolvePath(dir, path) → an absolute path, `~` expanded, or null when it cannot be known.
@@ -156,10 +157,7 @@ export function resolvePath(dir, path) {
 // `cd -` (back to the directory the previous move left, unknown before the line's first move), `pushd
 // dir` and `popd` (a stack the line starts empty). Returns a function taking one command's tokens, which
 // answers where that command runs, then applies the command's own move to those after it.
-// TEMPORARY, removed by the fix after this refactor: `legacyCd` reproduces the two readers' ways of
-// getting `cd -` wrong, "literal" (a directory named `-`) or "stay" (ignored), both ignoring a bare `cd`
-// and `popd`.
-function directories(cwd, { legacyCd } = {}) {
+function directories(cwd) {
   let dir = cwd ?? null;
   let previous = null;
   const stack = [];
@@ -171,11 +169,7 @@ function directories(cwd, { legacyCd } = {}) {
     const here = dir;
     const name = tokens[0]?.value;
     const args = tokens.slice(1).map((t) => t.value);
-    if (legacyCd) {
-      const arg = args[0];
-      const moves = name === "cd" || name === "pushd";
-      if (moves && arg !== undefined && (legacyCd === "literal" || arg !== "-")) dir = resolvePath(dir, arg);
-    } else if (name === "cd") {
+    if (name === "cd") {
       // `-L`, `-P`, `-e`, `-@` choose how symbolic links are followed, which leaves the path as written.
       let k = 0;
       while (k < args.length && /^-[LPe@]+$/.test(args[k])) k++;
@@ -203,10 +197,10 @@ function directories(cwd, { legacyCd } = {}) {
 }
 
 /** A line's simple commands, each with the directory it runs in: see the contract at the top. */
-export function parseLine(command, cwd, options = {}) {
+export function parseLine(command, cwd) {
   const parsed = typeof command === "string" && simpleCommands(command);
   if (!parsed) return null;
-  const move = directories(cwd, options);
+  const move = directories(cwd);
   return {
     commands: parsed.commands.map(({ tokens, piped }) => ({ tokens, piped, dir: move(tokens) })),
     bodies: parsed.bodies,

@@ -33,7 +33,7 @@
 import { readFileSync } from "node:fs";
 
 import {
-  commandReader, MAX_WRAPPER_DEPTH, messageOptions, READER_QUIRKS, wrappedScripts,
+  commandReader, MAX_WRAPPER_DEPTH, messageOptions, wrappedScripts,
 } from "./check-commit-text.mjs";
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, isScopedRepo } from "./repo-scope.mjs";
@@ -91,7 +91,7 @@ function payloadText(text) {
 // when the text could not be read. Recurses into `sh -c` wrappers, MAX_WRAPPER_DEPTH deep.
 export function commentTexts(command, cwd = process.cwd(), depth = 0) {
   if (!command || typeof command !== "string") return [];
-  const parsed = parseLine(command, cwd, READER_QUIRKS);
+  const parsed = parseLine(command, cwd);
   const texts = [];
   if (parsed) {
     const { expand, fileText } = commandReader(parsed);

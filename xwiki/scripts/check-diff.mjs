@@ -496,8 +496,7 @@ export function formatFindings(findings) {
  * wrapped in `bash -c "…"`).
  */
 function commitDirs(command, cwd) {
-  // TEMPORARY, until the `cd -` fix after the shell-commands refactor: `cd -` is ignored.
-  const commits = (parseLine(command, cwd, { legacyCd: "stay" })?.commands ?? [])
+  const commits = (parseLine(command, cwd)?.commands ?? [])
     .map((cmd) => subcommand(cmd, "git")).filter((git) => git?.name === "commit");
   return commits.length ? [...new Set(commits.map((git) => git.dir).filter(Boolean))] : [cwd];
 }

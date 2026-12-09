@@ -44,10 +44,6 @@ function blankCodeSpans(text) {
   return text.replace(/`[^`\n]*(?:\n(?!\s*\n)[^`\n]*)*`/g, (m) => " ".repeat(m.length));
 }
 
-// TEMPORARY, until the `cd -` fix after the shell-commands refactor: how this reader (and
-// check-comment-attribution.mjs's) has always read `cd -` — as a directory named `-`.
-export const READER_QUIRKS = { legacyCd: "literal" };
-
 // The options among `args` that carry message text: `[kind, value]` pairs, kind "text" (`-m`, `--body`)
 // or "file" (`-F`, `--file`, `--body-file`). `short` maps a short option letter to its kind, `long` a
 // long option's name; short options may be clustered (`-am`) or take their value attached (`-mmsg`).
@@ -121,7 +117,7 @@ export function commandReader({ commands, bodies }) {
 // the rest of a compound command, whose heredocs and arguments may well hold `@Annotations`. `dir` is
 // where that command runs (parseLine()'s, moved by a commit's `git -C`), null when it cannot be known.
 export function extractMessages(command, cwd = process.cwd()) {
-  const parsed = parseLine(command, cwd, READER_QUIRKS);
+  const parsed = parseLine(command, cwd);
   if (!parsed) return [];
   const { expand, fileText } = commandReader(parsed);
   const { commands } = parsed;
