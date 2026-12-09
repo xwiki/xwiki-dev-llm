@@ -65,6 +65,11 @@ A change with no effect on users or extension developers (refactoring, build-onl
 require an issue; when one is filed it takes the **`Development Issues only`** component, which is excluded
 from the release notes.
 
+**Translations made on l10n.xwiki.org (Weblate) get no issue** and no release-note entry; never file one
+in a product project (`XWIKI`, `XCOMMONS`, `XRENDERING`…) — to track one anyway, use the
+`l10n.xwiki.org` component of `XINFRA`. A **translation key** issue (e.g. a missing key) is the
+exception: it goes in the project of the module holding the key, and is in the release notes.
+
 ## Issue-field conventions (every issue type)
 
 These field conventions are **durable**; the version *values* they resolve to are volatile (see
@@ -84,7 +89,9 @@ below). When filing/curating an issue — Bug, Idea, Improvement, New Feature **
 - **A regression** — label `regression`; Priority **Blocker** when the regression was introduced
   less than two years ago, otherwise **Critical**; assign a developer as soon as possible.
 - **Labels** — lowercase and without a version: `tomcat` plus "Tomcat 9.x" in the Environment field,
-  not `tomcat9`. Also `l10n` on every issue with the Localization component.
+  not `tomcat9`. Also `l10n` on every issue with the Localization component, and `onboarding` on a
+  simple issue a newcomer can take. The optional **Difficulty** field rates an issue (Trivial, Easy,
+  Medium, Hard, Very hard, Unknown): Easy ones suit newcomers.
 - **An accessibility issue** — search the open `wcag` issues first; a new one takes the label `wcag`,
   the broken success criterion's number and name in the `WCAG 2.1 Rule ids` field (`2.4.1 Bypass
   Blocks`), and a screenshot of the element showing both the page and its DOM tree.
@@ -227,6 +234,9 @@ Component/s against its committed files (*Issue-field conventions*). The distinc
   the image becoming multi-arch).
 - **Won't Fix, Duplicate, Cannot Reproduce, Invalid, Inactive** → **no Fix Version/s**, or the issue shows
   up in that version's release notes.
+
+A **UI design Task** (non-code, `Development Issues only`) is closed only once its proposal is on the
+forum **and** an up-to-date design.xwiki.org page exists; its `Documentation` field points to that page.
 
 ### Fill the custom fields when closing
 

@@ -1,8 +1,9 @@
 ---
 title: Code style and structural conventions
 stability: durable
-summary: Line length, license headers, the component system, the javax→jakarta migration, and the
-  -legacy module rules for XWiki Java code.
+summary: Line length, license headers, Javadoc form, file encoding, Optional and JSpecify nullability,
+  clone/equals/hashCode/toString, the component system, the javax→jakarta migration, the -legacy module
+  rules, and suppressing Checkstyle or Sonar warnings in XWiki Java code.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HAlwayswriteJavadoconseverallines
@@ -17,6 +18,9 @@ applies-when:
   - '@SuppressWarnings\(\s*"java:'
   - '^\s*/\*\*\s*\S.*\*/\s*$'
   - '\bsonar\.issue\.ignore\b'
+  - '\bCloneable\b'
+  - '\bToStringBuilder\b'
+  - '//\s*CHECKSTYLE:'
 ---
 
 # Code style and structural conventions
@@ -75,6 +79,24 @@ Use the XWiki **Component system** (`@Component`, `@Inject`, `@Role`, declared i
 `META-INF/components.txt`) rather than passing context objects around in new code. See
 [[component-system]] for how it works.
 
+## Null and `Optional` in APIs
+
+- A method that can return nothing returns **`Optional`** (a deviation needs a reason) — **except one
+  callable from Velocity** (a script service, anything a script reaches): Velocity cannot handle
+  `Optional` until XCOMMONS-1930 is fixed, so it returns `null`, annotated `@Nullable`.
+- Nullability is annotated with **JSpecify** (`org.jspecify.annotations.Nullable`), never
+  `javax.annotation.*` (JSR-305) nor `jakarta.annotation.*`: the jakarta rule below does not cover it.
+  `@Nullable` goes on the API contract (the interface or abstract method), not again on the
+  implementation; no `@CheckForNull` (Sonar already takes JSpecify's `@Nullable` as strong).
+  `@NullMarked` (usually in `package-info.java`) is adopted one module at a time, never blanket on a
+  legacy module such as oldcore.
+
+## Copying an object: no `clone()`
+
+- Never implement `clone()`/`Cloneable` (Sonar `java:S2975`): write a copy constructor or a `copy()`
+  method. Deprecate an existing `clone()` in favour of one progressively, where compatibility
+  allows. Its Sonar findings are marked Accepted.
+
 ## javax → jakarta migration
 
 The project is **migrating away from `javax.*` in favour of `jakarta.*`**. In new code prefer the
@@ -111,7 +133,10 @@ Conventions (all verifiable with `grep -rn -B4 '@SuppressWarnings("java:S'`):
 - The comment states the reason as it applies to the code now — see [[code-comments]].
 
 A Checkstyle suppression is a different mechanism and does not affect Sonar: a class-level
-`@SuppressWarnings("checkstyle:MultipleStringLiterals")` does **not** suppress `java:S1192`.
+`@SuppressWarnings("checkstyle:MultipleStringLiterals")` does **not** suppress `java:S1192`. Where no
+annotation is allowed (a statement), `// CHECKSTYLE:<Rule>` skips the next line and
+`// CHECKSTYLE:<Rule>(n)` the next n, below the `//` comment stating why. A Sonar issue on such a
+statement, where `@SuppressWarnings` cannot go, is an exception: it is marked in the SonarCloud UI.
 
 When the same reason would be repeated at many sites, silence the rule once instead: declare it in the
 `<properties>` of the xwiki-commons **root** `pom.xml` (SonarQube only honours issue exclusions on the
