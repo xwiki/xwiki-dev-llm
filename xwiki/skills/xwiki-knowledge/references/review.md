@@ -10,9 +10,10 @@ it), names which gate items it changes and how; apply those in place of the item
 ## Per fact
 
 List every fact the PR adds or changes — a rule, a trap, a mapping, a routing line in a skill
-description — and give each one row with one cell per gate item: ✅ passes, ❌ fails (with a note
-letter), — does not apply. A skipped check then shows as a missing cell. Each ❌ gets a note under the
-table carrying its evidence: the page, the line, the query and what it returned.
+description — and give each one row with one cell per item of the gate checklist in SKILL.md (*EXTEND*),
+all of them: ✅ passes, ❌ fails (with a note letter), — does not apply. A skipped check then shows as a
+missing cell. Each ❌ gets a note under the table carrying its evidence: the page, the line, the query and
+what it returned. The items below are only those where the reviewer's check goes beyond the author's:
 
 - **Agreed upstream** — open each dev.xwiki.org or contrib.xwiki.org page in the file's `sources:`: it
   must state the rule, and the rule must not contradict the rest of that page. In this plugin's
