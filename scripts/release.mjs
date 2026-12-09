@@ -122,6 +122,17 @@ const release = async () => {
         return [];
       }
     };
+    // A hook is a script (and its mode argument) run on an event: a new one under an event that already
+    // had hooks is a capability too, which the event names alone would not show.
+    const hookCommands = (json) => {
+      try {
+        return [...new Set(Object.entries(JSON.parse(json).hooks ?? {}).flatMap(([event, groups]) =>
+          groups.flatMap((g) => (g.hooks ?? []).map((h) =>
+            `${event} ${String(h.command ?? "").replace(/^.*[/\\]scripts[/\\]/, "").replace(/"/g, "")}`))))];
+      } catch {
+        return [];
+      }
+    };
     const mcp = showAt(rev, "xwiki/.mcp.json");
     const hooks = showAt(rev, "xwiki/hooks/hooks.json");
     const plugins = (git(["ls-tree", "-r", "--name-only", rev, "--", "xwiki/opencode/plugins/"]) || "")
@@ -130,7 +141,7 @@ const release = async () => {
     return {
       skill: skills,
       "MCP server": mcp ? keys(mcp, (o) => o.mcpServers) : [],
-      hook: hooks ? keys(hooks, (o) => o.hooks) : [],
+      hook: hooks ? hookCommands(hooks) : [],
       "opencode plugin": plugins,
     };
   };

@@ -75,8 +75,9 @@ what has already shipped. It exits having done nothing when no file under `xwiki
 running it is always safe.
 
 The segment is derived, not asked for: **minor** when the capability *inventory* changes between the
-last tag and `HEAD` — a skill, an MCP server in `xwiki/.mcp.json`, a hook, or a file under
-`xwiki/opencode/plugins/` added or removed — and **patch** for everything else under `xwiki/`. A
+last tag and `HEAD` — a skill, an MCP server in `xwiki/.mcp.json`, a hook (a script run on an event of
+`xwiki/hooks/hooks.json`, even one that had hooks already), or a file under `xwiki/opencode/plugins/`
+added or removed — and **patch** for everything else under `xwiki/`. A
 **major** is never derived. To override, either put a `Release-Bump: minor` (or `major`) trailer in a commit message —
 the escape hatch for a change whose significance the file list cannot show — or run the workflow by
 hand (`workflow_dispatch`) with an explicit segment.
@@ -110,13 +111,13 @@ Inside `xwiki/`:
   `scripts/repo-scope.mjs`, shared with the KB pointer hooks (`scripts/kb-hooks.mjs`) and the commit
   diff check. The pointer hooks see an edit made through Bash (`sed -i`, a heredoc, a script) by a
   `PostToolUse` hook that diffs the work tree against a per-session snapshot; `scripts/shell-commands.mjs`
-  is the shell-command parser they share with the commit/PR text guard and the commit diff check.
+  is the shell-command parser they share with the commit/PR text guard, the comment attribution guard
+  and the commit diff check.
 - **`scripts/state-dir.mjs`** — the only place that decides where the plugin keeps per-machine state
   outside a repo (`XDG_STATE_HOME`/`LOCALAPPDATA` and their fallbacks): the work directory
   (`workRoot()`, used by the `SessionStart` hook), the Docker IT slot files (`itSlotDir()`, used
   by `xwiki-it-slot.mjs`), the commit skill gate's per-session files (`skillGateDir()`) and the Kimi
-  sessions already given the org conventions (`orgInjectDir()`) and the pull requests the PR review
-  watcher follows per session (`prReviewWatchDir()`). Never recompute those paths in another script, and never restate the
+  sessions already given the org conventions (`orgInjectDir()`). Never recompute those paths in another script, and never restate the
   platform rules in a doc — `docs/setup.md`'s `XWIKI_LLM_WORK` table row is the one human-readable copy,
   and the hook injects the resolved absolute path so `xwiki-org.md` and the skills can just say "the
   work directory". Run directly, the script prints that work root: that is how opencode gets it,
