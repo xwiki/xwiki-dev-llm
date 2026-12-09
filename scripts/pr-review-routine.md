@@ -12,9 +12,10 @@ on top: finding the PR, what must never be trusted or run, and how the result is
 
 ## Routine config
 
-- **Trigger:** GitHub, event `pull_request.opened`, filter *Is draft* equals `false` (a draft PR sends
-  `pull_request.opened.draft` instead, so it does not fire). Add the `ready_for_review` action when the
-  trigger offers it; until then a PR opened as a draft is reviewed by hand (*Run now*, below). Not `synchronize`: a review per push would bury the first one.
+- **Trigger:** GitHub, two events: `pull_request.opened` with the filter *Is draft* equals `false` (a
+  draft PR sends `pull_request.opened.draft` instead, so it does not fire), and
+  `pull_request.ready_for_review`, so a draft is reviewed once it is marked ready. Not `synchronize`: a
+  review per push would bury the first one.
 - **Repository:** `xwiki/xwiki-dev-llm`, first in the list, so a triggered session starts on the PR's
   head commit.
 - **Model:** Opus 5. **Tools:** Bash, Read, Write, Edit, Glob, Grep, WebFetch, Agent (the verifier).
@@ -34,7 +35,7 @@ on top: finding the PR, what must never be trusted or run, and how the result is
   ```
 
 - **Run now** on a draft, or to review again after new pushes: give `PR <number>` as the run's text.
-- **Fallback trigger**, if fork PRs or drafts marked ready turn out not to fire the GitHub trigger: an
+- **Fallback trigger**, if fork PRs turn out not to fire the GitHub trigger (untested): an
   API trigger on the routine, and a workflow on `pull_request_target` [`opened`, `ready_for_review`]
   that skips drafts and POSTs `{"text": "PR <n>"}` to its fire URL, the token in a repo secret. Safe
   under `pull_request_target` because it checks out nothing. Remove the GitHub trigger then, or each PR
