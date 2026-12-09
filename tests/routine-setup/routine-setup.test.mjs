@@ -153,7 +153,9 @@ test('an unknown module or a malformed --plugin is refused before anything runs'
   }
 });
 
-test('a download that hangs is stopped at the time limit and says so', () => {
+test('a download that hangs is stopped at the time limit and says so', {
+  skip: spawnSync('sh', ['-c', 'command -v timeout']).status !== 0 && 'no timeout command here',
+}, () => {
   const r = run(['base'], { env: { STUB_APT_UPDATE_SLEEP: '5', ROUTINE_SETUP_TIMEOUT: '1' } });
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /timed out after 1s: .*apt-get .*update/);

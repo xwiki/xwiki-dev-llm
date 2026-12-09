@@ -11,10 +11,11 @@
 # reviewed one the day it is pasted. The field holds one line that fetches this file from master and
 # names the modules the environment needs:
 #
-#   curl -fsSL https://raw.githubusercontent.com/xwiki/xwiki-dev-llm/master/xwiki/scripts/routine-setup.sh -o /tmp/routine-setup.sh && bash /tmp/routine-setup.sh <modules>
+#   curl -fsSL --max-time 60 https://raw.githubusercontent.com/xwiki/xwiki-dev-llm/master/xwiki/scripts/routine-setup.sh -o /tmp/routine-setup.sh && bash /tmp/routine-setup.sh <modules>
 #
 # Downloaded first, never piped into bash: a failed fetch then fails the setup, where `curl … | bash`
-# would give bash an empty script and report success with nothing installed.
+# would give bash an empty script and report success with nothing installed. `--max-time` because the
+# fetch runs before this script can limit anything.
 #
 # The modules go on that line because the environment's variables are not set yet when its setup
 # script runs. With no module, every module but the extra plugins runs, which is what the shared
@@ -56,8 +57,10 @@ export GIT_TERMINAL_PROMPT=0
 # Seconds a download may take, apt's included; only a test changes it.
 NETWORK_TIMEOUT="${ROUTINE_SETUP_TIMEOUT:-600}"
 
-# Runs a command under the time limit, saying so when it is reached.
+# Runs a command under the time limit, saying so when it is reached. Without `timeout` (stock macOS,
+# where only the tests run it), the command runs unlimited.
 limited() {
+  command -v timeout > /dev/null || { "$@"; return; }
   local status=0
   timeout "${NETWORK_TIMEOUT}" "$@" || status=$?
   [[ ${status} -eq 124 ]] && echo "routine-setup: timed out after ${NETWORK_TIMEOUT}s: $*"
