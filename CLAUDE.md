@@ -109,7 +109,8 @@ Inside `xwiki/`:
   outside a repo (`XDG_STATE_HOME`/`LOCALAPPDATA` and their fallbacks): the work directory
   (`workRoot()`, used by the `SessionStart` hook), the Docker IT slot files (`itSlotDir()`, used
   by `xwiki-it-slot.mjs`), the commit skill gate's per-session files (`skillGateDir()`) and the Kimi
-  sessions already given the org conventions (`orgInjectDir()`). Never recompute those paths in another script, and never restate the
+  sessions already given the org conventions (`orgInjectDir()`) and the pull requests the PR review
+  watcher follows per session (`prReviewWatchDir()`). Never recompute those paths in another script, and never restate the
   platform rules in a doc — `docs/setup.md`'s `XWIKI_LLM_WORK` table row is the one human-readable copy,
   and the hook injects the resolved absolute path so `xwiki-org.md` and the skills can just say "the
   work directory". Run directly, the script prints that work root: that is how opencode gets it,
