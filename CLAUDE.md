@@ -51,6 +51,12 @@ A PR that touches `xwiki/kb/`, a skill or `xwiki-org.md` is also judged against 
 gate, per fact: load that skill and follow its `references/review.md`. This repository changes none of
 the gate's items.
 
+A PR that writes or enforces a rule on AI use (disclosure, attribution, confidential data, automated
+agents), in the KB, a skill, a hook or a routine, is also checked against the live
+[AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy): a rule the policy contradicts must
+not merge, and one stricter than the policy, in a skill, a hook or a routine, must say it is this plugin's
+own, not the project's. A KB rule still goes through the gate, whose *Agreed upstream* item it must pass.
+
 A Claude routine runs this review on every pull request opened here and posts it as one review comment,
 under the bot's name; it never approves nor blocks. Its prompt is `scripts/pr-review-routine.md`, read
 from `master` so that a PR cannot rewrite its own review, and it writes only through

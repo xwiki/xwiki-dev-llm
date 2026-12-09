@@ -8,7 +8,7 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy
   - https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiRESTfulAPI#HAuthentication
 provenance: official
-last-confirmed: 2026-12-07
+last-confirmed: 2026-12-09
 related: [servers/jenkins.md, servers/jira.md, servers/develocity.md, sonarqube/verification.md]
 ---
 
@@ -109,8 +109,9 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
 A forum post, JIRA description or comment, or GitHub comment an LLM co-wrote goes out under the
 developer's name, so it ends with `PS: This post was co-written with Claude Code.` (plus what else it
 did, when that matters). Commits and PRs (`xwiki-pull-request`) and comments whose tool appends its
-own footer (`xwiki-ci-check`) are attributed their own way. The project's rules on AI use (disclosure,
-confidential data, automated agents) are its [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy).
+own footer (`xwiki-ci-check`) are attributed their own way. The PS is this plugin's rule: the project's
+[AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) (all rules on AI use) requires
+a contributor's disclosure only in commits and security reports.
 
 ## Verifying volatile facts
 

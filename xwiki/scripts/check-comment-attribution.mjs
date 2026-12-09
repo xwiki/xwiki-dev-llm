@@ -139,7 +139,8 @@ export function checkCommentAttribution(tool, input, { cwd = process.cwd() } = {
 
 export const COMMENT_ATTRIBUTION_MESSAGE =
   "Unattributed comment\n" +
-  "This comment goes out under the developer's name, so it must say an LLM co-wrote it: end it with " +
+  "This comment goes out under the developer's name, so this plugin requires it to say an LLM co-wrote " +
+  "it: end it with " +
   "`PS: This post was co-written with Claude Code.` (kb/servers/index.md, \"Posts an LLM co-wrote\"), " +
   "then post it again.\n";
 
