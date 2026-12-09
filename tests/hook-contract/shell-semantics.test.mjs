@@ -61,6 +61,9 @@ test('commit text: heredocs, $(cat <<EOF), stdin and sh -c wrappers carry the me
     "sh -c \"cd sub && git commit -m 'XWIKI-1: Fix\n\nThanks @bob'\"",
   ];
   for (const command of cases) assert.deepEqual(claude(COMMIT_TEXT, repo, command), refused(AUTOLINK_BOB), command);
+  // A wrapped script starts where the wrapper runs: its message file is read there.
+  writeFiles(repo, { 'sub/msg.txt': MENTION });
+  assert.deepEqual(claude(COMMIT_TEXT, repo, "cd sub && bash -c 'git commit -F msg.txt'"), refused(AUTOLINK_BOB));
   // A heredoc that edits a file before the commit is not its message.
   assert.deepEqual(claude(COMMIT_TEXT, repo, "cat > Foo.java <<'EOF'\n@Component\nEOF\ngit commit -am 'XWIKI-1: Fix'"), NOTHING);
 });
@@ -101,11 +104,10 @@ test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `popd`, `
   assert.deepEqual(claude(DIFF, dirty, 'cd - && git commit -m x'), NOTHING);
   // The trailer is read from a heredoc message.
   assert.deepEqual(claude(DIFF, dirty, "git commit -F - <<'EOF'\nXWIKI-1: x\n\nDiff-Check: skip\nEOF"), NOTHING);
-  // CURRENT BEHAVIOUR (suspected bug: a commit inside `bash -c '…'` is read in the session's cwd, since
-  // commitDirs() sees no simple `git commit`, so the `cd` inside the wrapper is lost and the dirty repo
-  // goes unchecked. Claude Code's `if: Bash(git *)` does not even start the hook for it; Kimi Code and
-  // opencode do).
-  assert.deepEqual(claude(DIFF, clean, `bash -c 'cd ${dirty} && git commit -m x'`), NOTHING);
+  // A commit wrapped in `bash -c '…'` is read where the wrapper's script runs.
+  assert.deepEqual(claude(DIFF, clean, `bash -c 'cd ${dirty} && git commit -m x'`), deny);
+  assert.deepEqual(claude(DIFF, clean, `cd ${dirty} && sh -c 'git commit -m x'`), deny);
+  assert.deepEqual(claude(DIFF, dirty, `bash -c 'cd ${clean} && git commit -m x'`), NOTHING);
   assert.deepEqual(claude(DIFF, dirty, "bash -c 'git commit -m x'"), deny);
 });
 
@@ -125,7 +127,7 @@ test('maven install: the repo an install builds follows `cd`, `pushd`, `cd -` an
   assert.deepEqual(claude(MAVEN, repo, `cd ${elsewhere} && cd - && mvn install`), deny);
   // An install whose repo cannot be known (`cd -` before the line moved) is let through.
   assert.deepEqual(claude(MAVEN, repo, 'cd - && mvn install'), NOTHING);
-  // CURRENT BEHAVIOUR (suspected bug: an install inside `bash -c "…"` is not seen at all, the quoted script
-  // being one token, unlike the commit/PR text and attribution guards, which parse sh -c wrappers).
-  assert.deepEqual(claude(MAVEN, elsewhere, `bash -c "cd ${repo} && mvn install"`), NOTHING);
+  // An install wrapped in `bash -c "…"` is read where the wrapper's script runs.
+  assert.deepEqual(claude(MAVEN, elsewhere, `bash -c "cd ${repo} && mvn install"`), deny);
+  assert.deepEqual(claude(MAVEN, repo, `bash -c "cd ${elsewhere} && mvn install"`), NOTHING);
 });

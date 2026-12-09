@@ -4,10 +4,13 @@
 // writes. Its contract:
 //
 //   parseLine(command, cwd) → { commands, bodies }, or null when the quoting does not balance
-//   (every caller then treats the line as "cannot tell"). Each command is `{ tokens, piped, dir }`:
+//   (every caller then treats the line as "cannot tell"). Each command is `{ tokens, piped, depth, dir }`:
 //     - tokens: `{ value, flag }`, `flag` telling an unquoted token (`-m`) from a quoted value that
 //       merely looks like one; a token holding a HEREDOC placeholder is fed the body of `bodies` it names;
 //     - piped: its stdin is the previous command's output;
+//     - depth: 0, or how many shell wrappers deep it is: the script of a `bash -c '…'` (sh, zsh, ksh,
+//       dash; `-lc` too) is parsed in its turn, MAX_WRAPPER_DEPTH deep, its commands following the
+//       wrapper's and starting in its directory; a script that does not parse adds nothing;
 //     - dir: the absolute directory it runs in, `cwd` moved as a shell would by the `cd`, `cd -`,
 //       `pushd` and `popd` before it, or null when that cannot be known (`cd "$X"`, a `cd -` before any
 //       move); each caller decides what an unknown directory means to it.
@@ -29,8 +32,8 @@ export const HEREDOC = /\u0001(\d+)\u0001/;
 // placeholder, and its body — the lines after the operator's line up to the one that is TAG (or TAG
 // followed by the `)` closing a `$(cat <<EOF …)`) — is removed, so what remains parses as a command
 // line and each body stays tied to the command it feeds. An operator whose terminator never comes is
-// left alone: it was text (`a << b` in a message), not a heredoc.
-export function extractHeredocs(command) {
+// left alone: it was text (`a << b` in a message), not a heredoc. Placeholders count from `first`.
+export function extractHeredocs(command, first = 0) {
   const lines = command.split("\n");
   const bodies = [];
   const out = [];
@@ -45,7 +48,7 @@ export function extractHeredocs(command) {
       bodies.push(lines.slice(next, j).join("\n"));
       rest += end.exec(lines[j])[1] ?? "";
       next = j + 1;
-      return ` \u0001${bodies.length - 1}\u0001 `;
+      return ` \u0001${first + bodies.length - 1}\u0001 `;
     });
     out.push(line + rest);
     i = next - 1;
@@ -134,14 +137,6 @@ export function simpleCommands(command) {
   return commands && { commands, bodies };
 }
 
-const GIT_COMMIT = /(?:^|[\s;&|(`"'])git(?:\s+-[cC]\s+\S+|\s+--?[\w.-]+(?:=\S+)?)*\s+commit(?=$|[\s;&|)`"'])/;
-/** Whether a shell command runs `git commit` (also `git -C dir commit`, after `&&`, inside `bash -c "…"`). */
-export const isGitCommit = (command) => typeof command === "string" && GIT_COMMIT.test(command);
-
-/** Whether the commit also takes changes not staged yet: `-a`/`--all`, or a `git add` in the same command. */
-export const takesUnstaged = (command) => /(?:^|[\s;&|(])git\s+add\b/.test(command)
-  || /\scommit\b.*?\s(?:-[a-zA-Z]*a[a-zA-Z]*|--all)(?=\s|$)/.test(command);
-
 // A path whose value the shell computes (a variable, a command substitution, `~user`) cannot be known.
 const UNKNOWN_PATH = /[$`]|^~[^/]/;
 
@@ -196,15 +191,41 @@ function directories(cwd) {
   };
 }
 
+export const MAX_WRAPPER_DEPTH = 3;
+const SHELL = /^(?:ba|z|k|d)?sh$/;
+
+// The script a command runs through a shell's `-c` (`bash -c '…'`, `sh -lc "…"`), or undefined.
+function wrappedScript(tokens) {
+  const at = tokens.findIndex((t) => t.flag && SHELL.test(t.value.replace(/^.*\//, "")));
+  if (at === -1) return undefined;
+  for (let i = at + 1; i < tokens.length - 1 && tokens[i].flag && tokens[i].value.startsWith("-"); i++) {
+    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(tokens[i].value)) return tokens[i + 1].value;
+  }
+  return undefined;
+}
+
 /** A line's simple commands, each with the directory it runs in: see the contract at the top. */
 export function parseLine(command, cwd) {
-  const parsed = typeof command === "string" && simpleCommands(command);
-  if (!parsed) return null;
-  const move = directories(cwd);
-  return {
-    commands: parsed.commands.map(({ tokens, piped }) => ({ tokens, piped, dir: move(tokens) })),
-    bodies: parsed.bodies,
+  if (typeof command !== "string") return null;
+  const bodies = [];
+  const commands = [];
+  // A heredoc the outer line already pulled out of a script keeps its placeholder; the script's own are
+  // numbered after the line's.
+  const parse = (line, start, depth) => {
+    const heredocs = extractHeredocs(line, bodies.length);
+    const parsed = parseCommands(heredocs.stripped);
+    if (!parsed) return false;
+    bodies.push(...heredocs.bodies);
+    const move = directories(start);
+    for (const { tokens, piped } of parsed) {
+      const cmd = { tokens, piped, dir: move(tokens), depth };
+      commands.push(cmd);
+      const script = depth < MAX_WRAPPER_DEPTH ? wrappedScript(tokens) : undefined;
+      if (script !== undefined) parse(script, cmd.dir, depth + 1);
+    }
+    return true;
   };
+  return parse(command, cwd ?? null, 0) ? { commands, bodies } : null;
 }
 
 // Each program's global options that take their value as the next token.

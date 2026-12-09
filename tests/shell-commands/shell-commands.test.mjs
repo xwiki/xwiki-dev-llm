@@ -76,3 +76,19 @@ test('heredoc bodies stay tied to their command; unbalanced quoting is null', ()
   assert.ok(commands[1].tokens.some((t) => t.value.includes('\u00010\u0001')));
   assert.equal(parseLine("git commit -m 'x", CWD), null);
 });
+
+test('a shell wrapper\'s script is parsed in its turn, starting where the wrapper runs, without moving the line', () => {
+  const { commands, bodies } = parseLine(`cd a && bash -c 'cd b && git commit -F - <<EOF\nmsg\nEOF' && pwd`, CWD);
+  assert.deepEqual(commands.map((c) => [c.tokens[0].value, c.depth, c.dir]),
+    [['cd', 0, CWD], ['bash', 0, at('a')], ['cd', 1, at('a')], ['git', 1, at('a', 'b')], ['pwd', 0, at('a')]]);
+  assert.deepEqual(bodies, ['msg']);
+  // sh, zsh, `-lc`, a path, and a double-quoted script with escaped quotes.
+  for (const line of ['sh -lc "git commit -m \\"x\\""', 'timeout 9 /bin/zsh -e -c "git commit"']) {
+    assert.ok(parseLine(line, CWD).commands.some((c) => c.depth === 1 && subcommand(c, 'git')?.name === 'commit'), line);
+  }
+  // Nested, up to MAX_WRAPPER_DEPTH; a script that does not parse, or a quoted `bash -c`, adds nothing.
+  const deep = parseLine(`bash -c "bash -c 'bash -c \\"bash -c pwd\\"'"`, CWD).commands.map((c) => c.depth);
+  assert.deepEqual(deep, [0, 1, 2, 3]);
+  assert.equal(parseLine(`bash -c "echo 'x"`, CWD).commands.length, 1);
+  assert.equal(parseLine(`echo 'bash -c pwd'`, CWD).commands.length, 1);
+});

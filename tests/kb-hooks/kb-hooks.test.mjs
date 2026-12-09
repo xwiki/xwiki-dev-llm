@@ -553,7 +553,7 @@ test('opencode: a skill loaded through the skill tool is recorded for the sessio
 // Commits (shared with check-diff.mjs)
 
 const { diffAdditions } = await import('../../xwiki/scripts/kb-hooks.mjs');
-const { isGitCommit, takesUnstaged } = await import('../../xwiki/scripts/shell-commands.mjs');
+const { commits } = await import('../../xwiki/scripts/check-diff.mjs');
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]);
 function commitRepo() {
@@ -567,12 +567,16 @@ function commitRepo() {
 }
 
 test('commit: which shell commands commit, and which take unstaged changes', () => {
+  const isGitCommit = (c) => commits(c, '/w').length > 0;
+  const takesUnstaged = (c) => commits(c, '/w').some((x) => x.unstaged);
   for (const c of ['git commit -m x', 'cd core && git commit -F - <<EOF', 'git -C core commit --amend',
-    'bash -c "git commit -m x"', 'git -c a=b commit']) assert.ok(isGitCommit(c), c);
-  for (const c of ['git log --grep commit', 'git status', 'echo commit', 'gh pr create', 'git commit-tree x'])
-    assert.ok(!isGitCommit(c), c);
+    'bash -c "git commit -m x"', 'git -c a=b commit', "sh -lc 'cd core && git commit -m x'"]) assert.ok(isGitCommit(c), c);
+  for (const c of ['git log --grep commit', 'git status', 'echo commit', 'gh pr create', 'git commit-tree x',
+    "echo 'git commit -m x'", "git log --grep 'git commit'"]) assert.ok(!isGitCommit(c), c);
   assert.ok(takesUnstaged('git commit -am x') && takesUnstaged('git add A.java && git commit -m x'));
-  assert.ok(!takesUnstaged('git commit -m x') && !takesUnstaged('git commit --amend -m x'));
+  assert.ok(takesUnstaged('git commit --all -m x') && takesUnstaged('git commit -qa -m x'));
+  assert.ok(!takesUnstaged('git commit -m x') && !takesUnstaged('git commit --amend -m x') && !takesUnstaged('git commit -m -a'));
+  assert.ok(commits('git commit --amend -m x', '/w')[0].amend);
   assert.deepEqual([...diffAdditions('diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n+c\n'
     + 'diff --git a/gone b/gone\n+++ /dev/null\n-z\n')], [['x', 'b\nc'], ['gone', '']]);
 });

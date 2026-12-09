@@ -32,9 +32,7 @@
 
 import { readFileSync } from "node:fs";
 
-import {
-  commandReader, MAX_WRAPPER_DEPTH, messageOptions, wrappedScripts,
-} from "./check-commit-text.mjs";
+import { commandReader, messageOptions } from "./check-commit-text.mjs";
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, isScopedRepo } from "./repo-scope.mjs";
 import { parseLine, subcommand } from "./shell-commands.mjs";
@@ -88,8 +86,8 @@ function payloadText(text) {
 }
 
 // The text each comment posted by a Bash command line carries: one string per posting command, ""
-// when the text could not be read. Recurses into `sh -c` wrappers, MAX_WRAPPER_DEPTH deep.
-export function commentTexts(command, cwd = process.cwd(), depth = 0) {
+// when the text could not be read. A post inside `bash -c "…"` is found by parseLine().
+export function commentTexts(command, cwd = process.cwd()) {
   if (!command || typeof command !== "string") return [];
   const parsed = parseLine(command, cwd);
   const texts = [];
@@ -125,9 +123,6 @@ export function commentTexts(command, cwd = process.cwd(), depth = 0) {
       }
       if (text !== null) texts.push(text);
     });
-  }
-  if (depth < MAX_WRAPPER_DEPTH) {
-    for (const inner of wrappedScripts(command)) texts.push(...commentTexts(inner, cwd, depth + 1));
   }
   return texts;
 }
