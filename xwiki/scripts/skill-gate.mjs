@@ -13,8 +13,8 @@
 //
 // This file is also the hook recording the loads (CLI at the bottom), per session, under
 // state-dir.mjs's skillGateDir() (a session-state.mjs store, pruned like the others): Claude Code's
-// PostToolUse on the Skill tool, and its
-// UserPromptSubmit for a skill the developer invokes as `/xwiki-…`, which runs no Skill tool. opencode
+// PostToolUse on the Skill tool, and its UserPromptSubmit for a skill the developer invokes as
+// `/xwiki-…`, which runs no Skill tool. opencode
 // records them from xwiki-commit-gates.js. Kimi Code records none, so check-diff.mjs skips the gate
 // there.
 import { readFileSync } from "node:fs";
@@ -60,7 +60,10 @@ export function loadedBy(payload) {
   return skillNames(payload?.tool_input?.skill ?? payload?.tool_input?.name);
 }
 
-/** The gated skills of the skill map, as applicability.mjs rules: `[{ skill, appliesTo, appliesWhen, fileContains }]`. */
+/**
+ * The gated skills of the skill map, as applicability.mjs rules:
+ * `[{ skill, appliesTo, appliesWhen, fileContains }]`.
+ */
 export function gateSkills(file = MAPPING) {
   return gateRules(readSkillMap(file));
 }

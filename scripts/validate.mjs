@@ -54,8 +54,8 @@
 //      current then, so any edit made between writing the KB text and that run would never be reviewed.
 //  15. The skill map (kb/_meta/skills.json) — which files each skill applies to, read by both the KB
 //      pointer hooks and the commit skill gate — names real skills, only the keys applicability.mjs
-//      reads, globs for every entry that gates commits, and regexes that compile: applicability.mjs ignores a bad one, so the skill would
-//      silently stop being advised or gating.
+//      reads, globs for every entry that gates commits, and regexes that compile: applicability.mjs
+//      ignores a bad one, so the skill would silently stop being advised or gating.
 // Node built-ins only. Run from anywhere: `node scripts/validate.mjs`.
 // Exit 0 = all invariants hold; exit 1 = violations (each printed on its own line).
 
@@ -480,19 +480,28 @@ if (backlog) for (const e of backlogErrors(backlog)) errors.push(`${BACKLOG_FILE
     }
   };
   const strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
+  if (!map || typeof map !== "object" || Array.isArray(map)) {
+    errors.push(`${f}: must be an object mapping skill names to entries`);
+    map = {};
+  }
   for (const [name, e] of Object.entries(map)) {
     const bad = (what) => errors.push(`${f}: '${name}' ${what}`);
     if (!skills.includes(name)) bad("is not a skill under xwiki/skills/");
-    for (const k of Object.keys(e ?? {})) if (!["applies-to", "applies-when", "gate"].includes(k)) bad(`has unknown key '${k}'`);
-    if (!strings(e?.["applies-to"] ?? []) || !strings(e?.["applies-when"] ?? [])) bad("needs lists of strings in applies-to / applies-when");
-    if (!(e?.["applies-to"] ?? []).length && !(e?.["applies-when"] ?? []).length) bad("applies to nothing: give applies-to or applies-when");
-    for (const re of e?.["applies-when"] ?? []) if (!compiles(re)) bad(`has an applies-when regex that does not compile: ${re}`);
+    for (const k of Object.keys(e ?? {})) {
+      if (!["applies-to", "applies-when", "gate"].includes(k)) bad(`has unknown key '${k}'`);
+    }
+    const globs = e?.["applies-to"] ?? [];
+    const regexes = e?.["applies-when"] ?? [];
+    if (!strings(globs) || !strings(regexes)) bad("needs lists of strings in applies-to / applies-when");
+    if (!globs.length && !regexes.length) bad("applies to nothing: give applies-to or applies-when");
+    for (const re of regexes) if (!compiles(re)) bad(`has an applies-when regex that does not compile: ${re}`);
     const g = e?.gate;
     if (g !== undefined && g !== true && !(g && typeof g === "object" && Object.keys(g).join() === "file-contains"
       && compiles(g["file-contains"]))) {
       bad("has a gate that is neither true nor { \"file-contains\": \"<regex that compiles>\" }");
     }
-    // Without applies-to, an entry applies to every path: as a gate, it would refuse every commit.
+    // Without applies-to, an entry applies to every path: as a gate, it would refuse any commit whose
+    // added text matches its applies-when, whatever files it touches.
     if (g !== undefined && !(e?.["applies-to"] ?? []).length) bad("gates commits but has no applies-to globs");
   }
 }

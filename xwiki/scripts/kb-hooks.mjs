@@ -182,7 +182,9 @@ export function editPointers(index, filePath, { projectDir, seen = new Set(), k 
   for (const [file, meta] of Object.entries(index.files)) {
     if (seenFiles.has(file)) continue;
     const match = applies(meta, path, { added });
-    if (match) candidates.push({ file, content: match.content ? 1 : 0, specificity: match.specificity, matched: match.matched });
+    if (match) {
+      candidates.push({ file, content: match.content ? 1 : 0, specificity: match.specificity, matched: match.matched });
+    }
   }
   if (!candidates.length) return [];
 

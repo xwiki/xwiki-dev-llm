@@ -7,7 +7,8 @@
 //     and, when that is `{ "file-contains": "<regex>" }`, only if the committed file matches it too
 //     (a XAR page holds an `<xwikidoc>`; the pointer hooks see edits, not files, and skip that test).
 //
-// A skill map entry: `{ "applies-to": [globs], "applies-when": [regexes], "gate": true | { "file-contains": "<regex>" } }`.
+// A skill map entry:
+//   `{ "applies-to": [globs], "applies-when": [regexes], "gate": true | { "file-contains": "<regex>" } }`.
 // Globs (`**`, `*`, `?`) match the `/`-separated repo-relative path. Regexes are JavaScript, compiled
 // with the `m` flag only; one match in the added text is enough, and one that does not compile is ignored.
 // A rule with `applies-when` matches only when added text is known and matches; with no `applies-to`
@@ -83,7 +84,9 @@ export function readSkillMap(file) {
     return [name, {
       appliesTo: asList(e?.["applies-to"]).map(String),
       appliesWhen: asList(e?.["applies-when"]).map(String),
-      gate: g ? { fileContains: typeof g === "object" && g["file-contains"] ? String(g["file-contains"]) : null } : null,
+      gate: g
+        ? { fileContains: typeof g === "object" && g["file-contains"] ? String(g["file-contains"]) : null }
+        : null,
     }];
   }));
 }
@@ -114,8 +117,13 @@ export function applies(rule, path, { added = null, read = () => "" } = {}) {
   return { specificity, content: when.length > 0, matched };
 }
 
-/** The gated skills of a skill map, each as a rule `applies` takes: `[{ skill, appliesTo, appliesWhen, fileContains }]`. */
+/**
+ * The gated skills of a skill map, each as a rule `applies` takes:
+ * `[{ skill, appliesTo, appliesWhen, fileContains }]`.
+ */
 export function gateRules(map) {
   return Object.entries(map).filter(([, e]) => e.gate)
-    .map(([skill, e]) => ({ skill, appliesTo: e.appliesTo, appliesWhen: e.appliesWhen, fileContains: e.gate.fileContains }));
+    .map(([skill, e]) => ({
+      skill, appliesTo: e.appliesTo, appliesWhen: e.appliesWhen, fileContains: e.gate.fileContains,
+    }));
 }
