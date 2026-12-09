@@ -39,6 +39,12 @@ The bot credentials above are for the **scheduled routines** — `xwiki-ci-check
 both set up by `xwiki/scripts/routine-setup.sh`: its header gives the one-line setup field that fetches
 it, the modules an environment picks, and the network each needs.
 
+A committer mentioning `@xwikiorg-llm-bot` on one of the bot's pull requests gets an answer from the
+routine of `scripts/mention-routine.md`, started by the workflow `.github/workflows/routine-mention.yml`
+that each repository calls. It needs, once, an organization variable `XWIKI_MENTION_ROUTINE_ID` (the
+routine's `trig_…` id) and an organization secret `XWIKI_MENTION_ROUTINE_TOKEN` (the routine's API
+token), both limited to the calling repositories; `scripts/mention-routine.md` has the rest.
+
 Up to plugin version 1.5.0 the work root was `~/.xwiki-llm/work` on every OS. If you still have files
 there, move them to the new root — each session reminds you while any remain — or point
 `XWIKI_LLM_WORK` at the old path.

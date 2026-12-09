@@ -25,7 +25,7 @@ Memory — the xwikiorg-llm-bot/sonarcloud-routine-memory repo:
 
 Per-run overrides on top of the skill:
 * Use llm-bot@xwiki.org (xwikiorg-llm-bot) as the commit author/co-author email.
-* Open each PR as the bot, never with gh: push its branch, then run `node <xwiki-dev-llm checkout>/xwiki/scripts/bot-github.mjs pr --repo xwiki/<repo> --head <branch> --base master --title "…" --file <body file> --assignee xwikiorg-llm-bot --write`. It opens, labels, assigns and locks the PR to collaborators; report any exit but 0 rather than retrying another way.
+* Open each PR as the bot, never with gh: push its branch, then run `node <xwiki-dev-llm checkout>/xwiki/scripts/bot-github.mjs pr --repo xwiki/<repo> --routine xwiki-fix-sonarqube-issue --head <branch> --base master --title "…" --file <body file> --assignee xwikiorg-llm-bot --write`. It opens, labels, assigns and locks the PR to collaborators; report any exit but 0 rather than retrying another way.
 ```
 
 ## Environment

@@ -9,15 +9,23 @@
  *
  * Usage:
  *   node bot-github.mjs whoami
- *   node bot-github.mjs pr --repo <owner>/<name> --head <branch> --base <branch> --title <title> \
- *     --file body.md [--assignee <login>]... [--draft] [--no-lock] [--write]
+ *   node bot-github.mjs pr --repo <owner>/<name> --routine <name> --head <branch> --base <branch> \
+ *     --title <title> --file body.md [--assignee <login>]... [--draft] [--no-lock] [--write]
  *   node bot-github.mjs comment --repo <owner>/<name> --number <n> --file body.md [--write]
+ *   node bot-github.mjs thread --payload <file>
  *
  * `pr` opens the pull request, or reuses the open one with the same head, labels it `llm-agent`,
  * assigns it and locks its conversation to collaborators, every step idempotent, so that a re-run
- * completes a half-done PR rather than opening a second one. The head branch is pushed beforehand (by
- * the Claude GitHub App in a routine). `comment` answers on a PR the bot opened, and only there.
- * Nothing is written without `--write`: the default prints what would be.
+ * completes a half-done PR rather than opening a second one. Its body ends with a marker naming the
+ * routine that opened it (`--routine`), which is how the routine answering a mention of the bot knows
+ * whose work the PR is. The head branch is pushed beforehand (by the Claude GitHub App in a routine).
+ * `comment` answers on a PR the bot opened, and only there. Nothing is written without `--write`: the
+ * default prints what would be.
+ *
+ * `thread` prints a PR's conversation as the routine answering a mention may read it: the PR body and
+ * only the comments and reviews the payload of that run lists as trusted. The payload is written by
+ * the gate workflow (mention-gate.mjs), which alone can tell who holds write access; the rest of the
+ * thread, anyone's to write in a public repository, never reaches the model.
  *
  * Exit codes: 0 done (or rehearsed), 1 error, 2 bad arguments or no bot token, 3 the PR is open but
  * not locked, 4 refused (wrong identity, not the bot's PR).
@@ -34,6 +42,15 @@ export const BOT = 'xwikiorg-llm-bot';
 // The label every machine-generated PR carries, so that reviewers, filters and the other routines
 // (xwiki-fix-sonarqube-issue checks it for work in flight) can tell it from a person's.
 export const LABEL = 'llm-agent';
+
+/** The marker ending the body of every PR the bot opens, naming the routine that opened it. */
+export const routineMarker = routine => `<!-- xwiki-routine: ${routine} -->`;
+
+/** The routine a PR body's marker names, or null: on its last non-empty line only, where `pr` puts it. */
+export function routineOf(body) {
+  const last = (body ?? '').trimEnd().split('\n').pop();
+  return /^<!-- xwiki-routine: ([a-z0-9-]+) -->$/.exec(last?.trim() ?? '')?.[1] ?? null;
+}
 
 /** A refusal to write: the caller reports it rather than retrying another way. */
 export class Refused extends Error {}
@@ -86,8 +103,11 @@ const post = (path, body, method = 'POST') => github(path, { method, body: JSON.
  * @returns {Promise<{url: string|null, number?: number, steps: string[], locked?: boolean,
  *   refused?: string}>} `steps` says what was done or, in a rehearsal, what would be
  */
-export async function openPullRequest({ repo, head, base, title, body, assignees = [], draft = false,
+export async function openPullRequest({ repo, routine, head, base, title, body, assignees = [], draft = false,
   lock = true, write = false, beforeOpen = null }) {
+  if (!/^[a-z0-9-]+$/.test(routine ?? '')) throw new Refused('the routine opening the PR is named, in lowercase and dashes');
+  // Always appended, so that a marker quoted inside the body (from a log, say) never decides it.
+  body = `${body.trimEnd()}\n\n${routineMarker(routine)}\n`;
   const todo = [LABEL && `label ${LABEL}`, assignees.length ? `assign ${assignees.join(', ')}` : 'leave unassigned',
     lock ? 'lock to collaborators' : 'leave unlocked'];
   if (!write) {
@@ -157,6 +177,79 @@ export async function commentOnPullRequest({ repo, number, body, write = false }
   return { url: created.html_url };
 }
 
+/** Every page of a GitHub list. */
+async function all(path) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const batch = await github(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    items.push(...batch);
+    if (batch.length < 100) return items;
+  }
+}
+
+/**
+ * A comment without the lines it quotes: a committer quoting someone else's words makes them no more
+ * trusted than they were.
+ */
+export function ownWords(body) {
+  const lines = [];
+  for (const line of (body ?? '').split('\n')) {
+    if (!/^\s*>/.test(line)) lines.push(line);
+    else if (lines.at(-1) !== '[quoted text not shown]') lines.push('[quoted text not shown]');
+  }
+  return lines.join('\n');
+}
+
+/**
+ * A PR's conversation, keeping only what the payload lists as trusted.
+ *
+ * @param {object} payload the gate's payload: `repository`, `pull_request`, and `trusted`, the ids of
+ *   the issue comments, reviews and review comments written by people with write access or the bot
+ * @returns {Promise<{pull: object, routine: string|null, items: object[], omitted: number}>} the items
+ *   in the order they were written; `omitted` counts the others
+ */
+export async function readThread(payload) {
+  const { repository: repo, pull_request: number, trusted = {} } = payload ?? {};
+  if (!/^\w[\w.-]*\/\w[\w.-]*$/.test(repo ?? '') || !Number.isInteger(number)) {
+    throw new Refused('the payload names no repository and pull request');
+  }
+  const pull = await github(`/repos/${repo}/pulls/${number}`);
+  const kinds = {
+    issue_comment: [`/repos/${repo}/issues/${number}/comments`, c => c.created_at],
+    review: [`/repos/${repo}/pulls/${number}/reviews`, r => r.submitted_at],
+    review_comment: [`/repos/${repo}/pulls/${number}/comments`, c => c.created_at]
+  };
+  const items = [];
+  let omitted = 0;
+  for (const [kind, [path, at]] of Object.entries(kinds)) {
+    const ids = new Set((trusted[kind] ?? []).map(Number));
+    for (const item of await all(path)) {
+      if (kind === 'review' && !item.body) continue;
+      if (!ids.has(item.id)) {
+        omitted++;
+        continue;
+      }
+      items.push({ kind, id: item.id, by: item.user?.login, at: at(item), url: item.html_url, body: ownWords(item.body),
+        ...(item.path ? { path: item.path, line: item.line ?? item.original_line, hunk: item.diff_hunk } : {}),
+        ...(item.in_reply_to_id ? { reply_to: item.in_reply_to_id } : {}) });
+    }
+  }
+  items.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  return { pull, routine: routineOf(pull.body), items, omitted };
+}
+
+function printThread({ pull, routine, items, omitted }) {
+  const lines = [`# ${pull.html_url}: ${pull.title}`, `state: ${pull.state}, by ${pull.user?.login}, head ${pull.head?.ref}`
+    + ` → ${pull.base?.ref}, opened by routine: ${routine ?? 'unknown (no marker)'}`, '', '## Body', '', pull.body ?? '', ''];
+  for (const item of items) {
+    const where = item.path ? ` on ${item.path}:${item.line}` : '';
+    lines.push(`## ${item.kind} ${item.id} by ${item.by} at ${item.at}${where}${item.reply_to ? ` (reply to ${item.reply_to})` : ''}`,
+      item.url ?? '', '', ...(item.hunk ? ['```diff', item.hunk, '```', ''] : []), item.body ?? '', '');
+  }
+  lines.push(`(${omitted} comment(s) or review(s) by people without write access not shown.)`);
+  console.log(lines.join('\n'));
+}
+
 // stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
 // reader has not drained yet, so exit from the callback of a write queued behind it instead.
 export const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
@@ -165,7 +258,7 @@ function parse(argv) {
   const [command, ...rest] = argv;
   const options = { command, assignees: [], write: false, draft: false, lock: true };
   const values = { '--repo': 'repo', '--head': 'head', '--base': 'base', '--title': 'title', '--file': 'file',
-    '--number': 'number' };
+    '--number': 'number', '--routine': 'routine', '--payload': 'payload' };
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (values[arg]) options[values[arg]] = rest[++i];
@@ -175,8 +268,9 @@ function parse(argv) {
     else if (arg === '--write') options.write = true;
     else throw new Refused(`unknown argument [${arg}]`);
   }
-  const required = { whoami: [], pr: ['repo', 'head', 'base', 'title', 'file'], comment: ['repo', 'number', 'file'] };
-  if (!required[command]) throw new Refused('the command is one of whoami, pr, comment');
+  const required = { whoami: [], pr: ['repo', 'routine', 'head', 'base', 'title', 'file'],
+    comment: ['repo', 'number', 'file'], thread: ['payload'] };
+  if (!required[command]) throw new Refused('the command is one of whoami, pr, comment, thread');
   const missing = required[command].filter(name => !options[name]);
   if (missing.length) throw new Refused(`${command} needs ${missing.map(name => `--${name}`).join(', ')}`);
   if (options.repo && !/^[\w.-]+\/[\w.-]+$/.test(options.repo)) throw new Refused('--repo is <owner>/<name>');
@@ -193,6 +287,10 @@ async function main(argv) {
   }
   if (options.command === 'whoami') {
     console.log((await github('/user')).login);
+    return 0;
+  }
+  if (options.command === 'thread') {
+    printThread(await readThread(JSON.parse(readFileSync(options.payload, 'utf8'))));
     return 0;
   }
   const body = readFileSync(options.file, 'utf8');

@@ -1,0 +1,25 @@
+# This repository's call of routine-mention.yml: a committer mentioning @xwikiorg-llm-bot on one of
+# the bot's pull requests gets an answer from the routine. The variable and the secret are the
+# organization's (docs/setup.md).
+name: bot-mention
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  mention:
+    # The master copy, as every other repository calls it: for a review, `./` would be read from the
+    # pull request's own branch.
+    uses: xwiki/xwiki-dev-llm/.github/workflows/routine-mention.yml@master
+    with:
+      routine_id: ${{ vars.XWIKI_MENTION_ROUTINE_ID }}
+    secrets:
+      routine_token: ${{ secrets.XWIKI_MENTION_ROUTINE_TOKEN }}

@@ -1,11 +1,12 @@
 // The routine guard (xwiki/scripts/bot-guard.mjs): which Bash commands it refuses as a GitHub write
-// made with the session's own access, and which reads and pushes it lets through.
+// made with the session's own access or as a read of what anyone can comment, and which reads and pushes
+// it lets through.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { githubMcpWrite, githubWrite } from '../../xwiki/scripts/bot-guard.mjs';
+import { githubCommentRead, githubMcpWrite, githubWrite } from '../../xwiki/scripts/bot-guard.mjs';
 
 const guard = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'xwiki', 'scripts', 'bot-guard.mjs');
 
@@ -94,4 +95,63 @@ test('a GitHub MCP tool that writes is refused, its reads and other servers are 
   const hook = spawnSync('node', [guard], { encoding: 'utf8',
     input: JSON.stringify({ tool_name: 'mcp__github__merge_pull_request', tool_input: {} }) });
   assert.equal(hook.status, 2);
+});
+
+test('reading what anyone can comment on a PR or an issue is refused', () => {
+  for (const command of [
+    'gh pr view 12 --comments',
+    'gh -R o/r issue view 3 -c',
+    'gh pr view 12 --json title,comments',
+    'gh pr view 12 --json=reviews',
+    'gh api repos/o/r/issues/12/comments --paginate',
+    'gh api https://api.github.com/repos/o/r/pulls/12/comments',
+    'gh api repos/o/r/pulls/12/reviews',
+    'gh api repos/o/r/pulls/12/reviews/9/comments',
+    'gh api repos/o/r/issues/comments/123',
+    'gh api -X GET repos/o/r/issues/12/comments',
+    'gh api --paginate repos/o/r/pulls/12/reviews',
+    "gh api -H 'Accept: application/json' --method GET repos/o/r/pulls/12/comments",
+    "gh api -X POST graphql -f query='query{repository(owner:\"o\",name:\"r\"){issue(number:1){comments(first:1){nodes{body}}}}}'",
+    "gh api graphql -f query='query{repository(owner:\"o\",name:\"r\"){pullRequest(number:1){comments(first:9){nodes{body}}}}}'",
+    'curl -s https://api.github.com/repos/o/r/issues/12/comments',
+    "bash -c 'gh pr view 1 --comments'",
+    'gh api repos/$REPO/pulls/$PR/comments',
+    'gh api "repos/o/r/issues/${N}/comments"',
+    'curl -s "$API/repos/o/r/issues/$N/comments"',
+    'gh api repos/o/r/issues/12/timeline',
+    'curl -s https://api.github.com/repos/o/r/issues/12/timeline',
+    'for n in 1 2; do gh api repos/o/r/issues/$n/comments; done',
+    'wget -qO- https://api.github.com/repos/o/r/issues/12/comments',
+    "gh api graphql -F query=@q.graphql",
+  ]) {
+    assert.ok(githubCommentRead(command), command);
+  }
+});
+
+test('other reads, a commit\'s comments and the bot\'s thread reader are let through', () => {
+  for (const command of [
+    'gh pr view 12',
+    'gh pr view 12 --json files,title,body',
+    'gh api repos/o/r/pulls/12',
+    'gh api repos/o/r/pulls/12/files',
+    'gh api repos/o/r/commits/abc/comments',
+    "gh api -X GET -f q='repo:o/r is:pr' search/issues",
+    "gh api -H 'Accept: application/vnd.github.diff' repos/o/r/pulls/12",
+    'gh api repos/o/r/issues/12/labels',
+    "gh api graphql -f query='query{viewer{login}}'",
+    'node xwiki/scripts/bot-github.mjs thread --payload /tmp/p.json',
+    '',
+  ]) {
+    assert.equal(githubCommentRead(command), null, command);
+  }
+});
+
+test('as a hook, a comment read is refused unless the environment allows it', () => {
+  const hook = (command, env = {}) => spawnSync('node', [guard], { input: JSON.stringify({ tool_input: { command } }),
+    encoding: 'utf8', env: { ...process.env, XWIKI_ROUTINE_COMMENT_READS: '', ...env } });
+  const refused = hook('gh pr view 1 --comments');
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /bot-github\.mjs thread/);
+  assert.equal(hook('gh pr view 1 --comments', { XWIKI_ROUTINE_COMMENT_READS: 'allow' }).status, 0);
+  assert.equal(hook('gh pr create --fill', { XWIKI_ROUTINE_COMMENT_READS: 'allow' }).status, 2);
 });
