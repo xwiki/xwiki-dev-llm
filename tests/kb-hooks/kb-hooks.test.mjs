@@ -588,7 +588,7 @@ const postBash = (cwd, command, session = 'sh') => ({ session_id: session, cwd, 
 test('shell edits: a clearly read-only command is skipped without running git', () => {
   for (const c of ['grep -rn "@Deprecated" core/src | head -20', 'git -C core log --oneline -3', 'cat A.java 2>/dev/null',
     "find . -name '*.java' | wc -l", 'sed -n 1,20p A.java', 'cd core && git status --short', 'ls > /dev/null 2>&1',
-    'LC_ALL=C sort a.txt | uniq -c']) assert.ok(writesNothing(c), c);
+    'LC_ALL=C sort a.txt | uniq -c', 'git --git-dir ../x/.git log -3']) assert.ok(writesNothing(c), c);
   for (const c of ["sed -i 's/a/b/' A.java", "python3 - <<'EOF'\nopen('A.java', 'w').write('x')\nEOF",
     "cat > A.java <<'EOF'\nclass A {}\nEOF", 'echo x >> A.java', 'find . -name "*.orig" -delete',
     'git add -A && git commit -m x', 'perl -pi -e s/a/b/ A.java', "cat <<'EOF' | tee A.java\nx\nEOF", "echo 'x"])
