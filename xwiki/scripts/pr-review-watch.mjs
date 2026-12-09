@@ -19,9 +19,8 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { subcommand } from "./check-commit-text.mjs";
 import { invokedDirectly } from "./cli-entry.mjs";
-import { simpleCommands } from "./shell-commands.mjs";
+import { simpleCommands, subcommand } from "./shell-commands.mjs";
 
 // The repos where a routine reviews every pull request, each with the account that posts its reviews,
 // and the marker a review carries before the head sha it reviewed. Add a repo when its routine goes live.
@@ -36,8 +35,8 @@ const SCRIPT = fileURLToPath(import.meta.url);
 export function reviewedPr(command, output) {
   const parsed = typeof command === "string" && simpleCommands(command);
   // Only an option outside quotes counts: a title or body may well say `--draft`.
-  const opens = parsed && parsed.commands.some(({ tokens }) => {
-    const gh = subcommand(tokens, "gh");
+  const opens = parsed && parsed.commands.some((cmd) => {
+    const gh = subcommand(cmd, "gh");
     if (gh?.name !== "pr") return false;
     const has = (...names) => gh.args.some((t) => t.flag && names.includes(t.value));
     return (gh.args[0]?.value === "create" && !has("--draft", "-d")) || (gh.args[0]?.value === "ready" && !has("--undo"));

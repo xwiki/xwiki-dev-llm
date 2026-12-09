@@ -38,7 +38,7 @@ import { join } from "node:path";
 import { extractMessages } from "./check-commit-text.mjs";
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, originRemote } from "./repo-scope.mjs";
-import { commitDirs, isGitCommit, takesUnstaged } from "./shell-commands.mjs";
+import { parseLine, subcommand } from "./shell-commands.mjs";
 import { skillGate } from "./skill-gate.mjs";
 
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -77,11 +77,11 @@ const git = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8", ma
 
 /**
  * What a `git commit` command will commit, read in `cwd` before it runs: `{ root, files, read(path) }`,
- * `read` giving a file's committed content. The index against HEAD; the work tree too when the command
- * takes unstaged changes (`-a`, or a `git add` before it, which also brings untracked files); against
- * HEAD's parent for `--amend`. Null outside a repo.
+ * `read` giving a file's committed content. The index against HEAD; the work tree too when the commit
+ * takes unstaged changes, with the untracked files when the line `adds`; against HEAD's parent for
+ * `amend` (see commits()). Null outside a repo.
  */
-export function readCommit(cwd, command = "") {
+export function readCommit(cwd, { amend = false, unstaged = false, adds = false } = {}) {
   let root;
   try {
     root = git(cwd, ["rev-parse", "--show-toplevel"]).trim();
@@ -89,13 +89,11 @@ export function readCommit(cwd, command = "") {
     return null;
   }
   const has = (rev) => { try { git(root, ["rev-parse", "--verify", "-q", `${rev}^{commit}`]); return true; } catch { return false; } };
-  const amend = /\s--amend\b/.test(command);
   const base = amend ? (has("HEAD~1") ? "HEAD~1" : EMPTY_TREE) : (has("HEAD") ? "HEAD" : EMPTY_TREE);
-  const unstaged = takesUnstaged(command);
   const diff = git(root, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames",
     ...(unstaged ? [base] : ["--cached", base])]);
   const files = parseDiff(diff);
-  if (unstaged && /(?:^|[\s;&|(])git\s+add\b/.test(command)) {
+  if (adds) {
     for (const p of git(root, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean)) {
       try {
         const text = readFileSync(join(root, p), "utf8");
@@ -490,6 +488,38 @@ export function formatFindings(findings) {
   return out;
 }
 
+// A `git commit` in the raw text of a line, `git -C dir commit` and `git -c k=v commit` included.
+const UNREAD_COMMIT = /(?:^|[\s;&|(])git(?:\s+-[cC]\s+\S+|\s+--?[\w.-]+(?:=\S+)?)*\s+commit(?=$|[\s;&|)])/;
+
+/**
+ * The `git commit`s of a command line, those inside `bash -c "…"` included: `{ dir, amend, unstaged,
+ * adds }` each, `dir` null when it cannot be known. A commit takes unstaged changes with `-a`/`--all` or
+ * a `git add` in the same line (`adds`, which also brings untracked files).
+ */
+export function commits(command, cwd) {
+  const parsed = parseLine(command, cwd);
+  // A line the parser cannot read (quoting it does not know) still runs in bash. A refusing gate errs
+  // toward checking: when its raw text plainly runs `git commit`, the commit is read where the line
+  // starts, as before the parser read directories.
+  if (!parsed) return UNREAD_COMMIT.test(command) ? [{ dir: cwd, amend: false, unstaged: false, adds: false }] : [];
+  const gits = parsed.commands.map((cmd) => subcommand(cmd, "git")).filter(Boolean);
+  const adds = gits.some((git) => git.name === "add");
+  return gits.filter((git) => git.name === "commit").map((git) => {
+    const options = [];
+    for (let i = 0; i < git.args.length; i++) {
+      const { value, flag } = git.args[i];
+      if (!flag || !value.startsWith("-")) continue;
+      // A short option taking a value ends a cluster (`-am msg`): the rest, or the next token, is its value.
+      // `-S` and `-u` take an optional value that only the rest of the cluster can hold (`-S3a5c`, `-uall`).
+      const short = /^-[a-zA-Z]/.test(value) ? /^-([^mFcCtSu]*)([mFcCtSu]?)(.*)$/.exec(value) : null;
+      if (/^[mFcCt]$/.test(short?.[2] ?? "") && !short[3]) i++;
+      options.push(short ? `-${short[1]}` : value);
+    }
+    const all = options.some((o) => o === "--all" || (/^-[a-zA-Z]/.test(o) && o.includes("a")));
+    return { dir: git.dir, amend: options.includes("--amend"), unstaged: all || adds, adds };
+  });
+}
+
 /**
  * The whole hook for one Bash command in `cwd`: `{ deny, context }` texts ("" for none). Each commit is
  * read in the repo it runs in — `cd ../other && git commit` or `git -C ../other commit` — and checked
@@ -498,14 +528,20 @@ export function formatFindings(findings) {
  */
 export function checkCommit(command, { cwd = process.cwd(), env = process.env, sessionId = null, stateDir } = {}) {
   const none = { deny: "", context: "" };
-  if (!isGitCommit(command) || /^off$/i.test(env.XWIKI_LLM_COMMIT_GATES || "")) return none;
+  const found = typeof command === "string" ? commits(command, cwd) : [];
+  if (!found.length || /^off$/i.test(env.XWIKI_LLM_COMMIT_GATES || "")) return none;
   const messages = extractMessages(command, cwd).filter((m) => m.summary !== "");
   const skip = messages.some((m) => SKIP_TRAILER.test(`${m.summary}\n${m.body}`));
-  const dirs = commitDirs(command, cwd);
-  const results = (dirs.length ? dirs : [cwd]).map((dir) => {
+  // Each repo once, however many commits run in it; a commit whose repo cannot be known is not checked.
+  const byDir = new Map();
+  for (const { dir, amend, unstaged, adds } of found.filter((commit) => commit.dir !== null)) {
+    const seen = byDir.get(dir) ?? {};
+    byDir.set(dir, { amend: seen.amend || amend, unstaged: seen.unstaged || unstaged, adds: seen.adds || adds });
+  }
+  const results = [...byDir].map(([dir, how]) => {
     const remote = originRemote(dir);
     if (remote === null || !isScopedRemote(remote, env)) return none;
-    const commit = readCommit(dir, command);
+    const commit = readCommit(dir, how);
     if (!commit || !commit.files.length) return none;
     const { findings, advice: tips } = skip ? { findings: [], advice: [] }
       : checkDiff(commit, { org: remoteOrg(remote), summary: messages[0]?.summary });

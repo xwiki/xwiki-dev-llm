@@ -47,7 +47,7 @@ const server = async ({ directory }) => {
   if (!check) return {};
   return {
     "tool.execute.before": async (input, output) => {
-      const message = check(input.tool, output?.args, directory);
+      const message = check(input.tool, output?.args, output?.args?.workdir ?? directory);
       if (message) throw new Error(message);
     },
   };

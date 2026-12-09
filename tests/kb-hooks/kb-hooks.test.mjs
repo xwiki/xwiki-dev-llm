@@ -553,7 +553,7 @@ test('opencode: a skill loaded through the skill tool is recorded for the sessio
 // Commits (shared with check-diff.mjs)
 
 const { diffAdditions } = await import('../../xwiki/scripts/kb-hooks.mjs');
-const { isGitCommit, takesUnstaged } = await import('../../xwiki/scripts/shell-commands.mjs');
+const { commits } = await import('../../xwiki/scripts/check-diff.mjs');
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]);
 function commitRepo() {
@@ -567,12 +567,16 @@ function commitRepo() {
 }
 
 test('commit: which shell commands commit, and which take unstaged changes', () => {
+  const isGitCommit = (c) => commits(c, '/w').length > 0;
+  const takesUnstaged = (c) => commits(c, '/w').some((x) => x.unstaged);
   for (const c of ['git commit -m x', 'cd core && git commit -F - <<EOF', 'git -C core commit --amend',
-    'bash -c "git commit -m x"', 'git -c a=b commit']) assert.ok(isGitCommit(c), c);
-  for (const c of ['git log --grep commit', 'git status', 'echo commit', 'gh pr create', 'git commit-tree x'])
-    assert.ok(!isGitCommit(c), c);
+    'bash -c "git commit -m x"', 'git -c a=b commit', "sh -lc 'cd core && git commit -m x'"]) assert.ok(isGitCommit(c), c);
+  for (const c of ['git log --grep commit', 'git status', 'echo commit', 'gh pr create', 'git commit-tree x',
+    "echo 'git commit -m x'", "git log --grep 'git commit'"]) assert.ok(!isGitCommit(c), c);
   assert.ok(takesUnstaged('git commit -am x') && takesUnstaged('git add A.java && git commit -m x'));
-  assert.ok(!takesUnstaged('git commit -m x') && !takesUnstaged('git commit --amend -m x'));
+  assert.ok(takesUnstaged('git commit --all -m x') && takesUnstaged('git commit -qa -m x'));
+  assert.ok(!takesUnstaged('git commit -m x') && !takesUnstaged('git commit --amend -m x') && !takesUnstaged('git commit -m -a'));
+  assert.ok(commits('git commit --amend -m x', '/w')[0].amend);
   assert.deepEqual([...diffAdditions('diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n+c\n'
     + 'diff --git a/gone b/gone\n+++ /dev/null\n-z\n')], [['x', 'b\nc'], ['gone', '']]);
 });
@@ -588,7 +592,7 @@ const postBash = (cwd, command, session = 'sh') => ({ session_id: session, cwd, 
 test('shell edits: a clearly read-only command is skipped without running git', () => {
   for (const c of ['grep -rn "@Deprecated" core/src | head -20', 'git -C core log --oneline -3', 'cat A.java 2>/dev/null',
     "find . -name '*.java' | wc -l", 'sed -n 1,20p A.java', 'cd core && git status --short', 'ls > /dev/null 2>&1',
-    'LC_ALL=C sort a.txt | uniq -c']) assert.ok(writesNothing(c), c);
+    'LC_ALL=C sort a.txt | uniq -c', 'git --git-dir ../x/.git log -3']) assert.ok(writesNothing(c), c);
   for (const c of ["sed -i 's/a/b/' A.java", "python3 - <<'EOF'\nopen('A.java', 'w').write('x')\nEOF",
     "cat > A.java <<'EOF'\nclass A {}\nEOF", 'echo x >> A.java', 'find . -name "*.orig" -delete',
     'git add -A && git commit -m x', 'perl -pi -e s/a/b/ A.java', "cat <<'EOF' | tee A.java\nx\nEOF", "echo 'x"])

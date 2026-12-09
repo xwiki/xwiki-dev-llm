@@ -32,12 +32,10 @@
 
 import { readFileSync } from "node:fs";
 
-import {
-  commandReader, MAX_WRAPPER_DEPTH, messageOptions, subcommand, wrappedScripts,
-} from "./check-commit-text.mjs";
+import { commandReader, messageOptions } from "./check-commit-text.mjs";
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, isScopedRepo } from "./repo-scope.mjs";
-import { simpleCommands } from "./shell-commands.mjs";
+import { parseLine, subcommand } from "./shell-commands.mjs";
 
 const ATTRIBUTED = /co-written with|Claude Code/i;
 const GH_API_COMMENT = /\/(?:comments|replies|reviews)(?:\/\d+)?\/?$/;
@@ -55,11 +53,13 @@ function apiEndpoint(args) {
 }
 
 // Whether a `gh` call posts to a repo in scope: its `-R`/`--repo`, else the endpoint's
-// `repos/<owner>/…`, else (no repo named, or `{owner}`) the repo the command runs in.
+// `repos/<owner>/…`, else (no repo named, or `{owner}`) the repo the command runs in — not in scope when
+// that directory cannot be known.
 function ghInScope(tokens, endpoint, dir) {
   const repo = messageOptions(tokens, { R: "text" }, { repo: "text" })[0]?.[1]
     ?? /^\/?repos\/([^/{}]+\/[^/{}]+)\//.exec(endpoint)?.[1];
-  return repo ? isScopedRemote(`github.com/${repo.replace(/^(?:https?:\/\/)?github\.com\//, "")}`) : isScopedRepo(dir);
+  if (repo) return isScopedRemote(`github.com/${repo.replace(/^(?:https?:\/\/)?github\.com\//, "")}`);
+  return dir !== null && isScopedRepo(dir);
 }
 
 // The comment text in a request payload: a JSON object's `body` and `raw` fields at any depth (a
@@ -86,25 +86,25 @@ function payloadText(text) {
 }
 
 // The text each comment posted by a Bash command line carries: one string per posting command, ""
-// when the text could not be read. Recurses into `sh -c` wrappers, MAX_WRAPPER_DEPTH deep.
-export function commentTexts(command, cwd = process.cwd(), depth = 0) {
+// when the text could not be read. A post inside `bash -c "…"` is found by parseLine().
+export function commentTexts(command, cwd = process.cwd()) {
   if (!command || typeof command !== "string") return [];
-  const parsed = simpleCommands(command);
+  const parsed = parseLine(command, cwd);
   const texts = [];
   if (parsed) {
-    const { dirs, expand, fileText } = commandReader(parsed, cwd);
+    const { expand, fileText } = commandReader(parsed);
     const read = (at, [kind, value]) => (kind === "text" ? expand(value) : fileText(value, at));
     parsed.commands.forEach((cmd, at) => {
-      const gh = subcommand(cmd.tokens, "gh");
+      const gh = subcommand(cmd, "gh");
       let text = null;
       if (gh && ["pr", "issue"].includes(gh.name) && gh.args[0]?.value === "comment"
           || gh?.name === "pr" && gh.args[0]?.value === "review") {
-        if (!ghInScope(cmd.tokens, "", dirs[at])) return;
+        if (!ghInScope(cmd.tokens, "", cmd.dir)) return;
         text = messageOptions(gh.args.slice(1), { b: "text", F: "file" }, { body: "text", "body-file": "file" })
           .map((part) => read(at, part)).join("\n");
       } else if (gh?.name === "api") {
         const endpoint = apiEndpoint(gh.args).replace(/\?.*$/, "");
-        if (!GH_API_COMMENT.test(endpoint) || !ghInScope(cmd.tokens, endpoint, dirs[at])) return;
+        if (!GH_API_COMMENT.test(endpoint) || !ghInScope(cmd.tokens, endpoint, cmd.dir)) return;
         const fields = messageOptions(gh.args, { f: "text", F: "text" }, { field: "text", "raw-field": "text", input: "file" });
         text = fields.map(([kind, value]) => {
           if (kind === "file") return payloadText(fileText(value, at));
@@ -123,9 +123,6 @@ export function commentTexts(command, cwd = process.cwd(), depth = 0) {
       }
       if (text !== null) texts.push(text);
     });
-  }
-  if (depth < MAX_WRAPPER_DEPTH) {
-    for (const inner of wrappedScripts(command)) texts.push(...commentTexts(inner, cwd, depth + 1));
   }
   return texts;
 }

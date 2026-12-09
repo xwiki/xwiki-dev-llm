@@ -16,13 +16,15 @@
 // Why the SUMMARY line is skipped: the convention is that it is the JIRA issue title verbatim, so it
 // cannot take backticks. A bare token there is fixed by renaming the issue.
 //
-// hooks.json gates each handler with `if` (`Bash(git commit*)`, `Bash(gh pr*)`, plus `Bash(bash *)`,
+// hooks.json gates each handler with `if` (`Bash(git *)`, `Bash(gh pr*)`, plus `Bash(bash *)`,
 // `Bash(sh *)`, `Bash(zsh *)`), so Node's ~35 ms startup — the entire cost of this check, which
-// itself runs in microseconds — is paid only by a command that could be writing a message. The three
-// shell patterns exist for the wrappers handled by checkWrappers(): Claude Code resolves
+// itself runs in microseconds — is paid by git, `gh pr` and shell commands only, not by every Bash
+// call; `git status` or `git log` pays it too, the price of not missing a commit. The `if`
+// is a prefix glob on the command, so `Bash(git commit*)` would miss `git -c k=v commit`. The three
+// shell patterns exist for the wrappers parseLine() reads into: Claude Code resolves
 // `bash -c "git commit …"` to the command `bash` and does not look inside the `-c` string, so
-// without them a wrapped commit never reaches this script and the recursion would be dead code. The
-// filter is best-effort and errs toward running the hook, which is the safe direction.
+// without them a wrapped commit never reaches this script. The filter is best-effort and errs toward
+// running the hook, which is the safe direction.
 //
 // Written in Node (which ships with Claude Code and Kimi Code, and runs under opencode's Bun) so it
 // works on Windows, macOS and Linux with no shell dependency. Two consumers share checkCommitText():
@@ -35,26 +37,13 @@ import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
-import { HEREDOC, resolvePath, simpleCommands } from "./shell-commands.mjs";
+import { HEREDOC, parseLine, resolvePath, subcommand } from "./shell-commands.mjs";
 
 // A code span suppresses the autolink, so blank one out before looking for violations. Markdown
 // code spans do not span a blank line; stopping at one keeps a single stray backtick from masking
 // the whole rest of the message.
 function blankCodeSpans(text) {
   return text.replace(/`[^`\n]*(?:\n(?!\s*\n)[^`\n]*)*`/g, (m) => " ".repeat(m.length));
-}
-
-// The subcommand of a `git`/`gh` invocation and the tokens after it, or null: `git -C dir commit -m …`
-// → `{ name: "commit", args }`. `git`'s options that take a separate value are skipped with it.
-export function subcommand(tokens, program) {
-  const start = tokens.findIndex((t) => t.flag && t.value === program);
-  if (start === -1) return null;
-  for (let i = start + 1; i < tokens.length; i++) {
-    const { value, flag } = tokens[i];
-    if (flag && /^(?:-C|-c|--git-dir|--work-tree|--namespace|-R|--repo)$/.test(value)) i++;
-    else if (!(flag && value.startsWith("-"))) return { name: value, args: tokens.slice(i + 1) };
-  }
-  return null;
 }
 
 // The options among `args` that carry message text: `[kind, value]` pairs, kind "text" (`-m`, `--body`)
@@ -82,23 +71,17 @@ export function messageOptions(args, short, long) {
   return found;
 }
 
-// How to read the text the commands of `parsed` (simpleCommands()) pass as values and files: `dirs[i]`
-// is where command `i` runs (`cwd` moved by each `cd` before it), `expand(value)` puts back the body a
-// `$(cat <<EOF … EOF)` in a value outputs, and `fileText(path, i)` reads a file command `i` takes — a
-// heredoc or the stdin fed to it for `-`, a file the same command line writes from a heredoc, else
-// the file on disk. Shared with check-comment-attribution.mjs.
-export function commandReader({ commands, bodies }, cwd) {
+// How to read the text the commands of `parsed` (parseLine()) pass as values and files: `expand(value)`
+// puts back the body a `$(cat <<EOF … EOF)` in a value outputs, and `fileText(path, i)` reads a file
+// command `i` takes — a heredoc or the stdin fed to it for `-`, a file the same command line writes from
+// a heredoc, else the file on disk, relative to the command's directory (unreadable when that is
+// unknown). Shared with check-comment-attribution.mjs.
+export function commandReader({ commands, bodies }) {
   const heredocsOf = (cmd) => cmd.tokens.filter((t) => t.flag && HEREDOC.test(t.value))
     .map((t) => bodies[Number(HEREDOC.exec(t.value)[1])]);
   // A `$(cat <<EOF … EOF)` inside a -m value is replaced by the body it outputs.
   const expand = (value) => value.replace(/\$\([^()]*?\u0001(\d+)\u0001[^()]*\)|\u0001(\d+)\u0001/g,
     (_m, a, b) => bodies[Number(a ?? b)]);
-  let dir = cwd;
-  const dirs = commands.map(({ tokens }) => {
-    const here = dir;
-    if (tokens[0]?.value === "cd" && tokens[1]) dir = resolvePath(dir, tokens[1].value);
-    return here;
-  });
   const fileText = (path, at) => {
     const cmd = commands[at];
     if (path === "-" || path === "/dev/stdin") {
@@ -118,13 +101,14 @@ export function commandReader({ commands, bodies }, cwd) {
       if (writes && heredocsOf(commands[i]).length) return heredocsOf(commands[i]).join("\n");
     }
     try {
-      const file = resolvePath(dirs[at], path);
+      const file = resolvePath(cmd.dir, path);
+      if (!file) return "";
       return statSync(file).size <= 1 << 20 ? readFileSync(file, "utf8") : "";
     } catch {
       return "";
     }
   };
-  return { dirs, expand, fileText };
+  return { expand, fileText };
 }
 
 // The text a command line writes as a commit message or PR body: one `{ summary, body, dir }` per
@@ -133,16 +117,16 @@ export function commandReader({ commands, bodies }, cwd) {
 // values, the -F/--file content (a heredoc or the stdin fed to that command, a file the same command
 // line writes from a heredoc, or else the file on disk), and gh's --body/--body-file likewise — never
 // the rest of a compound command, whose heredocs and arguments may well hold `@Annotations`. `dir` is
-// where that command runs: `cwd` moved by each `cd` before it, then by a commit's `git -C`.
+// where that command runs (parseLine()'s, moved by a commit's `git -C`), null when it cannot be known.
 export function extractMessages(command, cwd = process.cwd()) {
-  const parsed = simpleCommands(command);
+  const parsed = parseLine(command, cwd);
   if (!parsed) return [];
-  const { dirs, expand, fileText } = commandReader(parsed, cwd);
+  const { expand, fileText } = commandReader(parsed);
   const { commands } = parsed;
   const messages = [];
   commands.forEach((cmd, at) => {
-    const git = subcommand(cmd.tokens, "git");
-    const gh = subcommand(cmd.tokens, "gh");
+    const git = subcommand(cmd, "git");
+    const gh = subcommand(cmd, "gh");
     const commit = git?.name === "commit";
     let parts;
     if (commit) {
@@ -154,13 +138,7 @@ export function extractMessages(command, cwd = process.cwd()) {
     }
     const text = parts.map(([kind, value]) => (kind === "text" ? expand(value) : fileText(value, at))).join("\n");
     if (!text.trim()) return;
-    // The directory the command runs in: the `cd`s before it, then git's own `-C`s.
-    let dir = dirs[at];
-    const start = cmd.tokens.findIndex((t) => t.flag && t.value === "git");
-    for (let i = start + 1; commit && i < cmd.tokens.length && cmd.tokens[i].flag && cmd.tokens[i].value.startsWith("-"); i++) {
-      if (cmd.tokens[i].value === "-C" && cmd.tokens[i + 1]) dir = resolvePath(dir, cmd.tokens[++i].value);
-      else if (cmd.tokens[i].value === "-c") i++;
-    }
+    const dir = commit ? git.dir : cmd.dir;
     if (commit) {
       const [summary, ...body] = text.split("\n");
       messages.push({ summary, body: body.join("\n"), dir });
@@ -170,21 +148,6 @@ export function extractMessages(command, cwd = process.cwd()) {
   });
   return messages;
 }
-
-// `path` resolved against `dir`, with a leading `~` expanded.
-// A commit can be wrapped in a shell invocation — `bash -c "git commit …"` — which hides it from
-// both the `if` filter and the parser above, since the outer command is `bash`. Match the inner
-// script so it can be parsed in its own right. The alternative considered was scanning the whole
-// raw command string whenever nothing parsed; it was rejected because it blocks commands over text
-// that was never a message (a token in a `grep` pattern), its advice to add backticks is wrong for
-// a shell command where backticks are command substitution, and it cannot keep the summary-line
-// exemption — 39 of 900 real commit subjects sampled across the xwiki repos carry a bare `@` token
-// (mostly Renovate's `@types/node`), and every one would be blocked with no legal way to comply.
-// The two alternatives inside the body are disjoint on their first character (`\` versus anything
-// else), so the lazy quantifier cannot backtrack catastrophically on a long or hostile command.
-// Matching `\"` as a unit is what lets a doubly-wrapped script be extracted whole.
-const SHELL_WRAPPER = /\b(?:ba|z|k|d)?sh\s+-[A-Za-z]*c\s+(['"])((?:[^\\]|\\[\s\S])*?)\1/g;
-export const MAX_WRAPPER_DEPTH = 3;
 
 // The directory holding `.git` (a directory, or a file in a worktree) above `dir`, or null.
 function findRepoRoot(dir) {
@@ -230,17 +193,21 @@ export function usesJiraIssues(dir) {
 // Inspect a Bash command and return the autolink violations in the message it would write, or null
 // when there is nothing to enforce. `cwd` is the directory the command line starts in; each message
 // is judged by usesJiraIssues() in the directory its own command runs in (after a `cd`, or with
-// `git -C`), read only when the message holds a `#123`. Recurses into shell
-// wrappers, bounded by MAX_WRAPPER_DEPTH so a deeply (or maliciously) nested command cannot turn
-// this into a long-running check.
-export function checkCommitText(command, { cwd = process.cwd() } = {}, depth = 0) {
+// `git -C`), read only when the message holds a `#123`. A message inside `bash -c "…"` is found by
+// parseLine(). Scanning the raw command text instead, whenever nothing parsed, was rejected: it
+// blocks commands over text that was never a message (a token in a `grep` pattern), its advice to add
+// backticks is wrong for a shell command where backticks are command substitution, and it cannot keep
+// the summary-line exemption — 39 of 900 real commit subjects sampled across the xwiki repos carry a
+// bare `@` token (mostly Renovate's `@types/node`), and every one would be blocked with no legal way
+// to comply.
+export function checkCommitText(command, { cwd = process.cwd() } = {}) {
   if (!command || typeof command !== "string") return null;
   for (const message of extractMessages(command, cwd)) {
+    // A message whose directory cannot be known is judged in the one the line starts in.
     const found = messageViolations(message, message.dir ?? cwd);
     if (found) return found;
   }
-  // A clean message at this level does not settle it: the command may also carry a wrapped one.
-  return checkWrappers(command, cwd, depth);
+  return null;
 }
 
 // The autolink violations in one `{ summary, body }` message, or null.
@@ -262,28 +229,6 @@ function messageViolations(message, cwd) {
     findings.push({ token: `#${m[1]}`, kind: "reference" });
   }
   return findings.length ? { findings, summary: message.summary } : null;
-}
-
-// Parse each `sh -c "<script>"` found in a command as a command in its own right, returning the
-// first violation. Every level goes through the same structured parse, so the subject/body split
-// and the code-span blanking apply to a wrapped message exactly as to a plain one.
-function checkWrappers(command, cwd, depth) {
-  if (depth >= MAX_WRAPPER_DEPTH) return null;
-  for (const inner of wrappedScripts(command)) {
-    const found = checkCommitText(inner, { cwd }, depth + 1);
-    if (found) return found;
-  }
-  return null;
-}
-
-// The scripts a command runs through `sh -c "<script>"` (bash, zsh…), as the shell would see them.
-// Shared with check-comment-attribution.mjs, which bounds its recursion by MAX_WRAPPER_DEPTH too.
-export function wrappedScripts(command) {
-  SHELL_WRAPPER.lastIndex = 0; // the regex is module-level and /g — reset before each use
-  // Inside a double-quoted shell string a backslash escapes the quote; inside a single-quoted one
-  // it is literal. Undo only the former, so the inner script is the text the shell would run.
-  return [...command.matchAll(SHELL_WRAPPER)]
-    .map((m) => (m[1] === '"' ? m[2].replace(/\\(["\\$`])/g, "$1") : m[2]));
 }
 
 // Format the guidance shown to the model on a violation. Shared so every host reports the same
