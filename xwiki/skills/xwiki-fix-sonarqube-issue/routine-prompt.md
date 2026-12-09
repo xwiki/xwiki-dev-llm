@@ -1,6 +1,6 @@
 # The routine prompt
 
-What the scheduled SonarCloud routine is given, and the environment it runs in. The routine lives in
+What the SonarCloud routine is given, and the environment it runs in. The routine lives in
 a config box in the Claude web UI, which nobody else can read, review or restore — so it is recorded
 here, where a change to it is a pull request. **If you edit one, edit the other in the same
 sitting**, or this becomes a plausible-looking record of something that no longer exists.
@@ -8,11 +8,10 @@ sitting**, or this becomes a plausible-looking record of something that no longe
 The behaviour itself lives in the `xwiki-fix-sonarqube-issue` skill and in `kb/sonarqube/`, both
 versioned and reviewed. Only what cannot live there is below.
 
-**Schedule: 03:00 Europe/Paris, daily. Model: Opus 5.**
+**Schedule: none, run on demand. Model: Opus 5. Auto-fix PRs: off**, as for `xwiki-ci-check`: a
+committer asks the bot about one of its PRs by mentioning it (`scripts/mention-routine.md`).
 
 ## The prompt
-
-> ⚠️ The live routine still runs an earlier version of this. Paste this in.
 
 ```
 Fix SonarQube issues in xwiki-platform, xwiki-commons and xwiki-rendering — all three already cloned locally — using the xwiki-fix-sonarqube-issue skill. Open a separate PR per repository, in the same session. Fix at least 30 issues this session where the fixes are safe; put the fixes you are unsure about in their own PR, so that the easy ones can be merged without waiting for the hard ones.

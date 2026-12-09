@@ -60,8 +60,9 @@ Personal overrides on top of the skill:
 The last bullet repeats §5 of the skill on purpose: the session's own GitHub access is right at hand
 and wrong, so the prompt names it too.
 
-**Auto-fix PRs** is on in the routine's config. It is safe only because every PR the routine opens is
-locked to collaborators, which needs the bot's Write role (below).
+**Auto-fix PRs** is off in the routine's config: a session watching its PR answers every comment,
+whoever wrote it. A committer asks the bot about one of its PRs by mentioning it instead
+(`scripts/mention-routine.md`).
 
 ## Environment the routine needs
 
