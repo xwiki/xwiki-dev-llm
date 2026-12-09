@@ -218,12 +218,17 @@ function directories(cwd) {
 export const MAX_WRAPPER_DEPTH = 3;
 const SHELL = /^(?:ba|z|k|d)?sh$/;
 
-// The script a command runs through a shell's `-c` (`bash -c '…'`, `sh -lc "…"`), or undefined.
+// The script a command runs through a shell's `-c` (`bash -c '…'`, `sh -lc "…"`, `bash -euo pipefail -c
+// '…'`), or undefined. Options are skipped, `-o`/`+o`/`-O`/`+O` (alone or ending a cluster) with their
+// argument.
 function wrappedScript(tokens) {
   const at = tokens.findIndex((t) => t.flag && SHELL.test(t.value.replace(/^.*\//, "")));
   if (at === -1) return undefined;
-  for (let i = at + 1; i < tokens.length - 1 && tokens[i].flag && tokens[i].value.startsWith("-"); i++) {
-    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(tokens[i].value)) return tokens[i + 1].value;
+  for (let i = at + 1; i < tokens.length - 1 && tokens[i].flag && /^[-+]/.test(tokens[i].value); i++) {
+    const { value } = tokens[i];
+    if (value.startsWith("--")) continue;
+    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(value)) return tokens[i + 1].value;
+    if (/[oO]$/.test(value)) i++;
   }
   return undefined;
 }

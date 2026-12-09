@@ -83,7 +83,9 @@ test('a shell wrapper\'s script is parsed in its turn, starting where the wrappe
     [['cd', 0, CWD], ['bash', 0, at('a')], ['cd', 1, at('a')], ['git', 1, at('a', 'b')], ['pwd', 0, at('a')]]);
   assert.deepEqual(bodies, ['msg']);
   // sh, zsh, `-lc`, a path, and a double-quoted script with escaped quotes.
-  for (const line of ['sh -lc "git commit -m \\"x\\""', 'timeout 9 /bin/zsh -e -c "git commit"']) {
+  for (const line of ['sh -lc "git commit -m \\"x\\""', 'timeout 9 /bin/zsh -e -c "git commit"',
+    "bash -o pipefail -c 'git commit'", "bash -euo pipefail -c 'git commit'", "bash +o posix -O extglob -c 'git commit'",
+    "bash --norc --login -c 'git commit'"]) {
     assert.ok(parseLine(line, CWD).commands.some((c) => c.depth === 1 && subcommand(c, 'git')?.name === 'commit'), line);
   }
   // Nested, up to MAX_WRAPPER_DEPTH; a script that does not parse, or a quoted `bash -c`, adds nothing.

@@ -108,6 +108,9 @@ test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `popd`, `
   assert.deepEqual(claude(DIFF, clean, `cd ${dirty} && sh -c 'git commit -m x'`), deny);
   assert.deepEqual(claude(DIFF, dirty, `bash -c 'cd ${clean} && git commit -m x'`), NOTHING);
   assert.deepEqual(claude(DIFF, dirty, "bash -c 'git commit -m x'"), deny);
+  assert.deepEqual(claude(DIFF, dirty, "bash -o pipefail -c 'git commit -m x'"), deny);
+  assert.deepEqual(claude(DIFF, dirty, "bash -euo pipefail -c 'git commit -m x'"), deny);
+  assert.deepEqual(claude(DIFF, dirty, "bash --norc +O extglob -c 'git commit -m x'"), deny);
   // A line the parser cannot read, which plainly commits, is checked where it starts.
   assert.deepEqual(claude(DIFF, dirty, 'git commit -m "$(echo "it\'s")"'), deny);
   assert.deepEqual(claude(DIFF, dirty, "echo 'unbalanced"), NOTHING);
