@@ -44,10 +44,9 @@ function blankCodeSpans(text) {
   return text.replace(/`[^`\n]*(?:\n(?!\s*\n)[^`\n]*)*`/g, (m) => " ".repeat(m.length));
 }
 
-// TEMPORARY, until the fixes after the shell-commands refactor: how this reader (and
-// check-comment-attribution.mjs's) has always moved between directories — `cd` only, `cd -` taken
-// for a directory named `-`.
-export const READER_QUIRKS = { pushd: false, legacyCd: "literal" };
+// TEMPORARY, until the `cd -` fix after the shell-commands refactor: how this reader (and
+// check-comment-attribution.mjs's) has always read `cd -` — as a directory named `-`.
+export const READER_QUIRKS = { legacyCd: "literal" };
 
 // The options among `args` that carry message text: `[kind, value]` pairs, kind "text" (`-m`, `--body`)
 // or "file" (`-F`, `--file`, `--body-file`). `short` maps a short option letter to its kind, `long` a

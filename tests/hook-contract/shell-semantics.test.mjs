@@ -30,18 +30,13 @@ test('commit text: `cd` and `git -C` move the repo a message is judged in', () =
   assert.deepEqual(claude(COMMIT_TEXT, jira, `cd ${gh} && git commit -m ${REF}`), NOTHING);
 });
 
-test('commit text: `pushd` is not followed', () => {
+test('commit text: `pushd` moves the repo a message is judged in, and where its file is read', () => {
   const jira = makeRepo(SCOPED, { files: { 'pom.xml': JIRA_POM } });
   const gh = makeRepo(SCOPED, { files: { 'pom.xml': GH_POM } });
-  // CURRENT BEHAVIOUR (known drift, fixed in the shell-commands PR): commandReader ignores `pushd`, so the
-  // message is judged in the GitHub-Issues repo the line starts in, not the JIRA one it commits to.
-  assert.deepEqual(claude(COMMIT_TEXT, gh, `pushd ${jira} && git commit -m ${REF}`), NOTHING);
-  // The message file, too, is read from where the line starts.
+  assert.deepEqual(claude(COMMIT_TEXT, gh, `pushd ${jira} && git commit -m ${REF}`), refused(AUTOLINK_12));
   writeFiles(jira, { 'sub/msg.txt': MENTION });
   assert.deepEqual(claude(COMMIT_TEXT, jira, 'cd sub && git commit -F msg.txt'), refused(AUTOLINK_BOB));
-  // CURRENT BEHAVIOUR (known drift, fixed in the shell-commands PR): `pushd sub` is ignored, `msg.txt` is
-  // looked for in the repo root, is not there, and an unreadable message passes.
-  assert.deepEqual(claude(COMMIT_TEXT, jira, 'pushd sub && git commit -F msg.txt'), NOTHING);
+  assert.deepEqual(claude(COMMIT_TEXT, jira, 'pushd sub && git commit -F msg.txt'), refused(AUTOLINK_BOB));
 });
 
 test('commit text: `cd -` is taken for a directory named `-`', () => {
@@ -76,14 +71,12 @@ test('commit text: a PR body from --body-file - (heredoc or pipe) is checked who
 
 // ---- check-comment-attribution.mjs: the same reader decides the repo a gh comment goes to ------------
 
-test('comment attribution: the repo a gh comment goes to follows `cd`, not `pushd`', () => {
+test('comment attribution: the repo a gh comment goes to follows `cd` and `pushd`', () => {
   const scoped = makeRepo(SCOPED);
   const personal = makeRepo(PERSONAL);
   assert.deepEqual(claude(ATTRIBUTION, personal, "gh pr comment 1 --body 'LGTM'"), NOTHING);
   assert.deepEqual(claude(ATTRIBUTION, personal, `cd ${scoped} && gh pr comment 1 --body 'LGTM'`), refused(UNATTRIBUTED));
-  // CURRENT BEHAVIOUR (known drift, fixed in the shell-commands PR): `pushd` is not followed, so the
-  // comment is taken for one on the personal repo and let through.
-  assert.deepEqual(claude(ATTRIBUTION, personal, `pushd ${scoped} && gh pr comment 1 --body 'LGTM'`), NOTHING);
+  assert.deepEqual(claude(ATTRIBUTION, personal, `pushd ${scoped} && gh pr comment 1 --body 'LGTM'`), refused(UNATTRIBUTED));
   assert.deepEqual(claude(ATTRIBUTION, scoped, "gh pr comment 1 --body-file - <<'EOF'\nLGTM\nEOF"), refused(UNATTRIBUTED));
   assert.deepEqual(claude(ATTRIBUTION, personal, "bash -c \"gh pr comment 1 -R xwiki/xwiki-platform --body 'LGTM'\""),
     refused(UNATTRIBUTED));

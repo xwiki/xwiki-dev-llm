@@ -156,10 +156,10 @@ export function resolvePath(dir, path) {
 // `cd -` (back to the directory the previous move left, unknown before the line's first move), `pushd
 // dir` and `popd` (a stack the line starts empty). Returns a function taking one command's tokens, which
 // answers where that command runs, then applies the command's own move to those after it.
-// TEMPORARY, each removed by a fix after this refactor: `pushd: false` reproduces check-commit-text's
-// reader, which followed `cd` only; `legacyCd` the two readers' ways of getting `cd -` wrong, "literal"
-// (a directory named `-`) or "stay" (ignored), both ignoring a bare `cd` and `popd`.
-function directories(cwd, { pushd = true, legacyCd } = {}) {
+// TEMPORARY, removed by the fix after this refactor: `legacyCd` reproduces the two readers' ways of
+// getting `cd -` wrong, "literal" (a directory named `-`) or "stay" (ignored), both ignoring a bare `cd`
+// and `popd`.
+function directories(cwd, { legacyCd } = {}) {
   let dir = cwd ?? null;
   let previous = null;
   const stack = [];
@@ -173,7 +173,7 @@ function directories(cwd, { pushd = true, legacyCd } = {}) {
     const args = tokens.slice(1).map((t) => t.value);
     if (legacyCd) {
       const arg = args[0];
-      const moves = name === "cd" || (pushd && name === "pushd");
+      const moves = name === "cd" || name === "pushd";
       if (moves && arg !== undefined && (legacyCd === "literal" || arg !== "-")) dir = resolvePath(dir, arg);
     } else if (name === "cd") {
       // `-L`, `-P`, `-e`, `-@` choose how symbolic links are followed, which leaves the path as written.
