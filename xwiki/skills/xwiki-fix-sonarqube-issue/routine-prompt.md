@@ -34,7 +34,7 @@ Per-run overrides on top of the skill:
 
 | Variable | What it is |
 |---|---|
-| `GH_TOKEN_BOT` | The bot's GitHub token, read by `bot-github.mjs` alone, which opens, labels, assigns and locks the pull requests with it. It is **not** what pushes a branch — see below. |
+| `GH_TOKEN_BOT` | The bot's GitHub token, read by `bot-github.mjs` alone, which opens, labels, assigns and locks the pull requests with it. It is **not** what pushes a branch — see below — nor the memory repo, an attached checkout pushed like the other checkouts. |
 | `SONARQUBE_TOKEN` | The SonarCloud token for the `sonarqube` MCP server. `.mcp.json` declares it `${SONARQUBE_TOKEN}` with no default, so an unset token is a *missing* MCP server, not a degraded one. |
 
 ### Checkouts
@@ -56,10 +56,8 @@ and why.
 
 The head branch (`claude/<slug>`) is pushed by the **Claude GitHub App** installed on the `xwiki`
 org, into the upstream repo itself: no fork, and no personal access token pushes anything. The PR is
-then opened by `xwiki/scripts/bot-github.mjs` as `xwikiorg-llm-bot`, whose `push: false` on all three
-repos is correct rather than a misconfiguration: opening a PR from a branch of the repo needs only
-read access. Never `gh`: in the sandbox it writes under the routine owner's name, and the routine's
-`bot-guard` setup module refuses it.
+then opened, labelled, assigned and locked by `xwiki/scripts/bot-github.mjs` as `xwikiorg-llm-bot`,
+which holds the Write role on all three repos for the lock; its header says why never `gh`.
 
 ## The memory repo
 

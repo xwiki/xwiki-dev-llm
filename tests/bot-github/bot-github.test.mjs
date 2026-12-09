@@ -109,12 +109,14 @@ test('a PR that came back under another name is reported, and nothing more is do
   assert.deepEqual(writes(), ['POST /repos/o/r/pulls']);
 });
 
-test('a lock that fails is reported, not thrown', async () => {
+test('a label or lock the bot\'s role does not allow is reported, not thrown, and the rest goes on', async () => {
   botGithub();
+  routes['POST /repos/o/r/issues/7/labels'] = new Response('forbidden', { status: 403 });
   routes['PUT /repos/o/r/issues/7/lock'] = new Response('forbidden', { status: 403 });
   const result = await openPullRequest(options);
+  assert.equal(result.url, PR.html_url);
   assert.equal(result.locked, false);
-  assert.match(result.steps.at(-1), /NOT locked/);
+  assert.match(result.steps.join('\n'), /NOT labelled llm-agent[\s\S]*NOT locked/);
 });
 
 test('the bot comments only on its own PRs, and checks the comment came back as the bot', async () => {

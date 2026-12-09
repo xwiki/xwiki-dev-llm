@@ -24,6 +24,7 @@ test('gh and curl writes are refused', () => {
     'curl -s -X POST -H "Authorization: Bearer $T" https://api.github.com/repos/o/r/issues/1/comments -d @c.json',
     'curl https://api.github.com/repos/o/r/issues/1/lock --request PUT',
     "bash -c 'gh pr review 4 --approve'",
+    "gh api graphql -f query='mutation{addComment(input:{subjectId:\"x\",body:\"y\"}){clientMutationId}}'",
     'cat <<EOF | gh api repos/o/r/pulls --input -\n{"title":"x"}\nEOF',
   ]) {
     assert.ok(githubWrite(command), command);
@@ -36,6 +37,7 @@ test('reads, pushes and the bot tools are let through', () => {
     'gh pr view 12 --json files',
     'gh api repos/o/r/pulls/1/files --paginate',
     "gh api -X GET search/issues -f q='repo:o/r is:pr'",
+    "gh api graphql -f query='query{viewer{login}}'",
     'curl -s https://api.github.com/repos/o/r/pulls/1',
     'curl -s -X POST https://sonarcloud.io/api/issues/do_transition -d x=1',
     'git push origin claude/fix',

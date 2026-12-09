@@ -91,7 +91,10 @@ export function githubWrite(command) {
       const rest = [...args];
       while (rest.length && rest[0].startsWith("-")) rest.splice(0, /^(-R|--repo)$/.test(rest[0]) ? 2 : 1);
       const [group, verb, ...more] = rest;
-      if (group === "api") {
+      if (group === "api" && verb === "graphql") {
+        // A GraphQL query sends fields too; only a mutation writes.
+        if (more.some((arg) => /\bmutation\b/.test(arg))) return "gh api graphql mutation";
+      } else if (group === "api") {
         if (ghApiWrites([verb, ...more].filter((a) => a !== undefined))) return `gh api write (${[verb, ...more].join(" ").slice(0, 80)})`;
       } else if (GH_WRITES[group]?.test(verb ?? "")) {
         return `gh ${group} ${verb}`;

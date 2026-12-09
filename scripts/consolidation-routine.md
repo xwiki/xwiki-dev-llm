@@ -25,8 +25,7 @@ it stay.
 
 - GitHub is read over REST only: `gh api …`. Every `gh pr …` command goes through GraphQL, which
   the cloud session refuses (HTTP 403). Every write goes through `xwiki/scripts/bot-github.mjs`
-  (step 7): `gh`, `curl` and the GitHub MCP server write under the routine owner's name, and the
-  routine's guard hook refuses them.
+  (step 7), whose header says why.
 - List the open PRs: `gh api 'repos/xwiki/xwiki-dev-llm/pulls?state=open&per_page=100'`, and each one's
   files with `gh api --paginate 'repos/xwiki/xwiki-dev-llm/pulls/<n>/files?per_page=100' --jq '.[].filename'`.
 - Note every file any open PR changes: you never edit those files (the PR would conflict), and you

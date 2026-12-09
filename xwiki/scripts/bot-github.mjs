@@ -111,24 +111,27 @@ export async function openPullRequest({ repo, head, base, title, body, assignees
     return { url: pr.html_url, number: pr.number, steps,
       refused: `#${pr.number} is ${pr.user?.login}'s, not ${BOT}'s: nothing more done on it` };
   }
-  await post(`/repos/${repo}/issues/${pr.number}/labels`, { labels: [LABEL] });
-  steps.push(`labelled ${LABEL}`);
-  if (assignees.length) {
-    await post(`/repos/${repo}/issues/${pr.number}/assignees`, { assignees });
-    steps.push(`assigned ${assignees.join(', ')}`);
-  }
-  // Reported rather than thrown: the PR is open, labelled and assigned either way, and the caller
-  // decides from `locked` whether it may watch it.
-  let locked = false;
-  if (lock) {
+  // Each step after the PR is reported rather than thrown: the PR is open either way, labelling and
+  // assigning need the bot's Triage role and locking its Write role on the repository, and the
+  // caller decides from `locked` whether it may watch the PR.
+  const attempt = async (done, failed, call) => {
     try {
-      await post(`/repos/${repo}/issues/${pr.number}/lock`, {}, 'PUT');
-      locked = true;
-      steps.push('locked to collaborators');
+      await call();
+      steps.push(done);
+      return true;
     } catch (error) {
-      steps.push(`NOT locked — ${error.message}`);
+      steps.push(`${failed} — ${error.message}`);
+      return false;
     }
+  };
+  await attempt(`labelled ${LABEL}`, `NOT labelled ${LABEL}`,
+    () => post(`/repos/${repo}/issues/${pr.number}/labels`, { labels: [LABEL] }));
+  if (assignees.length) {
+    await attempt(`assigned ${assignees.join(', ')}`, 'NOT assigned',
+      () => post(`/repos/${repo}/issues/${pr.number}/assignees`, { assignees }));
   }
+  const locked = lock && await attempt('locked to collaborators', 'NOT locked',
+    () => post(`/repos/${repo}/issues/${pr.number}/lock`, {}, 'PUT'));
   return { url: pr.html_url, number: pr.number, steps, locked };
 }
 
