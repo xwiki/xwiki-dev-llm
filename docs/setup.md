@@ -36,7 +36,8 @@ git-ignored `.envrc`.
 
 The bot credentials above are for the **scheduled routines** — `xwiki-ci-check` and
 `xwiki-fix-sonarqube-issue`, each carrying a `routine-prompt.md` that says what its run needs, and
-both set up by `xwiki/scripts/routine-setup.sh` (whose header covers the sandbox's network).
+both set up by `xwiki/scripts/routine-setup.sh`: its header gives the one-line setup field that fetches
+it, the modules an environment picks, and the network each needs.
 
 Up to plugin version 1.5.0 the work root was `~/.xwiki-llm/work` on every OS. If you still have files
 there, move them to the new root — each session reminds you while any remain — or point
