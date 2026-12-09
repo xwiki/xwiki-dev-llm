@@ -35,6 +35,15 @@
       "command": "node \"./xwiki/scripts/kb-hooks.mjs\" prompt"
     },
     {
+      "event": "UserPromptSubmit",
+      "command": "node \"./xwiki/scripts/pr-review-watch.mjs\" prompt"
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "command": "node \"./xwiki/scripts/pr-review-watch.mjs\" record"
+    },
+    {
       "event": "PreToolUse",
       "matcher": "Bash",
       "command": "node \"./xwiki/scripts/check-commit-text.mjs\""
