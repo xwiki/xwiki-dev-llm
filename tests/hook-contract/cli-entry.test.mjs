@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { AUTOLINK_BOB, BASE, NOTHING, POM, REPO, SCOPED, baseEnv, makeRepo, refused, tempDir } from './harness.mjs';
+import { AUTOLINK_BOB, BASE, POM, REPO, SCOPED, baseEnv, makeRepo, refused, tempDir } from './harness.mjs';
 
 const TOOLS = join(REPO, 'xwiki', 'skills', 'xwiki-ci-check', 'tools');
 const SONAR_USAGE = { status: 2, stdout: '', stderr: 'Usage: node sonar-gate.mjs <repo> [branch]\n' };
