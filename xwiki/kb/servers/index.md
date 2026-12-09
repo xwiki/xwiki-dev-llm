@@ -74,10 +74,11 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   `404` or an empty list, never an error naming the wiki.
 - **Credentials convention: `~/.xwiki-credentials`** — the developer's xwiki.org write credentials, two
   lines, no quotes and no `export`: `XWIKI_USER=…` / `XWIKI_PASSWORD=…`. Look for that file before
-  asking for credentials or concluding you have none (an unauthenticated `401`), but **never print
-  its contents** — not `Read`, not `cat`/`head`/`less`, not an `ls`-then-dump of its directory, not a "keys only" probe: the format is documented right here, so
-  opening it teaches nothing, while anything printed enters the context *and* the session transcript
-  on disk, which outlives the file. Test the *effect* instead: `test -f ~/.xwiki-credentials` answers
+  asking for credentials or concluding you have none on an unauthenticated `401`, but **never
+  print its contents** — not `Read`, not `cat`/`head`/`less`, not an `ls`-then-dump of its directory,
+  not a "keys only" probe: the format is documented right here, so opening it teaches nothing, while
+  anything printed enters the context *and* the session transcript on disk, which outlives the file.
+  Test the *effect* instead: `test -f ~/.xwiki-credentials` answers
   "is it there", an authenticated `/rest` GET answers "does it work". **Parse the file, never `source`
   it.** The values are unquoted, so a password containing `(`, `)`, `$`, `` ` ``, `&`, `;` or a space —
   ordinary in a generated password — makes `. ~/.xwiki-credentials` a shell **syntax error**, and bash
