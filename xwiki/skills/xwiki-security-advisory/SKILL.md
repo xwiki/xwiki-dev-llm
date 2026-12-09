@@ -200,7 +200,7 @@ Standard bundles that module or not: "<Product> <Module Name> vulnerable to <vul
 <page or feature>", such as "XWiki Platform Release Application vulnerable to remote code execution
 via ReleaseSheetHeader". The product is the repository's ("XWiki Platform" for xwiki-platform,
 "XWiki Commons" for xwiki-commons). The module name is the `xwiki.extension.name` of the module's
-POM, else its `<name>` without the "XWiki Platform - " prefix; when the vulnerable code spans
+POM, else its `<name>` without its `<Project> - ` prefix; when the vulnerable code spans
 several modules, name the one a user knows (the application rather than its API). Confirm the
 title with the user.
 
