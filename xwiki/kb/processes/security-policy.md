@@ -143,6 +143,11 @@ they achieve), per the policy's "Types of attackers/attacks":
   in as another user), `attack_xss` (any code injection), `attack_impersonation` (acting with another
   user's rights), `attack_dataleak` (reading what should not be viewable), `attack_spam`.
 
+An issue reported by someone who is neither a committer nor an employee of a Sponsoring Company also
+takes `security_external_report` (set at creation or triage), with the reporter's name in the
+description for the advisory credit. A report duplicating an existing issue files nothing new: add
+the label there, with a comment giving the report's date, channel and any requested disclosure date.
+
 ## Related
 
 - [[security]] — the secure-coding conventions (escaping, untrusted input, right checks) that prevent
