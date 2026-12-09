@@ -9,8 +9,9 @@
 //     output names a PR of REVIEWED_REPOS, tells the agent to run `wait` in the background and, when it
 //     ends, to read and apply the review. Claude Code only: Kimi Code's tool hooks cannot add context
 //     and opencode wakes no session from a background command.
-//   - `wait <PR url>`: polls the PR until the routine's review is on it (its marker comment), the PR is
-//     closed, or WAIT_MINUTES pass, then prints which and exits. It is the only part that calls GitHub,
+//   - `wait <PR url>`: polls the PR until the routine's review of its current head is on it (posted by
+//     the repo's bot, its marker naming that head: anyone can paste a marker, and a review of an older
+//     head is stale), the PR is closed, or WAIT_MINUTES pass, then prints which and exits. It is the only part that calls GitHub,
 //     and only while it runs.
 // The review's text never goes through the hook: the agent reads it as data, as any PR comment.
 
@@ -18,11 +19,13 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { subcommand } from "./check-commit-text.mjs";
 import { invokedDirectly } from "./invoked-directly.mjs";
+import { simpleCommands } from "./shell-commands.mjs";
 
-// The repos where a routine reviews every pull request, and the marker its review carries. Add a repo
-// when its routine goes live.
-export const REVIEWED_REPOS = ["xwiki/xwiki-dev-llm"];
+// The repos where a routine reviews every pull request, each with the account that posts its reviews,
+// and the marker a review carries before the head sha it reviewed. Add a repo when its routine goes live.
+export const REVIEWED_REPOS = { "xwiki/xwiki-dev-llm": "xwikiorg-llm-bot" };
 const MARKER = "<!-- pr-review-routine ";
 const WAIT_MINUTES = 30;
 const POLL_SECONDS = 30;
@@ -31,11 +34,17 @@ const SCRIPT = fileURLToPath(import.meta.url);
 
 /** The reviewed PR a `gh pr create`/`gh pr ready` produced, as its URL, or null. */
 export function reviewedPr(command, output) {
-  if (typeof command !== "string" || !/\bgh\b[^\n]*\bpr\s+(?:create|ready)\b/.test(command)) return null;
-  if (/\bpr\s+create\b/.test(command) && /\s(?:--draft|-d)(?=\s|$)/.test(command)) return null;
-  if (/\bpr\s+ready\b[^\n]*\s--undo\b/.test(command)) return null;
+  const parsed = typeof command === "string" && simpleCommands(command);
+  // Only an option outside quotes counts: a title or body may well say `--draft`.
+  const opens = parsed && parsed.commands.some(({ tokens }) => {
+    const gh = subcommand(tokens, "gh");
+    if (gh?.name !== "pr") return false;
+    const has = (...names) => gh.args.some((t) => t.flag && names.includes(t.value));
+    return (gh.args[0]?.value === "create" && !has("--draft", "-d")) || (gh.args[0]?.value === "ready" && !has("--undo"));
+  });
+  if (!opens) return null;
   const text = String(output ?? "");
-  for (const repo of REVIEWED_REPOS) {
+  for (const repo of Object.keys(REVIEWED_REPOS)) {
     const esc = repo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const url = new RegExp(`https://github\\.com/${esc}/pull/(\\d+)`, "i").exec(text)
       ?? new RegExp(`\\b${esc}#(\\d+)`, "i").exec(text);
@@ -70,13 +79,14 @@ const ghApi = (path) => new Promise((resolve, reject) => {
 /** One poll: "review <url>", "closed", or null while there is nothing yet. A failed call is null. */
 export async function poll(prUrl, api = ghApi) {
   const [, repo, number] = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(prUrl) ?? [];
-  if (!repo) throw new Error(`not a PR URL: ${prUrl}`);
+  const bot = repo && Object.entries(REVIEWED_REPOS).find(([r]) => r.toLowerCase() === repo.toLowerCase())?.[1];
+  if (!bot) throw new Error(`not a PR of a reviewed repo: ${prUrl}`);
   try {
-    const reviews = await api(`repos/${repo}/pulls/${number}/reviews?per_page=100`);
-    const review = reviews.find((r) => r.body?.includes(MARKER));
-    if (review) return `review ${review.html_url}`;
     const pr = await api(`repos/${repo}/pulls/${number}`);
-    return pr.state === "open" ? null : "closed";
+    if (pr.state !== "open") return "closed";
+    const reviews = await api(`repos/${repo}/pulls/${number}/reviews?per_page=100`);
+    const review = reviews.find((r) => r.user?.login === bot && r.body?.includes(`${MARKER}${pr.head?.sha}`));
+    return review ? `review ${review.html_url}` : null;
   } catch {
     return null;
   }

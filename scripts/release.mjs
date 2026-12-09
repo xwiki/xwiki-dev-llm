@@ -32,6 +32,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
+import { hookCommands } from "./hook-inventory.mjs";
+
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(repoRoot, p), "utf8");
 
@@ -118,17 +120,6 @@ const release = async () => {
     const keys = (json, pick) => {
       try {
         return Object.keys(pick(JSON.parse(json)) ?? {});
-      } catch {
-        return [];
-      }
-    };
-    // A hook is a script (and its mode argument) run on an event: a new one under an event that already
-    // had hooks is a capability too, which the event names alone would not show.
-    const hookCommands = (json) => {
-      try {
-        return [...new Set(Object.entries(JSON.parse(json).hooks ?? {}).flatMap(([event, groups]) =>
-          groups.flatMap((g) => (g.hooks ?? []).map((h) =>
-            `${event} ${String(h.command ?? "").replace(/^.*[/\\]scripts[/\\]/, "").replace(/"/g, "")}`))))];
       } catch {
         return [];
       }
