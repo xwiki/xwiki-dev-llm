@@ -92,3 +92,12 @@ test('a shell wrapper\'s script is parsed in its turn, starting where the wrappe
   assert.equal(parseLine(`bash -c "echo 'x"`, CWD).commands.length, 1);
   assert.equal(parseLine(`echo 'bash -c pwd'`, CWD).commands.length, 1);
 });
+
+test('ANSI-C quoting `$\'…\'` decodes its escapes; `<<\\TAG` is a heredoc', () => {
+  const values = (line) => parseLine(line, CWD).commands[0].tokens.map((t) => [t.value, t.flag]);
+  assert.deepEqual(values("echo $'it\\'s\\n\\t\\\\x\\x41'"), [['echo', true], ["it's\n\t\\xA", false]]);
+  assert.deepEqual(values("echo a$'b'c"), [['echo', true], ['abc', true]]);
+  const { commands, bodies } = parseLine('git commit -F - <<\\EOF\nmsg\nEOF', CWD);
+  assert.deepEqual(bodies, ['msg']);
+  assert.equal(commands.length, 1);
+});

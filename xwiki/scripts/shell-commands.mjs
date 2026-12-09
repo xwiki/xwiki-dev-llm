@@ -28,7 +28,7 @@ import { isAbsolute, resolve } from "node:path";
 // naming the body it fed.
 export const HEREDOC = /\u0001(\d+)\u0001/;
 
-// Pull heredoc bodies out of a shell command. Each `<<TAG` (`<<'TAG'`, `<<"TAG"`, `<<-TAG`) becomes a
+// Pull heredoc bodies out of a shell command. Each `<<TAG` (`<<'TAG'`, `<<"TAG"`, `<<\TAG`, `<<-TAG`) becomes a
 // placeholder, and its body — the lines after the operator's line up to the one that is TAG (or TAG
 // followed by the `)` closing a `$(cat <<EOF …)`) — is removed, so what remains parses as a command
 // line and each body stays tied to the command it feeds. An operator whose terminator never comes is
@@ -40,7 +40,7 @@ export function extractHeredocs(command, first = 0) {
   for (let i = 0; i < lines.length; i++) {
     let next = i + 1;
     let rest = "";
-    const line = lines[i].replace(/<<(?!<)-?[ \t]*(['"]?)([A-Za-z_]\w*)\1/g, (op, _q, tag) => {
+    const line = lines[i].replace(/<<(?!<)-?[ \t]*\\?(['"]?)([A-Za-z_]\w*)\1/g, (op, _q, tag) => {
       const end = new RegExp(`^[ \\t]*${tag}[ \\t]*(\\).*)?\\r?$`);
       let j = next;
       while (j < lines.length && !end.test(lines[j])) j++;
@@ -56,9 +56,12 @@ export function extractHeredocs(command, first = 0) {
   return { bodies, stripped: out.join("\n") };
 }
 
+const ANSI_C = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", v: "\v", "\\": "\\",
+  "'": "'", '"': '"', "?": "?" };
+
 // Split a shell command line into its simple commands — at unquoted `;`, `&`, `&&`, `|`, `||`, `(`,
 // `)` and newlines — each a list of tokens `{ value, flag }`, `flag` telling an unquoted token (`-m`)
-// from a quoted value that merely looks like one, and `piped` marking a command whose stdin is the
+// from a quoted value (`'…'`, `"…"`, `$'…'`) that merely looks like one, and `piped` marking a command whose stdin is the
 // previous one's output. Good enough for the shapes an agent actually writes; null when the quoting
 // does not balance, and the caller then stays silent rather than guessing.
 export function parseCommands(line) {
@@ -86,7 +89,28 @@ export function parseCommands(line) {
   };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (c === "'") {
+    if (c === "$" && line[i + 1] === "'") {
+      // ANSI-C quoting: a backslash escapes, `\'` included.
+      let text = "";
+      let j = i + 2;
+      for (; j < line.length && line[j] !== "'"; j++) {
+        if (line[j] !== "\\") {
+          text += line[j];
+          continue;
+        }
+        const e = line[++j] ?? "";
+        const hex = e === "x" && /^[0-9a-fA-F]{1,2}/.exec(line.slice(j + 1));
+        if (hex) {
+          text += String.fromCharCode(parseInt(hex[0], 16));
+          j += hex[0].length;
+        } else {
+          text += ANSI_C[e] ?? `\\${e}`;
+        }
+      }
+      if (j >= line.length) return null;
+      take(text, true);
+      i = j;
+    } else if (c === "'") {
       const end = line.indexOf("'", i + 1);
       if (end === -1) return null;
       take(line.slice(i + 1, end), true);

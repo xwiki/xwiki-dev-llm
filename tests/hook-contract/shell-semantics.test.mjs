@@ -130,3 +130,17 @@ test('maven install: the repo an install builds follows `cd`, `pushd`, `cd -` an
   assert.deepEqual(claude(MAVEN, elsewhere, `bash -c "cd ${repo} && mvn install"`), deny);
   assert.deepEqual(claude(MAVEN, repo, `bash -c "cd ${elsewhere} && mvn install"`), NOTHING);
 });
+
+// ---- the shapes the parser reads: ANSI-C quoting, `<<\TAG` -----------------------------------------
+
+test('a `$\'…\'` message and a `<<\\EOF` heredoc are read: the commit is checked and its message judged', () => {
+  const dirty = makeRepo(SCOPED, { files: { 'pom.xml': JIRA_POM }, staged: { 'src/main/js/x.js': 'x();\n' } });
+  const deny = refused(DIFF_LICENSE('src/main/js/x.js'));
+  assert.deepEqual(claude(DIFF, dirty, "git commit -m $'XWIKI-1: it\\'s fixed'"), deny);
+  assert.deepEqual(claude(DIFF, dirty, "git commit -m 'XWIKI-1: Fix' -m $'body\\'s'"), deny);
+  assert.deepEqual(claude(DIFF, dirty, 'git commit -F - <<\\EOF\nXWIKI-1: Fix\nEOF'), deny);
+  const jira = makeRepo(SCOPED, { files: { 'pom.xml': JIRA_POM } });
+  assert.deepEqual(claude(COMMIT_TEXT, jira, "git commit -m $'XWIKI-1: it\\'s fixed\\n\\nThanks @bob'"), refused(AUTOLINK_BOB));
+  assert.deepEqual(claude(COMMIT_TEXT, jira, "git commit -m $'XWIKI-1: Fix @bob'"), NOTHING, 'the summary line stays exempt');
+  assert.deepEqual(claude(COMMIT_TEXT, jira, 'git commit -F - <<\\EOF\nXWIKI-1: Fix\n\nThanks @bob\nEOF'), refused(AUTOLINK_BOB));
+});
