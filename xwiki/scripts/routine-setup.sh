@@ -27,10 +27,11 @@
 # | `plugins`           | the xwiki plugin, plus each `--plugin <owner>/<repo>:<plugin>`    |
 # | `ci-check-automode` | the auto mode classifier entries of the xwiki-ci-check routine    |
 #
-# `--plugin <owner>/<repo>:<plugin>` adds the marketplace https://github.com/<owner>/<repo>, whose
-# name must be <repo>, and installs <plugin> from it. It implies `plugins`. A failure to install it
-# warns and goes on, since a private repository may not be reachable at setup time: a routine
-# relying on such a plugin must say what it does without it.
+# `--plugin <owner>/<repo>:<plugin>` installs <plugin> from the marketplace <repo> (its name must be
+# <repo>). It implies `plugins`. The routine's attached checkout of <repo> is used when there is one,
+# since the setup runs after the checkouts are cloned and a private repository is not reachable
+# otherwise; https://github.com/<owner>/<repo> is the fallback. A failure to install it warns and goes
+# on: a routine relying on such a plugin must say what it does without it.
 #
 # Network: the shared environment of this repository's routines needs **full** network access,
 # since its skills reach ci.xwiki.org, jira.xwiki.org, sonarcloud.io, matrix.org,
@@ -248,11 +249,46 @@ install_plugin() {
     && claude plugin update "${plugin}@${marketplace}" --scope user
 }
 
+# The routine's checkout of a marketplace repository, where the setup can see it: the sessions find
+# the checkouts under /home/user, and the setup may run with another HOME. Only a test changes the list.
+checkout_of() {
+  local name="$1" dir
+  for dir in ${ROUTINE_SETUP_CHECKOUTS:-"${HOME}" /home/user}; do
+    if [[ -f "${dir}/${name}/.claude-plugin/marketplace.json" ]]; then
+      echo "${dir}/${name}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Installs a plugin from a checkout, which is the branch the routine attached, cloned for this run.
+# The plugin cache is keyed by version, and the version only changes on a release: a second install
+# of the same version would keep the copy made from an older commit. So the marketplace and the cached
+# copy are dropped first, and the plugin is copied afresh every time the setup runs.
+install_plugin_from_checkout() {
+  local dir="$1" plugin="$2"
+  local marketplace="${dir##*/}"
+  claude plugin marketplace remove "${marketplace}" > /dev/null 2>&1 || true
+  rm -rf "${HOME}/.claude/plugins/cache/${marketplace}"
+  claude plugin marketplace add "${dir}" \
+    && claude plugin install "${plugin}@${marketplace}" --scope user
+}
+
 module_plugins() {
   install_plugin xwiki/xwiki-dev-llm xwiki
-  local spec
+  local spec repo plugin checkout
   for spec in "${EXTRA_PLUGINS[@]+"${EXTRA_PLUGINS[@]}"}"; do
-    install_plugin "${spec%%:*}" "${spec#*:}" \
+    repo="${spec%%:*}"
+    plugin="${spec#*:}"
+    if checkout="$(checkout_of "${repo#*/}")"; then
+      if install_plugin_from_checkout "${checkout}" "${plugin}"; then
+        echo "routine-setup: ${plugin} from ${checkout} at $(git -C "${checkout}" rev-parse --short HEAD 2> /dev/null)"
+        continue
+      fi
+      echo "SETUP-WARNING: plugin ${spec} not installed from ${checkout}; trying GitHub"
+    fi
+    install_plugin "${repo}" "${plugin}" \
       || echo "SETUP-WARNING: plugin ${spec} not installed; the routine runs without it"
   done
   claude plugin list

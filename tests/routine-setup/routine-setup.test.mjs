@@ -58,6 +58,8 @@ function run(args, { env = {}, settings, root = mkdtempSync(join(tmpdir(), 'rout
       PATH: `${stubDir}:${process.env.PATH}`,
       HOME: home,
       ROUTINE_SETUP_BIN_DIR: bin,
+      // Where the routine's checkouts are, empty unless a test puts one there.
+      ROUTINE_SETUP_CHECKOUTS: join(root, 'checkouts'),
       STUB_LOG: log,
       ...env,
     },
@@ -116,6 +118,34 @@ test('--plugin adds its marketplace and plugin, and implies the plugins module',
   assert.match(r.log, /claude plugin marketplace add https:\/\/github\.com\/xwiki\/xwiki-dev-security-llm/);
   assert.match(r.log, /claude plugin install xwiki-security@xwiki-dev-security-llm --scope user/);
   assert.doesNotMatch(r.out, /routine-setup: docker/);
+});
+
+test('an extra plugin is installed afresh from the routine\'s checkout of its repository when there is one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'routine-setup-'));
+  const checkout = join(root, 'checkouts', 'xwiki-dev-security-llm');
+  mkdirSync(join(checkout, '.claude-plugin'), { recursive: true });
+  writeFileSync(join(checkout, '.claude-plugin', 'marketplace.json'), '{"name": "xwiki-dev-security-llm"}');
+  const stale = join(root, 'home', '.claude', 'plugins', 'cache', 'xwiki-dev-security-llm', 'xwiki-security', '0.2.3');
+  mkdirSync(stale, { recursive: true });
+  const r = run(['--plugin', 'xwiki/xwiki-dev-security-llm:xwiki-security'], { root });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.log, /claude plugin marketplace remove xwiki-dev-security-llm\n/);
+  assert.match(r.log, new RegExp(`claude plugin marketplace add ${checkout}\n`));
+  assert.match(r.log, /claude plugin install xwiki-security@xwiki-dev-security-llm --scope user/);
+  assert.doesNotMatch(r.log, /github\.com\/xwiki\/xwiki-dev-security-llm/);
+  assert.ok(!existsSync(stale), 'the copy cached under the same version is dropped');
+  assert.match(r.out, /routine-setup: xwiki-security from .*xwiki-dev-security-llm/);
+});
+
+test('a checkout that fails to install falls back to GitHub', () => {
+  const root = mkdtempSync(join(tmpdir(), 'routine-setup-'));
+  const checkout = join(root, 'checkouts', 'xwiki-dev-security-llm');
+  mkdirSync(join(checkout, '.claude-plugin'), { recursive: true });
+  writeFileSync(join(checkout, '.claude-plugin', 'marketplace.json'), '{}');
+  const r = run(['--plugin', 'xwiki/xwiki-dev-security-llm:xwiki-security'], { root, env: { STUB_CLAUDE_FAIL: `add ${checkout}` } });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /SETUP-WARNING: plugin xwiki\/xwiki-dev-security-llm:xwiki-security not installed from/);
+  assert.match(r.log, /claude plugin marketplace add https:\/\/github\.com\/xwiki\/xwiki-dev-security-llm/);
 });
 
 test('an extra plugin that cannot be installed warns and the setup goes on', () => {
