@@ -488,13 +488,21 @@ export function formatFindings(findings) {
   return out;
 }
 
+// A `git commit` in the raw text of a line, `git -C dir commit` and `git -c k=v commit` included.
+const UNREAD_COMMIT = /(?:^|[\s;&|(])git(?:\s+-[cC]\s+\S+|\s+--?[\w.-]+(?:=\S+)?)*\s+commit(?=$|[\s;&|)])/;
+
 /**
  * The `git commit`s of a command line, those inside `bash -c "…"` included: `{ dir, amend, unstaged,
- * adds }` each, `dir` null when it cannot be known. A commit takes unstaged changes with `-a`/`--all`
- * or a `git add` in the same line (`adds`, which also brings untracked files).
+ * adds }` each, `dir` null when it cannot be known. A commit takes unstaged changes with `-a`/`--all` or
+ * a `git add` in the same line (`adds`, which also brings untracked files).
  */
 export function commits(command, cwd) {
-  const gits = (parseLine(command, cwd)?.commands ?? []).map((cmd) => subcommand(cmd, "git")).filter(Boolean);
+  const parsed = parseLine(command, cwd);
+  // A line the parser cannot read (quoting it does not know) still runs in bash. A refusing gate errs
+  // toward checking: when its raw text plainly runs `git commit`, the commit is read where the line
+  // starts, as before the parser read directories.
+  if (!parsed) return UNREAD_COMMIT.test(command) ? [{ dir: cwd, amend: false, unstaged: false, adds: false }] : [];
+  const gits = parsed.commands.map((cmd) => subcommand(cmd, "git")).filter(Boolean);
   const adds = gits.some((git) => git.name === "add");
   return gits.filter((git) => git.name === "commit").map((git) => {
     const options = [];
