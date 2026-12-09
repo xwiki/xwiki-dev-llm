@@ -9,8 +9,9 @@
 //       merely looks like one; a token holding a HEREDOC placeholder is fed the body of `bodies` it names;
 //     - piped: its stdin is the previous command's output;
 //     - depth: 0, or how many shell wrappers deep it is: the script of a `bash -c '…'` (sh, zsh, ksh,
-//       dash; `-lc` too) is parsed in its turn, MAX_WRAPPER_DEPTH deep, its commands following the
-//       wrapper's and starting in its directory; a script that does not parse adds nothing;
+//       dash; `-lc`, `-o pipefail` too), or a heredoc on a shell's stdin (`bash <<'EOF'`), is parsed in
+//       its turn, MAX_WRAPPER_DEPTH deep, its commands following the wrapper's and starting in its
+//       directory; a script that does not parse adds nothing;
 //     - dir: the absolute directory it runs in, `cwd` moved as a shell would by the `cd`, `cd -`,
 //       `pushd` and `popd` before it, or null when that cannot be known (`cd "$X"`, a `cd -` before any
 //       move); each caller decides what an unknown directory means to it.
@@ -218,19 +219,25 @@ function directories(cwd) {
 export const MAX_WRAPPER_DEPTH = 3;
 const SHELL = /^(?:ba|z|k|d)?sh$/;
 
-// The script a command runs through a shell's `-c` (`bash -c '…'`, `sh -lc "…"`, `bash -euo pipefail -c
-// '…'`), or undefined. Options are skipped, `-o`/`+o`/`-O`/`+O` (alone or ending a cluster) with their
-// argument.
-function wrappedScript(tokens) {
+// The script a command runs through a shell (bash, sh, zsh, ksh, dash), or undefined: its `-c` argument
+// (`bash -c '…'`, `sh -lc "…"`, `bash -euo pipefail -c '…'`), else, with no script file named (or with
+// `-s`), the heredoc fed to its stdin. Options are skipped, `-o`/`+o`/`-O`/`+O` (alone or ending a
+// cluster) with their argument.
+function wrappedScript(tokens, bodies) {
   const at = tokens.findIndex((t) => t.flag && SHELL.test(t.value.replace(/^.*\//, "")));
   if (at === -1) return undefined;
-  for (let i = at + 1; i < tokens.length - 1 && tokens[i].flag && /^[-+]/.test(tokens[i].value); i++) {
+  let stdin = false;
+  let i = at + 1;
+  for (; i < tokens.length && tokens[i].flag && /^[-+]/.test(tokens[i].value); i++) {
     const { value } = tokens[i];
     if (value.startsWith("--")) continue;
-    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(value)) return tokens[i + 1].value;
+    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(value)) return tokens[i + 1]?.value;
+    if (/^-[A-Za-z]*s/.test(value)) stdin = true;
     if (/[oO]$/.test(value)) i++;
   }
-  return undefined;
+  const heredoc = tokens.slice(at + 1).find((t) => t.flag && HEREDOC.test(t.value));
+  const named = tokens[i] && !(tokens[i].flag && HEREDOC.test(tokens[i].value));
+  return heredoc && (stdin || !named) ? bodies[Number(HEREDOC.exec(heredoc.value)[1])] : undefined;
 }
 
 /** A line's simple commands, each with the directory it runs in: see the contract at the top. */
@@ -249,7 +256,7 @@ export function parseLine(command, cwd) {
     for (const { tokens, piped } of parsed) {
       const cmd = { tokens, piped, dir: move(tokens), depth };
       commands.push(cmd);
-      const script = depth < MAX_WRAPPER_DEPTH ? wrappedScript(tokens) : undefined;
+      const script = depth < MAX_WRAPPER_DEPTH ? wrappedScript(tokens, bodies) : undefined;
       if (script !== undefined) parse(script, cmd.dir, depth + 1);
     }
     return true;

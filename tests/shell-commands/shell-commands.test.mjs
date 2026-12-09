@@ -103,3 +103,12 @@ test('ANSI-C quoting `$\'…\'` decodes its escapes; `<<\\TAG` is a heredoc', ()
   assert.deepEqual(bodies, ['msg']);
   assert.equal(commands.length, 1);
 });
+
+test('a script fed to a shell on a heredoc is parsed as a wrapped one; a script file is not', () => {
+  const read = (line) => parseLine(line, CWD).commands.map((c) => [c.tokens[0].value, c.depth, c.dir]);
+  assert.deepEqual(read("cd a && bash <<'EOF'\ncd b\ngit commit\nEOF"),
+    [['cd', 0, CWD], ['bash', 0, at('a')], ['cd', 1, at('a')], ['git', 1, at('a', 'b')]]);
+  assert.deepEqual(read('zsh -s arg <<EOF\npwd\nEOF').map(([w, d]) => [w, d]), [['zsh', 0], ['pwd', 1]]);
+  assert.deepEqual(read('bash run.sh <<EOF\npwd\nEOF').map(([w, d]) => [w, d]), [['bash', 0]]);
+  assert.deepEqual(read("bash -c 'pwd' <<EOF\nls\nEOF").map(([w, d]) => [w, d]), [['bash', 0], ['pwd', 1]]);
+});

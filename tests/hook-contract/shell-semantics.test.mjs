@@ -111,6 +111,11 @@ test('commit diff: the repo a commit is read in follows `cd`, `pushd`, `popd`, `
   assert.deepEqual(claude(DIFF, dirty, "bash -o pipefail -c 'git commit -m x'"), deny);
   assert.deepEqual(claude(DIFF, dirty, "bash -euo pipefail -c 'git commit -m x'"), deny);
   assert.deepEqual(claude(DIFF, dirty, "bash --norc +O extglob -c 'git commit -m x'"), deny);
+  // A script fed to a shell on a heredoc is read as a wrapped one.
+  assert.deepEqual(claude(DIFF, dirty, "bash <<'EOF'\ngit commit -m x\nEOF"), deny);
+  assert.deepEqual(claude(DIFF, dirty, "git add -A && bash <<'EOF'\ngit commit -m x\nEOF"), deny);
+  assert.deepEqual(claude(DIFF, clean, `cd ${dirty} && sh -s <<EOF\ngit commit -m x\nEOF`), deny);
+  assert.deepEqual(claude(DIFF, dirty, `bash <<'EOF'\ncd ${clean} && git commit -m x\nEOF`), NOTHING);
   // A line the parser cannot read, which plainly commits, is checked where it starts.
   assert.deepEqual(claude(DIFF, dirty, 'git commit -m "$(echo "it\'s")"'), deny);
   assert.deepEqual(claude(DIFF, dirty, "echo 'unbalanced"), NOTHING);
