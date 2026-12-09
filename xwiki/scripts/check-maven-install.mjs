@@ -22,7 +22,7 @@ import { dirname, join } from "node:path";
 import { pomVersion } from "./check-diff.mjs";
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, originRemote } from "./repo-scope.mjs";
-import { resolvePath, simpleCommands } from "./shell-commands.mjs";
+import { parseLine, resolvePath } from "./shell-commands.mjs";
 
 const HOME = "kb/processes/feature-deploy-branches.md#Building the branches locally";
 const MAVEN = /^(?:.*\/)?(?:mvn|xmvn|mvnd|mvnw)(?:\.cmd)?$/;
@@ -32,19 +32,15 @@ const OWN_REPO = /^(?:-D)?maven\.repo\.local=./;
 
 /**
  * The directories whose project a command line's Maven runs install or deploy into the shared local
- * repository: `cwd` as moved by every `cd`/`pushd` before it, then by its `-f`/`--file` (a pom or its
- * directory). Empty when the line does not parse.
+ * repository: where each such run runs (parseLine()), then moved by its `-f`/`--file` (a pom or its
+ * directory). A run whose directory cannot be known is left out. Empty when the line does not parse.
  */
 export function installDirs(command, cwd) {
-  const parsed = typeof command === "string" && MAYBE_MAVEN.test(command) && simpleCommands(command);
+  // TEMPORARY, until the `cd -` fix after the shell-commands refactor: `cd -` is ignored.
+  const parsed = typeof command === "string" && MAYBE_MAVEN.test(command) && parseLine(command, cwd, { legacyCd: "stay" });
   if (!parsed) return [];
-  let dir = cwd;
   const dirs = new Set();
-  for (const { tokens } of parsed.commands) {
-    if (/^(?:cd|pushd)$/.test(tokens[0]?.value) && tokens[1] && tokens[1].value !== "-") {
-      dir = resolvePath(dir, tokens[1].value);
-      continue;
-    }
+  for (const { tokens, dir } of parsed.commands) {
     const i = tokens.findIndex((t) => t.flag && MAVEN.test(t.value));
     if (i === -1) continue;
     const args = tokens.slice(i + 1).map((t) => t.value);
@@ -56,12 +52,12 @@ export function installDirs(command, cwd) {
     if (file && !file.includes("$")) {
       here = resolvePath(dir, file);
       try {
-        if (!statSync(here).isDirectory()) here = dirname(here);
+        if (here && !statSync(here).isDirectory()) here = dirname(here);
       } catch {
         here = dirname(here);
       }
     }
-    dirs.add(here);
+    if (here) dirs.add(here);
   }
   return [...dirs];
 }

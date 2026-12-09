@@ -1,11 +1,24 @@
-// Shell command-line parsing shared by the hooks that read a Bash command: check-commit-text.mjs
-// (which part of a compound command is the commit message), check-diff.mjs (whether a command
-// commits, and what) and kb-hooks.mjs (whether a command can have written a file). Not a shell: good
-// enough for the shapes an agent writes, and every caller
-// treats a null (unbalanced quoting) as "cannot tell".
+// Shell command-line semantics for the hooks that read a Bash command: which simple commands a line
+// runs, the directory each runs in, and the git or gh subcommand each is. The one module that knows the
+// shell, so its callers only filter what it returns. Not a shell: good enough for the shapes an agent
+// writes. Its contract:
+//
+//   parseLine(command, cwd, options) → { commands, bodies }, or null when the quoting does not balance
+//   (every caller then treats the line as "cannot tell"). Each command is `{ tokens, piped, dir }`:
+//     - tokens: `{ value, flag }`, `flag` telling an unquoted token (`-m`) from a quoted value that
+//       merely looks like one; a token holding a HEREDOC placeholder is fed the body of `bodies` it names;
+//     - piped: its stdin is the previous command's output;
+//     - dir: the absolute directory it runs in, `cwd` moved by the `cd`s and `pushd`s before it, or null
+//       when that cannot be known (`cd "$X"`); each caller decides what an unknown directory means to it.
+//   subcommand(cmd, "git" | "gh") → { name, args, dir } or null: the subcommand after the program's
+//   global options (`git -C dir -c k=v commit`), the tokens after it, and `cmd.dir` moved by git's `-C`.
+//   resolvePath(dir, path) → an absolute path, `~` expanded, or null when it cannot be known.
+//   simpleCommands(command) → the same commands, tokens only, for a caller that needs no directory.
+//
+// Not modelled: subshell scope (`(cd x)` moves the rest of the line too), variables, CDPATH.
 
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 // Placeholder left where a heredoc's `<<TAG` stood (control characters, which no command holds),
 // naming the body it fed.
@@ -128,34 +141,95 @@ export const isGitCommit = (command) => typeof command === "string" && GIT_COMMI
 export const takesUnstaged = (command) => /(?:^|[\s;&|(])git\s+add\b/.test(command)
   || /\scommit\b.*?\s(?:-[a-zA-Z]*a[a-zA-Z]*|--all)(?=\s|$)/.test(command);
 
-/** `path` resolved against `dir`, a leading `~` being the home directory. */
+// A path whose value the shell computes (a variable, a command substitution, `~user`) cannot be known.
+const UNKNOWN_PATH = /[$`]|^~[^/]/;
+
+/** `path` resolved against `dir`, a leading `~` being the home directory; null when it cannot be known. */
 export function resolvePath(dir, path) {
-  return resolve(dir, path.replace(/^~(?=\/|$)/, homedir()));
+  if (typeof path !== "string" || UNKNOWN_PATH.test(path)) return null;
+  const expanded = path.replace(/^~(?=\/|$)/, homedir());
+  if (isAbsolute(expanded)) return resolve(expanded);
+  return dir == null ? null : resolve(dir, expanded);
 }
 
-/**
- * The directories a command line's `git commit`s run in, each once: `cwd` as moved by every `cd` or
- * `pushd` before the commit, then by its own `git -C dir`s. Empty when the line does not parse or no
- * commit is a simple command of it (one wrapped in `bash -c "…"`).
- */
-export function commitDirs(command, cwd) {
+// The directory each command of a line runs in, as a shell moves it: `cd dir`, a bare `cd` (home),
+// `cd -` (back to the directory the previous move left, unknown before the line's first move), `pushd
+// dir` and `popd` (a stack the line starts empty). Returns a function taking one command's tokens, which
+// answers where that command runs, then applies the command's own move to those after it.
+// TEMPORARY, each removed by a fix after this refactor: `pushd: false` reproduces check-commit-text's
+// reader, which followed `cd` only; `legacyCd` the two readers' ways of getting `cd -` wrong, "literal"
+// (a directory named `-`) or "stay" (ignored), both ignoring a bare `cd` and `popd`.
+function directories(cwd, { pushd = true, legacyCd } = {}) {
+  let dir = cwd ?? null;
+  let previous = null;
+  const stack = [];
+  const go = (to) => {
+    previous = dir;
+    dir = to;
+  };
+  return (tokens) => {
+    const here = dir;
+    const name = tokens[0]?.value;
+    const args = tokens.slice(1).map((t) => t.value);
+    if (legacyCd) {
+      const arg = args[0];
+      const moves = name === "cd" || (pushd && name === "pushd");
+      if (moves && arg !== undefined && (legacyCd === "literal" || arg !== "-")) dir = resolvePath(dir, arg);
+    } else if (name === "cd") {
+      // `-L`, `-P`, `-e`, `-@` choose how symbolic links are followed, which leaves the path as written.
+      let k = 0;
+      while (k < args.length && /^-[LPe@]+$/.test(args[k])) k++;
+      if (args[k] === "--") k++;
+      const target = args[k];
+      go(target === undefined ? homedir() : target === "-" ? previous : resolvePath(dir, target));
+    } else if (name === "pushd") {
+      if (args.length === 0) {
+        // A bare `pushd` swaps the two top directories.
+        if (stack.length) {
+          const top = stack.pop();
+          stack.push(dir);
+          go(top);
+        }
+      } else {
+        stack.push(dir);
+        go(args.length === 1 && !/^[-+]/.test(args[0]) ? resolvePath(dir, args[0]) : null);
+      }
+    } else if (name === "popd") {
+      if (args.length) go(null); // `popd +N`, `-n`: not modelled
+      else if (stack.length) go(stack.pop());
+    }
+    return here;
+  };
+}
+
+/** A line's simple commands, each with the directory it runs in: see the contract at the top. */
+export function parseLine(command, cwd, options = {}) {
   const parsed = typeof command === "string" && simpleCommands(command);
-  if (!parsed) return [];
-  let dir = cwd;
-  const dirs = new Set();
-  for (const { tokens } of parsed.commands) {
-    if (/^(?:cd|pushd)$/.test(tokens[0]?.value) && tokens[1] && tokens[1].value !== "-") {
-      dir = resolvePath(dir, tokens[1].value);
-      continue;
+  if (!parsed) return null;
+  const move = directories(cwd, options);
+  return {
+    commands: parsed.commands.map(({ tokens, piped }) => ({ tokens, piped, dir: move(tokens) })),
+    bodies: parsed.bodies,
+  };
+}
+
+// Each program's global options that take their value as the next token.
+const GLOBAL_VALUED = { git: /^(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)$/, gh: /^(?:-R|--repo)$/ };
+
+/** The subcommand a command runs `program` (git or gh) with: see the contract at the top. */
+export function subcommand(cmd, program) {
+  const { tokens } = cmd;
+  const start = tokens.findIndex((t) => t.flag && t.value === program);
+  if (start === -1) return null;
+  let dir = cmd.dir ?? null;
+  for (let i = start + 1; i < tokens.length; i++) {
+    const { value, flag } = tokens[i];
+    if (flag && GLOBAL_VALUED[program]?.test(value)) {
+      if (program === "git" && value === "-C" && tokens[i + 1]) dir = resolvePath(dir, tokens[i + 1].value);
+      i++;
+    } else if (!(flag && value.startsWith("-"))) {
+      return { name: value, args: tokens.slice(i + 1), dir };
     }
-    let i = tokens.findIndex((t) => t.flag && t.value === "git");
-    if (i === -1) continue;
-    let here = dir;
-    for (i++; i < tokens.length && tokens[i].flag && tokens[i].value.startsWith("-"); i++) {
-      if (tokens[i].value === "-C" && tokens[i + 1]) here = resolvePath(here, tokens[++i].value);
-      else if (tokens[i].value === "-c") i++;
-    }
-    if (tokens[i]?.value === "commit") dirs.add(here);
   }
-  return [...dirs];
+  return null;
 }

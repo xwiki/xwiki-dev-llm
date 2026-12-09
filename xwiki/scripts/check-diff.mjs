@@ -38,7 +38,7 @@ import { join } from "node:path";
 import { extractMessages } from "./check-commit-text.mjs";
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
 import { isScopedRemote, originRemote } from "./repo-scope.mjs";
-import { commitDirs, isGitCommit, takesUnstaged } from "./shell-commands.mjs";
+import { isGitCommit, parseLine, subcommand, takesUnstaged } from "./shell-commands.mjs";
 import { skillGate } from "./skill-gate.mjs";
 
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -491,6 +491,18 @@ export function formatFindings(findings) {
 }
 
 /**
+ * The directories a command line's `git commit`s run in, each once. A commit whose directory cannot be
+ * known is left out; the line's own `cwd` is taken when no commit is a simple command of the line (one
+ * wrapped in `bash -c "…"`).
+ */
+function commitDirs(command, cwd) {
+  // TEMPORARY, until the `cd -` fix after the shell-commands refactor: `cd -` is ignored.
+  const commits = (parseLine(command, cwd, { legacyCd: "stay" })?.commands ?? [])
+    .map((cmd) => subcommand(cmd, "git")).filter((git) => git?.name === "commit");
+  return commits.length ? [...new Set(commits.map((git) => git.dir).filter(Boolean))] : [cwd];
+}
+
+/**
  * The whole hook for one Bash command in `cwd`: `{ deny, context }` texts ("" for none). Each commit is
  * read in the repo it runs in — `cd ../other && git commit` or `git -C ../other commit` — and checked
  * only when that repo is in scope. The skill gate runs only with a `sessionId` (to know what the
@@ -502,7 +514,7 @@ export function checkCommit(command, { cwd = process.cwd(), env = process.env, s
   const messages = extractMessages(command, cwd).filter((m) => m.summary !== "");
   const skip = messages.some((m) => SKIP_TRAILER.test(`${m.summary}\n${m.body}`));
   const dirs = commitDirs(command, cwd);
-  const results = (dirs.length ? dirs : [cwd]).map((dir) => {
+  const results = dirs.map((dir) => {
     const remote = originRemote(dir);
     if (remote === null || !isScopedRemote(remote, env)) return none;
     const commit = readCommit(dir, command);

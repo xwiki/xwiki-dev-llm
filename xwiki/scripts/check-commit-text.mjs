@@ -35,7 +35,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
-import { HEREDOC, resolvePath, simpleCommands } from "./shell-commands.mjs";
+import { HEREDOC, parseLine, resolvePath, subcommand } from "./shell-commands.mjs";
 
 // A code span suppresses the autolink, so blank one out before looking for violations. Markdown
 // code spans do not span a blank line; stopping at one keeps a single stray backtick from masking
@@ -44,18 +44,10 @@ function blankCodeSpans(text) {
   return text.replace(/`[^`\n]*(?:\n(?!\s*\n)[^`\n]*)*`/g, (m) => " ".repeat(m.length));
 }
 
-// The subcommand of a `git`/`gh` invocation and the tokens after it, or null: `git -C dir commit -m …`
-// → `{ name: "commit", args }`. `git`'s options that take a separate value are skipped with it.
-export function subcommand(tokens, program) {
-  const start = tokens.findIndex((t) => t.flag && t.value === program);
-  if (start === -1) return null;
-  for (let i = start + 1; i < tokens.length; i++) {
-    const { value, flag } = tokens[i];
-    if (flag && /^(?:-C|-c|--git-dir|--work-tree|--namespace|-R|--repo)$/.test(value)) i++;
-    else if (!(flag && value.startsWith("-"))) return { name: value, args: tokens.slice(i + 1) };
-  }
-  return null;
-}
+// TEMPORARY, until the fixes after the shell-commands refactor: how this reader (and
+// check-comment-attribution.mjs's) has always moved between directories — `cd` only, `cd -` taken
+// for a directory named `-`.
+export const READER_QUIRKS = { pushd: false, legacyCd: "literal" };
 
 // The options among `args` that carry message text: `[kind, value]` pairs, kind "text" (`-m`, `--body`)
 // or "file" (`-F`, `--file`, `--body-file`). `short` maps a short option letter to its kind, `long` a
@@ -82,23 +74,17 @@ export function messageOptions(args, short, long) {
   return found;
 }
 
-// How to read the text the commands of `parsed` (simpleCommands()) pass as values and files: `dirs[i]`
-// is where command `i` runs (`cwd` moved by each `cd` before it), `expand(value)` puts back the body a
-// `$(cat <<EOF … EOF)` in a value outputs, and `fileText(path, i)` reads a file command `i` takes — a
-// heredoc or the stdin fed to it for `-`, a file the same command line writes from a heredoc, else
-// the file on disk. Shared with check-comment-attribution.mjs.
-export function commandReader({ commands, bodies }, cwd) {
+// How to read the text the commands of `parsed` (parseLine()) pass as values and files: `expand(value)`
+// puts back the body a `$(cat <<EOF … EOF)` in a value outputs, and `fileText(path, i)` reads a file
+// command `i` takes — a heredoc or the stdin fed to it for `-`, a file the same command line writes from
+// a heredoc, else the file on disk, relative to the command's directory (unreadable when that is
+// unknown). Shared with check-comment-attribution.mjs.
+export function commandReader({ commands, bodies }) {
   const heredocsOf = (cmd) => cmd.tokens.filter((t) => t.flag && HEREDOC.test(t.value))
     .map((t) => bodies[Number(HEREDOC.exec(t.value)[1])]);
   // A `$(cat <<EOF … EOF)` inside a -m value is replaced by the body it outputs.
   const expand = (value) => value.replace(/\$\([^()]*?\u0001(\d+)\u0001[^()]*\)|\u0001(\d+)\u0001/g,
     (_m, a, b) => bodies[Number(a ?? b)]);
-  let dir = cwd;
-  const dirs = commands.map(({ tokens }) => {
-    const here = dir;
-    if (tokens[0]?.value === "cd" && tokens[1]) dir = resolvePath(dir, tokens[1].value);
-    return here;
-  });
   const fileText = (path, at) => {
     const cmd = commands[at];
     if (path === "-" || path === "/dev/stdin") {
@@ -118,13 +104,14 @@ export function commandReader({ commands, bodies }, cwd) {
       if (writes && heredocsOf(commands[i]).length) return heredocsOf(commands[i]).join("\n");
     }
     try {
-      const file = resolvePath(dirs[at], path);
+      const file = resolvePath(cmd.dir, path);
+      if (!file) return "";
       return statSync(file).size <= 1 << 20 ? readFileSync(file, "utf8") : "";
     } catch {
       return "";
     }
   };
-  return { dirs, expand, fileText };
+  return { expand, fileText };
 }
 
 // The text a command line writes as a commit message or PR body: one `{ summary, body, dir }` per
@@ -133,16 +120,16 @@ export function commandReader({ commands, bodies }, cwd) {
 // values, the -F/--file content (a heredoc or the stdin fed to that command, a file the same command
 // line writes from a heredoc, or else the file on disk), and gh's --body/--body-file likewise — never
 // the rest of a compound command, whose heredocs and arguments may well hold `@Annotations`. `dir` is
-// where that command runs: `cwd` moved by each `cd` before it, then by a commit's `git -C`.
+// where that command runs (parseLine()'s, moved by a commit's `git -C`), null when it cannot be known.
 export function extractMessages(command, cwd = process.cwd()) {
-  const parsed = simpleCommands(command);
+  const parsed = parseLine(command, cwd, READER_QUIRKS);
   if (!parsed) return [];
-  const { dirs, expand, fileText } = commandReader(parsed, cwd);
+  const { expand, fileText } = commandReader(parsed);
   const { commands } = parsed;
   const messages = [];
   commands.forEach((cmd, at) => {
-    const git = subcommand(cmd.tokens, "git");
-    const gh = subcommand(cmd.tokens, "gh");
+    const git = subcommand(cmd, "git");
+    const gh = subcommand(cmd, "gh");
     const commit = git?.name === "commit";
     let parts;
     if (commit) {
@@ -154,13 +141,7 @@ export function extractMessages(command, cwd = process.cwd()) {
     }
     const text = parts.map(([kind, value]) => (kind === "text" ? expand(value) : fileText(value, at))).join("\n");
     if (!text.trim()) return;
-    // The directory the command runs in: the `cd`s before it, then git's own `-C`s.
-    let dir = dirs[at];
-    const start = cmd.tokens.findIndex((t) => t.flag && t.value === "git");
-    for (let i = start + 1; commit && i < cmd.tokens.length && cmd.tokens[i].flag && cmd.tokens[i].value.startsWith("-"); i++) {
-      if (cmd.tokens[i].value === "-C" && cmd.tokens[i + 1]) dir = resolvePath(dir, cmd.tokens[++i].value);
-      else if (cmd.tokens[i].value === "-c") i++;
-    }
+    const dir = commit ? git.dir : cmd.dir;
     if (commit) {
       const [summary, ...body] = text.split("\n");
       messages.push({ summary, body: body.join("\n"), dir });
@@ -171,7 +152,6 @@ export function extractMessages(command, cwd = process.cwd()) {
   return messages;
 }
 
-// `path` resolved against `dir`, with a leading `~` expanded.
 // A commit can be wrapped in a shell invocation — `bash -c "git commit …"` — which hides it from
 // both the `if` filter and the parser above, since the outer command is `bash`. Match the inner
 // script so it can be parsed in its own right. The alternative considered was scanning the whole
@@ -236,6 +216,7 @@ export function usesJiraIssues(dir) {
 export function checkCommitText(command, { cwd = process.cwd() } = {}, depth = 0) {
   if (!command || typeof command !== "string") return null;
   for (const message of extractMessages(command, cwd)) {
+    // A message whose directory cannot be known is judged in the one the line starts in.
     const found = messageViolations(message, message.dir ?? cwd);
     if (found) return found;
   }
