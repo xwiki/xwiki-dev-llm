@@ -35,14 +35,14 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { LABEL, commentOnPullRequest as commentAsBot, github, openPullRequest as openAsBot }
+  from '../../../scripts/bot-github.mjs';
+
+export { LABEL };
 
 // Same rule as commit-comment.mjs: no fallback to GITHUB_TOKEN / GH_TOKEN, which hold a developer's
 // own credentials. Without the bot token this refuses rather than opening the PR as someone else.
 const token = process.env.GH_TOKEN_BOT;
-
-// The label every machine-generated PR carries, so that reviewers, filters and the other routines
-// (xwiki-fix-sonarqube-issue checks it for work in flight) can tell it from a human's.
-export const LABEL = 'llm-agent';
 
 /** PRs one run may open, per kind (SKILL.md §5). */
 export const LIMITS = { fix: 2, stabilise: 1 };
@@ -59,77 +59,31 @@ async function openedThisRun(kind, run, repo) {
   return count;
 }
 
-async function github(path, init = {}) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    ...init,
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'xwiki-ci-check',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.body ? { 'Content-Type': 'application/json' } : {})
-    }
-  });
-  if (!res.ok) throw new Error(`GitHub ${init.method || 'GET'} ${path}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
-  return res.status === 204 ? null : res.json();
-}
-
 /**
+ * Opens a fix PR through the shared `bot-github.mjs`, which does every write as the bot, with this
+ * routine's brake on how many PRs one run opens.
+ *
  * @returns {Promise<{url: string|null, steps: string[]}>} `steps` says what was done (or, in a
  *   rehearsal, what would have been), one entry per write.
  */
 export async function openPullRequest({ repo, head, base, title, body: text, assignee = null, draft = false,
   write = false, kind, run }) {
-  const steps = [];
   const body = `${text.trimEnd()}\n\n${runMarker(kind, run)}\n`;
-  if (!write) {
-    steps.push(`check this run has opened fewer than ${LIMITS[kind]} ${kind} PR(s)`);
-    console.log(`--- would open on xwiki/${repo}: ${head} → ${base}${draft ? ' (draft)' : ''} ---\n${title}\n\n${body}`);
-    steps.push(`label ${LABEL}`, assignee ? `assign ${assignee}` : 'leave unassigned', 'lock to collaborators');
-    return { url: null, steps: steps.map(step => `would ${step}`) };
-  }
-  const open = await github(`/repos/xwiki/${repo}/pulls?state=open&head=xwiki:${encodeURIComponent(head)}`);
-  let pr = open[0];
-  if (pr) {
-    steps.push(`reused open PR #${pr.number}`);
-  } else {
-    const opened = await openedThisRun(kind, run, repo);
-    if (opened >= LIMITS[kind]) {
-      return { url: null, steps, refused: `this run has already opened ${opened} ${kind} PR(s), the most §5 allows`
-        + ` (${LIMITS[kind]}) — open none, and put the pushed branch ${head} in the paste` };
-    }
-    pr = await github(`/repos/xwiki/${repo}/pulls`, {
-      method: 'POST',
-      body: JSON.stringify({ title, head, base, body, draft, maintainer_can_modify: true })
-    });
-    steps.push(`opened #${pr.number}`);
-  }
-  await github(`/repos/xwiki/${repo}/issues/${pr.number}/labels`, {
-    method: 'POST',
-    body: JSON.stringify({ labels: [LABEL] })
-  });
-  steps.push(`labelled ${LABEL}`);
-  if (assignee) {
-    await github(`/repos/xwiki/${repo}/issues/${pr.number}/assignees`, {
-      method: 'POST',
-      body: JSON.stringify({ assignees: [assignee] })
-    });
-    steps.push(`assigned ${assignee}`);
-  }
-  // Reported rather than thrown: the PR is open, labelled and assigned either way, and the caller
-  // decides from `locked` whether it may watch it.
-  let locked = false;
-  try {
-    await github(`/repos/xwiki/${repo}/issues/${pr.number}/lock`, { method: 'PUT', body: JSON.stringify({}) });
-    locked = true;
-    steps.push('locked to collaborators');
-  } catch (error) {
-    steps.push(`NOT locked — ${error.message}`);
-  }
-  return { url: pr.html_url, number: pr.number, steps, locked };
+  const result = await openAsBot({ repo: `xwiki/${repo}`, head, base, title, body, draft, write,
+    assignees: assignee ? [assignee] : [],
+    beforeOpen: async () => {
+      const opened = await openedThisRun(kind, run, repo);
+      return opened >= LIMITS[kind]
+        ? `this run has already opened ${opened} ${kind} PR(s), the most §5 allows (${LIMITS[kind]}) — open none,`
+          + ` and put the pushed branch ${head} in the paste`
+        : null;
+    } });
+  if (!write) result.steps.unshift(`would check this run has opened fewer than ${LIMITS[kind]} ${kind} PR(s)`);
+  return result;
 }
 
 /**
- * Comments on a PR the bot opened, as the bot, and checks the comment came back under its name.
+ * Comments on a PR the bot opened, as the bot — only one of this routine's, which carry the label.
  *
  * @returns {Promise<{url: string|null, refused?: string}>}
  */
@@ -138,23 +92,7 @@ export async function commentOnPullRequest({ repo, number, body, write = false }
   if (!pull.labels?.some(label => label.name === LABEL)) {
     return { url: null, refused: `#${number} does not carry ${LABEL}: the routine comments only on its own PRs` };
   }
-  if (!write) {
-    console.log(`--- would comment on ${pull.html_url} ---\n${body}`);
-    return { url: null };
-  }
-  const bot = await github('/user');
-  if (pull.user?.login !== bot.login) {
-    return { url: null, refused: `#${number} was opened by ${pull.user?.login}, not ${bot.login}` };
-  }
-  const created = await github(`/repos/xwiki/${repo}/issues/${number}/comments`, {
-    method: 'POST',
-    body: JSON.stringify({ body })
-  });
-  // Said, not assumed: the identity this exists to protect is the one thing worth reading back.
-  if (created.user?.login !== bot.login) {
-    return { url: created.html_url, refused: `posted as ${created.user?.login}, not ${bot.login} — delete it by hand` };
-  }
-  return { url: created.html_url };
+  return commentAsBot({ repo: `xwiki/${repo}`, number, body, write });
 }
 
 // stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
