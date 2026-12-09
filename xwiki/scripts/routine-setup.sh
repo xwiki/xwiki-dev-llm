@@ -333,7 +333,7 @@ module_bot_guard() {
   ${SUDO} mkdir -p "${dir}"
   local file
   for file in bot-guard.mjs shell-commands.mjs invoked-directly.mjs; do
-    curl -fsSL "${raw}/xwiki/scripts/${file}" -o "/tmp/routine-setup-${file}"
+    curl -fsSL --max-time 60 "${raw}/xwiki/scripts/${file}" -o "/tmp/routine-setup-${file}"
     ${SUDO} mv "/tmp/routine-setup-${file}" "${dir}/${file}"
   done
 
