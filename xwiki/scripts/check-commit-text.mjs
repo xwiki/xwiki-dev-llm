@@ -46,7 +46,7 @@ function blankCodeSpans(text) {
 
 // The subcommand of a `git`/`gh` invocation and the tokens after it, or null: `git -C dir commit -m …`
 // → `{ name: "commit", args }`. `git`'s options that take a separate value are skipped with it.
-function subcommand(tokens, program) {
+export function subcommand(tokens, program) {
   const start = tokens.findIndex((t) => t.flag && t.value === program);
   if (start === -1) return null;
   for (let i = start + 1; i < tokens.length; i++) {
@@ -60,7 +60,7 @@ function subcommand(tokens, program) {
 // The options among `args` that carry message text: `[kind, value]` pairs, kind "text" (`-m`, `--body`)
 // or "file" (`-F`, `--file`, `--body-file`). `short` maps a short option letter to its kind, `long` a
 // long option's name; short options may be clustered (`-am`) or take their value attached (`-mmsg`).
-function messageOptions(args, short, long) {
+export function messageOptions(args, short, long) {
   const found = [];
   for (let i = 0; i < args.length; i++) {
     const { value, flag } = args[i];
@@ -82,17 +82,12 @@ function messageOptions(args, short, long) {
   return found;
 }
 
-// The text a command line writes as a commit message or PR body: one `{ summary, body, dir }` per
-// `git commit` (the summary being its first line, exempt) and per `gh pr create`/`edit` (no summary:
-// a PR's title is passed separately and is not checked). Only the message is read — the -m/--message
-// values, the -F/--file content (a heredoc or the stdin fed to that command, a file the same command
-// line writes from a heredoc, or else the file on disk), and gh's --body/--body-file likewise — never
-// the rest of a compound command, whose heredocs and arguments may well hold `@Annotations`. `dir` is
-// where that command runs: `cwd` moved by each `cd` before it, then by a commit's `git -C`.
-export function extractMessages(command, cwd = process.cwd()) {
-  const parsed = simpleCommands(command);
-  if (!parsed) return [];
-  const { commands, bodies } = parsed;
+// How to read the text the commands of `parsed` (simpleCommands()) pass as values and files: `dirs[i]`
+// is where command `i` runs (`cwd` moved by each `cd` before it), `expand(value)` puts back the body a
+// `$(cat <<EOF … EOF)` in a value outputs, and `fileText(path, i)` reads a file command `i` takes — a
+// heredoc or the stdin fed to it for `-`, a file the same command line writes from a heredoc, else
+// the file on disk. Shared with check-comment-attribution.mjs.
+export function commandReader({ commands, bodies }, cwd) {
   const heredocsOf = (cmd) => cmd.tokens.filter((t) => t.flag && HEREDOC.test(t.value))
     .map((t) => bodies[Number(HEREDOC.exec(t.value)[1])]);
   // A `$(cat <<EOF … EOF)` inside a -m value is replaced by the body it outputs.
@@ -129,6 +124,21 @@ export function extractMessages(command, cwd = process.cwd()) {
       return "";
     }
   };
+  return { dirs, expand, fileText };
+}
+
+// The text a command line writes as a commit message or PR body: one `{ summary, body, dir }` per
+// `git commit` (the summary being its first line, exempt) and per `gh pr create`/`edit` (no summary:
+// a PR's title is passed separately and is not checked). Only the message is read — the -m/--message
+// values, the -F/--file content (a heredoc or the stdin fed to that command, a file the same command
+// line writes from a heredoc, or else the file on disk), and gh's --body/--body-file likewise — never
+// the rest of a compound command, whose heredocs and arguments may well hold `@Annotations`. `dir` is
+// where that command runs: `cwd` moved by each `cd` before it, then by a commit's `git -C`.
+export function extractMessages(command, cwd = process.cwd()) {
+  const parsed = simpleCommands(command);
+  if (!parsed) return [];
+  const { dirs, expand, fileText } = commandReader(parsed, cwd);
+  const { commands } = parsed;
   const messages = [];
   commands.forEach((cmd, at) => {
     const git = subcommand(cmd.tokens, "git");

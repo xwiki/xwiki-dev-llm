@@ -64,6 +64,25 @@
             "type": "command",
             "if": "Bash(zsh *)",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/check-commit-text.mjs\""
+          },
+          {
+            "type": "command",
+            "if": "Bash(gh *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/check-comment-attribution.mjs\""
+          },
+          {
+            "type": "command",
+            "if": "Bash(curl *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/check-comment-attribution.mjs\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__plugin_xwiki_discourse__discourse_(create_post|create_topic|update_post|create_private_message)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/check-comment-attribution.mjs\""
           }
         ]
       },
