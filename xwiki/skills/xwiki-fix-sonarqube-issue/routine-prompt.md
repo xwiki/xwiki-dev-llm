@@ -12,8 +12,6 @@ versioned and reviewed. Only what cannot live there is below.
 
 ## The prompt
 
-> ⚠️ The live routine still runs an earlier version of this. Paste this in.
-
 ```
 Fix SonarQube issues in xwiki-platform, xwiki-commons and xwiki-rendering — all three already cloned locally — using the xwiki-fix-sonarqube-issue skill. Open a separate PR per repository, in the same session. Fix at least 30 issues this session where the fixes are safe; put the fixes you are unsure about in their own PR, so that the easy ones can be merged without waiting for the hard ones.
 
