@@ -80,13 +80,15 @@
         "How do I make a page test fail when the rendered HTML has accessibility violations?",
         "How do I validate an HTML fragment for WCAG accessibility in an XWiki page test?",
         "Why does axe-core report hidden radio buttons in my page test but not in the browser?",
-        "How do I disable one axe-core rule for a single page test without turning off the WCAG check?"
+        "How do I disable one axe-core rule for a single page test without turning off the WCAG check?",
+        "Which axe-core tags and warn-only rules does WCAG page testing use on each XWiki branch, and where are they kept in sync?"
       ],
       "aliases": [
         "axe-core",
         "a11y",
         "accessibility check in page test",
-        "assertWCAG"
+        "assertWCAG",
+        "WCAGCustomizer"
       ]
     }
   },
@@ -94,13 +96,14 @@
     "related": [
       "testing/strategy.md",
       "testing/test-value.md",
-      "architecture/component-system.md"
+      "architecture/component-system.md",
+      "testing/docker-test-framework.md"
     ],
     "applies-to": [
       "**/src/test/java/**/*.java"
     ]
   },
-  "source_hash": "51e98607cfe49e6e40232d0ad14eca994dad2a2c0d7738e79f5b7391f7108a69",
+  "source_hash": "a88fa92d94eb645fc1921a1e1635448df0923f5cfef1b6d571fe7b0f6cf711a2",
   "file_hash": "d8caf8281205848e8c06f4c717900c1d89ddd5591f60c8b119c19527583f3116",
   "section_hashes": {
     "Writing a unit test with XWiki's test frameworks — temp dirs, setup order, mocked Providers, logs, WCAG in page tests": "137c54adf3e8c1406927adaa1a52ecf80f5c5b322f023e8f3cfa3bf287e41109",
@@ -108,6 +111,6 @@
     "Setup for one test before `initialize()`": "008fd7ba1aab4fbbeeb251a4958859731d1345676a862950db4fd0e7171269cd",
     "A mocked component that the code's `Provider` does not return": "fa5f9feb7d32069dda64e9f517ad3cd750321b220c60f9c4de822a07d5c81c0a",
     "Every captured log must be asserted": "4950226e4e1006d1d20e6b51b186414d31c84044ce54e91dbeb884d935bc1f5c",
-    "Page tests: WCAG validation with `@WCAG`": "5bf3d7f64d97fecfe04ddf189eb5c7d4a891adac903047cca464c9d576358aa0"
+    "Page tests: WCAG validation with `@WCAG`": "2d24646039737ec5c68963df75de12b1942a3ba33c2b14f271222179345e60d0"
   }
 }

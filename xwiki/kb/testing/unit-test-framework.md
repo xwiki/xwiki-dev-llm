@@ -9,8 +9,9 @@ summary: The XWiki JUnit 5 test framework mechanics a model cannot guess. A scra
   (markup only), and assertWCAG validates a fragment.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/Testing/JavaUnitTesting/
+  - https://dev.xwiki.org/xwiki/bin/view/Community/Testing/ViewUnitTesting/#HWCAGValidation
 provenance: official
-last-confirmed: 2026-12-09
+last-confirmed: 2026-12-10
 related: [testing/strategy.md, testing/test-value.md, architecture/component-system.md]
 applies-to: ["**/src/test/java/**/*.java"]
 ---
@@ -80,12 +81,23 @@ and 17.10.16.
   `role="option"`) are reported here and not in a browser: hide them with the `hidden` attribute. A
   fixture loading partial data (one mid-category help section) can produce empty links the real page
   does not have.
-- **Rules** — tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, as Docker
-  `@UITest(wcag = true)`. Off by default: the rules meaningless on a fragment in jsdom (`bypass`,
-  `color-contrast`, `document-title`, `html-has-lang`, `html-lang-valid`, `html-xml-lang-mismatch`,
-  `landmark-one-main`, `region`) and those the Docker tests only warn on (`label`,
-  `link-in-text-block`, `target-size`, `td-has-header`). The list is kept in sync with `WCAGContext`
-  (xwiki-platform-test-ui) and `assert-axe.ts` (xwiki-platform-node): change the three together.
+- **Every page test carries it** — all the page test classes of xwiki-platform have `@WCAG`, on
+  every branch above; a new page test class gets it too. A method whose output still has a violation
+  has `@WCAG(enabled = false)` after a comment naming the failing rule: fixing that output and
+  removing the annotation is pending work, not a pattern to copy.
+- **Rules** — the tags and the warn-only rules of the Docker `@UITest(wcag = true)` tests of the same
+  branch. Off by default: the rules meaningless on a fragment in jsdom (`bypass`, `color-contrast`,
+  `document-title`, `html-has-lang`, `html-lang-valid`, `html-xml-lang-mismatch`,
+  `landmark-one-main`, `region`) and those the Docker tests only warn on. They differ per branch:
+
+  | Branch | Tags | Warn-only rules, off |
+  |---|---|---|
+  | master | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` | `label`, `link-in-text-block`, `target-size`, `td-has-header` |
+  | stable-18.10.x | same | same, plus `scrollable-region-focusable` |
+  | stable-18.4.x, stable-17.10.x | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` | `label`, `scrollable-region-focusable`, `td-has-header` |
+
+  `WCAGCustomizer` keeps them in sync with `WCAGContext` (xwiki-platform-test-ui) and, from 18.4,
+  `assert-axe.ts` (xwiki-platform-node): change them together.
 - **Node.js** — the `xwiki.testPage.wcag.nodeBinary` system property, else the archive the
   frontend-maven-plugin cached in the local Maven repository for the build's `node.version`
   (`com/github/eirslett/node/<v>/`, extracted into the module's `target/wcag-node`), else `node` on the
