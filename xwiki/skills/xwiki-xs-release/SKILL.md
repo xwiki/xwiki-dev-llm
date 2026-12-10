@@ -1,6 +1,6 @@
 ---
 name: xwiki-xs-release
-description: Help the release manager perform an XWiki Standard release (xwiki-commons, xwiki-rendering and xwiki-platform together, e.g. 18.9.0RC1) by driving its Release Plan on dev.xwiki.org — create the plan, run the release-day checks before the build, prepare and review the release notes, create the JIRA filter and dashboard, update the Versions page, Roadmap, blog post and release-manager list, clean up the previous stable branch, draft the announcements, and tick each step done. The build on the release machine stays with the release manager. Use when asked to do, continue or check the status of an XWiki release or one of its Release Plan steps. Not for an xwiki-contrib extension (use xwiki-contrib-release). For the CI step it hands off to xwiki-release-test-triage, for missing issue documentation to xwiki-release-documentation, for JIRA calls to xwiki-jira.
+description: Help the release manager prepare and perform an XWiki Standard release (commons, rendering and platform together, e.g. 18.10.1) by driving its Release Plan on dev.xwiki.org — create the plan, check its readiness days ahead (JIRA, branch, next version), draft the Matrix status pinging the assignees and watch the room for answers, run the release-day checks before the build, prepare and review the release notes, create the JIRA filter and dashboard, update the Versions page, Roadmap, blog post and release-manager list, clean up the previous stable branch, draft the announcements, and tick each step done. The build on the release machine stays with the release manager. Use when asked to prepare, do, continue or check the status or readiness of an XWiki release or one of its Release Plan steps. Not for an xwiki-contrib extension (use xwiki-contrib-release). For the CI step it hands off to xwiki-release-test-triage, for missing issue documentation to xwiki-release-documentation, for JIRA calls to xwiki-jira.
 ---
 
 # XWiki Standard release
@@ -39,28 +39,29 @@ developer which ones this skill does not cover yet.
 
 The **Create Release Plan** form of `ReleasePlans.WebHome` takes the version in JIRA form
 (`18.10.0-rc-1`) and opens `ReleasePlans.ReleasePlan<short>` from `ReleasePlanTemplate`; fill the
-release manager and the planned date (`ReleasePlanClass`, date format `dd/MM/yyyy`).
+release manager and the planned date (`ReleasePlanClass`, date format `dd/MM/yyyy`). Without a
+browser, over REST: `references/readiness.md`. Asked to prepare a release, create a missing plan
+first: that request is the yes.
 
-## Release day, before the build
+## Readiness, days before and on the morning
 
-The RC is built from the `stable-X.Y.x` branches created the Wednesday before (a plan section of
-its own). The checks, all read-only:
+`node <skill>/tools/readiness.mjs --version <X.Y.Z>` gives the state, read-only. It covers the plan;
+`xwiki.compatibility.previous.version` against the newest final below the release; the next version
+in the three JIRA projects; Blockers and open issues for the version; and the join between JIRA and
+what the branch ships (`<previous release>...stable-X.Y.x`; for an RC the whole cycle, from
+`stable-X.(Y-1).x`). Read what it flags:
 
-- **CI**: hand off to `xwiki-release-test-triage` on `stable-X.Y.x` of the three repos (a background
-  agent: it takes a while).
-- **`xwiki.compatibility.previous.version`** in the xwiki-commons root POM of the release branch
-  equals the latest *final* release, bugfix releases of the previous cycle included. While there,
-  check that every active Revapi ignore in the three repos has a `<criticality>`: one without it
-  shows up as an empty "Unknown Criticality" violation in the release notes.
-- **Open issues with commits** (the plan's JQL): what ships is the whole cycle,
-  `git log stable-X.(Y-1).x..stable-X.Y.x` in each repo, subjects *and* bodies — not
-  `compare master...stable-X.Y.x`, which only shows what was cherry-picked after the branch. A
-  candidate with no commit in that range only has PR or feature-branch commits: a false positive.
-  Also check that every issue key in that range is closed with the version as Fix Version, or it is
-  missing from the release notes.
-- **The next version exists** in XCOMMONS, XRENDERING and XWIKI (for an RC, `X.Y.0`); creating a
-  missing one is a write.
-- **No open issue for the version and no open Blocker** (the plan's JQL).
+- **Open for the version, nothing on the branch**: finished by release day, or moved to the next
+  version. **On the branch, not closed** or **closed without the version**: missing from the release
+  notes. An issue named only in a commit body is not shipped, and is listed apart.
+- **Restricted** issues go to the security channel only, by key, never in the public room.
+- It does not do CI: hand off to `xwiki-release-test-triage` on `stable-X.Y.x` (a background
+  agent: it takes a while). Nor the Revapi check: every active ignore in the three repos needs a
+  `<criticality>`, or it shows as an empty "Unknown Criticality" violation in the release notes.
+- Creating a missing next version is a write.
+
+Then draft the status for #xwiki, and watch the room for the answers:
+`references/readiness.md`. Re-run the check on the morning, before the build.
 
 ## During and after the build
 

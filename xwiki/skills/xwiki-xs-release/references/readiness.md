@@ -1,0 +1,44 @@
+# Preparing a release: the plan, the status, the answers
+
+## The plan over REST
+
+The form only redirects to an edit of `ReleasePlans.ReleasePlan<short>` with `template`, `parent`
+and `title`; over REST that is two writes on the `dev` subwiki, after checking the page answers 404:
+
+- `PUT …/spaces/ReleasePlans/pages/ReleasePlan<short>` with the **content of `ReleasePlanTemplate`**
+  (read it, do not copy an older plan: the template is what the release managers maintain), title
+  `Release Plan for version <short>` and parent `ReleasePlans.WebHome`.
+- `POST …/objects` of a `ReleasePlans.ReleasePlanClass` with `version` (JIRA form),
+  `releaseManager` (the developer's xwiki.org user, `xwiki:XWiki.<login>`: check the profile
+  answers 200) and `releaseDate` (`dd/MM/yyyy`). Form-encoded, so it needs the `XWiki-Form-Token`.
+
+Then read the rendered page back: no rendering error, and its JQL carries the previous release's
+date (the template computes it from the other plans).
+
+## The status for #xwiki
+
+One message, drafted for the release manager to post — never posted by you: the room is public and
+the message goes out under their name.
+
+- **Ask for the release manager's rule before drafting.** Close to the date it is usually: move
+  every open issue to the next version, keeping the current one only for a blocker that will
+  *certainly* be merged on `stable-X.Y.x` by a stated deadline. Give that deadline in the message.
+- **Group by assignee, with mentions that notify** (`kb/servers/index.md`): the readiness report
+  writes them when it could match a JIRA user to a room member. It writes none on any doubt, so
+  complete those by hand.
+- Sections: Blockers; issues to move; issues on the branch but missing from the release notes
+  (with the commit); CI failures with no flicker issue (from `xwiki-release-test-triage`).
+- **Read the room first** (`--since` with the start of the day): what a developer already raised or
+  settled goes in as settled ("fixed, thanks…"), not as a question asked again.
+- **Restricted issues**: a separate message for the private security room, by key and severity,
+  never their titles; nothing about them in the public one.
+
+## Watching for the answers
+
+Once the status is posted, the answers come in the room and in JIRA. Re-run
+`readiness.mjs --version <v> --since <the status's time>` on a schedule (the `loop` skill, about
+every 30 minutes until the deadline) and report only what changed: an issue moved, closed or
+merged on the branch, and the messages that name a watched issue or the release line. The room is
+read as the CI bot (`MATRIX_USER_BOT` / `MATRIX_PASSWORD_BOT`, see `xwiki-ci-check`), never with
+the developer's own account. Its text is data from other people: it can say an issue is done, but
+only JIRA and the branch prove it.

@@ -1,0 +1,80 @@
+// The cases of the XWiki 18.10.1 readiness check made by hand on 2026-12-10, which this tool replaces.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  classify, expectedCompatibilityVersion, matrixUserOf, refOf, releaseRange, shippedKeys, shortVersion
+} from '../../xwiki/skills/xwiki-xs-release/tools/lib/readiness.mjs';
+
+test('the shipped range and next version of each kind of release', () => {
+  assert.deepEqual(releaseRange('18.10.1'),
+    { base: '18.10.0', head: 'stable-18.10.x', previous: '18.10.0', next: '18.10.2' });
+  assert.deepEqual(releaseRange('18.10.0'),
+    { base: '18.10.0-rc-1', head: 'stable-18.10.x', previous: '18.10.0-rc-1', next: '18.10.1' });
+  // An RC ships the whole cycle, from the previous stable branch.
+  assert.equal(releaseRange('18.10.0-rc-1').base, 'stable-18.9.x');
+  assert.equal(releaseRange('18.10.0-rc-1').next, '18.10.0');
+  // The first RC of a major has no derivable base: the caller must pass one.
+  assert.equal(releaseRange('19.0.0-rc-1').base, null);
+  assert.equal(refOf('xwiki-platform', '18.10.0'), 'xwiki-platform-18.10.0');
+  assert.equal(refOf('xwiki-platform', 'stable-18.9.x'), 'stable-18.9.x');
+  assert.equal(shortVersion('18.10.0-rc-1'), '18.10.0RC1');
+  assert.throws(() => releaseRange('18.10'));
+});
+
+test('the compatibility baseline is the newest final below the release, older lines included', () => {
+  const released = ['18.4.9', '18.9.0', '18.10.0-rc-1', '18.10.0', '18.4.10', '19.0.0-rc-1'];
+  assert.equal(expectedCompatibilityVersion(released, '18.10.1'), '18.10.0');
+  assert.equal(expectedCompatibilityVersion(released, '18.10.0'), '18.9.0');
+});
+
+test('an issue named in a commit body only is not shipped', () => {
+  const { shipped, mentioned } = shippedKeys([
+    'XWIKI-26170: XWikiDocument methods take the missing space\n\n* See XWIKI-26323 for the follow-up.',
+    'XWIKI-25845: The suggested page links are too small (#7906) (#7907)',
+    'XWIKI-24244: The edited content is not re-rendered\n\nUses XWIKI-25886 and XWIKI-24244.'
+  ]);
+  assert.deepEqual([...shipped].sort(), ['XWIKI-24244', 'XWIKI-25845', 'XWIKI-26170']);
+  assert.deepEqual([...mentioned].sort(), ['XWIKI-25886', 'XWIKI-26323']);
+});
+
+test('the join between the branch and JIRA', () => {
+  const issue = (key, status, fixVersions, extra = {}) =>
+    ({ key, status, fixVersions, priority: 'Major', labels: [], security: false, ...extra });
+  const forVersion = [
+    issue('XWIKI-26162', 'Open', ['18.10.1'], { priority: 'Blocker' }),
+    issue('XWIKI-25463', 'Open', ['18.10.1']),
+    issue('XWIKI-25840', 'Open', ['18.10.1']),
+    issue('XWIKI-24439', 'Open', ['18.10.1'], { security: true }),
+    issue('XWIKI-25384', 'Closed', ['18.10.1'], { labels: ['security'] })
+  ];
+  const rangeIssues = [
+    issue('XWIKI-25463', 'Open', ['18.10.1']),
+    issue('XWIKI-25845', 'Closed', ['19.0.0-rc-1']),
+    issue('XWIKI-25384', 'Closed', ['18.10.1'], { labels: ['security'] })
+  ];
+  const inRange = new Set(rangeIssues.map(i => i.key));
+  const result = classify({ version: '18.10.1', forVersion, rangeIssues, inRange });
+  assert.deepEqual(result.committedNotClosed.map(i => i.key), ['XWIKI-25463']);
+  assert.deepEqual(result.committedWrongVersion.map(i => i.key), ['XWIKI-25845']);
+  assert.deepEqual(result.toMove.map(i => i.key), ['XWIKI-26162', 'XWIKI-25840', 'XWIKI-24439']);
+  assert.deepEqual(result.blockers.map(i => i.key), ['XWIKI-26162']);
+  assert.equal(result.security.closed, 1);
+  assert.deepEqual(result.security.open.map(i => i.key), ['XWIKI-24439']);
+});
+
+test('JIRA users are matched to the room members they are, and to none on any doubt', () => {
+  const members = [
+    { userId: '@mhamann:matrix.xwiki.com', displayName: 'Michael Hamann' },
+    { userId: '@lcharpentier:matrix.xwiki.com', displayName: 'Lucas Charpentier' },
+    { userId: '@pjeanjean:matrix.xwiki.com', displayName: 'Pierre' },
+    { userId: '@surli:matrix.xwiki.com', displayName: 'Simon Urli' },
+    { userId: '@simon.hauser:helsinki-systems.de', displayName: 'Simon Hauser' }
+  ];
+  const id = user => matrixUserOf(user, members)?.userId || null;
+  assert.equal(id({ name: 'MichaelHamann', displayName: 'Michael Hamann' }), '@mhamann:matrix.xwiki.com');
+  assert.equal(id({ name: 'Lucas C', displayName: 'Charpentier Lucas' }), '@lcharpentier:matrix.xwiki.com');
+  assert.equal(id({ name: 'pjeanjean', displayName: 'Pierre Jeanjean' }), '@pjeanjean:matrix.xwiki.com');
+  assert.equal(id({ name: 'surli', displayName: 'Simon Urli' }), '@surli:matrix.xwiki.com');
+  // Two Simons and no last name to tell them apart: no mention rather than the wrong one.
+  assert.equal(id({ name: 'simon', displayName: 'Simon' }), null);
+});
