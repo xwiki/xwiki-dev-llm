@@ -45,11 +45,13 @@ first: that request is the yes.
 
 ## Readiness, days before and on the morning
 
-`node <skill>/tools/readiness.mjs --version <X.Y.Z>` gives the state, read-only. It covers the plan;
-`xwiki.compatibility.previous.version` against the newest final below the release; the next version
-in the three JIRA projects; Blockers and open issues for the version; and the join between JIRA and
-what the branch ships (`<previous release>...stable-X.Y.x`; for an RC the whole cycle, from
-`stable-X.(Y-1).x`). Read what it flags:
+`node <skill>/tools/readiness.mjs --version <X.Y.Z>` gives the state, read-only, of every item the
+plan requires before the build — CI, `xwiki.compatibility.previous.version`, the next version in
+the three JIRA projects, Blockers and open issues for the version, the join between JIRA and what
+the branch ships (`<previous release>...stable-X.Y.x`; for an RC the whole cycle, from
+`stable-X.(Y-1).x`) — and of one the plan lists after it: the **documentation fields** of the fixed
+issues, since a page takes days to write and its author must be pinged well before. A plan item it
+does not know (the template changes) is checked by hand. Read what it flags:
 
 - **Open for the version, nothing on the branch**: finished by release day, or moved to the next
   version. **On the branch, not closed** or **closed without the version**: missing from the release

@@ -94,3 +94,21 @@ test('CI is ready only when every last finished build is green at the tip', () =
   assert.equal(jobs[1].running.number, 47);
   assert.equal(ciState([{ label: 'xwiki-commons', builds: [build(21, 'SUCCESS')], behind: 0 }]).ready, true);
 });
+
+test('Environment Tests waits for its nightly timer, and a night it skipped is no verdict', () => {
+  const build = (number, result, timestamp, building = false) =>
+    ({ number, result, building, timestamp, failCount: 0, totalCount: 9 });
+  const night = (platformStarted) => ciState([
+    {
+      label: 'xwiki-platform', behind: 17,
+      builds: [build(47, null, platformStarted, true), build(46, 'SUCCESS', 100)]
+    },
+    { label: 'env-tests', builds: [build(24, 'ABORTED', 300), build(23, 'SUCCESS', 200)], behind: 17 }
+  ]).jobs[1];
+  const waiting = night(400);
+  assert.equal(waiting.finished.number, 23);
+  assert.equal(waiting.state, 'behind');
+  assert.equal(waiting.nextNight, true);
+  // The platform job has not built since the last night: the timer will abort again.
+  assert.equal(night(250).nextNight, false);
+});

@@ -172,17 +172,29 @@ export const mention = member => `[${member.displayName}](https://matrix.to/#/${
  * Whether CI says the branch is releasable: the last *finished* build of every job of the release
  * train is green and ran the branch's tip. A build still running is reported, never judged: its
  * results cover only the modules done so far (xwiki-release-test-triage reads them the same way).
+ * An ABORTED build is no verdict either: Environment Tests aborts every night the platform job has
+ * not rebuilt since its last run.
  *
- * @param {{label: string, builds: {number, result, building, failCount, totalCount}[],
+ * Environment Tests is not started on push but by a nightly timer, and only when the platform job
+ * built after its last run: behind the tip with nothing building, it is waiting for that night
+ * (`nextNight`), not stuck — provided the platform job has built since.
+ *
+ * @param {{label: string, builds: {number, result, building, timestamp, failCount, totalCount}[],
  *   behind: number|null}[]} jobs newest build first; `behind` counts the branch commits the last
  *   finished build did not run.
  */
 export function ciState(jobs) {
+  const platform = jobs.find(job => job.label === 'xwiki-platform');
   const rows = jobs.map(({ label, builds, behind }) => {
-    const finished = builds.find(build => !build.building && build.result) || null;
+    const finished = builds.find(build => !build.building && build.result && build.result !== 'ABORTED') || null;
     const running = builds.find(build => build.building) || null;
     const state = !finished ? 'none' : finished.result !== 'SUCCESS' ? 'red' : behind ? 'behind' : 'green';
-    return { label, finished, running, behind, state };
+    const row = { label, finished, running, behind, state };
+    if (label === 'env-tests' && state === 'behind' && !running) {
+      const last = builds.find(build => !build.building)?.timestamp ?? 0;
+      row.nextNight = (platform?.builds[0]?.timestamp ?? 0) > last;
+    }
+    return row;
   });
   return { ready: rows.length > 0 && rows.every(row => row.state === 'green'), jobs: rows };
 }

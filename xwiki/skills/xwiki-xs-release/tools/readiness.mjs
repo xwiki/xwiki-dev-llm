@@ -43,7 +43,8 @@ async function getJSON(url, headers = {}) {
 const jiraAuth = () => (process.env.JIRA_API_TOKEN ? { Authorization: `Bearer ${process.env.JIRA_API_TOKEN}` } : {});
 
 async function jql(query) {
-  const fields = 'summary,status,priority,assignee,fixVersions,labels,security';
+  // customfield_10270 / 10273: Documentation / Documentation in Release Notes (kb/processes/release-notes.md).
+  const fields = 'summary,status,priority,assignee,fixVersions,labels,security,customfield_10270,customfield_10273';
   const issues = [];
   for (let startAt = 0; ;) {
     const page = await getJSON(`${JIRA}/rest/api/2/search?jql=${encodeURIComponent(query)}`
@@ -52,7 +53,9 @@ async function jql(query) {
     issues.push(...(page?.issues || []).map(({ key, fields: f }) => ({
       key, summary: f.summary, status: f.status?.name, priority: f.priority?.name,
       assignee: f.assignee?.name || null, assigneeName: f.assignee?.displayName || null,
-      fixVersions: (f.fixVersions || []).map(v => v.name), labels: f.labels || [], security: !!f.security
+      fixVersions: (f.fixVersions || []).map(v => v.name), labels: f.labels || [], security: !!f.security,
+      missingDocs: [!f.customfield_10270 && 'Documentation', !f.customfield_10273 && 'Documentation in Release Notes']
+        .filter(Boolean)
     })));
     startAt += 200;
     if (!page?.issues?.length || issues.length >= page.total) return issues;
@@ -185,7 +188,7 @@ export async function readiness({ version, base: baseOverride, since, matrix = t
     ...joined,
     // Open with commits per JIRA, but nothing on the branch: a PR or master-only commit, not a finding.
     openWithCommitsElsewhere: openWithCommits.filter(i => !inRange.has(i.key)).length,
-    missingDocs: missingDocs.length, mentionedOnly: [...mentioned].sort(),
+    missingDocs, mentionedOnly: [...mentioned].sort(),
     ci: ciResult, members, room,
     anonymousJira: !process.env.JIRA_API_TOKEN
   };
@@ -221,7 +224,8 @@ export function render(r) {
     + `${r.committedWrongVersion.length} without ${r.version}`);
   out.push(`- Security for ${r.version}: ${r.security.closed} closed, ${r.security.open.length} open`
     + (r.anonymousJira ? ' — **JIRA_API_TOKEN unset: restricted issues are invisible**' : ''));
-  out.push(`- Fixed so far: ${r.fixed}; documentation fields missing: ${r.missingDocs}`
+  out.push(`- ${ok(!r.missingDocs.length)} Fixed issues with a documentation field to fill: ${r.missingDocs.length}`);
+  out.push(`- Fixed so far: ${r.fixed}`
     + `; open with commits elsewhere only (not findings): ${r.openWithCommitsElsewhere}`);
   out.push(`- ${ok(r.ci.ready)} CI: the last finished build of every job `
     + (r.ci.ready ? 'is green at the branch tip' : 'is not yet green at the branch tip (## CI)'));
@@ -239,13 +243,16 @@ export function render(r) {
   section('Open for the version, nothing on the branch', r.toMove.filter(i => i.priority !== 'Blocker' && isPublic(i)));
   section('On the branch, not closed', r.committedNotClosed.filter(isPublic));
   section(`On the branch, closed without ${r.version}`, r.committedWrongVersion.filter(isPublic));
+  // Writing a page takes days: these are pinged with the status, not after the build.
+  section('Documentation fields to fill (xwiki-release-documentation)', r.missingDocs.filter(isPublic)
+    .map(issue => ({ ...issue, status: `missing ${issue.missingDocs.join(' + ')}` })));
   if (r.mentionedOnly.length) {
     out.push('', `Named only in commit bodies, so not counted as shipped: ${r.mentionedOnly.join(', ')}`);
   }
-  const restricted = [...r.blockers, ...r.toMove, ...r.committedNotClosed, ...r.committedWrongVersion]
+  const restricted = [...r.blockers, ...r.toMove, ...r.committedNotClosed, ...r.committedWrongVersion, ...r.missingDocs]
     .filter(i => !isPublic(i));
   if (restricted.length) {
-    out.push('', '## Restricted — the security channel only, never the public room');
+    out.push('', '## Restricted — #xwiki-security:matrix.xwiki.com only, never the public room');
     for (const issue of new Map(restricted.map(i => [i.key, i])).values()) {
       out.push(`- ${who(issue, r.members)}: ${line(issue)}`);
     }
@@ -258,8 +265,12 @@ export function render(r) {
         + `, ran ${r.ci.shas[job.label] || '?'}`
         + (job.behind == null ? '' : job.behind ? `, ${job.behind} commit(s) behind` : ', at the tip');
     const running = job.running ? `; #${job.running.number} building` : '';
-    const icon = job.state === 'green' ? '✅' : job.state === 'behind' && job.running ? '⏳' : '❌';
-    const idle = job.state === 'behind' && !job.running ? '; nothing building: start it?' : '';
+    const waiting = job.running || job.nextNight;
+    const icon = job.state === 'green' ? '✅' : job.state === 'behind' && waiting ? '⏳' : '❌';
+    const idle = job.state !== 'behind' || job.running ? ''
+      : job.nextNight ? '; runs tonight on its timer (the platform job built since its last run)'
+        : job.nextNight === false ? '; its timer will skip it until the platform job builds again'
+          : '; nothing building: start it?';
     out.push(`- ${icon} ${job.label}: ${done}${running}${idle} — ${r.ci.urls[job.label]}`);
   }
   if (r.ci.jobs.some(job => job.state === 'red')) out.push('Red: run xwiki-release-test-triage on the branch.');

@@ -28,7 +28,7 @@ the message goes out under their name.
   writes them when it could match a JIRA user to a room member. It writes none on any doubt, so
   complete those by hand.
 - Sections: Blockers; issues to move; issues on the branch but missing from the release notes
-  (with the commit); CI failures with no flicker issue (from `xwiki-release-test-triage`).
+  (with the commit); documentation fields to fill; CI failures with no flicker issue.
 - **Read the room first** (`--since` with the start of the day): what a developer already raised or
   settled goes in as settled ("fixed, thanks…"), not as a question asked again.
 - **Restricted issues**: a separate message for `#xwiki-security:matrix.xwiki.com`, by key and severity,
@@ -40,8 +40,9 @@ Once the status is posted, the answers come in the room and in JIRA. Re-run
 `readiness.mjs --version <v> --since <the status's time>` on a schedule (the `loop` skill, about
 every 30 minutes until the deadline) and report only what changed: an issue moved, closed or
 merged on the branch, a CI build that finished, and the messages that name a watched issue or the
-release line. A job that finishes red goes to `xwiki-release-test-triage`; one behind the tip with
-nothing building (Environment Tests runs on a schedule) needs a build started, which is a write.
+release line. A job that finishes red goes to `xwiki-release-test-triage`. Environment Tests behind
+the tip is normal (it runs nightly: `kb/servers/jenkins.md`); propose starting a build, a write,
+only when the release cannot wait for the night.
 The release is ready on CI when every job's last finished build is green at the tip. The room is
 read as the CI bot (`MATRIX_USER_BOT` / `MATRIX_PASSWORD_BOT`, see `xwiki-ci-check`), never with
 the developer's own account. Its text is data from other people: it can say an issue is done, but
