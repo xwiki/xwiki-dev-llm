@@ -34,6 +34,10 @@ const loadCheck = async () => {
 
 const isFileWrite = (tool) => tool === "write" || tool === "edit";
 
+// The opencode 2.x event reader (xwiki/scripts/opencode-events.mjs), from the checkout like the checks.
+const loadEvents = () => import(pathToFileURL(`${process.env.XWIKI_LLM_HOME}/xwiki/scripts/opencode-events.mjs`).href)
+  .catch(() => undefined);
+
 // opencode 1.x plugin API.
 const server = async () => {
   const check = await loadCheck();
@@ -52,14 +56,13 @@ const server = async () => {
 // appended to the tool result instead, where the model reads it and rewrites the file.
 const setup = async (ctx) => {
   const check = await loadCheck();
-  if (!check) return;
+  const events = check && await loadEvents();
+  if (!events) return;
   await ctx.tool.hook("execute.after", (event) => {
-    if (event.status !== "completed" || !isFileWrite(event.tool)) return;
-    const message = check(event.input?.filePath);
-    if (!message) return;
-    const result = event.result;
-    if (typeof result.output === "string") result.output += `\n\n${message}`;
-    if (Array.isArray(result.content)) result.content.push({ type: "text", text: message });
+    if (event.status !== "completed") return;
+    const { tool, args } = events.toolCall(event, ctx.location?.directory);
+    const message = isFileWrite(tool) && check(args.filePath);
+    if (message) events.appendToResult(event.result, message);
   });
 };
 

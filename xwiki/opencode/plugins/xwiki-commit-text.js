@@ -41,6 +41,10 @@ const loadCheck = async () => {
   }
 };
 
+// The opencode 2.x event reader (xwiki/scripts/opencode-events.mjs), from the checkout like the checks.
+const loadEvents = () => import(pathToFileURL(`${process.env.XWIKI_LLM_HOME}/xwiki/scripts/opencode-events.mjs`).href)
+  .catch(() => undefined);
+
 // opencode 1.x plugin API.
 const server = async ({ directory }) => {
   const check = await loadCheck();
@@ -56,9 +60,12 @@ const server = async ({ directory }) => {
 // opencode 2.x plugin API: throwing from `execute.before` refuses the tool call.
 const setup = async (ctx) => {
   const check = await loadCheck();
-  if (!check) return;
+  const events = check && await loadEvents();
+  if (!events) return;
+  const directory = ctx.location?.directory;
   await ctx.tool.hook("execute.before", (event) => {
-    const message = check(event.tool, event.input, event.input?.workdir ?? ctx.location?.directory);
+    const { tool, args } = events.toolCall(event, directory);
+    const message = check(tool, args, args.workdir ?? directory);
     if (message) throw new Error(message);
   });
 };

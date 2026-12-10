@@ -3,7 +3,7 @@
 // Ports the Claude Code pointer hooks (xwiki/scripts/kb-hooks.mjs) to opencode, with the same scoping
 // (git remote), threshold, caps and per-session dedupe — the shared runHook() does all of it:
 //   - prompt pointers: opencode 1.x `chat.message` appends them to the user's message as a synthetic
-//     text part. opencode 2.x has no documented hook on a submitted prompt, so there it is absent.
+//     text part; opencode 2.x's `prompt` session hook appends them to the prompt's text.
 //   - edit pointers: after an edit/write, appended to the tool result (opencode has no way to add
 //     context *before* a tool runs without refusing it, and these are advice, never a refusal).
 //   - shell-edit pointers: after any bash command that may have changed files (`sed -i`, a heredoc),
@@ -39,6 +39,10 @@ const loadHook = async () => {
 };
 
 const isFileWrite = (tool) => tool === "write" || tool === "edit";
+
+// The opencode 2.x event reader (xwiki/scripts/opencode-events.mjs), from the checkout like the checks.
+const loadEvents = () => import(pathToFileURL(`${process.env.XWIKI_LLM_HOME}/xwiki/scripts/opencode-events.mjs`).href)
+  .catch(() => undefined);
 
 const bashPayload = (sessionID, cwd, args) => ({ session_id: sessionID, cwd, tool_input: { command: args?.command } });
 
@@ -85,22 +89,25 @@ const server = async ({ directory }) => {
   };
 };
 
-// opencode 2.x plugin API: edit and shell-edit pointers and skill loads (see the header).
+// opencode 2.x plugin API: prompt, edit and shell-edit pointers and skill loads (see the header).
 const setup = async (ctx) => {
   const hook = await loadHook();
-  if (!hook) return;
+  const events = hook && await loadEvents();
+  if (!events) return;
+  const directory = ctx.location?.directory;
+  await ctx.session?.hook?.("prompt", (event) => {
+    const prompt = event?.prompt;
+    const text = typeof prompt?.text === "string" && prompt.text
+      && hook("prompt", { session_id: event.sessionID, cwd: directory, prompt: prompt.text });
+    if (text) prompt.text += `\n\n${text}`;
+  });
   await ctx.tool.hook("execute.after", (event) => {
     if (event.status !== "completed") return;
-    if (event.tool === "skill") {
-      hook("skill", skillPayload(event.sessionID, event.input?.workdir ?? ctx.location?.directory, event.input));
-    }
-    const cwd = event.input?.workdir ?? ctx.location?.directory;
-    const text = isFileWrite(event.tool) ? hook("edit", editPayload(event.sessionID, cwd, event.input))
-      : event.tool === "bash" ? hook("bash", bashPayload(event.sessionID, cwd, event.input)) : "";
-    if (!text) return;
-    const result = event.result;
-    if (typeof result.output === "string") result.output += `\n\n${text}`;
-    if (Array.isArray(result.content)) result.content.push({ type: "text", text });
+    const { tool, sessionID, args } = events.toolCall(event, directory);
+    if (tool === "skill") hook("skill", skillPayload(sessionID, directory, args));
+    const text = isFileWrite(tool) ? hook("edit", editPayload(sessionID, directory, args))
+      : tool === "bash" ? hook("bash", bashPayload(sessionID, args.workdir ?? directory, args)) : "";
+    events.appendToResult(event.result, text);
   });
 };
 

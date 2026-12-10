@@ -48,6 +48,10 @@ const loadCheck = async () => {
   }
 };
 
+// The opencode 2.x event reader (xwiki/scripts/opencode-events.mjs), from the checkout like the checks.
+const loadEvents = () => import(pathToFileURL(`${process.env.XWIKI_LLM_HOME}/xwiki/scripts/opencode-events.mjs`).href)
+  .catch(() => undefined);
+
 // Advice waiting for its commit to finish, by tool call id.
 const pending = new Map();
 
@@ -75,22 +79,23 @@ const server = async ({ directory }) => {
 // opencode 2.x plugin API: throwing from `execute.before` refuses the tool call.
 const setup = async (ctx) => {
   const gates = await loadCheck();
-  if (!gates) return;
+  const events = gates && await loadEvents();
+  if (!events) return;
   const { check, record } = gates;
+  const directory = ctx.location?.directory;
   await ctx.tool.hook("execute.before", (event) => {
-    if (event.tool === "skill") record(event.sessionID, event.input);
-    if (event.tool !== "bash") return;
-    const { deny, context } = check(event.input?.command, event.input?.workdir ?? ctx.location?.directory, event.sessionID);
+    const { tool, id, sessionID, args } = events.toolCall(event, directory);
+    if (tool === "skill") record(sessionID, args);
+    if (tool !== "bash") return;
+    const { deny, context } = check(args.command, args.workdir ?? directory, sessionID);
     if (deny) throw new Error(deny);
-    if (context) pending.set(event.callID, context);
+    if (context) pending.set(id, context);
   });
   await ctx.tool.hook("execute.after", (event) => {
-    const context = pending.get(event.callID);
-    pending.delete(event.callID);
-    if (!context || event.status !== "completed") return;
-    const result = event.result;
-    if (typeof result.output === "string") result.output += `\n\n${context}`;
-    if (Array.isArray(result.content)) result.content.push({ type: "text", text: context });
+    const { id } = events.toolCall(event, directory);
+    const context = pending.get(id);
+    pending.delete(id);
+    if (context && event.status === "completed") events.appendToResult(event.result, context);
   });
 };
 

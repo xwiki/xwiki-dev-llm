@@ -50,3 +50,14 @@ test('the line-ending guard reads the file from the args opencode 1.x passes aft
       { title: 'notes.txt', metadata: {}, output: 'Edit applied successfully.' }),
     /Line-ending mismatch/);
 });
+
+test('a 2.x result whose content is empty gets its output, then the advice, as the model would read it', async () => {
+  const { appendToResult } = await import(pathToFileURL(join(HOME, 'xwiki', 'scripts', 'opencode-events.mjs')).href);
+  const shell = { output: { exitCode: 0, output: 'ok' }, content: [] };
+  appendToResult(shell, 'advice');
+  assert.deepEqual(shell.content, [{ type: 'text', text: '{"exitCode":0,"output":"ok"}' }, { type: 'text', text: 'advice' }]);
+  const text = { output: 'done', content: 'done' };
+  appendToResult(text, '');
+  appendToResult(text, 'advice');
+  assert.deepEqual(text, { output: 'done', content: [{ type: 'text', text: 'done' }, { type: 'text', text: 'advice' }] });
+});
