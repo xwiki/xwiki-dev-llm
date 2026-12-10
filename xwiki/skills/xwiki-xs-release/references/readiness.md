@@ -20,9 +20,10 @@ date (the template computes it from the other plans).
 One message, drafted for the release manager to post — never posted by you: the room is public and
 the message goes out under their name.
 
-- **Ask for the release manager's rule before drafting.** Close to the date it is usually: move
-  every open issue to the next version, keeping the current one only for a blocker that will
-  *certainly* be merged on `stable-X.Y.x` by a stated deadline. Give that deadline in the message.
+- **Every open issue must be closed before the release** (ReleasePlanHelp, *Verify JIRA issue*):
+  one with no code on the branch is moved to the next version; one with code is closed by its
+  assignee, with a new issue for what remains. Ask the release manager for the deadline by which a
+  fix must be merged on `stable-X.Y.x` to stay in, and give it in the message.
 - **Group by assignee, with mentions that notify** (`kb/servers/index.md`): the readiness report
   writes them when it could match a JIRA user to a room member. It writes none on any doubt, so
   complete those by hand.
@@ -30,7 +31,7 @@ the message goes out under their name.
   (with the commit); CI failures with no flicker issue (from `xwiki-release-test-triage`).
 - **Read the room first** (`--since` with the start of the day): what a developer already raised or
   settled goes in as settled ("fixed, thanks…"), not as a question asked again.
-- **Restricted issues**: a separate message for the private security room, by key and severity,
+- **Restricted issues**: a separate message for `#xwiki-security:matrix.xwiki.com`, by key and severity,
   never their titles; nothing about them in the public one.
 
 ## Watching for the answers

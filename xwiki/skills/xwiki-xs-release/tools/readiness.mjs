@@ -45,7 +45,8 @@ async function jql(query) {
   const issues = [];
   for (let startAt = 0; ;) {
     const page = await getJSON(`${JIRA}/rest/api/2/search?jql=${encodeURIComponent(query)}`
-      + `&startAt=${startAt}&maxResults=200&fields=${fields}`, jiraAuth());
+      // A key that does not exist (a typo in a commit summary) makes `key in (…)` a 400 without it.
+      + `&startAt=${startAt}&maxResults=200&fields=${fields}&validateQuery=warn`, jiraAuth());
     issues.push(...(page?.issues || []).map(({ key, fields: f }) => ({
       key, summary: f.summary, status: f.status?.name, priority: f.priority?.name,
       assignee: f.assignee?.name || null, assigneeName: f.assignee?.displayName || null,

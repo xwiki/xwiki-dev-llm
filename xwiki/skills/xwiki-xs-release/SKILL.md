@@ -54,7 +54,7 @@ what the branch ships (`<previous release>...stable-X.Y.x`; for an RC the whole 
 - **Open for the version, nothing on the branch**: finished by release day, or moved to the next
   version. **On the branch, not closed** or **closed without the version**: missing from the release
   notes. An issue named only in a commit body is not shipped, and is listed apart.
-- **Restricted** issues go to the security channel only, by key, never in the public room.
+- **Restricted** issues go to `#xwiki-security:matrix.xwiki.com` only, by key, never in the public room.
 - It does not do CI: hand off to `xwiki-release-test-triage` on `stable-X.Y.x` (a background
   agent: it takes a while). Nor the Revapi check: every active ignore in the three repos needs a
   `<criticality>`, or it shows as an empty "Unknown Criticality" violation in the release notes.
