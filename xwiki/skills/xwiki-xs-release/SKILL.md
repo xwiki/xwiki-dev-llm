@@ -55,8 +55,9 @@ what the branch ships (`<previous release>...stable-X.Y.x`; for an RC the whole 
   version. **On the branch, not closed** or **closed without the version**: missing from the release
   notes. An issue named only in a commit body is not shipped, and is listed apart.
 - **Restricted** issues go to `#xwiki-security:matrix.xwiki.com` only, by key, never in the public room.
-- It does not do CI: hand off to `xwiki-release-test-triage` on `stable-X.Y.x` (a background
-  agent: it takes a while). Nor the Revapi check: every active ignore in the three repos needs a
+- **CI**: it says whether each job's last finished build is green at the branch's tip; a red one
+  goes to `xwiki-release-test-triage` (a background agent: it takes a while). It does not do the
+  Revapi check: every active ignore in the three repos needs a
   `<criticality>`, or it shows as an empty "Unknown Criticality" violation in the release notes.
 - Creating a missing next version is a write.
 

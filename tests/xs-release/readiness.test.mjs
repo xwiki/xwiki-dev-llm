@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  classify, expectedCompatibilityVersion, matrixUserOf, refOf, releaseRange, shippedKeys, shortVersion
+  ciState, classify, expectedCompatibilityVersion, matrixUserOf, refOf, releaseRange, shippedKeys, shortVersion
 } from '../../xwiki/skills/xwiki-xs-release/tools/lib/readiness.mjs';
 
 test('the shipped range and next version of each kind of release', () => {
@@ -77,4 +77,20 @@ test('JIRA users are matched to the room members they are, and to none on any do
   assert.equal(id({ name: 'surli', displayName: 'Simon Urli' }), '@surli:matrix.xwiki.com');
   // Two Simons and no last name to tell them apart: no mention rather than the wrong one.
   assert.equal(id({ name: 'simon', displayName: 'Simon' }), null);
+});
+
+test('CI is ready only when every last finished build is green at the tip', () => {
+  const build = (number, result, building = false) => ({ number, result, building, failCount: 0, totalCount: 9 });
+  const { ready, jobs } = ciState([
+    { label: 'xwiki-commons', builds: [build(21, 'SUCCESS')], behind: 0 },
+    // A running build carries a partial result: the finished one below it is what counts.
+    { label: 'xwiki-platform', builds: [build(47, 'SUCCESS', true), build(46, 'SUCCESS')], behind: 17 },
+    { label: 'env-tests', builds: [build(22, 'UNSTABLE')], behind: 0 },
+    { label: 'xwiki-rendering', builds: [build(3, null, true)], behind: null }
+  ]);
+  assert.equal(ready, false);
+  assert.deepEqual(jobs.map(job => job.state), ['green', 'behind', 'red', 'none']);
+  assert.equal(jobs[1].finished.number, 46);
+  assert.equal(jobs[1].running.number, 47);
+  assert.equal(ciState([{ label: 'xwiki-commons', builds: [build(21, 'SUCCESS')], behind: 0 }]).ready, true);
 });

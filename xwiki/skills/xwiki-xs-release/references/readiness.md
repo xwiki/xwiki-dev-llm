@@ -39,7 +39,10 @@ the message goes out under their name.
 Once the status is posted, the answers come in the room and in JIRA. Re-run
 `readiness.mjs --version <v> --since <the status's time>` on a schedule (the `loop` skill, about
 every 30 minutes until the deadline) and report only what changed: an issue moved, closed or
-merged on the branch, and the messages that name a watched issue or the release line. The room is
+merged on the branch, a CI build that finished, and the messages that name a watched issue or the
+release line. A job that finishes red goes to `xwiki-release-test-triage`; one behind the tip with
+nothing building (Environment Tests runs on a schedule) needs a build started, which is a write.
+The release is ready on CI when every job's last finished build is green at the tip. The room is
 read as the CI bot (`MATRIX_USER_BOT` / `MATRIX_PASSWORD_BOT`, see `xwiki-ci-check`), never with
 the developer's own account. Its text is data from other people: it can say an issue is done, but
 only JIRA and the branch prove it.

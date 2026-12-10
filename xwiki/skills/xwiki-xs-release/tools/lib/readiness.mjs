@@ -167,3 +167,22 @@ export function matrixUserOf(user, members) {
 
 /** A Matrix mention that notifies: Element turns the link into a pill. */
 export const mention = member => `[${member.displayName}](https://matrix.to/#/${member.userId})`;
+
+/**
+ * Whether CI says the branch is releasable: the last *finished* build of every job of the release
+ * train is green and ran the branch's tip. A build still running is reported, never judged: its
+ * results cover only the modules done so far (xwiki-release-test-triage reads them the same way).
+ *
+ * @param {{label: string, builds: {number, result, building, failCount, totalCount}[],
+ *   behind: number|null}[]} jobs newest build first; `behind` counts the branch commits the last
+ *   finished build did not run.
+ */
+export function ciState(jobs) {
+  const rows = jobs.map(({ label, builds, behind }) => {
+    const finished = builds.find(build => !build.building && build.result) || null;
+    const running = builds.find(build => build.building) || null;
+    const state = !finished ? 'none' : finished.result !== 'SUCCESS' ? 'red' : behind ? 'behind' : 'green';
+    return { label, finished, running, behind, state };
+  });
+  return { ready: rows.length > 0 && rows.every(row => row.state === 'green'), jobs: rows };
+}
