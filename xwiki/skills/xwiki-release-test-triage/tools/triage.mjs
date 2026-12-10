@@ -6,7 +6,7 @@
  */
 
 import {
-  buildRevision, isPseudoTest, outcomes, releaseTrainJobs, testResults, testedBuilds
+  buildRevision, buildSummaries, isPseudoTest, outcomes, releaseTrainJobs, testResults, testedBuilds
 } from '../../../scripts/jenkins.mjs';
 import { knownFlickers } from '../../../scripts/jira-flickers.mjs';
 
@@ -66,9 +66,14 @@ async function collect(branch, repos, history = 0) {
   };
   for (const job of releaseTrainJobs(repos, branch)) {
     const [build, ...older] = await testedBuilds(job.url, Math.max(1, history));
-    if (!build) { builds.push({ ...job, build: null }); continue; }
+    // Reported, never triaged: its partial results would hide the failures of the build below.
+    const [latest] = await buildSummaries(job.url, 1);
+    const running = latest?.building ? latest : null;
+    if (!build) { builds.push({ ...job, build: null, running }); continue; }
     const buildUrl = `${job.url}/${build.number}`;
-    builds.push({ ...job, build, history: older.length + 1, rev: await revision(buildUrl, job.repo, branch) });
+    builds.push({
+      ...job, build, running, history: older.length + 1, rev: await revision(buildUrl, job.repo, branch)
+    });
     for (const test of (await testResults(buildUrl)).values()) {
       const target = row(test.id);
       // Environments are namespaced by job so that the two jobs' "default" ones stay distinct.
@@ -108,13 +113,14 @@ const staleIssue = (row, flicker) =>
 function report(branch, { builds, tests }, compareBranches, flickerFor, max) {
   const lines = [`# Test triage for [${branch}]`, ''];
   for (const job of builds) {
-    if (!job.build) { lines.push(`- **${job.label}** — no build with test results`); continue; }
+    const running = job.running ? ` (#${job.running.number} still building, not triaged)` : '';
+    if (!job.build) { lines.push(`- **${job.label}** — no finished build with test results${running}`); continue; }
     const rev = job.rev;
     const staleness = !rev ? 'revision unknown'
       : `ran ${rev.sha.slice(0, 11)}` + (rev.behind == null ? '' : `, ${rev.behind} commit(s) behind the branch`);
     lines.push(`- **${job.label}** — #${job.build.number} ${job.build.result}, `
       + `${job.build.failCount}/${job.build.totalCount} failed, ${staleness}`
-      + (job.history > 1 ? `, rated over ${job.history} builds` : ''));
+      + (job.history > 1 ? `, rated over ${job.history} builds` : '') + running);
   }
 
   const rows = [...tests.values()].filter(row => row.failed.size);

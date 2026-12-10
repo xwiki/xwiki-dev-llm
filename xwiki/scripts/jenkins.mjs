@@ -225,18 +225,29 @@ export async function grepLog(url, patterns, { max = 40, lineLength = 300, maxBy
   return matches;
 }
 
-/** The last `count` builds that produced test results, newest first: ABORTED builds report none. */
-export async function testedBuilds(url, count) {
-  const data = await getJSON(`${url}/api/json?tree=${tree("builds[number,result,actions[failCount,totalCount]]")}`);
-  const builds = [];
-  for (const build of data?.builds || []) {
+/**
+ * The last `count` finished builds that produced test results, newest first: ABORTED builds report
+ * none. A build still running is left out even though it already carries a JUnit summary: that
+ * summary only covers the modules done so far, so reading it as the branch's state hides every
+ * failure of the previous build in a module the running one has not reached yet.
+ */
+export function pickTestedBuilds(builds, count) {
+  const picked = [];
+  for (const build of builds || []) {
+    if (build.building) continue;
     // The JUnit summary is not a top-level field: it is the actions[] entry that carries the
     // counts, so filter for the one that has them rather than indexing by position.
     const junit = (build.actions || []).find(action => action && action.totalCount != null);
-    if (junit) builds.push({ number: build.number, result: build.result, ...junit });
-    if (builds.length === count) break;
+    if (junit) picked.push({ number: build.number, result: build.result, ...junit });
+    if (picked.length === count) break;
   }
-  return builds;
+  return picked;
+}
+
+/** {@link pickTestedBuilds} for a job URL. */
+export async function testedBuilds(url, count) {
+  const data = await getJSON(`${url}/api/json?tree=${tree("builds[number,result,building,actions[failCount,totalCount]]")}`);
+  return pickTestedBuilds(data?.builds, count);
 }
 
 /** Which tests ran, and which of them failed, in one build. Cheaper than the full report. */
