@@ -21,10 +21,13 @@ on top: finding the PR, what must never be trusted or run, and how the result is
 - **Model:** Opus 5. **Tools:** Bash, Read, Write, Edit, Glob, Grep, WebFetch, Agent (the verifier).
   **Connectors:** none (`clear_mcp_connections`): the server otherwise attaches every connector of the
   owner's account to a run that reads untrusted text.
-- **Environment:** the one the `xwiki-ci-check` routine runs in: full network (the gate opens
-  dev.xwiki.org, contrib.xwiki.org and forum.xwiki.org pages), `xwiki/scripts/routine-setup.sh` as setup script (it
-  installs `gh`), and `GH_TOKEN_BOT`, the `xwikiorg-llm-bot` token of `docs/setup.md` — the only
-  identity the routine writes with, through `scripts/post-pr-review.mjs` alone (step 1).
+- **Environment:** one of its own, since the routine reads untrusted text: full network (the gate
+  opens dev.xwiki.org, contrib.xwiki.org and forum.xwiki.org pages), the setup line of
+  `xwiki/scripts/routine-setup.sh` with the modules `base plugins bot-guard`, and two variables:
+  `GH_TOKEN_BOT`, the `xwikiorg-llm-bot` token of `docs/setup.md` — the only identity the routine
+  writes with, through `scripts/post-pr-review.mjs` alone (step 1); and `XWIKI_ROUTINE_COMMENT_READS`
+  set to `allow`, since step 2 reads every comment, which the guard refuses otherwise. No other token
+  is in reach of an injected instruction.
 - **Prompt:**
 
   ```

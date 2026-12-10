@@ -86,26 +86,27 @@
         "Which attacker label applies when the attacker needs the script right?",
         "How do I tag a security ticket as an XSS or data leak issue in JIRA?",
         "What does each attacker_ label mean, from a guest with no login up to a user with physical access?",
-        "Which attack label marks a denial of service or permanent privilege escalation?"
+        "Which attack label marks a denial of service or permanent privilege escalation?",
+        "How do I flag a security ticket from an outside reporter so they get credit in the advisory?",
+        "What do I do when an external security report duplicates an existing JIRA issue?"
       ],
       "aliases": [
         "JIRA security tags",
         "security issue labels",
         "attack type labels",
-        "attacker label"
+        "attacker label",
+        "external security report label"
       ]
     },
-    "External reports": {
+    "Who can read a confidential issue": {
       "questions": [
-        "Which label marks a security issue reported by an outside researcher, and what do I do when their report duplicates an existing issue?",
         "How do I give an outside reporter access to a restricted JIRA security ticket?",
         "Can the reporter of a security issue still see it if they are not in the security group?",
         "If the original bug reporter isn't in the security group, do I have to add them to the JIRA issue to let them see it?"
       ],
       "aliases": [
         "restricted JIRA issue",
-        "Special Allowed Users field",
-        "external security report label"
+        "Special Allowed Users field"
       ]
     },
     "Related": {
@@ -126,15 +127,15 @@
     ],
     "applies-to": []
   },
-  "source_hash": "13a71c3644ca485c3e9f7afabe18400b9511c81e45f9fc0029bd4ede153bad89",
+  "source_hash": "e494c1fd37399bb7f8c89ccbc784bdd2c636ddf75131802d00476318659c6732",
   "file_hash": "c4db5caeaeacde6fb9a81fd0392424e8d8728def19e1be1bfaf91e3bf3981119",
   "section_hashes": {
     "Do not disclose a vulnerability publicly until it is disclosed (durable rule)": "aaa0a71ea4e8223d15c49137ea043839067d0a08fd1a269524d9c78f29e364a9",
     "One vulnerability per confidential JIRA issue": "c45725c06aede7e73a07dd83a8e0432f4ea6c9310688b1650b3b02d334820ee2",
     "Merging a non-committer's security pull request": "08278abdc366872eccac67bdc86c724e4dbe1eaa6ac3e350d072610a5f4bbc4d",
     "Severity scoring — CVSS 4 (read the source before scoring)": "5a7780fa9ac7621790e281a7dd468464043ac79d57e6bebc67f16f5b4fcabe68",
-    "JIRA security labels": "8e4d878adeb40d3164ca7ed5f8936f0db4834d68bc0479b9a5119eb11720f1b6",
-    "External reports": "c6bc818da33123939b54fdd53919361b42573873a85dbc1d75dbd4a14f943975",
+    "JIRA security labels": "64f7a2c0408f3043fa1025d2eeb54f49e39e0cb0b7360e4a332d34c050f15eda",
+    "Who can read a confidential issue": "81d09dc8ad73b85c07708df623d1597c1e9247f14b8323e344b67b6da937e60b",
     "Related": "863eb2397ec3885432974b0b06fec13ecee28622d0feaa29fda76ecfaa104592"
   }
 }

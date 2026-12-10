@@ -51,6 +51,12 @@ A PR that touches `xwiki/kb/`, a skill or `xwiki-org.md` is also judged against 
 gate, per fact: load that skill and follow its `references/review.md`. This repository changes none of
 the gate's items.
 
+A PR that writes or enforces a rule on AI use (disclosure, attribution, confidential data, automated
+agents), in the KB, a skill, a hook or a routine, is also checked against the live
+[AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy): a rule the policy contradicts must
+not merge, and one stricter than the policy, in a skill, a hook or a routine, must say it is this plugin's
+own, not the project's. A KB rule still goes through the gate, whose *Agreed upstream* item it must pass.
+
 A Claude routine runs this review on every pull request opened here and posts it as one review comment,
 under the bot's name; it never approves nor blocks. Its prompt is `scripts/pr-review-routine.md`, read
 from `master` so that a PR cannot rewrite its own review, and it writes only through
@@ -69,8 +75,9 @@ what has already shipped. It exits having done nothing when no file under `xwiki
 running it is always safe.
 
 The segment is derived, not asked for: **minor** when the capability *inventory* changes between the
-last tag and `HEAD` — a skill, an MCP server in `xwiki/.mcp.json`, a hook, or a file under
-`xwiki/opencode/plugins/` added or removed — and **patch** for everything else under `xwiki/`. A
+last tag and `HEAD` — a skill, an MCP server in `xwiki/.mcp.json`, a hook (a script run on an event of
+`xwiki/hooks/hooks.json`, even one that had hooks already), or a file under `xwiki/opencode/plugins/`
+added or removed — and **patch** for everything else under `xwiki/`. A
 **major** is never derived. To override, either put a `Release-Bump: minor` (or `major`) trailer in a commit message —
 the escape hatch for a change whose significance the file list cannot show — or run the workflow by
 hand (`workflow_dispatch`) with an explicit segment.
@@ -104,7 +111,9 @@ Inside `xwiki/`:
   `scripts/repo-scope.mjs`, shared with the KB pointer hooks (`scripts/kb-hooks.mjs`) and the commit
   diff check. The pointer hooks see an edit made through Bash (`sed -i`, a heredoc, a script) by a
   `PostToolUse` hook that diffs the work tree against a per-session snapshot; `scripts/shell-commands.mjs`
-  is the shell-command parser they share with the commit/PR text guard and the commit diff check.
+  is the one reader of a shell command line they share with the commit/PR text guard, the comment
+  attribution guard, the commit diff check and the Maven install check: each command with the directory
+  it runs in and its git or gh subcommand, `bash -c` scripts included, so the hooks only filter.
 - **`scripts/state-dir.mjs`** — the only place that decides where the plugin keeps per-machine state
   outside a repo (`XDG_STATE_HOME`/`LOCALAPPDATA` and their fallbacks): the work directory
   (`workRoot()`, used by the `SessionStart` hook), the Docker IT slot files (`itSlotDir()`, used

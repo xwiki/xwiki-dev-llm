@@ -273,8 +273,16 @@
   },
   {
     "id": "B42",
-    "fact": "Beginner issues carry the JIRA label Onboarding; the Difficulty field (Easy, Trivial, …) filters easy issues.",
+    "fact": "Beginner issues carry the lowercase JIRA label `onboarding`; the optional Difficulty field (Trivial, Easy, Medium, Hard, Very hard, Unknown) rates how hard an issue is, and Easy ones (filtered with `Difficulty in (Easy, Trivial)`) are good candidates for newcomers.",
     "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker",
+        "version": "6.1",
+        "sections": [
+          "Rule: Use the right labels",
+          "Rule: Fill the custom fields"
+        ]
+      },
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Onboarding/TrackIssues",
         "version": "9.3",
@@ -285,15 +293,15 @@
     ],
     "kb_target": "kb/servers/jira.md",
     "probe": "\"Mark this issue as suitable for a newcomer.\"",
-    "status": "candidate",
-    "note": "Convention, needed when labelling an issue as a good first issue."
+    "status": "done",
+    "note": "Convention, needed when labelling an issue as a good first issue. Landed in the KB batch of 2026-12-09: kb/servers/jira.md#Issue-field conventions (every issue type)."
   },
   {
     "id": "C18",
     "fact": "Non-code issues are allowed: `Task` type + `Development Issue Only` component, Fix Version = the version before which it must be done. A UI Design issue may be closed only once a forum proposal and an up-to-date design.xwiki.org page exist; its Documentation field points to that design page.",
     "sources": [
       {
-        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA",
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker",
         "version": "6.1",
         "sections": [
           "Rule: Non-code issues are allowed"
@@ -302,16 +310,16 @@
     ],
     "kb_target": "kb/servers/jira.md",
     "probe": "Can I close the UI design task XWIKI-2xxxx now that the mockups are on the forum?",
-    "status": "candidate",
-    "note": "Models don't know the design-page closing condition. partial: kb/conventions/versioning.md#Affected version (cites the rule for Affects Version only)."
+    "status": "done",
+    "note": "Models don't know the design-page closing condition. partial: kb/conventions/versioning.md#Affected version (cites the rule for Affects Version only). Landed in the KB batch of 2026-12-09: kb/servers/jira.md#Resolving / closing an issue."
   },
   {
     "id": "C21",
     "fact": "Translations made on l10n.xwiki.org don't need a JIRA issue, and they shouldn't appear in the Release Notes; never create a translation issue in a product project (XWIKI, XCOMMONS, XRENDERING, etc.) — to track one anyway, use the `l10n.xwiki.org` component of the XINFRA project. The exception is an issue about a translation key (e.g. a missing key): it goes in the project of the module holding the key, and appears in the Release Notes.",
     "sources": [
       {
-        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA",
-        "version": "6.3",
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker",
+        "version": "6.1",
         "sections": [
           "Rule: Don't create unnecessary issues"
         ]
@@ -319,8 +327,8 @@
     ],
     "kb_target": "kb/servers/jira.md",
     "probe": "Weblate opened a PR with new French translations. Does it need a JIRA issue?",
-    "status": "candidate",
-    "note": "Edge case of the \"affects users\" test. partial: kb/servers/jira.md#Whether to file an issue at all (general rule only)."
+    "status": "done",
+    "note": "Edge case of the \"affects users\" test. partial: kb/servers/jira.md#Whether to file an issue at all (general rule only). Landed in the KB batch of 2026-12-09: kb/servers/jira.md#Whether to file an issue at all. Pointer from kb/conventions/translations.md#What committers maintain."
   },
   {
     "id": "A04",
@@ -336,8 +344,8 @@
     ],
     "kb_target": "kb/conventions/code-style.md",
     "probe": "Which @Nullable should I use on a new XWiki API method?",
-    "status": "candidate",
-    "note": "`javax.annotation.Nullable`/`@CheckForNull` are the defaults, and the jakarta-migration rule in xwiki-org.md pushes toward `jakarta.annotation.Nullable`. Only a passing \"javax → JSpecify\" in kb/sonarqube/verification.md."
+    "status": "done",
+    "note": "`javax.annotation.Nullable`/`@CheckForNull` are the defaults, and the jakarta-migration rule in xwiki-org.md pushes toward `jakarta.annotation.Nullable`. Only a passing \"javax → JSpecify\" in kb/sonarqube/verification.md. Landed in the KB batch of 2026-12-09: kb/conventions/code-style.md#Null and `Optional` in APIs."
   },
   {
     "id": "A05",
@@ -353,8 +361,8 @@
     ],
     "kb_target": "kb/conventions/code-style.md",
     "probe": "Should my new script service method return `Optional<DocumentReference>`?",
-    "status": "candidate",
-    "note": "Model cannot know Velocity cannot handle Optional; it either never uses Optional or uses it in a script service."
+    "status": "done",
+    "note": "Model cannot know Velocity cannot handle Optional; it either never uses Optional or uses it in a script service. Landed in the KB batch of 2026-12-09: kb/conventions/code-style.md#Null and `Optional` in APIs. Pointer from kb/conventions/script-services.md#Errors: throw, do not stash."
   },
   {
     "id": "A12",
@@ -370,8 +378,8 @@
     ],
     "kb_target": "kb/conventions/code-style.md",
     "probe": "How do I suppress a Checkstyle BooleanExpressionComplexity on one return statement?",
-    "status": "candidate",
-    "note": "`// CHECKSTYLE:OFF/ON` or `NOSONAR` are the generic reflexes. partial: kb/conventions/code-style.md#Suppressing a static-analysis warning (Sonar annotation form only); kb/conventions/logging.md notes NOSONAR is not used."
+    "status": "done",
+    "note": "`// CHECKSTYLE:OFF/ON` or `NOSONAR` are the generic reflexes. partial: kb/conventions/code-style.md#Suppressing a static-analysis warning (Sonar annotation form only); kb/conventions/logging.md notes NOSONAR is not used. Landed in the KB batch of 2026-12-09: kb/conventions/code-style.md#Suppressing a static-analysis warning."
   },
   {
     "id": "A09",
@@ -387,8 +395,8 @@
     ],
     "kb_target": "kb/conventions/code-style.md",
     "probe": "I need a copy of my `FooConfiguration`; should I implement `clone()`?",
-    "status": "candidate",
-    "note": "`implements Cloneable` is common Java practice and present in old XWiki code; kb/sonarqube/index.md lists only S2157."
+    "status": "done",
+    "note": "`implements Cloneable` is common Java practice and present in old XWiki code; kb/sonarqube/index.md lists only S2157. Landed in the KB batch of 2026-12-09: kb/conventions/code-style.md#Copying an object: no `clone()`."
   },
   {
     "id": "A10",
@@ -404,8 +412,8 @@
     ],
     "kb_target": "kb/conventions/code-style.md",
     "probe": "How should I implement toString() on a new XWiki model class?",
-    "status": "candidate",
-    "note": "Modern default is `Objects.equals`/`Objects.hash` or IDE-generated code; `XWikiToStringBuilder` is unguessable."
+    "status": "dropped",
+    "note": "Modern default is `Objects.equals`/`Objects.hash` or IDE-generated code; `XWikiToStringBuilder` is unguessable. Dropped in the KB batch of 2026-12-09: findable in the code (master 3,3,3 against the corrected key points); no HashCodeBuilder seed: the code uses (), (17, 37) and (3, 17)."
   },
   {
     "id": "A11",

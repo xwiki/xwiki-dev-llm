@@ -23,6 +23,7 @@
  *   node privatebin.mjs --self-test        # encrypt + decrypt locally, post nothing
  */
 
+import { exitAfterOutput, invokedDirectly } from '../../../scripts/cli-entry.mjs';
 import { createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
@@ -154,11 +155,7 @@ export async function paste(text, { url = DEFAULT_URL, expire = '1week', format 
 
 // ---- CLI -------------------------------------------------------------------------------------
 
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
-
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(import.meta.url)) {
   const argv = process.argv.slice(2);
   const options = { expire: '1week', format: 'markdown', url: DEFAULT_URL };
   let file = null;

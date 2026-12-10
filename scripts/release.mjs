@@ -27,10 +27,13 @@
 // run unattended on every push to master (see .github/workflows/release.yml).
 // Node built-ins only.
 
+import { exitAfterOutput } from "../xwiki/scripts/cli-entry.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+
+import { hookCommands } from "./hook-inventory.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(repoRoot, p), "utf8");
@@ -43,10 +46,6 @@ const git = (args, { allowFailure = false } = {}) => {
     throw new Error(`git ${args.join(" ")} failed: ${e.stderr || e.message}`);
   }
 };
-
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write("", () => process.exit(code)));
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
@@ -130,7 +129,7 @@ const release = async () => {
     return {
       skill: skills,
       "MCP server": mcp ? keys(mcp, (o) => o.mcpServers) : [],
-      hook: hooks ? keys(hooks, (o) => o.hooks) : [],
+      hook: hooks ? hookCommands(hooks) : [],
       "opencode plugin": plugins,
     };
   };

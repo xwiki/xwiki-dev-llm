@@ -6,14 +6,13 @@ summary: How XWiki rates security issues (CVSS 4) and the rule that a vulnerabil
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/SecurityPolicy/
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices
-  - https://forum.xwiki.org/t/a-jira-label-for-security-issues-reported-by-external-people/19062
 verify: |
   Every CVSS metric value and the Critical/Major threshold are set by policy and can be refined by
   the community. Do not score from this file: read the Security Policy's "Best practices for
   computing CVSS" section (linked in the scoring section) and take each metric from it. What is kept
   below is XWiki's *interpretation* — how its rights map onto the scale, and the traps — not values.
 provenance: official
-last-confirmed: 2026-11-20
+last-confirmed: 2026-12-09
 related: [conventions/security.md, conventions/commit-messages.md, servers/jira.md, servers/index.md]
 ---
 
@@ -145,14 +144,12 @@ they achieve), per the policy's "Types of attackers/attacks":
   `attack_impersonation` (acting with another user's rights), `attack_dataleak` (reading what should
   not be viewable), `attack_spam`.
 
-## External reports
+An issue reported by someone who is neither a committer nor an employee of a Sponsoring Company also
+takes `security_external_report` (set at creation or triage), with the reporter's name in the
+description for the advisory credit. A report duplicating an existing issue files nothing new: add
+the label there, with a comment giving the report's date, channel and any requested disclosure date.
 
-A security issue reported by someone who is neither an XWiki committer nor an employee of a
-Sponsoring Company (a researcher, a user, a security-list member who is neither) gets the
-`security_external_report` label — whether it came through security@, a GitHub private advisory
-report or straight into JIRA — and the reporter's name in its description, for the advisory credit. A
-report duplicating an existing issue creates no new one: the existing issue gets the label and a comment
-with the report's date, its channel and any disclosure date the reporter asked for.
+## Who can read a confidential issue
 
 The issue's **Reporter** can read it without being in the `security` group; another outside person
 needs to be added to **Special Allowed Users** (`xwiki-jira`'s REST reference has the call).

@@ -71,10 +71,10 @@
     "Creating a project": {
       "questions": [
         "What does an organization owner set up when creating a new contrib repository?",
-        "Where do I turn off wiki, issues and projects on a new contrib GitHub repo, and where do its notification emails go?",
         "How do I create a JIRA project for a contrib extension, and why is my project key rejected?",
         "How do committers get access to the GitHub repository after it is created?",
-        "What is the maximum length of a JIRA project key on jira.xwiki.org?"
+        "After the committer PR is merged, what gives the committers Admin and protects master, and how does JIRA find the project?",
+        "What goes in the xwiki-committers pull request for a new contrib repository, and why is the JIRA project key recorded there?"
       ],
       "aliases": [
         "repository setup",
@@ -89,7 +89,8 @@
         "How do I add or remove a committer on an xwiki-contrib project?",
         "How do I run the team sync script so GitHub teams match the committer lists?",
         "How do I move a committer to emeritus status?",
-        "How does a core committer get access to a contrib repository, and when are they listed on it?"
+        "Which sync scripts do I run after merging a committer change, and why does nothing change until I pass --apply?",
+        "How can I check which JIRA project a contrib repo's committers will be granted admin on before applying the JIRA sync?"
       ],
       "aliases": [
         "committer list",
@@ -103,20 +104,24 @@
   "proposed": {
     "related": [
       "conventions/naming.md",
-      "processes/module-lifecycle.md",
       "servers/jira.md",
-      "conventions/versioning.md"
+      "conventions/versioning.md",
+      "processes/module-lifecycle.md"
     ],
-    "applies-to": []
+    "applies-to": [
+      "**/xwiki-contrib.yaml",
+      "**/people.yaml",
+      "**/xwiki.yaml"
+    ]
   },
-  "source_hash": "fa26a0422e409a21264fb40c274027b6f3b4b162e3cc5baa6ce8ef63ad211c4d",
+  "source_hash": "c43d6b0449383dc10e086c8f939e2aadb6f8beb206b74b7c618d7fe47185447a",
   "file_hash": "d7751d6891f67ab4c6d0872aa054e45725073b0beaca8b46851b240d986f774b",
   "section_hashes": {
     "xwiki-contrib projects — requesting, naming, creating, committers": "d79be9e74aefffbb3fb0a773d900eabb85e19bc9c1d14a570024bff9fbfe73a9",
     "Requesting a project": "ad7039bcb8a50fceaba31141619d34f326a285c5ec5169233765cf63189322a2",
     "Choosing the name": "7aa5e8f1647864e296b6951e6ea303fbfd2c0ea19a4e8533910cb9d59d5bebbd",
     "groupId and Java packages": "a50ebf12f85be985117b2b198bab289aa24496c13cd7f9d6d26e6b4fd82df6a2",
-    "Creating a project": "3cdb4029519544bd9b4f45e9dccfea31e3f02e977c7943ec4ec238eeb04dd521",
-    "Committer changes": "8081810c3210a3405a778d912dd9af068da94e41f110a6de75bb8baf888596c5"
+    "Creating a project": "fe37a7fae7c096c64d30c0d988d3ed36d9bef4ab66ebe870290102f879d2396f",
+    "Committer changes": "31369c5c481f38e702e146ea7d7cdd9b6410576d8fc6af8182389ba079276f29"
   }
 }

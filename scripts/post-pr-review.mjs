@@ -20,7 +20,7 @@
 // this refuses rather than writing as someone else. Exits 2 on a refusal, 1 on any other error.
 
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { invokedDirectly } from "../xwiki/scripts/cli-entry.mjs";
 
 export const REPO = "xwiki/xwiki-dev-llm";
 export const BOT = "xwikiorg-llm-bot";
@@ -126,6 +126,6 @@ async function main(argv) {
   console.log(`Posted: ${posted.html_url}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (invokedDirectly(import.meta.url)) {
   main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(1); });
 }

@@ -47,9 +47,9 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { defaultRoot, defaultSkillsRoot, loadIndex, promptToQuery, search, sectionHit, tagOf, tokenize }
   from "./kb-search.mjs";
 import { isScopedRepo } from "./repo-scope.mjs";
-import { simpleCommands } from "./shell-commands.mjs";
+import { simpleCommands, subcommand } from "./shell-commands.mjs";
 import { kbHookStateDir } from "./state-dir.mjs";
-import { invokedDirectly } from "./invoked-directly.mjs";
+import { invokedDirectly } from "./cli-entry.mjs";
 
 export const PROMPT_K = 5;
 export const EDIT_K = 3;
@@ -415,7 +415,7 @@ export function shellWrites(command) {
     const args = tokens.slice(i + 1).map((t) => t.value);
     if (redirected || !READ_ONLY.has(program)) return "any";
     if (program === "git") {
-      const sub = args.find((v, k) => !v.startsWith("-") && !/^-[Cc]$/.test(args[k - 1] ?? ""));
+      const sub = subcommand({ tokens: tokens.slice(i) }, "git")?.name;
       return READ_ONLY_GIT.has(sub) ? "none" : TRACKED_GIT.has(sub) ? "tracked" : "any";
     }
     if (program === "find" && args.some((v) => /^-(?:exec|execdir|ok|okdir|fprint\w*|fls)$/.test(v))) return "any";

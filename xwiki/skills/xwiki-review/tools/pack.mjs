@@ -22,6 +22,7 @@
  *
  * Read-only: it never posts, pushes or edits.
  */
+import { invokedDirectly } from '../../../scripts/cli-entry.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -237,7 +238,7 @@ async function main(argv) {
   console.log(JSON.stringify({ stop, repo, base, head: head ?? null, files: paths.length, lines, jira: keys, out: opt.out }, null, 1));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(import.meta.url)) {
   main(process.argv.slice(2)).catch((e) => {
     console.error(e.message);
     process.exitCode = 1;

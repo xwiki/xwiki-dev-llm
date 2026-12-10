@@ -4,7 +4,8 @@
       "What coding style rules apply to XWiki Java code before I open a pull request?",
       "Do new XWiki source files need a license header, and which comment syntax do I use for each file type?",
       "Where are the XWiki code conventions written down, and which one wins if they disagree?",
-      "Why does the build fail on my Java change even though it compiles?"
+      "Why does the build fail on my Java change even though it compiles?",
+      "What should I return when a Java method finds nothing, and which nullable annotation should I use?"
     ],
     "aliases": [
       "CodeStyle",
@@ -90,6 +91,32 @@
         "components.txt"
       ]
     },
+    "Null and `Optional` in APIs": {
+      "questions": [
+        "Should my XWiki method return an Optional or null when there's no value?",
+        "Why does my script service return null instead of Optional when Velocity calls it?",
+        "Which @Nullable annotation should I import, and where do I put it, on the interface or the implementation?",
+        "How do I mark a whole package non-null with @NullMarked, and can I do it for the oldcore module?"
+      ],
+      "aliases": [
+        "JSpecify",
+        "org.jspecify Nullable",
+        "@NullMarked",
+        "JSR-305"
+      ]
+    },
+    "Copying an object: no `clone()`": {
+      "questions": [
+        "Should I implement clone() or Cloneable on my XWiki class, or write a copy constructor?",
+        "How do I deprecate an old clone() method in an XWiki class in favour of a copy constructor?",
+        "How should I handle an existing Sonar S2975 clone finding on a class I'm editing?"
+      ],
+      "aliases": [
+        "java:S2975",
+        "copy constructor",
+        "Cloneable"
+      ]
+    },
     "javax → jakarta migration": {
       "questions": [
         "Which package should I import @Inject, @Named and Provider from in new XWiki code, javax or jakarta?",
@@ -133,13 +160,16 @@
       "questions": [
         "How do I silence a SonarQube or SonarCloud issue in the code instead of marking it accepted in the UI?",
         "Where does the @SuppressWarnings annotation go for a Sonar rule, and what should the comment above it say?",
-        "How do I suppress one Sonar rule across many files, for example in the -legacy modules?"
+        "How do I suppress one Sonar rule across many files, for example in the -legacy modules?",
+        "Does a @SuppressWarnings(\"checkstyle:...\") annotation also silence the Sonar issue on the same code?",
+        "How do I silence Checkstyle on a single statement where @SuppressWarnings can't go, and do I still mark the Sonar issue in the UI?"
       ],
       "aliases": [
         "sonar suppression",
         "java:S rule suppression",
         "sonar.issue.ignore.multicriteria",
-        "accepted issue"
+        "accepted issue",
+        "checkstyle inline suppression"
       ]
     },
     "Related": {
@@ -155,19 +185,18 @@
   },
   "proposed": {
     "related": [
-      "conventions/code-comments.md",
       "conventions/backward-compatibility.md",
       "architecture/component-system.md",
+      "conventions/code-comments.md",
       "sonarqube/index.md"
     ],
     "applies-to": [
       "**/*.java",
-      "**/pom.xml",
-      "**/*.properties"
+      "**/pom.xml"
     ]
   },
-  "source_hash": "4495faeb408dd1152f47e1a898cec4c6089e19c2fe90f4ab061abd0185cbe125",
-  "file_hash": "fce95a5c8085ede4877bf876b18abc30f04d615a71653613b1b7f31b90d6281b",
+  "source_hash": "91ee88345ef10aa192175849a627eebf42e25988bde951806a0702f856884f56",
+  "file_hash": "8ed244f580fb625a3a9bc14d6021337a4ff5adf7ef94386f74959ca79491efe2",
   "section_hashes": {
     "Code style and structural conventions": "7e13825cf53cb6e9d91ebcdd115d05819ea72533c2e396cd0eb0ad3b352ab823",
     "Formatting": "dc5dae3a36804e03f6af5c491878ed6b0bbb546458bf2217382a721eee338e98",
@@ -175,10 +204,12 @@
     "File encoding": "6fff6a33478d218722002c55dc568d882cd4fce87faec7692cb917333bedb9af",
     "Rendering macros": "3200f95500cadb6837cee48abbf476ec6d7cd89584f32472ac0439aa80112316",
     "Use the component system, not context passing": "16860e9ccbc7e23a4e9e288c7720b2a87c497f9eb86e23448d1774da06ac2ed2",
+    "Null and `Optional` in APIs": "13493929c573d6a8a2a7246261d55deb75fa47d8cc1006488ebb6367ec8788c0",
+    "Copying an object: no `clone()`": "7567f64a6523cd5cf4a9726d7f0caaed93c0b19ed58255d36fac38d2f0347997",
     "javax → jakarta migration": "ad7d2646b51a5ad2ad0d71bc9773f3187dce4a8b897a73f5306e1b11398eb9d3",
     "-legacy modules": "c1da8ddd460358681f04ae156bbc92825e07a00fa804a672664babe9cdf946db",
     "Backward compatibility": "6c9047525e3c59c2817d7d0e1d712fb0b3dd545f6a28a748ab4364bfd5caa11e",
-    "Suppressing a static-analysis warning": "6e28dcc96309fac2c73ead8214832f7957170529d4cfe58bedf3e3c112750da5",
+    "Suppressing a static-analysis warning": "8dcfbc6461649c3a9defc0a3aad76a2189bcef548685a2cfca08fa8f92e35b42",
     "Related": "43975b142cd65831096debca4a2c8521c4e4466e872967b6d633e1dc89a5994a"
   }
 }

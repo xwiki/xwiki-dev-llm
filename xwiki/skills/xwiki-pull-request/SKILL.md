@@ -28,7 +28,7 @@ description: Create a GitHub pull request for an XWiki repo (xwiki-platform, xwi
   `kb/conventions/commit-messages.md`; the `check-commit-text` hook also blocks it.
 - When the change was authored with AI assistance, add AI attribution: a `Co-Authored-By: Claude
   <model> <noreply@anthropic.com>` trailer on the commit and a "Generated with Claude Code" line in
-  the PR body. The project's rules on AI use are its
+  the PR body (this plugin's rule: the policy only encourages it there). The project's rules on AI use are its
   [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy).
 
 ## PR description — always use the template

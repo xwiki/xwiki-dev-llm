@@ -60,8 +60,9 @@ Personal overrides on top of the skill:
 The last bullet repeats §5 of the skill on purpose: the session's own GitHub access is right at hand
 and wrong, so the prompt names it too.
 
-**Auto-fix PRs** is on in the routine's config. It is safe only because every PR the routine opens is
-locked to collaborators, which needs the bot's Write role (below).
+**Auto-fix PRs** is off in the routine's config: a session watching its PR answers every comment,
+whoever wrote it. A committer asks the bot about one of its PRs by mentioning it instead
+(`scripts/mention-routine.md`).
 
 ## Environment the routine needs
 
@@ -91,17 +92,11 @@ locked to collaborators, which needs the bot's Write role (below).
 - **Checkouts** of `xwiki-commons`, `xwiki-rendering`, `xwiki-platform` and `xwiki-dev-llm`, which
   are what the fix PRs of §5 are written and verified in. Without them the skill fails closed: no
   PR, which is the safe outcome but is still an outcome to know about.
-- **The setup script: `xwiki/scripts/routine-setup.sh`**, pasted into the routine's setup field. A
-  sandbox is new every run, so everything past the checkouts is installed there every time — `gh`,
-  the plugin itself, JDK 17 and 21, `xmvn`, and an `~/.m2/settings.xml` pointing at XWiki's Nexus.
-  It also writes, into `~/.claude/settings.json`, a SessionStart hook that starts `dockerd` (the
-  image has no running daemon) and the `autoMode` entries without which the classifier blocks the
-  PrivateBin paste as a public upload — the script's comments say why neither can live elsewhere.
-  It is shared with the SonarCloud routine; keep it that way rather than letting two copies drift.
-  **`xmvn` and the two JDKs are what make one sandbox able to verify a fix on any branch**: it reads
-  `xwiki.java.version` from the pom and exports the matching `JAVA_HOME`, the maintained branches
-  wanting 17 up to stable-17.10.x and 21 from stable-18.4.x on, and a build on a too-new JDK fails
-  in ways that read as code problems and are not.
+- **The setup script: `xwiki/scripts/routine-setup.sh`**, fetched by the one-line setup field its
+  header gives, with no module (all of them), never pasted: a pasted copy drifts from the reviewed
+  one. It is shared with the SonarCloud routine, and its header says what each module installs and
+  why: `gh`, the plugin, JDK 17 and 21 with `xmvn` (so one sandbox verifies a fix on any branch),
+  XWiki's Nexus, the `dockerd` hook and the `autoMode` entries the PrivateBin paste needs.
 - **The Claude GitHub App**, installed on the `xwiki` org — that, and not `GH_TOKEN_BOT`, is what
   pushes a fix branch, exactly as it does for the SonarQube routine. The branch lives in the
   upstream repo (`claude/<slug>`); there is no fork anywhere in this design. The PR on top of it is

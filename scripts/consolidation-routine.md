@@ -23,8 +23,9 @@ it stay.
 
 ### 1. Decide whether to run at all
 
-- GitHub is reached over REST only: `gh api …`. Every `gh pr …` command goes through GraphQL, which
-  the cloud session refuses (HTTP 403).
+- GitHub is read over REST only: `gh api …`. Every `gh pr …` command goes through GraphQL, which
+  the cloud session refuses (HTTP 403). Every write goes through `xwiki/scripts/bot-github.mjs`
+  (step 7), whose header says why.
 - List the open PRs: `gh api 'repos/xwiki/xwiki-dev-llm/pulls?state=open&per_page=100'`, and each one's
   files with `gh api --paginate 'repos/xwiki/xwiki-dev-llm/pulls/<n>/files?per_page=100' --jq '.[].filename'`.
 - Note every file any open PR changes: you never edit those files (the PR would conflict), and you
@@ -200,8 +201,12 @@ can apply it without a session. Never apply one in this PR.
   ```
 
   One `*` bullet per fix, each on one line, never hard-wrapped. Push the branch to `xwiki/xwiki-dev-llm`
-  itself (the Claude GitHub App pushes; there is no fork) and open the PR with the same title over
-  REST: `gh api repos/xwiki/xwiki-dev-llm/pulls -f title=… -f head=<branch> -f base=master -F body=@<file>`.
+  itself (the Claude GitHub App pushes; there is no fork) and open the PR with the same title, as the
+  bot: `node xwiki/scripts/bot-github.mjs pr --repo xwiki/xwiki-dev-llm --routine consolidation --head <branch>
+  --base master --title "…" --file <body file> --no-lock --write`. It labels the PR `llm-agent` and leaves
+  it unlocked: a committer's question reaches the bot through a mention (`scripts/mention-routine.md`),
+  which needs no lock, and the bot's role here does not allow one;
+  an exit other than 0 is reported in the run log, never retried with `gh`.
   The body, short and stating current facts:
 
   - a table: fix | files | why it changes no behaviour (where the rule's one home is now, and that

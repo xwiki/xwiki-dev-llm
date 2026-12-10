@@ -1,6 +1,6 @@
 {
   "name": "xwiki",
-  "version": "2.4.1",
+  "version": "2.5.9",
   "description": "Org-wide XWiki conventions, MCP servers and dev skills for all xwiki / xwiki-contrib GitHub org repos",
   "interface": {
     "displayName": "XWiki",
@@ -38,6 +38,11 @@
       "event": "PreToolUse",
       "matcher": "Bash",
       "command": "node \"./xwiki/scripts/check-commit-text.mjs\""
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "command": "node \"./xwiki/scripts/check-comment-attribution.mjs\""
     },
     {
       "event": "PreToolUse",

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { checkCommit, nextRelease, pomVersion, previousReleases } from '../../xwiki/scripts/check-diff.mjs';
+import { checkCommit, commits, nextRelease, pomVersion, previousReleases } from '../../xwiki/scripts/check-diff.mjs';
 
 const LICENSE = `/*
  * See the NOTICE file distributed with this work for additional
@@ -401,4 +401,13 @@ test('a raw getValue written into the output is advice, a rewritten line include
   ]) {
     assert.doesNotMatch(advised('<content/>\n', body(lines)), /raw `getValue`/, lines.join(' / '));
   }
+});
+
+test('a value attached to -S or -u is not read as -a', () => {
+  const unstaged = (line) => commits(line, '/r').map((c) => c.unstaged);
+  assert.deepEqual(unstaged('git commit -S3a5c -m x'), [false]);
+  assert.deepEqual(unstaged('git commit -Sdeadbeef -m x'), [false]);
+  assert.deepEqual(unstaged('git commit -uall -m x'), [false]);
+  assert.deepEqual(unstaged('git commit -S -am x'), [true]);
+  assert.deepEqual(unstaged('git commit -aS3a5c -m x'), [true]);
 });

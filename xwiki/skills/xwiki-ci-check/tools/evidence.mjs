@@ -16,6 +16,7 @@
  *   node evidence.mjs --build <build URL> --grep <regex> [--max 60]
  */
 
+import { invokedDirectly } from '../../../scripts/cli-entry.mjs';
 import {
   CI, environmentOf, failedNodesOf, getJSON, stagesOf, stepConsole, stepLog, tree
 } from '../../../scripts/jenkins.mjs';
@@ -116,7 +117,7 @@ async function grepEvidence(build, pattern, max) {
   return out.join('\n');
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(import.meta.url)) {
   const argv = process.argv.slice(2);
   const options = { max: 60 };
   for (let i = 0; i < argv.length; i++) {

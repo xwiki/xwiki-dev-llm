@@ -50,6 +50,7 @@
  * and when it is rejected the password takes over, which is the normal path, not an error.
  */
 
+import { exitAfterOutput, invokedDirectly } from '../../../scripts/cli-entry.mjs';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { memoryOf } from './memory.mjs';
@@ -457,11 +458,7 @@ export async function send(text, { server = homeserver, token = null, roomId = r
 
 // ---- CLI -------------------------------------------------------------------------------------
 
-// stdout is asynchronous on a pipe (macOS): process.exit() right after a write cuts off whatever the
-// reader has not drained yet, so exit from the callback of a write queued behind it instead.
-const exitAfterOutput = code => new Promise(() => process.stdout.write('', () => process.exit(code)));
-
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(import.meta.url)) {
   const argv = process.argv.slice(2);
   let file = null;
   let stateFile = null;

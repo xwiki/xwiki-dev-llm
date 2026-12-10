@@ -1,6 +1,6 @@
 # The routine prompt
 
-What the scheduled SonarCloud routine is given, and the environment it runs in. The routine lives in
+What the SonarCloud routine is given, and the environment it runs in. The routine lives in
 a config box in the Claude web UI, which nobody else can read, review or restore — so it is recorded
 here, where a change to it is a pull request. **If you edit one, edit the other in the same
 sitting**, or this becomes a plausible-looking record of something that no longer exists.
@@ -8,11 +8,10 @@ sitting**, or this becomes a plausible-looking record of something that no longe
 The behaviour itself lives in the `xwiki-fix-sonarqube-issue` skill and in `kb/sonarqube/`, both
 versioned and reviewed. Only what cannot live there is below.
 
-**Schedule: 03:00 Europe/Paris, daily. Model: Opus 5.**
+**Schedule: none, run on demand. Model: Opus 5. Auto-fix PRs: off**, as for `xwiki-ci-check`: a
+committer asks the bot about one of its PRs by mentioning it (`scripts/mention-routine.md`).
 
 ## The prompt
-
-> ⚠️ The live routine still runs an earlier version of this. Paste this in.
 
 ```
 Fix SonarQube issues in xwiki-platform, xwiki-commons and xwiki-rendering — all three already cloned locally — using the xwiki-fix-sonarqube-issue skill. Open a separate PR per repository, in the same session. Fix at least 30 issues this session where the fixes are safe; put the fixes you are unsure about in their own PR, so that the easy ones can be merged without waiting for the hard ones.
@@ -25,7 +24,7 @@ Memory — the xwikiorg-llm-bot/sonarcloud-routine-memory repo:
 
 Per-run overrides on top of the skill:
 * Use llm-bot@xwiki.org (xwikiorg-llm-bot) as the commit author/co-author email.
-* Once a PR is created, assign it to xwikiorg-llm-bot, and immediately lock it so that only collaborators can write comments, by issuing a PUT request to /repos/{owner}/{repo}/issues/{pull_number}/lock.
+* Open each PR as the bot, never with gh: push its branch, then run `node <xwiki-dev-llm checkout>/xwiki/scripts/bot-github.mjs pr --repo xwiki/<repo> --routine xwiki-fix-sonarqube-issue --head <branch> --base master --title "…" --file <body file> --assignee xwikiorg-llm-bot --write`. It opens, labels, assigns and locks the PR to collaborators; report any exit but 0 rather than retrying another way.
 ```
 
 ## Environment
@@ -34,7 +33,7 @@ Per-run overrides on top of the skill:
 
 | Variable | What it is |
 |---|---|
-| `GH_TOKEN` | The bot's GitHub token. `gh` assigns and locks the pull requests with it, and pushes the memory repo. It is **not** what pushes a fix branch — see below. |
+| `GH_TOKEN_BOT` | The bot's GitHub token, read by `bot-github.mjs` alone, which opens, labels, assigns and locks the pull requests with it. It is **not** what pushes a branch — see below — nor the memory repo, an attached checkout pushed like the other checkouts. |
 | `SONARQUBE_TOKEN` | The SonarCloud token for the `sonarqube` MCP server. `.mcp.json` declares it `${SONARQUBE_TOKEN}` with no default, so an unset token is a *missing* MCP server, not a degraded one. |
 
 ### Checkouts
@@ -48,25 +47,22 @@ Per-run overrides on top of the skill:
 
 ### Setup script
 
-`xwiki/scripts/routine-setup.sh`, pasted into the routine's setup field, and **shared with the
-`xwiki-ci-check` routine**. A sandbox is new every run, so it installs everything past the
-checkouts: `gh`, the plugin, JDK 17 and 21, `xmvn`, an `~/.m2/settings.xml` pointing at XWiki's
-Nexus, and a SessionStart hook that starts `dockerd`. The JDKs and `xmvn` are what let one sandbox build any branch — `xwiki.java.version` is 17 up
-to `stable-17.10.x` and 21 from `stable-18.4.x` on, and a build on a too-new JDK fails with JaCoCo's
-`Unsupported class file major version`, which reads as a code problem and is not.
+`xwiki/scripts/routine-setup.sh`, fetched by the one-line setup field its header gives, with no
+module, and **shared with the `xwiki-ci-check` routine**. Its header says what each module installs
+and why.
 
 ### How the PRs are opened
 
-By the **Claude GitHub App** installed on the `xwiki` org: the author is `claude[bot]` and the head
-branch (`claude/<slug>`) lives in the upstream repo itself. No fork, and no personal access token
-pushes anything — the bot identity is carried by the commit author. `xwikiorg-llm-bot` has
-`push: false` on all three repos, and that is correct rather than a misconfiguration.
+The head branch (`claude/<slug>`) is pushed by the **Claude GitHub App** installed on the `xwiki`
+org, into the upstream repo itself: no fork, and no personal access token pushes anything. The PR is
+then opened, labelled, assigned and locked by `xwiki/scripts/bot-github.mjs` as `xwikiorg-llm-bot`,
+which holds the Write role on all three repos for the lock; its header says why never `gh`.
 
 ## The memory repo
 
 `xwikiorg-llm-bot/sonarcloud-routine-memory` (public, default branch `main`) — read before acting,
-written back after, which is the whole of how the routine improves between runs. `GH_TOKEN` owns it,
-so `push: true` and `admin: true`.
+written back after, which is the whole of how the routine improves between runs. `xwikiorg-llm-bot`
+owns it, so `push: true` and `admin: true`.
 
 | Path | What it holds |
 |---|---|
