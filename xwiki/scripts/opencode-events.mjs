@@ -51,13 +51,13 @@ const PATCH_TOOLS = new Set(["patch", "apply_patch"]);
  */
 export function patchFiles(patchText, directory) {
   if (typeof patchText !== "string") return [];
-  const lines = patchText.split("\n").map((line) => line.replace(/\r$/, ""));
-  const begin = lines.findIndex((line) => line.trim() === "*** Begin Patch");
-  if (begin < 0) return [];
+  // As opencode reads it: the first line begins the patch and the last ends it, so a context line quoting
+  // either marker (` *** End Patch`) is body text.
+  const lines = patchText.trim().split("\n").map((line) => line.replace(/\r$/, ""));
+  if (lines[0].trim() !== "*** Begin Patch" || lines.length < 2 || lines.at(-1).trim() !== "*** End Patch") return [];
   const files = [];
   let file = null;
-  for (const line of lines.slice(begin + 1)) {
-    if (line.trim() === "*** End Patch") break;
+  for (const line of lines.slice(1, -1)) {
     const header = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(line);
     const move = /^\*\*\* Move to: (.+)$/.exec(line);
     if (header) {
