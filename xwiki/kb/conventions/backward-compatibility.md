@@ -55,8 +55,8 @@ frameworks and page objects, though: prefer deprecating over removing when it's 
 ## `@Unstable` annotation
 
 New public API **must** be marked `@Unstable` (in addition to `@since`), signalling it may change at
-any time. Both go on the element that is new: a new type alone, its members carrying neither; or each
-new member of an existing type, even one already `@Unstable`. Lifecycle rules:
+any time. It goes where `@since` goes ([[versioning]]), even on a new member of an existing type that
+is already `@Unstable`. Lifecycle rules:
 
 - An API may stay `@Unstable` for at most **one full release cycle**. E.g. an unstable API added in
   N.1 must come out of unstability before N+2 Milestone 1.

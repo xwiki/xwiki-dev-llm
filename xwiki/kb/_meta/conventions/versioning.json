@@ -67,11 +67,11 @@
       "**/*.java"
     ]
   },
-  "source_hash": "15d3b6bfc239c3f858800873840f835f23a4e8362377221e11e63dda678a9314",
+  "source_hash": "4e462713aaab64566fed29c53c942be95e7ca8e568184d669ec713f15e5b0b60",
   "file_hash": "1459980600af03867789060917666021f78060bf38ac22562b25d91b1d03f73f",
   "section_hashes": {
-    "Versions in code and issues (@since / @Deprecated, affected version)": "b9e4cfe8c8cf88a58efda02be6ec7e2a79ee6293e4673788b0acc42968a24bc6",
-    "`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason": "0f3b120a9c50ba012be204c8e592ac5b58b36f855e72f293659017df49276879",
+    "Versions in code and issues (@since / @Deprecated, affected version)": "181fa03b47fdae149430bf78a8292253a5041dfae9bfb3c0c229cd8639ab9b45",
+    "`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason": "31f74cb909aaf6a71d6b9d41417bdfb4f7be5c7737ac7e5754b02d6b67aa0c34",
     "Affected version of an issue": "b378f6370bb5c31b05d6bdd2174bc0b92cc6759b5a71555955bd1fe1cf99bc81"
   }
 }

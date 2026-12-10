@@ -14,8 +14,9 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/#HRule:Non-codeissuesareallowed
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HDeprecation
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HUseone40sinceperversion
+  - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#H40UnstableAnnotation
 provenance: official
-last-confirmed: 2026-11-19
+last-confirmed: 2026-12-10
 related: [conventions/backward-compatibility.md, servers/jira.md, processes/release.md]
 applies-when:
   - '@since\s'
@@ -32,8 +33,7 @@ release of the actual current dev version**, written as `<X.Y.0>RC1` (e.g. `18.5
 [Version Types](https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/#HVersionTypes)):
 release, tag, `-SNAPSHOT`, tracker version and `@since` alike, contrib extensions included
 ([Development Practices](https://contrib.xwiki.org/xwiki/bin/view/Main/WebHome#HDevelopmentPractices)).
-Write `18.3.0RC1`, never `18.3RC1`; `2.31.0`, never `2.31`. Older two-part versions (`14.10`) are
-history, not a model.
+Write `18.3.0RC1`, never `18.3RC1`; `2.31.0`, never `2.31`.
 
 ## `@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason
 
@@ -42,9 +42,9 @@ A division of labour between the annotation and the Javadoc tag:
 - **Always both**: the `@Deprecated` annotation *and* the `@deprecated` Javadoc tag.
 - **The annotation carries WHEN**: always `since`. **Never `forRemoval`** — XWiki does not break APIs
   and `false` is the default.
-- **The Javadoc tag carries WHY and WHAT INSTEAD**, and **must not repeat the version** — that would
-  duplicate the annotation, and the javadoc tool already renders the annotation's `since`. So
-  `@deprecated use {@link #getRoleType()} instead`, not `@deprecated since 4.4M1, use …`.
+- **The Javadoc tag carries WHY and WHAT INSTEAD**, and **must not repeat the version**, which the
+  javadoc tool renders from the annotation: `@deprecated use {@link #getRoleType()} instead`, not
+  `@deprecated since 4.4M1, use …`.
 - **A deprecation done on several branches lists ALL of its versions in `since`, comma-separated** —
   `@Deprecated(since = "14.10.12,15.5RC1")`. Do **not** pick one of them (neither the newest nor the
   oldest): each version-line in which the deprecation shipped belongs in the list. No ordering is
@@ -64,9 +64,9 @@ before, and contained in, every more recent branch, so a change it carries gets 
 `@since` — including `internal` classes and methods, and the *tools* tests are written with: page
 objects (`*-test-pageobjects`), test frameworks and test helpers (`*-test-*` modules — for example
 the `@UITest` annotation and its `TestConfiguration`, or `TestUtils`). A caller needs to know when
-what it calls appeared, whatever its module or visibility. Annotate a new **class** *and* any new
-**member** added to an existing one. On a `private` member it is optional: never flag it, present or
-absent.
+what it calls appeared, whatever its module or visibility. Annotate a new **class** (not its
+members) *and* any new **member** added to an existing one. On a `private` member it is optional:
+never flag it, present or absent.
 
 **Tests themselves carry no `@since`.** A test class or test method (`src/test/**`, `*IT.java`,
 `*Test.java`) is not reusable — nothing calls it — so there is nothing to version. And when
