@@ -88,3 +88,13 @@ test('a patch names the files it writes, with the text it adds, and a malformed 
     assert.deepEqual(patchFiles(malformed, '/repo'), [], String(malformed));
   }
 });
+
+test('a patch ends at its last line, as opencode reads it, not at a context line quoting the end marker', async () => {
+  const { patchFiles } = await events();
+  const patch = ['*** Begin Patch', '*** Update File: docs/patch.md', '@@', ' *** End Patch', '+quoted',
+    '*** Add File: later.txt', '+after', '*** End Patch'];
+  assert.deepEqual(patchFiles(patch.join('\n'), '/repo'),
+    [{ filePath: join('/repo', 'docs/patch.md'), added: 'quoted' },
+      { filePath: join('/repo', 'later.txt'), added: 'after' }]);
+  assert.deepEqual(patchFiles(patch.slice(0, -1).join('\n'), '/repo'), [], 'no end marker: opencode applies nothing');
+});
