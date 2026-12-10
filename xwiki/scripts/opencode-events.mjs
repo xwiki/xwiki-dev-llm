@@ -6,6 +6,10 @@
 //
 // The model reads a tool result's `content`; opencode falls back to `output` (stringified: a shell's is an
 // object) only when `content` is empty. appendToResult() adds advice there, as opencode would show it.
+//
+// A GPT-5 model edits files only through the patch tool (`patch` on 2.x, `apply_patch` on 1.x), whose one
+// input is `patchText`. fileWrites() turns a call of it, or of write/edit, on either version, into the
+// write/edit args of each file it writes.
 
 import { resolve } from "node:path";
 
@@ -37,4 +41,41 @@ export function appendToResult(result, text) {
   }
   content.push({ type: "text", text });
   result.content = content;
+}
+
+const PATCH_TOOLS = new Set(["patch", "apply_patch"]);
+
+/**
+ * The files a patch tool's `patchText` writes, as [{ filePath, added }]: the path after a move, absolute
+ * against `directory`, and the lines it adds. A deleted file is left out, a malformed patch gives [].
+ */
+export function patchFiles(patchText, directory) {
+  if (typeof patchText !== "string") return [];
+  const lines = patchText.split("\n").map((line) => line.replace(/\r$/, ""));
+  const begin = lines.findIndex((line) => line.trim() === "*** Begin Patch");
+  if (begin < 0) return [];
+  const files = [];
+  let file = null;
+  for (const line of lines.slice(begin + 1)) {
+    if (line.trim() === "*** End Patch") break;
+    const header = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(line);
+    const move = /^\*\*\* Move to: (.+)$/.exec(line);
+    if (header) {
+      file = header[1] === "Delete" ? null : { path: header[2].trim(), added: [] };
+      if (file) files.push(file);
+    } else if (file && move) file.path = move[1].trim();
+    else if (file && line.startsWith("+")) file.added.push(line.slice(1));
+  }
+  return files.map(({ path, added }) => ({ filePath: resolve(directory ?? process.cwd(), path),
+    added: added.join("\n") }));
+}
+
+/**
+ * The 1.x-form args ({ filePath, oldString, newString } or { filePath, content }) of each file a `tool`
+ * call writes: the call's own for write/edit, one per written file of a patch, none for another tool.
+ */
+export function fileWrites(tool, args, directory) {
+  if (tool === "write" || tool === "edit") return [args ?? {}];
+  if (!PATCH_TOOLS.has(tool)) return [];
+  return patchFiles(args?.patchText, directory).map(({ filePath, added }) => ({ filePath, content: added }));
 }

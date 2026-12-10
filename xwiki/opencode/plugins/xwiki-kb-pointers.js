@@ -4,8 +4,9 @@
 // (git remote), threshold, caps and per-session dedupe — the shared runHook() does all of it:
 //   - prompt pointers: opencode 1.x `chat.message` appends them to the user's message as a synthetic
 //     text part; opencode 2.x's `prompt` session hook appends them to the prompt's text.
-//   - edit pointers: after an edit/write, appended to the tool result (opencode has no way to add
-//     context *before* a tool runs without refusing it, and these are advice, never a refusal).
+//   - edit pointers: after an edit/write or a patch (for each file it writes), appended to the tool result
+//     (opencode has no way to add context *before* a tool runs without refusing it, and these are advice,
+//     never a refusal).
 //   - shell-edit pointers: after any bash command that may have changed files (`sed -i`, a heredoc),
 //     the edit pointers for the lines it added, appended to the tool result.
 //   - a skill the session loads (the `skill` tool) is recorded, so no pointer names it again.
@@ -38,9 +39,7 @@ const loadHook = async () => {
   }
 };
 
-const isFileWrite = (tool) => tool === "write" || tool === "edit";
-
-// The opencode 2.x event reader (xwiki/scripts/opencode-events.mjs), from the checkout like the checks.
+// The opencode event reader (xwiki/scripts/opencode-events.mjs), from the checkout like the checks.
 const loadEvents = () => import(pathToFileURL(`${process.env.XWIKI_LLM_HOME}/xwiki/scripts/opencode-events.mjs`).href)
   .catch(() => undefined);
 
@@ -49,9 +48,9 @@ const bashPayload = (sessionID, cwd, args) => ({ session_id: sessionID, cwd, too
 const skillPayload = (sessionID, cwd, args) => ({ session_id: sessionID, cwd, tool_input: { name: args?.name } });
 
 // The Claude Code Edit/Write tool input the shared hook reads, built from opencode's edit/write args
-// (edit: filePath, oldString, newString; write: filePath, content). Without `hook_event_name` the
-// hook does not read the file a write replaced: it runs after the write, so the file is the new
-// content already.
+// (edit: filePath, oldString, newString; write, and each file of a patch: filePath, content). Without
+// `hook_event_name` the hook does not read the file a write replaced: it runs after the write, so the file
+// is the new content already.
 const editPayload = (sessionID, cwd, args) => ({
   session_id: sessionID,
   cwd,
@@ -59,10 +58,15 @@ const editPayload = (sessionID, cwd, args) => ({
     content: args?.content },
 });
 
+// The edit pointers of each file a call wrote, one text ("" for none).
+const edits = (hook, events, sessionID, cwd, tool, args) => events.fileWrites(tool, args, cwd)
+  .map((file) => hook("edit", editPayload(sessionID, cwd, file))).filter(Boolean).join("\n\n");
+
 // opencode 1.x plugin API.
 const server = async ({ directory }) => {
   const hook = await loadHook();
-  if (!hook) return {};
+  const events = hook && await loadEvents();
+  if (!events) return {};
   return {
     "chat.message": async (input, output) => {
       const prompt = (output.parts || []).filter((p) => p.type === "text" && !p.synthetic)
@@ -82,8 +86,8 @@ const server = async ({ directory }) => {
       const args = input.args ?? output?.args;
       if (input.tool === "skill") hook("skill", skillPayload(input.sessionID, directory, args));
       if (typeof output?.output !== "string") return;
-      const text = isFileWrite(input.tool) ? hook("edit", editPayload(input.sessionID, directory, args))
-        : input.tool === "bash" ? hook("bash", bashPayload(input.sessionID, args?.workdir ?? directory, args)) : "";
+      const text = input.tool === "bash" ? hook("bash", bashPayload(input.sessionID, args?.workdir ?? directory, args))
+        : edits(hook, events, input.sessionID, directory, input.tool, args);
       if (text) output.output += `\n\n${text}`;
     },
   };
@@ -110,8 +114,8 @@ const setup = async (ctx) => {
     const cwd = directory();
     const { tool, sessionID, args } = events.toolCall(event, cwd);
     if (tool === "skill") hook("skill", skillPayload(sessionID, cwd, args));
-    const text = isFileWrite(tool) ? hook("edit", editPayload(sessionID, cwd, args))
-      : tool === "bash" ? hook("bash", bashPayload(sessionID, args.workdir ?? cwd, args)) : "";
+    const text = tool === "bash" ? hook("bash", bashPayload(sessionID, args.workdir ?? cwd, args))
+      : edits(hook, events, sessionID, cwd, tool, args);
     events.appendToResult(event.result, text);
   });
 };
