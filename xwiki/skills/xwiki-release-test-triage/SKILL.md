@@ -35,7 +35,7 @@ move on. This is the single most common way this triage goes wrong.
 
 Two independent measurements decide, and neither is the JIRA column:
 
-- **`Failed/ran envs`** — environments, not test cases, in the latest build. Failing all of them is
+- **`Failed/ran envs`** — environments, not test cases, in the latest finished build. Failing all of them is
   a breakage; failing some is a flicker.
 - **`Failed/ran builds`** — the same test over the last few builds (`--history`, default 5 per job).
   One build is one sample: this is what separates "flickered once" from "has failed every build for

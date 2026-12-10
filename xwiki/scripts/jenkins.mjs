@@ -246,7 +246,8 @@ export function pickTestedBuilds(builds, count) {
 
 /** {@link pickTestedBuilds} for a job URL. */
 export async function testedBuilds(url, count) {
-  const data = await getJSON(`${url}/api/json?tree=${tree("builds[number,result,building,actions[failCount,totalCount]]")}`);
+  const fields = tree("builds[number,result,building,actions[failCount,totalCount]]");
+  const data = await getJSON(`${url}/api/json?tree=${fields}`);
   return pickTestedBuilds(data?.builds, count);
 }
 
