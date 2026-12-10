@@ -118,7 +118,8 @@ Inside `xwiki/`:
   outside a repo (`XDG_STATE_HOME`/`LOCALAPPDATA` and their fallbacks): the work directory
   (`workRoot()`, used by the `SessionStart` hook), the Docker IT slot files (`itSlotDir()`, used
   by `xwiki-it-slot.mjs`), the commit skill gate's per-session files (`skillGateDir()`) and the Kimi
-  sessions already given the org conventions (`orgInjectDir()`). Never recompute those paths in another script, and never restate the
+  sessions already given the org conventions (`orgInjectDir()`); the per-session files in those
+  directories are read, written and pruned only through `scripts/session-state.mjs`. Never recompute those paths in another script, and never restate the
   platform rules in a doc — `docs/setup.md`'s `XWIKI_LLM_WORK` table row is the one human-readable copy,
   and the hook injects the resolved absolute path so `xwiki-org.md` and the skills can just say "the
   work directory". Run directly, the script prints that work root: that is how opencode gets it,
@@ -139,7 +140,8 @@ Inside `xwiki/`:
   file rather than on the command line, keeping it out of the process list.
 - **`skills/*/SKILL.md`** — one skill per directory; the `name`/`description` frontmatter is what
   Claude matches against, and what the KB pointer hooks search to name a skill (the files an edit
-  points at a skill for are in `kb/_meta/skills.json`). Every skill's `name` (and its directory) is prefixed `xwiki-`. The skills
+  points at a skill for — and, with `gate`, those the commit skill gate refuses a commit on until the
+  skill is loaded — are in `kb/_meta/skills.json`, read only through `scripts/applicability.mjs`). Every skill's `name` (and its directory) is prefixed `xwiki-`. The skills
   cross-reference each other (e.g. `xwiki-convert-tests` vs `xwiki-convert-tests-docker`,
   `xwiki-test-guidelines` building on the others), so when editing one, check the others' "use X
   instead" pointers stay accurate. What only one branch of a run needs — or only a sub-agent reads —

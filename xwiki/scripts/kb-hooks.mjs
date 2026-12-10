@@ -23,12 +23,10 @@
 //
 // `applies-when:` narrows a topic to edits that add matching text: a block list (`  - '<regex>'`,
 // single-quoted, no YAML escaping — an inline `[a, b]` list would split a regex on its commas) of
-// JavaScript regexes, compiled with the `m` flag only, so case-sensitive (spell out `[Ll]ogger`) and
-// `^`/`$` anchor at lines. One matching regex is enough. Such a topic matches only when its globs
-// match the path (no `applies-to:` = any path) and a regex matches the added text, and ranks above
-// every path-only match. The added text is Edit's `new_string` minus the lines already in its
-// `old_string` (unchanged context), each MultiEdit edit's likewise, and Write's `content` minus the
-// lines of the file it overwrites. A regex that does not compile is ignored.
+// JavaScript regexes, case-sensitive (spell out `[Ll]ogger`); applicability.mjs says how globs and
+// regexes match. A content match ranks above every path-only match. The added text is Edit's
+// `new_string` minus the lines already in its `old_string` (unchanged context), each MultiEdit edit's
+// likewise, and Write's `content` minus the lines of the file it overwrites.
 //
 // They all run only in repos repo-scope.mjs accepts, give a session each pointer once (state under
 // state-dir.mjs's kbHookStateDir(), keyed by session id), and never fail the prompt or the edit:
@@ -41,12 +39,14 @@
 // and the skill-name rule), never tuned on the benchmark's questions.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { defaultRoot, defaultSkillsRoot, loadIndex, promptToQuery, search, sectionHit, tagOf, tokenize }
   from "./kb-search.mjs";
+import { applies } from "./applicability.mjs";
 import { isScopedRepo } from "./repo-scope.mjs";
+import { sessionStore } from "./session-state.mjs";
 import { simpleCommands, subcommand } from "./shell-commands.mjs";
 import { kbHookStateDir } from "./state-dir.mjs";
 import { invokedDirectly } from "./cli-entry.mjs";
@@ -71,7 +71,6 @@ export const RELATIVE_MIN = 0.5;
 // ~300 tokens: the whole block, header included, is cut to this many characters.
 export const MAX_CHARS = 1300;
 const FIRST_LINE_MAX = 110;
-const STATE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 // Path words that say nothing about a file's topic.
 const GENERIC_PATH_TERMS = new Set(
   "src main test java resource resources org com xwiki webapp internal default impl api platform core".split(" "));
@@ -79,36 +78,18 @@ const GENERIC_PATH_TERMS = new Set(
 // ---------------------------------------------------------------------------------------------
 // Session dedupe
 
-const stateFile = (dir, sessionId) =>
-  join(dir, `${String(sessionId).replace(/[^\w-]/g, "_").slice(0, 100)}.json`);
+// A week: a store of its own holds the shell snapshots, whose line hashes are not tiny.
+const STATE_RETENTION_DAYS = 7;
+const store = (dir) => sessionStore(dir, { retentionDays: STATE_RETENTION_DAYS });
 
 /** The pointer ids a session was already given (empty without a session id or state). */
 export function loadSeen(sessionId, dir = kbHookStateDir()) {
-  if (!sessionId) return new Set();
-  try {
-    return new Set(JSON.parse(readFileSync(stateFile(dir, sessionId), "utf8")));
-  } catch {
-    return new Set();
-  }
+  return new Set(store(dir).get(sessionId) ?? []);
 }
 
-/**
- * Records a session's pointer ids. Creating a session's file is also when files untouched for a
- * week are pruned, so the directory stays small without a sweep of its own.
- */
-export function saveSeen(sessionId, seen, dir = kbHookStateDir(), now = Date.now()) {
-  if (!sessionId) return;
-  const file = stateFile(dir, sessionId);
-  if (!existsSync(file)) {
-    mkdirSync(dir, { recursive: true });
-    for (const name of readdirSync(dir)) {
-      const p = join(dir, name);
-      try {
-        if (now - statSync(p).mtimeMs > STATE_MAX_AGE_MS) unlinkSync(p);
-      } catch { /* raced with another session: harmless */ }
-    }
-  }
-  writeFileSync(file, JSON.stringify([...seen]));
+/** Records a session's pointer ids (session-state.mjs prunes the week-old files on a new session's). */
+export function saveSeen(sessionId, seen, dir = kbHookStateDir()) {
+  store(dir).put(sessionId, [...seen]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -150,41 +131,6 @@ export function promptPointers(index, prompt, { seen = new Set(), k = PROMPT_K, 
     && (isSkill(h) ? h.score >= minScore && namesSkill(terms, h) : h.score >= floor)), k);
 }
 
-/** A glob (`**`, `*`, `?`) as an anchored RegExp over `/`-separated paths. */
-export function globToRegExp(glob) {
-  let re = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === "*" && glob[i + 1] === "*") {
-      i++;
-      if (glob[i + 1] === "/") {
-        i++;
-        re += "(?:.*/)?";
-      } else {
-        re += ".*";
-      }
-    } else if (c === "*") {
-      re += "[^/]*";
-    } else if (c === "?") {
-      re += "[^/]";
-    } else {
-      re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-    }
-  }
-  return new RegExp(`^${re}$`);
-}
-
-/**
- * How specific a glob is: the literal characters of its file-name part first, then those of its
- * directory part — a name pattern (`*ScriptService.java`) says more about a file's topic than a
- * directory one (`src/main/java/**`). `**\/src/main/java/**\/*.java` → 5 × 1000 + 14.
- */
-export function globSpecificity(glob) {
-  const literal = (s) => s.replace(/\*\*\/|\*|\?/g, "").length;
-  const slash = glob.lastIndexOf("/");
-  return literal(glob.slice(slash + 1)) * 1000 + literal(glob.slice(0, slash + 1));
-}
-
 /** The path an edit hook matches globs against: relative to the project when inside it, `/`-separated. */
 export function matchPath(filePath, projectDir) {
   let p = String(filePath);
@@ -223,19 +169,6 @@ export function addedText(input, previous = null) {
   return null;
 }
 
-const regexCache = new Map();
-/** A topic's `applies-when:` regex, compiled once; null when it does not compile. */
-function whenRegExp(source) {
-  if (!regexCache.has(source)) {
-    let re = null;
-    try {
-      re = new RegExp(source, "m");
-    } catch { /* an invalid regex is ignored, never an error */ }
-    regexCache.set(source, re);
-  }
-  return regexCache.get(source);
-}
-
 /**
  * Edit hook: the KB files that apply to the edit — `applies-to:` globs matching the edited path and,
  * for a topic with `applies-when:`, a regex matching `added` (the added text; null when unknown,
@@ -247,19 +180,11 @@ export function editPointers(index, filePath, { projectDir, seen = new Set(), k 
   const seenFiles = new Set([...seen].map((id) => id.replace(/#.*$/, "")));
   const candidates = [];
   for (const [file, meta] of Object.entries(index.files)) {
-    const when = meta.appliesWhen ?? [];
-    if ((!meta.appliesTo.length && !when.length) || seenFiles.has(file)) continue;
-    const specificity = meta.appliesTo.length
-      ? Math.max(-1, ...meta.appliesTo.filter((g) => globToRegExp(g).test(path)).map(globSpecificity))
-      : 0;
-    if (specificity < 0) continue;
-    let matched = "";
-    if (when.length) {
-      if (!added) continue;
-      matched = added.split("\n").filter((l) => when.some((src) => whenRegExp(src)?.test(l))).join("\n");
-      if (!matched && !when.some((src) => whenRegExp(src)?.test(added))) continue;
+    if (seenFiles.has(file)) continue;
+    const match = applies(meta, path, { added });
+    if (match) {
+      candidates.push({ file, content: match.content ? 1 : 0, specificity: match.specificity, matched: match.matched });
     }
-    candidates.push({ file, content: when.length ? 1 : 0, specificity, matched });
   }
   if (!candidates.length) return [];
 
@@ -516,7 +441,6 @@ export function shellChanges(cwd, snapshot, { untracked = true } = {}) {
   return { changes, snapshot: next };
 }
 
-const snapshotFile = (dir, sessionId) => stateFile(dir, `${sessionId}.shell`);
 
 // ---------------------------------------------------------------------------------------------
 // Hook entry points
@@ -577,17 +501,13 @@ export function runHook(kind, payload, { root = defaultRoot(), skillsRoot, cache
     }
     hits = editPointers(index, input.file_path, { projectDir, seen, added: addedText(input, previous) });
   } else if (kind === "bash") {
-    const file = snapshotFile(stateDir, payload.session_id);
-    let snapshot = null;
-    try {
-      snapshot = JSON.parse(readFileSync(file, "utf8"));
-    } catch { /* the session's first check */ }
-    const shell = shellChanges(projectDir, snapshot,
+    // The snapshot is a session file of its own: `<session>_shell.json`.
+    const snapshots = store(stateDir);
+    const shell = shellChanges(projectDir, snapshots.get(`${payload.session_id}.shell`),
       { untracked: shellWrites(payload.tool_input?.command) === "any" });
     if (!shell) return "";
     try {
-      mkdirSync(stateDir, { recursive: true });
-      writeFileSync(file, JSON.stringify(shell.snapshot));
+      snapshots.put(`${payload.session_id}.shell`, shell.snapshot);
     } catch { /* without a snapshot the next check counts these lines again; the dedupe still holds */ }
     // git names the repo by its real path; the cwd may reach it through a symlink.
     const realDir = realpathSync(projectDir);

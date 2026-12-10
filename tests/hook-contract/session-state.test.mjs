@@ -1,6 +1,6 @@
 // The per-session state the hooks keep under state-dir.mjs's root (XDG_STATE_HOME here, a temp dir):
 // what a second call of the same session sees, and how old files are pruned — kb-hooks after a week,
-// the Kimi org-conventions markers after a month, the skill gate never.
+// the Kimi org-conventions markers and the skill gate's files after a month.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
@@ -43,14 +43,14 @@ test('skill gate: a skill the session loaded is never asked for; each missing on
   assert.ok(existsSync(join(state, 'xwiki-llm', 'skill-gate', '___a_b.json')));
 });
 
-test('skill gate: old session files are never pruned', () => {
+test('skill gate: creating a session file prunes the files untouched for over 30 days', () => {
   const state = tempDir('state');
   const dir = join(state, 'xwiki-llm', 'skill-gate');
   aged(dir, 'ancient.json', 400, '{"loaded":[],"denied":[]}');
+  aged(dir, 'thirty-one-days.json', 31, '{"loaded":[],"denied":[]}');
+  aged(dir, 'twenty-nine-days.json', 29, '{"loaded":[],"denied":[]}');
   assert.deepEqual(runHook('claude', GATE_PROMPT, prompt(makeRepo(SCOPED), '/xwiki-build', 'fresh'), { state }), NOTHING);
-  // CURRENT BEHAVIOUR (known bug, fixed in the session-state PR): skill-gate.mjs never prunes, so its
-  // directory grows by one file per session forever, unlike kb-hooks (7 days) and inject-org (30 days).
-  assert.deepEqual(readdirSync(dir).sort(), ['ancient.json', 'fresh.json']);
+  assert.deepEqual(readdirSync(dir).sort(), ['fresh.json', 'twenty-nine-days.json']);
 });
 
 // ---- kb-hooks ----------------------------------------------------------------------------------

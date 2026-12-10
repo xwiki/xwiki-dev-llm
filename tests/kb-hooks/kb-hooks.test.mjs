@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'kb-hooks-state-'));
 const {
-  MAX_CHARS, MIN_SCORE, RELATIVE_MIN, addedText, editPointers, formatPointers, globSpecificity, globToRegExp, hookOutput, loadSeen,
+  MAX_CHARS, MIN_SCORE, RELATIVE_MIN, addedText, editPointers, formatPointers, hookOutput, loadSeen,
   promptPointers, runHook, saveSeen,
 } = await import('../../xwiki/scripts/kb-hooks.mjs');
 const { buildIndex, defaultRoot, loadIndex } = await import('../../xwiki/scripts/kb-search.mjs');
@@ -269,15 +269,6 @@ test('applies-when: the hook reads the file a Claude Code Write overwrites, so u
     /versioning\.md#Since/);
 });
 
-test('globs: `**/` spans any depth, `*` stays within a segment', () => {
-  assert.ok(globToRegExp('**/src/main/java/**/*.java').test('a/b/src/main/java/org/X.java'));
-  assert.ok(globToRegExp('**/pom.xml').test('pom.xml'));
-  assert.ok(!globToRegExp('**/*.java').test('X.javax'));
-  assert.ok(!globToRegExp('src/*.java').test('src/a/X.java'));
-  assert.ok(globSpecificity('**/*ScriptService.java') > globSpecificity('**/src/main/java/**/*.java'));
-  assert.ok(globSpecificity('**/src/main/java/**/*.java') > globSpecificity('**/*.java'));
-});
-
 // ---------------------------------------------------------------------------------------------
 // Dedupe
 
@@ -528,12 +519,8 @@ test('prompt hook: a repo name does not bury the answer, and no pointer trails t
   }
 });
 
-test('skills on the shipped plugin: _meta/skills.json names real skills and its regexes compile', () => {
-  const meta = JSON.parse(readFileSync(join(defaultRoot(), '_meta/skills.json'), 'utf8'));
-  for (const [name, m] of Object.entries(meta)) {
-    assert.ok(existsSync(join(defaultSkillsRoot(), name, 'SKILL.md')), name);
-    for (const re of m['applies-when'] ?? []) assert.doesNotThrow(() => new RegExp(re, 'm'), re);
-  }
+// The skill map's shape is validate.mjs's (invariant 15); each skill's decisions, tests/applicability/'s.
+test('skills on the shipped plugin: the edit hook names the skill of a test or a translation', () => {
   const at = (path, added) => editPointers(fullIndex, path, { added }).filter((h) => h.tag === '[skill]').map((h) => h.id);
   assert.ok(at('core/src/test/java/org/xwiki/ATest.java', '@Test void a() {}').includes('skill:xwiki-test-guidelines'));
   assert.deepEqual(at('core/src/main/resources/ApplicationResources.properties', 'core.a.label=A'),

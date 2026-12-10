@@ -15,10 +15,8 @@
 // pays for it. A sidecar whose `source_hash` no longer matches its topic's body is ignored.
 //
 // The pointer hooks (kb-hooks.mjs) also index the plugin's skills, each as one section — its name
-// and its description — tagged `[skill]`; their `applies-to`/`applies-when` live in `_meta/skills.json`
-// (`{ "<skill name>": { "applies-to": [...], "applies-when": [...] } }`), SKILL.md's frontmatter being
-// the hosts'. A `gate` entry (`true`, or `{ "file-contains": "<regex>" }` over the committed file) also
-// makes the commit skill gate (check-diff.mjs) refuse a matching commit until the skill is loaded.
+// and its description — tagged `[skill]`; which files each applies to is the skill map,
+// `_meta/skills.json`, read by applicability.mjs (SKILL.md's frontmatter being the hosts').
 // `search` returns skills only when asked (`skills: true`); the CLI never indexes them.
 //
 // Node built-ins only, so it runs unchanged under Claude Code, Kimi Code and opencode (Bun).
@@ -27,6 +25,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readSkillMap, SKILL_MAP } from "./applicability.mjs";
 import { kbIndexDir } from "./state-dir.mjs";
 import { invokedDirectly } from "./cli-entry.mjs";
 
@@ -43,7 +42,6 @@ const DEFAULT_K = 5;
 const FIRST_LINE_MAX = 160;
 const QUERY_MAX = 500;
 const META_DIR = "_meta";
-const SKILLS_META = `${META_DIR}/skills.json`;
 const SKILL_PREFIX = "skill:";
 
 /** The KB root shipped with the plugin: `xwiki/kb`. */
@@ -377,16 +375,12 @@ export function buildIndex(root, { skillsRoot = null } = {}) {
     }
   }
   if (skillsRoot) {
-    let applies = {};
-    try {
-      applies = JSON.parse(readFileSync(join(root, SKILLS_META), "utf8")) || {};
-    } catch { /* no skill metadata: skills match prompts only */ }
+    const applies = readSkillMap(join(root, SKILL_MAP)); // none: skills match prompts only
     for (const { name, text, first } of readSkills(skillsRoot)) {
       const file = `${SKILL_PREFIX}${name}`;
-      const a = Object.hasOwn(applies, name) ? applies[name] : {};
+      const a = Object.hasOwn(applies, name) ? applies[name] : { appliesTo: [], appliesWhen: [] };
       files[file] = { title: name, kind: "skill", status: null, stability: null, versions: null, lastConfirmed: null,
-        provenance: null, related: [], appliesTo: asList(a["applies-to"]).map(String),
-        appliesWhen: asList(a["applies-when"]).map(String) };
+        provenance: null, related: [], appliesTo: a.appliesTo, appliesWhen: a.appliesWhen };
       const tf = new Map();
       let length = countInto(tf, tokenize(name), FIELD_WEIGHTS.heading);
       length += countInto(tf, tokenize(text), FIELD_WEIGHTS.body);
