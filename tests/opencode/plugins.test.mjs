@@ -13,6 +13,7 @@ import { invokedDirectly } from '../../xwiki/scripts/cli-entry.mjs';
 
 const HOME = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BUNFS_ARGV1 = '/$bunfs/root/src/index.js';
+const events = async () => import(pathToFileURL(join(HOME, 'xwiki', 'scripts', 'opencode-events.mjs')).href);
 
 test('a virtual argv[1] reads as imported, not as a throw', () => {
   assert.equal(invokedDirectly(import.meta.url, BUNFS_ARGV1), false);
@@ -52,12 +53,24 @@ test('the line-ending guard reads the file from the args opencode 1.x passes aft
 });
 
 test('a 2.x result whose content is empty gets its output, then the advice, as the model would read it', async () => {
-  const { appendToResult } = await import(pathToFileURL(join(HOME, 'xwiki', 'scripts', 'opencode-events.mjs')).href);
+  const { appendToResult } = await events();
   const shell = { output: { exitCode: 0, output: 'ok' }, content: [] };
   appendToResult(shell, 'advice');
-  assert.deepEqual(shell.content, [{ type: 'text', text: '{"exitCode":0,"output":"ok"}' }, { type: 'text', text: 'advice' }]);
+  assert.deepEqual(shell.content,
+    [{ type: 'text', text: '{"exitCode":0,"output":"ok"}' }, { type: 'text', text: 'advice' }]);
   const text = { output: 'done', content: 'done' };
   appendToResult(text, '');
   appendToResult(text, 'advice');
-  assert.deepEqual(text, { output: 'done', content: [{ type: 'text', text: 'done' }, { type: 'text', text: 'advice' }] });
+  assert.deepEqual(text,
+    { output: 'done', content: [{ type: 'text', text: 'done' }, { type: 'text', text: 'advice' }] });
+});
+
+test('a 2.x event read without a session directory resolves its paths against the process\'s', async () => {
+  const { toolCall } = await events();
+  const edit = { tool: 'edit', id: 'c', sessionID: 's', input: { path: 'a.txt', workdir: 'w' } };
+  for (const directory of [undefined, null]) {
+    assert.deepEqual(toolCall(edit, directory),
+      { tool: 'edit', id: 'c', sessionID: 's',
+        args: { path: 'a.txt', workdir: join(process.cwd(), 'w'), filePath: join(process.cwd(), 'a.txt') } });
+  }
 });

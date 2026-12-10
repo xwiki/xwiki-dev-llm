@@ -62,8 +62,8 @@ const setup = async (ctx) => {
   const check = await loadCheck();
   const events = check && await loadEvents();
   if (!events) return;
-  const directory = ctx.location?.directory;
   await ctx.tool.hook("execute.before", (event) => {
+    const directory = ctx.location?.directory; // a 2.x session can move
     const { tool, args } = events.toolCall(event, directory);
     const message = check(tool, args, args.workdir ?? directory);
     if (message) throw new Error(message);

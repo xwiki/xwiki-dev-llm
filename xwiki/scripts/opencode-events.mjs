@@ -11,11 +11,12 @@ import { resolve } from "node:path";
 
 /**
  * The 2.x tool `event` as { tool, id, sessionID, args }, with `args` in the 1.x form: paths and workdir
- * absolute, resolved against the session's `directory`.
+ * absolute, resolved against the session's `directory` (the process's when it has none).
  */
-export function toolCall(event, directory = process.cwd()) {
+export function toolCall(event, directory) {
   const input = event?.input ?? {};
   const args = { ...input };
+  directory ??= process.cwd();
   const file = input.path ?? input.filePath;
   if (typeof file === "string") args.filePath = resolve(directory, file);
   if (typeof input.workdir === "string") args.workdir = resolve(directory, input.workdir);

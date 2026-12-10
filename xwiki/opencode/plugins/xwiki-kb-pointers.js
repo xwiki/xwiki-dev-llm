@@ -94,19 +94,24 @@ const setup = async (ctx) => {
   const hook = await loadHook();
   const events = hook && await loadEvents();
   if (!events) return;
-  const directory = ctx.location?.directory;
-  await ctx.session?.hook?.("prompt", (event) => {
-    const prompt = event?.prompt;
-    const text = typeof prompt?.text === "string" && prompt.text
-      && hook("prompt", { session_id: event.sessionID, cwd: directory, prompt: prompt.text });
-    if (text) prompt.text += `\n\n${text}`;
-  });
+  // A 2.x session can move, so its directory is read per event.
+  const directory = () => ctx.location?.directory;
+  // A host that refuses the `prompt` hook still gets the edit pointers.
+  try {
+    await ctx.session?.hook?.("prompt", (event) => {
+      const prompt = event?.prompt;
+      const text = typeof prompt?.text === "string" && prompt.text
+        && hook("prompt", { session_id: event.sessionID, cwd: directory(), prompt: prompt.text });
+      if (text) prompt.text += `\n\n${text}`;
+    });
+  } catch { /* no prompt pointers */ }
   await ctx.tool.hook("execute.after", (event) => {
     if (event.status !== "completed") return;
-    const { tool, sessionID, args } = events.toolCall(event, directory);
-    if (tool === "skill") hook("skill", skillPayload(sessionID, directory, args));
-    const text = isFileWrite(tool) ? hook("edit", editPayload(sessionID, directory, args))
-      : tool === "bash" ? hook("bash", bashPayload(sessionID, args.workdir ?? directory, args)) : "";
+    const cwd = directory();
+    const { tool, sessionID, args } = events.toolCall(event, cwd);
+    if (tool === "skill") hook("skill", skillPayload(sessionID, cwd, args));
+    const text = isFileWrite(tool) ? hook("edit", editPayload(sessionID, cwd, args))
+      : tool === "bash" ? hook("bash", bashPayload(sessionID, args.workdir ?? cwd, args)) : "";
     events.appendToResult(event.result, text);
   });
 };

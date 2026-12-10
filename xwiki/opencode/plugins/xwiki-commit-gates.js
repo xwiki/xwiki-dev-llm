@@ -82,8 +82,8 @@ const setup = async (ctx) => {
   const events = gates && await loadEvents();
   if (!events) return;
   const { check, record } = gates;
-  const directory = ctx.location?.directory;
   await ctx.tool.hook("execute.before", (event) => {
+    const directory = ctx.location?.directory; // a 2.x session can move
     const { tool, id, sessionID, args } = events.toolCall(event, directory);
     if (tool === "skill") record(sessionID, args);
     if (tool !== "bash") return;
@@ -92,7 +92,7 @@ const setup = async (ctx) => {
     if (context) pending.set(id, context);
   });
   await ctx.tool.hook("execute.after", (event) => {
-    const { id } = events.toolCall(event, directory);
+    const { id } = events.toolCall(event);
     const context = pending.get(id);
     pending.delete(id);
     if (context && event.status === "completed") events.appendToResult(event.result, context);

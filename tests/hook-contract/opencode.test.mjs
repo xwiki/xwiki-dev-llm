@@ -99,6 +99,19 @@ test('commit-text 2.x: execute.before throws the refusal', async () => {
   assert.equal(call('shell', { command: 'git status' }), undefined);
 });
 
+test('commit-text 2.x: the session directory is read per event, as a 2.x session can move', async () => {
+  const jira = makeRepo(SCOPED, { files: { 'pom.xml': POM } });
+  const gh = makeRepo(SCOPED, { files: { 'pom.xml': `${LICENSE}<project><issueManagement><system>GitHub</system>`
+    + '</issueManagement></project>\n' } });
+  const hooks = {};
+  const ctx = { location: { directory: gh }, tool: { hook: async (name, fn) => { hooks[name] = fn; } } };
+  await (await plugin('xwiki-commit-text.js')).setup(ctx);
+  const commit = event('shell', { command: "git commit -m 'XWIKI-1: Fix\n\nSee #12'" });
+  assert.equal(hooks['execute.before'](commit), undefined);
+  ctx.location.directory = jira;
+  assert.throws(() => hooks['execute.before'](commit), message(AUTOLINK_12));
+});
+
 test('commit-text: both hooks judge a message in the bash call\'s workdir', async () => {
   const jira = makeRepo(SCOPED, { files: { 'pom.xml': POM } });
   const gh = makeRepo(SCOPED, { files: { 'pom.xml': `${LICENSE}<project><issueManagement><system>GitHub</system></issueManagement></project>\n` } });
@@ -281,7 +294,26 @@ test('kb-pointers 2.x: edit and shell pointers go into the result.content of a c
   after('shell', { command: `perl -pi -e 's/x/x/' ${JAVA}` }, 'oc2-shell', { status: 'completed', result: sh });
   assert.deepEqual(pointers(sh), [{ type: 'text', text: '' }, { type: 'text', text: KB_HEADER(JAVA) }]);
   // A call that failed gets nothing.
-  after('write', { path: JAVA, content: LOGGER }, 'oc2-failed', { status: 'error', error: { message: 'denied' } });
+  const failed = fileResult('denied');
+  after('write', { path: JAVA, content: LOGGER }, 'oc2-failed',
+    { status: 'error', error: { message: 'denied' }, result: failed });
+  assert.deepEqual(failed, fileResult('denied'));
+});
+
+test('kb-pointers 2.x: a host that refuses the prompt hook still gets the edit pointers', async () => {
+  const p = await plugin('xwiki-kb-pointers.js');
+  const repo = makeRepo(SCOPED, { files: { [JAVA]: 'class A\n{\n}\n' } });
+  const refusals = [() => { throw new Error('unknown hook'); }, async () => { throw new Error('unknown hook'); }];
+  for (const [i, refuse] of refusals.entries()) {
+    const hooks = {};
+    const hook = async (name, fn) => { hooks[name] = fn; };
+    await p.setup({ location: { directory: repo }, tool: { hook }, session: { hook: refuse } });
+    assert.deepEqual(Object.keys(hooks), ['execute.after']);
+    const write = fileResult('ok');
+    hooks['execute.after'](event('write', { path: JAVA, content: LOGGER },
+      { sessionID: `oc2-noprompt-${i}`, status: 'completed', result: write }));
+    assert.deepEqual(write.content.map((c) => collapsePointers(c.text)), ['ok', KB_HEADER(JAVA)]);
+  }
 });
 
 test('kb-pointers 2.x: a skill tool call is recorded, so the edit hook no longer names that skill', async () => {
