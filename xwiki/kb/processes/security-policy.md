@@ -138,15 +138,21 @@ they achieve), per the policy's "Types of attackers/attacks":
 
 - `attacker_guest` no login; `attacker_account` logged in; `attacker_view` view right on the target;
   `attacker_comment` logged in with comment right; `attacker_edit` edit right; `attacker_script`
-  script right; `attacker_socialeng` physical access to the device.
+  script right, or one implying it such as admin; `attacker_socialeng` physical access to the device.
 - `attack_stability` (DoS), `attack_escalation` (permanently gaining rights), `attack_login` (logging
-  in as another user), `attack_xss` (any code injection), `attack_impersonation` (acting with another
-  user's rights), `attack_dataleak` (reading what should not be viewable), `attack_spam`.
+  in as another user), `attack_xss` (any code injection, RCE and template injection included),
+  `attack_impersonation` (acting with another user's rights), `attack_dataleak` (reading what should
+  not be viewable), `attack_spam`.
 
 An issue reported by someone who is neither a committer nor an employee of a Sponsoring Company also
 takes `security_external_report` (set at creation or triage), with the reporter's name in the
 description for the advisory credit. A report duplicating an existing issue files nothing new: add
 the label there, with a comment giving the report's date, channel and any requested disclosure date.
+
+## Who can read a confidential issue
+
+The issue's **Reporter** can read it without being in the `security` group; another outside person
+needs to be added to **Special Allowed Users** (`xwiki-jira`'s REST reference has the call).
 
 ## Related
 
