@@ -66,7 +66,8 @@
       "questions": [
         "Which Jenkins job runs the functional tests against MySQL, PostgreSQL and Oracle?",
         "Why does my commit with a new functional test fail in the Environment Tests job but pass in the main build?",
-        "Why are some functional tests skipped in one Jenkins job but passing in another?"
+        "Why are some functional tests skipped in one Jenkins job but passing in another?",
+        "When does the Environment Tests job run, and why did last night's build end ABORTED?"
       ],
       "aliases": [
         "XWiki Environment Tests job",
@@ -127,18 +128,18 @@
       "servers/develocity.md",
       "testing/flickers.md",
       "testing/ci-watch.md",
-      "testing/running-docker-its.md"
+      "testing/docker-test-framework.md"
     ],
     "applies-to": []
   },
-  "source_hash": "599db347d899ffd0cfec0588a2b8943d661d5b4a93727f7756d4890de6f1d07d",
+  "source_hash": "bd01f38ef5cd9fa0ad41d3e31130f92a6e535d00b4b254f625ad9db9daaf8913",
   "file_hash": "72d3700e502672298dca83a78a16b65634790fbdc3a6b791e37b8bfb133be982",
   "section_hashes": {
     "Jenkins CI (ci.xwiki.org) — REST API access and reading a build": "a8571aaf43b07830cd097c2f2698aed6f5688aea540a5e0b77ef1d4a2ef96e5b",
     "The Cloudflare User-Agent trap": "35aba4f0f911607efbcc2e04cfc92f88b285efb1bee6b6bc375e8d2417b58026",
     "URL shape": "101e690a214dfe409eb640e501f9d3eecc0a4b33675d4bb47abcefdda54ec806",
     "Endpoints worth knowing": "74a59f08042751a2056ef2c7ff3de14166f860aefd0aaeefa6b799bb27be8549",
-    "The two functional-test jobs": "4ff9b3b598b5e7c7b8f909924b714e79f8255b9751129208f3fbd1c15fd6e53d",
+    "The two functional-test jobs": "c47dc03357d2e5eb10e437c4c53d724ec4d2fd45171bec63fd1be5e837f01987",
     "Traps when interpreting a build": "07ee07d56b61a8100e1d3ef63ed98ffd5a3324002555c0698e1a2b6701608b61",
     "Build cadence, and what it does to a blame window": "9069809f8bbfb63f8ed15a763370498e41039e717df0d4c606ef170b26e1c793",
     "Diagnosing a functional (docker) test failure": "0e929bdf6da80007e1c12085f104d1a4de9e17140a034f2d2c914386baead397",

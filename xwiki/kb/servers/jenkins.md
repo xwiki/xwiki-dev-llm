@@ -9,8 +9,9 @@ sources:
   - https://ci.xwiki.org/api/
   - https://www.jenkins.io/doc/book/using/remote-access-api/
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HServers
+  - https://github.com/xwiki/xwiki-platform/blob/master/JenkinsfileEnvironmentTests
 provenance: official
-last-confirmed: 2026-10-17
+last-confirmed: 2026-12-10
 related: [servers/develocity.md, testing/flickers.md, testing/ci-watch.md, testing/running-docker-its.md]
 ---
 
@@ -119,6 +120,11 @@ gated on both:
 |---|---|
 | `job/XWiki/job/<repo>/job/<branch>` | the main build of each repo of the release train (Commons, Rendering, Platform) — one environment, HSQLDB |
 | `job/XWiki%20Environment%20Tests/job/xwiki-platform/job/<branch>` | Platform only, a matrix of ~4 environments (MySQL / MariaDB / PostgreSQL / Oracle, each with its own servlet engine, store and browser) |
+
+**Environment Tests runs on a nightly timer, not on push** (`H 22 * * *` in `JenkinsfileEnvironmentTests`),
+and only when the branch's `XWiki/xwiki-platform` job has built since its own last run: otherwise
+that night's build ends **ABORTED**, which is no test verdict. So its last build lagging the branch
+tip by a day is its normal state, and a manual run is needed only when the morning cannot wait.
 
 **Environment Tests builds only the test modules it was given.** Every other artifact of its WAR —
 oldcore, the web WAR, the UI XARs — comes from the last snapshot **deployed to Nexus**, which lags

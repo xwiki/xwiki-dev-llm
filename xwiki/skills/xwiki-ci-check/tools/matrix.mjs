@@ -370,10 +370,14 @@ export const permalink = (server, room, eventId) => {
  *
  * @param {string} since ISO timestamp — normally the last digest's, so the window is "since we last
  *   spoke". Bounded by `pages` whatever it says, because a room read is not a backfill.
+ * @param {function} keep what a message names, or null to drop it; `xwiki-xs-release` passes its
+ *   own, to hear the answers to a release status that name no test.
  * @returns {Promise<{at: string, sender: string, body: string, names: object, permalink: string}[]>}
  *   oldest first.
  */
-export async function roomSince({ server = homeserver, roomId = room, since, pages = 12, token = null } = {}) {
+export async function roomSince({
+  server = homeserver, roomId = room, since, pages = 12, token = null, keep = namesIn
+} = {}) {
   let userId = token && await whoami(server, token);
   if (!userId) ({ token, userId } = await credential(server));
   const id = await resolveRoom(roomId, server, token);
@@ -396,7 +400,7 @@ export async function roomSince({ server = homeserver, roomId = room, since, pag
     for (const event of body.chunk || []) {
       if (event.origin_server_ts < floor) { reached = true; continue; }
       if (event.sender === userId || event.type !== 'm.room.message') continue;
-      const names = namesIn(event.content?.body || '');
+      const names = keep(event.content?.body || '');
       if (!names) continue;
       out.push({
         at: new Date(event.origin_server_ts).toISOString(),
