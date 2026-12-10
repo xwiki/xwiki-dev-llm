@@ -1,0 +1,49 @@
+{
+  "file": {
+    "questions": [
+      "How do I turn off one accessibility rule for a single test method in an XWiki PageTest?",
+      "My PageTest fails a WCAG check on markup the real page doesn't have. Why, and how do I fix it?",
+      "Why does my accessibility check pass in the browser but fail in a jsdom page unit test?",
+      "Where does the Node.js binary come from when WCAG validation runs in a page test?"
+    ],
+    "aliases": [
+      "axe accessibility check",
+      "a11y page test",
+      "WCAG annotation",
+      "disabledRules",
+      "axe-core jsdom"
+    ]
+  },
+  "sections": {
+    "WCAG validation in page tests — `@WCAG` traps the dev.xwiki.org page does not show": {
+      "questions": [
+        "Why does my WCAG rule keep failing in a PageTest even though the page looks fine?",
+        "How do I hide a focusable element from the accessibility check in a jsdom page test?",
+        "How do I change which accessibility rules are disabled by default for page tests?"
+      ],
+      "aliases": [
+        "a11y",
+        "axe-core"
+      ]
+    }
+  },
+  "proposed": {
+    "related": [
+      "testing/unit-test-framework.md",
+      "testing/strategy.md",
+      "testing/docker-test-framework.md",
+      "conventions/frontend.md"
+    ],
+    "applies-to": [
+      "**/*PageTest.java",
+      "**/WCAGCustomizer.java",
+      "**/WCAGContext.java",
+      "**/assert-axe.ts"
+    ]
+  },
+  "source_hash": "5f33cf89d5b75e3218ae13871dc597b56b6b656762d98bfdbb3d84d6f131d365",
+  "file_hash": "5586fb1318c1e031926b2d0c3083780c2d6a44ea3a5541702be0f5a47caec5b4",
+  "section_hashes": {
+    "WCAG validation in page tests — `@WCAG` traps the dev.xwiki.org page does not show": "489d4b011d85d0768238693c30ae6a5c1b66978c976ecb5eece6be538c5b954e"
+  }
+}
