@@ -136,7 +136,8 @@ two apart: [[commit-messages]]). Whichever component it takes, the issue's summa
 the version after the one currently declared up to the target — not just the target's; skipping the
 intermediates hides the changes actually being pulled in. Keep them as bare URLs, which means setting
 the description over REST: `jira-cli` runs a body through its Markdown converter and rewrites a plain
-URL as `[url|url]`.
+URL as `[url|url]`. When closing it, set both documentation fields (*The documentation fields*) to
+`N/A`.
 
 Before filing one, look for an upgrade issue of the **same** dependency (a sibling project of the
 same vendor does not count) whose Fix Version/s are all unreleased **and are exactly the branches the
