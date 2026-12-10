@@ -176,7 +176,7 @@ the vector of its own impact in JIRA and gets the advisory link (Step 6).
 
 | Advisory field | Source |
 |---|---|
-| Title | JIRA `summary` |
+| Title | JIRA `summary`, or the self-contained title suggested in "Title" below |
 | Impact prose | JIRA `description`'s explanation, rewritten as affected feature + attack vector + requirements + impact + affected versions, in your own words — **without the PoC** (see "No proof of concept in the advisory") and not a verbatim copy-paste of internal notes |
 | CVSS table | The vector found in Step 1, valued per the Step 2 scoring guidance, worded per the Step 3 precedent for the *comment* column |
 | Affected package(s) / vulnerable version range | The module(s) touched, and `versions` (Affects), verified against the code history → GitHub's version-range syntax — see "Affected products (packages) and version ranges" below — the checks are in `references/affected-products.md`, which also covers updating JIRA when they differ |
@@ -191,6 +191,19 @@ control against a user-controlled identifier is usually CWE-639, missing authori
 CWE-862, XSS is CWE-79, etc.). Check the entry's **Vulnerability Mapping** "Usage" on its MITRE page:
 `ALLOWED` or `ALLOWED-WITH-REVIEW` only. Content executed with the wrong author's rights is CWE-270,
 not the discouraged CWE-269.
+
+### Title
+
+The JIRA `summary` is often terse ("RCE via ReleaseSheetHeader"). Suggest to the user a
+self-contained title, which the advisory's CVE record can then reuse as is, where a reader sees it
+without the repository around it: one naming the product, the module holding the vulnerable code
+(bundled in XWiki Standard or not) and the vulnerability in full words, as "<Product> <Module Name>
+vulnerable to <vulnerability> via <page or feature>", such as "XWiki Platform Release Application
+vulnerable to remote code execution via ReleaseSheetHeader". The product is the repository's
+("XWiki Platform" for xwiki-platform, "XWiki Commons" for xwiki-commons). The module name is the
+`xwiki.extension.name` of the module's POM, else its `<name>` without its `<Project> - ` prefix;
+when the vulnerable code spans several modules, name the one a user knows (the application rather
+than its API). The user may keep the shorter title: it is a suggestion, not a policy rule.
 
 ### Affected products (packages) and version ranges
 
