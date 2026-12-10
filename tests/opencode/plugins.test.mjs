@@ -74,3 +74,17 @@ test('a 2.x event read without a session directory resolves its paths against th
         args: { path: 'a.txt', workdir: join(process.cwd(), 'w'), filePath: join(process.cwd(), 'a.txt') } });
   }
 });
+
+test('a patch names the files it writes, with the text it adds, and a malformed one none', async () => {
+  const { patchFiles } = await events();
+  const patch = ['*** Begin Patch', '*** Environment ID: env-1', '*** Add File: docs/new.md', '+# New', '+', '+text',
+    '*** Update File: src/a.js', '*** Move to: src/b.js', '@@ function a()', ' keep', '-old', '+new', '+more',
+    '*** End of File', '*** Delete File: gone.txt', '*** Update File: /abs/c.txt', '@@', '-x', '+y', '*** End Patch'];
+  const expected = [{ filePath: join('/repo', 'docs/new.md'), added: '# New\n\ntext' },
+    { filePath: join('/repo', 'src/b.js'), added: 'new\nmore' }, { filePath: '/abs/c.txt', added: 'y' }];
+  assert.deepEqual(patchFiles(patch.join('\n'), '/repo'), expected);
+  assert.deepEqual(patchFiles(patch.join('\r\n'), '/repo'), expected);
+  for (const malformed of [undefined, null, 42, '', 'no patch here', '*** Add File: x\n+y', { patchText: 'x' }]) {
+    assert.deepEqual(patchFiles(malformed, '/repo'), [], String(malformed));
+  }
+});

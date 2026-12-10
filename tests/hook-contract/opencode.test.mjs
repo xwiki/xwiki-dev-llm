@@ -300,6 +300,26 @@ test('kb-pointers 2.x: edit and shell pointers go into the result.content of a c
   assert.deepEqual(failed, fileResult('denied'));
 });
 
+// The patch tool (`patch` on 2.x, `apply_patch` on 1.x) is how a GPT-5 model edits files: one `patchText`.
+const patchOf = (...lines) => ['*** Begin Patch', ...lines, '*** End Patch'].join('\n');
+
+test('kb-pointers: a patch gets the edit pointers of each file it writes, on 1.x and 2.x', async () => {
+  const p = await plugin('xwiki-kb-pointers.js');
+  const repo = makeRepo(SCOPED, { files: { [JAVA]: 'class A\n{\n}\n' } });
+  const patchText = patchOf(`*** Update File: ${JAVA}`, '@@', ' class A', ' {',
+    '+    private static final Logger LOGGER = LoggerFactory.getLogger(A.class);', ' }', '*** Delete File: gone.txt');
+  const v2 = await setup(p, repo);
+  const result = fileResult(`Success. Updated the following files:\nM ${JAVA}`);
+  v2['execute.after'](event('patch', { patchText }, { sessionID: 'oc2-patch', status: 'completed', result }));
+  assert.deepEqual(result.content.map((c) => collapsePointers(c.text)),
+    [`Success. Updated the following files:\nM ${JAVA}`, KB_HEADER(JAVA)]);
+  const v1 = await p.server({ directory: repo });
+  const output = { title: 'apply_patch', output: 'Success.', metadata: {} };
+  await v1['tool.execute.after']({ tool: 'apply_patch', sessionID: 'oc-patch', callID: 'c', args: { patchText } },
+    output);
+  assert.equal(collapsePointers(output.output), `Success.\n\n${KB_HEADER(JAVA)}`);
+});
+
 test('kb-pointers 2.x: a host that refuses the prompt hook still gets the edit pointers', async () => {
   const p = await plugin('xwiki-kb-pointers.js');
   const repo = makeRepo(SCOPED, { files: { [JAVA]: 'class A\n{\n}\n' } });
@@ -360,4 +380,24 @@ test('line-endings: 1.x throws after the edit, 2.x appends the message to the co
   const clean = fileResult('Created file successfully: notes.txt');
   v2['execute.after'](event('write', { path: 'notes.txt', content: 'a\nb\n' }, { status: 'completed', result: clean }));
   assert.deepEqual(clean, fileResult('Created file successfully: notes.txt'));
+});
+
+test('line-endings: a patch has each file it writes checked, on 1.x and 2.x', async () => {
+  const p = await plugin('xwiki-line-endings.js');
+  const repo = makeRepo(null, { files: { '.gitattributes': '* text=auto eol=lf\n' } });
+  writeFileSync(join(repo, 'crlf.txt'), 'a\r\nb\r\n');
+  writeFileSync(join(repo, 'lf.txt'), 'a\nb\n');
+  const patchText = patchOf('*** Add File: lf.txt', '+a', '+b', '*** Update File: crlf.txt', '@@', '-b', '+b');
+  // Only crlf.txt is named: lf.txt is checked and clean.
+  const mismatch = (text) => text.startsWith(`Line-ending mismatch in ${join(repo, 'crlf.txt')}\n`)
+    && !text.includes(join(repo, 'lf.txt'));
+  const v2 = await setup(p, repo);
+  const result = fileResult('Success.');
+  v2['execute.after'](event('patch', { patchText }, { status: 'completed', result }));
+  assert.equal(result.content.length, 2);
+  assert.ok(mismatch(result.content[1].text), result.content[1].text);
+  const v1 = await p.server({ directory: repo });
+  const call = { tool: 'apply_patch', sessionID: 's', callID: 'c', args: { patchText } };
+  await assert.rejects(v1['tool.execute.after'](call, { title: 'apply_patch', output: 'Success.', metadata: {} }),
+    (e) => mismatch(e.message));
 });
