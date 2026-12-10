@@ -55,7 +55,8 @@
       "questions": [
         "How long can I keep an @Unstable annotation on a new API method?",
         "When must I remove @Unstable from a newly introduced class or method?",
-        "What does the build check about @Unstable and @since tags?"
+        "What does the build check about @Unstable and @since tags?",
+        "Do I put @Unstable and @since on each new method I add to an existing class, or only on the class?"
       ],
       "aliases": [
         "unstable API",
@@ -67,7 +68,8 @@
       "questions": [
         "How do I add a new method to an existing interface without breaking existing implementations?",
         "Should I create a new interface or add a default method to an interface I already published?",
-        "Is it OK for a default method in an interface to throw UnsupportedOperationException?"
+        "Is it OK for a default method in an interface to throw UnsupportedOperationException?",
+        "Why should I use default methods instead of a new interface plus deprecating the old one?"
       ],
       "aliases": [
         "default methods",
@@ -124,8 +126,8 @@
     "related": [
       "conventions/versioning.md",
       "conventions/code-style.md",
-      "decisions/check-binary-not-source-compatibility.md",
-      "processes/release-notes.md"
+      "processes/release-notes.md",
+      "decisions/check-binary-not-source-compatibility.md"
     ],
     "applies-to": [
       "**/*.java",
@@ -133,14 +135,14 @@
       "**/pom.xml"
     ]
   },
-  "source_hash": "312b9e7cbfdce3f3ce09f9ec6c8719363f5871318ea312f7faad791db065bcd5",
+  "source_hash": "7e100218a183d660f1e5628f9a63756fced571274058fc386813c4d3e5d919b9",
   "file_hash": "3d2051700906c9f3ea68d34ae59e85e07516b3cf335c250330c0ff5b052faf04",
   "section_hashes": {
     "Backward compatibility policy": "223b876a27207ffd9e3edd2b4731a5f36451c729a33efd216bc308a34c1d72e3",
     "Who may use `internal` packages": "725ffc6e4098320855a4cd9db181d55cacfd0fb689c3cc593b69391b06e7b31b",
     "Test code is not API": "da617ebe5a47da2765688581a34fc9134761a1b8d778cbba0e7b9c9db8f4934b",
-    "`@Unstable` annotation": "34d4da1a807c65cbbe0dda19e9cdc9ea49c9ed931dc566168a2e1fb6b36c6e40",
-    "Evolving an interface without breaking it": "4f76aac653bfaa889d268ba101d0ec327e9be67290249b5fd685bf36ac243c4e",
+    "`@Unstable` annotation": "bbae845fe9e37c53c736955ce9395730519fedb04c3287a379bf11295b100712",
+    "Evolving an interface without breaking it": "40b5a2f6d264c0f5a3ca2656454e6363674294ad4fa3b2597e30ba71ca15c80c",
     "Deprecation": "77025faba8db10ca967dcadecaad6203897f531696bbee69b2a261cfd9e900fa",
     "Choosing the `<criticality>` of a Revapi ignore": "d323871c87abcf6f1d447cba0e27281f51a5365bbd290383a0a3ff896ae3c3f1",
     "Where Revapi does and does not look": "80c7eb1b9e9e98b63806529ad1d37f661ee3ff0829b25048df442c2e7b59c393"

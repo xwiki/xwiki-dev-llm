@@ -8,10 +8,11 @@ summary: Revapi enforces binary/semantic compatibility of public APIs, though no
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HBackwardCompatibility
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HCodeThatIsNotAPI
+  - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#H40UnstableAnnotation
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HDeprecationRules
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HPackagenames
 provenance: official
-last-confirmed: 2026-12-08
+last-confirmed: 2026-12-10
 related: [conventions/versioning.md, conventions/code-style.md, processes/release-notes.md, decisions/check-binary-not-source-compatibility.md]
 applies-to: ["**/*.java", "**/*.aj", "**/pom.xml"]
 applies-when:
@@ -54,20 +55,20 @@ frameworks and page objects, though: prefer deprecating over removing when it's 
 ## `@Unstable` annotation
 
 New public API **must** be marked `@Unstable` (in addition to `@since`), signalling it may change at
-any time (dev.xwiki.org: it "must be used … whenever new public API is introduced"). Lifecycle rules:
+any time. Both go on the element that is new: a new type alone, its members carrying neither; or each
+new member of an existing type, even one already `@Unstable`. Lifecycle rules:
 
 - An API may stay `@Unstable` for at most **one full release cycle**. E.g. an unstable API added in
   N.1 must come out of unstability before N+2 Milestone 1.
-- Developers are encouraged to remove `@Unstable` earlier, as soon as the API is considered stable;
-  the normal deprecation mechanism then applies for any later change.
+- Removing it earlier, once the API is considered stable, is encouraged; deprecation then applies.
 - The build **enforces** both halves automatically: it fails when an `@Unstable` has outlived its
   cycle, and it checks that a correctly-formatted `@since` is present (that tag is what dates the
   annotation).
 
 ## Evolving an interface without breaking it
 
-When you need to add a method to an existing interface, **prefer Java default methods** over
-creating a new interface:
+When you need to add a method to an existing interface, **prefer Java default methods** over a new
+interface plus deprecation of the old one, which forces callers to support both:
 
 - A default method preserves binary compatibility for existing implementors.
 - The default implementation should generally **not** throw (e.g. avoid
@@ -75,9 +76,6 @@ creating a new interface:
   is not backward compatibility. Two exceptions: the new method **declares a checked exception**, or it
   documents a runtime exception the call chain is supposed to handle; throwing those from the default
   is fine.
-
-The alternative — a new interface plus deprecation of the old one — is discouraged: callers then have
-to support both interfaces.
 
 ## Deprecation
 
