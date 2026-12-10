@@ -155,7 +155,9 @@ Inside `xwiki/`:
   `scripts/check-diff.mjs` and `scripts/kb-hooks.mjs` (each exports a shared function; run directly it
   is still the Claude/Kimi CLI hook). Each
   plugin's default export carries both APIs: `server` for opencode 1.x (`tool.execute.*` hooks) and
-  `setup` for opencode 2.x (`ctx.tool.hook("execute.*")`), which refuses a module without it. opencode resolves the shared assets
+  `setup` for opencode 2.x (`ctx.tool.hook("execute.*")`, plus `ctx.session.hook("prompt")` for the KB
+  pointers), which refuses a module without it; `setup` reads a 2.x event, whose tool names and paths
+  differ from 1.x, only through `scripts/opencode-events.mjs`. opencode resolves the shared assets
   through the `XWIKI_LLM_HOME` env var (which points at the checkout), since it has no plugin
   marketplace — see `opencode.jsonc` and README.md.
 

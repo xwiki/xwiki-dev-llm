@@ -1,9 +1,9 @@
 // opencode plugin: XWiki line-ending guard.
 //
 // Ports the Claude Code / Kimi Code PostToolUse hook (xwiki/scripts/check-line-endings.mjs) to
-// opencode: after a write/edit, verify the file's line endings match the repo's .gitattributes
-// `eol`. On a mismatch it throws so the model rewrites the file with the right endings, avoiding a
-// spurious whole-file diff.
+// opencode: after a write/edit or a patch, verify that each file it wrote has the line endings of the
+// repo's .gitattributes `eol`. On a mismatch it throws so the model rewrites the file with the right
+// endings, avoiding a spurious whole-file diff.
 //
 // Install it by symlinking (or copying) this file into one of opencode's plugin directories:
 //   ~/.config/opencode/plugins/   (global)   or   <repo>/.opencode/plugins/   (per project)
@@ -32,17 +32,23 @@ const loadCheck = async () => {
   }
 };
 
-const isFileWrite = (tool) => tool === "write" || tool === "edit";
+// The opencode event reader (xwiki/scripts/opencode-events.mjs), from the checkout like the checks.
+const loadEvents = () => import(pathToFileURL(`${process.env.XWIKI_LLM_HOME}/xwiki/scripts/opencode-events.mjs`).href)
+  .catch(() => undefined);
+
+// The line-ending messages of the files a call wrote, one text ("" for none).
+const messages = (check, events, tool, args, directory) => events.fileWrites(tool, args, directory)
+  .map((file) => check(file.filePath)).filter(Boolean).join("\n");
 
 // opencode 1.x plugin API.
-const server = async () => {
+const server = async ({ directory }) => {
   const check = await loadCheck();
-  if (!check) return {};
+  const events = check && await loadEvents();
+  if (!events) return {};
   return {
     "tool.execute.after": async (input, output) => {
-      if (!isFileWrite(input.tool)) return;
       // opencode 1.x passes the call's args on `input` after the call (on `output` before it).
-      const message = check((input.args ?? output?.args)?.filePath);
+      const message = messages(check, events, input.tool, input.args ?? output?.args, directory);
       if (message) throw new Error(message);
     },
   };
@@ -52,14 +58,13 @@ const server = async () => {
 // appended to the tool result instead, where the model reads it and rewrites the file.
 const setup = async (ctx) => {
   const check = await loadCheck();
-  if (!check) return;
+  const events = check && await loadEvents();
+  if (!events) return;
   await ctx.tool.hook("execute.after", (event) => {
-    if (event.status !== "completed" || !isFileWrite(event.tool)) return;
-    const message = check(event.input?.filePath);
-    if (!message) return;
-    const result = event.result;
-    if (typeof result.output === "string") result.output += `\n\n${message}`;
-    if (Array.isArray(result.content)) result.content.push({ type: "text", text: message });
+    if (event.status !== "completed") return;
+    const directory = ctx.location?.directory;
+    const { tool, args } = events.toolCall(event, directory);
+    events.appendToResult(event.result, messages(check, events, tool, args, directory));
   });
 };
 
