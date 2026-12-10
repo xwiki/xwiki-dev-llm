@@ -203,7 +203,11 @@ vulnerable to remote code execution via ReleaseSheetHeader". The product is the 
 ("XWiki Platform" for xwiki-platform, "XWiki Commons" for xwiki-commons). The module name is the
 `xwiki.extension.name` of the module's POM, else its `<name>` without its `<Project> - ` prefix;
 when the vulnerable code spans several modules, name the one a user knows (the application rather
-than its API). The user may keep the shorter title: it is a suggestion, not a policy rule.
+than its API). When that module is a dependency declared in the POM of xwiki-platform's
+`xwiki-platform-minimaldependencies`, every XWiki Standard instance runs it: also suggest "XWiki
+Standard vulnerable to <vulnerability> via <page or feature>", such as "XWiki Standard vulnerable
+to stored cross-site scripting via the skin action" for Old Core, and let the user choose between
+the two. The user may keep the shorter title: it is a suggestion, not a policy rule.
 
 ### Affected products (packages) and version ranges
 
