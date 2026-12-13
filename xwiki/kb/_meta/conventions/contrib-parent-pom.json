@@ -1,0 +1,49 @@
+{
+  "file": {
+    "questions": [
+      "Which version of the parent POM should my xwiki-contrib extension use?",
+      "What minimum XWiki version should I set in my extension's pom.xml parent?",
+      "My extension's parent-platform version requires a newer XWiki than I want to support, what should I pick?",
+      "Which parent POM build should I choose for an extension targeting the current LTS?",
+      "Why does my contrib extension's parent version point to a higher XWiki version than the one I test on?"
+    ],
+    "aliases": [
+      "xwiki-contrib parent pom",
+      "parent-platform version",
+      "contrib extension parent version",
+      "LTS parent pom",
+      "minimum XWiki version"
+    ]
+  },
+  "sections": {
+    "Choosing the contrib parent POM version": {
+      "questions": [
+        "How do I pick the org.xwiki.contrib parent version in my pom.xml?",
+        "Will the N.10.0-N parent builds still get fixes after that XWiki LTS branch is out of support?",
+        "On an LTS, should I use the first release of the branch or the latest parent build?",
+        "How can I check what XWiki version a parent POM really builds against?"
+      ],
+      "aliases": [
+        "parent pom version",
+        "contrib parent version",
+        "parent-platform version choice",
+        "LTS parent build"
+      ]
+    }
+  },
+  "proposed": {
+    "related": [
+      "processes/contrib-projects.md",
+      "processes/module-lifecycle.md",
+      "conventions/versioning.md"
+    ],
+    "applies-to": [
+      "**/pom.xml"
+    ]
+  },
+  "source_hash": "4c01571c6eda5c1300c474c6597e25e2512001013c8463293aa71b3d54731c19",
+  "file_hash": "8d10e9da9cc05fa95f6b8b0d87bac0127e9f350c6a36e2563bfcb9ed25a985e9",
+  "section_hashes": {
+    "Choosing the contrib parent POM version": "05b439ce9242eb7ebb895b5b01e5225f40926140752bc68a9e72a0116e4313c9"
+  }
+}
