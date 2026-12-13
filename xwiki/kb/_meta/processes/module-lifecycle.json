@@ -84,20 +84,20 @@
   },
   "proposed": {
     "related": [
-      "architecture/platform-modules.md",
-      "processes/release.md",
-      "servers/jira.md",
-      "conventions/naming.md"
+      "processes/contrib-projects.md",
+      "conventions/contrib-parent-pom.md",
+      "conventions/naming.md",
+      "architecture/platform-modules.md"
     ],
     "applies-to": [
       "**/pom.xml"
     ]
   },
-  "source_hash": "1f04dd78ee0f82b67fa1c20c7491aa09e89fafd6887f8be1f71405e05dbcb557",
+  "source_hash": "80f001971a95f95fe095e0d12c8411745ff774d7d28ef49befadbb5e7eaa9821",
   "file_hash": "5f8802eaeff7170904000fe6f2bfe65fd84632fa43256460bd1389bdf82ac0c5",
   "section_hashes": {
     "Module lifecycle — extracting, merging in, retiring, top-level extensions": "36ab97b8cfac15850ce757f3f8a2bbfeb1f3d878302744fc2cb1a645a183a4dd",
-    "Extracting a module out (to xwiki-contrib or the Attic)": "149ecc13dc4602ea697afee667c4072e1f662e251327f40734ac39e51761cce2",
+    "Extracting a module out (to xwiki-contrib or the Attic)": "6d5c6f65680bee67a11880e513502aadd6c9bc3bad56cc8fce5fa1b626c31097",
     "Merging a module in": "bf05b20f1c9da0dc4a646cc584877cd7cd550e9345717a81fdcc79fb5e744375",
     "Retiring a module (the XWiki Attic)": "21b79cbeea2f4d4eb08aa75c29b94f028390f9186da97148423a50d0d35ce7d7",
     "Top-level extensions (own repo in the `xwiki` org, own release cycle)": "735334ad5ff86c4e3a5a114a7d89a27bfad78ef01b84afd38d153105d6c85f7c"
