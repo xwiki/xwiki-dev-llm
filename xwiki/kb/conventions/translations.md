@@ -6,10 +6,11 @@ summary: Committers maintain only the en_US bundle (US spelling); translations s
   sync scripts; keys are never deleted or moved, only deprecated in place.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HTranslationBestPractices
+  - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HTranslationPropertyNaming
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HRenderingMacroTranslations
   - https://dev.xwiki.org/xwiki/bin/view/Community/L10N/Conventions/
 provenance: official
-last-confirmed: 2026-12-03
+last-confirmed: 2026-12-13
 related: [conventions/documentation.md, conventions/naming.md, conventions/backward-compatibility.md, conventions/server-side-rendering.md]
 applies-to: ["**/ApplicationResources*.properties", "**/*Translations*.xml", "**/*MacroParameters.java"]
 ---
@@ -36,7 +37,7 @@ The rendering and escaping side (how to output a translation safely, in which sy
   extension made only of wiki macros, which live in the `Macros` space — its Translations page goes in
   that same space.
 - `.vm` or Java content → `src/main/resources/ApplicationResources.properties` (so it lands at the jar
-  root).
+  root); for a `xwiki-platform-web-templates` template, `xwiki-platform-web-war`'s, **not oldcore's**.
 - A **new** resource must additionally be declared on l10n.xwiki.org **and** in the Weblate
   synchronization scripts, otherwise it never gets translated.
 - Key names follow the L10N Conventions page (see `sources:`).
@@ -55,10 +56,10 @@ back to the raw constant or id.
 
 - **Never delete a key in place.** Move it to the **deprecated section** at the end of the file, under
   a `## until <version that deprecated it>` header inside the `#@deprecatedstart` block (add the
-  section if the file has none). This is a source-file convention only — the marker is not supported by
-  the Weblate-based platform.
+  section if the file has none). A source-file convention only: Weblate ignores the marker.
 - **Renaming** = the same move, plus a `#@deprecated <new.key>` comment above the old key pointing at
   the replacement.
-- **Do not move keys** between files/extensions: existing extensions reference them, so deprecate the
-  old key and create a new one instead. Do copy the existing translated values over to the new key in
-  the source files and commit them — a commit hook syncs them to l10n.xwiki.org.
+- **Do not move keys** between files/extensions (existing extensions reference them), **nor change a
+  key's meaning or add parameters** (the other locales would keep the old text): deprecate the old key
+  and create a new one. Copy the existing translated values over to it in the source files, unless the
+  message format changed, and commit them — a commit hook syncs them to l10n.xwiki.org.

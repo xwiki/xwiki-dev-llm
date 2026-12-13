@@ -940,8 +940,8 @@
     ],
     "kb_target": "kb/conventions/frontend.md",
     "probe": "How should I write a fetch-then-update function in a new XWiki JS module?",
-    "status": "candidate",
-    "note": "Existing XWiki JS is full of `.then()` and jQuery `.done()`; the model imitates surrounding code."
+    "status": "done",
+    "note": "kb/conventions/frontend.md#JavaScript modules. Added 2026-12-13 from committer review history (8 PRs, 2 reviewers), not benchmarked."
   },
   {
     "id": "A13",
@@ -974,7 +974,7 @@
     "kb_target": "kb/conventions/frontend.md",
     "probe": "I need a new LESS variable for a panel's background colour; how do I name it?",
     "status": "candidate",
-    "note": "camelCase/BEM classes and `!important` are common; new LESS variable naming is unguessable. partial: kb/conventions/frontend.md#HTML, CSS, accessibility (style variables only)."
+    "note": "camelCase/BEM classes and `!important` are common; new LESS variable naming is unguessable. partial: kb/conventions/frontend.md#HTML, CSS, accessibility (style variables, and kebab-case since 2026-12-13 from review history: 4 PRs, 3 reviewers)."
   },
   {
     "id": "A15",
@@ -1081,8 +1081,8 @@
     ],
     "kb_target": "kb/conventions/translations.md",
     "probe": "The label `foo.bar=Delete page` must now say 'Delete {0} pages'. Can I just edit the value?",
-    "status": "candidate",
-    "note": "Editing the en value in place is the obvious minimal diff. partial: kb/conventions/translations.md#Deprecating, renaming, never moving (delete/rename/move only)."
+    "status": "done",
+    "note": "kb/conventions/translations.md#Deprecating, renaming, never moving. Added 2026-12-13 from committer review history (4 PRs, 2 reviewers), not benchmarked."
   },
   {
     "id": "C07",
