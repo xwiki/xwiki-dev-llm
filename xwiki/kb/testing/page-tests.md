@@ -4,9 +4,8 @@ stability: durable
 summary: What ViewUnitTesting does not say about @WCAG in a PageTest. disabledRules adds to the
   default disabled rules. Under jsdom, focusable elements
   hidden by CSS are reported (hide them with the hidden attribute) and partial fixtures can produce
-  empty links. Node.js comes from the frontend-maven-plugin archive, extracted into target/wcag-node.
-  The default rules mirror the Docker tests: change WCAGCustomizer, WCAGContext and assert-axe.ts
-  together.
+  empty links. Node.js is extracted into target/wcag-node. Change WCAGCustomizer,
+  WCAGContext and assert-axe.ts together.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/Testing/ViewUnitTesting/#HWCAGValidation
 provenance: official
@@ -28,10 +27,7 @@ This file holds what that page does not show.
 - **jsdom traps.** Focusable elements hidden by CSS (`display: none` radios inside `role="option"`) are
   reported here and not in a browser: hide them with the `hidden` attribute. A fixture loading partial
   data (one mid-category help section) can produce empty links the real page does not have.
-- **Node.js archive.** Without `xwiki.testPage.wcag.nodeBinary`, the validation uses the archive the
-  frontend-maven-plugin cached under `com/github/eirslett/node/<node.version>/` in the local Maven
-  repository, extracted into the module's `target/wcag-node`.
-- **Default rules.** `WCAGCustomizer` holds the tags and warn-only rules of the Docker
-  `@UITest(wcag = true)` tests of the same branch. It stays in sync with `WCAGContext`
-  (xwiki-platform-test-ui) and `assert-axe.ts` (xwiki-platform-node): change them together. An older
-  branch's set may differ from master's; read that branch's `WCAGCustomizer`.
+- **Node.js** is extracted into the module's `target/wcag-node`, from the local Maven repository's
+  `com/github/eirslett/node/<version without its v>/` when no `xwiki.testPage.wcag.nodeBinary` is set.
+- **Default rules.** `WCAGCustomizer` changes together with `WCAGContext` and `assert-axe.ts`. An
+  older branch's set may differ from master's; read that branch's `WCAGCustomizer`.

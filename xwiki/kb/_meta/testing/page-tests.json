@@ -1,18 +1,17 @@
 {
   "file": {
     "questions": [
-      "How do I turn off one accessibility rule for a single test method in an XWiki PageTest?",
-      "My PageTest fails a WCAG check on markup the real page doesn't have. Why, and how do I fix it?",
-      "Why does my accessibility check pass in the browser but fail in a jsdom page unit test?",
-      "Where does the Node.js binary come from when WCAG validation runs in a page test?",
-      "Why do the default disabled accessibility rules in my PageTest differ from my Docker UI test?"
+      "My page test fails an accessibility check on markup the real page doesn't show. What's going on?",
+      "How do I add WCAG accessibility validation to an XWiki PageTest?",
+      "How do I disable one axe accessibility rule for a single PageTest without losing the other defaults?",
+      "Why does my accessibility check fail under jsdom but pass in the browser?"
     ],
     "aliases": [
-      "axe accessibility check",
-      "a11y page test",
-      "WCAG annotation",
-      "disabledRules",
-      "axe-core jsdom"
+      "a11y",
+      "axe-core",
+      "assertWCAG",
+      "@WCAG annotation",
+      "disabledRules"
     ]
   },
   "sections": {
@@ -21,8 +20,8 @@
         "Why does my WCAG rule keep failing in a PageTest even though the page looks fine?",
         "How do I hide a focusable element from the accessibility check in a jsdom page test?",
         "How do I change which accessibility rules are disabled by default for page tests?",
-        "Since which XWiki version is @WCAG validation available in PageTest and assertWCAG?",
-        "How do I add my own rule to the disabled list for one PageTest without losing the defaults?"
+        "How do I add my own rule to the disabled list for one PageTest without losing the defaults?",
+        "Where does the Node.js binary come from when WCAG validation runs in a PageTest, and can I point it at my own?"
       ],
       "aliases": [
         "a11y",
@@ -33,8 +32,7 @@
   "proposed": {
     "related": [
       "testing/unit-test-framework.md",
-      "testing/strategy.md",
-      "testing/docker-test-framework.md"
+      "testing/strategy.md"
     ],
     "applies-to": [
       "**/*PageTest.java",
@@ -43,9 +41,9 @@
       "**/assert-axe.ts"
     ]
   },
-  "source_hash": "46499105da80a8dff8df4a52b8ce57d78ac15528998eb1c64a8bbf29072c8cfa",
-  "file_hash": "15ad3b82f5e131a237388fff7e95631945f0df3824c148d8247b2a30bf1638c5",
+  "source_hash": "b1b36bac3dd272acd8b7562cad61491fcabe5ceca5a996bad48a5aece186b3a3",
+  "file_hash": "2b1811f930d9e11d71389863fa064497ec5f294d1f6169e3bc66e5ad1843c86b",
   "section_hashes": {
-    "WCAG validation in page tests — `@WCAG` traps the dev.xwiki.org page does not show": "d11217d40f219bb7b2e990f1323c5dec4a7cd2430f68cec2a06888b30aa9ea37"
+    "WCAG validation in page tests — `@WCAG` traps the dev.xwiki.org page does not show": "5d50a745d69a9af46a5ac46d52439834b80119c7a5ee29484857aa05bc90c746"
   }
 }
