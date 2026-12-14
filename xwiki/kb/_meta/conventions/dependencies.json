@@ -62,8 +62,8 @@
   "proposed": {
     "related": [
       "processes/release.md",
+      "processes/release-notes.md",
       "conventions/commit-messages.md",
-      "servers/jira.md",
       "processes/security-policy.md"
     ],
     "applies-to": [
@@ -72,11 +72,11 @@
       "**/pnpm-lock.yaml"
     ]
   },
-  "source_hash": "4f22cfc266be3f795f632c9b5832b495119eebf7ff12d2350dc736ce35c92f56",
+  "source_hash": "d44c02f635597dd9abeac643dac249f5fcd2132bb589129e86d218f86554d245",
   "file_hash": "ee5f0b621f45aed03a8a04cccc86946083bbb79d89b091f38bb8e28ee08ef0b7",
   "section_hashes": {
     "Accepting a new third-party dependency": "aa5ede999b85c7b929e3d08f7325480959e8f5890d2a530955ed15feecdb7284",
     "Upgrading a JavaScript dependency": "abf21363c12cd9f819eca621fbc33c8fd21708ae81de6ee009af7813fe258b5d",
-    "Backporting a dependency upgrade": "99c679df9686d0dcb3cb3a1abf2d18562b0897c34c1ea8b27cd843f52f855f82"
+    "Backporting a dependency upgrade": "970005b4f2f27a6b790e86d9f024f5c0867832eab0c3f5aeccfb4bb9f3348ca6"
   }
 }
