@@ -44,11 +44,11 @@
     },
     "Backporting a dependency upgrade": {
       "questions": [
-        "If a CVE is in a transitive dependency of a library we ship, but XWiki already pins that dependency's version itself, do I still need to backport the upgrade?",
         "A release note mentions a CVE in a library we ship, which stable branches need the upgrade and which version do I target?",
         "Why does my stable-branch backport fail the CVE scan with a vulnerability still marked 'to review', and what do I do about it?",
         "When backporting a tool or library upgrade to a stable branch several upgrades behind master, do I cherry-pick every intermediate master upgrade in order, or can I just set the new version?",
-        "When I backport a build tool upgrade from xwiki-commons, do I also backport the master adaptations in xwiki-rendering and xwiki-platform and build those branches against the new xwiki-commons first?"
+        "When I backport a build tool upgrade from xwiki-commons, do I also backport the master adaptations in xwiki-rendering and xwiki-platform and build those branches against the new xwiki-commons first?",
+        "If I upgrade the build tool in xwiki-commons for a stable branch, do I need to backport the rendering and platform adaptations and rebuild those branches before merging?"
       ],
       "aliases": [
         "security backport",
@@ -61,9 +61,9 @@
   },
   "proposed": {
     "related": [
+      "processes/release.md",
       "conventions/commit-messages.md",
       "servers/jira.md",
-      "processes/release.md",
       "processes/security-policy.md"
     ],
     "applies-to": [
@@ -72,11 +72,11 @@
       "**/pnpm-lock.yaml"
     ]
   },
-  "source_hash": "5bc2aa4a7bb72397339bdf9e47bca13341d0dbf937c084973f029ed937c6e4e2",
+  "source_hash": "4f22cfc266be3f795f632c9b5832b495119eebf7ff12d2350dc736ce35c92f56",
   "file_hash": "ee5f0b621f45aed03a8a04cccc86946083bbb79d89b091f38bb8e28ee08ef0b7",
   "section_hashes": {
     "Accepting a new third-party dependency": "aa5ede999b85c7b929e3d08f7325480959e8f5890d2a530955ed15feecdb7284",
     "Upgrading a JavaScript dependency": "abf21363c12cd9f819eca621fbc33c8fd21708ae81de6ee009af7813fe258b5d",
-    "Backporting a dependency upgrade": "2221559d9c4b2fe993e9b0aa7f5aa4327be0f8ad0d9e439baba94a05d59f59ef"
+    "Backporting a dependency upgrade": "99c679df9686d0dcb3cb3a1abf2d18562b0897c34c1ea8b27cd843f52f855f82"
   }
 }
