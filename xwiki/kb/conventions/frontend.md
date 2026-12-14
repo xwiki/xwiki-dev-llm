@@ -94,7 +94,7 @@ on xwiki.org.
 
 ## HTML, CSS, accessibility
 
-- HTML and CSS follow the HTML & CSS code style on the dev wiki: `class` and `id` values, CSS
+- HTML and CSS follow the HTML & CSS code style on the dev wiki: `class` and `id` values, custom CSS
   property and LESS variable names are **kebab-case**. Render an icon with the Icon macro
   or `$services.icon.renderHTML(…)`, carets too (`caret-down`, not Bootstrap's `.caret`) — never
   `image:icon:` or a CSS background image, which ignore the icon theme ([[naming]] has the icon

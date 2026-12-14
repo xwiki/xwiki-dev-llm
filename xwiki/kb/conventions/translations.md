@@ -56,7 +56,7 @@ back to the raw constant or id.
 
 - **Never delete a key in place.** Move it to the **deprecated section** at the end of the file, under
   a `## until <version that deprecated it>` header inside the `#@deprecatedstart` block (add the
-  section if the file has none). A source-file convention only: Weblate ignores the marker.
+  section if the file has none). Weblate does not support the marker.
 - **Renaming** = the same move, plus a `#@deprecated <new.key>` comment above the old key pointing at
   the replacement.
 - **Do not move keys** between files/extensions (existing extensions reference them), **nor change a
