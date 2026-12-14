@@ -17,10 +17,10 @@ applies-to: ["**/*PageTest.java", "**/WCAGCustomizer.java", "**/WCAGContext.java
 
 # WCAG validation in page tests
 
-The `@WCAG` validation of a `PageTest` and `assertWCAG` are documented on
+The `@WCAG` validation of a `PageTest` and `assertWCAG` exist since 19.0.0RC1, 18.10.1, 18.4.10 and
+17.10.16, and are documented on
 [ViewUnitTesting](https://dev.xwiki.org/xwiki/bin/view/Community/Testing/ViewUnitTesting/#HWCAGValidation).
-All the page test classes of xwiki-platform carry `@WCAG`. This file holds what that page does not
-show.
+This file holds what that page does not show.
 
 - **`disabledRules`** adds to the default disabled rules, and on a method replaces the class value.
   Prefer it to `@WCAG(enabled = false)` when only one rule cannot apply to a fixture's output (an
