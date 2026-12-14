@@ -4,7 +4,8 @@
       "How do I turn off one accessibility rule for a single test method in an XWiki PageTest?",
       "My PageTest fails a WCAG check on markup the real page doesn't have. Why, and how do I fix it?",
       "Why does my accessibility check pass in the browser but fail in a jsdom page unit test?",
-      "Where does the Node.js binary come from when WCAG validation runs in a page test?"
+      "Where does the Node.js binary come from when WCAG validation runs in a page test?",
+      "Why do the default disabled accessibility rules in my PageTest differ from my Docker UI test?"
     ],
     "aliases": [
       "axe accessibility check",
@@ -20,7 +21,8 @@
         "Why does my WCAG rule keep failing in a PageTest even though the page looks fine?",
         "How do I hide a focusable element from the accessibility check in a jsdom page test?",
         "How do I change which accessibility rules are disabled by default for page tests?",
-        "Since which XWiki version is @WCAG validation available in PageTest and assertWCAG?"
+        "Since which XWiki version is @WCAG validation available in PageTest and assertWCAG?",
+        "How do I add my own rule to the disabled list for one PageTest without losing the defaults?"
       ],
       "aliases": [
         "a11y",
@@ -41,9 +43,9 @@
       "**/assert-axe.ts"
     ]
   },
-  "source_hash": "d747b23f97defa76a342d7a13bb3e980d2cb3db076ec3d8d15a5ef16fddeba9e",
-  "file_hash": "5586fb1318c1e031926b2d0c3083780c2d6a44ea3a5541702be0f5a47caec5b4",
+  "source_hash": "46499105da80a8dff8df4a52b8ce57d78ac15528998eb1c64a8bbf29072c8cfa",
+  "file_hash": "15ad3b82f5e131a237388fff7e95631945f0df3824c148d8247b2a30bf1638c5",
   "section_hashes": {
-    "WCAG validation in page tests — `@WCAG` traps the dev.xwiki.org page does not show": "adff83c7024b048096fec3b07e69008c4b77de02fd08d3ada80a211a86af9cda"
+    "WCAG validation in page tests — `@WCAG` traps the dev.xwiki.org page does not show": "d11217d40f219bb7b2e990f1323c5dec4a7cd2430f68cec2a06888b30aa9ea37"
   }
 }
