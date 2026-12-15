@@ -18,6 +18,42 @@ about ±4 key points on the 13 dev PRs.
 - **Gains on the dev set did not carry over.** inputs2 was 2.12× on dev and 1.11× on held-out. Only a
   held-out result counts.
 
+## Before the benchmark (August–October 2026)
+
+- **August 2026, first version.** Eleven narrow, rule-bound angles: conventions, architecture,
+  backward compatibility, defensive, performance, tests, accessibility, i18n and UX, documentation, data
+  and migration, and spec conformance. Every finding had to cite a written rule, and a skeptic tried to
+  refute each one. In September it got a full security depth through `xwiki-security-review`.
+- **2026-09-08, a run on 24 hours of xwiki-platform `master`.** It made 12 findings. The skeptic
+  confirmed 5, all minor, and dropped 7: 5 false, 1 unverified and 1 nitpick. Five angles found
+  nothing. A forum proposal was drafted from it to run the skill daily.
+- **October 13–21: refinements.**
+  - **#257 and #264:** what only the sub-agents read moved into reference files, and the comment is
+    checked against the never-write list before posting.
+  - **#269 and #278:** gaps found by a trial run were closed, and the nitpick, size-ceiling and
+    zero-finding decisions were settled.
+  - **#352:** load the KB topics no brief read.
+  - **#353:** up to two non-blocking design suggestions, and a design lens for the Architecture angle
+    (`kb/architecture/module-design.md`).
+- **2026-10-21, a cost trial on one PR (xwiki-platform #7044, a dev case today).** The judge was
+  neither blind nor independent: it knew the ground truth and which arm was which.
+
+  | arm | what | committers' points |
+  |---|---|---|
+  | A | plain review | 1.5 of 3 |
+  | B | A plus one batched skeptic | 0 of 3 (it dropped both hits as nitpick or unverified) |
+  | C | the full skill: 8 angles, 3 skeptics | 0 of 3 (its one finding came from a leaked later commit) |
+  | D | a "fast mode": 3 angles, 1 skeptic | 0 of 3 |
+
+  B was already the `pv` result of December: a filter over plain review removes the real points with
+  the noise.
+- **2026-10-21, the suggestions trial (#353) on the same PR.** Old against new skill: the new
+  suggestion path posted 1 of 3 points (partly), against 0. Cost was unchanged at about $3.5. Caveat:
+  `module-design.md` was written knowing this PR's ground truth.
+- **2026-10-24, the redesign (#360).** The narrow angles' low recall led to six senior roles with
+  general judgement plus the KB, and an independent verifier per finding. That is the `new` arm below,
+  and the skill as shipped today.
+
 ## October 2026: first benchmark (23 PRs, the October judge)
 
 | arm | what | committers' points (dev / held-out / all) | false | $/PR |
