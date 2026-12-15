@@ -1,0 +1,3301 @@
+{
+ "id": "p6951",
+ "next": 45,
+ "arms": {
+  "plain": {
+   "hash": "86e6ce25d1e9c362",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "The method fires a `preview` POST on every `value` change and has no guard against out-of-order responses: a slow earlier response can overwrite `viewField` after a newer one. A request counter or token check before assigning `viewField` would avoid it."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10"
+   ]
+  },
+  "plain2b": {
+   "hash": "581d6de4a645f4ca",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F7",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20"
+   ]
+  },
+  "plain2": {
+   "hash": "59c9a89e849ca63b",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "Each `value` change fires a preview POST, and the result is written to `viewField` with no check that it is still current. If two responses come back in the wrong order, the cell shows the older value. Fix: keep a request counter and ignore stale responses."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F10",
+    "F12",
+    "F14",
+    "F21",
+    "F22",
+    "F23",
+    "F25",
+    "F26"
+   ]
+  },
+  "old": {
+   "hash": "1f3f5160bbdfcd59",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F24",
+    "F27",
+    "F28"
+   ]
+  },
+  "new": {
+   "hash": "5d392b0f2f382aff",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`updateViewField()` assigns the awaited preview result to `viewField` without checking that it still matches the current `value` or `entry._new`. A slow response can show A while the row holds B ... Keep a request counter, or re-check `value`/`_new` after the `await`, and drop stale responses."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F8",
+    "F25",
+    "F28",
+    "F29",
+    "F30",
+    "F31",
+    "F32",
+    "F33",
+    "F34",
+    "F35"
+   ]
+  },
+  "gen": {
+   "hash": "ad7a1417efbcd173",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`updateViewField` writes the result of its preview POST into `viewField` without checking that the request is still current. A late response can overwrite newer content. ... Keep a request counter, or the value each request was sent for, and drop any response that no longer matches"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F16",
+    "F32",
+    "F36",
+    "F37",
+    "F38"
+   ]
+  },
+  "six": {
+   "hash": "82fd97f883911a3f",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`updateViewField()` assigns the preview response to `viewField` without checking that it is still the latest request. An older preview can then overwrite a newer one. ... Keep a request counter (or the value the request was sent for), and drop the response if it is stale"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F8",
+    "F16",
+    "F28",
+    "F32",
+    "F35",
+    "F36",
+    "F37",
+    "F39",
+    "F40",
+    "F41"
+   ]
+  },
+  "inputs": {
+   "hash": "62804f8519dbcdac",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`updateViewField` assigns the result of the async `view(...)` call to `this.viewField` without checking that it still matches the latest value or that the entry is still `_new`. ... a late preview response (or one of two quick edits answered out of order) puts stale HTML back. Keep a request counter or the sent value and assign only when still current and `entry._new`"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F5",
+    "F10",
+    "F28",
+    "F31",
+    "F32",
+    "F35",
+    "F36",
+    "F37",
+    "F42"
+   ]
+  },
+  "inputs2": {
+   "hash": "451f9e0e3dcb2c34",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The free name is chosen with `modelBridge.exists` and the page is saved later, so two creations with the same title at the same moment can pick the same name. The second then fails with a save error instead of getting a suffix. Retry with the next suffix when the save fails, or document the limit."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`this.viewField = await view(...)` stores the preview response without checking that it is still current. Out-of-order responses can leave stale HTML showing over the newer value ... Capture `this.value` (or a request counter) before the `await`, and drop the response if it changed or if `entry._new` is gone."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F8",
+    "F28",
+    "F29",
+    "F31",
+    "F34",
+    "F36",
+    "F37",
+    "F43",
+    "F44"
+   ]
+  },
+  "verify2": {
+   "hash": "074bb8ada55498a0",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "Two concurrent creations with the same title both get the same name, and the second fails in `ModelBridge.updateAll` (\"Cannot create the page ... because it already exists\"). Reword the comment to cover only pages that exist before the request, or retry with the next suffix when the store gets that refusal."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`updateViewField` assigns the result of the async preview POST without checking that it answers the latest request, or that the row is still `_new`. ... Two quick edits arriving out of order hit the same problem. Keep a request counter and assign `viewField` only for the latest call while `this.entry._new` is still set."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F8",
+    "F28",
+    "F35",
+    "F36",
+    "F37",
+    "F40",
+    "F43"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "TitleLiveTableNewRowNamingStrategy only applies the name transformation and never checks useValidation()/isValid() (including on the -N suffixed candidate), so it can create pages the regular create UI would reject; it should throw a LiveDataException when validation is on and the name is invalid, with a unit test.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java:104",
+   "quotes": {
+    "plain": "`TitleLiveTableNewRowNamingStrategy.getName()` only honours `useTransformation()`... when `useValidation()` is true and `nameStrategy.isValid(name)` is false, throw a `LiveDataException`. Also check the suffixed candidate (`name-1`, …) the same way",
+    "plain2b": "`useValidation()` and `EntityNameValidation.isValid(name)` are never checked... I'd add: `if (configuration.useValidation() && nameStrategy != null && !nameStrategy.isValid(name)) throw new LiveDataException(...)`. The suffixed candidate (`name-1`, …) should go through the same check.",
+    "plain2": "It never checks `entityNameValidationConfiguration.useValidation()` or `nameStrategy.isValid(name)`... Fix: when validation is on and the name is invalid, throw a `LiveDataException`, and add a unit test. ... `\"%s-%d\"` is appended after the name strategy has run. If a strategy forbids `-`, the suffixed name breaks that rule.",
+    "old": "`getName()` applies the wiki's name transformation when it is enabled, but never checks `useValidation()` / `EntityNameValidation#isValid`... The comment on line 105 is also incomplete... throw a `LiveDataException` as the blank-name case does, and add a unit test",
+    "new": "never checks `isValid()` when `useValidation()` is on, and the `-N` suffix is never checked either... Check the final candidate with `nameStrategy.isValid(...)` when validation is on, and throw a `LiveDataException` if it fails.",
+    "gen": "The \"title\" strategy applies the wiki's name transformation but never its name validation. ... When `entityNameValidationConfiguration.useValidation()` is on, check `nameStrategy.isValid(...)` on the final candidate and throw a `LiveDataException` if it fails. Add a unit test for this case.",
+    "six": "The generated page name is never checked with `EntityNameValidationManager`'s `isValid`. ... The `-N` suffix is never re-checked either ... After building the final candidate, call `isValid` when `useValidation()` is on, and throw a `LiveDataException` if it fails.",
+    "inputs": "The name built from the title is transformed when `useTransformation()` is on but never checked with `nameStrategy.isValid` when `useValidation()` is on, nor are the `-N` suffixed candidates. ... call `isValid` on the chosen candidate and throw a `LiveDataException` if it fails; add a test",
+    "inputs2": "The title strategy applies the wiki naming strategy's `transform` but never its `isValid`, on the base name or on the `-N` suffixed one. ... On the final name, throw a `LiveDataException` when `useValidation()` is on and `isValid` fails",
+    "verify2": "`getName` applies the wiki's entity name strategy only through `transform()` ... and never calls `isValid()`. ... check `nameStrategy.isValid(name)` and throw a `LiveDataException` if it fails, as `isEntityReferenceNameValid` does."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "Correct: the new strategy transforms but never validates, and the '-N' suffix is added after the transformation. But useValidation defaults to false (DefaultEntityNameValidationConfiguration), so this only matters in an opt-in setup. None of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "The strategy only calls transform() when transformation is on, and never checks useValidation()/isValid(). The live data store saves the document directly and never goes through XWikiAction#isEntityReferenceNameValid. So with validation on, and especially with transformation off, it creates page names the wiki's name strategy rejects elsewhere.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+      "lines": "103-112",
+      "quote": "        if (this.entityNameValidationConfiguration.useTransformation() && nameStrategy != null) {\n            name = nameStrategy.transform(name);\n            // A name strategy is free to strip every character of the title.\n            if (StringUtils.isBlank(name)) {\n                throw new LiveDataException(String.format(\"No page name can be built from the title [%s].\", title));\n            }\n        }\n        return name;"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "Validation is never checked, but useValidation() defaults to false (DefaultEntityNameValidationConfiguration), so an invalid name only gets through in an opt-in admin configuration → Q5 latent.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "setMandatory only disables addEntry when a mandatory property lacks a descriptor, so if the property is described but hidden, not editable, or not among the displayed columns the pending row can never be completed with no feedback; treat those cases like a missing descriptor (and add a test).",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/DefaultLiveDataConfigurationResolver.java:156",
+   "quotes": {
+    "plain": "If `doc.title` has a descriptor but is not editable, or not among the displayed properties/columns, the \"Add entry\" row still appears... Suggested fix: also require the descriptor to be editable (and arguably visible), or at least warn the user",
+    "plain2b": "a mandatory property can have a descriptor but not be in the displayed properties (or be hidden). Then `mandatory=true` is set, but the user has no cell to fill, so the \"add entry\" row can never be committed, and nothing is logged. Should visibility be part of the check?",
+    "plain2": "If the mandatory property's descriptor is hidden (`visible=false`) or not editable, \"Add entry\" is still offered... Fix: treat \"no descriptor\", \"hidden\" and \"not editable\" the same way, by not exposing `addEntry`.",
+    "new": "`addEntry` is still offered with the \"title\" strategy when `doc.title` is not one of the live data's columns... Treat a mandatory property as fillable only when it is in `mergedConfig.getQuery().getProperties()` (and editable), and add a test",
+    "gen": "Whether `addEntry` is offered depends only on each mandatory property having a descriptor. With the liveTable source and the \"title\" strategy, `doc.title` always has one ... Check the mandatory properties against the displayed columns (`mergedConfig.getQuery().getProperties()`, and possibly the descriptor's `editable` flag). Add a test where `doc.title` is described but not displayed",
+    "six": "The check that turns row creation off when a mandatory property has no cell never triggers for the \"title\" strategy: `setMandatory` only looks for a descriptor, and `doc.title` always has one ... the property must be among `getQuery().getProperties()` (and not `editable=false`). Add a resolver test where `doc.title` is described but not displayed.",
+    "inputs": "The guard that drops `addEntry` when \"the user has no cell to give those values in\" checks for a property descriptor, not for a displayed column, and `doc.title` always has a descriptor... `LiveDataLogic#editPendingRow` waits forever for `doc.title`... Also check the mandatory properties against the query's displayed properties",
+    "inputs2": "`setMandatory` treats a mandatory property as fillable as soon as it has a descriptor, but `doc.title` always has one ... Check the mandatory properties against `mergedConfig.getQuery().getProperties()` (the columns shown), not only against a descriptor existing, and add a test where `doc.title` is described but not displayed.",
+    "verify2": "The guard that decides whether to offer `addEntry` only checks that each mandatory property has a descriptor. `doc.title` always has one ... Only offer `addEntry` when each mandatory property is in `mergedConfig.getQuery().getProperties()` and its descriptor is not `editable == false`"
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "R2: liveTableLiveDataConfiguration.json always declares a doc.title descriptor, so the descriptor-only check never blocks addEntry. A live data that uses the new 'title' strategy without displaying doc.title offers a new row that can never be created, with no feedback. That defeats the guard the change itself adds.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/DefaultLiveDataConfigurationResolver.java",
+    "lines": "152-158",
+    "quote": "        for (String property : mandatoryProperties) {\n            meta.getPropertyDescriptors().stream()\n                .filter(Objects::nonNull)\n                .filter(candidate -> Objects.equals(property, candidate.getId()))\n                .findFirst()\n                .ifPresentOrElse(descriptors::add, () -> undescribedProperties.add(property));\n        }"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "design",
+     "why": "The default livetable configuration always has a descriptor for doc.title. So the 'undescribed' check never fires for the title strategy. If the author leaves doc.title out of the displayed properties, or it is hidden, addEntry stays enabled but the row can never be completed, which defeats what the check is meant to guard.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/DefaultLiveDataConfigurationResolver.java",
+      "lines": "152-160",
+      "quote": "        for (String property : mandatoryProperties) {\n            meta.getPropertyDescriptors().stream()\n                .filter(Objects::nonNull)\n                .filter(candidate -> Objects.equals(property, candidate.getId()))\n                .findFirst()\n                .ifPresentOrElse(descriptors::add, () -> undescribedProperties.add(property));\n        }"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "addEntry is offered whenever doc.title has a descriptor, even if the column isn't displayed. No configuration in the repository uses the new title strategy, so this only happens when a page author misconfigures it → Q5 latent.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The warning about mandatory properties without descriptor is logged on every configuration resolution (every page view), so it should be logged at debug level, once, or surfaced to the page author instead.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/DefaultLiveDataConfigurationResolver.java",
+   "quotes": {
+    "plain": "`this.logger.warn(\"Adding entries is disabled because the mandatory properties …\")` runs on every resolution of the configuration... Suggested fix: log at debug level, or surface the problem in the UI.",
+    "plain2b": "The \"Adding entries is disabled because the mandatory properties … have no descriptor\" warning is logged every time the configuration is resolved... `debug` would be enough, or surface it to the author instead.",
+    "plain2": "the `warn` is emitted on every resolve, which means every page view of a misconfigured live data. Consider `debug`, or warn once."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The new warn is logged on every resolution of a misconfigured live data. But log level and frequency fall in the logging-detail category, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "It is true that the warning is logged on every resolution. But it only fires on a misconfiguration, and for doc.title it effectively never fires, so the log level is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "The warning only fires when a mandatory property has no descriptor, which never happens with the liveTable source and the title strategy. Changing its log level is a logging detail → Q7 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "The warning does repeat on every resolution while the live data is misconfigured. But it reports a real configuration error that the admin or author should fix, so a warn level is defensible and the choice of level is a matter of taste.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "DisplayerXObjectProperty only watches `value`, so when adoptCreatedEntry deletes `_new` without the value changing, viewField keeps the preview HTML until reload; also watch `entry._new`.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/DisplayerXObjectProperty.vue",
+   "quotes": {
+    "plain": "the watcher only follows `value`. When `adoptCreatedEntry` deletes `_new` without the value changing, `viewField` keeps the preview HTML until the entries are reloaded. Watching `entry._new` too would make this explicit."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "True that viewField is only refreshed when value changes. But updateEntries reloads the row right after creation, and if the value stays the same, the preview HTML equals what the stored entry renders. The effect is negligible.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "`viewField` only stays when the value is unchanged after creation, and then the preview HTML renders the same value the server would show, so nothing visibly goes wrong. Also watching `entry._new` would only make the intent explicit."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "After creation, updateEntries replaces the row with the server's entry, whose rendered value normally differs from the raw value. In the rare case where the values are equal, the preview HTML is the same rendering anyway, so the effect is negligible.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "viewField stays stale only when the server's rendered value equals the previous value, and then the preview HTML shows the same content. The next value change clears it, so the effect is negligible and self-correcting → Q5 latent.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The new `!this.entry?._new` condition in BaseDisplayer relies on adoptCreatedEntry deleting `_new`, which doesn't happen when the source returns no entry id, so the next new row is no longer added in that case.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/BaseDisplayer.vue",
+   "quotes": {
+    "plain": "In `BaseDisplayer`, the new `!this.entry?._new` condition relies on `adoptCreatedEntry` deleting `_new`. `adoptCreatedEntry` only does that when the source returned an entry id. When `createdEntry` is `undefined`... the next row is no longer added.",
+    "inputs": "The `!this.entry?._new` guard also skips opening the next row for a source whose `addEntry` resolves `undefined` (allowed by `LiveDataSource#addEntry`), not only for a row missing a mandatory value. Base the decision on why creation was skipped"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "When the source returns no entry id, the row already stayed `_new` before this change, and a later edit would recreate the entry. The previous code pushed a second `_new` row on top of that, so this case was already broken; it is not a regression.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "When no id is returned, the row stays _new. Adding another _new row would leave two placeholder rows, and setValues only handles the first. So not adding a row in that case is better behaviour, not a regression.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "XWikiLiveDataSource and the liveTable store both return the created entry with its id. Before the change, the no-id case already produced two draft rows, which canAddEntry forbids, so this 'regression' is of a case that was already broken → Q5 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "The title strategy creates terminal pages `location.<Title>`; consider creating nested pages `location.<Title>.WebHome` like the standard create UI, and document the decision.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+   "quotes": {
+    "plain": "The title strategy creates the terminal page `location.<Title>`, like the UUID one. Since it's meant to follow the wiki's naming conventions for human-readable pages, should it create `location.<Title>.WebHome` (nested)"
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "This is a 'consider/should it' design question. It names no defect: terminal pages match the existing UUID strategy, and the IT asserts them deliberately.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Terminal pages are consistent with the existing UUID strategy. Whether to use nested pages is a design preference, not a defect.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The finding only asks the author to consider nested pages and names nothing wrong with terminal pages, which the UUID strategy also creates → Q4 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "The generated name has no length check, so a very long title fails at save time with an unclear error; check it against the maximum document reference length.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+   "quotes": {
+    "plain": "There is no length check on the generated name. A very long title fails at save time with a less helpful error than \"title too long\". Optional: check it against the maximum document reference length.",
+    "plain2b": "The name length isn't capped either. A long title gives a name that may go over the store's reference length limit, and the save then fails with an unclear error."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The reviewer's own text calls the check optional, and save already fails with an error. It names no wrong outcome to fix.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Optional hardening for an edge case. The save still fails rather than corrupting anything.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "A too-long name already fails the save, and the client then shows the same generic addEntryFailed notification whatever the server message is. The reviewer calls the check optional and it would change nothing the user sees → Q5 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "The \"RequiresHTMLConversion\" constant is duplicated as HTML_CONVERSION_FIELD and HTML_CONVERSION_KEY in two files; export one and import it.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayerXObjectPropertyHelper.js:23",
+   "quotes": {
+    "plain": "The `HTML_CONVERSION_FIELD` / `HTML_CONVERSION_KEY` constants are now duplicated between `displayerXObjectPropertyHelper.js` and `LiveDataLogic.ts`.",
+    "new": "\"RequiresHTMLConversion\" is now defined twice, as `HTML_CONVERSION_FIELD` here and `HTML_CONVERSION_KEY` in `LiveDataLogic.ts:46`, and the two must stay equal. Export one constant and import it in the other file.",
+    "six": "`\"RequiresHTMLConversion\"` is defined twice (`HTML_CONVERSION_FIELD` here and `HTML_CONVERSION_KEY` in `LiveDataLogic.ts:46`), and the `doc.` filter runs both in `getPendingValues` and in `toFormFields`. Export the constant once, and filter in one place.",
+    "inputs2": "`\"RequiresHTMLConversion\"` is now declared twice, as `HTML_CONVERSION_FIELD` here and as `HTML_CONVERSION_KEY` in `LiveDataLogic.ts`, and the two must agree. Export it once and import it in the other file.",
+    "verify2": "`\"RequiresHTMLConversion\"` is declared twice by this change, as `HTML_CONVERSION_FIELD` here and `HTML_CONVERSION_KEY` in `services/LiveDataLogic.ts:46` ... Export one constant and import it in the other module."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The literal is duplicated in two files. S1192 is per file, and a duplicated constant with a comment is tidiness, not R1–R4.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The same \"RequiresHTMLConversion\" literal is defined as a constant in two separate modules (one JS, one TS), each with a comment explaining it. Sharing one export would be slightly cleaner but changes no behaviour. S1192 is about duplicate literals within a single file, so it does not apply here."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The constant is duplicated in two files, but both carry a comment and the duplication is minor.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The literal is duplicated across two files, each copy with a comment. S1192 only covers duplicates within one file, so no rule applies, and sharing the constant is tidiness → Q7 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The change does add the same \"RequiresHTMLConversion\" literal as a module constant in two files (a .js helper and LiveDataLogic.ts). Sharing one exported constant would be tidier, but this is minor duplication.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "toFormFields() sends `<prop>_syntax`/`<prop>_cache` as `Class_0_<prop>_syntax`; confirm these match the form names the edit form uses so the preview reads them correctly.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayerXObjectPropertyHelper.js",
+   "quotes": {
+    "plain": "`toFormFields()` sends `<prop>_syntax` and `<prop>_cache` keys as `Class_0_<prop>_syntax`. Please confirm these are the form names the edit form uses for those fields"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "It only asks to 'confirm' the form names, without showing that they are wrong (condition d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "The pending values come from DisplayerXObjectProperty's save, which strips the `Class_N_` prefix from the form names (`Class_0_prop_syntax` becomes `prop_syntax`). toFormFields adds the same prefix back, so the names round-trip exactly. The finding only asks for a confirmation and points to no actual mismatch."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "This is a request to confirm, with no concrete defect identified. The values come from the edit form fields of the same displayer.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "It only asks to confirm the form field names and names nothing wrong → Q4 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F10": {
+   "claim": "@Unstable/@since annotations on classes in internal packages (TitleLiveTableNewRowNamingStrategy, AbstractLocationLiveTableNewRowNamingStrategy) are unnecessary since internal packages are not API.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/AbstractLocationLiveTableNewRowNamingStrategy.java",
+   "quotes": {
+    "plain": "`@Unstable` on the internal `TitleLiveTableNewRowNamingStrategy` isn't needed (internal packages aren't API). It matches the existing UUID class, so it's fine to keep for consistency.",
+    "plain2": "`AbstractLocationLiveTableNewRowNamingStrategy` is a public class in an `internal` package with a `@since` tag. That's fine, but it doesn't need `@Unstable`/`@since` unless other modules are meant to extend it.",
+    "inputs": "`@Unstable` on `TitleLiveTableNewRowNamingStrategy`, a class in an `internal` package, signals nothing and will need a cleanup commit when it expires... Drop it"
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "versioning.md requires @since on internal classes, so the claim that it is unnecessary is wrong. The abstract class carries no @Unstable, and the reviewer itself says it is fine.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "judge": "v4",
+   "rules": [
+    "conventions/backward-compatibility.md#`@Unstable` annotation",
+    "conventions/backward-compatibility.md#Test code is not API"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "AbstractLocation… has no @Unstable at all, contrary to the finding. @since on internal classes is common practice, and @Unstable on the internal Title class is merely superfluous.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The cited file, AbstractLocationLiveTableNewRowNamingStrategy, has only @since and no @Unstable. The KB requires @since on reusable internal classes too, so the main claim is wrong. The @Unstable on the internal Title strategy is at most a trivial leftover copied from the UUID strategy.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "conventions/versioning.md#Versions in code and issues (@since / @Deprecated, affected version)"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "versioning.md requires @since on internal classes too, and AbstractLocationLiveTableNewRowNamingStrategy has no @Unstable. Both parts of the claim are wrong → Q1 no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "conventions/versioning.md#Versions in code and issues",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F11": {
+   "claim": "Titles mapping to reserved page names (WebHome, WebPreferences, XWikiPreferences) create those special pages in the target space; refuse them or always suffix them, and add a test.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+   "quotes": {
+    "plain2b": "a title such as `WebHome`, `WebPreferences` or `XWikiPreferences` turns into that page in the target space. `WebHome` is the worst case... Consider refusing those names, or always adding a suffix to them."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "A title like 'WebPreferences' maps to that page name. But location.WebHome usually exists (so it gets suffixed), and only users with edit right on the space can create entries. No realistic input makes this harmful.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "This is a speculative edge case with no concrete harm shown. If a space's WebHome already exists, the existence loop adds a suffix. Otherwise the result is just the space home page. Saving still goes through modelBridge.updateAll, which applies the normal rights checks, and the other page-creation paths have no reserved-name blocklist either."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "This is an edge case: existing pages are suffixed, and the terminal-page create UI allows such names too. It is worth a thought but is not a concrete bug.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "A user who already has edit rights on the location must deliberately type a reserved name. If the page exists it gets a suffix, otherwise the entry lands on that page. This is an edge case with no security impact → Q5 latent.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F12": {
+   "claim": "Server-side checkMandatoryProperties uses Objects.toString, so empty or blank multi-valued values (\"[]\", \"[, ]\") pass while the client treats them as blank; handle Collection/array values like the client.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/LiveTableLiveDataEntryStore.java",
+   "quotes": {
+    "plain2b": "The client's `isBlank` treats `[\"\", \"\"]` as blank. The server's `checkMandatoryProperties` uses `Objects.toString(list)`, which gives `\"[, ]\"` and so counts as non-blank... The server side should handle `Collection` values the same way the client does.",
+    "plain2": "`Objects.toString(value)` turns an empty list or array into `\"[]\"`, which is not blank, so the check passes... Mirror it on the server so both sides behave the same."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "Objects.toString on a list does count '[, ]' as non-blank. But the only mandatory property any strategy declares is doc.title, a single string, so no current input triggers it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "It is true that `Objects.toString` would treat a list of blank values as non-blank. But the only strategy that declares a mandatory property is the title one, and its `doc.title` is a single string. The client also drops blank values in `getCreationValues` before sending, so no concrete case reaches this path today."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "The only mandatory property declared today is doc.title, a single string. The mismatch with the client's handling of collections is theoretical for now.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "The only mandatory property any strategy declares is doc.title, a single string, so a blank multi-valued value never reaches this check → Q5 latent.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "The `@since 18.10.0RC1` added to the existing generate method's javadoc is misleading since only its signature changed; remove it or phrase it as a signature change.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/livetable/LiveTableNewRowNamingStrategy.java",
+   "quotes": {
+    "plain2b": "The `@since 18.10.0RC1` added to the existing method's javadoc is misleading: the method existed before, only its signature changed... the `@since` should either go, or be phrased as \"signature changed in\"."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "generate(Map, Map) is a new member replacing a removed one on an @Unstable interface. versioning.md requires @since on any new member, so the tag is correct.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "In XWiki, a method with a changed signature is a new method, so tagging it @since with the new version is the convention.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The generate(Map, Map) signature is a new member that replaces the removed one-argument method, so @since 18.10.0RC1 correctly dates when callers can use it. The KB asks for @since on new members.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "conventions/versioning.md#Versions in code and issues (@since / @Deprecated, affected version)"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "generate(Map, Map) replaces the removed generate(Map), so it is a new member of the interface. versioning.md requires @since on any new member added to an existing type → Q1 no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "conventions/versioning.md#Versions in code and issues",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F14": {
+   "claim": "UUIDLiveTableNewRowNamingStrategy (and the resolver) still use javax.inject while the new parent and sibling use jakarta.inject; switch the touched class to jakarta.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/UUIDLiveTableNewRowNamingStrategy.java",
+   "quotes": {
+    "plain2b": "`AbstractLocationLiveTableNewRowNamingStrategy` and `TitleLiveTableNewRowNamingStrategy` use `jakarta.inject`, while `UUIDLiveTableNewRowNamingStrategy` (the subclass) and `DefaultLiveDataConfigurationResolver` still use `javax.inject`... switching it to jakarta would be more consistent.",
+    "plain2": "`UUIDLiveTableNewRowNamingStrategy` still uses `javax.inject`, while its new parent and the \"title\" sibling use `jakarta.inject`. It works, but since the class was rewritten anyway, it should move to `jakarta`."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The rule asks for jakarta in new code. The javax @Inject on modelBridge in the UUID class is pre-existing code the change does not add, so R1 does not clearly apply and it stays a consistency polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "conventions/code-style.md#javax → jakarta migration",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "Mixing javax and jakarta works. Migrating the touched class would only be a consistency improvement.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "code-style.md asks for jakarta in new code, but the javax imports in the UUID class and the resolver are existing lines the change does not touch. Switching them only adds consistency → Q7 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "conventions",
+    "why": "The KB rule asks for jakarta in new code, and the new classes (AbstractLocation…, Title…) follow it. UUIDLiveTableNewRowNamingStrategy and the resolver are existing classes whose javax imports were left unchanged. Mixing the two works, so switching them is only a consistency nicety.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F15": {
+   "claim": "getLocation casts parameters.get(...) directly to String, throwing ClassCastException for non-String values; use Objects.toString.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/AbstractLocationLiveTableNewRowNamingStrategy.java",
+   "quotes": {
+    "plain2b": "`getLocation` casts `parameters.get(...)` straight to `String`; a non-String value throws `ClassCastException`... `Objects.toString` would be safer now that the logic is shared."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "Pure hardening: source parameters are strings, and the cast is moved from the existing UUID strategy. No path supplies a non-String value.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The cast is pre-existing code that was just moved, and newRowLocation is a string source parameter. No concrete case was given.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The (String) cast was moved unchanged from the old UUID strategy, and no current caller passes a non-String newRowLocation → Q5 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F16": {
+   "claim": "Preview request failures in DisplayerXObjectProperty silently fall back to the raw value (while each request posts the whole pending row); log the error with console.debug to aid troubleshooting.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/DisplayerXObjectProperty.vue",
+   "quotes": {
+    "plain2b": "each cell's preview also posts the *whole* pending row (`getPendingValues()`)... Failures fall back silently to the raw value, so `console.debug` of the error would help troubleshooting.",
+    "gen": "The `catch {}` in `updateViewField` drops a failed preview request silently, so nothing explains a fallback to the raw value. Log it with `console.warn`, as `LiveDataLogic#addEntry` does.",
+    "six": "The empty `catch {}` around the preview request hides every failure. Keep the fallback, but add `console.warn` like `addEntry()` does"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The catch does drop the error silently. But adding a console log is logging detail, which is not one of R1–R4.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Logging the swallowed error at debug level would help troubleshooting, but it is minor.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Adding a console log to a commented fallback is a logging detail → Q7 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "The new `catch {}` in updateViewField swallows the error without logging it, while sibling code logs with console.warn/error. This is only about logging detail: the fallback to the raw value is intended and documented, so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   }
+  },
+  "F17": {
+   "claim": "Add a short comment explaining that using the preview action to render draft cells neither locks nor saves anything.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/DisplayerXObjectProperty.vue",
+   "quotes": {
+    "plain2b": "`PreviewAction#render` doesn't take the edit lock, so no stale locks on the `new-entry-…` names. It would be worth a short comment saying that nothing is locked or saved, for future readers."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "displayerXObjectPropertyHelper.js already comments that the preview action renders the row 'without saving anything' (condition c). The request is comment polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "style",
+    "why": "The helper already explains this where the preview action is used: \"rendered by the preview action, which applies them to the document the row would become without saving anything.\" Repeating it in the Vue component adds nothing."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The helper already has a comment saying the preview action applies the values 'without saving anything'.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The helper that issues the preview request already says it renders 'without saving anything', and getNewEntryDisplayReference says nothing is ever saved there → Q3 yes.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F18": {
+   "claim": "getPendingValues() doesn't filter out entry action keys like getCreationValues does, so they're posted as Class_0_<actionKey> fields; reuse the same filter.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/services/LiveDataLogic.ts",
+   "quotes": {
+    "plain2b": "`getCreationValues` filters those keys out, but `getPendingValues` doesn't, so they're posted as `Class_0_<actionKey>` fields. They're probably harmless, but it's worth reusing the same filter."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The entry action keys are allowProperty values such as doc.viewable and doc.hasedit. getPendingValues and toFormFields both filter 'doc.' names, so they are never posted.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "Entry action keys are allowProperty values such as doc.viewable or doc.hasedit. getPendingValues already filters out every key starting with 'doc.'.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The entry action keys are allowProperty values such as doc.viewable and doc.hasedit, all prefixed with 'doc.', and getPendingValues already filters those out. They are never posted → Q1 no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F19": {
+   "claim": "BaseDisplayer sets aria-required after a $nextTick, but asynchronously loaded XObject editors may not be in the DOM yet; verify aria-required lands on XObject property editors and test it.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/BaseDisplayer.vue",
+   "quotes": {
+    "plain2b": "The `BaseDisplayer` change relies on a `$nextTick` after the editor is shown; editors that render asynchronously (the XObject edit field loads over AJAX) may not be in the DOM yet. Check that `aria-required` really ends up on XObject property editors"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "It only asks to verify. The concern also does not hold: isEditorShown requires !isLoading, and applyEditField sets isLoading=false and editField in the same tick, so the fields are rendered after the $nextTick.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "isEditorShown depends on isLoading, and the XObject displayer clears isLoading in the same tick it sets editField. So after $nextTick the AJAX-loaded fields are in the DOM.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "isEditorShown only becomes true when isLoading turns false, which applyEditField does in the same tick it sets editField. After the $nextTick the AJAX-loaded editor is in the DOM, so the async concern doesn't hold → Q1 no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Q1 fails (a): no failing path can be named. DisplayerXObjectProperty.applyEditField sets isLoading=false and editField in the same tick, so the v-html inputs are rendered before the $nextTick in the isEditorShown watcher resolves. The marking is also unit-tested in BaseDisplayer.test.js, so the finding only asks to verify a race it does not show.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F20": {
+   "claim": "Add a translator comment for the new `livedata.property.mandatory=(Required)` key explaining where it is displayed.",
+   "location": "ApplicationResources.properties",
+   "quotes": {
+    "plain2b": "`livedata.property.mandatory=(Required)`. Putting the parentheses inside the translation is fine, but a key comment explaining where it's displayed would help translators."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "No written rule requires translator comments, and the sibling keys in the file have none.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "conventions/translations.md#What committers maintain",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "A translator comment would be nice to have, but surrounding keys in this file have none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "No written rule asks for translator comments, and the neighbouring keys have none. This is wording polish → Q7 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F21": {
+   "claim": "editPendingRow can send a second addEntry if the user validates another cell while the first creation is in flight (since `_new` is only removed after addEntry resolves), producing a duplicate `Title-1` page; keep an in-flight creation promise and route later edits through updateEntry.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/services/LiveDataLogic.ts",
+   "quotes": {
+    "plain2": "If the user validates a second cell while the first creation is still running, `editPendingRow` sees the row as still pending and sends a second `addEntry`... the second request finds `My title` taken and quietly creates `My title-1`... Fix: keep an \"in-flight creation\" promise on the row."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The edit bus serializes saves (EditBusService.save chains each save on runningSave), so a second edit only reaches editPendingRow after createEntry has resolved and adoptCreatedEntry has removed `_new`; the race described cannot happen.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "EditBus.save chains saves on runningSave and reads logic.getEntryId(entry) only when the queued save runs, so a second cell's save runs after the first creation finished and the id was assigned, going through updateEntry rather than a second addEntry.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "Q1 no: EditBus.save chains every save on runningSave, so a second cell's save only starts after createEntry has finished and adoptCreatedEntry has deleted _new. It then reads the new id and goes through updateEntry, so no second addEntry is sent.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F22": {
+   "claim": "Only the edited pending cell's preview is refreshed, so other cells whose display depends on the edited value are not updated.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/DisplayerXObjectProperty.vue",
+   "quotes": {
+    "plain2": "Only the edited cell is refreshed. Another cell whose display depends on the edited value will not update; that is probably acceptable, but worth knowing."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The finding itself says the behaviour is probably acceptable and only 'worth knowing'; it asks for no concrete change (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Speculative: pending cells of other properties have unchanged values, and the reviewer itself deems it acceptable; no concrete case of cross-property display dependency is shown.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q4 none: the reviewer calls the limitation 'probably acceptable, but worth knowing' and asks for no change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "false",
+    "category": "design",
+    "why": "The finding asks for no concrete change: the reviewer says the behaviour is \"probably acceptable, but worth knowing\" (fails d).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "design",
+    "why": "The reviewer only notes the limitation and says it is \"probably acceptable\". It asks for no concrete change (fails d).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "design",
+    "why": "Q4 none: the reviewer says the behaviour is probably acceptable and only worth knowing, so they ask for no change.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "none",
+     "failure": "latent",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q4"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F23": {
+   "claim": "Sighted users get only a muted \"(Required)\" header and no explanation when validating a non-mandatory cell does nothing; show a hint on the pending row such as \"Fill the required columns to create the entry\" (with screenshots on the issue).",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/layouts/table/LayoutTableHeaderNames.vue",
+   "quotes": {
+    "plain2": "Sighted users only get muted \"(Required)\" text, with no explanation when they validate a non-mandatory cell and nothing happens. Consider showing a short hint on the pending row, for example \"Fill the required columns to create the entry\"."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The table header already shows a visible '(Required)' marker, so an extra hint on the pending row is a UX improvement; no written rule or wrong outcome makes it required.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "A UX suggestion; the row keeps showing the entered value and the column is marked \"(Required)\", so an extra hint is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "A UX suggestion to add a hint on the pending row. No written rule requires it, and the change already shows '(Required)' and sets aria-required, so Q7 is none → nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F24": {
+   "claim": "The visible \"(Required)\" marker is only added in the table layout header; the cards layout, which can also create entries, shows no marker (and its title slot has no label), so add it there for WCAG compliance.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/layouts/cards/LayoutCardsCard.vue:77",
+   "quotes": {
+    "old": "The visible \"(Required)\" marker for mandatory properties is only added to the table layout header. The cards layout can also create entries (`LayoutCardsNewCard` calls `logic.addEntry()`), but its property labels show no marker."
+   },
+   "verdict": "real",
+   "category": "design",
+   "why": "R1: frontend.md commits every new feature to WCAG 2.2 AA (3.3.2 labels/instructions). The cards layout can create entries (LayoutCardsNewCard calls logic.addEntry()), but its property labels get no visible required marker; only aria-required is set.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/layouts/cards/LayoutCardsCard.vue",
+    "lines": "77-78",
+    "quote": "            <!-- Property Name -->\n            <span class=\"property-name\">{{ property.name }}:</span>"
+   },
+   "tries": 1,
+   "rule": "conventions/frontend.md#WCAG",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "design",
+     "why": "The cards layout can also create entries through a pending card (LayoutCardsNewCard calls logic.addEntry()), but only the table header shows the visible mandatory marker; card property labels don't, so sighted users of the cards layout get no indication.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/layouts/cards/LayoutCardsCard.vue",
+      "lines": "77-78",
+      "quote": "            <!-- Property Name -->\n            <span class=\"property-name\">{{ property.name }}:</span>"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "design",
+     "why": "The cards layout can start a pending row (LayoutCardsNewCard calls addEntry), and the new mandatory gating applies there too, but its property labels get no visible required marker. Q6 applies: frontend.md requires new features to meet WCAG 2.2 AA.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/layouts/cards/LayoutCardsCard.vue",
+      "lines": "76-79",
+      "quote": "          <div class=\"property-container\">\n            <!-- Property Name -->\n            <span class=\"property-name\">{{ property.name }}:</span>\n            <!-- Property Value -->"
+     },
+     "judge": "v3",
+     "rule": "conventions/frontend.md#HTML, CSS, accessibility",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F25": {
+   "claim": "Instead of replacing generate(Map) with generate(Map, Map), keep the old method and add the new one as a default method delegating to it, avoiding breaking external implementations and the Revapi ignore.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/livetable/LiveTableNewRowNamingStrategy.java:53",
+   "quotes": {
+    "plain2": "Since this is an unstable SPI that third-party strategies may implement, a `default` bridge would avoid breaking them for free: keep a default `generate(params, values)` that calls the old one. Optional.",
+    "new": "The role has been public since 18.7... so external implementations stop compiling and fail with `AbstractMethodError`. Add `default DocumentReference generate(Map<String, Object> parameters, Map<String, Object> entryValues) { return generate(parameters); }` and drop the Revapi ignore."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The interface is type-level @Unstable, so changing its signature is allowed, and the ignore is correctly marked 'documented'. A default-method bridge is optional.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "conventions/backward-compatibility.md#Choosing the `<criticality>` of a Revapi ignore",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "LiveTableNewRowNamingStrategy is annotated @Unstable, so breaking it with a justified Revapi ignore is the normal XWiki practice; keeping the old abstract method would force new implementations to implement an obsolete method.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "LiveTableNewRowNamingStrategy is @Unstable, which by definition allows breaking changes. The Revapi ignore is documented with a justification. Keeping the old abstract method would force every new implementer to implement a method that is no longer called.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "conventions/backward-compatibility.md#`@Unstable` annotation"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q1 no: LiveTableNewRowNamingStrategy is @Unstable, and backward-compatibility.md says such an API may change at any time. Changing its signature with a documented Revapi ignore is allowed, so the compatibility rule the finding relies on does not apply.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "api"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "false",
+    "category": "design",
+    "why": "LiveTableNewRowNamingStrategy is @Unstable, so breaking it is allowed, and the Revapi ignore correctly uses criticality 'documented' as the KB prescribes for breaks on @Unstable code. The suggested default method would also force new strategies such as 'title' to implement a meaningless generate(Map).",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F26": {
+   "claim": "Check whether the jacoco instructionRatio of xwiki-platform-livedata-livetable can be raised after the unit test changes.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/pom.xml",
+   "quotes": {
+    "plain2": "the unit tests in `xwiki-platform-livedata-livetable` changed. Check whether its jacoco `instructionRatio` can be raised."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The finding only asks to 'check whether' the ratio can be raised. It does not show that the achieved coverage has grown, so it names nothing that is wrong (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "A generic 'check whether coverage can be raised' reminder with no evidence that coverage actually increased.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Q6 minor: the rule only asks to raise the ratio when the achieved coverage has grown, and the finding does not show that it has.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Done once CI proves it; coverage",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "minor",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F27": {
+   "claim": "The Javadoc of getMandatoryProperties and the entryValues parameter omits the contract implementers rely on (undescribed ids disable addEntry, generate only called once mandatory values are non-blank, entryValues keyed by live data id and possibly empty).",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/livetable/LiveTableNewRowNamingStrategy.java:77",
+   "quotes": {
+    "old": "The Javadoc of the new `getMandatoryProperties` and of the new `entryValues` parameter (line 48) leaves out what an implementer of this extension point depends on: a returned id with no property descriptor disables \"addEntry\"...; `generate` is only called once every mandatory value is non-blank; `entryValues` holds the raw values keyed by live data id"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The Javadoc is incomplete about which values implementers receive and when generate is called, but it is not wrong (it already says the values are keyed by live data property id). Javadoc polish is not required.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "conventions",
+    "why": "The Javadoc already says `entryValues` is keyed \"by live data property id\". Noting that undescribed mandatory ids disable addEntry would help implementers, but this is documentation polish on an @Unstable API."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The Javadoc could say more about the contract, but the existing wording is accurate and these are minor documentation improvements on an @Unstable API.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "The contract the finding describes does match the resolver and the store. Writing it into the Javadoc of an @Unstable extension point would help, but this is a documentation improvement, not a defect.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "The Javadoc is incomplete but not wrong: it already says the values are keyed by live data property id. Adding the rest of the contract is Javadoc polish, so Q7 is none → nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F28": {
+   "claim": "The functional test can't tell whether the pending cell was rendered by the preview request since a String value looks the same when the request fails; fill a property whose rendered form differs (boolean, static list) and assert on it, making setNewEntryCell wait for rendered content and fixing its stale comment.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-docker/src/test/it/org/xwiki/livedata/test/ui/LiveDataIT.java:1081",
+   "quotes": {
+    "old": "That text appears whether the new preview request rendered the cell or failed, because `DisplayerXObjectProperty#updateViewField` falls back to the raw value... fill a pending cell whose rendered view differs from the typed value (boolean, static list, wiki-syntax text area) and wait for the rendered text.",
+    "new": "`addEntryNamedAfterItsTitle` can't tell whether the pending row's cell was rendered by the new `preview` request... Also, `TableLayoutElement#setNewEntryCell` only waits for the editor to close, and its \"Nothing else changes\" comment is no longer true. Fill the pending row with a property whose displayed form differs",
+    "six": "Rendering a pending row from its held values is never asserted. The fixture has only the String property `name`, whose preview output equals the raw value ... Give the fixture a property whose view differs from its raw value (the Boolean `IS_ACTIVE_COLUMN` → YES/NO, or a static list with labels), assert the rendered label, and have the page object wait for it.",
+    "inputs": "`addEntryNamedAfterItsTitle` asserts the pending-row cell on a `String` property, whose rendered view equals its raw value, so it cannot tell a cell rendered through the preview action from the typed value... Fill a property whose rendering differs from its raw value",
+    "inputs2": "Nothing in the new integration test would fail if a pending row stopped being rendered through the preview action. ... Add a property whose display differs from its stored value (a StaticList with value=label pairs, or a Boolean) ... and assert that the cell shows the label.",
+    "verify2": "No functional test exercises the view-mode preview request ... add a property whose rendering differs from the typed value (a StaticList label or a Boolean), and wait for and assert its rendered text before setting the title."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: the unit tests mock view()/jQuery, so the new server round-trip that renders a pending row through the preview action is untested. The IT's String value looks identical whether or not the preview succeeds, so no test fails if that rendering breaks.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-docker/src/test/it/org/xwiki/livedata/test/ui/LiveDataIT.java",
+    "lines": "1083-1085",
+    "quote": "        tableLayout.setNewEntryCell(NAME_COLUMN, NAME_COLUMN, NAME_ESTHER);\n        assertEquals(1, tableLayout.getTotalEntries());\n        assertEquals(NAME_ESTHER, tableLayout.getCellText(NAME_COLUMN, 2));"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Pick the level by the kind of code changed",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls",
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/strategy.md#URLs and runtime configuration in functional tests"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The new client-side preview POST that renders pending cells is only unit-tested with mocks. The IT fills a String property whose raw value looks the same as its rendered form, so it can't detect whether the preview request works against the server. setNewEntryCell's \"Nothing else changes\" comment is also stale now that a preview request runs.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-docker/src/test/it/org/xwiki/livedata/test/ui/LiveDataIT.java",
+      "lines": "1083-1085",
+      "quote": "        tableLayout.setNewEntryCell(NAME_COLUMN, NAME_COLUMN, NAME_ESTHER);\n        assertEquals(1, tableLayout.getTotalEntries());\n        assertEquals(NAME_ESTHER, tableLayout.getCellText(NAME_COLUMN, 2));"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "A row with no entry yet gets its cells from a `view` request, and DisplayerXObjectProperty falls back to the raw value when that request fails. The IT only checks a String whose rendered form equals the raw value, so it passes whether or not the pending-values rendering works.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-docker/src/test/it/org/xwiki/livedata/test/ui/LiveDataIT.java",
+      "lines": "1082-1085",
+      "quote": "        tableLayout.startNewEntry();\n        tableLayout.setNewEntryCell(NAME_COLUMN, NAME_COLUMN, NAME_ESTHER);\n        assertEquals(1, tableLayout.getTotalEntries());\n        assertEquals(NAME_ESTHER, tableLayout.getCellText(NAME_COLUMN, 2));"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Assert outcomes, not calls"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The String fixture renders the same whether or not the preview request succeeds, so the IT never proves the server-side preview path. setNewEntryCell also waits only for the editor to close, not for the re-render its own action triggers, which the rule 'a page-object action waits for its own outcome' requires.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-pageobjects/src/main/java/org/xwiki/livedata/test/po/TableLayoutElement.java",
+      "lines": "972-978",
+      "quote": "    public void setNewEntryCell(String columnLabel, String fieldName, String value)\n    {\n        WebElement input = setNewEntryCell(countRows(), columnLabel, getClassFieldSelector(fieldName), value);\n        input.sendKeys(Keys.ENTER);\n        // Nothing else changes, since no entry is created, so we only wait for the editor to be closed.\n        getDriver().waitUntilCondition(ExpectedConditions.invisibilityOf(input));\n    }"
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F29": {
+   "claim": "The public `mandatory` descriptor field doesn't document whether it is computed by the source or configured by the author, and configured values are enforced only client-side (and a configured false is overridden); document the contract or enforce descriptor-flagged mandatory properties in the store.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-api/src/main/java/org/xwiki/livedata/LiveDataPropertyDescriptor.java:572",
+   "quotes": {
+    "new": "The new public `mandatory` descriptor field doesn't say whether the source computes it or the macro author configures it, and the two are enforced differently... State the contract in the javadoc, or have the store also enforce descriptors flagged mandatory.",
+    "inputs2": "A `mandatory: true` set in a macro's configuration is therefore enforced by the browser and ignored by the server ... Either say in the Javadoc that the source computes the flag, or have the store also check the descriptors flagged in the resolved configuration."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Only the resolver is meant to compute the flag, and the store already enforces what the strategy declares. A value an author configures is only a client-side UX hint, and no current setup produces a wrong outcome, so documenting it would be polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "The concern about author-configured mandatory flags vs. server enforcement is largely theoretical; the Javadoc is accurate for the strategy-driven use introduced here.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "The Javadoc already states what the flag means (a value is required before an entry can be created). Saying how the flag is set and enforced would be nicer, but no concrete failure is shown.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "A mandatory flag set by the macro author is only enforced by the client. That matters only when an author sets the flag by hand, which no current caller does, so Q5 is latent → nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F30": {
+   "claim": "The IT's `assertEquals(1, tableLayout.getTotalEntries())` runs before any async creation could finish, so it proves nothing; assert on settled state instead (no error notification, row still pending showing the value).",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-docker/src/test/it/org/xwiki/livedata/test/ui/LiveDataIT.java:1083",
+   "quotes": {
+    "new": "`assertEquals(1, tableLayout.getTotalEntries())` reads the count right after the cell is validated, before any asynchronous creation could finish... Assert on something that settles instead: no error notification is shown, and the row is still pending and showing Esther."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: setNewEntryCell only waits for the editor to close, so the count is read before any asynchronous creation could finish. That assertion proves nothing about the row being held back.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-docker/src/test/it/org/xwiki/livedata/test/ui/LiveDataIT.java",
+    "lines": "1083-1084",
+    "quote": "        tableLayout.setNewEntryCell(NAME_COLUMN, NAME_COLUMN, NAME_ESTHER);\n        assertEquals(1, tableLayout.getTotalEntries());"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "setNewEntryCell only waits for the editor to close. The entry count is read immediately, so a wrongly triggered asynchronous creation would not have updated the count yet, and the assertion that nothing is created can't fail.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-docker/src/test/it/org/xwiki/livedata/test/ui/LiveDataIT.java",
+      "lines": "1082-1084",
+      "quote": "        tableLayout.startNewEntry();\n        tableLayout.setNewEntryCell(NAME_COLUMN, NAME_COLUMN, NAME_ESTHER);\n        assertEquals(1, tableLayout.getTotalEntries());"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The count assertion is weak, but later steps still catch a revert: the name must be in the created entry and the creation helper waits for the count to grow. It is a weak assertion next to valid ones, so Q7 is none → nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F31": {
+   "claim": "No test mixes described and undescribed mandatory properties, so the `undescribedProperties.isEmpty()` guard in setMandatory is untested; add such a test and assert addEntry is present in addEntryMarksTheMandatoryProperties.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/test/java/org/xwiki/livedata/internal/livetable/DefaultLiveDataConfigurationResolverTest.java:188",
+   "quotes": {
+    "new": "No test mixes described and undescribed mandatory properties, so the `if (undescribedProperties.isEmpty())` guard in `setMandatory` can be deleted with the suite staying green. Add a test where `doc.title` is described and `status` is not",
+    "inputs": "`addEntryMarksTheMandatoryProperties` only checks the `mandatory` flags; no test covers \"the strategy has mandatory properties, all described, and `addEntry` is still added\". Add an `assertTrue(...anyMatch(\"addEntry\"...))`",
+    "inputs2": "`addEntryMarksTheMandatoryProperties` never asserts that the `addEntry` action is still there, and no test covers one mandatory property described and another not. Assert the action is present ... Add the mixed case"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: the two new tests cover only 'all described' and 'none described'. Removing the guard that skips flagging descriptors when some are undescribed leaves both green.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/DefaultLiveDataConfigurationResolver.java",
+    "lines": "159-160",
+    "quote": "        if (undescribedProperties.isEmpty()) {\n            descriptors.forEach(descriptor -> descriptor.setMandatory(true));"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Pick the level by the kind of code changed"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "A mutation-style gap on a small guard; the main paths (described and undescribed mandatory properties) are tested.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q7 test: one existing test has no descriptors and the other has all of them, so the guard in setMandatory can be deleted with every test still passing.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/DefaultLiveDataConfigurationResolver.java",
+      "lines": "159-161",
+      "quote": "        if (undescribedProperties.isEmpty()) {\n            descriptors.forEach(descriptor -> descriptor.setMandatory(true));\n        }"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F32": {
+   "claim": "editPendingRow is new code using Promise.resolve()/returned promises; rewrite it with async/await.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/services/LiveDataLogic.ts:1793",
+   "quotes": {
+    "new": "`editPendingRow` is new code written with `Promise.resolve()` / returned promises. Make it `private async editPendingRow(...)` with `return;` and `await this.createEntry(...)`.",
+    "gen": "The new `editPendingRow` returns `Promise.resolve()` or a promise explicitly. Make it `private async` and use `return;` and `await this.createEntry(...)` instead, since new code should use async/await.",
+    "six": "The new `editPendingRow` returns `Promise.resolve()` explicitly. Write it as `private async` with a plain `return` and `await this.createEntry(...)`.",
+    "inputs": "The new `editPendingRow` returns a hand-built `Promise.resolve()`; declare it `private async ... : Promise<void>` with a bare `return;`, like `createEntry` next to it"
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "No written XWiki rule requires async/await, and the code this replaces in the same file used `return Promise.resolve()` too.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Returning Promise.resolve() or the createEntry promise is correct; switching to async/await is purely stylistic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "Q1 no: no written rule requires async/await, and the surrounding setValues already returns Promise.resolve() the same way.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F33": {
+   "claim": "No test covers useTransformation() true with a null entity reference name strategy; add a test where the manager returns null and the raw title is used.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/test/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategyTest.java:117",
+   "quotes": {
+    "new": "No test covers `useTransformation()` true with a null `getEntityReferenceNameStrategy()`, so the `nameStrategy != null` check can be removed without any test failing. Add a test where the manager returns null and the raw title is used."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: DefaultEntityNameValidationManager can return null (unknown hint), yet no test has useTransformation() true with a null strategy. Dropping `nameStrategy != null` causes an NPE and every test still passes.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+    "lines": "104-106",
+    "quote": "        EntityNameValidation nameStrategy = this.entityNameValidationManager.getEntityReferenceNameStrategy();\n        // Admins can turn the transformation off, in which case the other ways of creating a page keep the title as is.\n        if (this.entityNameValidationConfiguration.useTransformation() && nameStrategy != null) {"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "A mutation-style coverage gap on a defensive null check, which is minor.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q7 test: DefaultEntityNameValidationManager returns null when the strategy lookup fails, yet no test covers transformation enabled with a null strategy. The nameStrategy != null check can therefore be removed with every test still passing.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+      "lines": "106",
+      "quote": "        if (this.entityNameValidationConfiguration.useTransformation() && nameStrategy != null) {"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "R3: DefaultEntityNameValidationManager returns null when the configured hint has no component, and the change guards against that with `nameStrategy != null`. No test sets useTransformation() to true with a null strategy, so removing the guard breaks no test.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "DefaultEntityNameValidationManager returns null when the configured hint can't be looked up, so the null path can happen. No test sets useTransformation() to true while the strategy is null, so removing the new `nameStrategy != null` guard breaks no test (R3).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "Q7 test: DefaultEntityNameValidationManager returns null when the configured hint cannot be looked up, and no test fails if the new `nameStrategy != null` guard is removed (that would cause an NPE).",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "test"
+    },
+    "decidedBy": "Q7"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F34": {
+   "claim": "The javadoc of TableLayoutElement#createNewEntry (and createNewEntryFromDocumentProperty) still says filling the cell creates the entry; update it to mention mandatory values and setNewEntryCell.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-pageobjects/src/main/java/org/xwiki/livedata/test/po/TableLayoutElement.java:935",
+   "quotes": {
+    "new": "The javadoc of `createNewEntry(String, String, String)`, and its copy on `createNewEntryFromDocumentProperty`, still says filling the cell \"creates the entry\"... Say that the cell must complete the row's mandatory values, and otherwise to use `setNewEntryCell`.",
+    "inputs2": "The `createNewEntry` Javadoc still says filling the field \"creates the entry\", but with a mandatory value still missing the method now times out. Say that it must set the last value the entry needs, and point to `setNewEntryCell` for the others"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The Javadoc of the page-object methods is now imprecise, but this is Javadoc polish on test code, which is not API.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The createNewEntry Javadoc is still correct for its intended use (the cell that completes the row); clarifying it is cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "createNewEntry does create the entry and waits for it. The Javadoc describes what the method does, the caller is responsible for meeting the precondition, and startNewEntry's Javadoc already points to setNewEntryCell. Spelling out the mandatory-values precondition would only be a small doc tweak.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Javadoc wording on a test page object; startNewEntry and setNewEntryCell already explain the mandatory values. Q7 none → nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The Javadoc of createNewEntry and createNewEntryFromDocumentProperty does not say the entry is only created once the mandatory values are set, so the finding is fair. Adding that precondition is only Javadoc polish on a test page object, which none of R1–R4 covers.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "Since mandatory properties were added, filling one cell no longer always creates the entry, so the unchanged createNewEntry Javadoc and the new copy on createNewEntryFromDocumentProperty are incomplete. This is only Javadoc polish on test page objects, so none of R1–R4 applies.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "Q7 none: this is Javadoc polish on test page objects. startNewEntry and setNewEntryCell already describe the mandatory-value case, and the KB documentation rules are about xwiki.org docs, not Javadoc.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q7"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F35": {
+   "claim": "The BaseDisplayer comment \"Applying the edit creates the entry of a new row\" contradicts the new comment about rows waiting for mandatory values; qualify it.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/BaseDisplayer.vue:335",
+   "quotes": {
+    "new": "\"Applying the edit creates the entry of a new row, through the edit bus.\" contradicts the new comment four lines below (\"A row still waiting for a mandatory value has no entry yet\"). Qualify it with \"once the row holds its mandatory values\".",
+    "six": "The comment \"Applying the edit creates the entry of a new row, through the edit bus.\" is no longer always true, since `editPendingRow` holds the value until every mandatory property has one. Merge it with the comment below it into one accurate sentence.",
+    "inputs": "The comment \"Applying the edit creates the entry of a new row, through the edit bus.\" no longer holds: creation now waits for every mandatory value... Reword and merge the two",
+    "verify2": "\"Applying the edit creates the entry of a new row, through the edit bus.\" is contradicted by the new comment four lines below ... Reword it, e.g. \"…through the edit bus, once the row holds every mandatory value.\""
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The comment in onEnter, a method the change touches, is now stale, but fixing it is comment polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "A slightly imprecise comment that the following comment already qualifies; cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The comment in the edited onEnter is now stale, but fixing it is comment polish, so Q7 is none → nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The untouched comment on line 336 is now inaccurate because of the change: editPendingRow holds the value until every mandatory property has one. Fixing it is comment polish, so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   }
+  },
+  "F36": {
+   "claim": "The new isMandatory()/setMandatory(Boolean) methods on the stable LiveDataPropertyDescriptor have @since but no @Unstable, so they become stable API immediately; add @Unstable.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-api/src/main/java/org/xwiki/livedata/LiveDataPropertyDescriptor.java:571",
+   "quotes": {
+    "gen": "The new `isMandatory()`/`setMandatory(Boolean)` methods on `LiveDataPropertyDescriptor` have `@since 18.10.0RC1` but no `@Unstable`. That class is not `@Unstable`, so these methods are stable API from their first release.",
+    "six": "The new public `isMandatory()`/`setMandatory(Boolean)` on the stable `LiveDataPropertyDescriptor` have `@since 18.10.0RC1` but no `@Unstable`, so they become stable API as soon as they are released. Add `@Unstable` to both.",
+    "inputs": "The new public `isMandatory()` and `setMandatory(Boolean)` of `LiveDataPropertyDescriptor` carry `@since 18.10.0RC1` but no `@Unstable`... Add `@Unstable` next to `@since` on both",
+    "inputs2": "The new public `LiveDataPropertyDescriptor#isMandatory` and `#setMandatory` have `@since 18.10.0RC1` but no `@Unstable`. The class is a stable public type, so they become stable API as soon as this ships. Add `@Unstable` next to each `@since`",
+    "verify2": "New public members with `@since 18.10.0RC1` lack `@Unstable`: `LiveDataPropertyDescriptor#isMandatory`/`#setMandatory` (the class is not `@Unstable`)"
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: new public API must carry @Unstable next to @since. isMandatory/setMandatory on the public LiveDataPropertyDescriptor have only @since.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-api/src/main/java/org/xwiki/livedata/LiveDataPropertyDescriptor.java",
+    "lines": "570-572",
+    "quote": "     * @since 18.10.0RC1\n     */\n    public Boolean isMandatory()"
+   },
+   "tries": 1,
+   "rule": "conventions/backward-compatibility.md#`@Unstable` annotation",
+   "judge": "v4",
+   "rules": [
+    "conventions/backward-compatibility.md#`@Unstable` annotation",
+    "conventions/backward-compatibility.md#Deprecation"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "LiveDataPropertyDescriptor has been stable API since 12.10 and has no type-level @Unstable. XWiki convention is to mark new public methods on stable API with @Unstable, and these two have only @since.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-api/src/main/java/org/xwiki/livedata/LiveDataPropertyDescriptor.java",
+      "lines": "566-586",
+      "quote": "    /**\n     * @return whether a value is required for this property before a new entry can be created; {@code false} or\n     *         {@code null} when the property is not required\n     * @since 18.10.0RC1\n     */\n    public Boolean isMandatory()\n    {\n        return this.mandatory;\n    }\n\n    /**\n     * Sets whether a value is required for this property before a new entry can be created.\n     *\n     * @param mandatory {@code true} if a new entry can only be created once this property has a value, {@code false}\n     *            or {@code null} otherwise\n     * @since 18.10.0RC1\n     */\n    public void setMandatory(Boolean mandatory)\n    {\n        this.mandatory = mandatory;\n    }"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "isMandatory/setMandatory are new public API members on the public LiveDataPropertyDescriptor class. They carry @since 18.10.0RC1 but no @Unstable, which the KB requires on new public API.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-api/src/main/java/org/xwiki/livedata/LiveDataPropertyDescriptor.java",
+      "lines": "567-587",
+      "quote": "    /**\n     * @return whether a value is required for this property before a new entry can be created; {@code false} or\n     *         {@code null} when the property is not required\n     * @since 18.10.0RC1\n     */\n    public Boolean isMandatory()\n    {\n        return this.mandatory;\n    }\n\n    /**\n     * Sets whether a value is required for this property before a new entry can be created.\n     *\n     * @param mandatory {@code true} if a new entry can only be created once this property has a value, {@code false}\n     *            or {@code null} otherwise\n     * @since 18.10.0RC1\n     */\n    public void setMandatory(Boolean mandatory)\n    {\n        this.mandatory = mandatory;\n    }"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/backward-compatibility.md#`@Unstable` annotation"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "Q6 applies: new public methods on the stable LiveDataPropertyDescriptor have @since 18.10.0RC1 but no @Unstable, which the rule requires.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-api/src/main/java/org/xwiki/livedata/LiveDataPropertyDescriptor.java",
+      "lines": "567-575",
+      "quote": "    /**\n     * @return whether a value is required for this property before a new entry can be created; {@code false} or\n     *         {@code null} when the property is not required\n     * @since 18.10.0RC1\n     */\n    public Boolean isMandatory()\n    {\n        return this.mandatory;\n    }"
+     },
+     "judge": "v3",
+     "rule": "conventions/backward-compatibility.md#`@Unstable` annotation",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "api"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F37": {
+   "claim": "The new generate(Map, Map) and getMandatoryProperties members of LiveTableNewRowNamingStrategy carry a member-level @since but no member-level @Unstable, so they would be promoted with the older type-level annotation; add @Unstable next to each @since.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/livetable/LiveTableNewRowNamingStrategy.java:84",
+   "quotes": {
+    "gen": "The same applies to the new `generate(Map, Map)` and `getMandatoryProperties` members of `LiveTableNewRowNamingStrategy`. Add `@Unstable` next to each new `@since`.",
+    "six": "`generate(Map, Map)` and the new `getMandatoryProperties(Map)` carry a member-level `@since 18.10.0RC1` but no member-level `@Unstable`. The type-level one is dated 18.7.0RC1, so these members would be promoted along with it without their own cycle.",
+    "inputs": "The reshaped `generate(Map, Map)` and the new `getMandatoryProperties(Map)` of `LiveTableNewRowNamingStrategy` have `@since 18.10.0RC1` but no `@Unstable` of their own... Add `@Unstable` on both",
+    "inputs2": "the rule also covers `LiveTableNewRowNamingStrategy#getMandatoryProperties` and the new `generate(Map, Map)`, even though that interface is already `@Unstable`.",
+    "verify2": "and `LiveTableNewRowNamingStrategy#generate(Map, Map)`/`#getMandatoryProperties`. The rule asks for it on the member \"even on a new member of an existing type that is already `@Unstable`\". Add `@Unstable` next to each `@since`."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the rule puts @Unstable wherever @since goes, 'even on a new member of an existing type that is already @Unstable'. The new generate(Map, Map) and getMandatoryProperties have @since 18.10.0RC1 but no @Unstable.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/livetable/LiveTableNewRowNamingStrategy.java",
+    "lines": "83-85",
+    "quote": "     * @since 18.10.0RC1\n     */\n    default Set<String> getMandatoryProperties(Map<String, Object> parameters)"
+   },
+   "tries": 1,
+   "rule": "conventions/backward-compatibility.md#`@Unstable` annotation",
+   "judge": "v4",
+   "rules": [
+    "conventions/backward-compatibility.md#`@Unstable` annotation",
+    "conventions/backward-compatibility.md#Deprecation"
+   ],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The whole interface is already @Unstable, so its members are unstable too. The existing getNewEntryLocation (@since 18.9.0RC1) also has no member-level @Unstable, so this file's practice doesn't call for adding it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The KB says @Unstable goes where @since goes, even on a new member of a type that is already @Unstable. generate(Map, Map) and getMandatoryProperties have a member-level @since 18.10.0RC1 but no @Unstable.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/livetable/LiveTableNewRowNamingStrategy.java",
+      "lines": "78-88",
+      "quote": "    /**\n     * Returns the properties this strategy needs a value for, which no entry can be created without.\n     *\n     * @param parameters the live data source parameters\n     * @return the live data ids of the properties that must hold a value, empty when the strategy needs none\n     * @since 18.10.0RC1\n     */\n    default Set<String> getMandatoryProperties(Map<String, Object> parameters)\n    {\n        return Set.of();\n    }"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/backward-compatibility.md#`@Unstable` annotation"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "Q6 applies: the rule says @Unstable goes wherever @since goes, 'even on a new member of an existing type that is already @Unstable'. Both new members have a member-level @since but no @Unstable.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/livetable/LiveTableNewRowNamingStrategy.java",
+      "lines": "83-85",
+      "quote": "     * @since 18.10.0RC1\n     */\n    default Set<String> getMandatoryProperties(Map<String, Object> parameters)"
+     },
+     "judge": "v3",
+     "rule": "conventions/backward-compatibility.md#`@Unstable` annotation",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "api"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F38": {
+   "claim": "`getTableLayout().waitUntilReady()` waits twice since getTableLayout() already calls waitUntilReady(); call getTableLayout() alone.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-test/xwiki-platform-livedata-test-pageobjects/src/main/java/org/xwiki/livedata/test/po/LiveDataElement.java:156",
+   "quotes": {
+    "gen": "`getTableLayout().waitUntilReady()` waits twice, because `getTableLayout()` already calls `waitUntilReady()`. Call `getTableLayout();` on its own."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "getTableLayout() already waits, so the second wait is redundant, and redundant code is not a merge blocker.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct: getTableLayout() already calls waitUntilReady(), so the second call is redundant. It only costs a quick extra check in a test page object.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "getTableLayout() already waits until ready, so the extra waitUntilReady() call is redundant but harmless. Q7 none → nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "Correct: getTableLayout() already calls waitUntilReady(), so the second call is redundant. It returns immediately and has no functional impact.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F39": {
+   "claim": "toFormFields prefixes every pending value with the class of the rendered cell, so properties of another class (<property>_class) are posted under the wrong class; resolve the class per property or send only the cell's own class.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayerXObjectPropertyHelper.js:115",
+   "quotes": {
+    "six": "`toFormFields` prefixes every pending value with the class of the cell being rendered. A property that belongs to another class (`<property>_class=Other.Class`) is posted as `Main.Class_0_prop`, so the preview either drops it or applies it to the wrong object. Resolve the class per property"
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "The values are only posted to the preview action, so nothing is saved. A cell's own value always gets the right class, and a misprefixed value from another class only matters when a cell's display depends on another class's property, which no current setup shows.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "getClassName() supports a per-property `<property>_class`, but toFormFields prefixes every pending value with the class of the cell being rendered. In a live data that mixes classes, values of other classes are posted under the wrong object, so the preview drops them or applies them to the wrong object.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayerXObjectPropertyHelper.js",
+      "lines": "107-118",
+      "quote": "function toFormFields(pendingValues, className) {\n  return Object.fromEntries(\n    Object.entries(pendingValues)\n      // Document properties are not read from the object, and the field listing the properties to\n      // convert from HTML already holds their form names.\n      .filter(([name]) => !name.startsWith(\"doc.\"))\n      .map(([name, value]) =>\n        name === HTML_CONVERSION_FIELD\n          ? [name, value]\n          : [`${className}_0_${name}`, value],\n      ),\n  );"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "The cell's own value is always sent under the right class. A misprefixed value from another class only matters in a preview-only render, and only if the cell's display depends on that other property, which needs a <prop>_class configuration. So Q5 is latent → nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "toFormFields does post every pending value under the cell's own class, even for properties mapped to another class with <property>_class. But the cell's own property is always posted correctly, and the preview only renders that property. A wrong result would need a multi-class Live Data whose cell display depends on a property of another class, which is negligible (no R2).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "toFormFields does prefix every pending value with the rendered cell's class, so a property declared through `<prop>_class` is posted under the wrong class. The cell's own value is still posted under the right class, though. A wrong result needs a same-named property in both classes or a display that depends on the other values, which no current setup is shown to produce. R2 does not clearly hold.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "Q5 latent: the rendered cell's own property always gets the right class prefix. Only other-class pending values are mis-prefixed, which matters only when a displayer depends on another class's property, and no current caller is shown to do that.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "latent",
+     "rule": "none",
+     "weight": "behaviour"
+    },
+    "decidedBy": "Q5"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F40": {
+   "claim": "`mandatory` is only enforced on creation, yet aria-required is set on every row and the header shows \"(Required)\" for the whole column, so existing entries are announced as required though clearing them is saved; mark only the pending row or enforce on update too.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/BaseDisplayer.vue:249",
+   "quotes": {
+    "six": "`mandatory` only means \"required before a new entry is created\" and is only enforced on creation, but `markMandatoryFields()` sets `aria-required` on every row. In edit mode the header also shows \"(Required)\" for the whole column. ... Either mark only the pending row (`mandatory && entry._new`, with matching header wording), or enforce the flag on update too.",
+    "verify2": "`aria-required` and the \"(Required)\" header mark apply to every row in edit mode, but the value is only required when an entry is created. ... Mark fields as required only on `entry._new` rows (and word the header mark to match), or also enforce the check on update."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "aria-required is indeed set on every row while only creation enforces it, but announcing a title as required on existing entries causes no wrong data outcome; it is a wording/semantics refinement.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "real",
+    "category": "design",
+    "why": "`mandatory` is documented as \"required before a new entry can be created\", and it is only enforced in editPendingRow and checkMandatoryProperties. But markMandatoryFields sets aria-required on the editor of every row, and the header shows \"(Required)\" for the whole column in edit mode. Assistive technologies therefore announce existing entries' fields as required, even though clearing them is accepted and saved."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "design",
+     "why": "`mandatory` is only enforced when a new entry is created (getMissingMandatoryProperties), yet markMandatoryFields sets aria-required on the fields of every row, including existing entries. Assistive technologies therefore announce a requirement that isn't enforced when existing entries are edited.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/BaseDisplayer.vue",
+      "lines": "249-257",
+      "quote": "    // Tell assistive technologies which fields an entry cannot be created without.\n    markMandatoryFields() {\n      const editBlock = this.$refs[\"editBlock\"];\n      if (editBlock && this.propertyDescriptor?.mandatory) {\n        editBlock\n          .querySelectorAll(\"input:not([type=hidden]), select, textarea\")\n          .forEach((field) => field.setAttribute(\"aria-required\", \"true\"));\n      }\n    },"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "Q5 reachable: markMandatoryFields sets aria-required on the editor of every row, so editing doc.title of an existing entry announces it as required. The store only checks mandatory values on creation, so clearing it is saved, which contradicts the flag's own 'before a new entry can be created' meaning.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/BaseDisplayer.vue",
+      "lines": "250-257",
+      "quote": "    markMandatoryFields() {\n      const editBlock = this.$refs[\"editBlock\"];\n      if (editBlock && this.propertyDescriptor?.mandatory) {\n        editBlock\n          .querySelectorAll(\"input:not([type=hidden]), select, textarea\")\n          .forEach((field) => field.setAttribute(\"aria-required\", \"true\"));\n      }\n    },"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "reachable",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "markMandatoryFields sets aria-required on the editor of any row, yet mandatory is only enforced when an entry is created. However, the header comment shows that showing the column as \"(Required)\" in edit mode is intended. The only effect is a slightly inaccurate accessibility announcement on existing rows, with no data harm (no R2).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "markMandatoryFields sets aria-required on the edit fields of every row, and the header shows the mandatory label in edit mode, while the check is only enforced at creation. This is an accessibility and labelling inconsistency, not a functional bug or broken contract, so none of R1–R4 clearly holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "bug",
+    "why": "Q5 reachable: with the title strategy in edit mode, editing doc.title on an existing row marks the field aria-required and the header shows \"(Required)\". Yet save() only checks mandatory properties when creating an entry, so clearing the title is accepted.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "reachable",
+     "rule": "none",
+     "weight": "behaviour"
+    },
+    "decidedBy": "Q5"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F41": {
+   "claim": "The resolver's setMandatory method name hides that it returns undescribed properties and marks nothing unless all are described, and clashes with the bean setter; rename it (e.g. markMandatoryProperties) and document this in its Javadoc.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/DefaultLiveDataConfigurationResolver.java:147",
+   "quotes": {
+    "six": "The name `setMandatory` hides that the method returns the undescribed properties and marks nothing unless every mandatory property is described, and it clashes with the new bean setter of the same name. Rename it (e.g. `markMandatoryProperties`) and say this in its Javadoc."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The private method's Javadoc gives the return value but not that it marks nothing unless every property is described, so the point holds. It is only naming and Javadoc polish on a private helper, so none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "This is a naming and Javadoc concern about a private helper whose @return already documents the undescribed properties. Renaming it is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Naming a private helper is a matter of taste. Its Javadoc already says it returns the mandatory properties that have no descriptor.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The new private helper does return the undescribed properties and only marks descriptors when all exist, which its Javadoc partly states. Renaming it and adding to the Javadoc is naming polish on a private method, with no written rule behind it (Q7 none), so this is a nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F42": {
+   "claim": "The title strategy's 'page already exists' check only tests the terminal page Location.Name, not the nested page Location.Name.WebHome, so a row titled like an existing nested page creates a shadowing terminal page; treat the candidate as taken when either form exists and add a test.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java:78",
+   "quotes": {
+    "inputs": "The \"a page with the same title already exists\" check only tests the terminal page `Location.Name`, never the nested page `Location.Name.WebHome` that the regular Create UI produces. ... Treat the candidate as taken when either form exists ... and add a test for it"
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "R2: the title is user input, and generate() only checks the terminal Location.Name. A title that matches an existing nested page Location.Name.WebHome in the configured location creates a terminal page that shadows it when the page is resolved from its URL. No test covers this.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+    "lines": "76-82",
+    "quote": "        DocumentReference candidate = new DocumentReference(name, location);\n        // The title is what the user typed, so two entries can legitimately want the same name. The extra entries get\n        // a suffix rather than a failure.\n        for (int suffix = 1; this.modelBridge.exists(candidate); suffix++) {\n            candidate = new DocumentReference(String.format(\"%s-%d\", name, suffix), location);\n        }\n        return candidate;"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "The suffix loop is there to avoid collisions with existing pages, but it only checks the terminal page `Location.Name`. Nested pages (`Location.Name.WebHome`) are XWiki's default page form, so a typed title that matches an existing nested page creates a terminal sibling. That sibling then takes over the `/Location/Name` URL from the nested page, and no test covers this case.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+      "lines": "76-81",
+      "quote": "        DocumentReference candidate = new DocumentReference(name, location);\n        // The title is what the user typed, so two entries can legitimately want the same name. The extra entries get\n        // a suffix rather than a failure.\n        for (int suffix = 1; this.modelBridge.exists(candidate); suffix++) {\n            candidate = new DocumentReference(String.format(\"%s-%d\", name, suffix), location);\n        }"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "The new generate() only checks whether the terminal page Location.Name exists. If a user has already created a nested page Location.Name.WebHome through the regular Create UI, a row with that title creates a terminal page that takes over the nested page's URL. Since users can reach this case today (Q5 reachable), it is a real behaviour bug.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/main/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategy.java",
+      "lines": "76-82",
+      "quote": "        DocumentReference candidate = new DocumentReference(name, location);\n        // The title is what the user typed, so two entries can legitimately want the same name. The extra entries get\n        // a suffix rather than a failure.\n        for (int suffix = 1; this.modelBridge.exists(candidate); suffix++) {\n            candidate = new DocumentReference(String.format(\"%s-%d\", name, suffix), location);\n        }\n        return candidate;"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "reachable",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "The core CreateAction also only checks whether the exact target document exists (handler.isDocumentAlreadyExisting(newDocument)), with no check of the terminal/nested counterpart. The entries are terminal pages in a dedicated data location, so the scenario is speculative and the code matches existing platform behaviour.",
+    "judge": "rules-1"
+   },
+   "v4a": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "The existence check only tests the terminal Location.Name reference, so a nested Location.Name.WebHome page with the same name is missed. But entries made by this strategy are terminal pages, and a collision needs a user-created nested page in the Live Data location with exactly the same title. That edge case leaves both documents intact, so R2 does not clearly hold.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "generate() only checks whether the terminal page Location.Name exists. A collision needs a nested page with exactly the transformed title under the new-row location, which is a dedicated location filled with terminal pages by the naming strategies. No current default setup is shown to produce that, so R2 does not clearly hold.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "bug",
+    "why": "Q5 reachable: when newRowLocation is a content space with nested child pages (Location.Name.WebHome), a row titled \"Name\" passes the exists() check and creates the terminal page Location.Name. That page takes over the /view/Location/Name URL.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "reachable",
+     "rule": "none",
+     "weight": "behaviour"
+    },
+    "decidedBy": "Q5"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F43": {
+   "claim": "The doc.* key filter is duplicated in getPendingValues (DisplayerXObjectProperty.vue) and toFormFields; keep it only in toFormFields.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/displayers/DisplayerXObjectProperty.vue:172",
+   "quotes": {
+    "inputs2": "`getPendingValues` filters out `doc.*` keys, and `toFormFields` (`displayerXObjectPropertyHelper.js:112`) filters them out again. Keep the `doc.` filter only in `toFormFields`, which is the one under test.",
+    "verify2": "`toFormFields` drops `doc.*` keys that its only caller's input (`getPendingValues` ...) has already dropped, so the rule is written twice. Keep it in `toFormFields` (its test relies on it) and let `getPendingValues` drop only the `_` keys."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "getPendingValues already drops the doc.* keys before toFormFields, its only caller, filters them again, so the rule is written twice. That is redundant code with no wrong outcome, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Correct: `getPendingValues` drops `doc.*` keys, and `toFormFields`, which only ever receives that output, drops them again. Writing the filter twice is harmless, though, and cleaning it up is minor.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    }
+   ]
+  },
+  "F44": {
+   "claim": "TitleLiveTableNewRowNamingStrategyTest's isCreationAllowed, isCreationAllowedWithoutEditRight and getNewEntryLocation tests duplicate base-class coverage already in UUIDLiveTableNewRowNamingStrategyTest; drop them.",
+   "location": "xwiki-platform-core/xwiki-platform-livedata/xwiki-platform-livedata-livetable/src/test/java/org/xwiki/livedata/internal/livetable/TitleLiveTableNewRowNamingStrategyTest.java:187",
+   "quotes": {
+    "inputs2": "`isCreationAllowed`, `isCreationAllowedWithoutEditRight` and `getNewEntryLocation` only test base-class code that `UUIDLiveTableNewRowNamingStrategyTest` already covers. Drop them here and keep the `generate*` and `getMandatoryProperties` tests."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "These three tests exercise AbstractLocationLiveTableNewRowNamingStrategy code that UUIDLiveTableNewRowNamingStrategyTest already covers with the same assertions. Redundant tests are test hygiene, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "`TitleLiveTableNewRowNamingStrategy` does not override `isCreationAllowed` or `getNewEntryLocation`, so these three new tests repeat base-class checks that `UUIDLiveTableNewRowNamingStrategyTest` already makes with the same assertions. Dropping them is reasonable but minor; redundant coverage does no harm.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#When two tests check the same thing"
+    }
+   ]
+  }
+ },
+ "cost": 13.384362
+}

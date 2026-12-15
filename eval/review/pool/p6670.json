@@ -1,0 +1,1157 @@
+{
+ "id": "p6670",
+ "next": 16,
+ "arms": {
+  "new": {
+   "hash": "06aa7c0aa2e24e62",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`waitReady()` can now fail with \"the indexer stopped\", but the type that signals it, `SolrIndexerStoppedException`, sits in the implementation package (`org.xwiki.search.solr.internal`), and `SolrIndexer#waitReady()` does not mention it. ... Consider moving it to `org.xwiki.search.solr.internal.api`, next to `SolrIndexerException`, and adding a sentence to the `waitReady()` javadoc about it."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2"
+   ]
+  },
+  "plain": {
+   "hash": "42c94eff88c9965e",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`SolrIndexerStoppedException` lives in `org.xwiki.search.solr.internal`, while `SolrIndexerException` is in `...internal.api`. Both are internal, so it doesn't matter for compatibility, but `internal.api` would sit next to its sibling."
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F4",
+    "F6",
+    "F7",
+    "F8",
+    "F12"
+   ]
+  },
+  "plain2b": {
+   "hash": "5bf0b6d8b74355cd",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "old": {
+   "hash": "cf9702aae0c740cf",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`SolrIndexerStoppedException` is now part of what callers of the `SolrIndexer` role rely on from `waitReady()`, yet it sits in the implementation package next to `DefaultSolrIndexer`. ... Consider moving it to `internal.api` and documenting the stopped case on `SolrIndexer#waitReady()`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2"
+   ]
+  },
+  "plain2": {
+   "hash": "e186bce2522a7169",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F5",
+    "F6",
+    "F7",
+    "F12"
+   ]
+  },
+  "six": {
+   "hash": "9ba398cd5e80b0c8",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`IndexerJob` now relies on `SolrIndexer.waitReady()` failing with `SolrIndexerStoppedException`. Nothing on the interface says so, and the class sits in the implementation package (`org.xwiki.search.solr.internal`), so `internal.job` now imports from it for the first time. Move the class to `internal.api`, next to `SolrIndexerException`, and state in the Javadoc of `waitReady()` that the indicator fails with it when the indexer is stopped or disposed."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F13"
+   ]
+  },
+  "gen": {
+   "hash": "db625799f855f787",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`IndexerJob` now relies on `waitReady()` completing exceptionally with `SolrIndexerStoppedException` when the indexer stops, but the `SolrIndexer#waitReady()` Javadoc does not mention it. Only `DefaultSolrIndexer` keeps this contract, and nothing tells another implementation or a later edit to keep it. Add a sentence about it to the `waitReady()` Javadoc."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F11"
+   ]
+  },
+  "inputs": {
+   "hash": "b883652313cfcb9f",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`SolrIndexer#waitReady()`'s Javadoc doesn't say the indicator can complete exceptionally, or with which type. A new `SolrIndexer` implementation, or a change to the stop paths, would get the shutdown error back without anything failing to compile. Document that contract on `SolrIndexer#waitReady()`, and maybe move the exception next to `SolrIndexerException` in `internal.api`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F14"
+   ]
+  },
+  "verify2": {
+   "hash": "32a9450fed7da1a3",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The `SolrIndexer#waitReady()` javadoc doesn't say its indicator completes that way when the indexer is stopped or disposed; only `DefaultSolrIndexer` does that. The exception also sits in `internal` rather than `internal.api` next to `SolrIndexerException`, and it extends `IndexException`, not `SolrIndexerException`. Document this on `waitReady()`. Optionally, move the class to `internal.api`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2"
+   ]
+  },
+  "inputs2": {
+   "hash": "82033e0e75847aef",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`IndexerJob` only sees the indexer through the `SolrIndexer` role in `internal.api`, but it now branches on an exception that sits next to `DefaultSolrIndexer` in `internal`. The `SolrIndexer.waitReady()` Javadoc also does not say that a stop completes the indicator with that type. Consider moving `SolrIndexerStoppedException` to `internal.api`, next to `SolrIndexerException`, and documenting it on `waitReady()`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F14",
+    "F15"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "No test covers the dispose() resolve-queue drain and stopIndexerThread() paths that complete already-queued ready indicators with SolrIndexerStoppedException (the actual reported scenario); add a test that queues waitReady() while the indexer threads are blocked, then disposes and asserts the cause type.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/DefaultSolrIndexer.java:486-508",
+   "quotes": {
+    "new": "`DefaultSolrIndexerTest` only covers `waitReady()` called after `dispose()`... It never covers the case from the issue: a `waitReady()` indicator still pending in a queue when the indexer stops, which is completed by `dispose()` (`DefaultSolrIndexer.java:488`) or `stopIndexerThread()` (`DefaultSolrIndexer.java:506`).",
+    "plain": "The test doesn't cover the scenario from the issue. `waitReadyWhenDisposed` only checks the `waitReady()`-after-`dispose()` branch... The bug was a ready indicator that was *already queued* and then failed by `dispose()` / `stopIndexerThread()`. Those two lines changed, but no test runs them.",
+    "plain2b": "It only covers the `waitReady()`-after-dispose branch. The two drain paths in `dispose()`/`stopIndexerThread()` are what actually happens in the reported scenario... and they remain untested. ... A short comment saying so, or a test that blocks the resolver ... would help.",
+    "old": "No test covers the two places that now complete pending ready indicators with `SolrIndexerStoppedException`: the `dispose()` resolve-queue loop and `stopIndexerThread()`. ... Reverting either to `new IndexException(\"Indexing stopped.\")` keeps every test green",
+    "plain2": "The scenario from the issue isn't tested. ... The two drain paths changed at `DefaultSolrIndexer.java:488` and `:506` aren't covered. If someone reverted them to `IndexException`, the job would log an error again and no test would catch it.",
+    "six": "No test reaches the lines that fix the reported case: a ready indicator still queued when the indexer stops (`dispose()` line 488, `stopIndexerThread()` line 506). `waitReadyWhenDisposed` calls `dispose()` before `waitReady()`... reverting lines 488 and 506 to `IndexException` keeps every test green",
+    "gen": "It does not cover the path the issue reports: a ready marker that is still queued when `dispose()`/`stopIndexerThread()` drains the queues (`DefaultSolrIndexer.java:488` and `:506`). `IndexerJobTest` mocks `waitReady()`, so reverting either drain line ... keeps every test green",
+    "inputs": "`waitReadyWhenDisposed` calls `dispose()` before `waitReady()`, so it only reaches the already-disposed branch, not the pending-marker completions in `dispose()` and `stopIndexerThread()` that the issue's stack trace comes from. ... Add a test where the ready marker is still queued when `dispose()` runs",
+    "verify2": "No test covers a ready indicator that is still waiting in the resolve or index queue when the indexer stops (`DefaultSolrIndexer` lines 488 and 506)... Add a `DefaultSolrIndexerTest` test that keeps a ready marker in a queue until `dispose()` runs... Assert that the cause of the `ExecutionException` is a `SolrIndexerStoppedException`.",
+    "inputs2": "The only `DefaultSolrIndexer` test covers `waitReady()` called after `dispose()`, not the path in the issue's stack trace: a ready indicator that is still pending gets completed by `dispose()` (L488) or `stopIndexerThread()` (L506)... Add a deterministic test that keeps the resolve (or index) thread busy..."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: changing the exception type at lines 488 and 506 back to IndexException breaks no test. These drain paths are what the reported shutdown scenario goes through, and the only new DefaultSolrIndexer test covers waitReady() after dispose().",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/DefaultSolrIndexer.java",
+    "lines": "486-489",
+    "quote": "        for (ResolveQueueEntry entry = this.resolveQueue.poll(); entry != null; entry = this.resolveQueue.poll()) {\n            if (entry.operation == IndexOperation.READY_MARKER && entry.readyIndicator != null) {\n                entry.readyIndicator.completeExceptionally(new SolrIndexerStoppedException(\"Indexing stopped.\"));\n            } else if (entry.operation != IndexOperation.READY_MARKER) {"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: waits, cleanup and containers",
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/test-value.md#Choosing a level for a functional check"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "It's true that the queue-drain paths in dispose()/stopIndexerThread() have no test. But the change there only swaps the exception type, the IndexerJob handling is tested with a mocked indicator, and a deterministic test would need the real resolver/indexer threads blocked, which is costly for little gain.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Correct that the dispose() drain and stopIndexerThread() substitutions are not exercised. But the fix does have a test that fails without it (waitReadyWhenDisposed). The two uncovered lines are the same one-token exception swap, and a deterministic test would need blocked indexer threads. The rule cited is about functional tests and does not apply.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The only new DefaultSolrIndexer test calls waitReady() after dispose() (line 832); reverting lines 488 and 506 back to IndexException fails no test, and those lines handle the issue's actual scenario. Q7 test. The cited functional-test rule does not apply to this unit-level code.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/DefaultSolrIndexer.java",
+      "lines": "486-508",
+      "quote": "        for (ResolveQueueEntry entry = this.resolveQueue.poll(); entry != null; entry = this.resolveQueue.poll()) {\n            if (entry.operation == IndexOperation.READY_MARKER && entry.readyIndicator != null) {\n                entry.readyIndicator.completeExceptionally(new SolrIndexerStoppedException(\"Indexing stopped.\"));\n            } else if (entry.operation != IndexOperation.READY_MARKER) {\n                this.pendingResolveItems.decrementAndGet();\n            }\n        }\n        this.resolveQueue.offer(RESOLVE_QUEUE_ENTRY_STOP);\n\n        // Stop the index thread. Clear the queue and send the stop signal without blocking. There should be enough\n        // space in the index queue before the special stop entry is added as long the the index queue capacity is\n        // greater than 1. In the worse case, the clear call will unblock the resolve thread (which was waiting because\n        // the index queue was full) and just one entry will be added to the queue before the special stop entry.\n        stopIndexerThread();\n    }\n\n    private void stopIndexerThread()\n    {\n        for (IndexQueueEntry entry = this.indexQueue.poll(); entry != null; entry = this.indexQueue.poll()) {\n            if (entry.operation == IndexOperation.READY_MARKER && entry.readyIndicator != null) {\n                entry.readyIndicator.completeExceptionally(new SolrIndexerStoppedException(\"Indexing stopped.\"));\n            }\n        }"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "recheck": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "Correct: DefaultSolrIndexerTest only covers waitReady() called after dispose(). The issue's actual case, a ready indicator still queued when dispose()/stopIndexerThread() drains the queues, is changed here but has no test, so reverting either line to IndexException would go unnoticed. Such a test is feasible by blocking the threads' context initialization. The functional-test KB sections the reviewer cites don't apply to this unit test, so this verdict rests on the code alone."
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "SolrIndexerStoppedException only has @since 18.9.0RC1 although the fix is backported to 17.10.14 and 18.4.7; list one @since per branch.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/SolrIndexerStoppedException.java:28-31",
+   "quotes": {
+    "new": "`SolrIndexerStoppedException` has only `@since 18.9.0RC1`, but XWIKI-25215 is fixed in 17.10.14, 18.4.7 and 18.9.0RC1... Use `@since 17.10.14` / `@since 18.4.7` / `@since 18.9.0RC1`",
+    "old": "The new `SolrIndexerStoppedException` carries only `@since 18.9.0RC1`, while XWIKI-25215 is also fixed in 17.10.14 and 18.4.7. The block should list `@since 17.10.14`, `@since 18.4.7` and `@since 18.9.0RC1`",
+    "six": "`SolrIndexerStoppedException` has only `@since 18.9.0RC1`, while XWIKI-25215 is also fixed in 17.10.14 and 18.4.7. ... Write `@since 17.10.14` / `@since 18.4.7` / `@since 18.9.0RC1`",
+    "gen": "`SolrIndexerStoppedException` carries only `@since 18.9.0RC1`, but XWIKI-25215 is fixed in 17.10.14, 18.4.7 and 18.9.0-rc-1. ... List `@since 17.10.14`, `@since 18.4.7` and `@since 18.9.0RC1` in the original commit.",
+    "inputs": "`SolrIndexerStoppedException` has only `@since 18.9.0RC1`, but XWIKI-25215 is fixed in 17.10.14 and 18.4.7 too, and the `@since` block must be the same on every branch the class reaches. Write `@since 17.10.14` / `@since 18.4.7` / `@since 18.9.0RC1`",
+    "verify2": "`SolrIndexerStoppedException` only has `@since 18.9.0RC1`, but XWIKI-25215 is also fixed for 17.10.14 and 18.4.7... Use `@since 17.10.14` / `@since 18.4.7` / `@since 18.9.0RC1`",
+    "inputs2": "`SolrIndexerStoppedException` has only `@since 18.9.0RC1`, but XWIKI-25215 is also fixed in 17.10.14 and 18.4.7... Use `@since 17.10.14` / `@since 18.4.7` / `@since 18.9.0RC1`, identical on every branch."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: versioning.md says that when a change will clearly be backported, the original commit already carries one @since line per branch it reaches, and that @since goes on internal classes too. XWIKI-25215 is fixed in 17.10.14, 18.4.7 and 18.9.0-rc-1, but the new class only lists 18.9.0RC1.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/SolrIndexerStoppedException.java",
+    "lines": "29-31",
+    "quote": " * @since 18.9.0RC1\n */\npublic class SolrIndexerStoppedException extends IndexException"
+   },
+   "tries": 2,
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+    "conventions/versioning.md#Affected version of an issue"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "On master (18.9.0-SNAPSHOT), @since 18.9.0RC1 is correct. Extra @since tags for backports are usually added when the backport is done, and this is an internal class, so the gain is small.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "SolrIndexerStoppedException is a new class (internal, but other code calls it, so it still needs @since). XWIKI-25215 is fixed in 17.10.14, 18.4.7 and 18.9.0-rc-1, so the rule requires one identical @since line per branch, but the class has only `@since 18.9.0RC1`.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/SolrIndexerStoppedException.java",
+      "lines": "28-29",
+      "quote": " * @version $Id: 9741742a1f0ac96f06e9606f50333c262194617f $\n * @since 18.9.0RC1"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The change adds a new class that has only `@since 18.9.0RC1`, but XWIKI-25215's fix versions also include 17.10.14 and 18.4.7. versioning.md says internal classes carry `@since` and that a backported change lists one line per branch, starting with the original commit (Q6 applies).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/SolrIndexerStoppedException.java",
+      "lines": "28-29",
+      "quote": " * @version $Id: 9741742a1f0ac96f06e9606f50333c262194617f $\n * @since 18.9.0RC1"
+     },
+     "judge": "v3",
+     "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "DefaultSolrIndexerTest sets the static Utils component manager and never resets it, leaking a mock into later tests; add an @AfterEach resetting it.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/test/java/org/xwiki/search/solr/internal/DefaultSolrIndexerTest.java:74",
+   "quotes": {
+    "plain": "`DefaultSolrIndexerTest` (line 74) calls `Utils.setComponentManager(this.componentManager)` in `@BeforeComponent` and never resets it. ... Add an `@AfterEach` that calls `Utils.setComponentManager(null)`",
+    "plain2b": "`Utils.setComponentManager(...)` sets global static state and never resets it. Other tests in this module do the same, so this is consistent, but an `@AfterEach` that resets it would be cleaner.",
+    "plain2": "`DefaultSolrIndexerTest` sets the static `Utils.setComponentManager(...)` and never resets it. ... an `@AfterEach` that resets it would avoid leaking a mock component manager into later tests in the same JVM."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "No written rule requires the reset. Sibling tests in the module (SolrReferenceResolverTest, ObjectPropertySolrMetadataExtractorTest) also set Utils' component manager without resetting it, and the finding names no test that fails because of it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Other tests in the same module (SolrReferenceResolverTest, ObjectPropertySolrMetadataExtractorTest) also set Utils.setComponentManager without resetting it, and each test sets its own. The new test follows the existing module practice and no concrete leak is shown.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Other tests in this module (SolrReferenceResolverTest, ObjectPropertySolrMetadataExtractorTest) also set the static Utils component manager without resetting it. Each test that needs it sets its own, so the leak has no concrete effect.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The finding names no later test that the leaked manager breaks. Sibling tests in the module (ObjectPropertySolrMetadataExtractorTest, SolrReferenceResolverTest) set their own static manager without resetting it. Q5 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "The module still sets xwiki.surefire.captureconsole.skip=true, so the commit's claim that threads don't write to the console is unenforced; either remove the skip or adjust the claim.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/pom.xml",
+   "quotes": {
+    "plain": "The second commit says the threads \"don't … write to the console\", but nothing enforces it. The module still has `<xwiki.surefire.captureconsole.skip>true</xwiki.surefire.captureconsole.skip>`. Either the claim can't be verified by the build, or the TODO can now be removed.",
+    "plain2b": "if a thread fails it could still write to the console. The second commit targets exactly that kind of output, and `xwiki.surefire.captureconsole.skip` is still `true` in this module, so such output would go unnoticed."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The commit message only claims that the threads of DefaultSolrIndexerTest no longer write to the console, which is accurate. The module-wide skip still covers the other tests' output, so removing it is outside this change.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The commit message is about this new test no longer writing to the console. The module-wide skip exists for other tests, so removing it depends on whether those tests are clean, which is outside this change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The commit message is only about the new DefaultSolrIndexerTest's threads. The module-wide captureconsole skip predates this change and covers other tests, so whether it can be removed is unrelated to this change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The commit message says why the new test provides the execution context components; it does not claim the build enforces silence. The module-wide skip predates the change and covers other tests, and the finding does not show they are now silent. Q1 no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F5": {
+   "claim": "DefaultSolrIndexerTest calls dispose() but never waits for or verifies that the real resolver/indexer threads and executor actually terminate.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/test/java/org/xwiki/search/solr/internal/DefaultSolrIndexerTest.java",
+   "quotes": {
+    "plain2b": "The test calls `dispose()` but nothing confirms the resolve and index threads actually exit. Since they are daemon threads that's harmless",
+    "plain2": "`@InjectMockComponents` calls `initialize()`, which starts real resolver and indexer threads plus an executor. `dispose()` stops them, but nothing waits for them to end."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "Pure hardening with no failure path. dispose() offers the stop entries, so the daemon threads end on their own, and the finding names no flake or wrong result that comes from not waiting.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "The test checks that waitReady() after dispose() fails with SolrIndexerStoppedException, not how threads shut down. dispose() never joins its threads by design (it only posts stop markers), so there's no termination behaviour for the test to wait on, and the reviewer names no concrete problem caused by leftover threads."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The threads are daemon threads, and dispose() sends them stop entries. Checking thread termination is not what this test is meant to verify, and no concrete problem is shown.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "It only notes that nothing waits for the daemon threads to end. It names no concrete change and no failure that follows. Q4 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "Interruption of the job thread during shutdown (InterruptedException from get(), or waitReady() completing the indicator with InterruptedException on resolveQueue.put) still fails the job with an error; handle it as a stop too or confirm it cannot happen.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/DefaultSolrIndexer.java:826-828",
+   "quotes": {
+    "plain": "When XWiki stops, the job thread itself may be interrupted: `waitReady().get()` then throws `InterruptedException`. Or `waitReady()` fails the indicator with the `InterruptedException`... consider handling these too, or confirm they can't happen during normal shutdown.",
+    "plain2b": "If `resolveQueue.put` is interrupted during shutdown, the indicator completes with an `InterruptedException` wrapped in an `ExecutionException`. `waitForIndexing` rethrows it, so the job still fails with an error.",
+    "plain2": "If the job thread is interrupted during shutdown, `waitForIndexing()` propagates `InterruptedException` and the job fails as before. ... say so if it's intentional."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The InterruptedException handling was already there before the change and the change does not touch it. The finding only asks to 'consider' or 'confirm' and does not show that the job thread is interrupted during shutdown.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "resolveQueue is an unbounded LinkedBlockingQueue, so put() never blocks and cannot realistically throw InterruptedException. Interrupting the job thread during get() is pre-existing behaviour and speculative.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The InterruptedException handling in waitReady() (lines 826-828) is untouched, and get() threw it before the change too. The finding names no shutdown path that interrupts the job thread. Q2 no / Q5 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "`disposed` is not volatile and waitReady() does check-then-put unsynchronized, so a marker can be enqueued after RESOLVE_QUEUE_ENTRY_STOP and never completed, making IndexerJob hang; make it volatile and/or drain remaining markers on STOP, or open a follow-up.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/DefaultSolrIndexer.java:430",
+   "quotes": {
+    "plain": "`disposed` is not `volatile`. Also, `waitReady()` checks `!disposed` and then calls `resolveQueue.put(...)` without synchronisation. If `dispose()` runs between the check and the `put`, the marker lands *after* `RESOLVE_QUEUE_ENTRY_STOP`. It is then never completed",
+    "plain2b": "`disposed` is a plain `boolean`, and `waitReady()` checks it and then puts the marker as two separate steps. A `waitReady()` running at the same time as `dispose()` can enqueue its marker behind `RESOLVE_QUEUE_ENTRY_STOP`. That marker is never completed, so `IndexerJob` blocks on `get()` forever",
+    "plain2": "If `dispose()` runs between that check and the `put`, the marker lands after `RESOLVE_QUEUE_ENTRY_STOP`. ... making `disposed` `volatile`; having the resolver drain and complete any remaining `READY_MARKER` entries when it gets STOP"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The non-volatile flag and the check-then-put in waitReady() were there before this change, which neither adds nor modifies them (it only changes the exception type). Any race is pre-existing.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The non-volatile `disposed` field and the check-then-put race in waitReady() are pre-existing. This change does not touch or newly expose them, so it is out of scope.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The non-volatile disposed flag and the unsynchronized check-then-put in waitReady() are existing code the change does not modify or newly rely on. Q2 no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "The change only replaces the exception type used to complete ready markers (IndexException/SolrIndexerException → SolrIndexerStoppedException). The non-volatile `disposed` field and the unsynchronized check-then-put in waitReady() are older code that this change neither touches nor newly exposes. The narrow race is outside the scope of this review.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "The info log in waitForIndexing() should include the cause message to distinguish 'Indexing stopped.' from 'The indexer has been disposed'.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/job/IndexerJob.java",
+   "quotes": {
+    "plain": "The info message in `waitForIndexing()` is fine. Adding `e.getCause().getMessage()` would tell apart \"Indexing stopped.\" from \"The indexer has been disposed\" when debugging."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Adding the cause message to an info log is a logging-detail improvement. None of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "Both causes mean the same thing: the indexer was stopped or disposed. Adding the cause message to the log is only a small help when debugging."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Adding the cause message to the info log only helps a little with debugging. It's a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Adding the cause message to an info log only adds logging detail. Q7 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "LinkIndexingWaitingHelper.waitWithQuestion still turns the indexer stop into a RefactoringException, so refactoring jobs running at shutdown still report an error; treat the stop as non-fatal there too (follow-up).",
+   "location": "LinkIndexingWaitingHelper (refactoring-api)",
+   "quotes": {
+    "plain2b": "`LinkIndexingWaitingHelper.waitWithQuestion` (refactoring-api) also waits on `waitReady()`. It still turns this stop into a `RefactoringException(\"Error while waiting for the link index to be updated.\")`. So a rename or move job running at shutdown will still report an error."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "LinkIndexingWaitingHelper is untouched code in another module and behaved the same before the change. The finding itself asks for a follow-up.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "LinkIndexingWaitingHelper is not touched by this change. Its caller catches the RefactoringException, logs a warning and continues, so it does not fail the refactoring job with an error.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "LinkIndexingWaitingHelper in refactoring-api is untouched, and the issue is about the Solr indexer job. This is a follow-up outside the change. Q2 no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "reachable",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F10": {
+   "claim": "The preceding '[n] documents added…' info log reads as if documents were indexed when they were only queued; reword it or state in the stop message that invalid-entry cleanup was skipped.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/job/IndexerJob.java",
+   "quotes": {
+    "plain2b": "the info line logged just before it (\"[n] documents added, … updated\") now reads as if those documents were indexed, when they were only queued. Optional: reword it, or say in the stop message that the cleanup of invalid entries was skipped."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The '[n] documents added' log line is unchanged and was already logged before the wait. The finding itself calls its suggestion optional.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "design",
+    "why": "This change doesn't touch the '[n] documents added…' log line, and it has always been logged before the wait. The new info message logged right after it already says the synchronization was interrupted, so readers can tell nothing was cleaned."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The '[n] documents added…' log line is pre-existing and was always logged before the wait. Its meaning is unchanged by this change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The '[n] documents added…' log line is existing code that the change does not modify, and the finding itself calls the rewording optional. Q2 no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F11": {
+   "claim": "The Javadoc of waitForIndexing()'s return value should say 'stopped before the indexing was applied' to complete the sentence.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/job/IndexerJob.java",
+   "quotes": {
+    "plain2b": "`waitForIndexing()` reads well. The Javadoc on its return value could say \"stopped before the indexing was applied\" to complete the sentence.",
+    "gen": "The `@return` of `waitForIndexing()` ends with \"stopped before\" and does not say before what. Write `{@code false} if the indexer was stopped before applying it`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Polishing the wording of a private method's Javadoc. None of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "A purely cosmetic Javadoc wording suggestion.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "\"stopped before\" reads as an adverb that still makes sense in context. Spelling out what it refers to is only cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Completing the @return sentence of a new private method is Javadoc polish. Q7 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F12": {
+   "claim": "IndexerJobTest asserts the new info message via logCapture.getMessage(1), which depends on log order and is slightly brittle.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/test/java/org/xwiki/search/solr/internal/job/IndexerJobTest.java",
+   "quotes": {
+    "plain": "It asserts the new info message by index (`getMessage(1)`), which is slightly brittle but follows the file's existing `assertLog` style.",
+    "plain2": "It checks the INFO message with `logCapture.getMessage(1)`, which relies on log order and on `assertLog` reading index 0. That's acceptable."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The reviewer says the code is acceptable and asks for no concrete change.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Asserting by log index with logCapture.getMessage(n) is standard practice in XWiki tests, and the reviewer itself calls it acceptable. Nothing to act on.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The reviewer itself calls this acceptable. Reading captured messages by index with getMessage(i) is the standard LogCaptureExtension pattern.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The reviewer's own text says relying on getMessage(1) is acceptable. Q4 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F13": {
+   "claim": "The same stop condition is created with two different messages (\"Indexing stopped.\" and \"The indexer has been disposed\"); give SolrIndexerStoppedException a no-arg constructor with a default message or use a single constant.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/DefaultSolrIndexer.java:487-489",
+   "quotes": {
+    "six": "The same stop condition is built with two messages: \"Indexing stopped.\" (twice) and \"The indexer has been disposed\". The exception type already carries the meaning. Give `SolrIndexerStoppedException` a no-arg constructor with a default message, or use one constant for the three call sites."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Unifying the messages is a tidiness change. The messages describe two different situations (draining the queues vs. calling after disposal), and no wrong outcome or contract issue follows from keeping both.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct that the three call sites use two different messages, but the messages were already there before this change, which only swapped the exception type. The wording also fits each context: entries cleared from the queue vs. a request rejected after dispose. Merging them is a cosmetic choice.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The two messages were kept from before the change, and unifying them is a tidiness refactoring that changes no behaviour. Q7 none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "No test verifies that invalid entries are still cleaned when waitForIndexing() succeeds (condition rewritten as isCleanInvalid() && waitForIndexing()); add a test where readyIndicator.get() returns normally and verify the Solr delete query and commit.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/job/IndexerJob.java:195-198",
+   "quotes": {
+    "inputs": "No test checks that the invalid entries are still cleaned when the wait succeeds, even though the condition was rewritten as `isCleanInvalid() && waitForIndexing()`. Both new tests make the wait fail and assert `verifyNoInteractions(mockSolrInstance)`... Add a test where `readyIndicator.get()` returns normally and verify that `mockSolrInstance` receives the delete query and the commit.",
+    "inputs2": "Nothing tests the rewritten `isCleanInvalid() && waitForIndexing()` condition in the normal case, where the wait succeeds and `cleanInvalid()` has to run... Add a test where `waitReady()` returns a completed indicator, and verify that `mockSolrInstance.deleteByQuery(...)` is called."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: the success path the change adds (waitForIndexing() returning true, so cleanInvalid() runs) has no test. Changing 'return true' to 'return false' breaks no test, since both new tests make the wait fail and no existing test sets cleanInvalid.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/job/IndexerJob.java",
+    "lines": "196-198",
+    "quote": "            if (getRequest().isCleanInvalid() && waitForIndexing()) {\n                // Remove invalid entries\n                cleanInvalid();"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Coverage is a floor, not a target",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/test-value.md#Choosing a level for a functional check",
+    "testing/test-value.md#Coverage is a floor, not a target"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "No test in IndexerJobTest covers the path where waitReady().get() succeeds and cleanInvalid() runs. Both new tests only cover failure paths and assert verifyNoInteractions(mockSolrInstance). The rewritten condition now depends on the new waitForIndexing() returning true, and no test checks that, so a regression that skips cleaning would go unnoticed.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/job/IndexerJob.java",
+      "lines": "196-199",
+      "quote": "            if (getRequest().isCleanInvalid() && waitForIndexing()) {\n                // Remove invalid entries\n                cleanInvalid();\n            }"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The condition was rewritten around the new waitForIndexing() helper, yet no test in IndexerJobTest sets cleanInvalid with a wait that succeeds. A regression that skips cleanInvalid() on success, such as returning the wrong boolean, would go unnoticed. The cited functional-test rule does not apply; this verdict is based on the code alone.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/job/IndexerJob.java",
+      "lines": "196-199",
+      "quote": "            if (getRequest().isCleanInvalid() && waitForIndexing()) {\n                // Remove invalid entries\n                cleanInvalid();\n            }"
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "setCleanInvalid(true) appears only in the two new tests, and both make the wait fail. Breaking the success branch (e.g. waitForIndexing returning false) would fail no test. Q7 test. The cited functional-test rule is misapplied.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/main/java/org/xwiki/search/solr/internal/job/IndexerJob.java",
+      "lines": "196-199",
+      "quote": "            if (getRequest().isCleanInvalid() && waitForIndexing()) {\n                // Remove invalid entries\n                cleanInvalid();\n            }"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F15": {
+   "claim": "runInternalUpdateSolrIndexWhenIndexerStopped checks only the new log message but not its level; assert the log event is at INFO level since the point is that a stop is no longer logged as an error.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-api/src/test/java/org/xwiki/search/solr/internal/job/IndexerJobTest.java:227-230",
+   "quotes": {
+    "inputs2": "`runInternalUpdateSolrIndexWhenIndexerStopped` checks the message of the new log line but not its level, while the point of the issue is that a stop is no longer logged as an error... Add `assertEquals(Level.INFO, this.logCapture.getLogEvent(1).getLevel())`."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "This would be an extra assertion next to a valid one. Without the fix, the job throws, so the test already fails when the fix is reverted.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The fix stops the ExecutionException from propagating, and the job framework logged that exception as an error. The test already covers this, because runInternal() returns normally. Asserting INFO on the new message (captured at LogLevel.INFO, which would also catch an ERROR) makes the test a little stricter but is not essential.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    }
+   ]
+  }
+ },
+ "cost": 3.251065
+}

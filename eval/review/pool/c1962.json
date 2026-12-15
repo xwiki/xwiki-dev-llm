@@ -1,0 +1,491 @@
+{
+ "id": "c1962",
+ "next": 6,
+ "arms": {
+  "plain": {
+   "hash": "ffc5dba4e0684d77",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "plain2": {
+   "hash": "61427cabd678c0cd",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2"
+   ]
+  },
+  "old": {
+   "hash": "8f9ad94f157a7616",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": []
+  },
+  "plain2b": {
+   "hash": "8fa0b7c34914ce0f",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ]
+  },
+  "new": {
+   "hash": "ec82af0212f40619",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3"
+   ]
+  },
+  "gen": {
+   "hash": "86fd4e82f1584aae",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2"
+   ]
+  },
+  "six": {
+   "hash": "c96bfaa8274be5da",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F3"
+   ]
+  },
+  "inputs": {
+   "hash": "c6d25c234ce45794",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2",
+    "F3"
+   ]
+  },
+  "inputs2": {
+   "hash": "4cc71793f0bf9f53",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3"
+   ]
+  },
+  "verify2": {
+   "hash": "9815dbae2c935a32",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The private varargs `union` helper plus the three `Collections.unmodifiableSet` wrappers hand-roll what commons-collections4 already gives you, and that library is already a dependency of this module (pom.xml, used by `CollectionTool`). ... Use `Set.copyOf(SetUtils.union(VELOCITYDIRECTIVE_BEGIN, Set.of(\"set\", \"elseif\", \"evaluate\", \"include\")))` (same for the other two) ... and delete `union`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F3"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The commit message wrongly says that reducing the visibility of the VELOCITYDIRECTIVE_* fields would be a Revapi break, but VelocityParser is in an internal package that Revapi excludes; the stated reason should be corrected (e.g. downstream callers may read the fields).",
+   "location": "xwiki-commons-core/xwiki-commons-velocity/src/main/java/org/xwiki/velocity/internal/util/VelocityParser.java:35",
+   "quotes": {
+    "plain": "The commit message's Revapi claim is wrong (factual, not blocking). The body says reducing visibility \"would be a Revapi break\". But `VelocityParser` is in `org.xwiki.velocity.internal.util`, and the shared Revapi config excludes internal packages ... the justification needs fixing before merge.",
+    "plain2": "The commit message gives the wrong reason (minor, message only). It says reducing the fields' visibility \"would be a Revapi break\". In fact the shared Revapi config excludes `org.xwiki.**.internal.**` ... Please fix the wording before merging so the false claim doesn't spread.",
+    "plain2b": "Nit on the commit message. It says that reducing visibility \"would be a Revapi break\". This package is internal, and XWiki excludes `*.internal.*` from the API checks ... Please fix the wording so the history doesn't record a wrong reason.",
+    "new": "The commit message says that reducing the visibility of these fields \"would be a Revapi break\", but `VelocityParser` is in `org.xwiki.velocity.internal.util`, and `revapi.json` excludes `org.xwiki.**.internal.**`. Making the sets immutable is the right fix; only the stated reason is wrong.",
+    "gen": "The commit message justifies keeping the fields public with \"would be a Revapi break\". `VelocityParser` is in `org.xwiki.velocity.internal.util`, though, and the shared Revapi filter excludes `org.xwiki.**.internal.**`... The real reason to keep these fields public is that xwiki-rendering and xwiki-platform may use commons internals",
+    "inputs2": "The commit message says narrowing the visibility of these fields \"would be a Revapi break\", but `VelocityParser` is in `org.xwiki.velocity.internal.util`, and the build's `revapi.json` excludes `org.xwiki.**.internal.**`... give the real reason for keeping them public: xwiki-rendering and xwiki-platform may use commons `internal` packages.",
+    "verify2": "The commit body says narrowing the visibility of the `VELOCITYDIRECTIVE_*` fields \"would be a Revapi break\", but `VelocityParser` is in `org.xwiki.velocity.internal.util` and the shared `revapi.json` filter excludes `org.xwiki.**.internal.**`. Keeping the fields public is still justified, for a different reason: xwiki-rendering and xwiki-platform may use commons `internal` packages."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "Correct: VelocityParser is in org.xwiki.velocity.internal.util, and revapi.json excludes `type ^org.xwiki.**.internal.** {}`, so a visibility reduction would not be a Revapi break, and the commit message's stated reason is wrong. Fixing it only polishes the commit-message wording; the code is fine and none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "conventions/backward-compatibility.md#Where Revapi does and does not look",
+    "conventions/backward-compatibility.md#Choosing the `<criticality>` of a Revapi ignore"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "Correct: the shared revapi.json excludes `org.xwiki.**.internal.**`, so making these fields less visible would not be a Revapi break. Downstream callers are the real reason to keep them public. The problem is only the wording of the commit message; the code is fine.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "Correct: revapi.json excludes org.xwiki.**.internal.**, so reducing visibility of these internal fields would not be a Revapi break; but keeping them public is still right and only the commit message's stated reason is off, which is not actionable on the code.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "conventions/backward-compatibility.md#Where Revapi does and does not look"
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "Correct: revapi.json excludes `type ^org.xwiki.**.internal.** {}`, so the commit message's reason is wrong. But this is only commit-message wording on a change that is already committed, and no written rule covers it (Q7 none), so it is a nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The sets mix two immutability styles (Set.of vs Collections.unmodifiableSet over a HashSet); have the private union helper return Set.copyOf(...) and drop the unmodifiableSet wrappers and the Collections import for consistency.",
+   "location": "xwiki-commons-core/xwiki-commons-velocity/src/main/java/org/xwiki/velocity/internal/util/VelocityParser.java",
+   "quotes": {
+    "plain": "Mixed immutability styles (suggestion). Two fields use `Set.of`, while three use a `HashSet` wrapped in `Collections.unmodifiableSet`. It would be simpler and consistent to have `union` return `Set.copyOf(union)` and drop the three `Collections.unmodifiableSet(...)` wrappers and the `Collections` import.",
+    "plain2": "The helper could return an immutable set itself (nit). `union(...)` could end with `return Set.copyOf(union);`, which would remove the three `Collections.unmodifiableSet(...)` wrappers and the `java.util.Collections` import.",
+    "plain2b": "Two different immutability styles are mixed. BEGIN/END use `Set.of`, while PARAM/NOPARAM/ALL use `Collections.unmodifiableSet(new HashSet)`. If `union` returned `Set.copyOf(union)`, the three `Collections.unmodifiableSet(...)` wrappers could go, along with the `Collections` import.",
+    "gen": "The three derived sets each wrap the `union(...)` result in `Collections.unmodifiableSet(...)`. As a result the five constants are two different kinds of read-only set... Have `union` return `Set.copyOf(union)` instead, then drop the three wrappers and the `java.util.Collections` import.",
+    "inputs": "The new private `union` helper returns a mutable `HashSet`, so each of its three call sites has to wrap it in `Collections.unmodifiableSet`, and the five constants end up as two kinds of read-only set... Have `union` return `Set.copyOf(union)` and drop the three wrappers and the `Collections` import.",
+    "inputs2": "`union` takes varargs with `@SafeVarargs`, yet every call passes exactly two sets, and all three callers wrap the result in `Collections.unmodifiableSet`. As a result, the five public constants are two kinds of set... A two-argument `union(first, second)` that returns `Set.copyOf(...)` drops the three wraps, `@SafeVarargs` and the `Collections` import, and makes all five constants the same."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Accurate: two constants use Set.of and three use Collections.unmodifiableSet over a HashSet. All five are immutable, though, so unifying them is a tidiness refactoring and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct that two fields use `Set.of` and three use `Collections.unmodifiableSet` over a `HashSet`. Both are unmodifiable, so using `Set.copyOf` everywhere would only make the style consistent.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The new code does mix Set.of with Collections.unmodifiableSet. No written rule requires one style, and switching to Set.copyOf would only tidy the code (Q7 none), so it is a nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "No test locks in the rewritten directive sets; add a test asserting each VELOCITYDIRECTIVE_* set's expected contents and/or that the sets reject modification.",
+   "location": "xwiki-commons-core/xwiki-commons-velocity/src/main/java/org/xwiki/velocity/internal/util/VelocityParser.java:38",
+   "quotes": {
+    "plain": "If you want to lock in the change, a short check that `VELOCITYDIRECTIVE_ALL` holds the expected 15 entries and rejects `add` would cost little. Not required.",
+    "plain2b": "A small test that the fields reject changes (expecting `UnsupportedOperationException` on `add`) would lock in the purpose of the Sonar fix and stop someone from reverting it to a `HashSet`. It's optional.",
+    "new": "`VelocityParserTest` only exercises `#if`. If a name were dropped or put in the wrong set ... no test would fail. Add one `assertEquals(Set.of(...), VelocityParser.VELOCITYDIRECTIVE_*)` per set, or name the covering tests in the commit message.",
+    "six": "No test exercises the retyped `VELOCITYDIRECTIVE_END` and `VELOCITYDIRECTIVE_NOPARAM` literals, and the commit names no covering test... Add a `getDirective` case that parses `#end` after `#if(...)` (assert `isInVelocityBlock()` is false and the returned index) and one for `#else` without parentheses",
+    "inputs": "The commit names no tests covering the rewritten directive sets, and no test in this module reaches the `VELOCITYDIRECTIVE_NOPARAM` / `VELOCITYDIRECTIVE_END` entries: `VelocityParserTest#getDirective` only parses `#if(...)`... Name the downstream tests that cover these paths, or add `#else` and `#end` cases to `VelocityParserTest#getDirective`",
+    "inputs2": "The five `VELOCITYDIRECTIVE_*` sets are rebuilt and made immutable, but no test in the module checks what they contain or that they can't be modified... Add a small `@Test` asserting that `VELOCITYDIRECTIVE_ALL` holds the expected 12 names and that `add` throws `UnsupportedOperationException`, ideally with `getDirective` cases for `#else`/`#end` and `#set(...)`.",
+    "verify2": "Only `#if` is tested among the rebuilt directive sets, and the commit names no covering test. `VelocityParserTest` calls `getDirective` only on `#if($a==1)...`, so nothing exercises `VELOCITYDIRECTIVE_NOPARAM` (line 140), the `VELOCITYDIRECTIVE_END` pop (line 157), or `set`/`elseif`/`evaluate`/`include`... Add `getDirective` cases for a directive without parameters (e.g. `#else`) and for `#end`"
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Only the #if path of getDirective is tested, so a typo in the rewritten set literals would go unnoticed. However, this is a behaviour-preserving Sonar cleanup of constant data that can be checked by reading it, and the rule says trivial code needs no test of its own, so a committer would not require one.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/strategy.md#Every change has a test; tests stay silent"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "This is a pure refactoring for a Sonar issue and adds no behaviour. A test asserting the constant sets' contents would mostly repeat the declarations, so it is optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The commit re-types every directive set by hand but names no covering tests, as the rule requires for a Sonar cleanup; the module's only test parses #if alone, so the END/NOPARAM paths (#else, #end) are never exercised here.",
+     "citation": {
+      "path": "xwiki-commons-core/xwiki-commons-velocity/src/main/java/org/xwiki/velocity/internal/util/VelocityParser.java",
+      "lines": "44-56",
+      "quote": "    public static final Set<String> VELOCITYDIRECTIVE_END = Set.of(\"end\");\n\n    /**\n     * Reserved directive containing parameter(s) like #if.\n     */\n    public static final Set<String> VELOCITYDIRECTIVE_PARAM = Collections.unmodifiableSet(\n        union(VELOCITYDIRECTIVE_BEGIN, Set.of(\"set\", \"elseif\", \"evaluate\", \"include\")));\n\n    /**\n     * Reserved directives without parameters like #else.\n     */\n    public static final Set<String> VELOCITYDIRECTIVE_NOPARAM = Collections.unmodifiableSet(\n        union(VELOCITYDIRECTIVE_END, Set.of(\"else\", \"break\", \"stop\")));"
+     },
+     "judge": "rules-1",
+     "rule": "testing/strategy.md#Every change has a test; tests stay silent"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "VelocityParserTest#getDirective only parses `#if`, so it would still pass if `end`/`else` were dropped from the rewritten END/NOPARAM sets. The commit names no covering tests, which the rule requires for Sonar cleanups (Q6 applies).",
+     "citation": {
+      "path": "xwiki-commons-core/xwiki-commons-velocity/src/main/java/org/xwiki/velocity/internal/util/VelocityParser.java",
+      "lines": "44-56",
+      "quote": "    public static final Set<String> VELOCITYDIRECTIVE_END = Set.of(\"end\");\n\n    /**\n     * Reserved directive containing parameter(s) like #if.\n     */\n    public static final Set<String> VELOCITYDIRECTIVE_PARAM = Collections.unmodifiableSet(\n        union(VELOCITYDIRECTIVE_BEGIN, Set.of(\"set\", \"elseif\", \"evaluate\", \"include\")));\n\n    /**\n     * Reserved directives without parameters like #else.\n     */\n    public static final Set<String> VELOCITYDIRECTIVE_NOPARAM = Collections.unmodifiableSet(\n        union(VELOCITYDIRECTIVE_END, Set.of(\"else\", \"break\", \"stop\")));"
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "Making the public sets immutable will make any downstream code that adds to them throw UnsupportedOperationException at runtime; check xwiki-rendering/xwiki-platform/contrib for mutations of VELOCITYDIRECTIVE_* before merging.",
+   "location": "xwiki-commons-core/xwiki-commons-velocity/src/main/java/org/xwiki/velocity/internal/util/VelocityParser.java",
+   "quotes": {
+    "plain2b": "Any code there that calls `VelocityParser.VELOCITYDIRECTIVE_*.add(...)` will now throw `UnsupportedOperationException` at runtime, and the compiler won't catch it. ... Before merging, the author should grep xwiki-rendering and xwiki-platform (and ideally contrib) for `VELOCITYDIRECTIVE_`.",
+    "plain": "Anything that used to add custom directives to these sets at runtime will now get an `UnsupportedOperationException`. ... It's worth keeping in mind for contrib extensions that may have used the class this way."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "It only asks the author to grep other repositories before merging, without naming any caller that mutates the sets. The sets are also in an internal package, so no supported caller is affected (fails d and a).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "This is speculative: no downstream code that mutates these sets is named. The class is also in an internal package, so outside code is not supposed to rely on it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "It only asks the author to grep other repositories before merging; it names no caller that modifies these sets, and the only uses in this repository read them (Q4 none, Q5 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F5": {
+   "claim": "The union helper's Javadoc @return says it returns \"a new set\"; update it to state the set is unmodifiable if union is changed to return an immutable set.",
+   "location": "xwiki-commons-core/xwiki-commons-velocity/src/main/java/org/xwiki/velocity/internal/util/VelocityParser.java",
+   "quotes": {
+    "plain2b": "The `union` javadoc says it returns \"a new set\", but in practice it is used to build immutable sets. If you adopt the `Set.copyOf` idea, update the `@return` text to say the set is unmodifiable."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The current @return ('a new set') is correct, because union returns a fresh HashSet. The finding only applies if F2's hypothetical change is made, so nothing in the change as it stands is wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The Javadoc is accurate today, because `union` really does return a new mutable `HashSet`. The finding only applies if the F2 suggestion is adopted.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "This only applies if union is changed in the future; as written, union returns a new mutable HashSet, so its Javadoc '@return a new set' is accurate.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The current @return text is accurate, since union does return a new mutable HashSet. The request only applies if F2's suggestion is adopted (Q1 no, Q4 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 1.3591064
+}

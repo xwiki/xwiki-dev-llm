@@ -1,0 +1,537 @@
+{
+ "id": "h5014",
+ "next": 20,
+ "arms": {
+  "plain2": {
+   "hash": "0ed39e90ab3af34a",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F15",
+    "F16"
+   ]
+  },
+  "inputs2": {
+   "hash": "4c0b395374c4921d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F6",
+    "F7",
+    "F12",
+    "F14",
+    "F17",
+    "F18",
+    "F19"
+   ]
+  },
+  "lite": {
+   "hash": "26568e5f6a9e6f91",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F12"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "Several public DocumentReference-keyed methods (getXObjects, getXObjectSize, key/value getXObject with failover, deprecated addXObject/setXObject, removeXObjects(DocumentReference), renameProperties) still use the raw class reference as the xObjects key, so objects that newXObject now stores under the document-wiki key can't be found with an other-wiki reference (a regression). All of them should go through resolveClassReference.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:3059",
+   "quotes": {
+    "plain2": "These public methods still do `xObjects.get(classReference)` on the raw key: getXObjects(DocumentReference) (~L3059), getXObjectSize(DocumentReference) (~L3019), getXObject(DocumentReference, String, String, boolean) (~L3347), addXObject... removeXObjects(DocumentReference) (~L8390)... renameProperties(DocumentReference, Map) (~L6180)... Please run every DocumentReference-keyed access to xObjects through resolveClassReference",
+    "inputs2": "getXObjects(DocumentReference), getXObjectSize, the key/value getXObject(…, failover), renameProperties and removeXObjects(DocumentReference) still read xObjects with the raw key... The failover of getXObject(ref, key, value, true) now resolves while its key search does not, so it can return a local object that does not match key/value",
+    "lite": "`getXObjects(DocumentReference)`, `getXObjectSize(DocumentReference)`, the key/value `getXObject(DocumentReference, String, String, boolean)`, `removeXObjects(DocumentReference)`, `renameProperties` and the deprecated `addXObject(DocumentReference, BaseObject)` still look up `xObjects` with the raw reference. ... Apply `resolveClassReference` in those accessors as well."
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "R2: before the change newXObject(otherWikiRef) stored the object under the other-wiki key, so getXObjects/getXObjectSize/removeXObjects(otherWikiRef) found it; now addXObject stores it under the document-wiki key and these raw-key lookups return empty/0/false, while getXObject(otherWikiRef) works. That leaves the inconsistency the issue describes.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java",
+    "lines": "3054-3063",
+    "quote": "    public List<BaseObject> getXObjects(DocumentReference classReference)\n    {\n        List<BaseObject> xobjects = null;\n\n        if (classReference != null) {\n            xobjects = getXObjects().get(classReference);\n        }\n\n        return xobjects != null ? xobjects : Collections.emptyList();\n    }"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The EntityReference overloads (e.g. removeXObjects(EntityReference), which uses the current resolver) don't move an other-wiki DocumentReference onto the document's wiki either; they should use resolveClassReference.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:8436",
+   "quotes": {
+    "plain2": "Also, removeXObjects(EntityReference) (~L8436) uses getCurrentReferenceDocumentReferenceResolver() instead of resolveClassReference, so a DocumentReference from another wiki is not moved to the document's wiki.",
+    "inputs2": "Send every class-reference access to xObjects through resolveClassReference (the EntityReference overloads too)"
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "It is correct: removeXObjects(EntityReference) passes a DocumentReference through unchanged to the raw-key removeXObjects(DocumentReference). But routing removeXObjects(DocumentReference) through resolveClassReference, as F1 asks, already fixes it, so this adds nothing a committer would request separately.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The new test should also assert getXObjects, getXObjectSize and removeXObjects called with the other-wiki class reference, which would currently fail.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/doc/XWikiDocumentMockitoTest.java",
+   "quotes": {
+    "plain2": "Please extend it, as explained in the main issue, to getXObjects, getXObjectSize, setXObjects and removeXObjects with the other wiki's reference. With the code as it is, the getXObjects, getXObjectSize and removeXObjects assertions would fail",
+    "inputs2": "and assert getXObjects/removeXObjects with the other-wiki reference in the test."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "These tests cover methods the change does not modify (getXObjects, getXObjectSize, removeXObjects). They belong with the F1 fix, so R3, which is about behaviour the change adds, does not apply.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "No test covers the new class-reference resolution in setXObjects or getXObject(DocumentReference, int); add assertions such as getXObject(xclassReference, obj.getNumber()) and setXObjects with the other-wiki reference.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:3100",
+   "quotes": {
+    "inputs2": "No test covers the new resolution in setXObjects or in getXObject(DocumentReference, int): reverting either leaves every test green... Add assertSame(obj, myDoc.getXObject(xclassReference, obj.getNumber())). Also call setXObjects(xclassReference, List.of(other)) and check that the earlier object is gone.",
+    "plain2": "Please extend it ... to getXObjects, getXObjectSize, setXObjects and removeXObjects with the other wiki's reference.",
+    "lite": "it never calls `getXObject(DocumentReference, int)` or `setXObjects`, both changed here. ... plus an assertion on `getXObject(xclassReference, 0)`, would describe and cover the change better."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: the new test only calls newXObject, getXObject(DocumentReference) and clone. Reverting the new resolution in setXObjects or in getXObject(DocumentReference, int) leaves every test green.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java",
+    "lines": "3099-3103",
+    "quote": "    public void setXObjects(DocumentReference classReference, List<BaseObject> objects)\n    {\n        DocumentReference resolvedClassReference = resolveClassReference(classReference);\n        // Remove existing objects\n        List<BaseObject> existingbjects = this.xObjects.get(resolvedClassReference);"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "createXObject now loads the class definition from the document's wiki rather than the wiki the caller named (so it may produce a plain BaseObject without a custom class); mention this visible behavior change in the issue or release notes.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:2995",
+   "quotes": {
+    "plain2": "But it is a visible change: creating a xwiki:Some.Class object on a document in a subwiki where that class doesn't exist now gives a plain BaseObject with no class-specific custom class... I'd only mention this in the issue or release notes."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "Fails (d): it asks for a note in the issue or release notes, not a change to code, tests, Javadoc or the commit message, and the reviewer calls the code itself acceptable.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "The DocumentReference branch of resolveClassReference should use DocumentReference#setWikiReference rather than replaceParent, and cloneXObjects' duplicate normalization could call resolveClassReference.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:9418",
+   "quotes": {
+    "plain2": "DocumentReference#setWikiReference(WikiReference) exists and is already used for the same purpose in cloneXObjects... Using it here would be simpler than replaceParent(...). That copy-paste in cloneXObjects could then call resolveClassReference too.",
+    "inputs2": "The DocumentReference branch of resolveClassReference re-implements DocumentReference#setWikiReference... Use return classReference.setWikiReference(getDocumentReference().getWikiReference());"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Using setWikiReference and sharing the code with cloneXObjects is a tidiness refactoring. replaceParent gives the same result.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "The variable relativeXClassReference in resolveClassReference holds an absolute reference and should be renamed.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:9416",
+   "quotes": {
+    "plain2": "The variable name relativeXClassReference is misleading, because the value is an absolute reference.",
+    "inputs2": "The variable relativeXClassReference also holds an absolute reference."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The name is misleading, since the value is an absolute reference, but this is variable naming in a private method.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "The LocalDocumentReference branch of resolveClassReference could use pattern matching like the new DocumentReference branch.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:9416",
+   "quotes": {
+    "plain2": "Minor: the LocalDocumentReference branch could use pattern matching too, like the new DocumentReference branch."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "Fails (b): the change does not touch the LocalDocumentReference branch.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "In createXObject, object.setOwnerDocument(this) is now redundant because addXObject does it, so remove it.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:2995",
+   "quotes": {
+    "plain2": "object.setOwnerDocument(this) is now redundant because addXObject does it."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "addXObject now calls setOwnerDocument, so the earlier call is redundant. That is dead code with no effect on behaviour.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "Rename the local variable absoluteClassReference in createXObject, as in prepareXObject.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:2995",
+   "quotes": {
+    "plain2": "The local variable absoluteClassReference could be renamed the same way as in prepareXObject."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "Fails (b): the change does not touch that line in createXObject, and the name is still accurate because the value is an absolute reference.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F11": {
+   "claim": "Remove the stray blank line added at the start of getXObject(DocumentReference).",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:3143",
+   "quotes": {
+    "plain2": "There is a stray blank line added at the start of getXObject(DocumentReference) (~L3143)."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The change does add a stray blank line, but this is pure formatting.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F12": {
+   "claim": "The test cloneWithXObject mainly tests newXObject/getXObject with an other-wiki class reference, so rename it (e.g. newXObjectWithClassReferenceFromOtherWiki) or split it.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/doc/XWikiDocumentMockitoTest.java:1999",
+   "quotes": {
+    "plain2": "The name undersells it. Something like newXObjectWithClassReferenceFromOtherWiki would describe it better.",
+    "inputs2": "cloneWithXObject mostly tests newXObject/getXObject with a class reference from another wiki; clone() only comes last. Name it after that case (e.g. newXObjectWithClassReferenceFromOtherWiki) or split it.",
+    "lite": "`cloneWithXObject` mostly checks that `newXObject`/`getXObject` map a class reference from another wiki onto the document's wiki (the clone is only the last step) ... A name such as `newXObjectWithClassReferenceFromOtherWiki` ... would describe ... the change better."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Most of the test exercises newXObject/getXObject rather than clone. Renaming it is naming polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "The new resolver stub in generateFakeObjects() needs a comment explaining that it exists because createXObject now resolves through getXClassReference() and the fake class is the document itself.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/doc/XWikiDocumentMockitoTest.java:297",
+   "quotes": {
+    "plain2": "That's acceptable, but the comment should say that this is why the stub is needed. Otherwise a reader will wonder why a class-reference resolution returns the document reference."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "Fails (c): the change already adds a comment saying the resolver is used by BaseCollection#getXClassReference, and the reviewer calls this acceptable.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F14": {
+   "claim": "The narrower eq(...) stub in generateFakeObjects() duplicates the callers' any(), any() stub; move the callers' stub above the helper call and drop the lookup, the stub and the throws clause from the helper.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/doc/XWikiDocumentMockitoTest.java:297",
+   "quotes": {
+    "inputs2": "generateFakeObjects() now adds a narrower eq(...) stub on the current resolver mock. Both of its callers already stub that mock with any(), any(), just after calling the helper. Move the callers' stub above generateFakeObjects() and drop the lookup, the stub and throws ComponentLookupException from the helper."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Both callers do stub the same mock with any(), any() right after the helper, so the new stub duplicates theirs. Removing it is test tidiness only.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F15": {
+   "claim": "After changing oldcore unit tests, check the module's JaCoCo coverage ratio.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore",
+   "quotes": {
+    "plain2": "Per the org conventions, after changing oldcore unit tests, check the module's JaCoCo ratio (xwiki-increase-test-coverage)."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "Fails (d): it only says to check the coverage ratio and does not name a coverage drop or any concrete change.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F16": {
+   "claim": "The second commit's body has a typo (\"User proper equals\") and doesn't say what changed; reword it or squash on merge.",
+   "location": "",
+   "quotes": {
+    "plain2": "The body of the second commit says \"User proper equals...\". That is a typo (\"Use\"), and the bullet doesn't say what was changed. Squash on merge, or reword it."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The body does have a typo and is vague, but it is a body bullet in the documented format. Fixing it is wording polish on a commit that can be squashed, which none of R1–R4 covers.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/commit-messages.md#Commit message convention",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F17": {
+   "claim": "getXObject(EntityReference, int) now uses resolveClassReference, so a space-less class reference defaults to the XWiki space, while getXObject(EntityReference)/getXObjects(EntityReference) still use the document's space; pick one default space for all EntityReference overloads and document it.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:3287",
+   "quotes": {
+    "inputs2": "getXObject(EntityReference, int) now uses resolveClassReference instead of the current resolver, so a class reference without a space resolves to a different class. On wiki:Space.Page, MyClass used to resolve to wiki:Space.MyClass; it now resolves to wiki:XWiki.MyClass... Pick one default space for all the EntityReference overloads and state it."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The default space for a class reference that has no space did change for this overload. However, it now matches createXObject and getXObjectSize(EntityReference), and no current caller is shown passing a class reference without a space.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F18": {
+   "claim": "The resolveClassReference Javadoc says it resolves relative to the current document wiki, but the generic EntityReference branch keeps an explicit wiki; apply the document wiki to that branch too, or narrow the Javadoc.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:9427",
+   "quotes": {
+    "inputs2": "The new Javadoc of resolveClassReference says it resolves \"relative to the current document wiki\", but the generic EntityReference branch keeps an explicit wiki... Apply the document wiki to that branch's result too, or narrow the Javadoc."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The generic branch does keep an explicit wiki, contrary to the new Javadoc of this private method. Hitting it requires a non-DocumentReference EntityReference that carries another wiki, which no current caller is shown to produce, so this is Javadoc polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F19": {
+   "claim": "The Javadoc of setXObjects(DocumentReference, List), getXObject(DocumentReference) and getXObject(DocumentReference, int) should say that the wiki part of the class reference is ignored.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:3139",
+   "quotes": {
+    "inputs2": "The Javadoc of setXObjects(DocumentReference, List), getXObject(DocumentReference) and getXObject(DocumentReference, int) does not say that the wiki part of the class reference is now ignored. Copy the sentence from createXObject ... to each."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "These methods' Javadoc is only an @since tag, so it is incomplete rather than misleading (R4 does not apply). Adding the sentence is documentation polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 0.931879
+}

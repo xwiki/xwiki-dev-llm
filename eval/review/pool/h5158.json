@@ -1,0 +1,479 @@
+{
+ "id": "h5158",
+ "next": 16,
+ "arms": {
+  "plain2": {
+   "hash": "59829bc35d3275f7",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "In `ModelFactory.toRestPage` (~line 869), `Right.toRight(rightName)` returns `Right.ILLEGAL` for anything it doesn't recognise ... The response echoes the name the client sent, so `?checkRight=edti` gives `<right name=\"edti\">false</right>`. ... Suggestion: answer 400 Bad Request for unknown rights, or at least leave them out"
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "It also needs a test. ... There's no case for an unknown right name (see point 1)"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F12",
+    "F13"
+   ]
+  },
+  "inputs2": {
+   "hash": "d11660af671b3c71",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "An unknown name (`Right.toRight` returns `ILLEGAL`) comes back as `false`, so a typo looks the same as a denied right. ... Resolve each name with `Right.toRight`, skip `ILLEGAL` (or answer 400)"
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F6",
+    "F7",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14"
+   ]
+  },
+  "lite": {
+   "hash": "2e7e4808af733127",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "If a right name in `checkRight` is unknown or misspelled (e.g. `checkRight=edti`), `Right.toRight` maps it to `Right.ILLEGAL` and `hasAccess` returns `false`. The response then shows `{name: \"edti\", value: false}`, which a client can't tell apart from a right that was really denied. Consider rejecting unknown names with a 400, or leaving them out of the response."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F6",
+    "F7",
+    "F9",
+    "F15"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "No test exercises the checkRight parameter over HTTP (parameter binding of repeated values, XML/JSON serialization of the simpleContent Right type); add a PageResourceIT case with ?checkRight=...&checkRight=..., ideally including a user lacking edit rights.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-api/src/main/java/org/xwiki/rest/resources/pages/PageResource.java:50",
+   "quotes": {
+    "plain2": "`PageResourceImplTest` calls `getPage(...)` directly with a `List`. Nothing checks that `?checkRight=edit&checkRight=delete` actually binds to the list, or what the XML/JSON output looks like. ... Please add a case to `PageResourceIT` ... that sends the HTTP request and checks the serialized `right` entries.",
+    "inputs2": "No test goes through HTTP, so nothing checks the `checkRight` parameter name, repeated values, or how the new `simpleContent` boolean `Right` type comes out in XML and JSON. `PageResourceIT` already sends GET requests ... One assertion there with `?checkRight=view&checkRight=edit` would cover all three."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "It is true that nothing exercises the HTTP binding or the serialization. But the unit test covers the new mapping logic, and test-value.md keeps Docker ITs for checks no cheaper level can do. A JAX-RS/JAXB plumbing check is extra coverage, so none of R1–R4 clearly holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The checkRight feature only applies to GET /pages/{page}; the page translation resource and the PUT response return the same Page model with an always-empty rights list, so either support checkRight there too or document the scope.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/resources/pages/PageTranslationResourceImpl.java:48",
+   "quotes": {
+    "plain2": "It doesn't apply to the page translation resource (`PageTranslationResourceImpl`), which still uses the 8-arg `toRestPage`. It also doesn't apply to the `Page` returned by PUT ... Either support it there too, or state the scope explicitly in the JIRA issue and the REST docs.",
+    "inputs2": "The translation endpoint (`/translations/{lang}`) and the PUT response return the same `Page` model, but their `rights` list is always empty. Add `checkRight` to `PageTranslationResource#getPageTranslation`, or document that only `GET /pages/{page}` fills it."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Correct: PageTranslationResourceImpl and the PUT response use the 8-argument overload, so they never include rights. Extending the feature to those resources is a scope choice, not a bug in what the change adds, and the issue only asks for the pages response.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The commit message calls the parameter \"checkRights\" (and has a typo \"qeury\") while the actual @QueryParam is \"checkRight\"; make docs/release notes use the real name and fix the message.",
+   "location": "",
+   "quotes": {
+    "plain2": "The commit body says \"Add checkRights query parameter\", while the actual `@QueryParam` is `checkRight` and the Java variable is `checkRights`. ... the docs and release notes must use the real name ... The commit body also has a typo (\"qeury\")."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The commit body does say \"checkRights\" and \"qeury\" while the parameter is checkRight. This is commit-message wording that no one would ask for another commit to fix.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "Naming the XSD type `Right` generates org.xwiki.rest.model.jaxb.Right which clashes with org.xwiki.security.authorization.Right, forcing fully qualified names; rename it (e.g. PageRight/AccessRight) before it becomes API.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-model",
+   "quotes": {
+    "plain2": "Naming the XSD type `Right` creates a generated `org.xwiki.rest.model.jaxb.Right` that clashes with `org.xwiki.security.authorization.Right`. ... This is cheap to change now and impossible later. Consider a less ambiguous name such as `PageRight` or `AccessRight`."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "No written rule forbids this. The same XSD already defines types that clash with common Java names (Object, Class, Property, Map, Attribute), so a sibling-contradicted naming preference fails Q1.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F5": {
+   "claim": "Consider wrapping the repeated right elements in a <rights> container element, consistent with Objects/Attachments in the existing model, instead of a flat repeated right element in Page.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-model",
+   "quotes": {
+    "plain2": "Also consider whether `<rights><right …/></rights>` would fit the existing model better (compare `Objects`/`Attachments`); a flat repeated `right` element sitting directly in `Page` is a little unusual there."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "Framed only as \"consider whether\" a wrapper would fit better. It names nothing wrong with the flat repeated element (condition d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "The new toRestPage signature line in ModelFactory is 121 characters, over the 120 limit (not caught because ModelFactory is checkstyle-suppressed); wrap it.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/ModelFactory.java:771",
+   "quotes": {
+    "plain2": "`ModelFactory.java:771` (the new `toRestPage` signature) is 121 characters, over the 120 limit. ModelFactory is in the module's checkstyle suppressions, so the build won't catch it. Please wrap it anyway.",
+    "inputs2": "Line 771 is 121 characters long. `ModelFactory.java` is excluded from Checkstyle in this module, so the build does not flag it; move `throws XWikiException` to its own line.",
+    "lite": "The signature line of the new `toRestPage(..., List<String> checkRights)` overload is 121 characters. `ModelFactory.java` is in the module's Checkstyle exclusion list, so the build won't flag it. Wrap the `throws XWikiException` onto the next line."
+   },
+   "verdict": "real",
+   "category": "style",
+   "why": "R1: line 771 the change adds is 121 characters, and xwiki-org.md says source lines must not exceed 120 characters.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/ModelFactory.java",
+    "lines": "770-771",
+    "quote": "    public Page toRestPage(URI baseUri, URI self, Document doc, boolean useVersion, Boolean withPrettyNames,\n        Boolean withObjects, Boolean withXClass, Boolean withAttachments, List<String> checkRights) throws XWikiException"
+   },
+   "rule": "instructions/xwiki-org.md#Code conventions",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "instructions/xwiki-org.md#Code conventions"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "The new public toRestPage(..., List<String> checkRights) overload lacks Javadoc and an @since 18.1.0RC1 tag; add them.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/ModelFactory.java:769",
+   "quotes": {
+    "plain2": "The new public `toRestPage(..., List<String> checkRights)` overload has neither. ModelFactory is internal, but a short Javadoc saying that `checkRights` holds right names evaluated for the current user would help.",
+    "inputs2": "The new public `toRestPage(..., List<String> checkRights)` overload, which other code calls, has no `@since 18.1.0RC1`.",
+    "lite": "The new public `toRestPage(..., List<String> checkRights)` overload is called from other resources but has no `@since`. A new member added to an existing class carries one, in `internal` code too."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: versioning.md says @since goes on reusable code, including internal classes and methods, and on any new member added to an existing class. The new public toRestPage overload in ModelFactory has none, and existing members without it are not a precedent.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/ModelFactory.java",
+    "lines": "770-771",
+    "quote": "    public Page toRestPage(URI baseUri, URI self, Document doc, boolean useVersion, Boolean withPrettyNames,\n        Boolean withObjects, Boolean withXClass, Boolean withAttachments, List<String> checkRights) throws XWikiException"
+   },
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "The new checkRight parameter is not documented on the API side (PageResource) nor in the xwiki.org REST docs/release notes; document the parameter and the new right element.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-api/src/main/java/org/xwiki/rest/resources/pages/PageResource.java",
+   "quotes": {
+    "plain2": "Also, nothing on the API side (`PageResource`) documents the new parameter. ... the REST API page on xwiki.org and the release notes will need the new `checkRight` parameter and the `right` element in the `Page` model."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "PageResource has no Javadoc for any of its existing query parameters, and no written rule requires it. The xwiki.org docs and release notes are not a change to this commit (conditions b and d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "The test method testCheckRights keeps the JUnit 4-style `test` prefix and mixes two cases; rename/split it (e.g. getPageWithoutCheckRight / getPageWithCheckRights).",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/test/java/org/xwiki/rest/internal/resources/pages/PageResourceImplTest.java:119",
+   "quotes": {
+    "plain2": "`testCheckRights`: JUnit 5 tests in the platform usually drop the `test` prefix (e.g. `getPageWithCheckRights`).",
+    "inputs2": "`testCheckRights` keeps the `test` prefix and covers two use cases (no rights requested, rights requested). Split it into, for example, `getPageWithoutCheckRight()` and `getPageWithCheckRights()`.",
+    "lite": "`testCheckRights()` uses a `test` prefix. Test methods are named after the method under test plus a qualifier, e.g. `getPageWithCheckRights()`."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: strategy.md says test methods are named after the method under test plus a qualifier, one use case per method. testCheckRights uses a JUnit 4-style prefix instead of naming getPage, and it mixes the no-rights and with-rights cases.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/test/java/org/xwiki/rest/internal/resources/pages/PageResourceImplTest.java",
+    "lines": "119-120",
+    "quote": "    @Test\n    void testCheckRights() throws XWikiRestException, XWikiException"
+   },
+   "rule": "testing/strategy.md#Test kinds and naming",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Every change has a test; tests stay silent",
+    "testing/strategy.md#Test kinds and naming"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "The Right.VIEW stub in PageResourceImplTest is never used; remove it.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/test/java/org/xwiki/rest/internal/resources/pages/PageResourceImplTest.java:143",
+   "quotes": {
+    "plain2": "The `Right.VIEW` stub is never used.",
+    "inputs2": "The `Right.VIEW` stub is never used"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The stub is used: getDocumentInfo calls api.XWiki#getDocument, which checks Right.VIEW through the ContextualAuthorizationManager and returns null (401) without it. The finding is wrong about the code.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F11": {
+   "claim": "The edit/delete assertions in PageResourceImplTest pass regardless of the code because unstubbed mocks return false and list size is never asserted; stub requested rights to true or verify hasAccess calls and compare the whole list.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/test/java/org/xwiki/rest/internal/resources/pages/PageResourceImplTest.java:143",
+   "quotes": {
+    "inputs2": "The `edit` and `delete` assertions would pass whatever the code checks, because an unstubbed mock returns `false` anyway. Only `comment` → `true` tests the mapping. ... the list size is never asserted. Stub the requested rights to `true` too (or `verify` the `hasAccess` calls), and compare the whole list."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The edit/delete stubs only repeat Mockito's default, and the list size is not asserted, so these checks are weak. Still, comment→true and VIEW→true make the test fail if the right-name mapping is broken, so it is not a test that proves nothing (R3 does not hold).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Every change has a test; tests stay silent",
+    "testing/strategy.md#URLs and runtime configuration in functional tests"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F12": {
+   "claim": "Right names are matched case-insensitively but echoed with the caller's casing (e.g. EDIT); normalize the returned name via Right#getName() and test mixed-case input.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/ModelFactory.java:868",
+   "quotes": {
+    "plain2": "There's no case ... for mixed-case names (`toRight` ignores case, and the echoed name keeps the caller's casing).",
+    "inputs2": "`EDIT` comes back as `EDIT` even though it is matched without regard to case. ... set the name from `Right#getName()`"
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "Returning the name the client sent is a reasonable contract, and the finding shows no wrong outcome from it. I cannot name a path where this is a defect.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F13": {
+   "claim": "Repeated checkRight values produce duplicate right entries and unbounded checks; deduplicate the requested rights (e.g. LinkedHashSet).",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/ModelFactory.java:868",
+   "quotes": {
+    "plain2": "Each `checkRight` value triggers one authorization check and is unbounded. ... you could deduplicate the list (e.g. `LinkedHashSet`) so `?checkRight=edit&checkRight=edit` doesn't produce two entries.",
+    "inputs2": "A repeated name gives repeated entries. ... and remove duplicates."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "True: duplicate values produce duplicate entries. Only a client that asks for duplicates gets them, and authorization checks are cached, so the effect is negligible.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "Using ContextualAuthorizationManager means checkRight=script/programming reports the page content author's right (with the request context's restrictions), not the requesting user's; check with AuthorizationManager.hasAccess(right, currentUser, docRef) or refuse/document those rights, and add a test for script.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/ModelFactory.java:871",
+   "quotes": {
+    "inputs2": "`checkRight=script` or `checkRight=programming` returns the right of the page's content author, not the right of the user making the request. ... Check against the current user explicitly with `AuthorizationManager.hasAccess(right, xcontext.getUserReference(), docRef)`, or refuse or document those two rights, and add a test for `script`."
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "R2: for content-author rights (script, programming) with an entity, DefaultContextualAuthorizationManager#getCurrentUser checks the content author of the given document, not the requesting user. So any client sending checkRight=script or programming gets the page author's right instead of its own, which defeats the feature's purpose of adapting the display to the user's rights.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/ModelFactory.java",
+    "lines": "869-873",
+    "quote": "        for (String rightName : checkRights) {\n            org.xwiki.rest.model.jaxb.Right right = this.objectFactory.createRight();\n            right.setName(rightName);\n            right.setValue(this.authorizationManagerProvider.get().hasAccess(Right.toRight(rightName),\n                doc.getDocumentReference()));"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F15": {
+   "claim": "The new PageResourceImplTest class Javadoc carries an @since 18.1.0RC1 tag, which test classes should not have; remove it.",
+   "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/test/java/org/xwiki/rest/internal/resources/pages/PageResourceImplTest.java:68",
+   "quotes": {
+    "lite": "The new test class's Javadoc has `@since 18.1.0RC1`. Tests carry no `@since` because nothing calls them, so remove it."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "The test class is new in this change and its Javadoc has @since 18.1.0RC1. versioning.md says tests carry no @since, so R1 holds.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/test/java/org/xwiki/rest/internal/resources/pages/PageResourceImplTest.java",
+    "lines": "67-71",
+    "quote": " * Tests for {@link PageResourceImpl}.\n *\n * @version $Id: cd0d9fdfb199da0bd08f200ea86719f365dfe1f0 $\n * @since 18.1.0RC1\n */"
+   },
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 1.2542988000000002
+}

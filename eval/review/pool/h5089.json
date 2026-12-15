@@ -1,0 +1,333 @@
+{
+ "id": "h5089",
+ "next": 11,
+ "arms": {
+  "inputs2": {
+   "hash": "72786d7f60f580cc",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Typo in the fallback text: \"unkown block type\" should be \"unknown block type\" (the line it replaces spelled it correctly)."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "The new value import `import { filterSuggestionItems } from \"@blocknote/core/extensions\";` comes after the `import type` lines. `eslint.config.ts` sets `import/order` to `error` ... Move it up with the other value imports, next to `@blocknote/core/locales`"
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "The catalog still pins `@tiptap/core`, `@tiptap/extensions` and `@tiptap/pm` at 3.13.0 ... Bump the pins to 3.15.3, or drop them from `blocknote-headless/package.json` and the catalog."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F5",
+    "F6",
+    "F7"
+   ]
+  },
+  "plain2": {
+   "hash": "ef3287b3ad1e912c",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The string is shown to users but is hard-coded in English. The key `blocknote.toolbar.unknownBlockType` (\"Unknown block type\") already exists ... The \"Assertion failed:\" prefix reads like a developer message. Either keep it as a `console` log, or show only the translated label."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "in `blocknote/index.ts`, the new `import { filterSuggestionItems } from \"@blocknote/core/extensions\";` is placed after the `import type` lines. ESLint's `import/order` may reject this"
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10"
+   ]
+  },
+  "lite": {
+   "hash": "a8ca392c1b21cca3",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Typo in the fallback text: \"unkown\" should be \"unknown\" (the replaced text in `BlockNoteViewWrapper.tsx` had it right)"
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F6"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "After submitting a link edit/delete (and other popovers) the editor state is never reset, so the link edit form/popover may stay open; reset the open state (e.g. setShowLinkEditor(false), setToolbarOpen(false) or onOpenChange) after the action.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/links/CustomLinkToolbar.tsx:72-91",
+   "quotes": {
+    "inputs2": "The link edit form no longer closes after an edit is submitted. The old `linkToolbarProps.editLink()`/`deleteLink()` hid the toolbar themselves; `LinkToolbarExtension.editLink()`/`deleteLink()` only run the transaction. ... After `editLink(...)` and `deleteLink(...)`, call `setShowLinkEditor(false)` and `linkToolbarProps.setToolbarOpen?.(false)`",
+    "plain2": "All three popovers (`CustomLinkToolbar`, `CustomCreateLinkButton`, `CustomImageToolbar`) set `open={state}`, but nothing resets the state to `false`. There is no `onOpenChange` and no reset after `updateLink`. ... If BlockNote now treats `open` as strictly controlled, these popovers may never close."
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "With BlockNote 0.42, linkToolbarProps.editLink() closed the toolbar itself. The 0.46 LinkToolbarExtension.editLink only applies the change, and showLinkEditor is never set back to false, so after a submit the edit popover stays open in normal editing. R2 holds.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/links/CustomLinkToolbar.tsx",
+    "lines": "72-74",
+    "quote": "            updateLink={({ url, title }) =>\n              editLink(url, title, linkToolbarProps.range.from)\n            }"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "No test covers the rewritten link edit/delete path through CustomLinkToolbar; add Playwright component tests that edit and delete a link.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/links/CustomLinkToolbar.tsx:44-46",
+   "quotes": {
+    "inputs2": "No test runs the rewritten link edit and delete path (`useExtension(LinkToolbarExtension)`, `editLink(url, title, range.from)`, `deleteLink(range.from)`). ... Add Playwright component tests in `src/__tests__/BlockNote.spec.tsx` that open the link toolbar on a link, then delete it and edit it",
+    "plain2": "No test changes. ... I don't see one that covers: editing or deleting a link through `CustomLinkToolbar` ... At least one CT test for edit/delete link"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "The link edit and delete paths were rewritten on top of the new extension API, and no component test runs them; BlockNote.spec.tsx only covers the image override. That is how the toolbar-not-closing regression went unnoticed. R3 holds.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/links/CustomLinkToolbar.tsx",
+    "lines": "72-74",
+    "quote": "            updateLink={({ url, title }) =>\n              editLink(url, title, linkToolbarProps.range.from)\n            }"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "No test covers the Popover `opened`→`open` rename or the new FilePanel lookup for the image panel; add a test that opens the image edit popover without the override and asserts it is visible.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/images/CustomImageToolbar.tsx:95-97",
+   "quotes": {
+    "inputs2": "No test covers the `opened` → `open` rename on `Popover.Root` ... or the new `FilePanel` lookup. ... Add a sibling test that mounts the image fixture without the override, clicks the edit button and asserts that the image panel popover is visible.",
+    "plain2": "I don't see one that covers: ... the image file panel (`FilePanel`)"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "The new FilePanel component (block lookup by id, then dispatch on block type) and the popover prop rename are not covered. The only image test mounts the editor with the override, so the default image panel never opens in any test. R3 holds.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/files/FilePanel.tsx",
+    "lines": "36-48",
+    "quote": "  const block = editor.getBlock(blockId);\n\n  if (!block) {\n    throw new Error(\n      \"Assertion failed: provided blockId was not found in editor (file panel)\",\n    );\n  }\n\n  if (block.type === \"image\") {\n    return (\n      <ImageFilePanel linkEditionCtx={linkEditionCtx} currentBlock={block} />\n    );\n  }"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/strategy.md#Functional tests: waits, cleanup and containers"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "No test covers slash-menu insertion of custom blocks via insertOrUpdateBlockForSlashMenu; add a component test for slash-menu insertion of a custom macro block.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/__tests__/BlockNote.spec.tsx",
+   "quotes": {
+    "plain2": "slash-menu insertion of custom blocks (`insertOrUpdateBlockForSlashMenu`). ... one for slash-menu insertion of a custom macro block would catch the next breaking API change."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The change only switches to the renamed upstream function, so XWiki's own logic is unchanged. Reverting the line breaks compilation, and the test is asked for to catch future upstream API breaks, which is a nice-to-have.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "@blocknote/mantine 0.46.1 requires peer @mantine/core and @mantine/hooks ^8.3.11 but the catalog pins 8.3.10; raise them and regenerate the lockfile.",
+   "location": "pnpm-workspace.yaml:42-45",
+   "quotes": {
+    "inputs2": "`@blocknote/mantine` 0.46.1 declares peer `@mantine/core` / `@mantine/hooks` `^8.3.11` (0.42.3 needed `^8.3.4`), but the catalog still pins 8.3.10, so the peer requirement is not met. Raise both to at least 8.3.11 and regenerate `pnpm-lock.yaml`."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The lockfile does show @blocknote/mantine 0.46.1 asking for peer ^8.3.11 while the catalog pins 8.3.10. But pnpm does not enforce strict peers here, and the reviewer names no failure from a one-patch-version gap, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "FilePanel throws during render when editor.getBlock(blockId) returns nothing (e.g. block deleted by a collaborator), which can unmount the whole editor; return null instead (optionally closing the menu/logging).",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/files/FilePanel.tsx:37-43",
+   "quotes": {
+    "inputs2": "`FilePanel` throws during render when `editor.getBlock(blockId)` returns nothing, for example when a remote collaborator deletes the block while the panel is open ... Return `null` instead, optionally closing the menu",
+    "plain2": "If `getBlock` returns `undefined` during a re-render, the thrown error goes up through `FilePanelController`. This component tree has no error boundary, so React unmounts the whole editor. ... return `null` when the block is not found, logging a warning if useful.",
+    "lite": "The new `FilePanel` throws during render when `editor.getBlock(blockId)` returns `undefined`. The blocknote-react module has no React error boundary, so this unmounts the whole editor view, not just the panel; the replaced code rendered from `props.block` and could not throw. Return `null` (optionally logging) when the block is not found instead of throwing"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The finding assumes FilePanelController keeps rendering the panel for a deleted block id, but it names no code path where that happens and I could not find one in the code.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "FilePanel receives the editor as a prop while sibling components use the useEditor() hook; call useEditor() inside FilePanel and drop the editor prop.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/files/FilePanel.tsx:25-27",
+   "quotes": {
+    "inputs2": "`FilePanel` takes the editor as a prop, while its child `ImageFilePanel` and its siblings get it from the module's `useEditor()` hook (`src/hooks.ts`). Call `useEditor()` inside `FilePanel` and drop the `editor` prop",
+    "plain2": "`FilePanel` receives `editor` as a prop from `BlockNoteViewWrapper`. The `ImageFilePanel` it renders gets the editor through the `useEditor()` hook ... Calling `useEditor()` would drop the extra prop and match the other components."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "ImageFilePanel and CustomCreateLinkButton do call useEditor(), but taking the editor as a prop works correctly and no written rule asks for the hook. This is tidiness only.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "linkToolbarProps.range.from is captured at render time and may be stale if the document changes while the link popover is open; verify the position used for editLink/deleteLink in a realtime session.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/links/CustomLinkToolbar.tsx:73",
+   "quotes": {
+    "plain2": "**Stale position:** `linkToolbarProps.range` is captured when the toolbar is rendered. If the document changes while the popover is open (for example a remote edit before the link), `range.from` can point to the wrong place. A manual test in a realtime session would settle this."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "It only asks for a manual check in a realtime session and shows no concrete failure or fix (condition d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "The second argument of editLink is the link text but the code passes a variable named title; add a comment or rename title to text in LinkEditor.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/links/CustomLinkToolbar.tsx:73",
+   "quotes": {
+    "plain2": "**Second argument:** the second argument of `editLink` is the link's *text*, and the code passes `title` to it. This mapping existed before the change, but the name is misleading. A comment, or renaming `title` to `text` in `LinkEditor`, would help."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The reviewer says the title-to-text mapping existed before this change. The naming lives in LinkEditor, which the change does not touch (condition b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F10": {
+   "claim": "The 0.43–0.46 BlockNote jump may change re-exported BlockNote types in @xwiki/platform-editors-blocknote-react; mention it in the release notes.",
+   "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/index.tsx",
+   "quotes": {
+    "plain2": "If any XWiki-side API exposed through `@xwiki/platform-editors-blocknote-react` re-exports BlockNote types (`index.tsx` exports `BlockType` and others), extension developers may see type changes. The package is `@beta`, so a short release-note mention would be enough."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "index.tsx is not touched, the finding only guesses that re-exported types 'may' change, and release notes are not part of this change (conditions b and d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 0.7085182000000001
+}

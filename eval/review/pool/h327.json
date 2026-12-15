@@ -1,0 +1,204 @@
+{
+ "id": "h327",
+ "next": 7,
+ "arms": {
+  "inputs2": {
+   "hash": "86f638bb63bb6564",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The `ListState` / `DefinitionListState` pushed by `beginListItem`, `beginDefinitionTerm` and `beginDefinitionDescription` when the stack is empty is never popped ... so after one orphan item `isInList()` / `isInDefinitionList()` stay true and every later well-formed list reports one level too deep ... Mark the synthetic state as implicit and pop it once the orphan run ends"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "plain2": {
+   "hash": "5a59f079c51edff9",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The placeholder is pushed in `begin*()`, but nothing pops it. ... once one orphan item has been seen, the listener thinks it is inside a list for the rest of the document ... Suggested fix: mark the state as implicit (for example a `boolean implicit` field in `ListState` / `DefinitionListState`) and pop it in the matching `end*()` when it is implicit."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ]
+  },
+  "lite": {
+   "hash": "704e5739dcfb2d8e",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The `ListState` / `DefinitionListState` pushed for a list item without a parent list is never popped. ... So after the orphan item, `getListDepth()` / `getDefinitionListDepth()` stay one too high and `isInList()` / `isInDefinitionList()` stay true for the rest of the document. ... Could the synthesized state be marked as synthesized and popped when the orphan run ends"
+    }
+   },
+   "findings": [
+    "F1",
+    "F6"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The same isEmpty()/push() guard and comment is duplicated four times; extract private helpers like currentListState()/currentDefinitionListState() that create the state when missing and return peek().",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListener.java:280",
+   "quotes": {
+    "inputs2": "The same `isEmpty()` / `push()` guard and comment is added four times (twice per deque). Two private helpers such as `currentListState()` / `currentDefinitionListState()` that create the state when missing and return `peek()` would keep the fallback in one place",
+    "plain2": "The same 4-line guard and comment appear four times. Small private helpers such as `currentListState()` and `currentDefinitionListState()`, which push the placeholder when the stack is empty and return `peek()`, would remove the duplication.",
+    "lite": "The same four-line \"push a state if the deque is empty\" block, comment included, is copied four times. One private helper per deque would keep the guard, and the fix for point 1, in one place."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The same 4-line guard really is duplicated four times, and a helper would remove that. But this is a tidiness refactoring, and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The 'Avoid a null pointer exception' comment only names the symptom; it should explain the input that triggers it (list items/definition terms sent without an enclosing list).",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListener.java:281",
+   "quotes": {
+    "inputs2": "The comment \"Avoid a null pointer exception. The result might be wrong but at least it won't break.\" names the symptom but not the input that reaches it: a parser (e.g. for Confluence content) sending list items or definition terms/descriptions without an enclosing list. Say that",
+    "plain2": "The comment should say when this happens (rendering a list item, term or description block on its own, without its parent list) rather than only \"avoid a null pointer exception\"."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The comment gives a reason: avoid the crash and accept a possibly wrong output. It does not lean on history or a link, and the isEmpty() guard right next to it shows the edge case. Naming the triggering input would only polish the comment, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/code-comments.md#Code comment policy",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-comments.md#Code comment policy"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The new tests invoke the begin/end methods by name via reflection (getDeclaredMethod); call them directly (plain tests or a MethodSource of lambdas) for compile-time checking and readability.",
+   "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListenerTest.java:198",
+   "quotes": {
+    "inputs2": "The new tests look up `beginListItem` / `beginDefinition*` and their `end*` methods by name with `getDeclaredMethod`, though each covers two fixed variants of public methods. Call them directly (plain `@Test` methods or a `@MethodSource` of begin/end lambdas)",
+    "plain2": "Using reflection in the tests matches the existing parameterized test in the class, so that's fine. Plain direct calls would be easier to read for only two variants each, though."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "No written rule forbids reflection in tests. The touched test class already uses Method-based parameterized tests (testBeginEndMethod, testOnMethod), so the new tests follow the file's own idiom.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "The new test methods use the 'test' prefix; rename them after the method under test plus a qualifier (e.g. beginListItemWithoutList).",
+   "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListenerTest.java:196",
+   "quotes": {
+    "inputs2": "The new test methods `testListItemWithoutParent` and `testDefinitionListItemWithoutParent` use the `test` prefix; name them after the method under test plus a qualifier, e.g. `beginListItemWithoutList` / `beginDefinitionItemWithoutDefinitionList`"
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the rule says to name test methods after the method under test plus a qualifier. The new methods are named testListItemWithoutParent and testDefinitionListItemWithoutParent, although the methods under test (beginListItem, beginDefinitionTerm/Description) fit that pattern.",
+   "citation": {
+    "path": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListenerTest.java",
+    "lines": "195-197",
+    "quote": "    @ParameterizedTest\n    @ValueSource(booleans = { true, false })\n    void testListItemWithoutParent(boolean withParameter) throws Exception"
+   },
+   "rule": "testing/strategy.md#Test kinds and naming",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Test kinds and naming"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The tests only drive the listener directly; add a rendering-level test (e.g. rendering an orphan ListItemBlock/DefinitionTermBlock with xwiki/2.1 and plain renderers) to cover the user-visible scenario and pin end-to-end output.",
+   "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListenerTest.java",
+   "quotes": {
+    "plain2": "The NPE was reported through rendering, but the tests only drive the listener directly. A small rendering test, such as one rendering a bare `ListItemBlock` or `DefinitionTermBlock` with the xwiki/2.1 and plain renderers (or a `.test` fixture if the parsers can produce one), would guard the real scenario."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The listener-level tests already fail when the guards are reverted, so R3 does not hold. I found no other NPE in the xwiki/2.1 or plain renderers that a rendering test would catch, so the extra test is optional.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "The new tests only check the listener state while the orphan items are open; they should also check it afterwards (e.g. isInList() is false after the last orphan item, and a following beginList gives getListDepth() == 1).",
+   "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListenerTest.java:195",
+   "quotes": {
+    "lite": "The new tests check the state only while the orphan items are open. They never check it after the run, for example that `isInList()` is false after the last orphan item, or that a following `beginList` gives `getListDepth() == 1`. So the problem in point 1 goes unnoticed."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The finding is correct: the ListState/DefinitionListState pushed for orphan items is never popped, so isInList() stays true afterwards and a later beginList gives depth 2, and the tests never check this. A committer would not require more, though. The issue and the code comment accept that the output 'might be wrong' as long as it doesn't crash, and the existing tests already fail with an NPE if the fix is reverted, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 0.5584825999999999
+}

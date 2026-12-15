@@ -1,0 +1,689 @@
+{
+ "id": "h3886",
+ "next": 24,
+ "arms": {
+  "inputs2": {
+   "hash": "612a834bd1d9d66a",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "For `WebPreferences`, the home-based rule replaces the per-document checks rather than adding to them. Any `WebPreferences` whose space home is not in `concernedEntities` is now refused for every user, admins included, with a message about missing rights. Two cases hit this: renaming, moving or copying `X.WebPreferences` on its own... Run the original per-document checks first, and fall back to the home-based rule only when they fail."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "Any `WebPreferences` whose space home is not in `concernedEntities` is now refused for every user, admins included... (MoveJob.java#L79-L91) ... it is also logged when the home is simply not part of the operation, so a user with full rights is told they lack them."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17"
+   ]
+  },
+  "plain2": {
+   "hash": "ea85a266e9a9baa4",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "When the job is non-deep and the request lists `X.WebHome` and `X.WebPreferences` separately, a home outside the moved set is never considered. Please confirm this is intended. ... \"…over the home document of WebPreferences [{}]\" logs `newReference`, which is the `WebPreferences` document, not the home."
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "In `MoveJob` the failing check is about the **old** home, so the message points at the wrong document. Log the home reference you actually checked."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F11",
+    "F12",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23"
+   ]
+  },
+  "lite": {
+   "hash": "3ce531bea804983c",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "it first requires the source space's home to already be in `concernedEntities`. Nothing puts that home there when a WebPreferences page is moved or copied alone (not deep)... In those cases the page is now refused for every user... Run the existing checks first, and use the rule based on the home page only when they fail. (AbstractCopyOrMoveJob.java#L309-L333)"
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "In those cases the page is now refused for every user, even with rights checks turned off, where it used to be processed. Run the existing checks first, and use the rule based on the home page only when they fail. (MoveJob.java#L79-L91)"
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F8",
+    "F14",
+    "F16"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "When source and destination are both WebPreferences, checkAllRights no longer requires DELETE on an existing destination WebPreferences, so a user can overwrite an existing space's preferences (rights, pinned pages, skin settings) by moving/copying onto it; keep the 'destination exists ⇒ need DELETE' check.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractCopyOrMoveJob.java:322",
+   "quotes": {
+    "inputs2": "When the source and destination are both `WebPreferences`, `AbstractCopyOrMoveJob#checkAllRights` checks no right on the destination `WebPreferences`. It used to require DELETE on that document when it already existed... Keep `exists(newReference) && !hasAccess(Right.DELETE, newReference)` for the destination `WebPreferences`",
+    "plain2": "No EDIT or DELETE check on an existing destination `WebPreferences`. A user who can only edit `Y.X.WebHome` can now overwrite the space preferences of an existing space `Y.X`... Keep the \"destination exists ⇒ need DELETE\" rule",
+    "lite": "neither is EDIT/DELETE on a destination WebPreferences that already exists, even though step 2 of `copyOrMove` then deletes and overwrites that document. ... Keep the per-document checks on the WebPreferences itself, and add the home-based condition on top of them."
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "R2: for WebPreferences the destination check is now only EDIT on the destination home. A non-admin with edit+delete on an existing space Y (the same space-level grant ViewersIT uses) can move X onto Y and overwrite Y.WebPreferences, which holds Y's rights. Before, this required EDIT on Y.WebPreferences, which DefaultSecurityEntryReader denies to non-admins, and DELETE when it existed.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractCopyOrMoveJob.java",
+    "lines": "323-331",
+    "quote": "        } else {\n            DocumentReference newHomeReference = getSpaceHomeReference(newReference);\n            DocumentReference oldHomeReference = getSpaceHomeReference(oldReference);\n            if (!this.concernedEntities.containsKey(oldHomeReference) || !hasAccess(Right.EDIT, newHomeReference)) {\n                this.logger.error(\"You don't have sufficient permissions over the home document of WebPreferences \"\n                        + \"[{}].\",\n                    newReference);\n                return false;\n            }"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The WebPreferences branch drops the VIEW check on the source WebPreferences, letting a user copy a preferences page they were explicitly denied view on; keep the source VIEW check.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractCopyOrMoveJob.java:310",
+   "quotes": {
+    "plain2": "No VIEW check on the source `WebPreferences`. If an admin explicitly denied view on it, a user can still copy it somewhere they can read it.",
+    "lite": "In the WebPreferences branch, the only rights check is EDIT on the destination home. VIEW on the source WebPreferences is no longer checked ... `CopyJob` does not override `checkAllRights`, so copy uses this branch with no extra check."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "The source VIEW check is indeed dropped; VIEW on the old home is still enforced because the home must be in concernedEntities. Exploiting it needs an explicit deny of view on the WebPreferences page alone, which no default setup or current caller produces, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The rights relaxation lives in AbstractCopyOrMoveJob and so also applies to CopyJob although the issue is about move; restrict it to MoveJob/RenameJob or explicitly justify covering copy.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractCopyOrMoveJob.java:310",
+   "quotes": {
+    "plain2": "The issue is about **move**. Please limit the relaxation to `MoveJob`/`RenameJob` (or at least keep the old checks for `CopyJob`)... If the relaxation is meant to cover Copy as well, the PR should say so explicitly and explain why."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "Fails (c): the commit body already states that the handling covers \"move/rename/copy of a full space\", so applying it to copy is deliberate and stated, and the finding names no copy-specific failure.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "No unit tests cover the new WebPreferences branches of checkAllRights in MoveJob and AbstractCopyOrMoveJob (allowed case, home not in job, missing rights on home, existing destination, copy); add MoveJobTest/CopyJobTest cases.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/test/java/org/xwiki/refactoring/internal/job/MoveJobTest.java:464",
+   "quotes": {
+    "inputs2": "No unit test covers the new `WebPreferences` branches of `checkAllRights` in `MoveJob` and `AbstractCopyOrMoveJob`... Nothing tests the copy branch or the two refusals (home not part of the job, right on the home missing). Add `MoveJobTest`/`CopyJobTest` cases",
+    "plain2": "Please add `MoveJobTest`/`CopyJobTest` cases covering: moving a space whose `WebPreferences` the user can't edit or delete but whose home they can: allowed; the home not being part of the job: denied; the user lacking DELETE on the old home, or EDIT on the new home: denied; an existing destination `WebPreferences`; the Copy behaviour",
+    "lite": "No unit test covers the new WebPreferences branches of `checkAllRights` (allowed and refused cases, for both copy and move). Add `MoveJobTest`/`CopyJobTest` cases for them; such a test would have caught point 1."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: only the allowed move case is covered, by ViewersIT. Removing the containsKey(oldHome) check, the DELETE-on-old-home check or the EDIT-on-new-home check makes no test fail, and MoveJobTest only gains an unused local.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/MoveJob.java",
+    "lines": "82-90",
+    "quote": "        if (isWebPreferences) {\n            DocumentReference oldHomeReference = getSpaceHomeReference(oldReference);\n            if (!this.concernedEntities.containsKey(oldHomeReference) || !hasAccess(Right.DELETE, oldHomeReference)) {\n                this.logger.error(\"You don't have sufficient permissions over the home document of WebPreferences \"\n                        + \"[{}].\",\n                    newReference);\n                return false;\n            }\n            return super.checkAllRights(oldReference, newReference);"
+   },
+   "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The new prefFromSpace local in MoveJobTest is unused (not stubbed in getDocumentReferences, not asserted); finish the test or remove it.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/test/java/org/xwiki/refactoring/internal/job/MoveJobTest.java:465",
+   "quotes": {
+    "inputs2": "The only `MoveJobTest` change adds a `prefFromSpace` local that nothing uses: it is not in the `getDocumentReferences` stub, and the test turns rights checks off... finish or remove `prefFromSpace`.",
+    "plain2": "The only `MoveJobTest` change adds `prefFromSpace`, which is never used. It isn't in the `getDocumentReferences` stub, and nothing asserts on it. This is a leftover; either finish it or remove it.",
+    "lite": "The only unit-test change declares `prefFromSpace` and never uses it: the `getDocumentReferences` mock does not return it and nothing asserts on it."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "prefFromSpace is indeed unused, but that is dead code in a test; the missing coverage itself is covered by F4. No R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#URLs and runtime configuration in functional tests"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "The WebPreferences special-case check (containsKey on home + right on home) is duplicated in MoveJob and AbstractCopyOrMoveJob, and MoveJob's super call repeats it; extract one protected helper in AbstractCopyOrMoveJob.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/MoveJob.java:83",
+   "quotes": {
+    "inputs2": "`MoveJob` and `AbstractCopyOrMoveJob` both run `containsKey(oldHomeReference)` and log the same message, and `MoveJob` then calls `super`, which repeats both... Put the check in one helper in `AbstractCopyOrMoveJob` and have `MoveJob` add only the DELETE-on-old-home check.",
+    "plain2": "Duplicated logic: `isWebPreferences` and the \"home is concerned + right on home\" check appear in both classes. A protected helper in `AbstractCopyOrMoveJob` would keep them consistent."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "MoveJob does repeat the containsKey check that super also runs, but the fix is a tidiness refactoring with no wrong outcome. No R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "The new error message about insufficient rights on the home document logs newReference (the WebPreferences page) instead of the home reference actually checked (the old home in MoveJob); log the checked home.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/MoveJob.java:85",
+   "quotes": {
+    "inputs2": "The message prints `newReference` (the `WebPreferences` page, not the home it names)... Log the home that was actually checked",
+    "plain2": "\"…over the home document of WebPreferences [{}]\" logs `newReference`, which is the `WebPreferences` document, not the home. In `MoveJob` the failing check is about the **old** home, so the message points at the wrong document. Log the home reference you actually checked."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "MoveJob's message does log the destination WebPreferences rather than the old home it checked, but this is only log detail. No R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "RestTestUtils.savePage (@since 7.3M1) had its 5-argument signature replaced by a 6-argument one, breaking external callers; keep the 5-argument method delegating with false and add the new overload with its own @since and @param isHidden.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-ui/src/main/java/org/xwiki/test/ui/TestUtils.java:2812",
+   "quotes": {
+    "inputs2": "`RestTestUtils.savePage(reference, content, syntaxId, title, parentFullPageName)` (`@since 7.3M1`) gains a sixth `boolean isHidden` parameter in place, so the 5-argument form disappears... Keep the 5-argument method, delegating with `false`, and add the 6-argument overload with its own `@since` lines.",
+    "plain2": "The public 5-argument `savePage(...)` (`@since 7.3M1`) was replaced by a 6-argument version... Please keep the 5-argument method delegating with `false`, and add the 6-argument one with an `@since <next>RC1` and javadoc for `isHidden`.",
+    "lite": "The public `RestTestUtils#savePage(EntityReference, String, String, String, String)` (`@since 7.3M1`) has its signature changed instead of getting a new overload. Contrib test code that calls the 5-argument form will break... Keep the old method, delegating to a new 6-argument overload marked `@since 17.2.0RC1`."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "Fails (a): backward-compatibility.md says test frameworks (xwiki-platform-test-*) are not API and get no deprecation or legacy cycle, so changing TestUtils' signature in place is allowed; no 5-argument caller remains in the repository.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/backward-compatibility.md#Test code is not API",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/backward-compatibility.md#Deprecation"
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "RefactoringStatusPage now treats .warningmessage as job completion, so the ViewersIT rename passes even on a degraded (warning) result and other ITs may hide regressions; assert the outcome message in ViewersIT or explain/revert the selector change.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/ViewersIT.java:213",
+   "quotes": {
+    "inputs2": "This change widens `RefactoringStatusPage`'s selector so that `waitUntilFinished()` also returns on `.warningmessage`... The new rename step never checks the outcome... Assert `statusPage.getInfoMessage()`... Otherwise find its cause and revert the selector change.",
+    "plain2": "`RefactoringStatusPage` now accepts `.warningmessage` as the final message... Which warning is it? If part of the move is skipped... then the test passes on a degraded result. Also, every IT using this page object will now treat a warning box as \"finished\"... Please explain why, or assert on the message type in `ViewersIT`."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "Fails (a): after the rename, ViewersIT asserts that ChildA and ChildB are still pinned, which checks the outcome; a warning box is a legitimate finished state for waitUntilFinished. The claimed hidden regressions in other ITs are speculative.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F10": {
+   "claim": "The WebPreferences branches deliberately check rights on the space home rather than the page itself without any comment; add a comment explaining that WebPreferences follows its space home.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/MoveJob.java:81",
+   "quotes": {
+    "inputs2": "The `WebPreferences` branches deliberately check rights on the space home instead of on `WebPreferences` itself... nothing in the code says so... Add a short comment saying that `WebPreferences` follows its space home and that the home's rights stand in for its own."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "No comment explains why the home's rights stand in for WebPreferences', but adding one is comment polish and code-comments.md does not require it. No R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "The concernedEntities.containsKey(home) check silently depends on visitDocumentAncestor visiting WebPreferences last; document this ordering dependency or perform the check after all entities are collected.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractCopyOrMoveJob.java:323",
+   "quotes": {
+    "inputs2": "`concernedEntities.containsKey(oldHomeReference)` only works because `visitDocumentAncestor` visits `WebPreferences` after its siblings... Note the dependency at the check or in that comment, or use `getConcernedEntitiesEntitySelection(oldHomeReference)`.",
+    "plain2": "The check is correct only because `visitDocumentAncestor` visits `WebPreferences` last. That ordering is now required for security but isn't documented anywhere. Please state it in a comment, or do the `WebPreferences` check after all entities are collected."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The check does depend on WebPreferences being visited last. But a different order would fail closed (deny), not open, and visitDocumentAncestor already documents that it visits WebPreferences last. Asking for a comment is polish; no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F12": {
+   "claim": "Presence of the home in concernedEntities does not guarantee it is moved since entries can be unselected later via the EntitySelection flow, yet WebPreferences was already accepted; base the check on selected entities.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractCopyOrMoveJob.java:326",
+   "quotes": {
+    "plain2": "Entries in `concernedEntities` can be **unselected** later through the `EntitySelection` question/listener flow. `maybePerformRefactoring` skips unselected entries, but `WebPreferences` was already accepted based on the home merely being present."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "MoveJob does fire DocumentsDeletingEvent, whose question listeners can unselect the home after WebPreferences was accepted. But this needs an XClass or extension home plus a user choosing to unselect it, a niche path, and the rights on the home were still checked. R2 is not clearly met.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "The ViewersIT pinned-pages assertion after move would pass even if pins were lost because pin order equals alphabetical order; pin in non-alphabetical order and assert that order after the move.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/ViewersIT.java:198",
+   "quotes": {
+    "inputs2": "Before the move, the pins are ChildA then ChildB, which is also the alphabetical order. So the `getTopLevelPages()` assertion after the move would pass even if the pins were lost... Pin in a non-alphabetical order... and assert `List.of(\"ChildB\", \"ChildA\")` after the move."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "Fails (a): after the move the test also asserts isPinned(\"ChildA\") and isPinned(\"ChildB\") are true, and those assertions fail if the pins are lost, whatever the order.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F14": {
+   "claim": "The new protected getSpaceHomeReference and now-protected isSpacePreferencesReference lack Javadoc and @since; add them.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractEntityJob.java:263",
+   "quotes": {
+    "inputs2": "The new `protected` method `getSpaceHomeReference`, and `isSpacePreferencesReference` (now `protected`), are called from subclasses but have no Javadoc or `@since`. Add `@since 16.4.7` / `@since 16.10.5` / `@since 17.2.0RC1`.",
+    "lite": "The new protected `getSpaceHomeReference` has no `@since`, nor do `isSpacePreferencesReference` and `PREFERENCES_DOCUMENT_NAME`, which are now protected and used by subclasses. Add `@since 17.2.0RC1`."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: versioning.md requires @since on any new non-private member of an existing class, internal ones included. getSpaceHomeReference is a new protected method called from subclasses, and isSpacePreferencesReference is newly exposed as protected; neither has @since.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractEntityJob.java",
+    "lines": "264-274",
+    "quote": "    protected DocumentReference getSpaceHomeReference(DocumentReference reference)\n    {\n        String referenceName = this.defaultEntityReferenceProvider.getDefaultReference(EntityType.DOCUMENT).getName();\n        return new DocumentReference(referenceName, reference.getLastSpaceReference());\n    }\n\n    protected boolean isSpacePreferencesReference(EntityReference entityReference)\n    {\n        return entityReference.getType() == EntityType.DOCUMENT\n            && PREFERENCES_DOCUMENT_NAME.equals(entityReference.getName());\n    }"
+   },
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F15": {
+   "claim": "PREFERENCES_DOCUMENT_NAME was made protected but nothing outside the class uses it; keep it private.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractEntityJob.java",
+   "quotes": {
+    "inputs2": "`PREFERENCES_DOCUMENT_NAME` was also made `protected`, but nothing outside the class reads it, so keep it `private`.",
+    "plain2": "Visibility change: `PREFERENCES_DOCUMENT_NAME` is now `protected` but isn't used by any subclass. Keep it `private`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "PREFERENCES_DOCUMENT_NAME is indeed used only inside AbstractEntityJob, but narrowing it back to private is tidiness. No R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F16": {
+   "claim": "The bare '// FIXME: this should probably be the selected entities only...' comment gives no reason or consequence; explain it, reference an issue, or drop it.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractEntityJobWithChecks.java:67",
+   "quotes": {
+    "inputs2": "`// FIXME: this should probably be the selected entities only...` records a doubt without the reason or what goes wrong today. State the consequence inline, or open an issue and reference it by key and title, or drop the comment.",
+    "plain2": "Unrelated changes that make the security-relevant diff harder to read: ... the bare `FIXME` comment.",
+    "lite": "The new `FIXME: this should probably be the selected entities only...` says what to change but not why: it does not say what goes wrong when `process()` receives every requested reference. State the reason inline, or drop the comment."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the code comment policy requires a comment to state the real reason or consequence inline. The added FIXME only records a doubt, with no reason or effect, so a reader cannot act on it.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractEntityJobWithChecks.java",
+    "lines": "68-69",
+    "quote": "                // FIXME: this should probably be the selected entities only...\n                process(entityReferences);"
+   },
+   "rule": "conventions/code-comments.md#Code comment policy",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-comments.md#Code comment policy"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F17": {
+   "claim": "Moving getSelectedEntities() up to AbstractEntityJobWithChecks is not needed by the fix (callers still cast); drop it or split it out/justify it.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractEntityJobWithChecks.java",
+   "quotes": {
+    "inputs2": "Moving `getSelectedEntities()` up to this class is also not needed by the fix, since its callers still cast to `MoveJob` / `AbstractCopyOrMoveJob`.",
+    "plain2": "Unrelated changes that make the security-relevant diff harder to read: ... moving `getSelectedEntities()` up to `AbstractEntityJobWithChecks`... Split them out, or justify them in the commit body."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The move is indeed not needed by the fix (XWiki.java and BackLinkUpdaterListener still cast), but it is an unrelated tidiness change with no wrong outcome. No R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F18": {
+   "claim": "The Step 2 rewrite in copyOrMove is an unrelated behaviour-preserving change that clutters the security diff; split it out or justify it.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/AbstractCopyOrMoveJob.java:367",
+   "quotes": {
+    "plain2": "the Step 2 rewrite in `copyOrMove` (`AbstractCopyOrMoveJob.java:367`), which behaves the same as before; ... Split them out, or justify them in the commit body."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The Step 2 rewrite is indeed behaviour-preserving and unrelated to the fix; splitting it out is a tidiness request. No R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F19": {
+   "claim": "In a non-deep job listing X.WebHome and X.WebPreferences separately, a home outside the moved set is never considered; confirm this behaviour is intended.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/internal/job/MoveJob.java:84",
+   "quotes": {
+    "plain2": "When the job is non-deep and the request lists `X.WebHome` and `X.WebPreferences` separately, a home outside the moved set is never considered. Please confirm this is intended."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "Fails (d): it only asks to confirm intent and names nothing wrong. A home outside the moved set makes the containsKey check fail, so WebPreferences is denied (fail-safe).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F20": {
+   "claim": "ViewersIT now grants edit,delete on the whole space (covering WebPreferences), so it may not reproduce the bug; verify the new assertions fail without the fix.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/ViewersIT.java:128",
+   "quotes": {
+    "plain2": "The test now grants `EDIT_USER` `edit,delete` on the **whole space** through `setRightsOnSpace`. That also covers `WebPreferences`... Please check that the new assertions fail on `0b95939aec`. If they don't, the scenario doesn't reproduce the bug"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "Fails (a) and (d): DefaultSecurityEntryReader adds DENY_EDIT on WebPreferences for non-admins, so a space-level edit grant does not cover it. Without the fix WebPreferences is not moved and the isPinned assertions fail; the finding also only asks to verify.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F21": {
+   "claim": "TestUtils.addObject now creates WebPreferences as hidden, a behaviour change for all tests setting space rights; mention it in the commit and run affected docker tests.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-ui/src/main/java/org/xwiki/test/ui/TestUtils.java:2866",
+   "quotes": {
+    "plain2": "`addObject` now creates `WebPreferences` as hidden. This changes behaviour for every test that sets space rights on a space whose `WebPreferences` doesn't exist yet... Please mention it in the commit body and run the affected docker tests."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "Correct: addObject now creates missing WebPreferences pages as hidden, and the commit body only says \"Provide integration test\". But no written rule requires every test-framework change to be listed in the body, and a pushed commit message cannot be changed anyway, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F22": {
+   "claim": "The re-wrap of the getTopLevelPages() assertion in ViewersIT is unrelated formatting noise; revert it.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/ViewersIT.java:175",
+   "quotes": {
+    "plain2": "the `getTopLevelPages()` assertion re-wrap at line 175 is noise"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Correct: the original line was about 110 characters, under the 120 limit, and the same unwrapped call appears elsewhere in the file, so the re-wrap is noise. It is formatting only, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F23": {
+   "claim": "ViewersIT asserts ChildA is pinned after pinPage(\"ChildB\") without explanation; add a comment explaining why pinning B also pins A.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/ViewersIT.java",
+   "quotes": {
+    "plain2": "after `pinPage(\"ChildB\")`, the test asserts that `ChildA` is pinned too. A short comment explaining why pinning B also pins A would help readers."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The new assertion that ChildA is pinned after pinPage(\"ChildB\") has no comment explaining it, and adding one is a concrete change. It is still only comment polish in a test, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 1.9126312
+}

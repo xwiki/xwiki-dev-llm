@@ -1,0 +1,1607 @@
+{
+ "id": "p6935",
+ "next": 20,
+ "arms": {
+  "old": {
+   "hash": "3e9a00df395d2dac",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": []
+  },
+  "plain": {
+   "hash": "00ac9fe951118f9b",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "It starts raw `Thread`s and polls `getState()` with `Thread.sleep(10)`. It's bounded and won't flicker."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F15"
+   ]
+  },
+  "plain2": {
+   "hash": "689db7833b717046",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "It is fairly heavy for a unit test: raw threads, polling `Thread.getState()` with `Thread.sleep(10)`, and a 10-second deadline."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F5",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "plain2b": {
+   "hash": "a6a75118ef8ca87f",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F7",
+    "F8",
+    "F12",
+    "F13",
+    "F14",
+    "F15"
+   ]
+  },
+  "new": {
+   "hash": "a58303282600e030",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F13"
+   ]
+  },
+  "gen": {
+   "hash": "9ae5b9dd36436714",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F13",
+    "F16"
+   ]
+  },
+  "six": {
+   "hash": "593e3f0617efa055",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The polling loop in `setDuringClearFromLESSResource` ends when the thread is `BLOCKED` on any lock, or when the 10 s deadline passes, and nothing checks which of these happened. ... Instead, have the mocked `cacheKeyFactory.getCacheKey` count down a latch, and check with a short `await` that it is not reached while the clear is held."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F4",
+    "F13",
+    "F17"
+   ]
+  },
+  "inputs": {
+   "hash": "9d0569e52b111700",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F13",
+    "F16",
+    "F18"
+   ]
+  },
+  "verify2": {
+   "hash": "55ddaf48223d2495",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F4",
+    "F5",
+    "F13",
+    "F18"
+   ]
+  },
+  "inputs2": {
+   "hash": "d9d0ad57fee4a232",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F18",
+    "F19"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The polling wait loop in setDuringClearFromLESSResource can time out silently, leaving the race unexercised; assert that the set thread is BLOCKED after the loop (or drop the loop).",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java:310",
+   "quotes": {
+    "plain": "If the set thread never reaches `BLOCKED` within the deadline, the test carries on silently. Asserting that the state is `BLOCKED` after the loop would show whether the race was actually exercised.",
+    "plain2b": "The wait loop can time out silently. It exits after 10 s without asserting that the thread reached `BLOCKED`. Consider `assertEquals(Thread.State.BLOCKED, ...)`, or drop the loop.",
+    "new": "The wait loop stops on `BLOCKED`, `TERMINATED` or after 10 s, and then releases the latch without checking which one happened. If it times out, the test passes without having exercised the interleaving. Add `assertEquals(Thread.State.BLOCKED, setThread.getState())` after the loop.",
+    "gen": "The `getState()` polling loop also falls through without failing if the thread never blocks",
+    "inputs": "The wait loop also accepts `TERMINATED` and gives up after 10s without failing. ... Assert `Thread.State.BLOCKED` after the loop",
+    "inputs2": "The polling loop also carries on silently when it hits its deadline. ... assert that the set thread reached `BLOCKED` instead of falling through."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct that the loop ends without checking which condition stopped it. But it only times out if the thread neither blocks nor terminates within 10 s, which practically never happens, and in that case the test still cannot fail falsely. That makes it test hygiene, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Correct that the loop can time out without failing. But the setter blocks on the monitor almost immediately, so a 10 s timeout is practically unreachable. Adding the assert is a small robustness improvement.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Correct that the loop can exit on its 10 s deadline without any check. But it only times out if the thread stays NEW/RUNNABLE/WAITING for 10 s, which is very unlikely. An unsynchronized set would end TERMINATED and the final verify would still catch the bug, so the added assert only hardens the test slightly. The cited 'assert outcomes' rule does not cover this.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The loop can time out silently, but only if the thread takes 10 s to start. When the lock is held, the set thread reaches BLOCKED at once, and without synchronization the clear fails with a CME, so the test already detects a revert. Hygiene only (Q7 none), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "In setDuringClearFromLESSResource, the `release` latch is not counted down in a finally block, so an early assertion failure leaves the clear thread blocked for 10 s; count it down in finally.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java",
+   "quotes": {
+    "plain": "If an assertion fails early, `release` is never counted down and the clear thread sits blocked for 10 s. Counting down `release` in a `finally` block would be cleaner.",
+    "gen": "and the threads are not released in `finally`."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct, but it only matters when an assertion has already failed, where it leaves a thread waiting 10 s. That is test hygiene, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "The only assertion before `release.countDown()` is `assertTrue(removing.await(...))`. If it fails, the worst case is a background thread waiting out a bounded 10 s timeout. That is test hygiene, not a correctness problem."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "True, but the only effect is a background thread that waits up to 10 s after a test has already failed. This is test hygiene.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "A latch counted down outside finally only leaves a thread waiting 10 s after an earlier failure. Test hygiene (Q7 none), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The return value of `release.await(10, TimeUnit.SECONDS)` inside the doAnswer is ignored (likely Sonar issue); it should be checked.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java",
+   "quotes": {
+    "plain": "The return value of `release.await(10, TimeUnit.SECONDS)` inside the `doAnswer` is ignored, which Sonar is likely to flag."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The await result is ignored inside the answer. It only matters after a 10 s timeout in test code, and no written rule requires checking it. Test hygiene, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The return value is ignored inside a Mockito answer in test code. A possible Sonar warning on a test helper is minor.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The await result is ignored in a test stub. A timeout there only happens when the main thread has already failed, so checking it changes nothing (Q7 none). No KB rule covers it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "The edited comment in AbstractCachedCompiler says \"Either the result was in the cache\" but should say \"was not in the cache\"; fix it.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/main/java/org/xwiki/lesscss/internal/cache/AbstractCachedCompiler.java:135",
+   "quotes": {
+    "plain": "the comment you touched still reads \"Either the result was in the cache or the force flag is set\". It should be \"was **not** in the cache\". Worth fixing since the line is already changed.",
+    "plain2b": "The pre-existing comment in `AbstractCachedCompiler` was extended by this change: \"Either the result was in the cache or the force flag is set to true, we need to compile.\" It should say \"was **not** in the cache\".",
+    "new": "The comment this change edits says \"Either the result was in the cache\", but this point is only reached when the result was *not* in the cache... Reword it to \"Either the result was not in the cache or the force flag is set to true, we need to compile.\"",
+    "gen": "The edited comment still says \"Either the result was in the cache\", but this line is only reached when the result was *not* in the cache or `force` is set.",
+    "six": "The comment this change edits states the condition the wrong way round: this branch runs when the result was *not* in the cache (or `force` is set).",
+    "inputs": "The edited comment still says \"Either the result was in the cache\", but this point is reached only when the result was *not* in the cache, or when `force` is set.",
+    "verify2": "The comment this change edits says \"Either the result was in the cache or the force flag is set to true\", but this code runs only when the result was *not* in the cache ... Change it to \"Either the result was not in the cache or the force flag is set to true, we need to compile.\"",
+    "inputs2": "The comment line this change edits says \"Either the result was in the cache or the force flag is set to true\", but a cached result returns early above ... Write \"Either the result was not in the cache or the force flag is set to true, we need to compile.\""
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The change edits this comment line, and the line wrongly says 'was in the cache' when the code runs only when the result was not in the cache. This is comment wording only, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The comment should say \"not in the cache\". The wording is pre-existing, but the change edited that line and kept the mistake. It is only a comment fix.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The comment line the change modifies says \"was in the cache\" where it means \"was not in the cache\". This is a wording fix to a comment (Q7 none), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "DefaultLESSCompilerTest#compileWhenError asserts set(..., 0L) relying on Mockito's default for getVersion(); stub getVersion() explicitly (e.g. 3L) and assert that value.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/compiler/DefaultLESSCompilerTest.java:223",
+   "quotes": {
+    "plain": "`DefaultLESSCompilerTest#compileWhenError` asserts `set(..., 0L)`, which works only because Mockito's default for `getVersion()` is `0`. Stubbing `getVersion()` explicitly, as `compileWhenNotInCache` does, would make the test say what it means.",
+    "plain2": "`compileWhenError` asserts `0L`, which depends on Mockito's default return value for `getVersion()`. Stubbing it explicitly, as `compileWhenNotInCache` does, would make the test clearer.",
+    "plain2b": "`compileWhenError` asserts `set(..., result, 0L)`, which relies on Mockito's default return value for `getVersion()`. Stubbing it, as `compileWhenNotInCache` does, would make the test say what it means.",
+    "new": "`compileWhenError` asserts version `0L`, which is only Mockito's default for the unstubbed `getVersion()`, so the test would still pass if the error path stored a hard-coded `0`. Stub `getVersion()` to return `3L` and assert `3L`",
+    "gen": "`compileWhenError` verifies `set(..., result, 0L)`, but `0L` is only Mockito's default return value for the unstubbed `getVersion()`, so code passing a literal 0 would also pass. Stub `getVersion()` to a non-zero value and verify with it",
+    "verify2": "`compileWhenError` expects version `0L` only because `0` is Mockito's default for the unstubbed `getVersion()`. Stub `when(this.cache.getVersion()).thenReturn(3L)` as `compileWhenNotInCache` does, and expect `3L`.",
+    "inputs2": "`compileWhenError` verifies `set(..., result, 0L)`, where `0L` is only Mockito's default for the unstubbed `cache.getVersion()` ... Stub `getVersion()` with a distinct value and verify with it"
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct that 0L comes from Mockito's default. compileWhenNotInCache already checks the version is passed through (3L), and the cited rule is about verifying queries, not stubbing defaults. This is test clarity, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls",
+    "testing/test-value.md#A hard-to-write unit test is design feedback"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The test relies on Mockito's default return value of 0. Stubbing getVersion explicitly would be clearer, but the test is correct as written.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The 0L assertion is valid, and compileWhenNotInCache already checks that the version read is the one passed to set. An explicit stub would only make the test clearer (Q7 none), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "AbstractCache.clear() calls cache.removeAll() while holding the lock also used by getMutex, blocking all getResult calls during a full clear; document this in the lock javadoc, which claims the lock is never held during a computation.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/main/java/org/xwiki/lesscss/internal/cache/AbstractCache.java:89",
+   "quotes": {
+    "plain": "`AbstractCache.clear()` now calls `cache.removeAll()` while holding the lock that `getMutex` also uses. While a full clear runs ... every `getResult` call on that cache waits on `getMutex`. ... A short note in the lock javadoc would help, since it currently says the lock \"is never held during a computation\"."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "clear() now holds the lock that getMutex uses, so callers of getMutex wait during removeAll. The cost is negligible, and the Javadoc's 'never held during a computation' is still accurate, so this is a documentation note and no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "getMutex was already synchronized. removeAll on the cache is a fast operation, and the javadoc's 'computation' means LESS compilation, which is still true. A doc tweak at most.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "clear() and getMutex() do now share the same monitor, so getResult briefly waits during a removeAll. The javadoc's 'never held during a computation' refers to the LESS compilation and is still true. The wait is short bookkeeping, so a note would be cosmetic at most.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "getMutex does wait while a full clear runs removeAll under the lock, but this is a short cache operation, not a computation, so the effect is negligible (Q5 latent). Nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "Confirm that the race fixed here is actually the root cause of XWIKI-13300 (reproduced before/after) and that no other cause or caching layer could still serve stale CSS; state it in the PR/commit/issue.",
+   "location": "",
+   "quotes": {
+    "plain": "Can you confirm that the scenario in XWIKI-13300 is fully covered by it? In particular, that there is no other caching layer in front of `compile` (skinx/SSX action, or HTTP caching of the `ssx` URL) that could still serve stale CSS. If you reproduced the issue manually before and after the fix, it would be good to say so in the PR.",
+    "plain2b": "If the bug was reproduced as this race, please say so in the commit message or on the issue. If not, other causes are still open and might be what users actually hit."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "It only asks to confirm or reproduce, without naming anything wrong in the code (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "This is a process question for the PR description, not a concrete problem in the code. It is speculative about other caching layers.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "It only asks the author to confirm there is no other cause or caching layer, without naming one (Q4 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "design",
+    "why": "It only asks to confirm and double-check that there is no other caching layer, without naming one that is wrong (d).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F8": {
+   "claim": "SSXListener only inspects the new document's objects, so LESS cache entries are not cleared on document deletion, SSX object removal, or contentType change away from LESS; also check the original document (possibly as a follow-up issue).",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/main/java/org/xwiki/lesscss/internal/listeners/SSXListener.java:93",
+   "quotes": {
+    "plain2": "The listener only looks at the objects of the *new* document: On `DocumentDeletedEvent`, `source` is the deleted document, which has no xobjects... When an SSX object is removed, or its `contentType` changes away from `LESS`, the entries ... are never cleared either. ... Also checking `document.getOriginalDocument()` would cover it.",
+    "plain2b": "`SSXListener` only looks at the LESS objects of the *new* document. So: on `DocumentDeletedEvent`, it doesn't clear the entries of the deleted document's LESS objects; if an object's `contentType` changes away from LESS, or the object is removed, its cached entry is never cleared."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The change does not touch SSXListener, and its handling of deletes and object removals was already incomplete before the change (fails b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "SSXListener is not touched by this change. Deletion and contentType-change cases are a pre-existing, separate issue outside the scope of this race fix.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The change does not touch SSXListener, and the gaps for deletion and contentType changes existed before it (Q2 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "reachable",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "SSXListener is not touched by this change and the change does not alter how listeners pick the documents to clear; missing clears on deletion, SSX object removal or contentType change were already missing before the change (condition b).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "The change does not touch SSXListener. It only adds version-guarded set() in the cache and compiler. Gaps in deletion and object-removal handling already existed before the change, so (b) fails.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "Q2 no: the change doesn't touch SSXListener. It only adds cache versioning to AbstractCache and AbstractCachedCompiler. The deletion and object-removal gaps were there before and don't depend on the new code, so this belongs in a follow-up issue.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "no",
+     "handled": "no",
+     "ask": "change",
+     "failure": "reachable",
+     "rule": "none",
+     "weight": "behaviour"
+    },
+    "decidedBy": "Q2"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "The @since tag on the internal LESSCache interface is not required and could be omitted.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-api/src/main/java/org/xwiki/lesscss/internal/cache/LESSCache.java",
+   "quotes": {
+    "plain2": "`@since 18.10.0RC1` on an `internal` interface (nit). This matches the current version (`18.10.0-SNAPSHOT`), so it's correct. The tag isn't required on internal APIs"
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The reviewer says the @since tag is correct and only optional, so the finding itself says keeping it is fine (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "@since tags on new methods of internal interfaces are common and harmless in XWiki, and the version is correct. Nothing to act on.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The XWiki convention explicitly requires @since on reusable code, including internal classes and methods. A new member added to an existing internal interface must carry it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "conventions/versioning.md#Versions in code and issues (@since / @Deprecated, affected version)"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "versioning.md says @since goes on reusable code including internal classes and methods, so the tag belongs there (Q1 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "conventions/versioning.md#API versioning (`@since` / `@Deprecated`)",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "conventions",
+    "why": "versioning.md says @since goes on reusable code, internal classes and methods included, and on any new member added to an existing class. So the @since on the new methods of LESSCache is required, and the finding is wrong (a).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F10": {
+   "claim": "The LESSCache.set Javadoc wording is awkward; rephrase as \"unless the cache has been cleared since expectedVersion was obtained from getVersion()\".",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-api/src/main/java/org/xwiki/lesscss/internal/cache/LESSCache.java:58",
+   "quotes": {
+    "plain2": "\"unless some cached content has been cleared since `getVersion()` returned the expected version\" is accurate, but it reads a bit awkwardly. Something like \"unless the cache has been cleared since `expectedVersion` was obtained from `getVersion()`\" would be clearer."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "A rewording of a new Javadoc sentence the reviewer agrees is accurate. This is Javadoc polish, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The current javadoc is accurate. The proposed rewording is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The current wording is accurate, as the reviewer admits; the rephrasing is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Rewording a correct Javadoc sentence (Q7 none), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "Add a comment in setDuringClearFromLESSResource explaining that the polling loop only exists to make the race likely.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java",
+   "quotes": {
+    "plain2": "It won't flicker toward a false failure, but a comment noting that the polling loop only exists to make the race likely would help readers."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Adding an explanatory comment to the new test is readability polish, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "A purely explanatory comment request for test code.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Asks for an explanatory comment in the new test. Comment polish (Q7 none), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F12": {
+   "claim": "Listeners and LessCompilerScriptService clear lessResourcesCache before colorThemeCache, leaving a window where a compilation reads the new version but the old color theme and caches stale CSS; clear colorThemeCache first in all four places and comment the order.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/main/java/org/xwiki/lesscss/internal/listeners/ColorThemeListener.java",
+   "quotes": {
+    "plain2b": "`ColorThemeListener`, `SkinListener`, `SSXListener` and `LessCompilerScriptService` all clear `lessResourcesCache` first and `colorThemeCache` second... Clear the cache that is depended on (`colorThemeCache`) before the one that depends on it (`lessResourcesCache`), in all four places, and add a comment explaining the order."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The change does not touch the listeners or the script service. LESS resource compilation does not read ColorThemeCache (that cache holds converted ColorTheme objects), so the claimed dependency between the two caches is not shown.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The listeners and the script service are untouched, and LESS resource compilation does not read colorThemeCache in Java code. The claimed stale-CSS window is speculative, with no concrete dependency shown.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The clear order sits in listeners and a script service the change does not touch. The narrow window was already there before the change, which does not make it worse (Q2 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "real",
+    "category": "bug",
+    "why": "The change makes correctness depend on cache versions. LESS SSX compilations include colorThemeInit.vm, which calls getColorThemeFromSkinFile and so reads colorThemeCache. The listeners clear lessResourcesCache (bumping its version) before colorThemeCache, so a compilation that starts between the two clears reads the new version but the stale ColorTheme, and its result is still cached. Swapping the two clears closes this window.",
+    "judge": "rules-1"
+   },
+   "v4a": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "The version mechanism the change adds assumes the clear order is right: a compilation that starts between the lessResourcesCache clear and the colorThemeCache clear reads the new version but the old color theme, so it would cache stale CSS. But the window is only the few instructions between two clears in untouched listener code, and the same ordering was there before (before the change the window was the whole compilation). The effect is negligible, so none of R1–R4 clearly holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "The order of clears in ColorThemeListener, SkinListener, SSXListener and the script service is untouched code that the change does not modify. Any race from that order already existed before the change, so (b) fails.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "Q2 no: the clear order in ColorThemeListener, SkinListener, SSXListener and LessCompilerScriptService is untouched and predates the change. The window is a narrow cross-cache race that only reaches LESS compilation through colorThemeInit.vm, and the change narrows the old stale-caching race rather than opening it.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "no",
+     "handled": "no",
+     "ask": "change",
+     "failure": "latent",
+     "rule": "none",
+     "weight": "behaviour"
+    },
+    "decidedBy": "Q2"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F13": {
+   "claim": "setDuringClearFromLESSResource blocks the setter in the synchronized getVersion(), not inside set, so it still passes if set/registerCacheKey are not synchronized; add a case that blocks inside set (or calls set directly with a pre-read version) to test the set lock.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java:303",
+   "quotes": {
+    "plain2b": "The setter thread calls `store(...)`, which calls `getVersion()` first, and `getVersion()` is `synchronized`. So the thread blocks in `getVersion()`, never inside `set`. The test would still pass if `set`/`registerCacheKey` weren't synchronized.",
+    "new": "`setDuringClearFromLESSResource` still passes if `synchronized` is removed from `AbstractCache#set`, so the lock on `set` is never tested. `store(...)` calls the synchronized `getVersion()` before `set`... Add a case that blocks inside `set`",
+    "gen": "the second thread blocks in the synchronized `getVersion()` that `store()` calls first, not in `set()`. By the time it registers its key, the clear has finished, so the test would still pass if `set` were not synchronized. Its comment (...) describes a case it never reaches.",
+    "six": "`setDuringClearFromLESSResource` still passes if `synchronized` is removed from `AbstractCache.set`. The `store()` helper first calls the synchronized `getVersion()`, so the second thread waits there and only reaches `set()` after the clear has finished ... read the version on the clear thread inside the `remove(\"k1\")` stub ..., then call `set()` with it directly from the second thread.",
+    "inputs": "`setDuringClearFromLESSResource` still passes if `synchronized` is removed from `AbstractCache#set`. The second thread goes through `store()`, which calls the synchronized `getVersion()` first. ... Call `set(..., initialVersion + 1)` directly in that thread, so it waits inside `set()`.",
+    "verify2": "`setDuringClearFromLESSResource` still passes when `synchronized` is removed from `AbstractCache.set` alone, so it doesn't protect the lock it was written for. The set thread goes through `store()`, which calls the synchronized `getVersion()` first. ... Instead, read the version before the clear and block the set thread inside `set` itself"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: store() blocks on the synchronized getVersion() and only calls set() after the clear has finished. So the test still passes if the new 'synchronized' is removed from set(), and nothing else tests that lock.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java",
+    "lines": "303-307",
+    "quote": "        FutureTask<Void> setTask = new FutureTask<>(() -> {\n            store(createLESSSkinFileResourceReference(\"file1\"),\n                new FSSkinReference(\"skin2\"), new NamedColorThemeReference(\"colorTheme\"), \"css2\");\n            return null;\n        });"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#A hard-to-write unit test is design feedback"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The setter goes through store(), which calls the synchronized getVersion() first, so it blocks there and only calls set after the clear has finished. The test would still pass if set/registerCacheKey were not synchronized, so it does not verify the lock it claims to test.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java",
+      "lines": "302-306",
+      "quote": "        FutureTask<Void> setTask = new FutureTask<>(() -> {\n            store(createLESSSkinFileResourceReference(\"file1\"),\n                new FSSkinReference(\"skin2\"), new NamedColorThemeReference(\"colorTheme\"), \"css2\");\n            return null;\n        });"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "store() first calls the synchronized getVersion(), so the second thread blocks there and only calls set() after the clear has finished. The test would therefore still pass if set/registerCacheKey were not synchronized. It does not test the lost-key race its comment describes.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java",
+      "lines": "326-331",
+      "quote": "    private void store(LESSSkinFileResourceReference lessResourceReference, FSSkinReference skin,\n        NamedColorThemeReference colorTheme, String content)\n    {\n        this.defaultLESSResourcesCache.set(lessResourceReference, skin, colorTheme, content,\n            this.defaultLESSResourcesCache.getVersion());\n    }"
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "store() blocks in the synchronized getVersion(), so set() only runs once the clear has finished. Removing the newly added synchronized on set() therefore leaves every test passing (Q7 test).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java",
+      "lines": "303-307",
+      "quote": "        FutureTask<Void> setTask = new FutureTask<>(() -> {\n            store(createLESSSkinFileResourceReference(\"file1\"),\n                new FSSkinReference(\"skin2\"), new NamedColorThemeReference(\"colorTheme\"), \"css2\");\n            return null;\n        });"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The store() helper calls the synchronized getVersion() first, so the setter thread blocks there and calls set() only after the clear has finished. The test would therefore still pass if `synchronized` were removed from set(), so the lock this change adds to set has no test that fails when it is reverted (R3).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   }
+  },
+  "F14": {
+   "claim": "The test rebuilds createLESSSkinFileResourceReference(\"file1\") for each call instead of reusing the local file1 variable; reuse it.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java",
+   "quotes": {
+    "plain2b": "It builds `createLESSSkinFileResourceReference(\"file1\")` again for each call instead of reusing the local `file1`. That works only because of `equals`; reusing `file1` reads better."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The new test rebuilds the reference instead of reusing the local file1. Readability only, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Reusing the local file1 variable would read better. It is cosmetic and matches the existing style of the other tests.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Reusing the local variable is a readability tweak in the new test (Q7 none), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F15": {
+   "claim": "Since unit tests were added, check whether the module's JaCoCo instruction ratio (xwiki.jacoco.instructionRatio) can be raised.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/pom.xml",
+   "quotes": {
+    "plain": "The module's JaCoCo ratio may be worth re-checking (`xwiki-increase-test-coverage`), since the tests changed.",
+    "plain2b": "Unit tests were added in `xwiki-platform-lesscss-default`, so check whether its `xwiki.jacoco.instructionRatio` can be raised."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "It only asks to check whether the ratio can be raised. It does not show that coverage grew, and the rule makes raising the ratio conditional on that (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The change adds and modifies unit tests in DefaultLESSResourcesCacheTest and DefaultLESSCompilerTest, but it does not touch the module pom. The pom still pins the ratio at 0.88. The KB says any unit-test change should keep the module's coverage current and raise xwiki.jacoco.instructionRatio when the achieved ratio has grown, so checking it is a fair request."
+   },
+   "rule": "testing/strategy.md#Done once CI proves it; coverage",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "The added tests mostly cover the newly added code, so any ratio increase would be marginal and is unverified. A minor housekeeping suggestion.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "The coverage rule says to raise the ratio only when the achieved ratio has grown, and the finding does not show that it has (Q6 minor), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Done once CI proves it; coverage",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "minor",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "real",
+    "category": "conventions",
+    "why": "The change adds unit tests to xwiki-platform-lesscss-default. The written convention says that any unit-test change should run the coverage skill and raise the module's pinned xwiki.jacoco.instructionRatio (currently 0.88) if the achieved coverage has grown.",
+    "judge": "rules-1"
+   },
+   "v4a": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "It only asks to 'check whether' the ratio can be raised. It does not show that the achieved coverage went above the pinned 0.88, which is the condition strategy.md#Done once CI proves it; coverage sets for raising it (condition d).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "strategy.md says to rerun the coverage check on any unit-test change, and this change modifies unit tests without touching the pom's 0.88 ratio. But the rule only asks to raise the ratio when the achieved value has grown, and the finding does not show that it has, so R1 does not clearly hold and no other R applies.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "Q6 minor: strategy.md says to raise xwiki.jacoco.instructionRatio only when the achieved ratio has grown. The finding asks to check whether it can be raised without showing that coverage grew.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "minor",
+     "weight": "none"
+    },
+    "decidedBy": "Q6"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F16": {
+   "claim": "Every clear increments the single global version even when nothing is cached for the cleared criteria, so each save prevents all in-flight compilations (including the skin style.less) from being cached and threads waiting on the same mutex recompile one after another; either track only the cleared criteria (e.g. a bounded log of recent (version, criteria) clears) or document this cost in the Javadoc.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/main/java/org/xwiki/lesscss/internal/cache/AbstractCache.java:160",
+   "quotes": {
+    "gen": "Every clear of any skin, color theme or LESS resource increments the single `version`, even when nothing is cached for it. So each save stops every compilation running at that moment from being cached, for all resources, including the skin's `style.less`. ... Either check only the cleared criteria (for example a bounded log of recent `(version, criteria)` clears), or state the cost for waiting threads and bursts of saves in the Javadoc",
+    "inputs": "Requests queued on the per-key mutex also find the cache empty and compile again, one after another. During a run of saves of pages holding a LESS SSX... this stops caching of every compile, skin files included... If that cost is accepted, say so in this Javadoc."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The new Javadoc on the version field already states this cost and the reason for a single global version, and the clearFromCriteria comment explains why it increments even when nothing is cached (fails c).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The single global version is a deliberate choice, and the new field Javadoc already states its cost: computations running at the moment of a clear are not cached and run again on the next request. That option is already covered. Saves are rare, so the suggested per-criteria clear log is extra complexity without a concrete problem behind it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The single global version is a deliberate trade-off, and the field's Javadoc already states its cost: computations running during a clear are not cached and run again on the next request. Threads waiting on the mutex read the new version and cache their result, so there is no repeated recompilation chain.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The Javadoc of the new version field already documents this cost and why per-criteria versions were rejected (Q3 yes).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "design",
+    "why": "The change already documents this cost and its rationale in the Javadoc of the new version field (single global version, 'the only cost is that the computations running at that moment are not cached and run again on the next request'), so the 'or document' alternative is already done and the per-criteria alternative is explicitly rejected there (c).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F17": {
+   "claim": "The Javadoc of the new LESSCache#getVersion() has only an @return tag and no summary sentence; add a leading description sentence.",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-api/src/main/java/org/xwiki/lesscss/internal/cache/LESSCache.java:60",
+   "quotes": {
+    "six": "The Javadoc of the new `LESSCache#getVersion()` has only an `@return` tag and no summary sentence, so its row in the member summary table is empty. Start it with a sentence such as \"Returns the version of the cache content, which changes each time some content is cleared.\""
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "No written rule requires a summary sentence before @return, and @return-only Javadoc is common in XWiki code, including this module.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "XWiki commonly writes Javadoc with only an @return tag for getter-like methods, and checkstyle accepts it. Adding a summary sentence would be purely cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "An @return-only Javadoc is a common accepted style in XWiki code and passes checkstyle. Adding a summary sentence is cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Javadoc made only of an @return tag is common in XWiki and no written rule forbids it. Adding a summary sentence is polish (Q7 none), so nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F18": {
+   "claim": "compileWhenNotInCache checks the fix only by replaying call order with InOrder on a mocked LESSResourcesCache; add a compiler-level test with a real DefaultLESSResourcesCache whose first compute clears the cache, and assert outcomes (old result never stored, compute runs twice).",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/compiler/DefaultLESSCompilerTest.java:148",
+   "quotes": {
+    "inputs": "`compileWhenNotInCache` checks the fix by replaying the order of calls with `InOrder` on a mocked `LESSResourcesCache`. It does not check the outcome, that a result compiled during a clear is not cached... Consider a separate compiler-level test with a real `DefaultLESSResourcesCache`",
+    "verify2": "`compileWhenNotInCache` checks the fix with `InOrder` (`getVersion` → `compute` → `set`), which replays the implementation. No test shows the reported behaviour ... You could test one level higher, with a real `DefaultLESSResourcesCache` and `compute` stubbed to clear the resource",
+    "inputs2": "`compileWhenNotInCache` checks the order of calls with `InOrder` rather than the scenario the issue is about: a clear while the compilation runs. Stub `compute(...)` with an answer that makes `cache.getVersion()` return `4L`, then verify that `set` received `3L`."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R1: the test uses InOrder and verifies a query (cache.getVersion()), which test-value.md says never to do and treats as a sign the test needs redesign. It checks call order instead of the outcome, which is that a result compiled during a clear is not cached.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/compiler/DefaultLESSCompilerTest.java",
+    "lines": "149-153",
+    "quote": "        InOrder inOrder = inOrder(this.cache, this.cachedLESSCompiler);\n        inOrder.verify(this.cache).getVersion();\n        inOrder.verify(this.cachedLESSCompiler).compute(this.lessResourceReference, false, false, true, \"skin\");\n        inOrder.verify(this.cache).set(this.lessResourceReference, this.skinReference, this.colorThemeReference,\n            \"compiled output\", 3L);"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Assert outcomes, not calls",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#A hard-to-write unit test is design feedback",
+    "testing/test-value.md#Assert outcomes, not calls"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The InOrder test checks the compiler's part of the contract: it reads the version before compute and passes that version to set. DefaultLESSResourcesCacheTest separately checks the outcome: a set after a clear is dropped and a later set is stored. Together they cover the fix, so an end-to-end test with a real cache would be optional extra coverage, not a gap.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The modified test checks the fix only by replaying the call order with InOrder on a mocked cache. The KB lists InOrder as a sign to test at a higher level and assert outcomes. A test whose compute clears a real cache, then checks that the stale result is not served, would check the actual behaviour.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/compiler/DefaultLESSCompilerTest.java",
+      "lines": "149-153",
+      "quote": "        InOrder inOrder = inOrder(this.cache, this.cachedLESSCompiler);\n        inOrder.verify(this.cache).getVersion();\n        inOrder.verify(this.cachedLESSCompiler).compute(this.lessResourceReference, false, false, true, \"skin\");\n        inOrder.verify(this.cache).set(this.lessResourceReference, this.skinReference, this.colorThemeReference,\n            \"compiled output\", 3L);"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#A hard-to-write unit test is design feedback"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The new test checks the fix by replaying calls with InOrder, including a verify on the getVersion() getter. The rule says never verify a query and to assert outcomes instead (Q6 applies).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/compiler/DefaultLESSCompilerTest.java",
+      "lines": "149-153",
+      "quote": "        InOrder inOrder = inOrder(this.cache, this.cachedLESSCompiler);\n        inOrder.verify(this.cache).getVersion();\n        inOrder.verify(this.cachedLESSCompiler).compute(this.lessResourceReference, false, false, true, \"skin\");\n        inOrder.verify(this.cache).set(this.lessResourceReference, this.skinReference, this.colorThemeReference,\n            \"compiled output\", 3L);"
+     },
+     "judge": "v3",
+     "rule": "testing/test-value.md#Assert outcomes, not calls",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F19": {
+   "claim": "The comment in setDuringClearFromLESSResource says a key is \"lost\" without the lock, but the test actually fails through a ConcurrentModificationException from clearTask.get (the key stays registered); rewrite the comment to describe what is actually guarded (the store modifying the key list a clear is iterating).",
+   "location": "xwiki-platform-core/xwiki-platform-lesscss/xwiki-platform-lesscss-default/src/test/java/org/xwiki/lesscss/internal/cache/DefaultLESSResourcesCacheTest.java:300",
+   "quotes": {
+    "inputs2": "Without the new `synchronized`, `setDuringClearFromLESSResource` fails through a `ConcurrentModificationException` that surfaces from `clearTask.get`, not because a key is \"lost\" as its comment says. The key stays registered ... Make the comment describe what is actually guarded (the store changing the key list a clear is iterating)"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Correct: with an ArrayList, an unsynchronized store makes the iterating clear throw ConcurrentModificationException and leaves the key registered rather than losing it. This is the wording of a test comment, so no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Choosing a level for a functional check"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Correct for this interleaving. Without the lock, the set thread adds k2 to the ArrayList the clear is iterating, so the next iterator call throws a ConcurrentModificationException. That exception surfaces from clearTask.get, and k2 stays registered because map.remove is never reached. The 'lost' wording does describe a real race in another interleaving (a set between the end of the loop and map.remove), so this is only an inaccurate comment in a test; the cited test-value.md section on test levels has nothing to do with it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    }
+   ]
+  }
+ },
+ "cost": 4.711087
+}

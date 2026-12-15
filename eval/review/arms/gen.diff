@@ -1,0 +1,194 @@
+diff -ru plugin-cur/.source-sha plugin-gen/.source-sha
+--- plugin-cur/.source-sha	2026-12-11 20:28:46
++++ plugin-gen/.source-sha	2026-12-11 21:21:49
+@@ -1 +1 @@
+-5c2de39cfc9fb860b7a7086b192af4e2cddec306
++5c2de39cfc9fb860b7a7086b192af4e2cddec306 +gen (2 generalist reviewers)
+diff -ru plugin-cur/xwiki/skills/xwiki-review/SKILL.md plugin-gen/xwiki/skills/xwiki-review/SKILL.md
+--- plugin-cur/xwiki/skills/xwiki-review/SKILL.md	2026-12-10 22:33:29
++++ plugin-gen/xwiki/skills/xwiki-review/SKILL.md	2026-12-11 21:22:01
+@@ -1,6 +1,6 @@
+ ---
+ name: xwiki-review
+-description: "EXPLICIT INVOCATION ONLY — never load this skill for a plain review request. An expensive, XWiki-aware review of a change set (pull request, commit range or working tree): senior-reviewer agents (correctness, design, tests, history, conventions, defensive) read the code around the change with the KB, an independent verifier re-checks each finding against the code, and the result is one grouped comment. The defensive pass is quick (public secure-coding conventions) or, with the private xwiki-security-review skill, full, at the developer's choice. Use ONLY when the user names it — `/xwiki-review`, \"run xwiki-review\", \"do the deep/full review\" — or a CI routine names it. Do NOT use it for \"review this PR\", \"review my changes\", \"review the working tree\" or any other unqualified review request: answer those directly; this one costs far more. For opening the PR use xwiki-pull-request; for the conventions it enforces use xwiki-knowledge; for Sonar findings use xwiki-fix-sonarqube-issue."
++description: "EXPLICIT INVOCATION ONLY — never load this skill for a plain review request. An expensive, XWiki-aware review of a change set (pull request, commit range or working tree): two independent senior-reviewer agents, each covering correctness, design, tests, history, conventions and defensive conventions, read the code around the change with the KB, an independent verifier re-checks each finding against the code, and the result is one grouped comment. The defensive pass is quick (public secure-coding conventions) or, with the private xwiki-security-review skill, full, at the developer's choice. Use ONLY when the user names it — `/xwiki-review`, \"run xwiki-review\", \"do the deep/full review\" — or a CI routine names it. Do NOT use it for \"review this PR\", \"review my changes\", \"review the working tree\" or any other unqualified review request: answer those directly; this one costs far more. For opening the PR use xwiki-pull-request; for the conventions it enforces use xwiki-knowledge; for Sonar findings use xwiki-fix-sonarqube-issue."
+ ---
+ 
+ # XWiki review
+@@ -29,7 +29,7 @@
+ 
+ Decide the **security depth** before any work starts, so the run never stalls on it later:
+ 
+-- **`quick`** — the Defensive conventions reviewer (§2). The only depth when a CI routine invokes
++- **`quick`** — the reviewers' defensive-conventions area (§2). The only depth when a CI routine invokes
+   this skill, or when the session has no `xwiki-security-review` skill (the private `xwiki-security`
+   plugin) — then do not ask.
+ - **`full`** — run `xwiki-security-review` on the same change set in its place (§2b). Only offered
+@@ -54,21 +54,17 @@
+ reviewing — `mvn license:format` or `xar:format` output, a translation sync, a typo in a comment, a
+ single `@since` fix.
+ 
+-## 2. Reviewers — in parallel, one agent each
++## 2. Reviewers — two generalists, in parallel, one agent each
+ 
+-| Reviewer | Runs when |
+-|---|---|
+-| **Correctness** | the change touches code (anything but docs or translations) |
+-| **Design** | the change adds or reshapes code |
+-| **Tests** | the change touches code or tests |
+-| **History** | always |
+-| **Conventions** | always |
+-| **Defensive conventions** | always — at `full` depth, replaced by §2b |
++Run **two** reviewer agents with the same brief: each is a senior XWiki committer covering every area
++of `references/reviewers.md` — correctness, design, tests, history, conventions and defensive
++conventions (at `full` depth, replaced by §2b) — and skipping an area the change gives nothing to
++(no code, nothing added or reshaped). They work independently and never see each other's findings.
+ 
+-Say in one line which ran and which did not, and why. Give each agent its role name, the pack
++Say in one line that they ran. Give each agent the pack
+ directory, the plugin's absolute root (in Claude Code `${CLAUDE_PLUGIN_ROOT}`, in Kimi Code
+ `${KIMI_SKILL_DIR}/../..`, in opencode `$XWIKI_LLM_HOME/xwiki`; the KB is its `kb/`) and the absolute
+-path of `references/reviewers.md`, which it reads — the shared part and its own role only. Run every
++path of `references/reviewers.md`, which it reads in full. Run every
+ reviewer and verifier **on the session's model**: Correctness and Design are where a weaker model
+ loses most. They are read-only: never edit, build, push or post.
+ 
+@@ -78,19 +74,19 @@
+ 
+ ### 2b. Full security depth — delegate to `xwiki-security-review`
+ 
+-At `full` depth the Defensive conventions reviewer does not run: `xwiki-security-review` does its
++At `full` depth the reviewers leave out the defensive-conventions area: `xwiki-security-review` does its
+ work and more. Invoke it on the same change set, concurrently with the reviewers, and let it follow
+ its own procedure and gate unchanged.
+ 
+ Its output **never joins this pipeline**: not §3's verifiers (it proves its own findings), not §4's
+ comment, not any log. It stays in that skill's report in the work directory and in the terminal;
+-§4's comment leaves the role out of both its run and its skipped lists. Should the developer then ask
++§4's comment does not mention it. Should the developer then ask
+ to tell the author about one of its findings, that skill's gate says how — phrased as §5 prescribes,
+ as one more finding of the comment.
+ 
+ ## 3. Verify — every finding, independently
+ 
+-Merge findings that make the same point about the same code, keeping the best evidence and the most
++Merge findings that make the same point about the same code — the two reviewers will overlap — keeping the best evidence and the most
+ specific source. Then run one verifier per finding, **in parallel**, each given the finding, the pack
+ directory, the plugin root and the absolute path of `references/verifier.md`, which holds its
+ instructions. Keep the findings it returns as `keep`, at the severity it gives; drop the rest.
+@@ -116,7 +112,7 @@
+ ```
+ ### Automated review
+ 
+-Reviewed <N> files: <reviewers run>. <M> issue(s), <S> suggestion(s), <K> nit(s).
++Reviewed <N> files. <M> issue(s), <S> suggestion(s), <K> nit(s).
+ 
+ **Blockers**
+ 1. <one-sentence claim> <why, one sentence>. <what to do instead> — <source, linked>
+@@ -131,8 +127,6 @@
+ 
+ 5. ...
+ </details>
+-
+-<Reviewers that did not run, and why.>
+ ```
+ 
+ Rules for the body:
+@@ -161,8 +155,8 @@
+ > in the log archive. Reasoning that never reaches the comment is published anyway.
+ 
+ There is therefore no safe place in this pipeline to *say* that something is a vulnerability. The
+-resolution is not to hide the finding but to **never form it as one**: the Defensive conventions
+-reviewer checks mechanisms, not attacks, so no stage — reviewer, verifier, comment, log — ever holds a
++resolution is not to hide the finding but to **never form it as one**: the defensive-conventions
++area checks mechanisms, not attacks, so no stage — reviewer, verifier, comment, log — ever holds a
+ sentence worth suppressing. A finding phrased that way reads like any other convention finding —
+ actionable for the author, signalling nothing to anyone reading over their shoulder: the device the
+ policy prescribes for a security fix's commit message.
+diff -ru plugin-cur/xwiki/skills/xwiki-review/references/reviewers.md plugin-gen/xwiki/skills/xwiki-review/references/reviewers.md
+--- plugin-cur/xwiki/skills/xwiki-review/references/reviewers.md	2026-12-10 22:33:29
++++ plugin-gen/xwiki/skills/xwiki-review/references/reviewers.md	2026-12-11 21:22:09
+@@ -1,7 +1,8 @@
+ # Reviewers
+ 
+-Every reviewer of `xwiki-review` reads **Every reviewer** below and then **only its own role**. The
+-verifier and the orchestrator read **Never write the word**, which binds everything the run prints.
++Every reviewer of `xwiki-review` reads this whole file: **Every reviewer**, then **every area** under
++**What to cover** — each reviewer is a generalist and covers them all. The verifier and the
++orchestrator read **Never write the word**, which binds everything the run prints.
+ 
+ ## Every reviewer
+ 
+@@ -61,8 +62,14 @@
+   justified by impact. No `security` label, no security framing, no hint that a class of problem was
+   looked for.
+ 
+-## Correctness
++## What to cover
+ 
++Cover each area below in turn, skipping one the change gives nothing to (no code changed, nothing
++added or reshaped). Give each its own look at the code: an area is not done because another found
++something.
++
++### Correctness
++
+ Does the change do what its issue asks, on every path, and nothing it should not? Read the JIRA issue
+ in the pack first and decide what *fixed* means; then trace the changed code against it.
+ 
+@@ -75,7 +82,7 @@
+ Requirements the issue asks for that the diff does not deliver, and behaviour nobody asked for, are
+ findings here; quote the issue.
+ 
+-## Design
++### Design
+ 
+ For each thing the change **adds or reshapes** — a class, method, helper, field, parameter,
+ mechanism — ask whether it is the simplest correct shape *in this codebase*, and look before
+@@ -94,7 +101,7 @@
+ public API. A design point no rule backs is a `suggestion` unless it will clearly cost the next
+ person who touches the code.
+ 
+-## Tests
++### Tests
+ 
+ Load the `xwiki-test-guidelines` skill and follow its links to the pages that carry the rules (they
+ are on dev.xwiki.org — fetching them is part of reading your sources), and
+@@ -110,9 +117,9 @@
+ 
+ A change with no test, outside the exceptions in `kb/testing/strategy.md`, is itself the finding.
+ 
+-## Conventions
++### Conventions
+ 
+-The one checklist role: every finding here **cites a rule** — the KB topic, skill or `CLAUDE.md`
++The checklist area: every finding here **cites a rule** — the KB topic, skill or `CLAUDE.md`
+ line whose words say it, quoted with any clause that limits its scope. Read the plugin's
+ `instructions/xwiki-org.md` (the org-wide rules every change follows), then search the KB as above, and
+ read in full the topics that match what the change touches: `conventions/code-style`, `code-comments`,
+@@ -124,7 +131,7 @@
+ `conventions/documentation` and the `xwiki-javadoc` skill for new public API; `architecture/data-migrations`,
+ `wiki-application-data`, `solr-search` and the `xwiki-xar-pages` skill for stored data and XAR pages.
+ 
+-## History
++### History
+ 
+ What does the project already know about these lines? Read `prior-reviews.md` — points committers
+ raised on earlier changes to the same files — and report the ones this change repeats. Run
+@@ -133,13 +140,14 @@
+ is a finding. Read the code comments around the change: a comment the change makes false, or guidance
+ in a comment (`do not call this before…`, `keep in sync with…`) the change ignores, is a finding.
+ 
+-## Defensive conventions
++### Defensive conventions
+ 
+-Load `kb/conventions/security.md` and the `xwiki-translations` skill. Check the mechanisms those
++Skipped at `full` security depth (the orchestrator tells you). Load `kb/conventions/security.md`
++and the `xwiki-translations` skill. Check the mechanisms those
+ files require — is the escaper there, is the right check there, is the untrusted value treated as
+ untrusted — as a linter would.
+ 
+-This role is deliberately *not* a vulnerability hunt. You are **not** assessing exploitability. Do
++This area is deliberately *not* a vulnerability hunt. You are **not** assessing exploitability. Do
+ not reason about whether anything is attackable, do not consider what an attacker could do, do not
+ name a vulnerability class. Check the mechanism; if it is absent, say which mechanism is absent and
+ where. Nothing else. **Never write the word** above explains why this framing is not optional.

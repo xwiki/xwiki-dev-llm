@@ -1,0 +1,186 @@
+{
+ "at": "2026-12-14T19:13:48.376Z",
+ "seed": 4,
+ "must": [
+  {
+   "id": "p6846",
+   "key": "F8"
+  },
+  {
+   "id": "p6951",
+   "key": "F42"
+  },
+  {
+   "id": "p7048",
+   "key": "F12"
+  },
+  {
+   "id": "p6935",
+   "key": "F12"
+  },
+  {
+   "id": "p6935",
+   "key": "F15"
+  },
+  {
+   "id": "p7056",
+   "key": "F1"
+  },
+  {
+   "id": "p6940",
+   "key": "F7"
+  }
+ ],
+ "items": [
+  {
+   "id": "c1963",
+   "key": "F6",
+   "verdict": "false"
+  },
+  {
+   "id": "c1963",
+   "key": "F7",
+   "verdict": "nit"
+  },
+  {
+   "id": "p6675",
+   "key": "F4",
+   "verdict": "false"
+  },
+  {
+   "id": "p6675",
+   "key": "F13",
+   "verdict": "nit"
+  },
+  {
+   "id": "p6846",
+   "key": "F8",
+   "verdict": "false"
+  },
+  {
+   "id": "p6846",
+   "key": "F10",
+   "verdict": "real"
+  },
+  {
+   "id": "p6899",
+   "key": "F2",
+   "verdict": "real"
+  },
+  {
+   "id": "p6935",
+   "key": "F8",
+   "verdict": "false"
+  },
+  {
+   "id": "p6935",
+   "key": "F12",
+   "verdict": "false"
+  },
+  {
+   "id": "p6935",
+   "key": "F15",
+   "verdict": "nit"
+  },
+  {
+   "id": "p6940",
+   "key": "F7",
+   "verdict": "nit"
+  },
+  {
+   "id": "p6951",
+   "key": "F22",
+   "verdict": "false"
+  },
+  {
+   "id": "p6951",
+   "key": "F33",
+   "verdict": "real"
+  },
+  {
+   "id": "p6951",
+   "key": "F34",
+   "verdict": "nit"
+  },
+  {
+   "id": "p6951",
+   "key": "F39",
+   "verdict": "nit"
+  },
+  {
+   "id": "p6951",
+   "key": "F40",
+   "verdict": "real"
+  },
+  {
+   "id": "p6951",
+   "key": "F42",
+   "verdict": "real"
+  },
+  {
+   "id": "p7044",
+   "key": "F2",
+   "verdict": "real"
+  },
+  {
+   "id": "p7044",
+   "key": "F4",
+   "verdict": "real"
+  },
+  {
+   "id": "p7044",
+   "key": "F9",
+   "verdict": "false"
+  },
+  {
+   "id": "p7044",
+   "key": "F10",
+   "verdict": "nit"
+  },
+  {
+   "id": "p7044",
+   "key": "F12",
+   "verdict": "nit"
+  },
+  {
+   "id": "p7044",
+   "key": "F15",
+   "verdict": "real"
+  },
+  {
+   "id": "p7048",
+   "key": "F7",
+   "verdict": "false"
+  },
+  {
+   "id": "p7048",
+   "key": "F8",
+   "verdict": "false"
+  },
+  {
+   "id": "p7048",
+   "key": "F12",
+   "verdict": "real"
+  },
+  {
+   "id": "p7056",
+   "key": "F1",
+   "verdict": "nit"
+  },
+  {
+   "id": "p7056",
+   "key": "F10",
+   "verdict": "nit"
+  },
+  {
+   "id": "p7056",
+   "key": "F15",
+   "verdict": "real"
+  },
+  {
+   "id": "r370",
+   "key": "F11",
+   "verdict": "false"
+  }
+ ]
+}

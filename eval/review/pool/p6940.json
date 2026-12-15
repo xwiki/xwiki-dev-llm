@@ -1,0 +1,1009 @@
+{
+ "id": "p6940",
+ "next": 12,
+ "arms": {
+  "new": {
+   "hash": "5be8d85d2bbf6e8f",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "plain2": {
+   "hash": "93b1262037dfe3ec",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Test cleanup restores a guessed value. The `finally` block sets `usertype` back to `\"Simple\"`. ... restoring an empty value would put back the real original state rather than assuming what the default is."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ]
+  },
+  "old": {
+   "hash": "767470e37f36e9ed",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3"
+   ]
+  },
+  "plain2b": {
+   "hash": "ef1b9adba53445b9",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The `finally` block sets `usertype` to `\"Simple\"` rather than restoring the earlier value. ... Either restore the actual previous value or add a short comment."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F7"
+   ]
+  },
+  "plain": {
+   "hash": "27c30bf570ac3ab0",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Restoring the user type. The `finally` block hard-codes `usertype` back to `\"Simple\"`. ... Saving the original value and restoring it, or relying on the default, would be more robust."
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "The test relies on ... `beforeEach` having created revision 1.1 titled `\"test title\"`. ... The assertion that `\"test title\"` is shown at `rev=1.1` depends on that `beforeEach` content. A short comment saying so would help readers."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F8"
+   ]
+  },
+  "six": {
+   "hash": "0a27520a33efd1d4",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F3",
+    "F5",
+    "F9"
+   ]
+  },
+  "gen": {
+   "hash": "27cfb9207fafcf82",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F5",
+    "F10"
+   ]
+  },
+  "inputs": {
+   "hash": "1d68716382d5f181",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F11"
+   ]
+  },
+  "verify2": {
+   "hash": "5084a4fcbc99fe9d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F11"
+   ]
+  },
+  "inputs2": {
+   "hash": "f02de9c16433dd0b",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F4",
+    "F11"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "Entering in-place edit from an old revision silently swaps the content/title to the latest version and removes the warning without alerting the user; show a notification (new translation key) when editing starts from an old revision, or record in the issue that the silent behaviour is intended.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-ui/src/main/resources/XWiki/InplaceEditing.xml:1195",
+   "quotes": {
+    "new": "Entering in-place edit from `?rev=1.1` silently replaces the old revision's title and content with the latest version's, and the only notice that explained the difference is removed. ... compare the version shown before `updateMeta` ... with `xwikiDocument.version`, and when they differ show a `XWiki.widgets.Notification`",
+    "plain2": "This change drops the header without any alert: the old revision's content and title are swapped for the latest ones in place, with no notice. ... Consider a short `XWiki.widgets.Notification`, or an info message, when editing starts from a `rev=` view.",
+    "old": "Entering in-place edit from an older revision drops the restricted-mode warning, but nothing tells the user they are now editing the current version ... A notification shown only when the warning was present ... would complete it.",
+    "plain2b": "This commit drops the header but **does not alert the user**. ... I'd suggest a short notification when editing starts from an old revision, for example `XWiki.widgets.Notification.show(..., 'info')` with a new translation key.",
+    "plain": "This commit drops the header but does not alert the user. ... add a notification when editing starts from an old revision ... or state in the issue or PR that removing the header alone is the agreed fix.",
+    "gen": "When in-place editing starts from an old revision, the title and content are swapped for the current version's with no message. ... When the view had a `rev` parameter, show a translated notice as editing starts (`XWiki.widgets.Notification`, or a popover like `initTranslateButton` uses). Otherwise, say on the issue why the visible content switch is enough.",
+    "inputs": "Clicking Edit on an old revision silently swaps the old title and content for the latest ones, and nothing tells the user they are now editing the current version. ... Show a notification when the version loaded by `reload()` differs ... (e.g. `XWiki.widgets.Notification` with a new translation key), or record on the issue that dropping the header without an alert was accepted.",
+    "verify2": "The warning is dropped silently: clicking Edit on an old revision switches the title and content to the latest version with no notice ... Consider showing a localized notification when in-place editing starts from an old revision",
+    "inputs2": "When editing starts from an old revision, the warning disappears but nothing tells the user that they are now editing the current version. ... Show a short notification when the warning is removed, for example with `XWiki.widgets.Notification.show` and a new translation key"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Correct: the change drops the warning without any alert, and the issue's expected behaviour mentions alerting. But the title and content visibly switch to the latest version, so this is a UX choice, not a bug. None of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Loading the latest title/content when entering in-place edit is pre-existing behaviour; the change only removes the now-inapplicable warning. A notification is an optional UX enhancement, not a defect in this change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "design",
+     "why": "The issue's expected behaviour is to alert the user and then drop the header (or disable Edit). The change drops the header without any alert, and adding a notification would change runtime behaviour (Q7 behaviour).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-ui/src/main/resources/XWiki/InplaceEditing.xml",
+      "lines": "1196-1199",
+      "quote": "    // The in-place editor always edits the current version of the document, even when the user started from an older\n    // revision, so the warning saying that the document is displayed in restricted mode because it's not the current\n    // version doesn't apply anymore.\n    $('.restricted-mode-warning').remove();"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The browser URL keeps `?rev=1.1` during editing and after Save & View, so a reload shows the old revision and warning again; drop the `rev` query parameter via `history.replaceState` when editing starts.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-ui/src/main/resources/XWiki/InplaceEditing.xml:1141",
+   "quotes": {
+    "new": "The browser URL keeps `?rev=1.1` through the editing session and Save & View, because the editor only rewrites the hash ... When editing starts from a revision URL, also drop the `rev` query parameter in those `replaceState` calls.",
+    "plain2": "After Save & View, the URL still contains `?rev=1.1`, so a browser refresh shows the old revision and the warning again ... it may deserve a follow-up issue, for example using `history.replaceState` to drop `rev` when in-place editing starts.",
+    "plain2b": "After an in-place save, the address bar still shows `?viewer=...&rev=1.1`. Reloading the page ... shows the old revision again with the warning ... Consider removing the `rev` query parameter with `history.replaceState` when editing starts",
+    "plain": "After editing, the address bar still contains `?rev=1.1` ... `history.replaceState` could drop the `rev` parameter when editing starts, so the URL matches what is shown.",
+    "verify2": "After Done/Save the URL still holds `?rev=1.1`, so a reload or a shared link shows the old revision and the warning again. ... Either drop `rev` from the URL when an edit session starts from a `rev=` page, or don't offer in-place editing on an old revision (e.g. add `$doc.isMostRecent()` to the condition at line 1623)"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The `?rev` query parameter staying in the URL (the untouched replaceState at line 1142) was already the behaviour before the change. The change neither introduces nor relies on it (condition b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "real",
+    "category": "design",
+    "why": "beforeEdit only replaces the URL hash, so the `?rev=1.1` query string stays in the URL. After Save & View the page shows the latest content, but a refresh (or a shared link) shows the old revision with the restricted-mode warning again. That partly undoes the fix and is worth handling or tracking in a follow-up issue."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Keeping ?rev in the URL is pre-existing in-place editing behaviour (no page navigation); reloading a URL that explicitly targets a revision showing that revision is expected. At most a follow-up idea.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Line 1141, the code that keeps ?rev in the URL, is untouched and behaved this way before the change. Reloading a ?rev=1.1 URL correctly shows that revision (Q2 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "`ViewPage#hasRestrictedModeWarning()` carries only `@since 18.10.0RC1` although the fix is backported to 18.9.0, 18.4.8 and 17.10.15; list one `@since` line per branch.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-ui/src/main/java/org/xwiki/test/ui/po/ViewPage.java:578",
+   "quotes": {
+    "new": "The new page-object method `hasRestrictedModeWarning()` carries only `@since 18.10.0RC1`, although the fix is planned for 18.9.0, 18.4.8 and 17.10.15 ... Use `@since 17.10.15` / `@since 18.4.8` / `@since 18.9.0` / `@since 18.10.0RC1`",
+    "old": "The new page-object method `hasRestrictedModeWarning()` carries only `@since 18.10.0RC1`, while the issue's fix versions also list 17.10.15, 18.4.8 and 18.9.0. ... the original commit should already carry one line per branch",
+    "plain2b": "`ViewPage.java:578` declares `@since 18.10.0RC1`, but the method will also ship in 18.9.0, 18.4.8 and 17.10.15. ... master should list every version",
+    "plain2": "`ViewPage#hasRestrictedModeWarning()` should carry multiple `@since` tags (`@since 18.10.0RC1`, `@since 18.4.8`, `@since 17.10.15`), following the usual convention for backported APIs.",
+    "plain": "The `@since` on `ViewPage#hasRestrictedModeWarning()` also needs adjusting per branch (e.g. `18.4.8` / `17.10.15` with the usual multiple `@since` tags on master).",
+    "six": "`ViewPage#hasRestrictedModeWarning()` has only `@since 18.10.0RC1`, but XWIKI-25281 is also fixed in 17.10.15, 18.4.8 and 18.9.0. ... Use `@since 17.10.15` / `@since 18.4.8` / `@since 18.9.0`",
+    "gen": "The new page-object method `hasRestrictedModeWarning()` only has `@since 18.10.0RC1`. XWIKI-25281 is also fixed in 18.4.8 and 17.10.15 ... Add `@since 17.10.15` and `@since 18.4.8`.",
+    "inputs": "The new `ViewPage#hasRestrictedModeWarning()` has only `@since 18.10.0RC1`, but XWIKI-25281 also targets 17.10.15, 18.4.8 and 18.9.0. A change that will be backported should carry one line per branch it reaches ... Use e.g. `@since 17.10.15` / `@since 18.4.8` / `@since 18.9.0`",
+    "verify2": "`ViewPage#hasRestrictedModeWarning()` carries only `@since 18.10.0RC1`, but XWIKI-25281 is also fixed in 18.4.8 and 17.10.15 ... Use `@since 17.10.15` / `@since 18.4.8` / `@since 18.10.0RC1`",
+    "inputs2": "`ViewPage#hasRestrictedModeWarning()` has only `@since 18.10.0RC1`, although XWIKI-25281 is also fixed in 18.4.8 and 17.10.15. ... Write `@since 17.10.15` / `@since 18.4.8` / `@since 18.10.0RC1`"
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the issue's fix versions show this bug fix will be backported to 17.10.15, 18.4.8 and 18.9.0. The rule says the original commit already carries one `@since` line per branch it will reach, and that applies to page objects in `*-test-*` modules.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-ui/src/main/java/org/xwiki/test/ui/po/ViewPage.java",
+    "lines": "575-579",
+    "quote": "    /**\n     * @return {@code true} if the page displays the warning saying that the document is rendered in restricted mode\n     *     because it's not the current version, {@code false} otherwise\n     * @since 18.10.0RC1\n     */"
+   },
+   "tries": 1,
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+    "conventions/versioning.md#Affected version of an issue"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "For a bug fix that is backported, XWiki lists one @since per branch on master (cf. the previous commit d3fa2501207 fixing @since versions for backports); the new public page-object method only has 18.10.0RC1.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-ui/src/main/java/org/xwiki/test/ui/po/ViewPage.java",
+      "lines": "575-580",
+      "quote": "     * @since 18.10.0RC1\n     */\n    public boolean hasRestrictedModeWarning()\n    {\n        return getDriver().hasElementWithoutWaiting(By.className(\"restricted-mode-warning\"));\n    }"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "XWIKI-25281 has fix versions 17.10.15, 18.4.8 and 18.9.0 besides 18.10.0-rc-1, so the fix is backported. The new page-object method needs one `@since` line per branch it reaches. Since 18.9.0 is a fix version and so not yet released, its line replaces the 18.10.0RC1 line, which gives exactly the reviewer's suggestion: 17.10.15 / 18.4.8 / 18.9.0.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-ui/src/main/java/org/xwiki/test/ui/po/ViewPage.java",
+      "lines": "575-580",
+      "quote": "    /**\n     * @return {@code true} if the page displays the warning saying that the document is rendered in restricted mode\n     *     because it's not the current version, {@code false} otherwise\n     * @since 18.10.0RC1\n     */\n    public boolean hasRestrictedModeWarning()"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The new page-object method is a test tool, so it needs @since. The bug fix targets 17.10.15, 18.4.8 and 18.9.0, and the rule says the original commit carries one @since line per branch it will reach (Q6 applies).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-ui/src/main/java/org/xwiki/test/ui/po/ViewPage.java",
+      "lines": "575-580",
+      "quote": "    /**\n     * @return {@code true} if the page displays the warning saying that the document is rendered in restricted mode\n     *     because it's not the current version, {@code false} otherwise\n     * @since 18.10.0RC1\n     */\n    public boolean hasRestrictedModeWarning()"
+     },
+     "judge": "v3",
+     "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "api"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "The `#warning` macro's `extraClass` parameter only exists since 18.6.0RC1, so on the 18.4.x/17.10.x backports the class is never rendered and the fix silently does nothing; mark the warning another way (e.g. wrapper div) or backport `extraClass` first.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/contentheader.vm:58",
+   "quotes": {
+    "new": "The fix relies on `#warning`'s second `extraClass` argument, which only exists since 18.6.0RC1 ... On stable-18.4.x and stable-17.10.x, Velocity drops the extra argument without an error ... put the class on a wrapper element or backport `extraClass` first",
+    "plain2": "`#warning($text $extraClass)` exists only since 18.6.0RC1, so on 17.10.x and 18.4.x `contentheader.vm` will need another way to add the class, for example by wrapping the warning in a `<div class=\"restricted-mode-warning\">`.",
+    "plain2b": "In `templates/macros.vm:1004-1006`, the second parameter of `#warning` is documented as *\"(since 18.6.0RC1)\"*. On 18.4.x and 17.10.x ... the class would probably never reach the HTML ... add the class another way on those branches",
+    "plain": "The `extraClass` parameter of `#warning` ... was added in 18.6.0RC1 ... On 18.4.x and 17.10.x the second argument would be ignored without any error ... The backports need a different way to mark the warning",
+    "inputs2": "Note also that `#warning`'s `$extraClass` parameter only exists since 18.6.0RC1, so those backports will need to adapt the `contentheader.vm` call."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "This concerns the future backport commits on other branches, not the code of this change, where `extraClass` exists (condition b). It also would not fail silently: the IT asserts the warning is present before editing, so a backport without `extraClass` would fail its test.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+    "conventions/versioning.md#Affected version of an issue"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "extraClass does exist only since 18.6.0RC1, but this concerns backport branches, not this commit, and it would not be silent: the new IT asserts the warning class is present before editing, so a naive backport fails and the backporter must adapt.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "#warning's extraClass parameter is indeed 'since 18.6.0RC1' in macros.vm. The problem only shows up on the future 18.4.x/17.10.x backports, and there the new IT's initial assertTrue would fail, so it would not go unnoticed (Q5 latent).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F5": {
+   "claim": "The new IT covers only Edit → Save & View; add a Cancel check asserting the warning stays gone and the latest title is shown (and manually confirm Cancel doesn't restore the old revision content).",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
+   "quotes": {
+    "plain2": "**Cancel:** after cancelling, the warning stays gone and the latest title is shown, so this outcome is protected from future changes to the cancel/restore logic.",
+    "plain2b": "The test only covers the save path. A short Cancel check would lock this behaviour in ... Please also confirm by hand that after Cancel, the page shows the latest content rather than the 1.1 content",
+    "plain": "**Cancel path not tested.** The test covers Edit → Save & View but not Edit → Cancel. ... a short `editInplace(); cancel(); assertFalse(hasRestrictedModeWarning())` would protect it.",
+    "six": "Cancelling an in-place edit started from an older revision restores that revision's title and content, but the warning saying it is not the current version has already been removed for good. ... Hide the warning on `xwiki:actions:edit` and remove it only once the edit is saved, putting it back on cancel. ... Add a cancel step to `editInplaceFromOldRevision` either way.",
+    "gen": "Cancelling an in-place edit started from `?rev=1.1` shows the old revision again, but without the restricted-mode warning. ... Hide the warning on `xwiki:actions:edit` and show it again in the `xwiki:actions:view` listener when nothing was saved, or drop it only after a successful save. Add a Cancel step to `editInplaceFromOldRevision`"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R2: on Cancel, `cancel()` returns the backup, whose renderedTitle and renderedContent are the old revision's (taken from the DOM; reload() does not overwrite them). `view()` puts them back, but the warning has been removed for good, so a user who cancels sees the old revision with no restricted-mode warning. Nothing tests this.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
+    "lines": "657-664",
+    "quote": "            viewPage.editInplace();\n            assertEquals(\"latest title\", viewPage.getDocumentTitle());\n            assertFalse(viewPage.hasRestrictedModeWarning());\n\n            viewPage.setDocumentTitle(\"updated title\");\n            viewPage.saveAndView();\n            assertEquals(\"updated title\", viewPage.getDocumentTitle());\n            assertFalse(viewPage.hasRestrictedModeWarning());"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The new test only covers Save & View; Cancel restores xwikiDocument.originalDocument (the backed-up latest version), and a short Cancel assertion that the warning stays removed and the latest title is shown would cover that path too.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
+      "lines": "660-663",
+      "quote": "            viewPage.setDocumentTitle(\"updated title\");\n            viewPage.saveAndView();\n            assertEquals(\"updated title\", viewPage.getDocumentTitle());\n            assertFalse(viewPage.hasRestrictedModeWarning());"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Cancel restores originalDocument, whose renderedTitle/renderedContent were captured from the old-revision DOM, but the warning has already been removed. The change alters this cancel path and no test covers it (Q7 test).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
+      "lines": "661-664",
+      "quote": "            viewPage.setDocumentTitle(\"updated title\");\n            viewPage.saveAndView();\n            assertEquals(\"updated title\", viewPage.getDocumentTitle());\n            assertFalse(viewPage.hasRestrictedModeWarning());"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "Add a negative test asserting the restricted-mode warning is not removed when the in-place editor is not entered.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
+   "quotes": {
+    "plain2": "**The negative case:** something asserting that the warning is *not* removed when the in-place editor is not entered."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The test already does this: it asserts `assertTrue(viewPage.hasRestrictedModeWarning())` before entering the in-place editor (condition c).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The test already asserts assertTrue(viewPage.hasRestrictedModeWarning()) on the old revision before entering the in-place editor, which is the negative case.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The test already asserts hasRestrictedModeWarning() is true on the old revision before the in-place editor is entered (Q3 yes).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "The test updates alice's profile assuming the current logged-in user (alice, from a previous test) can edit it; log in as superadmin before `updateObject` and log back in as alice for robustness.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
+   "quotes": {
+    "plain2b": "The test assumes that whoever runs it can edit alice's profile. This holds because the previous test leaves alice logged in. It would be more robust to call `setup.loginAsSuperAdmin()` before `updateObject` and log back in as alice."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "This is hardening with no path that triggers it. `@BeforeAll` logs in alice for the whole class, and every test is designed to run as alice.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The whole test class relies on alice being logged in (beforeAll createUserAndLogin, beforeEach createPage as current user), and a user can edit their own profile; logging in as superadmin is only a marginal robustness tweak.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Alice is logged in by @BeforeAll and every test ends logged in as alice, and users can edit their own profile. This is test-robustness hygiene with no current failure (Q5 latent).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Every test in the class runs as alice: `beforeAll` logs alice in, and each test that switches to superadmin logs back in as alice. Users can edit their own profile in XWiki, so `updateObject` on XWiki.alice works whatever order the tests run in. The suggested superadmin round-trip is not needed, and no concrete way for the test to fail is given.",
+    "judge": "rules-1"
+   },
+   "v4a": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Hardening with no failing path: the class's @BeforeAll calls createUserAndLogin for alice, and every test, which runs in a fixed order, ends with alice logged in. A user can always edit their own profile, so the updateObject call works, as the finding itself admits.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Pure hardening with no triggering path: the class logs alice in via @BeforeAll and every test that switches to superadmin logs alice back in, and updateObject goes through the browser session where alice can edit her own profile, so nothing makes the call fail.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Logging in as alice is the class's own setup: @BeforeAll calls createUserAndLogin(\"alice\", ...), and every test that switches to superadmin logs back in as alice. A user can always edit their own profile, so updateObject on alice's profile works by design. No input or path is named that would break it, so this is pure hardening (Q5 none); no written rule asks for it.",
+    "judge": "v3",
+    "answers": {
+     "correct": "no",
+     "scope": "yes",
+     "handled": "yes",
+     "ask": "change",
+     "failure": "none",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q1"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "Only the in-place editor is fixed; confirm that other edit paths from an old revision (edit.vm / editinline.vm) don't suffer the same stale-warning problem.",
+   "location": "",
+   "quotes": {
+    "plain": "Only the in-place editor is covered. \"Edit\" from an old revision in other editors (`edit.vm` / `editinline.vm` ...) is not affected. That looks intentional, but it's worth confirming that those editors don't show the same stale-warning problem."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "It only asks to 'confirm' that other editors are unaffected and names nothing wrong (condition d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "design",
+    "why": "Only asks for confirmation and gives no concrete case. The standalone edit actions load the current document, which is not restricted, so contentheader.vm's restricted-mode warning does not apply to them. The issue is specifically about in-place editing."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The other editors navigate to a separate edit action page; the warning is only rendered in view mode (contentheader.vm), so there is no stale warning there. Not actionable.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "It only asks to confirm that other editors are unaffected and names nothing wrong (Q4 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "The final `assertFalse(viewPage.hasRestrictedModeWarning())` after `saveAndView()` cannot fail because the warning was already removed from the DOM and in-place save does not reload the page. Drop it, or reload the plain view URL and assert there is no warning there.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java:663",
+   "quotes": {
+    "six": "The last `assertFalse(viewPage.hasRestrictedModeWarning())` after `saveAndView()` cannot fail. The warning was removed from the DOM when editing started, and the in-place save does not reload the page, so this only repeats the check at line 659. Drop it, or reload the plain view URL (without `rev`) and assert there is no warning there."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct: the warning was already removed from the DOM and in-place Save & View does not reload the page, so the last assertion only repeats the one at line 659. The test still checks the fix through that earlier assertion, so this is a redundant assertion, not R3.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "Correct: the warning sits in the content header, which the in-place save does not re-render, so after it was removed the second assertFalse only repeats the earlier check. Still, it is a harmless extra assertion that records the behaviour the issue asks for (no warning after saving), so this is minor."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Correct: the warning is outside #xwikicontent, and the in-place view only re-renders the content and reloads .xdocLastModification, so the final assertion just repeats the earlier one. It still works as a cheap regression guard, so whether to drop it or replace it with a reload is a minor test-polish choice.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "After Save & View, view() only replaces the title and #xwikicontent, so the final assertFalse repeats the earlier one. That earlier assertion already fails if the fix is reverted, so this is a redundant extra assertion (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "During in-place editing from an old revision, the last-modification line still reads \"Version 1.1 by …\" and links to rev=1.1 because `.xdocLastModification` is only refreshed on view. Also call `updateDocAuthorAndDate(xwikiDocument)` in the `xwiki:actions:edit` listener.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-ui/src/main/resources/XWiki/InplaceEditing.xml:1190",
+   "quotes": {
+    "gen": "During the whole editing session, the line under the title still reads \"Version 1.1 by … on …\" and links to `rev=1.1`, while the editor holds the latest version. `.xdocLastModification` is refreshed only by `updateDocAuthorAndDate`, which only the `xwiki:actions:view` listener calls. Also call `updateDocAuthorAndDate(xwikiDocument)` in the `xwiki:actions:edit` listener"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The stale last-modification line during in-place editing from an old revision was already there before the change. The change does not touch or rely on updateDocAuthorAndDate (condition b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "True that .xdocLastModification is refreshed only by the view listener, so it keeps showing the old revision while editing. But this behaviour existed before the change, which neither causes nor touches it, and it fixes itself on save or cancel. It's an optional extra polish, not a defect in this change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "The last-modification line already showed the old version during in-place editing before this change, which neither touches nor relies on updateDocAuthorAndDate (Q2 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "bug",
+    "why": "The last-modification line was never refreshed when in-place editing started from an old revision, before or after this change. The change only removes the warning and does not touch or rely on updateDocAuthorAndDate, so condition (b) fails.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F11": {
+   "claim": "After Cancel in the in-place editor, the old revision's rendered title/content is restored from the backup but the restricted-mode warning stays removed; hide the warning instead of removing it, re-show it in the xwiki:actions:view handler when the restored document is the original old revision, and add a Cancel step to the test.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-ui/src/main/resources/XWiki/InplaceEditing.xml:1195",
+   "quotes": {
+    "inputs": "After Cancel, the old revision's rendering comes back but the restricted-mode warning does not, because it is removed for good when editing starts. ... `cancel()` returns that backup and `view()` puts it back into the page without reloading ... Hide the warning (e.g. add `hidden`) instead of removing it, show it again in the `xwiki:actions:view` handler ... and add a Cancel step to `editInplaceFromOldRevision`.",
+    "verify2": "Cancelling an in-place edit started from an old revision puts that revision's content back on screen, but the restricted-mode warning has already been removed. ... Either remove the warning only once the latest version is actually displayed, or restore it (or show the latest version) on Cancel. Add a cancel step to `editInplaceFromOldRevision`.",
+    "inputs2": "If the user cancels an in-place edit started from an old revision, the old revision's title and content come back on screen, but the restricted mode warning does not. ... Hide the warning on edit instead of removing it, and show it again on `xwiki:actions:view` unless the session saved. Also add a cancel step to `editInplaceFromOldRevision`"
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "R2: the backup taken in load() keeps the old revision's renderedTitle and renderedContent from the DOM, so Cancel restores the old revision in `view()`. The new `.remove()` has deleted the warning for good, which shows a non-current, restricted-mode rendering with no warning. This comes from an ordinary Edit → Cancel.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-ui/src/main/resources/XWiki/InplaceEditing.xml",
+    "lines": "1196-1199",
+    "quote": "    // The in-place editor always edits the current version of the document, even when the user started from an older\n    // revision, so the warning saying that the document is displayed in restricted mode because it's not the current\n    // version doesn't apply anymore.\n    $('.restricted-mode-warning').remove();"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "XWikiDocument's constructor captures the old revision's rendered title/content from the DOM, and load() calls backup() after reload() but before render(), so the backup holds the old revision's HTML. On Cancel, cancel() returns that backup and view() puts the restricted-mode content back, but the warning was removed for good by `.remove()` when editing started. The page then shows the old revision without its restricted-mode warning, and the new test never checks Cancel.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-ui/src/main/resources/XWiki/InplaceEditing.xml",
+      "lines": "1196-1199",
+      "quote": "    // The in-place editor always edits the current version of the document, even when the user started from an older\n    // revision, so the warning saying that the document is displayed in restricted mode because it's not the current\n    // version doesn't apply anymore.\n    $('.restricted-mode-warning').remove();"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "Path: open ?rev=1.1 as an advanced user, click Edit, then Cancel. cancel() returns the backup, whose renderedTitle/renderedContent come from the old-revision DOM, so the old content comes back while the warning stays removed for good (Q5 reachable).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-ui/src/main/resources/XWiki/InplaceEditing.xml",
+      "lines": "1196-1199",
+      "quote": "    // The in-place editor always edits the current version of the document, even when the user started from an older\n    // revision, so the warning saying that the document is displayed in restricted mode because it's not the current\n    // version doesn't apply anymore.\n    $('.restricted-mode-warning').remove();"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "reachable",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "Correct: load() backs up the old revision's renderedTitle/renderedContent taken from the page, cancel() returns that backup, and view() restores it, but the warning removed at line 1199 does not come back. This is a cosmetic loss of an informational message after Cancel, with no wrong data or security effect, so none of R1–R4 clearly holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   }
+  }
+ },
+ "cost": 3.3241584
+}

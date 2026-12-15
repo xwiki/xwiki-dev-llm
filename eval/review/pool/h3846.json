@@ -1,0 +1,373 @@
+{
+ "id": "h3846",
+ "next": 13,
+ "arms": {
+  "inputs2": {
+   "hash": "cc0648c276381b90",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The added `@Inject Converter<MacroContentSourceReference> macroContentSourceReferenceConverter` is never read in this class, because the new parameter analyzer injects its own. Remove the field and its `Converter` and `MacroContentSourceReference` imports."
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F4",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10"
+   ]
+  },
+  "plain2": {
+   "hash": "2ef9b858073b42c3",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`private Converter<MacroContentSourceReference> macroContentSourceReferenceConverter;` is declared and never read. ... It also brings in two unused imports, `Converter` and `MacroContentSourceReference`. ... It looks like a leftover from an earlier version: remove the field and both imports."
+    }
+   },
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12"
+   ]
+  },
+  "lite": {
+   "hash": "835c5e2c42fa7468",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The newly injected `Converter<MacroContentSourceReference> macroContentSourceReferenceConverter` field in `DefaultMacroBlockRequiredRightAnalyzer` is never read. The conversion happens in `MacroContentSourceReferenceMacroParameterRequiredRightsAnalyzer`, so this is dead code that makes the default macro block analyzer require a component it doesn't use. Remove the field and its `Converter` and `MacroContentSourceReference` imports."
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F10"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The new classes use `@since 16.10.3`, but the issue's fix version is 16.10.4; change the @since tags to 16.10.4.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/MacroParameterRequiredRightsAnalyzer.java:32",
+   "quotes": {
+    "inputs2": "The three new classes say `@since 16.10.3`, but the Fix Versions of XWIKI-22821 are 17.1.0-rc-1, **16.10.4** and 16.4.7. ... Change it to `@since 16.10.4` here and also in `MacroContentSourceReferenceMacroParameterRequiredRightsAnalyzer.java:44` and `WikiSyntaxMacroParameterRequiredRightsAnalyzer.java:38`.",
+    "lite": "The new public role `MacroParameterRequiredRightsAnalyzer` and its two implementations declare `@since 16.10.3`, but XWIKI-22821's fix versions are 17.1.0-rc-1, 16.10.4 and 16.4.7. ... Use `@since 16.10.4` in the three files."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: versioning.md wants one @since line per version line, giving the version the API actually ships in on that branch. XWIKI-22821's fix version on the 16.10 branch is 16.10.4, but the three new classes say 16.10.3.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/MacroParameterRequiredRightsAnalyzer.java",
+    "lines": "32-34",
+    "quote": " * @since 17.1.0RC1\n * @since 16.10.3\n * @since 16.4.7"
+   },
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The branch-specific `@since 16.10.3` / `@since 16.4.7` tags on new classes are only correct if the change is backported to both branches; drop whichever tag does not apply.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/MacroParameterRequiredRightsAnalyzer.java",
+   "quotes": {
+    "plain2": "The `@since 16.10.3` / `@since 16.4.7` tags on brand-new classes are only accurate if the change is actually backported to both branches. Remember to drop whichever tag doesn't apply if a backport doesn't happen."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "Fails (d): it is only a reminder to drop a tag if a backport does not happen. The issue's fix versions cover both branches, so it names nothing wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "No test covers the per-parameter catch block in DefaultMacroBlockRequiredRightAnalyzer that reports MAYBE_PROGRAM with the parameterError key; add a test where the mocked parameter analyzer throws and assert the result.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-default/src/main/java/org/xwiki/platform/security/requiredrights/internal/analyzer/DefaultMacroBlockRequiredRightAnalyzer.java:171",
+   "quotes": {
+    "inputs2": "No test reaches the new per-parameter catch block, which reports `MAYBE_PROGRAM` with `security.requiredrights.macro.analyzer.parameterError`. ... Add a case to `DefaultMacroBlockRequiredRightAnalyzerTest` where the mocked `MacroParameterRequiredRightsAnalyzer<List<Block>>` throws.",
+    "plain2": "There is no test for the error branch: an analyzer that throws, which should produce `MAYBE_PROGRAM` with the `parameterError` key and its three parameters.",
+    "lite": "`analyzeMacroParameter` adds a new failure path: an exception from a parameter analyzer becomes a `MAYBE_PROGRAM` result with the new key `security.requiredrights.macro.analyzer.parameterError`. No test in `DefaultMacroBlockRequiredRightAnalyzerTest` covers it... Add a test that makes the parameter analyzer throw and asserts the reported result."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: the new per-parameter catch block that reports MAYBE_PROGRAM with parameterError is never reached by a test. Removing or changing it would not make any test fail.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-default/src/main/java/org/xwiki/platform/security/requiredrights/internal/analyzer/DefaultMacroBlockRequiredRightAnalyzer.java",
+    "lines": "172-176",
+    "quote": "        } catch (Exception e) {\n            reporter.report(macroBlock, List.of(MacroRequiredRight.MAYBE_PROGRAM),\n                \"security.requiredrights.macro.analyzer.parameterError\",\n                parameterDescriptor.getId(), macroBlock.getId(), ExceptionUtils.getRootCauseMessage(e));\n        }"
+   },
+   "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Every change has a test; tests stay silent"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "No test covers the `!Objects.equals(displayType, parameterType)` guard that prevents analyzing a parameter twice; add a descriptor whose parameter and display types are both List<Block>.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-default/src/main/java/org/xwiki/platform/security/requiredrights/internal/analyzer/DefaultMacroBlockRequiredRightAnalyzer.java:148",
+   "quotes": {
+    "inputs2": "No test descriptor has `List<Block>` as both its parameter type and its display type. So the `!Objects.equals(displayType, parameterType)` guard, which prevents analyzing a parameter twice, can be removed without any test failing. Add such a descriptor.",
+    "plain2": "There is no test that the display-type lookup is skipped when it equals the parameter type, so wiki content isn't analyzed twice. This is the `Objects.equals` guard, and it is easy to regress."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: no test descriptor uses the same type (List<Block>) as both parameter type and display type. The new guard against analyzing a parameter twice can be removed with every test still passing.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-default/src/main/java/org/xwiki/platform/security/requiredrights/internal/analyzer/DefaultMacroBlockRequiredRightAnalyzer.java",
+    "lines": "149-150",
+    "quote": "                if (!Objects.equals(parameterDescriptor.getDisplayType(), parameterDescriptor.getParameterType())\n                    && parameterDescriptor.getDisplayType() != null)"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Done once CI proves it; coverage",
+    "testing/strategy.md#URLs and runtime configuration in functional tests"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "No test checks that a parameter type with no registered analyzer (e.g. String) is ignored; add one.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-default/src/test/java/org/xwiki/platform/security/requiredrights/internal/analyzer/DefaultMacroBlockRequiredRightAnalyzerTest.java",
+   "quotes": {
+    "plain2": "There is no test that a parameter type with no registered analyzer (e.g. `String`) is ignored. All three are cheap to add with the existing mocks."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "Fails (c): analyzeWikiParameters already has a \"string\" parameter with String/String types and no registered analyzer. It asserts that only the wiki values are analyzed, so the ignored case is covered.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "No test drives DefaultMacroBlockRequiredRightAnalyzer with a raw-Class parameter type such as MacroContentSourceReference (the case the issue targets); add a parameter of that type with a mocked analyzer.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-default/src/test/java/org/xwiki/platform/security/requiredrights/internal/analyzer/DefaultMacroBlockRequiredRightAnalyzerTest.java:258",
+   "quotes": {
+    "inputs2": "`analyzeWikiParameters` only registers an analyzer for `List<Block>`, which the old code already handled. No test drives `DefaultMacroBlockRequiredRightAnalyzer` with a raw-`Class` parameter type such as `MacroContentSourceReference`, which is the case the issue is about. Add a parameter of that type with a mocked analyzer."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "It is true that no dispatcher test uses a raw-Class parameter type. But the lookup code does not depend on the type's kind: it is covered by the List<Block> case, and the MacroContentSourceReference analyzer has its own unit test. No line lacks a test that would fail, so R3 does not hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/strategy.md#Unit tests: the lightest base and oldcore"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "A new translation resource is added to the requiredrights-macro module, which had none; declare it on l10n.xwiki.org and in the Weblate sync scripts or confirm it already is.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/resources/ApplicationResources.properties:51",
+   "quotes": {
+    "inputs2": "This adds a new translation resource to `xwiki-platform-security-requiredrights-macro`, which had none before. A new resource that is not also declared on l10n.xwiki.org and in the Weblate sync scripts never gets translated. Declare it there, or confirm that it already is."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: translations.md requires a new translation resource to be declared on l10n.xwiki.org and in the Weblate sync scripts. This change creates the first ApplicationResources.properties in the requiredrights-macro module.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/resources/ApplicationResources.properties",
+    "lines": "52-53",
+    "quote": "security.requiredrights.macro.scriptContentSource=The script content source in parameter [{0}] of the {1} macro \\\n  requires script right."
+   },
+   "rule": "conventions/translations.md#Where a translation resource lives",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/translations.md#Where a translation resource lives",
+    "conventions/translations.md#Deprecating, renaming, never moving"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "The requiredrights-macro API module now depends on xwiki-rendering-transformation-macro and ships internal implementations, components.txt and translations; move the two implementations to requiredrights-default and keep only the role in the API module.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/pom.xml:44",
+   "quotes": {
+    "inputs2": "Consider keeping only the role in `-macro`, and moving the two implementations, their `components.txt` lines and the translation key to `-default`. `-default` already reaches `MacroContentSourceReference` through oldcore.",
+    "plain2": "`requiredrights-macro` is the small \"Macro Analysis API\" module, and it now depends on all of `xwiki-rendering-transformation-macro` just for `MacroContentSourceReference` ... Moving the two `internal` components to `requiredrights-default`, which already depends on this module, would keep the API module API-only."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The module does now ship internal components and depends on transformation-macro. But no written rule bars internal implementations from this module (it is named -macro, not -api), and every consumer already depends on the rendering macro stack. This is a layering preference, so R4 does not clearly hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "The Javadoc of the new MacroParameterRequiredRightsAnalyzer role should explain how lookup works (T matched against parameter type and display type), plus when it runs and how exceptions are handled.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/MacroParameterRequiredRightsAnalyzer.java:27",
+   "quotes": {
+    "inputs2": "The Javadoc of the new public role leaves out three things implementers need to know. `T` is matched exactly against both `getParameterType()` and `getDisplayType()`. The analyzers only run for macros that have no macro-specific analyzer. An exception thrown from `analyze` is reported as an analysis error. State these on the role.",
+    "plain2": "The role Javadoc (\"An analyzer for a macro parameter.\") could say how lookup works: the component is found by parameter type or display type, with the role parameterized by that `Type`. Extension developers would know which `T` to implement."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The role's Javadoc is indeed brief. Adding these details would be Javadoc polish: the contract as written is not wrong or misleading, so R4 does not hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "architecture/module-design.md#The questions"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "In the scriptContentSource translation message, the macro id placeholder {1} lacks brackets unlike other messages; write `of the [{1}] macro`.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/resources/ApplicationResources.properties:51",
+   "quotes": {
+    "inputs2": "`{1}` (the macro id) has no brackets, while `{0}` on the same line and the `-default` messages do have them. Write `of the [{1}] macro`.",
+    "plain2": "`security.requiredrights.macro.scriptContentSource` reads \"… in parameter [{0}] of the {1} macro …\". Every other key in this area puts the macro name in brackets (`[{1}]` ...). Suggest \"of the [{1}] macro\".",
+    "lite": "`security.requiredrights.macro.scriptContentSource` puts brackets around `{0}` but not `{1}` (\"parameter [{0}] of the {1} macro\"), while the sibling messages ... bracket every placeholder. Write `of the [{1}] macro`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "It is correct that {1} lacks the brackets that sibling messages use. This is a wording inconsistency in a message, not a required change.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "MacroContentSourceReferenceMacroParameterRequiredRightsAnalyzer lets conversion exceptions propagate so an invalid source value is reported as MAYBE_PROGRAM; catch the conversion failure inside the analyzer and ignore it, like the content/context macro analyzers.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/internal/MacroContentSourceReferenceMacroParameterRequiredRightsAnalyzer.java",
+   "quotes": {
+    "plain2": "As written, a typo in a `source` parameter shows a scary required-rights warning to the editor. Suggestion: catch the conversion failure inside the analyzer and do nothing, so it matches the existing analyzers. Keep the generic catch in `analyzeMacroParameter` for real analyzer bugs."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "An invalid source value does propagate to the generic catch and is reported as MAYBE_PROGRAM. That is a conservative over-report for input that would fail at render time anyway, not a security bug or wrong outcome that R2 covers.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F12": {
+   "claim": "The generic MacroContentSourceReference analyzer reports only SCRIPT for script: sources whereas content/context macros report SCRIPT and MAYBE_PROGRAM; confirm this is intended and document that macros executing the referenced content need their own analyzer.",
+   "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/internal/MacroContentSourceReferenceMacroParameterRequiredRightsAnalyzer.java",
+   "quotes": {
+    "plain2": "The generic analyzer reports only `SCRIPT`. ... But a macro that does parse a `MacroContentSourceReference` as wiki content and has no dedicated analyzer would be under-reported. Please confirm this is intended, and consider stating it in the class Javadoc (\"macros that execute the referenced content should provide their own analyzer\")."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "Fails (d): it only asks to confirm the behaviour is intended and to consider adding a Javadoc note, without naming anything wrong. Macros that run the referenced content (content, context) have their own analyzers.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 1.180581
+}

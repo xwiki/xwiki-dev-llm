@@ -1,0 +1,1183 @@
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/SKILL.md plugin-inputs/xwiki/skills/xwiki-review/SKILL.md
+--- plugin-cur/xwiki/skills/xwiki-review/SKILL.md	2026-12-10 22:33:29
++++ plugin-inputs/xwiki/skills/xwiki-review/SKILL.md	2026-12-11 23:03:46
+@@ -46,8 +46,9 @@
+ ```
+ 
+ It writes `pack.md` (commits, changed files and their module profile, applicable `CLAUDE.md` files,
+-the JIRA issues), `diff.patch` and `prior-reviews.md` (what committers said on earlier pull requests
+-touching the same files), and prints the gate. **If `stop` is set, stop** — post nothing, except that
++the JIRA issues), `diff.patch`, `prior-reviews.md` (what committers said on earlier pull requests
++touching the same files), `mechanical-findings.md` (scripted checks of written rules) and
++`existing-lookalikes.md` (existing code the added code may duplicate), and prints the gate. **If `stop` is set, stop** — post nothing, except that
+ a change too large to review gets a one-line comment saying so.
+ 
+ One judgement call is left, from the diff alone: stop if the change carries no human judgement worth
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/references/reviewers.md plugin-inputs/xwiki/skills/xwiki-review/references/reviewers.md
+--- plugin-cur/xwiki/skills/xwiki-review/references/reviewers.md	2026-12-10 22:33:29
++++ plugin-inputs/xwiki/skills/xwiki-review/references/reviewers.md	2026-12-11 23:03:46
+@@ -14,6 +14,13 @@
+ same files (`prior-reviews.md`). It sharpens your judgement; it does not bound it. A real problem no
+ written rule mentions is still a finding.
+ 
++The pack also holds two script outputs. `mechanical-findings.md` lists breaches of written rules found
++on the added lines: whichever role a finding falls in, **confirm** it against the code and the rule's
++scope (report it, citing that rule) **or reject** it in one line with the reason, after your findings
++under `Rejected mechanical findings` — never pass over one silently. `existing-lookalikes.md` lists, for
++each method or type the change adds, existing code it may duplicate or belong next to: weigh each that
++could apply before judging what the change adds.
++
+ **Read the code, not just the diff.** Start with `pack.md` and the diff, then open what you need to
+ judge the change: the whole changed files, their callers, the classes they use, sibling classes that
+ solve the same kind of problem, the module's tests, `git log` / `git blame` of the lines touched, and
+@@ -81,7 +88,8 @@
+ mechanism — ask whether it is the simplest correct shape *in this codebase*, and look before
+ answering: at the module's own code, the classes the change uses, and its declared dependencies. Is
+ something hand-rolled that already exists? Is the logic where a maintainer would look for it? Is new
+-machinery solving what existing code or configuration already solves? Is the new API's contract
++machinery solving what existing code or configuration already solves? Start from
++`existing-lookalikes.md`. Is the new API's contract
+ unambiguous and its naming accurate, and does it expose only what callers need? Then, line by line,
+ is there a shorter or plainer way to write what was added — a standard API, a simpler condition, a
+ construct the language or template engine already provides? Such points are `nit`s, and committers
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/tools/diff.mjs plugin-inputs/xwiki/skills/xwiki-review/tools/diff.mjs
+--- plugin-cur/xwiki/skills/xwiki-review/tools/diff.mjs	1970-01-01 01:00:00
++++ plugin-inputs/xwiki/skills/xwiki-review/tools/diff.mjs	2026-12-11 21:25:45
+@@ -0,0 +1,44 @@
++/*
++ * Reads a unified diff (`git diff -M`) into what the review tools need: per file, its old and new path,
++ * whether it is new, and its added and removed lines with their line numbers. Pure.
++ */
++
++/** @returns {{path, oldPath, status: 'added'|'deleted'|'modified'|'renamed', binary, added: {line, text}[], removed: {line, text}[]}[]} */
++export function parseDiff(text) {
++  const files = [];
++  let file = null;
++  let oldLine = 0;
++  let newLine = 0;
++  for (const raw of text.split('\n')) {
++    const header = raw.match(/^diff --git a\/(.+?) b\/(.+)$/);
++    if (header) {
++      file = { oldPath: header[1], path: header[2], status: 'modified', binary: false, added: [], removed: [] };
++      files.push(file);
++      continue;
++    }
++    if (!file) continue;
++    if (/^new file mode/.test(raw)) { file.status = 'added'; continue; }
++    if (/^deleted file mode/.test(raw)) { file.status = 'deleted'; continue; }
++    if (/^rename from /.test(raw)) { file.status = 'renamed'; continue; }
++    if (/^Binary files /.test(raw)) { file.binary = true; continue; }
++    const hunk = raw.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
++    if (hunk) { oldLine = Number(hunk[1]); newLine = Number(hunk[2]); continue; }
++    if (/^(---|\+\+\+) /.test(raw) || /^(index|similarity|rename to|old mode|new mode) /.test(raw)) continue;
++    if (raw.startsWith('+')) file.added.push({ line: newLine++, text: raw.slice(1) });
++    else if (raw.startsWith('-')) file.removed.push({ line: oldLine++, text: raw.slice(1) });
++    else if (raw.startsWith(' ')) { oldLine++; newLine++; }
++  }
++  return files;
++}
++
++/**
++ * The added lines that are not moved code: a line whose trimmed text was also removed somewhere in the
++ * same diff is a move or a re-indent, not something the change wrote.
++ */
++export function newLines(files) {
++  const removed = new Set();
++  for (const f of files) for (const r of f.removed) if (r.text.trim()) removed.add(r.text.trim());
++  const out = new Map();
++  for (const f of files) out.set(f.path, f.added.filter((a) => a.text.trim() && !removed.has(a.text.trim())));
++  return out;
++}
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/tools/git-source.mjs plugin-inputs/xwiki/skills/xwiki-review/tools/git-source.mjs
+--- plugin-cur/xwiki/skills/xwiki-review/tools/git-source.mjs	1970-01-01 01:00:00
++++ plugin-inputs/xwiki/skills/xwiki-review/tools/git-source.mjs	2026-12-11 21:27:38
+@@ -0,0 +1,57 @@
++/*
++ * Read access to a checkout at one revision, from git objects (so a range can be read without checking
++ * it out) or from the working tree when no revision is given. The only I/O the H1/H2 tools do on the
++ * repository under review. Read-only.
++ */
++import { execFileSync } from 'node:child_process';
++import { existsSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
++
++const run = (dir, args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'ignore'] });
++
++export function gitSource(dir, rev = null) {
++  const cache = new Map();
++  let list = null;
++  return {
++    dir,
++    rev,
++    read(path) {
++      if (cache.has(path)) return cache.get(path);
++      let text = null;
++      try {
++        if (rev) text = run(dir, ['show', `${rev}:${path}`]);
++        else if (existsSync(join(dir, path))) text = readFileSync(join(dir, path), 'utf8');
++      } catch { text = null; }
++      cache.set(path, text);
++      return text;
++    },
++    /** Every tracked path at the revision. */
++    list() {
++      list ??= (rev ? run(dir, ['ls-tree', '-r', '--name-only', rev]) : run(dir, ['ls-files'])).split('\n').filter(Boolean);
++      return list;
++    },
++    /** `git grep -E` lines: [{ path, line, text }]; globs are pathspecs such as '*.java'. */
++    grep(pattern, globs = []) {
++      let out = '';
++      try {
++        out = run(dir, ['grep', '-n', '-I', '-E', '-e', pattern, ...(rev ? [rev] : []), '--', ...globs]);
++      } catch (e) { out = e.stdout ?? ''; } // exit 1 = no match
++      const prefix = rev ? `${rev}:` : '';
++      return out.split('\n').filter(Boolean).map((l) => {
++        const rest = l.startsWith(prefix) ? l.slice(prefix.length) : l;
++        const m = rest.match(/^(.+?):(\d+):(.*)$/);
++        return m ? { path: m[1], line: Number(m[2]), text: m[3] } : null;
++      }).filter(Boolean);
++    },
++  };
++}
++
++/** The diff the tools read: `git diff -M` of base..head, or of base against the working tree (untracked files included). */
++export function rangeDiff(dir, base, head) {
++  if (head) return run(dir, ['diff', '-M', `${base}..${head}`]);
++  let diff = run(dir, ['diff', '-M', base]);
++  for (const f of run(dir, ['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)) {
++    try { run(dir, ['diff', '--no-index', '/dev/null', f]); } catch (e) { diff += e.stdout ?? ''; }
++  }
++  return diff;
++}
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/tools/jar-index.mjs plugin-inputs/xwiki/skills/xwiki-review/tools/jar-index.mjs
+--- plugin-cur/xwiki/skills/xwiki-review/tools/jar-index.mjs	1970-01-01 01:00:00
++++ plugin-inputs/xwiki/skills/xwiki-review/tools/jar-index.mjs	2026-12-11 23:03:19
+@@ -0,0 +1,191 @@
++/*
++ * What a module's dependencies offer, offline: their public classes and public methods, read from the jars in
++ * the local Maven repository (~/.m2) without a JDK. A zip reader and a class-file constant-pool reader, both
++ * pure on buffers; dependency resolution reads poms from the checkout and ~/.m2.
++ */
++import { existsSync, readdirSync, readFileSync } from 'node:fs';
++import { homedir } from 'node:os';
++import { join, posix } from 'node:path';
++import { inflateRawSync } from 'node:zlib';
++
++/** The entries of a zip buffer: [{ name, data() }]. */
++export function zipEntries(buf) {
++  let eocd = -1;
++  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
++    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
++  }
++  if (eocd < 0) return [];
++  const count = buf.readUInt16LE(eocd + 10);
++  let p = buf.readUInt32LE(eocd + 16);
++  const out = [];
++  for (let k = 0; k < count && buf.readUInt32LE(p) === 0x02014b50; k++) {
++    const method = buf.readUInt16LE(p + 10);
++    const size = buf.readUInt32LE(p + 20);
++    const nameLen = buf.readUInt16LE(p + 28);
++    const extraLen = buf.readUInt16LE(p + 30);
++    const commentLen = buf.readUInt16LE(p + 32);
++    const local = buf.readUInt32LE(p + 42);
++    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
++    out.push({
++      name,
++      data() {
++        const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
++        const raw = buf.subarray(start, start + size);
++        return method === 8 ? inflateRawSync(raw) : raw;
++      },
++    });
++    p += 46 + nameLen + extraLen + commentLen;
++  }
++  return out;
++}
++
++const simple = (internal) => internal.split('/').pop().replace(/^.*\$/, '');
++
++/** `(Ljava/util/Set;[I)Ljava/util/Set;` → { params: ['Set', 'int[]'], returns: 'Set' } */
++export function parseDescriptor(desc) {
++  const types = [];
++  let i = 0;
++  const one = () => {
++    let dims = 0;
++    while (desc[i] === '[') { dims++; i++; }
++    let t;
++    if (desc[i] === 'L') { const end = desc.indexOf(';', i); t = simple(desc.slice(i + 1, end)); i = end + 1; }
++    else { t = { B: 'byte', C: 'char', D: 'double', F: 'float', I: 'int', J: 'long', S: 'short', Z: 'boolean', V: 'void' }[desc[i]]; i++; }
++    return t + '[]'.repeat(dims);
++  };
++  i = 1;
++  while (desc[i] !== ')') types.push(one());
++  i++;
++  return { params: types, returns: one() };
++}
++
++/** A class file's name, kind, whether it is public and a @Role, and its public methods. Null on anything unexpected. */
++export function parseClass(buf) {
++  try {
++    if (buf.readUInt32BE(0) !== 0xcafebabe) return null;
++    const n = buf.readUInt16BE(8);
++    const utf8 = new Map();
++    const classRef = new Map();
++    let p = 10;
++    for (let k = 1; k < n; k++) {
++      const tag = buf[p];
++      if (tag === 1) { const len = buf.readUInt16BE(p + 1); utf8.set(k, buf.toString('utf8', p + 3, p + 3 + len)); p += 3 + len; }
++      else if (tag === 7) { classRef.set(k, buf.readUInt16BE(p + 1)); p += 3; }
++      else if (tag === 5 || tag === 6) { p += 9; k++; }
++      else if ([3, 4, 9, 10, 11, 12, 17, 18].includes(tag)) p += 5;
++      else if (tag === 15) p += 4;
++      else if ([8, 16, 19, 20].includes(tag)) p += 3;
++      else return null;
++    }
++    const access = buf.readUInt16BE(p);
++    const name = utf8.get(classRef.get(buf.readUInt16BE(p + 2)));
++    p += 6;
++    p += 2 + 2 * buf.readUInt16BE(p);
++    const skipMembers = (collect) => {
++      const count = buf.readUInt16BE(p);
++      p += 2;
++      for (let k = 0; k < count; k++) {
++        const acc = buf.readUInt16BE(p);
++        const mName = utf8.get(buf.readUInt16BE(p + 2));
++        const desc = utf8.get(buf.readUInt16BE(p + 4));
++        let attrs = buf.readUInt16BE(p + 6);
++        p += 8;
++        while (attrs--) p += 6 + buf.readUInt32BE(p + 2);
++        if (collect && (acc & 0x0001) && !(acc & 0x1000) && !mName.startsWith('<')) {
++          collect.push({ name: mName, static: Boolean(acc & 0x0008), ...parseDescriptor(desc) });
++        }
++      }
++    };
++    skipMembers(null);
++    const methods = [];
++    skipMembers(methods);
++    const values = [...utf8.values()];
++    return {
++      name: name.replace(/\//g, '.'), simpleName: simple(name), public: Boolean(access & 0x0001),
++      interface: Boolean(access & 0x0200), role: values.includes('Lorg/xwiki/component/annotation/Role;'), methods,
++    };
++  } catch {
++    return null;
++  }
++}
++
++/** The public top-level classes of a jar file. */
++export function indexJar(path) {
++  const out = [];
++  for (const e of zipEntries(readFileSync(path))) {
++    if (!e.name.endsWith('.class') || e.name.includes('$') || /(module|package)-info\.class$/.test(e.name)) continue;
++    if (e.name.startsWith('META-INF/')) continue;
++    const c = parseClass(e.data());
++    if (c?.public) out.push(c);
++  }
++  return out;
++}
++
++// ---- poms and ~/.m2 -------------------------------------------------------------------------------
++
++const tag = (xml, name) => xml.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`))?.[1];
++
++/** A pom's own coordinates, properties and dependencies (not those under dependencyManagement). */
++export function readPom(xml) {
++  const noComments = xml.replace(/<!--[\s\S]*?-->/g, '');
++  const parentXml = noComments.match(/<parent>([\s\S]*?)<\/parent>/)?.[1] ?? '';
++  const own = noComments.replace(/<parent>[\s\S]*?<\/parent>/, '');
++  const props = {};
++  for (const block of own.match(/<properties>([\s\S]*?)<\/properties>/g) ?? []) {
++    for (const m of block.matchAll(/<([\w.-]+)>\s*([^<]*?)\s*<\/\1>/g)) props[m[1]] = m[2];
++  }
++  const body = own.replace(/<dependencyManagement>[\s\S]*?<\/dependencyManagement>/g, '')
++    .replace(/<build>[\s\S]*<\/build>/, '').replace(/<profiles>[\s\S]*<\/profiles>/, '');
++  const deps = [...(body.match(/<dependencies>([\s\S]*?)<\/dependencies>/)?.[1] ?? '').matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)]
++    .map((m) => ({ groupId: tag(m[1], 'groupId'), artifactId: tag(m[1], 'artifactId'), version: tag(m[1], 'version'),
++      scope: tag(m[1], 'scope') ?? 'compile', type: tag(m[1], 'type') ?? 'jar' }));
++  // The project's own coordinates: what is left once every nested section that also has coordinates is gone.
++  const top = body.replace(/<dependencies>[\s\S]*?<\/dependencies>/g, '').replace(/<properties>[\s\S]*?<\/properties>/g, '');
++  return {
++    groupId: tag(top, 'groupId') ?? tag(parentXml, 'groupId'), artifactId: tag(top, 'artifactId'),
++    version: tag(top, 'version') ?? tag(parentXml, 'version'), props, deps,
++    parent: parentXml ? { relativePath: tag(parentXml, 'relativePath') ?? '../pom.xml', artifactId: tag(parentXml, 'artifactId') } : null,
++  };
++}
++
++const versionKey = (v) => v.split(/[.-]/).map((x) => (/^\d+$/.test(x) ? x.padStart(8, '0') : `~${x}`)).join('.');
++
++/** The newest version of an artifact present in the local repository, or null. */
++export function newestLocal(m2, groupId, artifactId) {
++  const dir = join(m2, ...groupId.split('.'), artifactId);
++  if (!existsSync(dir)) return null;
++  const versions = readdirSync(dir).filter((v) => /^\d/.test(v) && existsSync(join(dir, v, `${artifactId}-${v}.jar`)));
++  return versions.sort((a, b) => versionKey(a).localeCompare(versionKey(b))).pop() ?? null;
++}
++
++/**
++ * The jars of a module's declared external dependencies (those not built by the checkout itself), as
++ * [{ coords, jar }]. `read(path)` reads a file of the checkout at the revision under review.
++ */
++export function dependencyJars(read, pomPath, { m2 = join(homedir(), '.m2', 'repository'), localArtifacts = new Set(), includeTest = false } = {}) {
++  const chain = [];
++  for (let path = pomPath; path && chain.length < 10;) {
++    const xml = read(path);
++    if (!xml) break;
++    const pom = readPom(xml);
++    chain.push(pom);
++    path = pom.parent ? posix.normalize(posix.join(posix.dirname(path), pom.parent.relativePath.endsWith('.xml') ? pom.parent.relativePath : `${pom.parent.relativePath}/pom.xml`)) : null;
++    if (path?.startsWith('..')) break;
++  }
++  if (!chain.length) return [];
++  const props = Object.assign({}, ...chain.slice().reverse().map((p) => p.props));
++  const resolve = (v) => (v ?? '').replace(/\$\{([^}]+)\}/g, (_, k) => props[k] ?? (k === 'project.groupId' ? chain[0].groupId : k === 'project.version' ? chain[0].version : `\${${k}}`));
++  const out = [];
++  for (const d of chain[0].deps) {
++    if (d.type !== 'jar' || (!includeTest && d.scope === 'test') || !d.groupId || !d.artifactId) continue;
++    const groupId = resolve(d.groupId);
++    if (localArtifacts.has(d.artifactId)) continue;
++    let version = resolve(d.version);
++    if (!version || version.includes('${') || !existsSync(join(m2, ...groupId.split('.'), d.artifactId, version, `${d.artifactId}-${version}.jar`))) {
++      version = newestLocal(m2, groupId, d.artifactId);
++    }
++    if (!version) continue;
++    out.push({ coords: `${groupId}:${d.artifactId}:${version}`, jar: join(m2, ...groupId.split('.'), d.artifactId, version, `${d.artifactId}-${version}.jar`) });
++  }
++  return out;
++}
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/tools/java-decls.mjs plugin-inputs/xwiki/skills/xwiki-review/tools/java-decls.mjs
+--- plugin-cur/xwiki/skills/xwiki-review/tools/java-decls.mjs	1970-01-01 01:00:00
++++ plugin-inputs/xwiki/skills/xwiki-review/tools/java-decls.mjs	2026-12-11 23:04:52
+@@ -0,0 +1,268 @@
++/*
++ * A small Java declaration reader: the types, methods, constructors and fields a source file declares,
++ * with their modifiers, annotations, Javadoc, parameter types and line. Enough to tell what a change
++ * adds and whether it carries @since / @Unstable; not a compiler — when the source is unusual it
++ * returns less, never more. Pure.
++ */
++
++const MODIFIERS = new Set(['public', 'protected', 'private', 'static', 'final', 'abstract', 'default', 'synchronized',
++  'native', 'transient', 'volatile', 'sealed', 'non-sealed', 'strictfp']);
++
++/** Replaces comments and string/char literals by spaces (newlines kept), and returns the comments. */
++export function mask(src) {
++  const out = src.split('');
++  const comments = [];
++  const blank = (from, to) => { for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' '; };
++  let i = 0;
++  while (i < src.length) {
++    const c = src[i];
++    const n = src[i + 1];
++    if (c === '/' && n === '/') {
++      const end = src.indexOf('\n', i) === -1 ? src.length : src.indexOf('\n', i);
++      blank(i, end);
++      i = end;
++    } else if (c === '/' && n === '*') {
++      const close = src.indexOf('*/', i + 2);
++      const end = close === -1 ? src.length : close + 2;
++      comments.push({ start: i, end, text: src.slice(i, end), javadoc: src[i + 2] === '*' && src[i + 3] !== '/' });
++      blank(i, end);
++      i = end;
++    } else if (c === '"' && src.startsWith('"""', i)) {
++      const close = src.indexOf('"""', i + 3);
++      const end = close === -1 ? src.length : close + 3;
++      blank(i + 1, end - 1);
++      i = end;
++    } else if (c === '"' || c === '\'') {
++      let k = i + 1;
++      while (k < src.length && src[k] !== c && src[k] !== '\n') k += src[k] === '\\' ? 2 : 1;
++      blank(i + 1, k);
++      i = k + 1;
++    } else {
++      i++;
++    }
++  }
++  return { masked: out.join(''), comments };
++}
++
++/** Removes annotations (with balanced arguments) from a declaration header; returns the rest and their names. */
++export function stripAnnotations(header) {
++  const names = [];
++  let out = '';
++  let i = 0;
++  while (i < header.length) {
++    const m = header[i] === '@' ? header.slice(i).match(/^@\s*([A-Za-z_$][\w$.]*)/) : null;
++    if (m && m[1] !== 'interface') {
++      names.push(m[1].split('.').pop());
++      i += m[0].length;
++      let k = i;
++      while (/\s/.test(header[k] ?? '')) k++;
++      if (header[k] === '(') {
++        let depth = 0;
++        for (; k < header.length; k++) {
++          if (header[k] === '(') depth++;
++          else if (header[k] === ')' && --depth === 0) { k++; break; }
++        }
++        i = k;
++      }
++      out += ' ';
++    } else {
++      out += header[i++];
++    }
++  }
++  return { text: out, names };
++}
++
++function removeGenerics(s) {
++  let out = '';
++  let depth = 0;
++  for (const ch of s) {
++    if (ch === '<') depth++;
++    else if (ch === '>') depth = Math.max(0, depth - 1);
++    else if (depth === 0) out += ch;
++  }
++  return out;
++}
++
++function splitTopLevel(s, sep) {
++  const parts = [];
++  let depth = 0;
++  let cur = '';
++  for (const ch of s) {
++    if (ch === '<' || ch === '(' || ch === '[') depth++;
++    else if (ch === '>' || ch === ')' || ch === ']') depth--;
++    if (ch === sep && depth === 0) { parts.push(cur); cur = ''; } else cur += ch;
++  }
++  if (cur.trim()) parts.push(cur);
++  return parts;
++}
++
++/** `final @Foo Map<String, List<X>> name` → `Map`; `String... args` → `String[]`. */
++export function paramType(param) {
++  const p = stripAnnotations(param).text.replace(/\bfinal\b/g, ' ').trim();
++  const noGen = removeGenerics(p).replace(/\.\.\./g, '[] ').replace(/\s*\[\s*\]/g, '[]').trim();
++  const tokens = noGen.split(/\s+/);
++  return tokens.length > 1 ? tokens.slice(0, -1).join('').replace(/^.*\.(?=[A-Z])/, '') : tokens[0];
++}
++
++const lineOf = (lineStarts, index) => {
++  let lo = 0;
++  let hi = lineStarts.length - 1;
++  while (lo < hi) {
++    const mid = (lo + hi + 1) >> 1;
++    if (lineStarts[mid] <= index) lo = mid; else hi = mid - 1;
++  }
++  return lo + 1;
++};
++
++/**
++ * @returns {{pkg: string|null, imports: string[], decls: object[]}} each decl: { kind: type|method|ctor|field,
++ *   name, typeKind (types), owner ('Outer.Inner', '' for top level), ownerKind, line, modifiers: string[],
++ *   annotations: string[], javadoc: string|null, params: string[] (methods), returnType, visibility:
++ *   public|protected|package|private, exposed (every enclosing type is public or protected too) }
++ */
++export function parseJava(src) {
++  const { masked, comments } = mask(src);
++  const lineStarts = [0];
++  for (let k = 0; k < src.length; k++) if (src[k] === '\n') lineStarts.push(k + 1);
++  const pkg = masked.match(/^\s*package\s+([\w.]+)\s*;/m)?.[1] ?? null;
++  const imports = [...masked.matchAll(/^\s*import\s+(static\s+)?([\w.]+(?:\.\*)?)\s*;/gm)].map((m) => m[2]);
++  const decls = [];
++  // Stack of contexts: { type: decl } for a type body, { block: true } for anything else.
++  const stack = [];
++  let segStart = 0;
++  const topType = () => (stack.length && stack[stack.length - 1].type) || null;
++  const javadocIn = (from, to) => {
++    let found = null;
++    for (const c of comments) if (c.start >= from && c.start < to && c.javadoc) found = c.text;
++    return found;
++  };
++
++  const visibilityOf = (mods, owner) => {
++    if (mods.includes('public')) return 'public';
++    if (mods.includes('protected')) return 'protected';
++    if (mods.includes('private')) return 'private';
++    if (owner && (owner.typeKind === 'interface' || owner.typeKind === 'annotation')) return 'public';
++    return 'package';
++  };
++  const exposedOf = (vis, owner) => (vis === 'public' || vis === 'protected') && (!owner || owner.exposed);
++  const make = (kind, name, nameIndex, headerStart, header, owner, extra = {}) => {
++    // Modifiers and annotations are those before the name: a parameter's `final` or `@Named` is not the method's.
++    const prefix = header.slice(0, nameIndex - headerStart);
++    const { names, text: bare } = stripAnnotations(prefix);
++    const mods = removeGenerics(bare).split(/[\s(]+/).filter((w) => MODIFIERS.has(w));
++    const visibility = visibilityOf(mods, owner);
++    const decl = {
++      kind, name, owner: owner ? owner.path : '', ownerKind: owner?.typeKind ?? null, line: lineOf(lineStarts, nameIndex),
++      modifiers: mods, annotations: names, javadoc: javadocIn(headerStart, nameIndex), visibility,
++      exposed: exposedOf(visibility, owner), ...extra,
++    };
++    decls.push(decl);
++    return decl;
++  };
++
++  // Classifies the text between two boundaries at a type-body level; returns the decl or null.
++  const classify = (start, end, endsWithBrace, owner) => {
++    const header = masked.slice(start, end);
++    if (!header.trim()) return null;
++    const { text } = stripAnnotations(header);
++    const typeM = text.match(/(?:^|[\s;])(class|interface|enum|record|@interface)\s+([A-Za-z_$][\w$]*)/);
++    if (typeM && endsWithBrace && !/[=(]/.test(text.slice(0, typeM.index))) {
++      const kindWord = typeM[1] === '@interface' ? 'annotation' : typeM[1];
++      const nameIdx = start + header.indexOf(typeM[2], header.indexOf(typeM[1]));
++      const after = removeGenerics(text.slice(typeM.index + typeM[0].length)).replace(/\([^)]*\)/, ' ');
++      const supers = [...after.matchAll(/\b(?:extends|implements)\s+([^{]+?)(?=\b(?:extends|implements|permits)\b|$)/g)]
++        .flatMap((m) => m[1].split(',')).map((x) => x.trim().replace(/^.*\.(?=[A-Z])/, '')).filter(Boolean);
++      const decl = make('type', typeM[2], nameIdx, start, header, owner, { typeKind: kindWord, supers });
++      decl.path = owner ? `${owner.path}.${typeM[2]}` : typeM[2];
++      return decl;
++    }
++    const paren = text.indexOf('(');
++    const eq = text.indexOf('=');
++    if (paren !== -1 && (eq === -1 || paren < eq)) {
++      const before = text.slice(0, paren);
++      const nameM = before.match(/([A-Za-z_$][\w$]*)\s*$/);
++      if (!nameM) return null;
++      const name = nameM[1];
++      if (/^(if|for|while|switch|catch|synchronized|return|new|static)$/.test(name)) return null;
++      let depth = 0;
++      let close = paren;
++      for (; close < text.length; close++) {
++        if (text[close] === '(') depth++;
++        else if (text[close] === ')' && --depth === 0) break;
++      }
++      const rawParams = splitTopLevel(text.slice(paren + 1, close), ',').filter((x) => x.trim());
++      const params = rawParams.map(paramType).filter(Boolean);
++      const paramNames = rawParams.map((x) => x.trim().match(/([A-Za-z_$][\w$]*)\s*$/)?.[1] ?? '');
++      const rest = removeGenerics(before.slice(0, nameM.index)).split(/\s+/).filter((w) => w && !MODIFIERS.has(w));
++      const isCtor = owner && name === owner.name && rest.length === 0;
++      const nameIdx = start + header.lastIndexOf(name, header.indexOf('(', header.indexOf(name)));
++      return make(isCtor ? 'ctor' : 'method', name, nameIdx, start, header, owner, {
++        params, paramNames, returnType: isCtor ? null : (rest[rest.length - 1] ?? null)?.replace(/^.*\.(?=[A-Z])/, ''),
++      });
++    }
++    const decl = eq === -1 ? text : text.slice(0, eq);
++    const first = splitTopLevel(decl, ',')[0] ?? '';
++    const nameM = removeGenerics(first).match(/([A-Za-z_$][\w$]*)\s*(\[\s*\])*\s*$/);
++    const typeTokens = removeGenerics(first).trim().split(/\s+/).filter((w) => !MODIFIERS.has(w));
++    if (!nameM || typeTokens.length < 2 || /^(static|default)$/.test(nameM[1])) return null;
++    const nameIdx = start + header.indexOf(nameM[1], header.indexOf(typeTokens[typeTokens.length - 2]));
++    return make('field', nameM[1], nameIdx, start, header, owner, { returnType: typeTokens.slice(0, -1).join('').replace(/^.*\.(?=[A-Z])/, '') });
++  };
++
++  // Braces and semicolons inside parentheses (annotation arrays, lambdas and anonymous classes passed as
++  // arguments) are not declaration boundaries.
++  let parens = 0;
++  for (let i = 0; i < masked.length; i++) {
++    const ch = masked[i];
++    if (ch === '(') parens++;
++    else if (ch === ')') parens = Math.max(0, parens - 1);
++    if (parens > 0 || (ch !== '{' && ch !== '}' && ch !== ';')) continue;
++    const owner = topType();
++    const atTypeLevel = stack.length === 0 || owner;
++    if (ch === '{') {
++      let decl = null;
++      if (atTypeLevel && !(owner && owner.enumConstants)) {
++        decl = classify(segStart, i, true, owner);
++        if (decl?.kind === 'type') {
++          stack.push({ type: { ...decl, enumConstants: decl.typeKind === 'enum' } });
++          segStart = i + 1;
++          continue;
++        }
++      }
++      const body = decl && (decl.kind === 'method' || decl.kind === 'ctor') ? decl : null;
++      if (body) body.bodyStart = i;
++      stack.push({ block: true, decl: body });
++      segStart = i + 1;
++    } else if (ch === '}') {
++      const top = stack.pop();
++      if (top?.decl) { top.decl.body = src.slice(top.decl.bodyStart, i + 1); delete top.decl.bodyStart; }
++      segStart = i + 1;
++    } else {
++      if (owner && owner.enumConstants) owner.enumConstants = false;
++      else if (owner) classify(segStart, i, false, owner);
++      segStart = i + 1;
++    }
++  }
++  return { pkg, imports, decls };
++}
++
++/** A stable key for a declaration: owner, kind, name and (for methods) parameter types. */
++export function declKey(d) {
++  return `${d.owner}|${d.kind === 'ctor' ? 'method' : d.kind}|${d.name}${d.params ? `(${d.params.join(',')})` : ''}`;
++}
++
++/**
++ * The declarations of `head` that `base` (null for a new file) did not have. A method whose name already
++ * existed in its type counts as new only when the type now has more methods of that name (a changed
++ * signature is the same method reshaped, not an addition).
++ */
++export function addedDecls(head, base) {
++  if (!base) return head.decls;
++  const baseKeys = new Set(base.decls.map(declKey));
++  const count = (decls, d) => decls.filter((x) => x.owner === d.owner && x.name === d.name && x.kind === d.kind).length;
++  return head.decls.filter((d) => {
++    if (baseKeys.has(declKey(d))) return false;
++    if (d.kind === 'method' || d.kind === 'ctor') return count(head.decls, d) > count(base.decls, d);
++    return true;
++  });
++}
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/tools/lookalikes.mjs plugin-inputs/xwiki/skills/xwiki-review/tools/lookalikes.mjs
+--- plugin-cur/xwiki/skills/xwiki-review/tools/lookalikes.mjs	1970-01-01 01:00:00
++++ plugin-inputs/xwiki/skills/xwiki-review/tools/lookalikes.mjs	2026-12-11 23:02:12
+@@ -0,0 +1,281 @@
++#!/usr/bin/env node
++/*
++ * H2 — what already exists. For each method or type a change adds, lists the few existing things a reviewer
++ * should weigh before accepting it: same-name methods elsewhere in the checkout, methods of the types the new
++ * code takes as parameters (a static helper that only reads its parameter may belong on that type), public
++ * methods of the module's declared dependencies (`SetUtils.union`), and components with a similar role.
++ * Offline: the checkout and ~/.m2 only. Ranked and capped, since it goes into reviewer context.
++ *
++ * Usage: node lookalikes.mjs [--dir <checkout>] --base <rev> [--head <rev>] [--out <file>] [--json]
++ * Read-only.
++ */
++import { writeFileSync } from 'node:fs';
++import { posix } from 'node:path';
++import { invokedDirectly } from '../../../scripts/cli-entry.mjs';
++import { parseDiff } from './diff.mjs';
++import { addedDecls, parseJava } from './java-decls.mjs';
++import { gitSource, rangeDiff } from './git-source.mjs';
++import { dependencyJars, indexJar } from './jar-index.mjs';
++
++export const MAX_PER_ITEM = 4;
++export const MAX_ITEMS = 25;
++export const MAX_BYTES = 12000;
++
++const STOP = new Set(['get', 'set', 'is', 'has', 'can', 'should', 'to', 'of', 'the', 'a', 'an', 'for', 'with', 'by', 'from', 'new', 'and', 'or',
++  'default', 'abstract', 'internal', 'impl', 'base', 'helper', 'helpers', 'util', 'utils', 'test', 'tests', 'it', 'script', 'service',
++  'manager', 'factory', 'provider', 'handler', 'listener', 'component', 'executor', 'xwiki', 'api', 'value', 'values', 'object', 'string',
++  'list', 'map', 'data', 'info', 'type', 'name', 'names']);
++const TRIVIAL = new Set(['get', 'set', 'run', 'call', 'apply', 'accept', 'test', 'execute', 'initialize', 'dispose', 'toString', 'equals',
++  'hashCode', 'main', 'create', 'build', 'init', 'start', 'stop', 'close', 'clear', 'reset', 'update', 'load', 'save', 'add', 'remove',
++  'contains', 'size', 'isEmpty', 'getName', 'getId', 'getValue', 'setValue', 'getType', 'process', 'handle', 'onEvent', 'getEvents',
++  'getEventName', 'getRoleHint', 'getDescriptor', 'evaluate', 'parse', 'render', 'write', 'read', 'convert', 'getInstance']);
++const LIFECYCLE = new Set(['Test', 'ParameterizedTest', 'RepeatedTest', 'BeforeEach', 'AfterEach', 'BeforeAll', 'AfterAll', 'Override', 'TestFactory']);
++const JDK_TYPES = new Set(['String', 'Object', 'Integer', 'Long', 'Boolean', 'Map', 'List', 'Set', 'Collection', 'Optional', 'Iterable',
++  'Iterator', 'Class', 'Locale', 'Date', 'File', 'Path', 'URL', 'URI', 'InputStream', 'OutputStream', 'Reader', 'Writer', 'Stream',
++  'Function', 'Supplier', 'Consumer', 'Predicate', 'Runnable', 'Exception', 'Throwable', 'StringBuilder', 'CharSequence']);
++
++// ---- pure ranking ---------------------------------------------------------------------------------
++
++export const tokens = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
++  .split(/[\s_$]+/).map((t) => t.toLowerCase()).filter(Boolean);
++const meaningful = (name) => tokens(name).filter((t) => !STOP.has(t) && t.length > 2);
++const shared = (a, b) => { const bs = new Set(meaningful(b)); return meaningful(a).filter((t) => bs.has(t)); };
++const isPredicate = (name, ret) => /^(is|has|can|should)[A-Z]/.test(name) && /^boolean$|^Boolean$/.test(ret ?? '');
++const sig = (m) => `${m.name}(${(m.params ?? []).join(', ')})${m.returnType || m.returns ? `: ${m.returnType ?? m.returns}` : ''}`;
++
++/** Whether a method deserves a look-alike search: not a test, an override, a constructor nor a trivial name. */
++export function searchable(d) {
++  return d.kind === 'method' && !d.annotations.some((a) => LIFECYCLE.has(a)) && !TRIVIAL.has(d.name) && d.name.length >= 4;
++}
++
++/**
++ * Ranks the methods of a type the new method takes as parameter `paramName`: those its body already calls,
++ * those of the same shape (a predicate next to a predicate, the same return type) and those sharing words
++ * with its name. Returns [{ method, score, why }] best first, score ≥ 3.
++ */
++export function rankTypeHelpers(m, paramName, candidates) {
++  const body = m.body ?? '';
++  const out = [];
++  for (const c of candidates) {
++    if (c.name === m.name && (c.params ?? []).length === m.params.length) continue;
++    let score = 0;
++    const why = [];
++    if (paramName && new RegExp(`\\b${paramName}\\.${c.name}\\s*\\(`).test(body)) { score += 4; why.push('the new method calls it'); }
++    const words = shared(m.name, c.name);
++    if (words.length) { score += 2 * words.length; why.push(`shares "${words.join(', ')}"`); }
++    const cRet = c.returnType ?? c.returns;
++    if (isPredicate(m.name, m.returnType) && isPredicate(c.name, cRet) && !(c.params ?? []).length) { score += 1; why.push('a predicate too'); }
++    else if (cRet && cRet === m.returnType && cRet !== 'void') score += 1;
++    if (score >= 3) out.push({ method: c, score, why: why.join('; ') });
++  }
++  return out.sort((a, b) => b.score - a.score || a.method.name.localeCompare(b.method.name));
++}
++
++/** Ranks public methods of dependency classes against a new method: same name, or class named after its types (`Set` → `SetUtils`). */
++export function rankDependencyMethods(m, classes) {
++  const types = new Set([...(m.params ?? []), m.returnType].filter(Boolean).map((t) => t.replace(/\[\]$/, '')));
++  const out = [];
++  for (const cls of classes) {
++    const classWords = tokens(cls.simpleName);
++    for (const c of cls.methods) {
++      if (!c.static) continue; // a utility; an instance method of an unrelated class is not reusable here
++      let score = 0;
++      if (c.name === m.name) score += 4;
++      else {
++        const words = shared(m.name, c.name);
++        if (words.length < 2) continue;
++        score += words.length;
++      }
++      if ([...types].some((t) => classWords.includes(t.toLowerCase()))) score += 2;
++      if (c.params.length === m.params.length) score += 1;
++      if (c.returns === m.returnType) score += 1;
++      if (score >= 6) out.push({ cls, method: c, score });
++    }
++  }
++  // One line per class and name: overloads add nothing to the reviewer.
++  const seen = new Set();
++  return out.sort((a, b) => b.score - a.score || a.cls.simpleName.localeCompare(b.cls.simpleName))
++    .filter((x) => { const k = `${x.cls.name}#${x.method.name}`; if (seen.has(k)) return false; seen.add(k); return true; });
++}
++
++/** Ranks existing types against a new type's name: shared words, @Role interfaces first. [{ name, where, role, score }] */
++export function rankSimilarTypes(newName, candidates) {
++  const out = [];
++  for (const c of candidates) {
++    if (c.name === newName) continue;
++    const words = shared(newName, c.name);
++    if (!words.length || (!c.role && words.length < 2)) continue;
++    out.push({ ...c, words, score: 2 * words.length + (c.role ? 1 : 0) });
++  }
++  return out.sort((a, b) => b.score - a.score || a.name.length - b.name.length);
++}
++
++/** A same-name declaration line found by grep, or null when the line is a call rather than a declaration. */
++export function declarationLine(text, name) {
++  const t = text.trim();
++  if (/^(return|throw|new|if|else|for|while|case)\b/.test(t) || /[=.]\s*\b/.test(t.split(name)[0])) return null;
++  const re = new RegExp(`^(?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:(?:public|protected|private|static|final|abstract|default|synchronized|native)\\s+)*(?:<[^>]+>\\s+)?[\\w.$<>\\[\\],?]+(?:<[^()]*>)?(?:\\[\\])*\\s+${name}\\s*\\(`);
++  return re.test(t) ? t : null;
++}
++
++export function render(items) {
++  let text = '# What already exists — look-alikes of what the change adds\n\n'
++    + 'Produced by a script (names and signatures only, from the checkout and the module\'s dependency jars). '
++    + 'For each thing the change adds, the existing code it may duplicate or belong next to. Open the ones '
++    + 'that look relevant: when the change hand-rolls one of them, or puts on a helper what belongs on one of '
++    + 'these types, that is a design finding (name the existing one in `instead:`). Most entries will be '
++    + 'unrelated; ignore those.\n';
++  if (!items.length) return `${text}\nNothing found.\n`;
++  for (const it of items.slice(0, MAX_ITEMS)) {
++    const block = `\n## ${it.title} — \`${it.where}\`\n\n${it.lines.slice(0, MAX_PER_ITEM).map((l) => `- ${l}`).join('\n')}\n`;
++    if (text.length + block.length > MAX_BYTES) { text += '\n(capped)\n'; break; }
++    text += block;
++  }
++  return text;
++}
++
++// ---- I/O ------------------------------------------------------------------------------------------
++
++function nearestPom(src, path, files) {
++  for (let dir = posix.dirname(path); dir && dir !== '.'; dir = posix.dirname(dir)) {
++    if (files.has(`${dir}/pom.xml`)) return `${dir}/pom.xml`;
++  }
++  return files.has('pom.xml') ? 'pom.xml' : null;
++}
++
++export function collectAndRank(dir, base, head) {
++  const src = gitSource(dir, head);
++  const baseSrc = gitSource(dir, base);
++  const diff = parseDiff(rangeDiff(dir, base, head));
++  const all = src.list();
++  const fileSet = new Set(all);
++  const javaBySimple = new Map();
++  for (const p of all) {
++    if (!p.endsWith('.java')) continue;
++    const n = posix.basename(p, '.java');
++    if (!javaBySimple.has(n)) javaBySimple.set(n, []);
++    javaBySimple.get(n).push(p);
++  }
++  const localArtifacts = new Set(all.filter((p) => p.endsWith('/pom.xml')).map((p) => posix.basename(posix.dirname(p))));
++  const jarCache = new Map();
++  const depClasses = (pomPath) => {
++    if (!pomPath) return [];
++    if (!jarCache.has(pomPath)) {
++      const classes = [];
++      for (const { coords, jar } of dependencyJars(src.read, pomPath, { localArtifacts })) {
++        try { for (const c of indexJar(jar)) classes.push({ ...c, coords }); } catch { /* unreadable jar */ }
++      }
++      jarCache.set(pomPath, classes);
++    }
++    return jarCache.get(pomPath);
++  };
++  const parsedCache = new Map();
++  const parsed = (p) => {
++    if (!parsedCache.has(p)) { const t = src.read(p); parsedCache.set(p, t == null ? null : parseJava(t)); }
++    return parsedCache.get(p);
++  };
++
++  const added = [];
++  for (const f of diff) {
++    if (f.status === 'deleted' || f.binary || !f.path.endsWith('.java')) continue;
++    const head = parsed(f.path);
++    if (!head) continue;
++    const old = f.status === 'added' ? null : baseSrc.read(f.oldPath);
++    for (const d of addedDecls(head, old == null ? null : parseJava(old))) added.push({ path: f.path, file: head, d });
++  }
++  const changed = new Set(diff.map((f) => f.path));
++  const items = [];
++
++  // Same-name declarations elsewhere, in one grep.
++  const names = [...new Set(added.filter((a) => searchable(a.d)).map((a) => a.d.name))];
++  const sameName = new Map();
++  for (let i = 0; i < names.length; i += 40) {
++    const chunk = names.slice(i, i + 40);
++    for (const hit of src.grep(`\\b(${chunk.join('|')})\\s*\\(`, ['*.java'])) {
++      const name = chunk.find((n) => new RegExp(`\\b${n}\\s*\\(`).test(hit.text));
++      if (!name || changed.has(hit.path) || !declarationLine(hit.text, name)) continue;
++      if (!sameName.has(name)) sameName.set(name, []);
++      sameName.get(name).push(hit);
++    }
++  }
++
++  const resolveType = (file, filePath, simple) => {
++    const imp = file.imports.find((i) => i.endsWith(`.${simple}`));
++    const fqn = imp ?? (file.pkg ? `${file.pkg}.${simple}` : simple);
++    const path = (javaBySimple.get(simple) ?? []).find((p) => p.endsWith(`/${fqn.replace(/\./g, '/')}.java`));
++    if (path) {
++      const t = parsed(path);
++      const methods = t ? t.decls.filter((x) => x.kind === 'method' && x.owner === simple && x.visibility === 'public') : [];
++      return { where: path, local: true, methods };
++    }
++    const cls = imp && depClasses(nearestPom(src, filePath, fileSet)).find((c) => c.name === imp);
++    return cls ? { where: cls.coords, local: false, methods: cls.methods.map((m) => ({ ...m, returnType: m.returns })) } : null;
++  };
++
++  for (const { path, file, d } of added) {
++    const lines = [];
++    if (searchable(d)) {
++      const module = path.split('/src/')[0];
++      const hits = (sameName.get(d.name) ?? [])
++        .map((h) => ({ h, score: (h.path.startsWith(`${module}/`) ? 2 : 0) + (/\/src\/main\//.test(h.path) ? 1 : 0) }))
++        .sort((a, b) => b.score - a.score).slice(0, 2);
++      for (const { h } of hits) lines.push(`same name: \`${h.text.trim().replace(/\s*\{?\s*$/, '').slice(0, 140)}\` — \`${h.path}:${h.line}\``);
++
++      d.params.forEach((type, i) => {
++        if (JDK_TYPES.has(type) || /^[a-z]/.test(type) || type.endsWith('[]')) return;
++        const t = resolveType(file, path, type);
++        if (!t) return;
++        const ranked = rankTypeHelpers(d, d.paramNames?.[i], t.methods).slice(0, 3);
++        const envy = d.modifiers.includes('static') && d.params.length === 1 && t.local && ranked.some((r) => r.why.includes('calls it'));
++        // Without the "may belong on" hint, a getter the method merely calls is no look-alike: keep name matches only.
++        const shown = envy ? ranked : ranked.filter((r) => r.why.includes('shares'));
++        if (shown.length) {
++          lines.push(`on parameter type \`${type}\` (\`${t.where}\`): ${shown.map((r) => `\`${sig(r.method)}\` (${r.why})`).join(', ')}`
++            + (envy ? ` — \`${d.name}\` is static and reads its \`${type}\`: it may belong on \`${type}\`, next to these` : ''));
++        }
++      });
++
++      const deps = rankDependencyMethods(d, depClasses(nearestPom(src, path, fileSet))).slice(0, 2);
++      for (const x of deps) lines.push(`in dependency \`${x.cls.coords}\`: \`${x.cls.simpleName}.${sig(x.method)}\``);
++      if (lines.length) items.push({ title: `\`${d.owner}#${sig(d)}\``, where: `${path}:${d.line}`, lines });
++    }
++    if (d.kind === 'type' && !/\/src\/test\//.test(path)) {
++      const deps = depClasses(nearestPom(src, path, fileSet));
++      const candidates = [
++        ...[...javaBySimple.entries()].map(([name, paths]) => ({ name, where: paths.find((p) => /\/src\/main\//.test(p)), role: false }))
++          .filter((c) => c.where),
++        ...deps.filter((c) => c.role).map((c) => ({ name: c.simpleName, where: c.coords, role: true })),
++      ];
++      const roleFiles = roleIndex(src);
++      for (const c of candidates) if (!c.role && roleFiles.has(c.where)) c.role = true;
++      const similar = rankSimilarTypes(d.name, candidates.filter((c) => !changed.has(c.where))).slice(0, 3);
++      for (const s of similar) lines.push(`similar ${s.role ? 'component role' : 'type'}: \`${s.name}\` — \`${s.where}\``);
++      for (const sup of d.supers ?? []) {
++        if (!(roleFiles.has((javaBySimple.get(sup) ?? [])[0]) || deps.some((c) => c.role && c.simpleName === sup))) continue;
++        const impls = src.grep(`(implements|extends)\\s[^{]*\\b${sup}\\b`, ['*.java']).filter((h) => !changed.has(h.path) && /\/src\/main\//.test(h.path));
++        if (impls.length) lines.push(`other implementations of role \`${sup}\`: ${impls.slice(0, 3).map((h) => `\`${posix.basename(h.path, '.java')}\``).join(', ')}${impls.length > 3 ? ` (+${impls.length - 3})` : ''}`);
++      }
++      if (lines.length) items.push({ title: `new ${d.typeKind} \`${d.path ?? d.name}\``, where: `${path}:${d.line}`, lines });
++    }
++  }
++  return items;
++}
++
++let roleCache = null;
++function roleIndex(src) {
++  if (roleCache?.src !== src) roleCache = { src, set: new Set(src.grep('^@Role\\b', ['*.java']).map((h) => h.path)) };
++  return roleCache.set;
++}
++
++function main(argv) {
++  const opt = {};
++  for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[i + 1]?.startsWith('--') || argv[i + 1] === undefined ? true : argv[++i];
++  if (!opt.base) throw new Error('--base <rev> is required');
++  const items = collectAndRank(opt.dir ?? '.', opt.base, opt.head ?? null);
++  const text = opt.json ? JSON.stringify(items, null, 1) : render(items);
++  if (opt.out) writeFileSync(opt.out, text); else process.stdout.write(text);
++}
++
++if (invokedDirectly(import.meta.url)) {
++  try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 1; }
++}
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/tools/mechanical.mjs plugin-inputs/xwiki/skills/xwiki-review/tools/mechanical.mjs
+--- plugin-cur/xwiki/skills/xwiki-review/tools/mechanical.mjs	1970-01-01 01:00:00
++++ plugin-inputs/xwiki/skills/xwiki-review/tools/mechanical.mjs	2026-12-11 21:30:20
+@@ -0,0 +1,228 @@
++#!/usr/bin/env node
++/*
++ * H1 — deterministic checks on what a change adds, each enforcing a rule already written in the plugin's
++ * KB or xwiki-org.md (cited per finding). Built for zero false positives: a check emits only when the
++ * rule's own scope clearly covers the line; anything unsure is left to the reviewers.
++ *
++ * Usage: node mechanical.mjs [--dir <checkout>] --base <rev> [--head <rev>] [--out <file>] [--json]
++ * (no --head: the working tree). Read-only.
++ */
++import { writeFileSync } from 'node:fs';
++import { invokedDirectly } from '../../../scripts/cli-entry.mjs';
++import { parseDiff, newLines } from './diff.mjs';
++import { addedDecls, parseJava } from './java-decls.mjs';
++import { gitSource, rangeDiff } from './git-source.mjs';
++
++export const RULES = {
++  jakarta: { cite: 'instructions/xwiki-org.md § Code conventions; kb/conventions/code-style.md § javax → jakarta migration',
++    quote: 'In new code, prefer the `jakarta.*` namespaces over `javax.*` (the project is migrating `javax`→`jakarta`)' },
++  jspecify: { cite: 'kb/conventions/code-style.md § Null and `Optional` in APIs',
++    quote: 'Nullability is annotated with **JSpecify** (`org.jspecify.annotations.Nullable`), never `javax.annotation.*` (JSR-305) nor `jakarta.annotation.*`' },
++  since: { cite: 'kb/conventions/versioning.md § API versioning (`@since` goes on reusable code)',
++    quote: 'Annotate a new **class** (not its members) *and* any new **member** added to an existing one. On a `private` member it is optional' },
++  sinceFormat: { cite: 'kb/conventions/versioning.md § API versioning',
++    quote: 'Every version has three numeric segments [...] Write `18.3.0RC1`, never `18.3RC1`' },
++  sinceVersion: { cite: 'kb/conventions/versioning.md § API versioning',
++    quote: 'use the **next release of the actual current dev version**, written as `<X.Y.0>RC1` [...] Read the root `pom.xml` `<version>`' },
++  unstable: { cite: 'kb/conventions/backward-compatibility.md § `@Unstable` annotation',
++    quote: 'New public API **must** be marked `@Unstable` (in addition to `@since`) [...] It goes where `@since` goes' },
++  forRemoval: { cite: 'kb/conventions/versioning.md § `@Deprecated`',
++    quote: '**Never `forRemoval`** — XWiki does not break APIs and `false` is the default.' },
++  deprecatedVersion: { cite: 'kb/conventions/versioning.md § `@Deprecated`',
++    quote: 'The Javadoc tag carries WHY and WHAT INSTEAD, and **must not repeat the version**' },
++  license: { cite: 'kb/conventions/code-style.md § Formatting; instructions/xwiki-org.md § Code conventions',
++    quote: 'LGPL license headers are required on **every** file [...] `license-maven-plugin` only checks the files its includes match [...] so add a header by hand to any other file' },
++  sleep: { cite: 'kb/testing/strategy.md § Functional tests: waits, cleanup and containers',
++    quote: '**Don\'t pay the timeout (Docker functional tests)** — never wait on a timer (`Thread.sleep()`)' },
++  logging: { cite: 'kb/conventions/logging.md (general rules)',
++    quote: 'SLF4J parameterized form, never `String.format` or concatenation in a log call' },
++  oldcore: { cite: 'kb/architecture/component-system.md § Never grow `xwiki-platform-oldcore`',
++    quote: '**do not add new code to oldcore** — put it in the relevant domain module, or a new one' },
++};
++
++// ---- scope helpers (pure) -------------------------------------------------------------------------
++
++export const isMainJava = (p) => /(^|\/)src\/main\/java\/.+\.java$/.test(p) && !/(package|module)-info\.java$/.test(p);
++export const modulePath = (p) => p.split(/\/src\//)[0];
++/** Test frameworks and page objects (`*-test-*`, `xwiki-rendering-test`, `*-pageobjects`): not API (backward-compatibility.md). */
++export const isTestFramework = (p) => modulePath(p).split('/').some((s) => /(^|-)tests?(-|$)|pageobjects/.test(s));
++export const isLegacy = (p) => modulePath(p).split('/').some((s) => /-legacy(-|$)/.test(s));
++/** Build tooling (Maven plugins, distributions): Revapi-free, not an API anyone extends. */
++export const isTooling = (p) => /(^|\/)xwiki-[a-z]+-tools\/|(^|\/)xwiki-[a-z]+-distribution\//.test(p);
++export const isInternal = (pkg, p) => (pkg ? /(^|\.)internal(\.|$)/.test(pkg) : /\/internal\//.test(p));
++
++/** The current dev version's `X.Y` from a root pom, or null when it is not an `X.Y.Z-SNAPSHOT`. */
++export function devVersion(pomText) {
++  if (!pomText) return null;
++  const own = pomText.replace(/<parent>[\s\S]*?<\/parent>/, '').replace(/<!--[\s\S]*?-->/g, '');
++  const v = own.match(/<version>\s*(\d+)\.(\d+)\.(\d+)-SNAPSHOT\s*<\/version>/);
++  return v ? { major: Number(v[1]), minor: Number(v[2]), patch: Number(v[3]), text: `${v[1]}.${v[2]}.${v[3]}` } : null;
++}
++
++const sinceLines = (javadoc) => [...(javadoc ?? '').matchAll(/@since\s+(\S+)/g)].map((m) => m[1]);
++const HEADER_RE = /copyright|licen[cs]e/i;
++export const hasLicenseHeader = (text) => HEADER_RE.test(text.split('\n').slice(0, 30).join('\n'));
++
++/** File kinds the license header rule covers but no build check does (the build: Checkstyle on Java, license-maven-plugin on its includes). */
++export function licenseKind(path) {
++  const name = path.split('/').pop();
++  if (name === '.editorconfig') return '.editorconfig';
++  const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
++  if (!['css', 'less', 'scss', 'xml', 'html', 'properties', 'yml', 'yaml', 'ts', 'mjs', 'groovy', 'py', 'vm', 'js', 'vue', 'sh', 'bat'].includes(ext)) return null;
++  if (/(^|\/)src\/test\/resources\//.test(path) || /(^|\/)src\/it\//.test(path)) return null; // fixtures compared byte for byte
++  if (name === 'pom.xml') return null;
++  if (/(^|\/)src\//.test(path) && ['vm', 'js', 'vue', 'sh', 'bat'].includes(ext)) return null; // license-maven-plugin checks them
++  if (/^ApplicationResources\.properties$/.test(name)) return null;
++  return ext;
++}
++
++// Only javax.inject: the rule's own example, and a package whose two namespaces the component manager
++// accepts alike. For servlet, ws.rs and the rest, which one new code can use depends on the API it calls
++// (oldcore still hands out javax.servlet requests), so a script cannot tell.
++const JAKARTA = { inject: 'jakarta.inject' };
++const JSR305 = /^javax\.annotation\.(Nullable|Nonnull|CheckForNull|ParametersAreNonnullByDefault|CheckReturnValue)\b|^jakarta\.annotation\.(Nullable|Nonnull)\b/;
++
++/** The `javax` package an import line names and its jakarta twin, or null when it is not a migrated package. */
++export function javaxPackage(fqn) {
++  const m = fqn.match(/^javax\.([a-z]+)\./);
++  return m && JAKARTA[m[1]] ? { javax: `javax.${m[1]}`, jakarta: JAKARTA[m[1]] } : null;
++}
++
++// ---- the checks (pure) ----------------------------------------------------------------------------
++
++/**
++ * @param input {{
++ *   files: ReturnType<typeof parseDiff>,
++ *   java: Map<string, {head: object, base: object|null}>   parsed Java of the changed main/test files,
++ *   version: ReturnType<typeof devVersion>,
++ *   jakartaUsed: Set<string>     '<module path>|<jakarta package>' for each module that already imports it,
++ *   baseImports: Map<string, string[]>   the imports of each changed file before the change,
++ *   headText: Map<string, string>   the new content of each added file,
++ * }}
++ * @returns {{check, path, line, message, rule}[]}
++ */
++export function runChecks(input) {
++  const out = [];
++  const emit = (check, path, line, message) => out.push({ check, path, line, message, rule: RULES[check] });
++  const fresh = newLines(input.files);
++
++  for (const f of input.files) {
++    if (f.status === 'deleted' || f.binary) continue;
++    const lines = fresh.get(f.path) ?? [];
++    const isJava = f.path.endsWith('.java');
++
++    if (isJava) {
++      const before = new Set(input.baseImports.get(f.path) ?? []);
++      for (const { line, text } of lines) {
++        const imp = text.match(/^\s*import\s+([\w.]+)\s*;/)?.[1];
++        if (imp && JSR305.test(imp)) emit('jspecify', f.path, line, `imports \`${imp}\`; use \`org.jspecify.annotations\` instead`);
++        const pkg = imp && javaxPackage(imp);
++        // Only in a module that already imports the jakarta twin: proof that it is available and in use
++        // there (the migration is module by module; 2025 committers still accepted javax elsewhere).
++        if (pkg && input.jakartaUsed.has(`${modulePath(f.path)}|${pkg.jakarta}`) && ![...before].some((b) => b.startsWith(`${pkg.javax}.`))) {
++          emit('jakarta', f.path, line, `new code imports \`${imp}\`; this module already uses \`${pkg.jakarta}\``);
++        }
++        if (/^\s*(\/\/|\*|\/\*)/.test(text)) {
++          if (/^\s*\*\s*@deprecated\s+(since|as of)\s+\d/i.test(text)) emit('deprecatedVersion', f.path, line, 'the `@deprecated` tag repeats the version, which `@Deprecated(since = …)` carries');
++          const v = text.match(/@since\s+(\d+)\.(\d+)(?=RC|M|-|\s|$)/);
++          if (v && Number(v[1]) >= 16) emit('sinceFormat', f.path, line, `\`@since ${text.match(/@since\s+(\S+)/)[1]}\` has two numeric segments; write \`${v[1]}.${v[2]}.0…\``);
++          continue;
++        }
++        if (/@Deprecated\s*\([^)]*\bforRemoval\b/.test(text)) emit('forRemoval', f.path, line, '`@Deprecated` sets `forRemoval`');
++        if (/\b(LOGGER|logger|LOG|log)\.(trace|debug|info|warn|error)\(\s*("(?:[^"\\]|\\.)*"\s*\+|String\.format\()/.test(text)) {
++          emit('logging', f.path, line, 'the log message is built by concatenation or `String.format` instead of `{}` parameters');
++        }
++        if (/(-test-docker|-test-pageobjects)\//.test(f.path) && /\bThread\.sleep\s*\(|\bTimeUnit\.\w+\.sleep\s*\(/.test(text)) {
++          emit('sleep', f.path, line, 'a functional test (or its page object) waits on a timer');
++        }
++      }
++    }
++
++    if (f.status === 'added' && /(^|\/)xwiki-platform-oldcore\/src\/main\/java\/.+\.java$/.test(f.path)
++      && !/DataMigration\.java$|\/migration\/|package-info\.java$/.test(f.path)) {
++      emit('oldcore', f.path, 1, 'adds a new class to `xwiki-platform-oldcore`');
++    }
++
++    if (f.status === 'added' && licenseKind(f.path)) {
++      const text = input.headText.get(f.path);
++      if (text != null && text.trim() && !hasLicenseHeader(text)) {
++        emit('license', f.path, 1, `new \`${licenseKind(f.path)}\` file without the LGPL license header (no build check covers this kind of file)`);
++      }
++    }
++  }
++
++  for (const [path, { head, base }] of input.java) {
++    if (!isMainJava(path) || isLegacy(path)) continue;
++    const added = addedDecls(head, base);
++    const newTypes = new Set(added.filter((d) => d.kind === 'type').map((d) => d.path));
++    const apiScope = !isInternal(head.pkg, path) && !isTestFramework(path) && !isTooling(path);
++    for (const d of added) {
++      if (d.visibility !== 'public' && d.visibility !== 'protected') continue;
++      if (d.owner && newTypes.has(d.owner)) continue; // the new type's own tags cover its members
++      if (d.annotations.includes('Override')) continue;
++      if (d.kind !== 'type' && !d.owner) continue;
++      const what = d.kind === 'type' ? `new ${d.typeKind} \`${d.name}\`` : `new ${d.kind === 'ctor' ? 'constructor' : d.kind} \`${d.owner}#${d.name}\``;
++      const since = sinceLines(d.javadoc);
++      if (!since.length) {
++        if (!d.owner || d.exposed) emit('since', path, d.line, `${what} has no \`@since\``);
++      } else if (input.version && !since.some((s) => s.startsWith(`${input.version.major}.${input.version.minor}.`)
++        || new RegExp(`^${input.version.major}\\.${input.version.minor}(RC|M|$)`).test(s))) {
++        emit('sinceVersion', path, d.line, `${what} has \`@since ${since.join(', ')}\` but the root pom is ${input.version.text}-SNAPSHOT`);
++      }
++      if (apiScope && d.exposed && !d.annotations.includes('Unstable')) {
++        emit('unstable', path, d.line, `${what} is public API (non-\`internal\` package) without \`@Unstable\``);
++      }
++    }
++  }
++  return out.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
++}
++
++export function renderFindings(findings) {
++  let text = '# Mechanical findings\n\n'
++    + 'Produced by a script from the diff, not by a reviewer. Each names the written rule it enforces. They are '
++    + 'candidates: confirm each against the code and the rule\'s scope (report it with that rule as source) or '
++    + 'reject it in one line with the reason. A rule a finding does not name is not checked here.\n';
++  if (!findings.length) return `${text}\nNone.\n`;
++  for (const f of findings) {
++    text += `\n- \`${f.path}:${f.line}\` — ${f.message}.\n  Rule (${f.rule.cite}): "${f.rule.quote}"\n`;
++  }
++  return text;
++}
++
++// ---- I/O ------------------------------------------------------------------------------------------
++
++/** Gathers what runChecks needs from a checkout. */
++export function collect(dir, base, head) {
++  const headSrc = gitSource(dir, head);
++  const baseSrc = gitSource(dir, base);
++  const files = parseDiff(rangeDiff(dir, base, head));
++  const java = new Map();
++  const baseImports = new Map();
++  const headText = new Map();
++  for (const f of files) {
++    if (f.status === 'deleted' || f.binary) continue;
++    const text = headSrc.read(f.path);
++    if (f.status === 'added') headText.set(f.path, text);
++    if (!f.path.endsWith('.java') || text == null) continue;
++    const old = f.status === 'added' ? null : baseSrc.read(f.oldPath);
++    const head = parseJava(text);
++    const parsedBase = old == null ? null : parseJava(old);
++    java.set(f.path, { head, base: parsedBase });
++    baseImports.set(f.path, parsedBase?.imports ?? []);
++  }
++  const jakartaUsed = new Set(headSrc.grep('^import jakarta\\.inject\\.', ['*.java']).map((l) => `${modulePath(l.path)}|jakarta.inject`));
++  return { files, java, version: devVersion(headSrc.read('pom.xml')), jakartaUsed, baseImports, headText };
++}
++
++function main(argv) {
++  const opt = {};
++  for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[i + 1]?.startsWith('--') || argv[i + 1] === undefined ? true : argv[++i];
++  if (!opt.base) throw new Error('--base <rev> is required');
++  const findings = runChecks(collect(opt.dir ?? '.', opt.base, opt.head ?? null));
++  const text = opt.json ? JSON.stringify(findings, null, 1) : renderFindings(findings);
++  if (opt.out) writeFileSync(opt.out, text); else process.stdout.write(text);
++}
++
++if (invokedDirectly(import.meta.url)) {
++  try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 1; }
++}
+diff -ruN plugin-cur/xwiki/skills/xwiki-review/tools/pack.mjs plugin-inputs/xwiki/skills/xwiki-review/tools/pack.mjs
+--- plugin-cur/xwiki/skills/xwiki-review/tools/pack.mjs	2026-12-10 22:33:29
++++ plugin-inputs/xwiki/skills/xwiki-review/tools/pack.mjs	2026-12-11 23:03:30
+@@ -10,6 +10,8 @@
+  *   diff.patch        the diff under review
+  *   prior-reviews.md  what reviewers said on earlier pull requests touching the same files: the
+  *                     project's review memory, which no rule file holds
++ *   mechanical-findings.md  deterministic checks of written rules on the added lines (mechanical.mjs)
++ *   existing-lookalikes.md  what already exists that the added code may duplicate (lookalikes.mjs)
+  * and prints the gate as JSON on stdout: { stop: null | "<reason>", head, base, files, lines }.
+  *
+  * Usage (from the checkout under review, at the head being reviewed):
+@@ -26,6 +28,8 @@
+ import { execFileSync } from 'node:child_process';
+ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { dirname, join } from 'node:path';
++import { collect, renderFindings, runChecks } from './mechanical.mjs';
++import { collectAndRank, render as renderLookalikes } from './lookalikes.mjs';
+ 
+ export const MAX_LINES = 3000;
+ export const MAX_FILES = 150;
+@@ -213,7 +217,9 @@
+   const pack = [
+     `# Change under review`, '',
+     `- Repository: ${repo}`, `- Base: ${base}`, `- Head: ${head ?? 'working tree'}`, `- Size: ${lines} changed lines in ${paths.length} files`,
+-    `- Diff: ${join(opt.out, 'diff.patch')}`, `- Review comments on earlier PRs touching these files: ${join(opt.out, 'prior-reviews.md')}`, '',
++    `- Diff: ${join(opt.out, 'diff.patch')}`, `- Review comments on earlier PRs touching these files: ${join(opt.out, 'prior-reviews.md')}`,
++    `- Mechanical findings (scripted rule checks to confirm or reject): ${join(opt.out, 'mechanical-findings.md')}`,
++    `- What already exists (look-alikes of the added code): ${join(opt.out, 'existing-lookalikes.md')}`, '',
+     '## Commits', '', log.trim(), '',
+     '## Changed files', '', ...fileLines, '',
+     '## CLAUDE.md / AGENTS.md that apply', '', ...(claudeMdPaths(root, paths).map((p) => `- ${p}`)), '',
+@@ -223,6 +229,15 @@
+   ].join('\n');
+   writeFileSync(join(opt.out, 'pack.md'), pack);
+   writeFileSync(join(opt.out, 'diff.patch'), diff);
++
++  for (const [name, build] of [
++    ['mechanical-findings.md', () => renderFindings(runChecks(collect(root, base, head ?? null)))],
++    ['existing-lookalikes.md', () => renderLookalikes(collectAndRank(root, base, head ?? null))],
++  ]) {
++    let text;
++    try { text = build(); } catch (e) { text = `Could not compute: ${e.message}\n`; }
++    writeFileSync(join(opt.out, name), text);
++  }
+ 
+   let prior = '';
+   if (repo) {

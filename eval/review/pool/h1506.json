@@ -1,0 +1,574 @@
+{
+ "id": "h1506",
+ "next": 21,
+ "arms": {
+  "plain2": {
+   "hash": "a40c338a756f231e",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`URIUtils` is new public API in a non-internal package with no `@Unstable`. XWiki convention is to mark new APIs `@Unstable` for a cycle."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`getHttpClientContext` returns `null` when neither explicit nor default credentials are set. ... Any handler that reads the context ... will throw an NPE for anonymous requests ... **Fix:** return `HttpClientContext.create()` instead of `null`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14"
+   ]
+  },
+  "inputs2": {
+   "hash": "c93ac3db0c169b6f",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`URIUtils` is new public API in a non-`internal` package, with `@since` but no `@Unstable`. The module pom has no `xwiki-commons-stability` dependency. Add the annotation and the dependency"
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "With no request credentials and no default credentials, `getHttpClientContext` returns `null` ... Return `HttpClientContext.create()` in that branch, or document that `context` may be null."
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F7",
+    "F12",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ]
+  },
+  "lite": {
+   "hash": "32be49076f0d501b",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`org.xwiki.http.URIUtils` is new public API (not in an `internal` package) but has no `@Unstable`. New public API must carry `@Unstable` next to `@since`. Add it, along with the `xwiki-commons-stability` dependency in the module pom."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "When there are no explicit or default credentials, `getHttpClientContext` returns `null`, and `execute` passes that `null` to `XWikiHTTPClientResponseHandler#handleResponse` as its context. Neither javadoc says the context can be null, so a handler that reads it (for example for redirect locations) fails. Return `HttpClientContext.create()` instead of `null`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F7",
+    "F12",
+    "F20"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The enforcer execution's skip property `xwiki.enforcer.enforce-apache-http5.skip` is never declared in the root pom properties, so `xwiki.enforcer.skip` no longer skips this rule; declare it as `${xwiki.enforcer.skip}` like the sibling executions.",
+   "location": "pom.xml:1811",
+   "quotes": {
+    "plain2": "The new enforcer skip property is never defined ... the execution-level `<skip>` replaces the plugin-level `<skip>${xwiki.enforcer.skip}</skip>`. So `-Dxwiki.enforcer.skip=true` no longer skips this rule. ... add `<xwiki.enforcer.enforce-apache-http5.skip>${xwiki.enforcer.skip}</...>` next to the others.",
+    "inputs2": "`${xwiki.enforcer.enforce-apache-http5.skip}` is never declared in the root pom `<properties>`. Every sibling execution declares its own skip property as `${xwiki.enforcer.skip}`, so `xwiki.enforcer.skip` ... turns off every enforcer rule except this one.",
+    "lite": "The skip property `xwiki.enforcer.enforce-apache-http5.skip` is not declared in the root pom's `<properties>`. Most other executions declare theirs with the default `${xwiki.enforcer.skip}`, so as written `-Dxwiki.enforcer.skip=true` (and the `clover` profile) does not skip this execution. Declare it next to the others."
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "The property is not declared among the other xwiki.enforcer.*.skip properties, and the execution-level skip overrides the plugin-level ${xwiki.enforcer.skip}. So -Dxwiki.enforcer.skip=true and the clover profile (which sets it to true) no longer skip this rule. R2: the global skip switch breaks in an existing profile.",
+   "citation": {
+    "path": "pom.xml",
+    "lines": "1811-1812",
+    "quote": "            <configuration>\n              <skip>${xwiki.enforcer.enforce-apache-http5.skip}</skip>"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "Banning commons-httpclient 3 in the inherited build plugins and removing its managed version breaks downstream (platform, rendering, contrib) builds; coordinate the matching changes and document the breaking change and escape-hatch property in the release notes.",
+   "location": "pom.xml",
+   "quotes": {
+    "plain2": "The enforcer execution sits in `<build><plugins>`, not `pluginManagement`. Every project inheriting from the commons parent gets it ... this is a breaking change for contrib developers. It should be documented in the release notes, with the `xwiki.enforcer.enforce-apache-http5.skip` property named as the escape hatch"
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The ban is exactly what XCOMMONS-3286 asks for. The finding only asks for coordination and release notes, which are outside this change; it names no code, test, Javadoc or commit-message change (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "The `@since 17.10.0RC1` / `17.4.8` / `16.10.15` tags are wrong on master (18.0.0-SNAPSHOT) unless backported and unreleased, and backports require httpcore5 >= 5.3 and httpclient5 >= 5.2 on those branches; fix the tags and check versions.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/URIUtils.java",
+   "quotes": {
+    "plain2": "every new class carries `@since 17.10.0RC1`, `@since 17.4.8` and `@since 16.10.15`. That is only correct if this exact content is backported ... on master it would be `18.0.0RC1` plus the backport versions ... the code needs httpcore5 ≥ 5.3 ... httpclient5 ≥ 5.2"
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The stable-17.10.x branch was just cut and 17.10.0 is unreleased. Per versioning.md, that branch's 17.10.0RC1 line replaces 18.0.0RC1, and the issue's fix versions are 17.10.0-rc-1, 17.4.8 and 16.10.15, so the tags are correct.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/versioning.md#API versioning (`@since` / `@Deprecated`)",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "`builder(userAgent, timeout)` installs a single-connection `BasicHttpClientConnectionManager` (concurrent requests fail with IllegalStateException, TLS system properties ignored); use a pooling connection manager built with `useSystemProperties()` and the connection config instead.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java:121",
+   "quotes": {
+    "plain2": "This builder installs a `BasicHttpClientConnectionManager`, which ... holds exactly one connection. If a second thread leases ... it throws `IllegalStateException`. ... **Fix:** use `PoolingHttpClientConnectionManagerBuilder.create().useSystemProperties().setDefaultConnectionConfig(connConfig).build()`.",
+    "inputs2": "`builder(userAgent, timeout)` installs a `BasicHttpClientConnectionManager` ... a second concurrent request on a shared client fails with `IllegalStateException` ... It skips the JVM TLS system properties ... Use `PoolingHttpClientConnectionManagerBuilder.create().useSystemProperties()...`",
+    "lite": "`builder(userAgent, timeout)` installs a `new BasicHttpClientConnectionManager()`. That manager holds a single connection, so concurrent requests on one `XWikiHTTPClient` fail with \"connection is still allocated\". ... Use `PoolingHttpClientConnectionManagerBuilder.create().useSystemProperties().setDefaultConnectionConfig(connConfig).build()` instead."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "BasicHttpClientConnectionManager does hold a single connection, and a custom connection manager bypasses useSystemProperties for TLS. However, nothing in the repository calls builder(userAgent, timeout) concurrently, or at all, so no current input triggers it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "In URIUtils the '+ into white spaces' compatibility comment sits on the encoder `URI_CODEC` instead of `FORMENCODED_CODEC`, and `decode` silently form-decodes '+' to space (asymmetric with RFC 3986 encoding); move the comment and document the '+' handling in `decode`'s Javadoc.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/URIUtils.java:39",
+   "quotes": {
+    "plain2": "The comment \"it's safer to use a decoder which convert + into white spaces\" sits above `URI_CODEC` ... It describes `FORMENCODED_CODEC` ... decoding a real path that contains a raw `+` will corrupt it. ... say so in the Javadoc of `decode` ... and move the comment there.",
+    "inputs2": "It sits on `URI_CODEC`, which only encodes and leaves `+` alone; it describes `FORMENCODED_CODEC`. The `decode` Javadoc never says that `+` becomes a space. Move the comment onto `FORMENCODED_CODEC`, state the current reason, and document the `+` handling",
+    "lite": "The comment about \"a decoder which convert + into white spaces\" sits on `URI_CODEC` (a `PercentCodec` used only for encoding). The `+` decoding is done by `FORMENCODED_CODEC` on the line above, so move the comment there."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The '+ into white spaces' comment does describe the URLCodec decoder but sits above the PercentCodec encoder. Moving a comment and adding Javadoc is polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "`XWikiHTTPClient`, `XWikiCredentials` and `XWikiHTTPClientResponseHandler` live in an internal package but are meant for use by other repositories, leaking without Revapi protection; accept this knowingly or promote them to an unstable API package.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java",
+   "quotes": {
+    "plain2": "`XWikiHTTPClient`, `XWikiCredentials` and `XWikiHTTPClientResponseHandler` are in `internal`, but they exist to be used by other repositories (platform). ... they will leak across repositories with no Revapi protection. Either accept that knowingly, or promote them to an (unstable) API package."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The KB explicitly allows xwiki-platform to use xwiki-commons internal packages. The finding also only says 'accept knowingly or promote', so it names nothing wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/backward-compatibility.md#Who may use `internal` packages",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "The `XWikiCredentials` Javadoc says it is used 'in the context of a test', copied from test code; reword it to describe credentials for HTTP requests made by XWikiHTTPClient.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiCredentials.java:22",
+   "quotes": {
+    "plain2": "`XWikiCredentials`: \"Represent user credentials used in the context of **a test**\" was copied from test code and is wrong here.",
+    "inputs2": "The `XWikiCredentials` Javadoc says \"used in the context of a test\", but this is main code that `XWikiHTTPClient` uses for every request.",
+    "lite": "The `XWikiCredentials` javadoc says \"user credentials used in the context of a test\", but the class is main code that `XWikiHTTPClient` uses for every authenticated request. Reword it."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The Javadoc 'used in the context of a test' is inaccurate for main code. Fixing it is Javadoc wording.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "Both `XWikiHTTPClient.execute` overloads' Javadoc say they use 'the default context' although they build a custom context with preemptive Basic auth; fix the Javadoc.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java",
+   "quotes": {
+    "plain2": "`XWikiHTTPClient.execute(...)`: both overloads say \"Executes a request using the **default context**\", but they build a custom context with preemptive Basic auth."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Both overloads say 'default context' but build a preemptive-auth context. Fixing it is Javadoc polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "The first `execute` overload and `executeGet`/`executePut` Javadoc do not mention that they fall back to `defaultCredentials`; document it.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java",
+   "quotes": {
+    "plain2": "The first `execute` overload and `executeGet`/`executePut` don't say that they fall back to `defaultCredentials`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The Javadoc indeed omits the fallback to defaultCredentials. Adding it is Javadoc polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "The `@throws ClientProtocolException` tag is redundant with `IOException` and could be dropped.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java",
+   "quotes": {
+    "plain2": "The `@throws ClientProtocolException` tag is fine, but it is redundant with `IOException`."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The reviewer's own text says the tag is fine; documenting a specific IOException subclass is not wrong (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F11": {
+   "claim": "`URIUtils` has an empty private constructor body containing a blank line that Checkstyle may flag; remove the blank line.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/URIUtils.java",
+   "quotes": {
+    "plain2": "`URIUtils` has an empty private constructor body with a blank line; Checkstyle may complain."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "Speculative: it names no Checkstyle rule that flags a blank line in an empty private constructor, and the build is not shown to fail.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "The new xwiki-commons-http module has no tests and sets `xwiki.jacoco.instructionRatio` to 0.00; add tests for URIUtils encode/decode, credential selection in getHttpClientContext (including port -1 handling) and the timeout builder, and raise the ratio.",
+   "location": "xwiki-commons-core/xwiki-commons-http/pom.xml:34",
+   "quotes": {
+    "plain2": "The new module sets `xwiki.jacoco.instructionRatio` to `0.00`. That goes against the \"a change comes with an automated test\" rule. ... Please add them and raise the ratio accordingly.",
+    "inputs2": "The new `xwiki-commons-http` module has no tests, and its pom sets `xwiki.jacoco.instructionRatio` to `0.00` ... It keys preemptive auth on `uri.getPort()`, which is `-1` when the URL has no port. Add a `URIUtilsTest` and an `XWikiHTTPClientTest`",
+    "lite": "The new `xwiki-commons-http` module adds `XWikiHTTPClient` and `URIUtils` with no tests at all (no `src/test`, `xwiki.jacoco.instructionRatio` set to `0.00`). ... `URIUtils.encodePathSegment`/`decode` and `XWikiHTTPClient#getHttpClientContext` are pure logic that is easy to unit-test. Add unit tests and raise the module's jacoco ratio to match."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "The new module adds URIUtils and XWikiHTTPClient logic (credential selection, encoding and decoding) with no test at all and pins the coverage ratio at 0.00. R3: no test fails if any of the added lines is reverted.",
+   "citation": {
+    "path": "xwiki-commons-core/xwiki-commons-http/pom.xml",
+    "lines": "34-35",
+    "quote": "  <properties>\n    <xwiki.jacoco.instructionRatio>0.00</xwiki.jacoco.instructionRatio>"
+   },
+   "rule": "testing/strategy.md#Done once CI proves it; coverage",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "The module uses httpcore5 classes directly (PercentCodec, HttpHost) but only gets httpcore5 transitively via httpclient5; declare it explicitly in the module pom.",
+   "location": "xwiki-commons-core/xwiki-commons-http/pom.xml",
+   "quotes": {
+    "plain2": "`httpcore5` is used directly (`PercentCodec`, `HttpHost`, …) but only reaches the module transitively through `httpclient5`. Consider declaring it explicitly."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "PercentCodec and HttpHost do come from httpcore5, which arrives only transitively. No written rule requires declaring it, and the build works, so this is tidiness.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "The enforcer ban uses `<searchTransitive>false</searchTransitive>`, so only direct dependencies are caught; add a comment explaining this is intentional.",
+   "location": "pom.xml",
+   "quotes": {
+    "plain2": "`<searchTransitive>false</searchTransitive>` only catches direct dependencies. That's probably intended ... but a short comment saying so would help."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The reviewer agrees the setting is intended, and the sibling bannedDependencies execution that uses searchTransitive false has no such comment. Nothing is wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F15": {
+   "claim": "`URIUtils.decode` could use `URLDecoder.decode(encoded, StandardCharsets.UTF_8)`, dropping the module's only commons-codec use and the checked IOException on a method that does no I/O.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/URIUtils.java:62",
+   "quotes": {
+    "inputs2": "`decode` could be `URLDecoder.decode(encoded, StandardCharsets.UTF_8)`, which gives the same result on valid input. That would drop the module's only use of `commons-codec`, and the checked `IOException` on a public method that does no I/O."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "URLDecoder.decode(String, Charset) would give the same result on valid input and drop the checked exception. This is an optional simplification, not a defect, and URLCodec is not a duplicated XWiki utility.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F16": {
+   "claim": "`XWikiCredentials` duplicates httpclient5's `UsernamePasswordCredentials` and is converted on every request while the API already exposes httpclient5 types; question whether the wrapper is needed.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java:208",
+   "quotes": {
+    "inputs2": "`XWikiCredentials` holds the same data as httpclient5's `UsernamePasswordCredentials` and is converted into one on every request, while `XWikiHTTPClient` already exposes httpclient5 types in its API. Is the wrapper needed"
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The finding only asks whether the wrapper is needed, without naming a defect or a concrete change (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F17": {
+   "claim": "In `XWikiCredentials` the field `login` does not match the getter `getUserName`; align the names.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiCredentials.java",
+   "quotes": {
+    "inputs2": "Align the field name `login` with the getter `getUserName`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The field is named login while the getter is getUserName. Aligning them is naming polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F18": {
+   "claim": "A null password in `XWikiCredentials` causes a NullPointerException on `toCharArray()` when building the httpclient5 credentials; handle null passwords.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java:208",
+   "quotes": {
+    "inputs2": "A null password currently throws a `NullPointerException` on `toCharArray()`."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "Pure hardening: no caller in the change or repository builds XWikiCredentials with a null password.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F19": {
+   "claim": "The public `org.xwiki.http.URIUtils` shares its simple name with `org.apache.hc.client5.http.utils.URIUtils`, which is on consumers' classpath, risking wrong auto-imports; consider a distinct name before release.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/URIUtils.java:35",
+   "quotes": {
+    "inputs2": "The public `org.xwiki.http.URIUtils` has the same simple name as `org.apache.hc.client5.http.utils.URIUtils`, which this module passes on to every consumer, so IDE auto-import can pick the wrong one. Consider a distinct name while it is still unreleased."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "org.apache.hc.client5.http.utils.URIUtils does exist on consumers' classpath with the same simple name. A risk of the IDE auto-importing the wrong class is naming polish, not a contract defect.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F20": {
+   "claim": "The javadoc of the timeout parameter in the XWikiHTTPClient constructor and builder(String, int) does not state its unit (milliseconds); document it.",
+   "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java:72",
+   "quotes": {
+    "lite": "The javadoc of the `timeout` parameter does not give its unit, which is milliseconds per the code. Say so in the constructor and in `builder(String, int)`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The new Javadoc for timeout in the constructor and in builder(String, int) does not give the unit, and the code uses TimeUnit.MILLISECONDS, so the finding is correct. Fixing it is Javadoc polish on a class in an internal package. No written rule requires it and the API is not public, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 0.9290818000000001
+}

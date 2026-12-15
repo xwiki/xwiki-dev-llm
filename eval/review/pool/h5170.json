@@ -1,0 +1,484 @@
+{
+ "id": "h5170",
+ "next": 17,
+ "arms": {
+  "inputs2": {
+   "hash": "f99ec4acc282bfe2",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "The new public interface `TransformationExecutor` and the new script-service method `RenderingScriptService#transform(XDOM)` have `@since 18.1.0RC1` but no `@Unstable`. ... Add `@Unstable` next to each `@since`"
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F7",
+    "F8",
+    "F9"
+   ]
+  },
+  "plain2": {
+   "hash": "9593008fb7a1f865",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F8",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16"
+   ]
+  },
+  "lite": {
+   "hash": "8a2a4e78c0137959",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "The new public API, the `TransformationExecutor` role and `RenderingScriptService#transform`, has `@since 18.1.0RC1` but no `@Unstable`. New public API must be marked `@Unstable` in addition to `@since`, including a new member of an existing type. Add `@Unstable` next to each `@since`."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F7",
+    "F8"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "DefaultTransformationExecutor.execute() runs transformations through AuthorExecutor with the current user as content author (and clears dropped permissions), without checking the calling script author's rights, so a script-right user can get macros executed with the viewer's rights; only use the current user when the context author has programming right, otherwise keep the script author.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutor.java:123",
+   "quotes": {
+    "inputs2": "`execute()` runs the transformations through `AuthorExecutor` with `getCurrentUserReference()` as content author, and neither `RenderingScriptService#transform` nor `execute()` checks the rights of the context author ... Switch to the current user only when `ContextualAuthorizationManager#hasAccess(Right.PROGRAM)` holds for the context author",
+    "plain2": "Script rights can be turned into programming rights: content runs as the current user, not the script author ... Run with the current **author** ... Only allow the \"current user as author\" mode when the caller has programming rights.",
+    "lite": "`RenderingScriptService#transform` gives any script with Script Right an executor whose `execute()` runs the transformations through `AuthorExecutor` with the current user as content author, even with `withRestricted(false)`. Neither the script service nor the executor checks the rights of the context author... fall back to the context author when the calling script's author lacks Programming Right"
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "transform() is reachable with Script Right and execute() always runs macros as the current user, never checking the calling script's author. A script-right user can therefore get {{groovy}} etc. executed with the rights of a more privileged viewer. R1 (security.md requires context-author checks) and R2 (privilege escalation).",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutor.java",
+    "lines": "124-129",
+    "quote": "            this.authorExecutor.call(() -> {\n                this.transformationManager.performTransformations(this.transformationContext.getXDOM(),\n                    this.transformationContext);\n                return null;\n            }, this.documentAccessBridge.getCurrentUserReference(),\n                this.transformationContext.getContentDocumentReference());"
+   },
+   "rule": "conventions/security.md#Right checks in script services — check the context *author*, not only the user",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/security.md#Right checks in script services — check the context *author*, not only the user",
+    "conventions/security.md#Structural interpolation — bind covers values, never identifiers or references"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "Restricted mode defaults to false and scripts can disable it via withRestricted(false); the default should come from the current RenderingContext.isRestricted() and callers should only be able to make it stricter.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutor.java",
+   "quotes": {
+    "plain2": "`TransformationContext.isRestricted()` defaults to `false`, and `withRestricted(boolean)` is open to scripts. ... The default should come from the current `RenderingContext.isRestricted()`, and callers should only be able to make it stricter, never looser."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "No path is shown where a script calls this API from inside a restricted rendering context: script macros do not run in restricted mode. A false default matches TransformationContext's own default, so this is hardening with no triggering input.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "The transformation-api module uses DocumentAccessBridge, AuthorExecutor and DocumentReference without declaring xwiki-platform-bridge, security-authorization-api and model-api dependencies in its pom, so it likely does not compile; add them.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/pom.xml",
+   "quotes": {
+    "plain2": "`DefaultTransformationExecutor`, `XWikiTransformationContext`, `TransformationExecutor` and the test use classes from three modules that this module's `pom.xml` doesn't declare ... Please run `mvn -B -ntp clean install` on the module."
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "The module's pom declares only commons-velocity, rendering-api, skin-api and container-api. None of these bring in xwiki-platform-bridge, security-authorization-api or model-api, yet the new main and test classes import from them, so the module does not compile. R2 (broken build).",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/pom.xml",
+    "lines": "36-51",
+    "quote": "  <dependencies>\n    <dependency>\n      <groupId>org.xwiki.commons</groupId>\n      <artifactId>xwiki-commons-velocity</artifactId>\n      <version>${commons.version}</version>\n    </dependency>\n    <dependency>\n      <groupId>org.xwiki.rendering</groupId>\n      <artifactId>xwiki-rendering-api</artifactId>\n      <version>${rendering.version}</version>\n    </dependency>\n    <dependency>\n      <groupId>org.xwiki.platform</groupId>\n      <artifactId>xwiki-platform-skin-api</artifactId>\n      <version>${project.version}</version>\n    </dependency>"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "A security- and bridge-aware component may not belong in the low-level transformation-api module; consider placing it in xwiki-platform-rendering-xwiki where the script service and bridge dependency already live.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/pom.xml",
+   "quotes": {
+    "plain2": "Still, consider whether a security- and bridge-aware component belongs in this low-level module at all. `xwiki-platform-rendering-xwiki` already depends on the bridge and is where the script service lives."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The finding only says 'consider whether' and names no concrete problem. Bridge and security-authorization-api do not depend on this module, so no cycle results (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F5": {
+   "claim": "DefaultTransformationExecutorTest does not actually verify that transformations go through AuthorExecutor (nor which author is used, withRestricted, or the exception-wrapping error path); strengthen it to make these observable.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/test/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutorTest.java:86",
+   "quotes": {
+    "inputs2": "`DefaultTransformationExecutorTest` still passes if `execute()` calls `transformationManager.performTransformations` directly without going through `AuthorExecutor`. ... Make the transformation observable only through the author-executor call ... and cover the `catch` that wraps failures in `TransformationException`",
+    "plain2": "`DefaultTransformationExecutorTest` only checks the content document indirectly, through the `eq(...)` stub on `authorExecutor`. There is no test for: who the author is (the security-relevant part); the `withRestricted` behaviour; the error path"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "If execute() called performTransformations directly instead of going through authorExecutor, the verify would still pass, so the security-relevant wrapping is not protected by any test. R3.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/test/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutorTest.java",
+    "lines": "87-96",
+    "quote": "        doAnswer(invocation -> {\n            return invocation.getArgument(0, Callable.class).call();\n        }).when(this.authorExecutor).call(any(), eq(this.currentUserReference), eq(this.contentDocumentReference));\n\n        XDOM xdom = new XDOM(List.of(new WordBlock(\"content\")));\n        this.defaultTransformationExecutor.withId(\"test\").withXDOM(xdom).withSyntax(XWIKI_2_1)\n            .withTargetSyntax(PLAIN_1_0).withRestricted(true).withTransformations(List.of(\"icon\", \"macro\"))\n            .withContentDocument(contentDocumentReference).execute();\n\n        verify(this.transformationManager).performTransformations(eq(xdom), this.transformationContextCaptor.capture());"
+   },
+   "rule": "testing/test-value.md#Coverage is a floor, not a target",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Coverage is a floor, not a target",
+    "testing/test-value.md#Choosing a level for a functional check"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "RenderingScriptServiceTest does not exercise the new transform(XDOM) script method; add a test.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/test/java/org/xwiki/rendering/script/RenderingScriptServiceTest.java",
+   "quotes": {
+    "plain2": "**No test for the new script method.** `RenderingScriptServiceTest` doesn't exercise `transform(XDOM)`."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "The new public script method transform(XDOM) is not exercised by any test in rendering-xwiki, so reverting it breaks no test. R3.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/main/java/org/xwiki/rendering/script/RenderingScriptService.java",
+    "lines": "171-174",
+    "quote": "    public TransformationExecutor transform(XDOM xdom)\n    {\n        return this.transformationExecutorProvider.get().withXDOM(xdom);\n    }"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "The internal XWikiTransformationContext class only carries one field read by DefaultTransformationExecutor and is invisible to transformations despite its Javadoc; replace it with a private DocumentReference field in the executor.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/internal/transformation/XWikiTransformationContext.java:30",
+   "quotes": {
+    "inputs2": "`XWikiTransformationContext` is internal, and only `DefaultTransformationExecutor.execute()` reads its one field ... A private `DocumentReference` field in the executor would do the same job without the extra class",
+    "lite": "`XWikiTransformationContext` exists only to carry `contentDocumentReference`. Only `DefaultTransformationExecutor` reads it, to pass it to `AuthorExecutor`; no transformation reads it from the context. Keep the reference as a field of the executor and drop the subclass."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The premise is wrong: the XWikiTransformationContext instance is passed as the TransformationContext to performTransformations, so transformations do see it. The rest is a tidiness refactoring.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "RenderingScriptService methods now catch generic Exception instead of ComponentLookupException/ParseException, silently hiding runtime errors; keep catching the specific checked exceptions.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/main/java/org/xwiki/rendering/script/RenderingScriptService.java:109",
+   "quotes": {
+    "inputs2": "`getAvailableParserSyntaxes`, `getAvailableRendererSyntaxes`, `resolveSyntax` and `resolveMacroId` now catch `Exception` instead of `ComponentLookupException` / `ParseException`. A runtime error ... now silently becomes an empty list or `null` ... Keep the specific checked types",
+    "plain2": "`catch (ComponentLookupException)` and `catch (ParseException)` became `catch (Exception)` in four places. This now also hides `RuntimeException`s ... Catch the checked exceptions only.",
+    "lite": "The catches in `getAvailableParserSyntaxes`, `getAvailableRendererSyntaxes`, `resolveSyntax` and `resolveMacroId` were widened from `ComponentLookupException`/`ParseException` to `Exception`. A RuntimeException ... now turns into an empty list or `null` instead of propagating... keep the narrow catches."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The catches really were broadened to Exception in modified lines. But the list methods still log at error level and resolveMacroId logs a warning; no written rule applies and no current input produces a harmful outcome.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "The generic catch in execute() re-wraps the TransformationException thrown by performTransformations; rethrow TransformationException as-is before the generic catch.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutor.java:129",
+   "quotes": {
+    "inputs2": "`catch (Exception e)` in `execute()` wraps the `TransformationException` thrown by `performTransformations` in a second one ... Rethrow `TransformationException` as-is before the generic catch"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "A TransformationException does get wrapped in a second one, but the cause chain is kept. This is only cosmetic exception nesting, with no wrong outcome.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "getAvailableParserSyntaxes()/getAvailableRendererSyntaxes() now return immutable lists via Stream.toList() instead of mutable ArrayLists, a behaviour change of a public script API that can break callers modifying the result.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/main/java/org/xwiki/rendering/script/RenderingScriptService.java",
+   "quotes": {
+    "plain2": "`getAvailableParserSyntaxes()` and `getAvailableRendererSyntaxes()` now return immutable lists (`Stream.toList()`) where they used to return a mutable `ArrayList`. A script that called `.add()`/`.remove()` on the result will now fail."
+   },
+   "verdict": "real",
+   "category": "design",
+   "why": "The change switches a public ScriptService method from returning a mutable ArrayList to returning Stream.toList(). That is exactly the script-exposed escape the KB says to drop, because Velocity callers are untraceable and may call .add() or .sort() on the list. R1 and R4.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/main/java/org/xwiki/rendering/script/RenderingScriptService.java",
+    "lines": "105-109",
+    "quote": "    public List<Syntax> getAvailableParserSyntaxes()\n    {\n        try {\n            return this.componentManagerProvider.get().<Parser>getInstanceList(Parser.class).stream()\n                .map(Parser::getSyntax).toList();"
+   },
+   "rule": "sonarqube/modernization-rules.md#S6204 / S6211 — `collect(Collectors.toList()/toSet())` → `.toList()` / `.toSet()`",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "The resolveSyntaxWhenInvalid test now mocks the registry to throw, so it only checks the mock and no longer verifies that an invalid id returns null.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/test/java/org/xwiki/rendering/script/RenderingScriptServiceTest.java",
+   "quotes": {
+    "plain2": "But `resolveSyntaxWhenInvalid` now mocks the registry to throw, so the test only checks the mock and no longer checks that an invalid id returns `null`."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The test still checks behaviour of the code under test: it fails if the service stops mapping a registry ParseException to null. Whether the registry throws for an invalid id is the registry's own contract.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "Unrelated refactorings in RenderingScriptService should go into a separate [Misc] commit or at least be listed in the commit message.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/main/java/org/xwiki/rendering/script/RenderingScriptService.java",
+   "quotes": {
+    "plain2": "These would ideally go in a separate `[Misc]` commit, or at least be listed in the commit body."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The commit has no body listing the side refactorings. Neither the convention nor any other written rule requires them to be split into a [Misc] commit; this is a commit-hygiene nit.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/commit-messages.md#Commit message convention",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "TransformationExecutor Javadoc does not state that the PER_LOOKUP stateful instance is single-use and must be looked up fresh per execution; document it.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/transformation/TransformationExecutor.java",
+   "quotes": {
+    "plain2": "`DefaultTransformationExecutor` is `PER_LOOKUP` and keeps mutable state. The `TransformationExecutor` Javadoc doesn't say an instance must be looked up fresh for each execution and not reused or shared."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The Javadoc indeed does not say the instance is stateful and single-use. However, the only caller uses a Provider to get a fresh instance each time, so no current path reuses one; this is Javadoc polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "id, syntax and targetSyntax are not defaulted from the current rendering context when the caller omits them, though some macros rely on TransformationContext#getId(); add defaults or document null behaviour.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutor.java",
+   "quotes": {
+    "plain2": "`withId` is optional, and nothing fills `id`, `syntax` or `targetSyntax` from the current rendering context when the caller leaves them out. Some macros rely on `TransformationContext#getId()` ... Consider defaults, or document what happens when they are `null`."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "Phrased as 'consider', and it names no macro that actually fails when id, syntax or targetSyntax is null. The documented use case sets syntax and targetSyntax explicitly (fails d and a).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F15": {
+   "claim": "The @SuppressWarnings(\"null\") in DefaultTransformationExecutorTest appears unnecessary and should be removed.",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/test/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutorTest.java",
+   "quotes": {
+    "plain2": "`@SuppressWarnings(\"null\")` in the test looks unnecessary."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The finding cannot show the suppression is unnecessary: it likely silences Eclipse null analysis on the Callable call. No line makes it wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F16": {
+   "claim": "The transform() Javadoc should use third-person style (\"Starts preparing\" instead of \"Start preparing\").",
+   "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/main/java/org/xwiki/rendering/script/RenderingScriptService.java",
+   "quotes": {
+    "plain2": "The `transform()` Javadoc says \"Start preparing\"; \"Starts preparing\" would match the third-person style."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "No written rule requires third-person Javadoc, and sibling methods in the same file use the imperative ('Render a list of Blocks…').",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 1.2168037999999999
+}

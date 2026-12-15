@@ -1,0 +1,126 @@
+{
+ "id": "h360",
+ "next": 5,
+ "arms": {
+  "plain2": {
+   "hash": "70e900016817003d",
+   "gt": {},
+   "findings": [
+    "F1"
+   ]
+  },
+  "inputs2": {
+   "hash": "64f4e462150dfa0c",
+   "gt": {},
+   "findings": []
+  },
+  "lite": {
+   "hash": "4177ee780c7c7757",
+   "gt": {},
+   "findings": [
+    "F2",
+    "F3",
+    "F4"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "Macros in link labels now run inline instead of standalone, so macros without inline support (e.g. {{toc/}}) will now show an error on existing content. Document this user-visible change in the release notes or the issue, including for external users of the public InlineFilterListener API.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/listener/InlineFilterListener.java",
+   "quotes": {
+    "plain2": "Macros that don't support inline mode will now show a \"macro can't be used inline\" error where they used to render ... But it's a user-visible change on existing content, so it deserves a line in the release notes or in the issue."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The finding asks for a release-notes or issue entry, which is not part of the change's code, tests, Javadoc or commit message. It also treats a behaviour change as a regression, but standalone macros inside link labels were already broken before the change (that is the bug being fixed).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F2": {
+   "claim": "InlineFilterListener forces only onMacro to be inline; onVerbatim still passes its standalone flag, so a block verbatim inside a link label still produces a standalone event. Override onVerbatim to force inline=true and add a unit test and a link*.test case.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/listener/InlineFilterListener.java:66",
+   "quotes": {
+    "lite": "Only `onMacro` is forced to inline. `onVerbatim(content, inline, parameters)` still passes its standalone flag through. ... So `[[\\n\\n{{{some text}}}>>https://example.org]]` should still put a standalone `onVerbatim` inside `beginLink`/`endLink`... Also override `onVerbatim` to force `inline = true`, and add a unit test plus a `link*.test` case."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The verbatim path in InlineFilterListener is untouched and was already standalone before this change; the issue (XRENDERING-799) and the fix are about macros, so this is a pre-existing gap outside the change (fails b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "The InlineFilterListener class Javadoc only mentions skipping begin/endDocument events; update it to describe that the listener also drops section/paragraph events and makes macros inline.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/listener/InlineFilterListener.java:24",
+   "quotes": {
+    "lite": "The class Javadoc still says \"Wrap a listener and skip begin/endDocument events\". The class also drops section and paragraph events, and with this change it turns macros inline. Update it to describe what the listener does now."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Correct: the class Javadoc still says only begin/endDocument are skipped, and now the class also forces macros inline. But it is Javadoc polish, and none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "InlineFilterListenerTest uses a wildcard static import of JUnit Assertions, unlike the rest of the repo; import assertEquals by name instead.",
+   "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/InlineFilterListenerTest.java:31",
+   "quotes": {
+    "lite": "`import static org.junit.jupiter.api.Assertions.*;` is the only star import of JUnit 5 `Assertions` in the repo; the other tests import each assertion by name. Use `import static org.junit.jupiter.api.Assertions.assertEquals;`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Correct: this is the only star import of JUnit Assertions in the repo, and the sibling tests import each assertion by name. No written KB rule covers it, so it is pure style and not required.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 0.3641044
+}
