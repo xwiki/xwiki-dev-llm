@@ -3,7 +3,9 @@
 // "breakage" incidents — one of them folded into an unrelated RealtimeWYSIWYGEditorIT failure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detailOf, isLogCheck, rootCauseOf, withExecutionErrorsRan } from '../../xwiki/scripts/jenkins.mjs';
+import {
+  detailOf, isAfterCheck, isLogCheck, rootCauseOf, testsOf, withExecutionErrorsRan
+} from '../../xwiki/scripts/jenkins.mjs';
 import { flickerLookup } from '../../xwiki/scripts/jira-flickers.mjs';
 import { breakageGroups, outerExecutionErrors } from '../../xwiki/skills/xwiki-ci-check/tools/lib/sweep.mjs';
 import { renderDigest } from '../../xwiki/skills/xwiki-ci-check/tools/lib/render.mjs';
@@ -91,7 +93,7 @@ test('a class-level failure is not "tracked" by every issue naming its class', (
 test('the outer AllIT log check is dropped when a nested class failed it in the same environment', () => {
   const realtime = 'org.xwiki.realtime.wysiwyg.test.ui.AllIT';
   const env = 'env-tests/MySQL latest, Tomcat 11-jdk25, Filesystem, Chrome';
-  const row = (id, ...envs) => [id, { id, failedEnvs: new Set(envs) }];
+  const row = (id, ...envs) => [id, { id, failedEnvs: new Set(envs), logCheck: id.endsWith('#executionError') }];
   const rows = new Map([
     row(`${realtime}$NestedRealtimeWYSIWYGEditorIT#executionError`, env),
     row(`${realtime}#executionError`, env),
@@ -136,4 +138,40 @@ test('only the forbidden-content assertion is a log check among executionErrors'
   assert.equal(isLogCheck('The following lines were matching forbidden content:[\nERROR x - y\n]'), true);
   assert.equal(isLogCheck('Unexpected beforeunload dialog detected. Performed handler "ignore"'), false);
   assert.equal(isLogCheck(null), false);
+});
+
+// master Environment Tests #1432 (2026-11-11), build scan rycjhitgu2flk: the WCAG validation of
+// xwiki-platform-resource-test-docker failed. Its log lines failed the nested class's log check,
+// repeated at AllIT, and its assertion failed AllIT itself, under the same id.
+const WCAG_LOG = ['The following lines were matching forbidden content:[',
+  '04:08:39.494 [main] ERROR org.xwiki.test.ui.WCAGContext - [http://xwikiweb0:8080/xwiki/bin/view/A/B : '
+    + 'org.xwiki.test.ui.po.ViewPage] Found [1] failing WCAG violations.', ']'].join('\n');
+const WCAG_ASSERT = 'WCAG fails in the test class [org.xwiki.resource.test.ui.AllIT]:\n__________\n'
+  + 'Validation in the test method [accessResources]';
+
+test('a WCAG validation is a check after the tests, and keeps the AllIT row it shares with repeated log checks', () => {
+  assert.equal(isAfterCheck(WCAG_ASSERT), true);
+  assert.equal(isAfterCheck(`org.opentest4j.AssertionFailedError: ${WCAG_ASSERT}`), true);
+  assert.equal(isLogCheck(WCAG_ASSERT), false);
+  assert.equal(isAfterCheck('Unexpected beforeunload dialog detected.'), false);
+
+  const env = 'Build for MySQL latest, Tomcat 11-jdk25, Filesystem, Chrome'
+    + ' - Docker tests #12 for xwiki-platform-resource';
+  const failed = (className, errorDetails) => ({ className, name: 'executionError', status: 'FAILED', errorDetails });
+  const allIT = 'org.xwiki.resource.test.ui.AllIT';
+  const tests = testsOf({ suites: [{ enclosingBlockNames: [env], cases: [
+    { className: `${allIT}$NestedResourceIT`, name: 'accessResources()', status: 'PASSED' },
+    failed(`${allIT}$NestedResourceIT`, WCAG_LOG),
+    failed(allIT, WCAG_LOG),
+    failed(allIT, WCAG_ASSERT)
+  ] }] });
+  const outer = tests.get(`${allIT}#executionError`);
+  assert.equal(outer.logCheck, false);
+  assert.equal(outer.afterCheck, true);
+  assert.equal(outer.detail, 'WCAG fails in the test class [org.xwiki.resource.test.ui.AllIT]:');
+  assert.equal(tests.get(`${allIT}$NestedResourceIT#executionError`).logCheck, true);
+
+  const rows = new Map([...tests.values()].filter(test => test.failed.size)
+    .map(test => [test.id, { ...test, failedEnvs: test.failed }]));
+  assert.deepEqual(outerExecutionErrors(rows), []);
 });

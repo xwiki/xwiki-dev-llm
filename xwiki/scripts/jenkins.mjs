@@ -285,6 +285,15 @@ const containersOf = id => {
 export const isLogCheck = errorDetails => /forbidden content:\[?$/.test((errorDetails || "").split("\n")[0]);
 
 /**
+ * Whether a class-level failure is one of the checks run after its tests, which leave them all run
+ * and reported: the forbidden-log assertion, or the WCAG validation (`WCAGUtils.assertWCAGResults`).
+ * The WCAG one is reported on the class that holds the WCAG context — `AllIT` for its nested
+ * classes — under the same id as the nested classes' log checks repeated there.
+ */
+export const isAfterCheck = errorDetails => isLogCheck(errorDetails)
+  || /^(\S+: )?WCAG fails in the test class \[/.test((errorDetails || "").split("\n")[0]);
+
+/**
  * The first line of a failure's message, or for the forbidden-log assertion the first forbidden
  * line, which is what tells one log check's failure from another: its own first line is always
  * "The following lines were matching forbidden content:[". The prefixes the test framework and the
@@ -363,7 +372,11 @@ export function rootCauseOf(stackTrace) {
 /** Every test of one build, with the environments it ran, failed and was skipped in. */
 export async function testResults(buildUrl) {
   const fields = tree("suites[enclosingBlockNames,cases[className,name,status,errorDetails,errorStackTrace]]");
-  const data = await getJSON(`${buildUrl}/testReport/api/json?tree=${fields}`);
+  return testsOf(await getJSON(`${buildUrl}/testReport/api/json?tree=${fields}`));
+}
+
+/** `testResults` past the network: the tests of one build's test report. */
+export function testsOf(data) {
   const byTest = new Map();
   for (const suite of data?.suites || []) {
     const env = environmentOf(suite);
@@ -371,18 +384,23 @@ export async function testResults(buildUrl) {
       const id = idOf(testCase.className, testCase.name);
       if (!byTest.has(id)) {
         byTest.set(id, { id, failed: new Set(), ran: new Set(), skipped: new Set(), detail: "", cause: null,
-          logCheck: false });
+          logCheck: null, afterCheck: null });
       }
       const test = byTest.get(id);
       if (testCase.status === "SKIPPED") test.skipped.add(env);
       else test.ran.add(env);
       if (testCase.status === "FAILED" || testCase.status === "REGRESSION") {
         test.failed.add(env);
-        if (!test.detail) {
+        // Several failures can share an id: `AllIT#executionError` holds both the log checks of its
+        // nested classes, repeated, and its own WCAG validation. The row is a log check only when
+        // all of them are, and its evidence is the first that is not a repeated log check.
+        const logCheck = isLogCheck(testCase.errorDetails);
+        if (!test.detail || (test.logCheck && !logCheck)) {
           test.detail = detailOf(testCase.errorDetails).slice(0, 200);
-          test.logCheck = isLogCheck(testCase.errorDetails);
           test.cause = rootCauseOf(testCase.errorStackTrace);
         }
+        test.logCheck = (test.logCheck ?? true) && logCheck;
+        test.afterCheck = (test.afterCheck ?? true) && isAfterCheck(testCase.errorDetails);
       }
     }
   }

@@ -94,6 +94,7 @@ async function testHistory(job, args) {
       detail: test.detail,
       cause: test.cause,
       logCheck: test.logCheck,
+      afterCheck: test.afterCheck,
       failedBuilds: [latest],
       seenBuilds: [latest]
     });
@@ -209,10 +210,10 @@ const incidentId = (target, signature) => `${target.repo.replace(/^xwiki-/, '')}
 
 /**
  * Whether a failing test hides the tests of its class: a class failing outside its test methods
- * (`isPseudoTest`) — to start, in `@BeforeAll`/`@AfterAll`, in its docker setup — but not its
- * forbidden-log assertion, which runs after its tests and can flicker like any of them.
+ * (`isPseudoTest`) — to start, in `@BeforeAll`/`@AfterAll`, in its docker setup — but not the
+ * checks run after its tests (forbidden log content, WCAG), which can flicker like any of them.
  */
-const hidesTests = (id, row) => isPseudoTest(id) && !row.logCheck;
+const hidesTests = (id, row) => isPseudoTest(id) && !row.afterCheck;
 
 /**
  * The `AllIT#executionError` rows that only repeat the nested classes' own.
@@ -224,13 +225,18 @@ const hidesTests = (id, row) => isPseudoTest(id) && !row.logCheck;
  * again. Kept when it failed in an environment none of its nested classes did: that log line is
  * the outer class's own.
  *
- * @param {Map<string, {id: string, failedEnvs: Set<string>}>} rows the failing tests by id
+ * Kept too when one of its failures is not a log check: the same id also carries the outer class's
+ * own WCAG validation, which no nested class repeats (`AllIT` of xwiki-platform-resource-test-docker,
+ * master, 2026-11-05..11).
+ *
+ * @param {Map<string, {id: string, failedEnvs: Set<string>, logCheck: boolean}>} rows the failing
+ *   tests by id
  * @returns {string[]} the ids to drop
  */
 export function outerExecutionErrors(rows) {
   const nestedChecks = [...rows.values()].filter(row => row.id.endsWith('#executionError') && row.id.includes('$'));
   return [...rows.values()].filter(row => {
-    if (!row.id.endsWith('#executionError') || row.id.includes('$')) return false;
+    if (!row.id.endsWith('#executionError') || row.id.includes('$') || !row.logCheck) return false;
     const prefix = `${row.id.split('#')[0]}$`;
     const covered = new Set(nestedChecks.filter(nested => nested.id.startsWith(prefix))
       .flatMap(nested => [...nested.failedEnvs]));
@@ -352,11 +358,13 @@ export async function incidentsOf(target, args, flickerFor, closedFlickerFor) {
       aggregate.perJob.push(row);
       for (const env of row.failedEnvs) aggregate.failedEnvs.add(env);
       for (const env of row.ranEnvs) aggregate.ranEnvs.add(env);
-      if (!aggregate.detail) {
+      if (!aggregate.detail || (aggregate.logCheck && !row.logCheck)) {
         aggregate.detail = row.detail;
         aggregate.cause = row.cause;
-        aggregate.logCheck = row.logCheck;
       }
+      // Across jobs as within one build (`testResults`): only when every failure is one.
+      aggregate.logCheck = (aggregate.logCheck ?? true) && row.logCheck;
+      aggregate.afterCheck = (aggregate.afterCheck ?? true) && row.afterCheck;
     }
   }
 
