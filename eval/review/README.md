@@ -5,6 +5,9 @@ the same model, so a change to the skill or to the KB it reads can be checked be
 the [KB benchmark](../README.md), it is not shipped and not indexed. Its runs cost API usage: about
 $0.50 per PR for a plain review, $5 for the skill, plus about $0.80 per PR for judging.
 
+Everything tried so far, what each experiment showed and what is left to try is in
+[EXPERIMENTS.md](EXPERIMENTS.md): read it before starting a new one.
+
 ## Layout
 
 - `cases/dev.json`: the PRs a change may be tuned on. 13 of them are judged; the other 14 are ready to
@@ -12,6 +15,7 @@ $0.50 per PR for a plain review, $5 for the skill, plus about $0.80 per PR for j
 - `cases/heldout.json`: 19 PRs, 17 reviewed and 2 "LGTM" controls. **A session that tunes the skill
   must not read this file or its pool entries.** It is the only check that a gain is not tuned to the dev
   PRs.
+- `cases/GT-METHOD.md`: how a case and its answer key are written, to grow either set.
 - Each case has the PR's `repo`, `pr` and `pre` (the commit the review saw), `cutoff` (the first review's
   time, so that nothing later can leak in) and `gt`: what committers actually asked for, each with a
   `kind` and whether it was `applied`.
@@ -22,8 +26,10 @@ $0.50 per PR for a plain review, $5 for the skill, plus about $0.80 per PR for j
   apply to 2.5.16, `inputs2` on top of `inputs`, and `lite` and `pv` on top of `inputs2`.
 - `tools/`: `setup.mjs` (blind checkouts), `run.mjs` (one arm on one case), `queue.mjs` (many runs,
   waiting out usage limits), `judge.mjs` (the pooled judge), `score.mjs`, `funnel.mjs` (the stage where
-  the skill lost each missed point) and `agree.mjs` (judge self-agreement). Each file's header gives its
+  the skill lost each missed point), `agree.mjs` (judge self-agreement) and `mine.mjs` (candidate PRs
+  for new cases). Each file's header gives its
   usage. The tests are in `tests/eval-review/`.
+- `h4/`: the review-history mining experiment (H4), its tools and the candidates that remain.
 
 Checkouts and runs go to `xwiki-dev-llm/eval-review` in the plugin's work directory (`--bench`,
 `--out`), never the repo. Only the judge's `--pool` defaults to `pool/` here.
