@@ -269,12 +269,20 @@ export async function outcomes(buildUrl) {
 
 /**
  * The class of a test and, for a nested `AllIT$NestedFooIT`, its `AllIT` too: the classes whose
- * forbidden-log assertion (`executionError`) ran when this test did.
+ * class-level failure (`executionError`) could have been reported when this test ran.
  */
 const containersOf = id => {
   const className = id.split("#")[0];
   return className.includes("$") ? [className, className.split("$")[0]] : [className];
 };
+
+/**
+ * Whether a failure is the forbidden-log-content assertion (`LogCaptureValidator`, or
+ * `ValidateConsoleRule` in the old test framework), which runs after a class's tests and is
+ * reported as its `executionError`. The class's other failures outside its tests (`@BeforeAll`,
+ * `@AfterAll`, the docker setup) are reported under the same name.
+ */
+export const isLogCheck = errorDetails => /forbidden content:\[?$/.test((errorDetails || "").split("\n")[0]);
 
 /**
  * The first line of a failure's message, or for the forbidden-log assertion the first forbidden
@@ -284,19 +292,19 @@ const containersOf = id => {
  */
 export function detailOf(errorDetails) {
   const lines = (errorDetails || "").split("\n");
-  if (!/forbidden content:\[?$/.test(lines[0]) || !lines[1]) return lines[0];
+  if (!isLogCheck(errorDetails) || !lines[1]) return lines[0];
   return lines[1]
     .replace(/^[\d:.]+ \[[^\]]*\] +\w+ +\S+ - STDOUT: /, "")
     .replace(/^\d{4}-\d\d-\d\d [\d:,]+ \[[^\]]*\] /, "");
 }
 
 /**
- * Jenkins reports a class's forbidden-log assertion (`executionError`) only where it failed: a run
- * that logged nothing forbidden has no such case. Read as reported, it ran only where it failed, so
- * it failed every environment and every build it "ran" in, and a flicker read as a breakage
- * (stable-18.4.x, 2026-12-15). It ran wherever a test of its class did.
+ * Jenkins reports a class-level failure (`executionError`) only where it happened: a run whose
+ * class set up, tore down and logged nothing forbidden has no such case. Read as reported, it ran
+ * only where it failed, so it failed every environment and every build it "ran" in, and a flicker
+ * read as a breakage (stable-18.4.x, 2026-12-15). It ran wherever a test of its class did.
  */
-export function withLogChecksRan(byTest) {
+export function withExecutionErrorsRan(byTest) {
   for (const test of byTest.values()) {
     if (!test.id.endsWith("#executionError")) continue;
     const container = test.id.split("#")[0];
@@ -330,15 +338,12 @@ export function environmentOf(suite) {
  */
 export const idOf = (className, name) => `${className}#${name.replace(/\([^)]*\)/g, "").replace(/\[\d+\]$/, "")}`;
 
-/** A whole-class setup failure or a forbidden-log assertion, not a test method. */
-export const isPseudoTest = id => /#(initializationError|executionError)$/.test(id);
-
 /**
- * A whole class failing to set up, which hides every test of it. Unlike the forbidden-log assertion
- * (`executionError`), which runs after the tests and can flicker like any of them, it has no history
- * in Develocity and is never a flicker.
+ * A failure of a class outside its test methods, not a test method: `initializationError` (a
+ * JUnit 4 suite failing to start) or `executionError` (a JUnit 5 class's `@BeforeAll`, `@AfterAll`,
+ * docker setup or forbidden-log assertion — `isLogCheck` tells the last apart).
  */
-export const isClassSetupFailure = id => id.endsWith("#initializationError");
+export const isPseudoTest = id => /#(initializationError|executionError)$/.test(id);
 
 /**
  * The innermost `Caused by:` of a stack trace, its standalone numbers normalised (`[500]`, a port),
@@ -365,7 +370,8 @@ export async function testResults(buildUrl) {
     for (const testCase of suite.cases || []) {
       const id = idOf(testCase.className, testCase.name);
       if (!byTest.has(id)) {
-        byTest.set(id, { id, failed: new Set(), ran: new Set(), skipped: new Set(), detail: "", cause: null });
+        byTest.set(id, { id, failed: new Set(), ran: new Set(), skipped: new Set(), detail: "", cause: null,
+          logCheck: false });
       }
       const test = byTest.get(id);
       if (testCase.status === "SKIPPED") test.skipped.add(env);
@@ -374,12 +380,13 @@ export async function testResults(buildUrl) {
         test.failed.add(env);
         if (!test.detail) {
           test.detail = detailOf(testCase.errorDetails).slice(0, 200);
+          test.logCheck = isLogCheck(testCase.errorDetails);
           test.cause = rootCauseOf(testCase.errorStackTrace);
         }
       }
     }
   }
-  return withLogChecksRan(byTest);
+  return withExecutionErrorsRan(byTest);
 }
 
 /** The shared pipeline library every job checks out alongside the project it builds. */

@@ -60,10 +60,10 @@ today's failure is that flicker:
   triage recognises it. Propose one; see the flickering-issue fields in [[jira]].
 - **Systematic, no issue** — a real breakage. Go to step 4.
 
-Entries under "Not test methods" are a module's whole setup failing (`initializationError`), which
-hides every test of that module, so treat one as more serious than a single failure, or forbidden
-content in the logs (`executionError`), which can flicker like a test: read its history with
-`dv-test-history 'AllIT$NestedFooIT#executionError'` ([[develocity]]).
+Entries under "Not test methods" are a class failing outside its tests. Setting up or tearing
+down, it hides every test of that module, so treat one as more serious than a single failure; its
+forbidden-log check ("matching forbidden content") runs after them and can flicker like a test.
+`dv-test-history 'AllIT$NestedFooIT#executionError'` reads an `executionError`'s history ([[develocity]]).
 
 ## 4. Root-cause each systematic failure
 

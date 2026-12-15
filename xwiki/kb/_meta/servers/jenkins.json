@@ -66,8 +66,8 @@
       "questions": [
         "Which Jenkins job runs the functional tests against MySQL, PostgreSQL and Oracle?",
         "Why does my commit with a new functional test fail in the Environment Tests job but pass in the main build?",
-        "Why are some functional tests skipped in one Jenkins job but passing in another?",
         "When does the Environment Tests job run, and why did last night's build end ABORTED?",
+        "Why does a Jenkins test report show an executionError on a class whose tests all passed, and where is its history?",
         "What do the initializationError and executionError entries in a Jenkins test report mean, and why does a nested test class show up twice?"
       ],
       "aliases": [
@@ -133,14 +133,14 @@
     ],
     "applies-to": []
   },
-  "source_hash": "76e480c1c7ceca46ef1edafc2d99140763c050b296816d923d788ff8644fb162",
+  "source_hash": "b3b265cf6719e4a9f584095a756872efafb70d746f5eb32e6b0b6ca4555a3bc0",
   "file_hash": "72d3700e502672298dca83a78a16b65634790fbdc3a6b791e37b8bfb133be982",
   "section_hashes": {
     "Jenkins CI (ci.xwiki.org) — REST API access and reading a build": "a8571aaf43b07830cd097c2f2698aed6f5688aea540a5e0b77ef1d4a2ef96e5b",
     "The Cloudflare User-Agent trap": "35aba4f0f911607efbcc2e04cfc92f88b285efb1bee6b6bc375e8d2417b58026",
     "URL shape": "101e690a214dfe409eb640e501f9d3eecc0a4b33675d4bb47abcefdda54ec806",
     "Endpoints worth knowing": "74a59f08042751a2056ef2c7ff3de14166f860aefd0aaeefa6b799bb27be8549",
-    "The two functional-test jobs": "ee3a9dfb05463673c9c8fc502bf88cbcc08af97240d4e7a10f846697023232bd",
+    "The two functional-test jobs": "207c190945a0df1629c0ad1a69dede8ed783982f69da44066deb7110cee18c13",
     "Traps when interpreting a build": "07ee07d56b61a8100e1d3ef63ed98ffd5a3324002555c0698e1a2b6701608b61",
     "Build cadence, and what it does to a blame window": "9069809f8bbfb63f8ed15a763370498e41039e717df0d4c606ef170b26e1c793",
     "Diagnosing a functional (docker) test failure": "0e929bdf6da80007e1c12085f104d1a4de9e17140a034f2d2c914386baead397",

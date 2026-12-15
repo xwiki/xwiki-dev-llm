@@ -141,11 +141,12 @@ Consequences when reading their `testReport`:
 - **Environment Tests reports every test once per environment**, so a single broken test appears N
   times. Deduplicate on `className` + `name`, and take the environment from the *suite's*
   `enclosingBlockNames` (its last entry, up to `" - Docker tests"`) — it appears nowhere else.
-- **`initializationError` and `executionError` are not test methods.** `initializationError` is a
-  whole class failing to set up, which hides every test of it. `executionError` is the
-  forbidden-log-content assertion, run after the class's tests (which may all have passed): it can
-  flicker like a test, and Jenkins reports a nested class's twice, as `AllIT$NestedFooIT#executionError`
-  and as `AllIT#executionError`. Its history is in Develocity ([[develocity]]).
+- **`initializationError` and `executionError` are not test methods** but a class failing outside
+  them: a JUnit 4 suite failing to start, or a JUnit 5 class's `@BeforeAll`, `@AfterAll` or docker
+  setup — any of which hides its tests — or its forbidden-log-content assertion ("The following lines
+  were matching forbidden content"). That one runs after the tests, which may all have passed, can
+  flicker like a test, and is reported for a nested class twice, as `AllIT$NestedFooIT#executionError`
+  and as `AllIT#executionError`. An `executionError`'s history is in Develocity ([[develocity]]).
 
 ## Traps when interpreting a build
 

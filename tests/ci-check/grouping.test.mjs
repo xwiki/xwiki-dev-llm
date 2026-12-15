@@ -3,9 +3,9 @@
 // "breakage" incidents — one of them folded into an unrelated RealtimeWYSIWYGEditorIT failure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detailOf, rootCauseOf, withLogChecksRan } from '../../xwiki/scripts/jenkins.mjs';
+import { detailOf, isLogCheck, rootCauseOf, withExecutionErrorsRan } from '../../xwiki/scripts/jenkins.mjs';
 import { flickerLookup } from '../../xwiki/scripts/jira-flickers.mjs';
-import { breakageGroups, outerLogChecks } from '../../xwiki/skills/xwiki-ci-check/tools/lib/sweep.mjs';
+import { breakageGroups, outerExecutionErrors } from '../../xwiki/skills/xwiki-ci-check/tools/lib/sweep.mjs';
 import { renderDigest } from '../../xwiki/skills/xwiki-ci-check/tools/lib/render.mjs';
 import { causeKey } from '../../xwiki/skills/xwiki-ci-check/tools/lib/util.mjs';
 
@@ -99,17 +99,17 @@ test('the outer AllIT log check is dropped when a nested class failed it in the 
     row('org.xwiki.other.test.ui.AllIT#executionError', env),
     row(`${realtime}$NestedRealtimeWYSIWYGEditorIT#dragAndDropFilesAtTheSameTime`, env)
   ]);
-  assert.deepEqual(outerLogChecks(rows), [`${realtime}#executionError`]);
+  assert.deepEqual(outerExecutionErrors(rows), [`${realtime}#executionError`]);
   rows.get(`${realtime}#executionError`).failedEnvs.add('env-tests/PostgreSQL 17, Jetty 12, Filesystem, Firefox');
-  assert.deepEqual(outerLogChecks(rows), []);
+  assert.deepEqual(outerExecutionErrors(rows), []);
 });
 
-// Same build: the log check is reported only in the environment where it failed, but ran in every
-// environment that ran a test of its class.
-test('a log check ran wherever its class ran, not only where it failed', () => {
+// Same build: the class's own failure is reported only in the environment where it happened, but
+// it could have happened in every environment that ran a test of its class.
+test('an executionError ran wherever its class ran, not only where it failed', () => {
   const nested = 'org.xwiki.realtime.wysiwyg.test.ui.AllIT$NestedRealtimeWYSIWYGEditorIT';
   const test = (id, ran, failed = []) => [id, { id, ran: new Set(ran), failed: new Set(failed) }];
-  const byTest = withLogChecksRan(new Map([
+  const byTest = withExecutionErrorsRan(new Map([
     test(`${nested}#executionError`, ['mysql'], ['mysql']),
     test(`${nested}#editSource`, ['mysql', 'postgres']),
     test('org.xwiki.realtime.wysiwyg.test.ui.AllIT$NestedOtherIT#other', ['oracle']),
@@ -128,4 +128,12 @@ test('a log check is described by its first forbidden line, without the log pref
   assert.equal(detailOf(details), 'ERROR .o.i.DefaultObservationManager - Failed to send event');
   assert.equal(detailOf('expected: <true> but was: <false>\n\tat x(X.java:1)'), 'expected: <true> but was: <false>');
   assert.equal(detailOf(null), '');
+});
+
+// stable-16.10.x, 2026-12-15: `AllIT$NestedLoginIT#executionError` was LoginIT.beforeAll failing on
+// a Chrome beforeunload dialog, which hides the class's tests: not a log check.
+test('only the forbidden-content assertion is a log check among executionErrors', () => {
+  assert.equal(isLogCheck('The following lines were matching forbidden content:[\nERROR x - y\n]'), true);
+  assert.equal(isLogCheck('Unexpected beforeunload dialog detected. Performed handler "ignore"'), false);
+  assert.equal(isLogCheck(null), false);
 });

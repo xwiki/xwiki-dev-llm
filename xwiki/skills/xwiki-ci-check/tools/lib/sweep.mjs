@@ -4,7 +4,7 @@
  */
 
 import {
-  ENV_TESTS_FOLDER, MAIN_FOLDER, branchesOf, buildRevision, buildSummaries, isClassSetupFailure, jobUrl, outcomes,
+  ENV_TESTS_FOLDER, MAIN_FOLDER, branchesOf, buildRevision, buildSummaries, isPseudoTest, jobUrl, outcomes,
   testResults
 } from '../../../../scripts/jenkins.mjs';
 import { attribute } from './blame.mjs';
@@ -93,6 +93,7 @@ async function testHistory(job, args) {
       ranEnvs: new Set([...test.ran].map(env => `${job.label}/${env}`)),
       detail: test.detail,
       cause: test.cause,
+      logCheck: test.logCheck,
       failedBuilds: [latest],
       seenBuilds: [latest]
     });
@@ -207,6 +208,13 @@ function maskedWindow(job, masking, firstBad, at) {
 const incidentId = (target, signature) => `${target.repo.replace(/^xwiki-/, '')}/${target.branch}/${signature}`;
 
 /**
+ * Whether a failing test hides the tests of its class: a class failing outside its test methods
+ * (`isPseudoTest`) — to start, in `@BeforeAll`/`@AfterAll`, in its docker setup — but not its
+ * forbidden-log assertion, which runs after its tests and can flicker like any of them.
+ */
+const hidesTests = (id, row) => isPseudoTest(id) && !row.logCheck;
+
+/**
  * The `AllIT#executionError` rows that only repeat the nested classes' own.
  *
  * Jenkins reports a nested class's forbidden log content twice, as `AllIT$NestedFooIT#executionError`
@@ -219,7 +227,7 @@ const incidentId = (target, signature) => `${target.repo.replace(/^xwiki-/, '')}
  * @param {Map<string, {id: string, failedEnvs: Set<string>}>} rows the failing tests by id
  * @returns {string[]} the ids to drop
  */
-export function outerLogChecks(rows) {
+export function outerExecutionErrors(rows) {
   const nestedChecks = [...rows.values()].filter(row => row.id.endsWith('#executionError') && row.id.includes('$'));
   return [...rows.values()].filter(row => {
     if (!row.id.endsWith('#executionError') || row.id.includes('$')) return false;
@@ -347,11 +355,12 @@ export async function incidentsOf(target, args, flickerFor, closedFlickerFor) {
       if (!aggregate.detail) {
         aggregate.detail = row.detail;
         aggregate.cause = row.cause;
+        aggregate.logCheck = row.logCheck;
       }
     }
   }
 
-  for (const id of outerLogChecks(rows)) rows.delete(id);
+  for (const id of outerExecutionErrors(rows)) rows.delete(id);
 
   const breakages = [];
   const flickering = [];
@@ -364,11 +373,11 @@ export async function incidentsOf(target, args, flickerFor, closedFlickerFor) {
     // Intermittent *is* the definition of a flicker: it passes sometimes. A single-environment
     // failure needs the evidence threshold instead — recurring across builds and days — before it
     // may be called one. Systematic is never a flicker, however often it has recurred; nor is a
-    // whole class failing to set up (`initializationError`), which hides every test of its module.
-    // The forbidden-log assertion (`executionError`) is judged like a test: it runs after the
-    // tests, and a log line that only some runs write is a flicker like any other — the WebSocket
+    // whole class failing outside its tests (`hidesTests`), which hides every test of its module.
+    // Its forbidden-log assertion (an `executionError` too) is judged like a test: it runs after
+    // the tests, and a log line only some runs write is a flicker like any other — the WebSocket
     // error of the realtime WYSIWYG tests failed 10 builds in 6 weeks (stable-18.4.x, 2026-12-15).
-    const flickers = !isClassSetupFailure(id)
+    const flickers = !hidesTests(id, row)
       && (verdict === 'intermittent' || (verdict === 'single env' && flickerProven(row)));
     if (flickers) {
       const jira = flickerFor(id);
@@ -397,7 +406,7 @@ export async function incidentsOf(target, args, flickerFor, closedFlickerFor) {
         blame: { tier: 'none', reason: 'a flicker rarely has a culprit commit', suspects: [] }
       } });
     } else {
-      breakages.push({ id, row, window, verdict, pseudo: isClassSetupFailure(id) });
+      breakages.push({ id, row, window, verdict, pseudo: hidesTests(id, row) });
     }
   }
 
