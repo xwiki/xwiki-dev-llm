@@ -7,7 +7,8 @@ description: Search and extend XWiki declarative knowledge held in this plugin's
 
 The **KB** (the `kb/` directory) is the curated, LLM-oriented knowledge base of XWiki
 *declarative* knowledge: facts, conventions, architecture, the server ecosystem, process orientation
-and ADRs. Procedures live in the other `xwiki-*` skills. Resolve paths from this skill's directory:
+and ADRs. Procedures live in the other `xwiki-*` skills; a deep review of a change set against
+these conventions is `xwiki-review`, only when named. Resolve paths from this skill's directory:
 the KB is `../../kb/` and its search engine `../../scripts/kb-search.mjs` (Claude Code
 `${CLAUDE_PLUGIN_ROOT}/…`, Kimi Code `${KIMI_SKILL_DIR}/../../…`, opencode `$XWIKI_LLM_HOME/xwiki/…`).
 
@@ -94,13 +95,12 @@ Then:
 3. **Leave what you touched shorter than you found it.** Cut what has gone stale, what your new
    entry now says better, and what is stated twice — a knowledge base that only ever grows stops
    being read. List those cuts in the PR so they get reviewed alongside the addition.
-4. **Never touch the plugin version.** Five manifests carry it, so a PR that bumps it conflicts with
-   every other open PR over something that was never the change — `node scripts/validate.mjs` fails
-   the branch for it. The bump happens on `master` after the merge, in `scripts/release.mjs` (run
-   automatically by the `release` workflow), which derives the segment: a KB or skill content edit
-   is a **patch**, a skill/MCP server/hook/opencode plugin added or removed is a **minor**. When a
-   change needs a bigger bump than its file list can show, say so with a `Release-Bump: minor` (or
-   `major`) trailer in the commit message — trailers never conflict.
+4. **Never touch the plugin version**: five manifests carry it, so bumping it in a PR conflicts with
+   every other open PR, and `node scripts/validate.mjs` fails the branch. `scripts/release.mjs` (run
+   automatically by the `release` workflow) bumps it on `master` after the merge, deriving the
+   segment: **patch** for a KB or skill content edit, **minor** for a skill/MCP server/hook/opencode
+   plugin added or removed. A change needing a bigger bump than its file list shows says so with a
+   `Release-Bump: minor` (or `major`) trailer in the commit message — trailers never conflict.
 5. Open a PR using the `xwiki-pull-request` skill's conventions (JIRA/`[Misc]` prefix, squashed
    commit, AI-attribution trailers). Its reviewer applies this gate per fact: `references/review.md`.
 
@@ -147,7 +147,7 @@ Run it through the gate **before** asking, and **stay silent** when it fails —
 - Already covered in the KB or a skill → at most propose *improving* that entry, not a duplicate.
 
 Shared XWiki knowledge belongs in the KB (PR-reviewed, ships to the whole team) — never in a
-private/per-machine LLM memory. That is the point of capturing it here.
+private/per-machine LLM memory.
 
 ## What does NOT belong in the KB
 
