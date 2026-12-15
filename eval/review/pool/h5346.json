@@ -61,6 +61,23 @@
     "F3",
     "F4"
    ]
+  },
+  "pv": {
+   "hash": "49629c46bc6720ac",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`@CsvSource({\"jar\", \"webjar\"})` carries single string values; `@ValueSource(strings = {\"jar\", \"webjar\"})` is the idiomatic JUnit form."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "The upgrade, uninstall and startup-scan (`initialize()`) checks, which were all changed, never see a webjar, and `webjar-node` is not tested anywhere."
+    }
+   },
+   "findings": [
+    "F2",
+    "F3"
+   ]
   }
  },
  "findings": {
@@ -94,7 +111,8 @@
    "quotes": {
     "inputs2": "`mockUpgradeExtension`, `mockUninstallExtension` and the `getInstalledJarTranslations` setup still hard-code `\"jar\"`, so the changed checks for uninstall, `initialize()` and upgrade ... could go back to `\"jar\".equals(...)` and every test would still pass. ... Parameterize `installJar` ... and pass `type` through the upgrade and uninstall helpers and the initialize setup.",
     "plain2": "`mockUpgradeExtension` still creates both the previous and the new extension as `\"jar\"` ... Uninstall and the startup scan (`getInstalledJarTranslations`) are never run with a webjar. Suggestion: pass `type` through `mockUpgradeExtension` and `mockUninstallExtension`, and parameterize `installJar`, `uninstallExtension` and `getInstalledJarTranslations`",
-    "lite": "Only the install step is covered for a non-`jar` type: in the parameterized `upgradeJar`, `mockUpgradeExtension` and `mockUninstallExtension` still build both extensions as `\"jar\"`, and so does `getInstalledJarTranslations`. Reverting the `isSupported` change in the uninstall branch of `onEvent`, in `initialize()` or in `extensionUpgraded` leaves every test green. Pass the type through the upgrade/uninstall/initialize helpers"
+    "lite": "Only the install step is covered for a non-`jar` type: in the parameterized `upgradeJar`, `mockUpgradeExtension` and `mockUninstallExtension` still build both extensions as `\"jar\"`, and so does `getInstalledJarTranslations`. Reverting the `isSupported` change in the uninstall branch of `onEvent`, in `initialize()` or in `extensionUpgraded` leaves every test green. Pass the type through the upgrade/uninstall/initialize helpers",
+    "pv": "`upgradeJar` is parameterized with `jar`/`webjar`, but `mockUpgradeExtension` still builds both the previous and the new extension through the 2-argument `mockInstalledExtension`, which hardcodes `\"jar\"`. The webjar run therefore checks only the install step. ... Pass `type` through `mockUpgradeExtension`/`mockUninstallExtension` and parameterize `installJar`, `uninstallExtension` and `getInstalledJarTranslations` the same way."
    },
    "verdict": "real",
    "category": "tests",
@@ -122,7 +140,8 @@
    "quotes": {
     "inputs2": "The new compile-scope `xwiki-commons-extension-handler-jar` dependency sits under the `<!-- Test dependencies -->` comment, so it reads as test-only. Move it up next to `xwiki-commons-extension-api`.",
     "plain2": "In `pom.xml` the `xwiki-commons-extension-handler-jar` dependency was added at the end of the test section with no `<scope>`. ... readers will take it for a test dependency. Move it up next to `xwiki-commons-extension-api` with the other main dependencies.",
-    "lite": "The new compile-scope `xwiki-commons-extension-handler-jar` dependency is added after the `<!-- Test dependencies -->` comment, among the test-scoped ones, so it reads as a test dependency. Move it up with the other compile dependencies"
+    "lite": "The new compile-scope `xwiki-commons-extension-handler-jar` dependency is added after the `<!-- Test dependencies -->` comment, among the test-scoped ones, so it reads as a test dependency. Move it up with the other compile dependencies",
+    "pv": "The new `xwiki-commons-extension-handler-jar` dependency is compile scope and needed by the main code, but it was added under `<!-- Test dependencies -->` after the test-scoped entries, so it reads as a test dependency. Move it next to `xwiki-commons-extension-api` with the other main dependencies."
    },
    "verdict": "nit",
    "category": "style",
@@ -292,5 +311,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 0.9305703999999999
+ "cost": 0.9916905999999999
 }

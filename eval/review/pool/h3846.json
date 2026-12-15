@@ -54,6 +54,24 @@
     "F3",
     "F10"
    ]
+  },
+  "pv": {
+   "hash": "a0a2e66ab50c8164",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The `Converter<MacroContentSourceReference> macroContentSourceReferenceConverter` field in `DefaultMacroBlockRequiredRightAnalyzer` is never read; only `MacroContentSourceReferenceMacroParameterRequiredRightsAnalyzer` uses the converter. ... Remove the field and both imports."
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F4",
+    "F8",
+    "F9",
+    "F10",
+    "F12"
+   ]
   }
  },
  "findings": {
@@ -62,7 +80,8 @@
    "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/MacroParameterRequiredRightsAnalyzer.java:32",
    "quotes": {
     "inputs2": "The three new classes say `@since 16.10.3`, but the Fix Versions of XWIKI-22821 are 17.1.0-rc-1, **16.10.4** and 16.4.7. ... Change it to `@since 16.10.4` here and also in `MacroContentSourceReferenceMacroParameterRequiredRightsAnalyzer.java:44` and `WikiSyntaxMacroParameterRequiredRightsAnalyzer.java:38`.",
-    "lite": "The new public role `MacroParameterRequiredRightsAnalyzer` and its two implementations declare `@since 16.10.3`, but XWIKI-22821's fix versions are 17.1.0-rc-1, 16.10.4 and 16.4.7. ... Use `@since 16.10.4` in the three files."
+    "lite": "The new public role `MacroParameterRequiredRightsAnalyzer` and its two implementations declare `@since 16.10.3`, but XWIKI-22821's fix versions are 17.1.0-rc-1, 16.10.4 and 16.4.7. ... Use `@since 16.10.4` in the three files.",
+    "pv": "The new classes carry `@since 16.10.3`, but XWIKI-22821's fix versions are 17.1.0-rc-1, 16.10.4 and 16.4.7, so the 16.10 tag does not match the branch release that ships them. Use `@since 16.10.4`"
    },
    "verdict": "real",
    "category": "conventions",
@@ -114,7 +133,8 @@
    "quotes": {
     "inputs2": "No test reaches the new per-parameter catch block, which reports `MAYBE_PROGRAM` with `security.requiredrights.macro.analyzer.parameterError`. ... Add a case to `DefaultMacroBlockRequiredRightAnalyzerTest` where the mocked `MacroParameterRequiredRightsAnalyzer<List<Block>>` throws.",
     "plain2": "There is no test for the error branch: an analyzer that throws, which should produce `MAYBE_PROGRAM` with the `parameterError` key and its three parameters.",
-    "lite": "`analyzeMacroParameter` adds a new failure path: an exception from a parameter analyzer becomes a `MAYBE_PROGRAM` result with the new key `security.requiredrights.macro.analyzer.parameterError`. No test in `DefaultMacroBlockRequiredRightAnalyzerTest` covers it... Add a test that makes the parameter analyzer throw and asserts the reported result."
+    "lite": "`analyzeMacroParameter` adds a new failure path: an exception from a parameter analyzer becomes a `MAYBE_PROGRAM` result with the new key `security.requiredrights.macro.analyzer.parameterError`. No test in `DefaultMacroBlockRequiredRightAnalyzerTest` covers it... Add a test that makes the parameter analyzer throw and asserts the reported result.",
+    "pv": "No test covers the new `catch` branch of `analyzeMacroParameter`. A parameter analyzer that throws should give `MAYBE_PROGRAM` with `security.requiredrights.macro.analyzer.parameterError` and its parameter id, macro id and root cause."
    },
    "verdict": "real",
    "category": "tests",
@@ -141,7 +161,8 @@
    "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-default/src/main/java/org/xwiki/platform/security/requiredrights/internal/analyzer/DefaultMacroBlockRequiredRightAnalyzer.java:148",
    "quotes": {
     "inputs2": "No test descriptor has `List<Block>` as both its parameter type and its display type. So the `!Objects.equals(displayType, parameterType)` guard, which prevents analyzing a parameter twice, can be removed without any test failing. Add such a descriptor.",
-    "plain2": "There is no test that the display-type lookup is skipped when it equals the parameter type, so wiki content isn't analyzed twice. This is the `Objects.equals` guard, and it is easy to regress."
+    "plain2": "There is no test that the display-type lookup is skipped when it equals the parameter type, so wiki content isn't analyzed twice. This is the `Objects.equals` guard, and it is easy to regress.",
+    "pv": "No test covers a parameter whose type and display type are both `List<Block>` either, which would check that the `Objects.equals` guard analyzes the value only once. Both are cheap to add with the existing mocks."
    },
    "verdict": "real",
    "category": "tests",
@@ -247,7 +268,8 @@
    "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/pom.xml:44",
    "quotes": {
     "inputs2": "Consider keeping only the role in `-macro`, and moving the two implementations, their `components.txt` lines and the translation key to `-default`. `-default` already reaches `MacroContentSourceReference` through oldcore.",
-    "plain2": "`requiredrights-macro` is the small \"Macro Analysis API\" module, and it now depends on all of `xwiki-rendering-transformation-macro` just for `MacroContentSourceReference` ... Moving the two `internal` components to `requiredrights-default`, which already depends on this module, would keep the API module API-only."
+    "plain2": "`requiredrights-macro` is the small \"Macro Analysis API\" module, and it now depends on all of `xwiki-rendering-transformation-macro` just for `MacroContentSourceReference` ... Moving the two `internal` components to `requiredrights-default`, which already depends on this module, would keep the API module API-only.",
+    "pv": "The \"Required Rights Macro Analysis API\" module now ships two internal components and their translations. It depends on `xwiki-rendering-transformation-macro` only for those components. Moving them to `requiredrights-default`, which already depends on this module, would keep the API module free of implementations and of that dependency."
    },
    "verdict": "nit",
    "category": "design",
@@ -272,7 +294,8 @@
    "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/MacroParameterRequiredRightsAnalyzer.java:27",
    "quotes": {
     "inputs2": "The Javadoc of the new public role leaves out three things implementers need to know. `T` is matched exactly against both `getParameterType()` and `getDisplayType()`. The analyzers only run for macros that have no macro-specific analyzer. An exception thrown from `analyze` is reported as an analysis error. State these on the role.",
-    "plain2": "The role Javadoc (\"An analyzer for a macro parameter.\") could say how lookup works: the component is found by parameter type or display type, with the role parameterized by that `Type`. Extension developers would know which `T` to implement."
+    "plain2": "The role Javadoc (\"An analyzer for a macro parameter.\") could say how lookup works: the component is found by parameter type or display type, with the role parameterized by that `Type`. Extension developers would know which `T` to implement.",
+    "pv": "The role Javadoc (\"An analyzer for a macro parameter.\") does not say how implementations are found. The lookup uses the role parameterized by the parameter's type, and also by its display type when that differs. It happens only for macros without a dedicated `MacroRequiredRightsAnalyzer`."
    },
    "verdict": "nit",
    "category": "design",
@@ -300,7 +323,8 @@
    "quotes": {
     "inputs2": "`{1}` (the macro id) has no brackets, while `{0}` on the same line and the `-default` messages do have them. Write `of the [{1}] macro`.",
     "plain2": "`security.requiredrights.macro.scriptContentSource` reads \"… in parameter [{0}] of the {1} macro …\". Every other key in this area puts the macro name in brackets (`[{1}]` ...). Suggest \"of the [{1}] macro\".",
-    "lite": "`security.requiredrights.macro.scriptContentSource` puts brackets around `{0}` but not `{1}` (\"parameter [{0}] of the {1} macro\"), while the sibling messages ... bracket every placeholder. Write `of the [{1}] macro`."
+    "lite": "`security.requiredrights.macro.scriptContentSource` puts brackets around `{0}` but not `{1}` (\"parameter [{0}] of the {1} macro\"), while the sibling messages ... bracket every placeholder. Write `of the [{1}] macro`.",
+    "pv": "`security.requiredrights.macro.scriptContentSource` writes the macro id as `{1}`, while the sibling keys put ids in brackets. Use `of the [{1}] macro`."
    },
    "verdict": "nit",
    "category": "style",
@@ -348,7 +372,8 @@
    "claim": "The generic MacroContentSourceReference analyzer reports only SCRIPT for script: sources whereas content/context macros report SCRIPT and MAYBE_PROGRAM; confirm this is intended and document that macros executing the referenced content need their own analyzer.",
    "location": "xwiki-platform-core/xwiki-platform-security/xwiki-platform-security-requiredrights/xwiki-platform-security-requiredrights-macro/src/main/java/org/xwiki/platform/security/requiredrights/internal/MacroContentSourceReferenceMacroParameterRequiredRightsAnalyzer.java",
    "quotes": {
-    "plain2": "The generic analyzer reports only `SCRIPT`. ... But a macro that does parse a `MacroContentSourceReference` as wiki content and has no dedicated analyzer would be under-reported. Please confirm this is intended, and consider stating it in the class Javadoc (\"macros that execute the referenced content should provide their own analyzer\")."
+    "plain2": "The generic analyzer reports only `SCRIPT`. ... But a macro that does parse a `MacroContentSourceReference` as wiki content and has no dedicated analyzer would be under-reported. Please confirm this is intended, and consider stating it in the class Javadoc (\"macros that execute the referenced content should provide their own analyzer\").",
+    "pv": "For a `script:` source, the generic `MacroContentSourceReference` analyzer reports only `SCRIPT`. The content and context macro analyzers also report `MAYBE_PROGRAM` because they execute the referenced content... Say this in the class Javadoc: a macro that parses or executes the referenced content must provide its own `MacroRequiredRightsAnalyzer`."
    },
    "verdict": "false",
    "category": "design",
@@ -369,5 +394,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 1.180581
+ "cost": 1.2958858000000002
 }

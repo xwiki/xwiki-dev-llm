@@ -48,6 +48,20 @@
     "F1",
     "F4"
    ]
+  },
+  "pv": {
+   "hash": "a0dab33bfdb81318",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`<npmVersion>${npm.version}</npmVersion>` does nothing: the `install-node-and-pnpm` goal has `nodeVersion` and `pnpmVersion` but no `npmVersion` parameter (checked in frontend-maven-plugin 1.12.0, 1.15.1 and 2.0.2). Remove it, and drop or deprecate the `npm.version` property in `pom.xml` if nothing else uses it."
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5"
+   ]
   }
  },
  "findings": {
@@ -57,7 +71,8 @@
    "quotes": {
     "plain2": "`maven-resources-plugin:copy-resources` doesn't fail when the source folder is missing, so the build passes but the jar contains no JS. Some fixes: Have the lifecycle pass the output folder to the build (an env var or argument)... Or make the build fail when `target/node-dist` is missing or empty.",
     "inputs2": "`copy-resources` skips a missing directory with an info log, so a consumer whose bundler still writes to `dist` (as before) gets a passing build and a jar with no `META-INF/resources/webjars/...` content. Add a comment next to this mojo stating where the bundler must write, and optionally make the build fail when `node-dist` is missing",
-    "lite": "The package phase now copies `${project.build.directory}/node-dist`, which exists only if each consuming module's bundler config writes there... A `webjar-node` module whose build still writes to `dist` produces an empty webjar without any build failure, because `copy-resources` skips a missing directory. Document this in a comment next to the `copy-resources` mojo, or expose the path as a property."
+    "lite": "The package phase now copies `${project.build.directory}/node-dist`, which exists only if each consuming module's bundler config writes there... A `webjar-node` module whose build still writes to `dist` produces an empty webjar without any build failure, because `copy-resources` skips a missing directory. Document this in a comment next to the `copy-resources` mojo, or expose the path as a property.",
+    "pv": "`copy-resources` skips a resource directory that does not exist, so the build passes and the webjar ships without any JS. Fail the build when `target/node-dist` is missing or empty, or pass the output folder to the build (env var or argument) so it no longer depends on each module following the convention."
    },
    "verdict": "nit",
    "category": "design",
@@ -130,7 +145,8 @@
    "location": "xwiki-commons-tools/xwiki-commons-tool-webjar-node-handlers/src/main/resources/META-INF/plexus/components.xml",
    "quotes": {
     "plain2": "The build now writes into the source tree. The removed `validate` copy kept `node_modules`, caches and build output out of `src/`... `mvn clean` no longer removes them... consider adding a `maven-clean-plugin` fileset for `src/main/node/node_modules`.",
-    "lite": "Also, now that `pnpm install` runs in `src/main/node`, `node_modules` lands in the source tree and `mvn clean` no longer removes it."
+    "lite": "Also, now that `pnpm install` runs in `src/main/node`, `node_modules` lands in the source tree and `mvn clean` no longer removes it.",
+    "pv": "Installing and building in `${basedir}/src/main/node` puts `node_modules` and the pnpm/bundler caches in the source tree... `mvn clean` no longer removes them... Add a `maven-clean-plugin` fileset for `src/main/node/node_modules` (plus a `.gitignore` entry), or say in the issue why the build must run in place."
    },
    "verdict": "nit",
    "category": "design",
@@ -155,7 +171,8 @@
    "location": "xwiki-commons-tools/xwiki-commons-tool-webjar-node-handlers/src/main/resources/META-INF/plexus/components.xml:52",
    "quotes": {
     "plain2": "Use `--frozen-lockfile` instead of `CI=true`... `CI=true` is an indirect way to get it. It also changes other behaviour... `<arguments>install --frozen-lockfile</arguments>` says what's meant",
-    "inputs2": "`<CI>true</CI>` is what makes `pnpm install` use the frozen lockfile and run without prompts, replacing the former `npm ci`, but nothing says so... Pass `install --frozen-lockfile` explicitly or add a one-line comment giving the reason"
+    "inputs2": "`<CI>true</CI>` is what makes `pnpm install` use the frozen lockfile and run without prompts, replacing the former `npm ci`, but nothing says so... Pass `install --frozen-lockfile` explicitly or add a one-line comment giving the reason",
+    "pv": "`CI=true` gives the reproducible install of the old `npm ci` only indirectly, through pnpm's CI detection, which turns on `--frozen-lockfile`. Write `<arguments>install --frozen-lockfile</arguments>` instead. If `CI=true` is also there to skip pnpm's question ... keep it and add a comment saying so."
    },
    "verdict": "nit",
    "category": "style",
@@ -276,5 +293,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 0.5024644
+ "cost": 0.5599846
 }

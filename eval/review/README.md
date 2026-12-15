@@ -19,7 +19,7 @@ $0.50 per PR for a plain review, $5 for the skill, plus about $0.80 per PR for j
   answer key every later arm is scored against. `_agree-sample.json` is the fixed sample used for the
   judge's self-agreement.
 - `arms/<arm>.diff`: the skill variants measured, as diffs of the plugin. `gen`, `inputs` and `verify2`
-  apply to 2.5.16, `inputs2` on top of `inputs`, and `lite` on top of `inputs2`.
+  apply to 2.5.16, `inputs2` on top of `inputs`, and `lite` and `pv` on top of `inputs2`.
 - `tools/`: `setup.mjs` (blind checkouts), `run.mjs` (one arm on one case), `queue.mjs` (many runs,
   waiting out usage limits), `judge.mjs` (the pooled judge), `score.mjs`, `funnel.mjs` (the stage where
   the skill lost each missed point) and `agree.mjs` (judge self-agreement). Each file's header gives its
@@ -77,11 +77,13 @@ Held-out set (19 PRs, 80 real points):
 | `plain2` | plain review | 63% | 47% | 33.7 | 89 | 0.52 | 1 min |
 | `inputs2` | see above | 69% (1.11×) | 49% | 9.5 | 67 | 5.09 | 12 min |
 | `lite` | one review pass with the mechanical checks and look-alikes, then one verifier agent | 51% (0.82×) | 42% | 2.6 | 25 | 0.92 | 3 min |
+| `pv` | `plain2`'s own reviews (`run.mjs --prior-run plain2`) with the mechanical checks and look-alikes, then one verifier agent | 51% (0.82×) | 42% | 7.9 | 65 | 0.86 (+ plain) | 3 min |
 
 The dev gain did not hold on the held-out PRs. **Compared with a plain review, the skill finds about as
 much, makes 3.5× fewer false findings, and costs 10× more.** Its edge is precision, plus conventions
 (71% against 50% on the held-out set). It finds no more on bugs, design or tests. `lite` is the most
 precise arm at plain's cost, but it raises about 3 findings per PR against plain's 10 and loses
-recall on tests and bugs. The loss happens in its review pass, not in the verifier, which kept most
-of what it got. A skill change to raise recall needs a new idea, checked on the held-out set; tuning
+recall on tests and bugs. `pv` isolates the verifier: from plain's 186 findings it dropped 50 of the
+64 false ones, but also 10 real ones and 5 of the points committers asked for. A filter that removes
+false findings also removes real ones; none of the variants escapes that trade-off. A skill change to raise recall needs a new idea, checked on the held-out set; tuning
 the dev set's misses did not carry over.

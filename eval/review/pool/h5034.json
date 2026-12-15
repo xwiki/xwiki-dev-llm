@@ -53,6 +53,23 @@
    "findings": [
     "F1"
    ]
+  },
+  "pv": {
+   "hash": "46208e96e93364c5",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`#xwikicontent { overflow: unset; }` doesn't stop the collapsed facet bodies from overflowing. ... Clip the hidden bodies instead: add `overflow: hidden` to the collapsed `.search-facet-body` and `overflow: visible` to the expanded one (or use `display: none` with `transition-behavior: allow-discrete`/`@starting-style` to keep the fade-in)"
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "Whatever still overflows (their leftover height, but also long unbreakable titles, highlights or URLs in the results) now reaches the next scroll container up instead of scrolling inside the content area, as Flamingo's `#xwikicontent { overflow: auto; }` (`layout.less`) did. ... then drop the `#xwikicontent` override."
+    }
+   },
+   "findings": [
+    "F2",
+    "F3"
+   ]
   }
  },
  "findings": {
@@ -92,7 +109,8 @@
    "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-ui/src/main/resources/Main/SolrSearch.xml:846",
    "quotes": {
     "plain2": "The comment should also say what actually happens: hidden facet bodies overflow the content area. \"Filters are too large\" doesn't explain that.",
-    "inputs2": "If the override stays, its comment (\"Avoid displaying scroll bars when filters are too large.\") gives the symptom but not that it cancels the skin's `overflow: auto`, what that rule protects, or why dropping it is fine here. Say so in the comment."
+    "inputs2": "If the override stays, its comment (\"Avoid displaying scroll bars when filters are too large.\") gives the symptom but not that it cancels the skin's `overflow: auto`, what that rule protects, or why dropping it is fine here. Say so in the comment.",
+    "pv": "Its comment should also name the cause: the collapsed, absolutely positioned facet bodies overflow the content area (\"filters are too large\" doesn't explain it)."
    },
    "verdict": "nit",
    "category": "style",
@@ -118,7 +136,8 @@
    "claim": "The new #xwikicontent rule is placed between two `.search-facet-body .itemName` rule groups; if kept, move it to the 'Miscellaneous' section at the end of the stylesheet.",
    "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-ui/src/main/resources/Main/SolrSearch.xml:846",
    "quotes": {
-    "plain2": "The new `#xwikicontent` rule sits between two `.search-facet-body .itemName` rule groups. If it stays, move it to the \"Miscellaneous\" section at the end of the file."
+    "plain2": "The new `#xwikicontent` rule sits between two `.search-facet-body .itemName` rule groups. If it stays, move it to the \"Miscellaneous\" section at the end of the file.",
+    "pv": "If the `#xwikicontent` rule stays, it belongs in the \"Miscellaneous\" section at the end of the stylesheet, not between the two `.search-facet-body .itemName` groups."
    },
    "verdict": "nit",
    "category": "style",
@@ -163,5 +182,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 0.4167956
+ "cost": 0.4884924
 }

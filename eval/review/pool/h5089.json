@@ -74,6 +74,28 @@
    "findings": [
     "F6"
    ]
+  },
+  "pv": {
+   "hash": "bd614aaa9b31e0ce",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The fallback text has a typo (\"unkown\") and is hard-coded English shown to users. Use `useTranslation()` with the existing key `blocknote.toolbar.unknownBlockType`, which nothing uses yet"
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2",
+    "F6",
+    "F7"
+   ]
   }
  },
  "findings": {
@@ -107,7 +129,8 @@
    "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/links/CustomLinkToolbar.tsx:44-46",
    "quotes": {
     "inputs2": "No test runs the rewritten link edit and delete path (`useExtension(LinkToolbarExtension)`, `editLink(url, title, range.from)`, `deleteLink(range.from)`). ... Add Playwright component tests in `src/__tests__/BlockNote.spec.tsx` that open the link toolbar on a link, then delete it and edit it",
-    "plain2": "No test changes. ... I don't see one that covers: editing or deleting a link through `CustomLinkToolbar` ... At least one CT test for edit/delete link"
+    "plain2": "No test changes. ... I don't see one that covers: editing or deleting a link through `CustomLinkToolbar` ... At least one CT test for edit/delete link",
+    "pv": "No test covers the code paths this upgrade rewired: link edit and delete through `LinkToolbarExtension`, the new `FilePanel`, and slash-menu insertion through `insertOrUpdateBlockForSlashMenu`. ... Add CT tests for at least the link toolbar actions and the image file panel"
    },
    "verdict": "real",
    "category": "tests",
@@ -211,7 +234,8 @@
    "quotes": {
     "inputs2": "`FilePanel` throws during render when `editor.getBlock(blockId)` returns nothing, for example when a remote collaborator deletes the block while the panel is open ... Return `null` instead, optionally closing the menu",
     "plain2": "If `getBlock` returns `undefined` during a re-render, the thrown error goes up through `FilePanelController`. This component tree has no error boundary, so React unmounts the whole editor. ... return `null` when the block is not found, logging a warning if useful.",
-    "lite": "The new `FilePanel` throws during render when `editor.getBlock(blockId)` returns `undefined`. The blocknote-react module has no React error boundary, so this unmounts the whole editor view, not just the panel; the replaced code rendered from `props.block` and could not throw. Return `null` (optionally logging) when the block is not found instead of throwing"
+    "lite": "The new `FilePanel` throws during render when `editor.getBlock(blockId)` returns `undefined`. The blocknote-react module has no React error boundary, so this unmounts the whole editor view, not just the panel; the replaced code rendered from `props.block` and could not throw. Return `null` (optionally logging) when the block is not found instead of throwing",
+    "pv": "`FilePanel` throws during render when `editor.getBlock(blockId)` returns `undefined`. The file panel only closes on local changes, so if another realtime user deletes the block while the panel is open, the error reaches `FilePanelController` and nothing catches it. ... Return `null` instead of throwing, with a logged warning if useful"
    },
    "verdict": "false",
    "category": "bug",
@@ -236,7 +260,8 @@
    "location": "xwiki-platform-core/xwiki-platform-node/src/main/node/editors/blocknote-react/src/components/files/FilePanel.tsx:25-27",
    "quotes": {
     "inputs2": "`FilePanel` takes the editor as a prop, while its child `ImageFilePanel` and its siblings get it from the module's `useEditor()` hook (`src/hooks.ts`). Call `useEditor()` inside `FilePanel` and drop the `editor` prop",
-    "plain2": "`FilePanel` receives `editor` as a prop from `BlockNoteViewWrapper`. The `ImageFilePanel` it renders gets the editor through the `useEditor()` hook ... Calling `useEditor()` would drop the extra prop and match the other components."
+    "plain2": "`FilePanel` receives `editor` as a prop from `BlockNoteViewWrapper`. The `ImageFilePanel` it renders gets the editor through the `useEditor()` hook ... Calling `useEditor()` would drop the extra prop and match the other components.",
+    "pv": "`FilePanel` takes `editor` as a prop, but it is rendered inside `BlockNoteView`. It can get the editor from `useEditor()` (`hooks.ts`), as the `ImageFilePanel` it renders already does, and the prop can go"
    },
    "verdict": "nit",
    "category": "style",
@@ -329,5 +354,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 0.7085182000000001
+ "cost": 0.7783304000000001
 }

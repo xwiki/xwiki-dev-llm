@@ -52,6 +52,21 @@
     "F1",
     "F3"
    ]
+  },
+  "pv": {
+   "hash": "f246c0092ce80fdd",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F3",
+    "F10",
+    "F11",
+    "F12"
+   ]
   }
  },
  "findings": {
@@ -112,7 +127,8 @@
    "quotes": {
     "inputs2": "The new page-object methods `isNotificationDetailsDisplayed` and `toggleNotificationDetails`, and the new class `WikisUserProfilePage`, carry `@since 18.10.0`. 18.10.0 is already released without them... Use one line per branch, `@since 18.10.1` and `@since 19.0.0RC1`",
     "plain2": "Wrong `@since` (needs a fix). `WikisUserProfilePage` and the two new `NotificationsContainerElement` methods ... say `@since 18.10.0`. ... On master these should be `@since 19.0.0RC1`. Since the fix is going back to 18.10.x, add `@since 18.10.1` as well",
-    "lite": "The new page-object API is tagged `@since 18.10.0`, a version already released; XWIKI-11437 ships in 19.0.0RC1 and 18.10.1. Use `@since 18.10.1` and `@since 19.0.0RC1` on `isNotificationDetailsDisplayed`, `toggleNotificationDetails` and the `WikisUserProfilePage` class"
+    "lite": "The new page-object API is tagged `@since 18.10.0`, a version already released; XWIKI-11437 ships in 19.0.0RC1 and 18.10.1. Use `@since 18.10.1` and `@since 19.0.0RC1` on `isNotificationDetailsDisplayed`, `toggleNotificationDetails` and the `WikisUserProfilePage` class",
+    "pv": "The new class `WikisUserProfilePage` and the two new `NotificationsContainerElement` methods (`isNotificationDetailsDisplayed`, `toggleNotificationDetails`) carry `@since 18.10.0`. The root pom is 19.0.0-SNAPSHOT and the fix targets 19.0.0RC1 and 18.10.1, so 18.10.0 is wrong. Use `@since 18.10.1` and `@since 19.0.0RC1`"
    },
    "verdict": "real",
    "category": "conventions",
@@ -287,7 +303,8 @@
    "claim": "The wait condition getNotificationIndexes(...).size() == 2 is satisfied after the create and first update, so the test never verifies that two edits are grouped into one entry; also wait until the update entry holds two events or tone down the comment.",
    "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java",
    "quotes": {
-    "plain2": "the wait condition is only `getNotificationIndexes(...).size() == 2`. That condition is already true once the create event and the *first* update are recorded. ... either the comment overstates the test, or the condition should also wait until the update entry holds two events"
+    "plain2": "the wait condition is only `getNotificationIndexes(...).size() == 2`. That condition is already true once the create event and the *first* update are recorded. ... either the comment overstates the test, or the condition should also wait until the update entry holds two events",
+    "pv": "The wait in `showWikiActivityFromUserProfile` only requires a create entry and an update entry. That already holds after the first edit, and an entry with a single event also renders the details and the toggle button. So the test never checks the grouping of the two edits that its comment describes. Wait until the update entry lists two events, or drop the grouping claim from the comment."
    },
    "verdict": "nit",
    "category": "tests",
@@ -311,7 +328,8 @@
    "claim": "The duplicate-entry checks are racy because asynchronously appended entries could arrive before or after the reads; wait until no .notifications-macro-load-more.loading element is present (LOADING_OLDER selector) before reading the list.",
    "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java",
    "quotes": {
-    "plain2": "The final `assertEquals(indexes, getNotificationIndexes(activity, pageTitle))` runs after the toggles. If the old double-loading came back ... the two lists could still be equal. ... Waiting until no `.notifications-macro-load-more.loading` element is present before reading the list would make the duplicate check reliable."
+    "plain2": "The final `assertEquals(indexes, getNotificationIndexes(activity, pageTitle))` runs after the toggles. If the old double-loading came back ... the two lists could still be equal. ... Waiting until no `.notifications-macro-load-more.loading` element is present before reading the list would make the duplicate check reliable.",
+    "pv": "If the second load came back, its entries would be appended asynchronously. Both `List.of(\"update\", \"create\")` and the final `assertEquals(indexes, …)` could then pass before the duplicates show up, so the test would not catch the regression. Waiting until the macro has finished loading (the page object already has a `LOADING_OLDER` selector) before reading the list"
    },
    "verdict": "false",
    "category": "tests",
@@ -335,7 +353,8 @@
    "claim": "WikisUserProfilePage.showActivity(String) would return a previously displayed macro immediately if another wiki's activity is already shown; document this or wait for the old element to go stale.",
    "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-pageobjects/src/main/java/org/xwiki/wiki/test/po/WikisUserProfilePage.java",
    "quotes": {
-    "plain2": "Clicking a second wiki while one activity is already shown would return the *old* macro straight away. ... A one-line note in the Javadoc, or waiting for the old element to go stale, would make the page object safer to reuse."
+    "plain2": "Clicking a second wiki while one activity is already shown would return the *old* macro straight away. ... A one-line note in the Javadoc, or waiting for the old element to go stale, would make the page object safer to reuse.",
+    "pv": "`showActivity(String)` waits only until some `.notifications-macro` exists in `#wikiActivityColumn`. If it is called again on the same page for another wiki, it can return the previous wiki's macro. Wait for the old macro to go stale, or document that it must be called on a freshly loaded page."
    },
    "verdict": "nit",
    "category": "tests",
@@ -380,5 +399,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 1.2202414
+ "cost": 1.2996822
 }

@@ -68,6 +68,28 @@
     }
    },
    "findings": []
+  },
+  "pv": {
+   "hash": "b057a937787bdb00",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F6"
+   ]
   }
  },
  "findings": {
@@ -75,7 +97,8 @@
    "claim": "cacheSelection is now also called for the iframe-based editor, which never had the bug and already restores the selection through CKEditor's lock/unlock; limit the call to in-line editors or document that it is meant for both.",
    "location": "xwiki-platform-core/xwiki-platform-ckeditor/xwiki-platform-ckeditor-plugins/src/main/webjar/xwiki-macro/plugin.js:367",
    "quotes": {
-    "plain2": "`xwiki-macro/plugin.js:367` calls `cacheSelection` whatever the editor type. In the iframe editor, `isEditingAreaFocused` is also true ... So now two restores run on focus ... Either limit the call to `editor.editable().isInline()`, or say in the javadoc/comment that it's intentionally used for both."
+    "plain2": "`xwiki-macro/plugin.js:367` calls `cacheSelection` whatever the editor type. In the iframe editor, `isEditingAreaFocused` is also true ... So now two restores run on focus ... Either limit the call to `editor.editable().isInline()`, or say in the javadoc/comment that it's intentionally used for both.",
+    "pv": "`_showMacroWizard` calls `cacheSelection` for every editor type, and `isEditingAreaFocused` is also true when the editing iframe is the active element. So the iframe editor now caches the ranges too, and on focus both CKEditor's own unlock and the capture focus listener restore the selection... Either guard the call with `editor.editable().isInline()` or say in the javadoc that it is meant for both editors."
    },
    "verdict": "nit",
    "category": "design",
@@ -173,7 +196,8 @@
    "claim": "The functional test covers only the submit path; add a test that opens the macro modal, cancels it and then types, to cover the cancel path that now also restores the caret.",
    "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
    "quotes": {
-    "plain2": "It only covers the submit path. Cancelling the modal also goes through `cacheSelection` → `editor.focus()` and now restores the caret differently in the in-line editor. Something like \"open modal, cancel, type\" would be cheap to add"
+    "plain2": "It only covers the submit path. Cancelling the modal also goes through `cacheSelection` → `editor.focus()` and now restores the caret differently in the in-line editor. Something like \"open modal, cancel, type\" would be cheap to add",
+    "pv": "`editMacroWithTheModal` only covers submitting the modal. Cancelling takes a separate path: the nested editables stay, and the caret is restored only by the focus listener applying the cached ranges. A cheap \"open modal, cancel, type\" check would cover that path too."
    },
    "verdict": "nit",
    "category": "tests",
@@ -197,7 +221,8 @@
    "claim": "Add a JavaScript unit test for cacheSelection (it caches only when the editing area is focused, and the focus listener applies and clears the cache) in the existing xwiki-selection JS test suite.",
    "location": "xwiki-platform-core/xwiki-platform-ckeditor/xwiki-platform-ckeditor-plugins/src/test/javascript/xwiki-selection.js",
    "quotes": {
-    "plain2": "There's a JS unit-test suite for this plugin (`ckeditor-plugins/src/test/javascript/xwiki-selection.js`). A small unit test for `cacheSelection` (caches only when the editing area is focused, and the focus listener applies and clears it) would be cheaper and less flaky"
+    "plain2": "There's a JS unit-test suite for this plugin (`ckeditor-plugins/src/test/javascript/xwiki-selection.js`). A small unit test for `cacheSelection` (caches only when the editing area is focused, and the focus listener applies and clears it) would be cheaper and less flaky",
+    "pv": "The new public `cacheSelection` has no Jasmine test, while `src/test/javascript/xwiki-selection.js` already tests this plugin. A unit test that the ranges are cached only when the editing area is focused, and that the focus listener applies them and then clears them, would be cheaper and less flaky than the Docker test alone."
    },
    "verdict": "nit",
    "category": "tests",
@@ -290,5 +315,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 0.7580734
+ "cost": 0.8221742
 }

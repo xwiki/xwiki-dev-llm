@@ -1,6 +1,6 @@
 {
  "id": "h360",
- "next": 5,
+ "next": 8,
  "arms": {
   "plain2": {
    "hash": "70e900016817003d",
@@ -21,6 +21,17 @@
     "F2",
     "F3",
     "F4"
+   ]
+  },
+  "pv": {
+   "hash": "99ef5ef35a377ab6",
+   "gt": {},
+   "findings": [
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7"
    ]
   }
  },
@@ -77,7 +88,8 @@
    "claim": "The InlineFilterListener class Javadoc only mentions skipping begin/endDocument events; update it to describe that the listener also drops section/paragraph events and makes macros inline.",
    "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/listener/InlineFilterListener.java:24",
    "quotes": {
-    "lite": "The class Javadoc still says \"Wrap a listener and skip begin/endDocument events\". The class also drops section and paragraph events, and with this change it turns macros inline. Update it to describe what the listener does now."
+    "lite": "The class Javadoc still says \"Wrap a listener and skip begin/endDocument events\". The class also drops section and paragraph events, and with this change it turns macros inline. Update it to describe what the listener does now.",
+    "pv": "The class Javadoc of this public API class still says only \"skip begin/endDocument events\". It already left out the skipped sections and paragraphs, and it now also doesn't say that macros are forced inline. Update it to describe what the listener does now."
    },
    "verdict": "nit",
    "category": "style",
@@ -101,7 +113,8 @@
    "claim": "InlineFilterListenerTest uses a wildcard static import of JUnit Assertions, unlike the rest of the repo; import assertEquals by name instead.",
    "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/InlineFilterListenerTest.java:31",
    "quotes": {
-    "lite": "`import static org.junit.jupiter.api.Assertions.*;` is the only star import of JUnit 5 `Assertions` in the repo; the other tests import each assertion by name. Use `import static org.junit.jupiter.api.Assertions.assertEquals;`."
+    "lite": "`import static org.junit.jupiter.api.Assertions.*;` is the only star import of JUnit 5 `Assertions` in the repo; the other tests import each assertion by name. Use `import static org.junit.jupiter.api.Assertions.assertEquals;`.",
+    "pv": "`import static org.junit.jupiter.api.Assertions.*;` is a star import, the only one of `Assertions` in the repo. Checkstyle's `AvoidStarImport` isn't applied to test sources, so no tool reports it. Import `assertEquals` explicitly."
    },
    "verdict": "nit",
    "category": "style",
@@ -120,7 +133,81 @@
     "required": "no"
    },
    "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "No XHTML-parser test covers the new forced-inline behaviour on the link-label path, because link10.test puts the macro inside a <p>; add an xhtml10 test with a macro comment in a top-level <a> label that goes through onMacroBlock.",
+   "location": "xwiki-rendering-syntaxes/xwiki-rendering-syntax-xhtml/src/main/java/org/xwiki/rendering/internal/parser/xhtml/wikimodel/XHTMLXWikiGeneratorListener.java:110",
+   "quotes": {
+    "pv": "No XHTML-parser test exercises the new forced-inline behaviour on the link-label path. `xhtml10/specific/link/link10.test` puts the macro inside a `<p>`, so it comes out inline either way. Only a macro comment in a label that is not inside a block element (e.g. a top-level `<a>`) goes through `onMacroBlock`... Consider adding such an `xhtml10` test case."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "XHTMLXWikiGeneratorListener is not touched by the change, and the new forced-inline behaviour is already covered by InlineFilterListenerTest.onMacro, which fails if the line is reverted. The finding's claim that a macro comment in a top-level <a> label reaches the label with inline=false (via onMacroBlock) cannot be traced to a concrete path, so the tie-break applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "The comment `// Force inline to true.` only restates the code; replace it with the reason (everything this listener passes on ends up in inline content such as a link label, so a macro cannot be standalone).",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/listener/InlineFilterListener.java:70",
+   "quotes": {
+    "pv": "`// Force inline to true.` only restates the call. Give the reason instead: everything this listener passes on ends up in inline content (e.g. a link label), so a macro cannot be standalone there."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The comment `// Force inline to true.` only restates the call and gives no reason, so the finding is correct. But this is comment polish: the cited rule is mainly about not justifying code by its history or by a link, which this comment doesn't do, so none of R1–R4 clearly holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/code-comments.md#Code comment policy",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-comments.md#Code comment policy"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "The test method `beginParagraph()` also checks that document events are dropped; rename it to something like `filtersDocumentAndParagraphEvents` so the name matches what it covers.",
+   "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/InlineFilterListenerTest.java:41",
+   "quotes": {
+    "pv": "The test `beginParagraph()` also checks that the begin/end document events are dropped. A name like `filtersDocumentAndParagraphEvents` would describe what it covers."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The test named beginParagraph() does also check that the begin/end document events are dropped, so a broader name would fit better. Test naming is not something R1–R4 covers.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
   }
  },
- "cost": 0.3641044
+ "cost": 0.627332
 }

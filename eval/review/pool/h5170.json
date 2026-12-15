@@ -80,6 +80,35 @@
     "F7",
     "F8"
    ]
+  },
+  "pv": {
+   "hash": "a97e0c3d145f5da4",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "The new public role `TransformationExecutor` and the new public method `RenderingScriptService#transform(XDOM)` have `@since 18.1.0RC1` but no `@Unstable`. Add `@Unstable` to both."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F5",
+    "F6",
+    "F8",
+    "F10",
+    "F13",
+    "F14",
+    "F15"
+   ]
   }
  },
  "findings": {
@@ -89,7 +118,8 @@
    "quotes": {
     "inputs2": "`execute()` runs the transformations through `AuthorExecutor` with `getCurrentUserReference()` as content author, and neither `RenderingScriptService#transform` nor `execute()` checks the rights of the context author ... Switch to the current user only when `ContextualAuthorizationManager#hasAccess(Right.PROGRAM)` holds for the context author",
     "plain2": "Script rights can be turned into programming rights: content runs as the current user, not the script author ... Run with the current **author** ... Only allow the \"current user as author\" mode when the caller has programming rights.",
-    "lite": "`RenderingScriptService#transform` gives any script with Script Right an executor whose `execute()` runs the transformations through `AuthorExecutor` with the current user as content author, even with `withRestricted(false)`. Neither the script service nor the executor checks the rights of the context author... fall back to the context author when the calling script's author lacks Programming Right"
+    "lite": "`RenderingScriptService#transform` gives any script with Script Right an executor whose `execute()` runs the transformations through `AuthorExecutor` with the current user as content author, even with `withRestricted(false)`. Neither the script service nor the executor checks the rights of the context author... fall back to the context author when the calling script's author lacks Programming Right",
+    "pv": "`execute()` runs the transformations through `AuthorExecutor` with the **current user** as content author (`getCurrentUserReference()`), not the author of the script that called `$services.rendering.transform(...)`. `DefaultAuthorExecutor.before()` also clears the dropped-permissions markers. ... Or allow the current-user-as-author mode only when the caller has programming right"
    },
    "verdict": "real",
    "category": "bug",
@@ -116,7 +146,8 @@
    "claim": "Restricted mode defaults to false and scripts can disable it via withRestricted(false); the default should come from the current RenderingContext.isRestricted() and callers should only be able to make it stricter.",
    "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutor.java",
    "quotes": {
-    "plain2": "`TransformationContext.isRestricted()` defaults to `false`, and `withRestricted(boolean)` is open to scripts. ... The default should come from the current `RenderingContext.isRestricted()`, and callers should only be able to make it stricter, never looser."
+    "plain2": "`TransformationContext.isRestricted()` defaults to `false`, and `withRestricted(boolean)` is open to scripts. ... The default should come from the current `RenderingContext.isRestricted()`, and callers should only be able to make it stricter, never looser.",
+    "pv": "The transformation context starts with `restricted = false` and nothing reads `RenderingContext.isRestricted()`. ... `withRestricted(false)` is accepted from any caller. Default `restricted` from the current rendering context, and let callers only tighten it."
    },
    "verdict": "false",
    "category": "design",
@@ -140,7 +171,8 @@
    "claim": "The transformation-api module uses DocumentAccessBridge, AuthorExecutor and DocumentReference without declaring xwiki-platform-bridge, security-authorization-api and model-api dependencies in its pom, so it likely does not compile; add them.",
    "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/pom.xml",
    "quotes": {
-    "plain2": "`DefaultTransformationExecutor`, `XWikiTransformationContext`, `TransformationExecutor` and the test use classes from three modules that this module's `pom.xml` doesn't declare ... Please run `mvn -B -ntp clean install` on the module."
+    "plain2": "`DefaultTransformationExecutor`, `XWikiTransformationContext`, `TransformationExecutor` and the test use classes from three modules that this module's `pom.xml` doesn't declare ... Please run `mvn -B -ntp clean install` on the module.",
+    "pv": "The transformation-api code now uses `DocumentAccessBridge`, `AuthorExecutor` and `DocumentReference` directly, but the pom does not declare `xwiki-platform-bridge`, `xwiki-platform-security-authorization-api` or `xwiki-platform-model-api`. ... Declare the dependencies the module uses directly"
    },
    "verdict": "real",
    "category": "bug",
@@ -189,7 +221,8 @@
    "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/test/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutorTest.java:86",
    "quotes": {
     "inputs2": "`DefaultTransformationExecutorTest` still passes if `execute()` calls `transformationManager.performTransformations` directly without going through `AuthorExecutor`. ... Make the transformation observable only through the author-executor call ... and cover the `catch` that wraps failures in `TransformationException`",
-    "plain2": "`DefaultTransformationExecutorTest` only checks the content document indirectly, through the `eq(...)` stub on `authorExecutor`. There is no test for: who the author is (the security-relevant part); the `withRestricted` behaviour; the error path"
+    "plain2": "`DefaultTransformationExecutorTest` only checks the content document indirectly, through the `eq(...)` stub on `authorExecutor`. There is no test for: who the author is (the security-relevant part); the `withRestricted` behaviour; the error path",
+    "pv": "No test covers `execute()` wrapping a failure into `TransformationException`. Add one test for each."
    },
    "verdict": "real",
    "category": "tests",
@@ -216,7 +249,8 @@
    "claim": "RenderingScriptServiceTest does not exercise the new transform(XDOM) script method; add a test.",
    "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/test/java/org/xwiki/rendering/script/RenderingScriptServiceTest.java",
    "quotes": {
-    "plain2": "**No test for the new script method.** `RenderingScriptServiceTest` doesn't exercise `transform(XDOM)`."
+    "plain2": "**No test for the new script method.** `RenderingScriptServiceTest` doesn't exercise `transform(XDOM)`.",
+    "pv": "Untested paths: - No test covers `RenderingScriptService.transform(XDOM)`. ... Add one test for each."
    },
    "verdict": "real",
    "category": "tests",
@@ -267,7 +301,8 @@
    "quotes": {
     "inputs2": "`getAvailableParserSyntaxes`, `getAvailableRendererSyntaxes`, `resolveSyntax` and `resolveMacroId` now catch `Exception` instead of `ComponentLookupException` / `ParseException`. A runtime error ... now silently becomes an empty list or `null` ... Keep the specific checked types",
     "plain2": "`catch (ComponentLookupException)` and `catch (ParseException)` became `catch (Exception)` in four places. This now also hides `RuntimeException`s ... Catch the checked exceptions only.",
-    "lite": "The catches in `getAvailableParserSyntaxes`, `getAvailableRendererSyntaxes`, `resolveSyntax` and `resolveMacroId` were widened from `ComponentLookupException`/`ParseException` to `Exception`. A RuntimeException ... now turns into an empty list or `null` instead of propagating... keep the narrow catches."
+    "lite": "The catches in `getAvailableParserSyntaxes`, `getAvailableRendererSyntaxes`, `resolveSyntax` and `resolveMacroId` were widened from `ComponentLookupException`/`ParseException` to `Exception`. A RuntimeException ... now turns into an empty list or `null` instead of propagating... keep the narrow catches.",
+    "pv": "`catch (ComponentLookupException)` and `catch (ParseException)` became `catch (Exception)` in four places (lines 110, 125, 210, 281). Runtime exceptions are now logged and turned into an empty list or `null` instead of propagating ... Catch only the checked exceptions."
    },
    "verdict": "nit",
    "category": "design",
@@ -315,7 +350,8 @@
    "claim": "getAvailableParserSyntaxes()/getAvailableRendererSyntaxes() now return immutable lists via Stream.toList() instead of mutable ArrayLists, a behaviour change of a public script API that can break callers modifying the result.",
    "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-xwiki/src/main/java/org/xwiki/rendering/script/RenderingScriptService.java",
    "quotes": {
-    "plain2": "`getAvailableParserSyntaxes()` and `getAvailableRendererSyntaxes()` now return immutable lists (`Stream.toList()`) where they used to return a mutable `ArrayList`. A script that called `.add()`/`.remove()` on the result will now fail."
+    "plain2": "`getAvailableParserSyntaxes()` and `getAvailableRendererSyntaxes()` now return immutable lists (`Stream.toList()`) where they used to return a mutable `ArrayList`. A script that called `.add()`/`.remove()` on the result will now fail.",
+    "pv": "`getAvailableParserSyntaxes()` and `getAvailableRendererSyntaxes()` now return unmodifiable lists (`Stream.toList()`) instead of an `ArrayList`. This changes the public script API's behaviour for any script that modifies the result ... Keep returning a mutable list, or mention the change in the commit."
    },
    "verdict": "real",
    "category": "design",
@@ -387,7 +423,8 @@
    "claim": "TransformationExecutor Javadoc does not state that the PER_LOOKUP stateful instance is single-use and must be looked up fresh per execution; document it.",
    "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/transformation/TransformationExecutor.java",
    "quotes": {
-    "plain2": "`DefaultTransformationExecutor` is `PER_LOOKUP` and keeps mutable state. The `TransformationExecutor` Javadoc doesn't say an instance must be looked up fresh for each execution and not reused or shared."
+    "plain2": "`DefaultTransformationExecutor` is `PER_LOOKUP` and keeps mutable state. The `TransformationExecutor` Javadoc doesn't say an instance must be looked up fresh for each execution and not reused or shared.",
+    "pv": "`TransformationExecutor` is single-use: `DefaultTransformationExecutor` is `PER_LOOKUP` and keeps a mutable context that `execute()` never resets. The role Javadoc doesn't say so ... Document that each execution needs a fresh instance obtained through a `Provider`."
    },
    "verdict": "nit",
    "category": "design",
@@ -411,7 +448,8 @@
    "claim": "id, syntax and targetSyntax are not defaulted from the current rendering context when the caller omits them, though some macros rely on TransformationContext#getId(); add defaults or document null behaviour.",
    "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutor.java",
    "quotes": {
-    "plain2": "`withId` is optional, and nothing fills `id`, `syntax` or `targetSyntax` from the current rendering context when the caller leaves them out. Some macros rely on `TransformationContext#getId()` ... Consider defaults, or document what happens when they are `null`."
+    "plain2": "`withId` is optional, and nothing fills `id`, `syntax` or `targetSyntax` from the current rendering context when the caller leaves them out. Some macros rely on `TransformationContext#getId()` ... Consider defaults, or document what happens when they are `null`.",
+    "pv": "When the caller does not set the id, syntax or target syntax, nothing fills them from the current rendering or transformation context. `VelocityMacro` maps a `null` id to the shared `\"unknown namespace\"` ... Default these values from the current context, or document what happens when they are `null`."
    },
    "verdict": "false",
    "category": "design",
@@ -435,7 +473,8 @@
    "claim": "The @SuppressWarnings(\"null\") in DefaultTransformationExecutorTest appears unnecessary and should be removed.",
    "location": "xwiki-platform-core/xwiki-platform-rendering/xwiki-platform-rendering-transformations/xwiki-platform-rendering-transformation-api/src/test/java/org/xwiki/rendering/internal/transformation/DefaultTransformationExecutorTest.java",
    "quotes": {
-    "plain2": "`@SuppressWarnings(\"null\")` in the test looks unnecessary."
+    "plain2": "`@SuppressWarnings(\"null\")` in the test looks unnecessary.",
+    "pv": "`@SuppressWarnings(\"null\")` on the test method has nothing in its body that needs it. Remove it."
    },
    "verdict": "false",
    "category": "style",
@@ -480,5 +519,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 1.2168037999999999
+ "cost": 1.34296
 }

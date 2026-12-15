@@ -44,6 +44,21 @@
     "F1",
     "F6"
    ]
+  },
+  "pv": {
+   "hash": "4ebf71d2705ce4fa",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The placeholder `ListState` / `DefinitionListState` pushed when an item arrives with no enclosing list is never popped. ... So for the rest of the document `isInList()` / `isInDefinitionList()` stay `true` and `getListDepth()` / `getDefinitionListDepth()` stay one level too high. ... Drop the placeholder at the next event that is not an item, not in the matching `end*()`"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F5",
+    "F6"
+   ]
   }
  },
  "findings": {
@@ -53,7 +68,8 @@
    "quotes": {
     "inputs2": "The same `isEmpty()` / `push()` guard and comment is added four times (twice per deque). Two private helpers such as `currentListState()` / `currentDefinitionListState()` that create the state when missing and return `peek()` would keep the fallback in one place",
     "plain2": "The same 4-line guard and comment appear four times. Small private helpers such as `currentListState()` and `currentDefinitionListState()`, which push the placeholder when the stack is empty and return `peek()`, would remove the duplication.",
-    "lite": "The same four-line \"push a state if the deque is empty\" block, comment included, is copied four times. One private helper per deque would keep the guard, and the fix for point 1, in one place."
+    "lite": "The same four-line \"push a state if the deque is empty\" block, comment included, is copied four times. One private helper per deque would keep the guard, and the fix for point 1, in one place.",
+    "pv": "The same 4-line guard and comment are copied four times. Two private helpers (e.g. `currentListState()` / `currentDefinitionListState()`) that push the placeholder when the stack is empty and return `peek()` would remove the duplication"
    },
    "verdict": "nit",
    "category": "style",
@@ -78,7 +94,8 @@
    "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListener.java:281",
    "quotes": {
     "inputs2": "The comment \"Avoid a null pointer exception. The result might be wrong but at least it won't break.\" names the symptom but not the input that reaches it: a parser (e.g. for Confluence content) sending list items or definition terms/descriptions without an enclosing list. Say that",
-    "plain2": "The comment should say when this happens (rendering a list item, term or description block on its own, without its parent list) rather than only \"avoid a null pointer exception\"."
+    "plain2": "The comment should say when this happens (rendering a list item, term or description block on its own, without its parent list) rather than only \"avoid a null pointer exception\".",
+    "pv": "\"Avoid a null pointer exception. The result might be wrong but at least it won't break.\" names the symptom, not the case it handles. Say that the item, term or description was reached with no enclosing list"
    },
    "verdict": "nit",
    "category": "conventions",
@@ -155,7 +172,8 @@
    "claim": "The tests only drive the listener directly; add a rendering-level test (e.g. rendering an orphan ListItemBlock/DefinitionTermBlock with xwiki/2.1 and plain renderers) to cover the user-visible scenario and pin end-to-end output.",
    "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListenerTest.java",
    "quotes": {
-    "plain2": "The NPE was reported through rendering, but the tests only drive the listener directly. A small rendering test, such as one rendering a bare `ListItemBlock` or `DefinitionTermBlock` with the xwiki/2.1 and plain renderers (or a `.test` fixture if the parsers can produce one), would guard the real scenario."
+    "plain2": "The NPE was reported through rendering, but the tests only drive the listener directly. A small rendering test, such as one rendering a bare `ListItemBlock` or `DefinitionTermBlock` with the xwiki/2.1 and plain renderers (or a `.test` fixture if the parsers can produce one), would guard the real scenario.",
+    "pv": "The new tests only drive the listener directly, but the issue happens when rendering. A rendering test (a bare `ListItemBlock` / `DefinitionTermBlock` through the xwiki/2.1 and plain-text renderers) would prove the crash is gone end to end and pin down what the renderers print for an orphan item."
    },
    "verdict": "nit",
    "category": "tests",
@@ -179,7 +197,8 @@
    "claim": "The new tests only check the listener state while the orphan items are open; they should also check it afterwards (e.g. isInList() is false after the last orphan item, and a following beginList gives getListDepth() == 1).",
    "location": "xwiki-rendering-api/src/test/java/org/xwiki/rendering/listener/chaining/BlockStateChainingListenerTest.java:195",
    "quotes": {
-    "lite": "The new tests check the state only while the orphan items are open. They never check it after the run, for example that `isInList()` is false after the last orphan item, or that a following `beginList` gives `getListDepth() == 1`. So the problem in point 1 goes unnoticed."
+    "lite": "The new tests check the state only while the orphan items are open. They never check it after the run, for example that `isInList()` is false after the last orphan item, or that a following `beginList` gives `getListDepth() == 1`. So the problem in point 1 goes unnoticed.",
+    "pv": "Add assertions on `isInList()` / `getListDepth()` after the last `end*()`, and a case where an orphan item is followed by a real `beginList`/`endList`."
    },
    "verdict": "nit",
    "category": "tests",
@@ -200,5 +219,5 @@
    "decidedBy": "Q2"
   }
  },
- "cost": 0.5584825999999999
+ "cost": 0.6244951999999999
 }

@@ -56,6 +56,23 @@
     "F1",
     "F4"
    ]
+  },
+  "pv": {
+   "hash": "89f187bfe372029e",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3"
+   ]
   }
  },
  "findings": {
@@ -65,7 +82,8 @@
    "quotes": {
     "plain2": "Use a loop instead of recursion for the retry (`EmbeddableComponentManager.java:333-341`). `getInstance()` calls itself from its own catch block. If a component kept being re-registered under heavy churn, each retry would add a stack frame with no limit. A `while (true) { try { return getRegisteredInstance(...); } catch (UnregisteredComponentException e) { /* retry */ } }` behaves the same",
     "inputs2": "The retry after `UnregisteredComponentException` calls the public, overridable `getInstance(roleType, roleHint)` again instead of looping on the new private `getRegisteredInstance()`. A loop says \"look up the current entry again\" more directly, adds no stack frame for each concurrent replacement, and doesn't go back through a method a subclass could override",
-    "lite": "The retry after `UnregisteredComponentException` calls the public, overridable `getInstance(Type, String)` recursively, with no limit. Each retry adds a stack frame and goes back through any override of that method ... Retry in a local loop instead: `while (true) { try { return getRegisteredInstance(roleType, roleHint); } catch (UnregisteredComponentException e) { /* look it up again */ } }`"
+    "lite": "The retry after `UnregisteredComponentException` calls the public, overridable `getInstance(Type, String)` recursively, with no limit. Each retry adds a stack frame and goes back through any override of that method ... Retry in a local loop instead: `while (true) { try { return getRegisteredInstance(roleType, roleHint); } catch (UnregisteredComponentException e) { /* look it up again */ } }`",
+    "pv": "The retry in `getInstance(Type, String)` calls itself from its own `catch (UnregisteredComponentException)` block, adding a stack frame per retry. A `while (true) { try { return getRegisteredInstance(roleType, roleHint); } catch (UnregisteredComponentException e) { /* look up again */ } }` loop does the same without growing the stack"
    },
    "verdict": "nit",
    "category": "design",
@@ -113,7 +131,8 @@
    "claim": "When a component has no implementation class, createInstance() still fails with an NPE (descriptor.getImplementation().newInstance()) that becomes the cause; throw an explicit ComponentLookupException explaining the instance was released and there is no implementation class to re-create it, and assert on that message in the test instead of \"[null]\".",
    "location": "xwiki-commons-core/xwiki-commons-component/xwiki-commons-component-default/src/main/java/org/xwiki/component/embed/EmbeddableComponentManager.java:673",
    "quotes": {
-    "plain2": "Fail explicitly when there is no implementation. `releaseComponentWithoutImplementation` locks in a message containing `Failed to lookup component [null] …`, with an NPE from `createInstance()` ... as the cause. ... in `createInstance()`, when `getImplementation() == null`, throw a `ComponentLookupException` saying the component was registered with an instance that has since been released ... The test could then assert on that message instead of `[null]`."
+    "plain2": "Fail explicitly when there is no implementation. `releaseComponentWithoutImplementation` locks in a message containing `Failed to lookup component [null] …`, with an NPE from `createInstance()` ... as the cause. ... in `createInstance()`, when `getImplementation() == null`, throw a `ComponentLookupException` saying the component was registered with an instance that has since been released ... The test could then assert on that message instead of `[null]`.",
+    "pv": "`createInstance()` still fails with an NPE on `descriptor.getImplementation().newInstance()`, so the lookup reports component `[null]` with an NPE as cause, and `releaseComponentWithoutImplementation` locks that message in. Throwing an explicit `ComponentLookupException` from `createInstance()` when `getImplementation() == null` ... would give a meaningful error, and the test could assert on it instead of `[null]`"
    },
    "verdict": "nit",
    "category": "design",
@@ -231,5 +250,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 0.42807100000000003
+ "cost": 0.4951238
 }

@@ -84,6 +84,32 @@
     "F9",
     "F15"
    ]
+  },
+  "pv": {
+   "hash": "b954062324354316",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "An unrecognised `checkRight` value is reported as a plain `false`. `Right.toRight` returns `Right.ILLEGAL` for unknown names, the authorization manager returns `false` for it, and the loop echoes the requested name, so `?checkRight=edti` gives `<right name=\"edti\">false</right>`, which looks exactly like a real denial. Reject unknown names (400) or leave them out of the response"
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "Reject unknown names (400) or leave them out of the response, document the choice, and add a test for it."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F15"
+   ]
   }
  },
  "findings": {
@@ -92,7 +118,8 @@
    "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-api/src/main/java/org/xwiki/rest/resources/pages/PageResource.java:50",
    "quotes": {
     "plain2": "`PageResourceImplTest` calls `getPage(...)` directly with a `List`. Nothing checks that `?checkRight=edit&checkRight=delete` actually binds to the list, or what the XML/JSON output looks like. ... Please add a case to `PageResourceIT` ... that sends the HTTP request and checks the serialized `right` entries.",
-    "inputs2": "No test goes through HTTP, so nothing checks the `checkRight` parameter name, repeated values, or how the new `simpleContent` boolean `Right` type comes out in XML and JSON. `PageResourceIT` already sends GET requests ... One assertion there with `?checkRight=view&checkRight=edit` would cover all three."
+    "inputs2": "No test goes through HTTP, so nothing checks the `checkRight` parameter name, repeated values, or how the new `simpleContent` boolean `Right` type comes out in XML and JSON. `PageResourceIT` already sends GET requests ... One assertion there with `?checkRight=view&checkRight=edit` would cover all three.",
+    "pv": "The only test calls `getPage(..., List)` directly. Nothing checks that repeated `?checkRight=` parameters bind to the list, or what the serialized `right` elements look like in XML/JSON, which is what clients will rely on. Consider a case in `PageResourceIT`, with a user lacking edit right so that a `false` value is exercised."
    },
    "verdict": "nit",
    "category": "tests",
@@ -119,7 +146,8 @@
    "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/main/java/org/xwiki/rest/internal/resources/pages/PageTranslationResourceImpl.java:48",
    "quotes": {
     "plain2": "It doesn't apply to the page translation resource (`PageTranslationResourceImpl`), which still uses the 8-arg `toRestPage`. It also doesn't apply to the `Page` returned by PUT ... Either support it there too, or state the scope explicitly in the JIRA issue and the REST docs.",
-    "inputs2": "The translation endpoint (`/translations/{lang}`) and the PUT response return the same `Page` model, but their `rights` list is always empty. Add `checkRight` to `PageTranslationResource#getPageTranslation`, or document that only `GET /pages/{page}` fills it."
+    "inputs2": "The translation endpoint (`/translations/{lang}`) and the PUT response return the same `Page` model, but their `rights` list is always empty. Add `checkRight` to `PageTranslationResource#getPageTranslation`, or document that only `GET /pages/{page}` fills it.",
+    "pv": "Only GET page accepts `checkRight`; `PageTranslationResourceImpl` still calls the 8-arg `toRestPage`. Is that scope intended? If so, state it in the issue and the REST documentation."
    },
    "verdict": "nit",
    "category": "design",
@@ -167,7 +195,8 @@
    "claim": "Naming the XSD type `Right` generates org.xwiki.rest.model.jaxb.Right which clashes with org.xwiki.security.authorization.Right, forcing fully qualified names; rename it (e.g. PageRight/AccessRight) before it becomes API.",
    "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-model",
    "quotes": {
-    "plain2": "Naming the XSD type `Right` creates a generated `org.xwiki.rest.model.jaxb.Right` that clashes with `org.xwiki.security.authorization.Right`. ... This is cheap to change now and impossible later. Consider a less ambiguous name such as `PageRight` or `AccessRight`."
+    "plain2": "Naming the XSD type `Right` creates a generated `org.xwiki.rest.model.jaxb.Right` that clashes with `org.xwiki.security.authorization.Right`. ... This is cheap to change now and impossible later. Consider a less ambiguous name such as `PageRight` or `AccessRight`.",
+    "pv": "Naming the XSD type `Right` generates `org.xwiki.rest.model.jaxb.Right`, which clashes with `org.xwiki.security.authorization.Right` and forces fully qualified names in `ModelFactory` and the test. ... Consider a distinct name (e.g. `PageRight`)"
    },
    "verdict": "false",
    "category": "design",
@@ -191,7 +220,8 @@
    "claim": "Consider wrapping the repeated right elements in a <rights> container element, consistent with Objects/Attachments in the existing model, instead of a flat repeated right element in Page.",
    "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-model",
    "quotes": {
-    "plain2": "Also consider whether `<rights><right …/></rights>` would fit the existing model better (compare `Objects`/`Attachments`); a flat repeated `right` element sitting directly in `Page` is a little unusual there."
+    "plain2": "Also consider whether `<rights><right …/></rights>` would fit the existing model better (compare `Objects`/`Attachments`); a flat repeated `right` element sitting directly in `Page` is a little unusual there.",
+    "pv": "Also, `right` repeats directly under `Page`, while `Objects`, `Attachments` and `Hierarchy` use a wrapper type. Consider ... a `<rights>` wrapper while the format can still change."
    },
    "verdict": "false",
    "category": "design",
@@ -217,7 +247,8 @@
    "quotes": {
     "plain2": "`ModelFactory.java:771` (the new `toRestPage` signature) is 121 characters, over the 120 limit. ModelFactory is in the module's checkstyle suppressions, so the build won't catch it. Please wrap it anyway.",
     "inputs2": "Line 771 is 121 characters long. `ModelFactory.java` is excluded from Checkstyle in this module, so the build does not flag it; move `throws XWikiException` to its own line.",
-    "lite": "The signature line of the new `toRestPage(..., List<String> checkRights)` overload is 121 characters. `ModelFactory.java` is in the module's Checkstyle exclusion list, so the build won't flag it. Wrap the `throws XWikiException` onto the next line."
+    "lite": "The signature line of the new `toRestPage(..., List<String> checkRights)` overload is 121 characters. `ModelFactory.java` is in the module's Checkstyle exclusion list, so the build won't flag it. Wrap the `throws XWikiException` onto the next line.",
+    "pv": "Line 771 is 121 characters, over the 120 limit, and the Checkstyle exclusion hides it; wrap `throws XWikiException` onto the next line."
    },
    "verdict": "real",
    "category": "style",
@@ -245,7 +276,8 @@
    "quotes": {
     "plain2": "The new public `toRestPage(..., List<String> checkRights)` overload has neither. ModelFactory is internal, but a short Javadoc saying that `checkRights` holds right names evaluated for the current user would help.",
     "inputs2": "The new public `toRestPage(..., List<String> checkRights)` overload, which other code calls, has no `@since 18.1.0RC1`.",
-    "lite": "The new public `toRestPage(..., List<String> checkRights)` overload is called from other resources but has no `@since`. A new member added to an existing class carries one, in `internal` code too."
+    "lite": "The new public `toRestPage(..., List<String> checkRights)` overload is called from other resources but has no `@since`. A new member added to an existing class carries one, in `internal` code too.",
+    "pv": "The new public `toRestPage(..., List<String> checkRights)` overload has no `@since 18.1.0RC1` and no Javadoc for `checkRights`; `ModelFactory` is excluded from Checkstyle, so the build won't flag it."
    },
    "verdict": "real",
    "category": "conventions",
@@ -452,7 +484,8 @@
    "claim": "The new PageResourceImplTest class Javadoc carries an @since 18.1.0RC1 tag, which test classes should not have; remove it.",
    "location": "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server/src/test/java/org/xwiki/rest/internal/resources/pages/PageResourceImplTest.java:68",
    "quotes": {
-    "lite": "The new test class's Javadoc has `@since 18.1.0RC1`. Tests carry no `@since` because nothing calls them, so remove it."
+    "lite": "The new test class's Javadoc has `@since 18.1.0RC1`. Tests carry no `@since` because nothing calls them, so remove it.",
+    "pv": "Tests carry no `@since`, so the one on `PageResourceImplTest` can go."
    },
    "verdict": "real",
    "category": "conventions",
@@ -475,5 +508,5 @@
    "decidedBy": "Q2"
   }
  },
- "cost": 1.2542988000000002
+ "cost": 1.3454910000000002
 }

@@ -63,6 +63,25 @@
     "F4",
     "F12"
    ]
+  },
+  "pv": {
+   "hash": "064543be33a48cc4",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F5",
+    "F6",
+    "F7",
+    "F9",
+    "F12"
+   ]
   }
  },
  "findings": {
@@ -72,7 +91,8 @@
    "quotes": {
     "plain2": "These public methods still do `xObjects.get(classReference)` on the raw key: getXObjects(DocumentReference) (~L3059), getXObjectSize(DocumentReference) (~L3019), getXObject(DocumentReference, String, String, boolean) (~L3347), addXObject... removeXObjects(DocumentReference) (~L8390)... renameProperties(DocumentReference, Map) (~L6180)... Please run every DocumentReference-keyed access to xObjects through resolveClassReference",
     "inputs2": "getXObjects(DocumentReference), getXObjectSize, the key/value getXObject(…, failover), renameProperties and removeXObjects(DocumentReference) still read xObjects with the raw key... The failover of getXObject(ref, key, value, true) now resolves while its key search does not, so it can return a local object that does not match key/value",
-    "lite": "`getXObjects(DocumentReference)`, `getXObjectSize(DocumentReference)`, the key/value `getXObject(DocumentReference, String, String, boolean)`, `removeXObjects(DocumentReference)`, `renameProperties` and the deprecated `addXObject(DocumentReference, BaseObject)` still look up `xObjects` with the raw reference. ... Apply `resolveClassReference` in those accessors as well."
+    "lite": "`getXObjects(DocumentReference)`, `getXObjectSize(DocumentReference)`, the key/value `getXObject(DocumentReference, String, String, boolean)`, `removeXObjects(DocumentReference)`, `renameProperties` and the deprecated `addXObject(DocumentReference, BaseObject)` still look up `xObjects` with the raw reference. ... Apply `resolveClassReference` in those accessors as well.",
+    "pv": "`getXObjects(DocumentReference)`, `getXObjectSize(DocumentReference)`, `removeXObjects(DocumentReference)`, `getXObject(DocumentReference, String, String, boolean)`, `renameProperties(DocumentReference, Map)` and the deprecated ... still use the raw reference as the key. ... Before this change those calls found it, so this is a regression. Route every `DocumentReference`-keyed access to `xObjects` through `resolveClassReference`."
    },
    "verdict": "real",
    "category": "bug",
@@ -97,7 +117,8 @@
    "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:8436",
    "quotes": {
     "plain2": "Also, removeXObjects(EntityReference) (~L8436) uses getCurrentReferenceDocumentReferenceResolver() instead of resolveClassReference, so a DocumentReference from another wiki is not moved to the document's wiki.",
-    "inputs2": "Send every class-reference access to xObjects through resolveClassReference (the EntityReference overloads too)"
+    "inputs2": "Send every class-reference access to xObjects through resolveClassReference (the EntityReference overloads too)",
+    "pv": "`getXObjects(EntityReference)`/`removeXObjects(EntityReference)` go through the \"current\" resolver, which leaves an absolute reference unchanged."
    },
    "verdict": "nit",
    "category": "bug",
@@ -122,7 +143,8 @@
    "location": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/doc/XWikiDocumentMockitoTest.java",
    "quotes": {
     "plain2": "Please extend it, as explained in the main issue, to getXObjects, getXObjectSize, setXObjects and removeXObjects with the other wiki's reference. With the code as it is, the getXObjects, getXObjectSize and removeXObjects assertions would fail",
-    "inputs2": "and assert getXObjects/removeXObjects with the other-wiki reference in the test."
+    "inputs2": "and assert getXObjects/removeXObjects with the other-wiki reference in the test.",
+    "pv": "The new test `cloneWithXObject` checks only `getXObject` with the other wiki's reference. Assertions on `getXObjects`, `getXObjectSize`, `removeXObjects`, and on `setXObjects` followed by a read, using `xclassReference`, would fail today and expose point 1. Add them."
    },
    "verdict": "nit",
    "category": "tests",
@@ -172,7 +194,8 @@
    "claim": "createXObject now loads the class definition from the document's wiki rather than the wiki the caller named (so it may produce a plain BaseObject without a custom class); mention this visible behavior change in the issue or release notes.",
    "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:2995",
    "quotes": {
-    "plain2": "But it is a visible change: creating a xwiki:Some.Class object on a document in a subwiki where that class doesn't exist now gives a plain BaseObject with no class-specific custom class... I'd only mention this in the issue or release notes."
+    "plain2": "But it is a visible change: creating a xwiki:Some.Class object on a document in a subwiki where that class doesn't exist now gives a plain BaseObject with no class-specific custom class... I'd only mention this in the issue or release notes.",
+    "pv": "creating an `xwiki:Some.Class` object on a document in a subwiki loads the class definition from the subwiki, not from the wiki the caller named, and gives a plain `BaseObject` when the class is missing there. ... it changes behavior visibly: mention it on the issue or in the release notes."
    },
    "verdict": "false",
    "category": "design",
@@ -197,7 +220,8 @@
    "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:9418",
    "quotes": {
     "plain2": "DocumentReference#setWikiReference(WikiReference) exists and is already used for the same purpose in cloneXObjects... Using it here would be simpler than replaceParent(...). That copy-paste in cloneXObjects could then call resolveClassReference too.",
-    "inputs2": "The DocumentReference branch of resolveClassReference re-implements DocumentReference#setWikiReference... Use return classReference.setWikiReference(getDocumentReference().getWikiReference());"
+    "inputs2": "The DocumentReference branch of resolveClassReference re-implements DocumentReference#setWikiReference... Use return classReference.setWikiReference(getDocumentReference().getWikiReference());",
+    "pv": "The `DocumentReference` branch of `resolveClassReference` can be `return classReference.setWikiReference(getDocumentReference().getWikiReference());`. ... `cloneXObjects` uses it for the same purpose, so it could then call `resolveClassReference` instead of repeating the logic."
    },
    "verdict": "nit",
    "category": "style",
@@ -222,7 +246,8 @@
    "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:9416",
    "quotes": {
     "plain2": "The variable name relativeXClassReference is misleading, because the value is an absolute reference.",
-    "inputs2": "The variable relativeXClassReference also holds an absolute reference."
+    "inputs2": "The variable relativeXClassReference also holds an absolute reference.",
+    "pv": "`relativeXClassReference` holds an absolute `DocumentReference` in the document's wiki, so the name is misleading."
    },
    "verdict": "nit",
    "category": "style",
@@ -270,7 +295,8 @@
    "claim": "In createXObject, object.setOwnerDocument(this) is now redundant because addXObject does it, so remove it.",
    "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/XWikiDocument.java:2995",
    "quotes": {
-    "plain2": "object.setOwnerDocument(this) is now redundant because addXObject does it."
+    "plain2": "object.setOwnerDocument(this) is now redundant because addXObject does it.",
+    "pv": "`object.setOwnerDocument(this)` in `createXObject` is now redundant: `addXObject(BaseObject)` calls it itself before reading `getXClassReference()`."
    },
    "verdict": "nit",
    "category": "style",
@@ -344,7 +370,8 @@
    "quotes": {
     "plain2": "The name undersells it. Something like newXObjectWithClassReferenceFromOtherWiki would describe it better.",
     "inputs2": "cloneWithXObject mostly tests newXObject/getXObject with a class reference from another wiki; clone() only comes last. Name it after that case (e.g. newXObjectWithClassReferenceFromOtherWiki) or split it.",
-    "lite": "`cloneWithXObject` mostly checks that `newXObject`/`getXObject` map a class reference from another wiki onto the document's wiki (the clone is only the last step) ... A name such as `newXObjectWithClassReferenceFromOtherWiki` ... would describe ... the change better."
+    "lite": "`cloneWithXObject` mostly checks that `newXObject`/`getXObject` map a class reference from another wiki onto the document's wiki (the clone is only the last step) ... A name such as `newXObjectWithClassReferenceFromOtherWiki` ... would describe ... the change better.",
+    "pv": "Most of `cloneWithXObject` tests creating an object with a class reference from another wiki and looking it up by both references; a name like `newXObjectWithClassReferenceFromOtherWiki` would describe it better."
    },
    "verdict": "nit",
    "category": "tests",
@@ -533,5 +560,5 @@
    "decidedBy": "Q2"
   }
  },
- "cost": 0.931879
+ "cost": 1.0330752
 }

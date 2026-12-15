@@ -2,7 +2,7 @@
 // checkout whose history stops at the pre-review commit; every tool call (the sub-agents' included) is
 // audited afterwards.
 // usage: node run.mjs <cases.json> <case-id> <arm> --plugin <plugin's xwiki/ dir>
-//          [--mode plain|skill] [--model opus] [--worktree <name>] [--timeout-min 50] [--bench dir] [--out dir]
+//          [--mode plain|skill] [--model opus] [--worktree <name>] [--timeout-min 50] [--prior-run <arm>] [--bench dir] [--out dir]
 // mode defaults to `plain` for an arm named plain*, else `skill`; the worktree to repos/<id>-wt-<arm>.
 // Writes runs/<id>/<arm>/: transcript.jsonl, stderr.txt, result.md (the final result), review.md (what is
 // judged), meta.json, status.txt, leak-audit.txt, subagents/*.jsonl (copied from the session's directory).
@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { limitReset } from './lib/claude.mjs';
 import { ensureCaseRepo, ensureWorktree, headOf, resetWorktree } from './lib/checkout.mjs';
-import { claudeConfigDir, isMain, loadCases, parseArgs, reposDir, runDir, writeJson } from './lib/common.mjs';
+import { claudeConfigDir, isMain, loadCases, outRoot, parseArgs, reposDir, runDir, writeJson } from './lib/common.mjs';
 import { extractReview, leaks, parseJsonl, runStats, toolCalls } from './lib/transcript.mjs';
 
 const BLIND = 'Do not post anything anywhere; print the review to stdout. Do not look up the pull request or its comments, do not use gh, and do not fetch anything from github.com. For a JIRA issue use only its title, description and fix versions, never its comments.';
@@ -86,7 +86,16 @@ async function main() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
 
-  const prompt = armPrompt(mode, { repo: c.repo, base, head, cutoff: c.cutoff, pr: c.pr });
+  // --prior-run <arm>: a skill variant that verifies another arm's review instead of writing its own is
+  // given that arm's review.md of the same case (copied to prior/, away from runs/, which holds the other
+  // arms' reviews).
+  let prompt = armPrompt(mode, { repo: c.repo, base, head, cutoff: c.cutoff, pr: c.pr });
+  if (args['prior-run']) {
+    const prior = path.join(outRoot(args), 'prior', `${id}-${arm}.md`);
+    fs.mkdirSync(path.dirname(prior), { recursive: true });
+    fs.copyFileSync(path.join(runDir(args, id, String(args['prior-run'])), 'review.md'), prior);
+    prompt += ` PRIOR REVIEW: ${prior}`;
+  }
   const model = args.model || 'opus';
   const cli = ['-p', prompt, '--model', model, '--output-format', 'stream-json', '--verbose',
     '--permission-mode', 'bypassPermissions', '--setting-sources', '', '--strict-mcp-config',

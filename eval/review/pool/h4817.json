@@ -119,6 +119,42 @@
     "F14",
     "F15"
    ]
+  },
+  "pv": {
+   "hash": "835f1db0d240c186",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "The new public members `RIGHT`, `LEFT`, `panelIsToggled`, `togglePanel`, `getPanelWidth` and `resizePanel` of this existing page object have no Javadoc and no `@since`."
+    },
+    "G4": {
+     "verdict": "hit",
+     "quote": "An enum such as `PanelSide { LEFT, RIGHT }` (holding the element-id prefix) removes both the repetition and the silent fallback."
+    },
+    "G5": {
+     "verdict": "hit",
+     "quote": "The opening braces of `togglePanels`, `resizePanels`, `assertAlmostEqualSize` and the new page-object methods are on the same line, unlike the rest of both files. ... there is no blank line before the constants or between methods"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F7",
+    "F12",
+    "F14",
+    "F16",
+    "F18"
+   ]
   }
  },
  "findings": {
@@ -127,7 +163,8 @@
    "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:54",
    "quotes": {
     "plain2": "`constant` is not a Java keyword, so `xwiki-platform-panels-test-pageobjects` fails to build. These lines were added in the second commit and never fixed... It should be `public static final String`.",
-    "inputs2": "`public static constant String RIGHT/LEFT` is not valid Java, so the page-objects module does not compile and neither new `PanelIT` test can run. ... Use `public static final String` (or the enum from point 7), then run the IT."
+    "inputs2": "`public static constant String RIGHT/LEFT` is not valid Java, so the page-objects module does not compile and neither new `PanelIT` test can run. ... Use `public static final String` (or the enum from point 7), then run the IT.",
+    "pv": "`public static constant String RIGHT/LEFT` does not compile, because `constant` is not a Java modifier. Neither `PageWithPanels` nor `PanelIT` builds at this head. Use `public static final String`."
    },
    "verdict": "real",
    "category": "bug",
@@ -152,7 +189,8 @@
    "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java:242",
    "quotes": {
     "plain2": "`layout.less` defines the column widths in viewport units... `resizePanels` instead expects exactly 200 / 100 / 300 px, with a ±2 px margin. ... compute the expected sizes from `window.innerWidth` ... Then assert the resize *deltas* relative to the starting width.",
-    "inputs2": "`resizePanels` expects absolute widths (100/200/300, then 270/330/210, within 2px), but `layout.less` sizes the columns in `vw`... Compute the expected values from the page: measure the Medium default... and check each resize against the width measured just before the drag."
+    "inputs2": "`resizePanels` expects absolute widths (100/200/300, then 270/330/210, within 2px), but `layout.less` sizes the columns in `vw`... Compute the expected values from the page: measure the Medium default... and check each resize against the width measured just before the drag.",
+    "pv": "`resizePanels` expects fixed pixel widths (200/100/300, then 270/330/210) within ±2px. `layout.less` sets the panel columns in `vw` ... Compute the expected widths from `window.innerWidth` (or the computed CSS width), and assert the resize deltas relative to the starting width."
    },
    "verdict": "nit",
    "category": "tests",
@@ -178,7 +216,8 @@
    "quotes": {
     "plain2": "No wait after `navigate().refresh()` in `togglePanels`. The stored toggle state is applied asynchronously, inside a `require(['jquery'], …)` callback... Wait for the page to be ready... or wait for the attribute value.",
     "inputs2": "After `getDriver().navigate().refresh()` the test reads `aria-expanded` straight away... So the `assertFalse` after the first refresh can fail at random... Use `panelPage.reloadPage()`, which refreshes and calls `waitUntilPageIsReady()`",
-    "lite": "`togglePanels` reloads with `testUtils.getDriver().navigate().refresh()` and asserts the toggle state straight away, but that state is re-applied from localStorage by `applyLocalStorageValues()` ... nothing waits for page JS to be ready, so the assertions can run before it does and the test can flicker ... Use `panelPage.reloadPage()`"
+    "lite": "`togglePanels` reloads with `testUtils.getDriver().navigate().refresh()` and asserts the toggle state straight away, but that state is re-applied from localStorage by `applyLocalStorageValues()` ... nothing waits for page JS to be ready, so the assertions can run before it does and the test can flicker ... Use `panelPage.reloadPage()`",
+    "pv": "After `getDriver().navigate().refresh()`, `panelIsToggled` is read straight away. `flamingo.js` applies the stored toggle state inside an asynchronous `require(['jquery'])` callback ... Use `panelPage.reloadPage()`, which refreshes and then waits for the page to be ready."
    },
    "verdict": "real",
    "category": "tests",
@@ -206,7 +245,8 @@
    "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:89",
    "quotes": {
     "plain2": "`panelIsToggled` checks only the button's `aria-expanded`, not what the user sees... Also assert that `#leftPanels` / `#rightPanels` is shown or hidden, or that the `body` class is right.",
-    "inputs2": "`togglePanels` never checks that a panel column is actually shown or hidden. `panelIsToggled` only reads the toggle button's `aria-expanded`... Add a page-object method such as `isPanelColumnDisplayed(side)` ... and assert it."
+    "inputs2": "`togglePanels` never checks that a panel column is actually shown or hidden. `panelIsToggled` only reads the toggle button's `aria-expanded`... Add a page-object method such as `isPanelColumnDisplayed(side)` ... and assert it.",
+    "pv": "`panelIsToggled` only reads the toggle button's `aria-expanded`. The column is really hidden by the `hideleft`/`hideright` body classes and `display:none`, so the test would still pass if that broke. Also assert that `#leftPanels`/`#rightPanels` is shown or hidden."
    },
    "verdict": "nit",
    "category": "tests",
@@ -281,7 +321,8 @@
    "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:108",
    "quotes": {
     "plain2": "The `+6` in `resizePanel` is unexplained... Explain where 6 comes from (for example half the handle width or the drag start distance), or drop it and assert relative widths with a tolerance.",
-    "inputs2": "`resizePanel` drags by `panelSizeDiff + 6` with an unexplained 6, so `resizePanel(side, n)` does not resize by `n`... name the constant and give the real reason inline."
+    "inputs2": "`resizePanel` drags by `panelSizeDiff + 6` with an unexplained 6, so `resizePanel(side, n)` does not resize by `n`... name the constant and give the real reason inline.",
+    "pv": "The `+ 6` in `resizePanel` is a magic offset with only a vague comment. It is added before the side's sign is applied, so it pushes the drag outward on both sides ... Explain where the 6px comes from (handle width, grab point), or drop it and assert relative changes."
    },
    "verdict": "false",
    "category": "tests",
@@ -406,7 +447,8 @@
    "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java:186",
    "quotes": {
     "plain2": "Duplicated setup: the four `setWikiPreference` calls plus the navigation are copied in both tests. Extract them into a helper.",
-    "inputs2": "Both tests repeat the same wiki-preference setup ... Extract a shared setup helper"
+    "inputs2": "Both tests repeat the same wiki-preference setup ... Extract a shared setup helper",
+    "pv": "Both tests repeat the same four `setWikiPreference` calls plus the reference computation and `gotoPage`. Extract them into a private helper."
    },
    "verdict": "nit",
    "category": "style",
@@ -456,7 +498,8 @@
    "quotes": {
     "plain2": "Unused import: `org.openqa.selenium.By` in `PanelIT`.",
     "inputs2": "The added `import org.openqa.selenium.By;` is unused, and Checkstyle is skipped here, so nothing catches it. Remove it.",
-    "lite": "`import org.openqa.selenium.By;` is added to `PanelIT` but never used; remove it."
+    "lite": "`import org.openqa.selenium.By;` is added to `PanelIT` but never used; remove it.",
+    "pv": "The new `import org.openqa.selenium.By;` is unused in `PanelIT`."
    },
    "verdict": "nit",
    "category": "style",
@@ -509,7 +552,8 @@
    "claim": "Remove trailing whitespace on blank lines and after `|| `, and avoid line breaks inside ternaries.",
    "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java",
    "quotes": {
-    "plain2": "There is trailing whitespace on the blank lines and after `|| `. There are line breaks inside the ternaries."
+    "plain2": "There is trailing whitespace on the blank lines and after `|| `. There are line breaks inside the ternaries.",
+    "pv": "there is trailing whitespace (lines 57, 89, 92, 95); short ternaries are split across lines."
    },
    "verdict": "nit",
    "category": "style",
@@ -557,7 +601,8 @@
    "claim": "panelToggle.getDomAttribute(\"aria-expanded\") is read twice; read it once into a local variable.",
    "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:89",
    "quotes": {
-    "plain2": "Duplicate attribute read: `panelToggle.getDomAttribute(\"aria-expanded\")` is called twice. Read it into a local variable: `!\"false\".equals(value)`."
+    "plain2": "Duplicate attribute read: `panelToggle.getDomAttribute(\"aria-expanded\")` is called twice. Read it into a local variable: `!\"false\".equals(value)`.",
+    "pv": "`getDomAttribute(\"aria-expanded\")` is called twice, which costs two WebDriver round-trips. `return !\"false\".equals(panelToggle.getDomAttribute(\"aria-expanded\"));` does the same thing."
    },
    "verdict": "nit",
    "category": "style",
@@ -674,5 +719,5 @@
    "decidedBy": "Q2"
   }
  },
- "cost": 1.6793874000000004
+ "cost": 1.8108436000000003
 }

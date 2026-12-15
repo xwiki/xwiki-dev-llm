@@ -29,6 +29,14 @@
     "F3",
     "F4"
    ]
+  },
+  "pv": {
+   "hash": "22adddc39a90b50a",
+   "gt": {},
+   "findings": [
+    "F1",
+    "F4"
+   ]
   }
  },
  "findings": {
@@ -37,7 +45,8 @@
    "location": "xwiki-platform-core/xwiki-platform-filter/xwiki-platform-filter-instance/xwiki-platform-filter-instance-api/src/test/java/org/xwiki/filter/instance/internal/input/InstanceInputFilterStreamTest.java:87",
    "quotes": {
     "inputs2": "The new stream test only covers narrowing; nothing checks that nested spaces are still exported when the selection covers them ... Add a second `@Test` reusing the same tree with `entities.includes(spaceA)` and assert `beginWikiSpace(\"X\")`/`(\"Y\")` are emitted, or add `assertMatchesSpace(\"wiki:space.nested\")` to `EntityReferenceSetTest.includeSpace`.",
-    "plain2": "Optional extra test case. One case where a whole space is included (`entities.includes(spaceAB)`) would guard the other half of the contract: nested spaces such as `A.B.C` and `A.B.Y` must still be traversed."
+    "plain2": "Optional extra test case. One case where a whole space is included (`entities.includes(spaceAB)`) would guard the other half of the contract: nested spaces such as `A.B.C` and `A.B.Y` must still be traversed.",
+    "pv": "The new nested-space `isSpaceEnabled` check is only tested with a single-document include, so nothing checks that including a whole space still walks all its nested spaces. Add a case with `entities.includes(spaceAB)` that verifies `A.B.C` and `A.B.Y` are still traversed"
    },
    "verdict": "nit",
    "category": "tests",
@@ -117,7 +126,8 @@
    "quotes": {
     "inputs2": "Lines 92 and 109 are blank lines made of trailing spaces; strip them.",
     "plain2": "Trailing whitespace on two blank lines of `InstanceInputFilterStreamTest.java`, lines 92 and 109.",
-    "lite": "Two blank lines in the new test contain trailing whitespace (8 spaces). Remove it."
+    "lite": "Two blank lines in the new test contain trailing whitespace (8 spaces). Remove it.",
+    "pv": "Lines 92 and 109 of `InstanceInputFilterStreamTest` are blank lines that contain only spaces. Strip the trailing whitespace."
    },
    "verdict": "nit",
    "category": "style",
@@ -186,5 +196,5 @@
    "decidedBy": "Q1"
   }
  },
- "cost": 0.7078766000000001
+ "cost": 0.7653774000000001
 }

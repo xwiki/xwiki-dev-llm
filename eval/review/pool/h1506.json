@@ -76,6 +76,29 @@
     "F12",
     "F20"
    ]
+  },
+  "pv": {
+   "hash": "b9032e62a44ab607",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`URIUtils` is new public API in the non-internal package `org.xwiki.http`, and it is not marked `@Unstable`. New public API must carry `@Unstable` next to `@since`, so add it."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`getHttpClientContext` returns `null` when there are neither explicit nor default credentials, and `execute` passes that `null` to `XWikiHTTPClientResponseHandler.handleResponse(response, context)`. ... Return `HttpClientContext.create()` instead of `null`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F7",
+    "F8",
+    "F9",
+    "F12",
+    "F13"
+   ]
   }
  },
  "findings": {
@@ -85,7 +108,8 @@
    "quotes": {
     "plain2": "The new enforcer skip property is never defined ... the execution-level `<skip>` replaces the plugin-level `<skip>${xwiki.enforcer.skip}</skip>`. So `-Dxwiki.enforcer.skip=true` no longer skips this rule. ... add `<xwiki.enforcer.enforce-apache-http5.skip>${xwiki.enforcer.skip}</...>` next to the others.",
     "inputs2": "`${xwiki.enforcer.enforce-apache-http5.skip}` is never declared in the root pom `<properties>`. Every sibling execution declares its own skip property as `${xwiki.enforcer.skip}`, so `xwiki.enforcer.skip` ... turns off every enforcer rule except this one.",
-    "lite": "The skip property `xwiki.enforcer.enforce-apache-http5.skip` is not declared in the root pom's `<properties>`. Most other executions declare theirs with the default `${xwiki.enforcer.skip}`, so as written `-Dxwiki.enforcer.skip=true` (and the `clover` profile) does not skip this execution. Declare it next to the others."
+    "lite": "The skip property `xwiki.enforcer.enforce-apache-http5.skip` is not declared in the root pom's `<properties>`. Most other executions declare theirs with the default `${xwiki.enforcer.skip}`, so as written `-Dxwiki.enforcer.skip=true` (and the `clover` profile) does not skip this execution. Declare it next to the others.",
+    "pv": "The `enforce-apache-http5` execution reads `${xwiki.enforcer.enforce-apache-http5.skip}`, but `<properties>` never defines it... so `-Dxwiki.enforcer.skip=true` no longer skips this rule. Add `<xwiki.enforcer.enforce-apache-http5.skip>${xwiki.enforcer.skip}</xwiki.enforcer.enforce-apache-http5.skip>`."
    },
    "verdict": "real",
    "category": "bug",
@@ -159,7 +183,8 @@
    "quotes": {
     "plain2": "This builder installs a `BasicHttpClientConnectionManager`, which ... holds exactly one connection. If a second thread leases ... it throws `IllegalStateException`. ... **Fix:** use `PoolingHttpClientConnectionManagerBuilder.create().useSystemProperties().setDefaultConnectionConfig(connConfig).build()`.",
     "inputs2": "`builder(userAgent, timeout)` installs a `BasicHttpClientConnectionManager` ... a second concurrent request on a shared client fails with `IllegalStateException` ... It skips the JVM TLS system properties ... Use `PoolingHttpClientConnectionManagerBuilder.create().useSystemProperties()...`",
-    "lite": "`builder(userAgent, timeout)` installs a `new BasicHttpClientConnectionManager()`. That manager holds a single connection, so concurrent requests on one `XWikiHTTPClient` fail with \"connection is still allocated\". ... Use `PoolingHttpClientConnectionManagerBuilder.create().useSystemProperties().setDefaultConnectionConfig(connConfig).build()` instead."
+    "lite": "`builder(userAgent, timeout)` installs a `new BasicHttpClientConnectionManager()`. That manager holds a single connection, so concurrent requests on one `XWikiHTTPClient` fail with \"connection is still allocated\". ... Use `PoolingHttpClientConnectionManagerBuilder.create().useSystemProperties().setDefaultConnectionConfig(connConfig).build()` instead.",
+    "pv": "`builder(String userAgent, int timeout)` installs a `BasicHttpClientConnectionManager`, which holds a single connection, so a second concurrent request on the same client throws `IllegalStateException`. ... Use `PoolingHttpClientConnectionManagerBuilder.create().useSystemProperties().setDefaultConnectionConfig(connConfig).build()` instead."
    },
    "verdict": "nit",
    "category": "bug",
@@ -185,7 +210,8 @@
    "quotes": {
     "plain2": "The comment \"it's safer to use a decoder which convert + into white spaces\" sits above `URI_CODEC` ... It describes `FORMENCODED_CODEC` ... decoding a real path that contains a raw `+` will corrupt it. ... say so in the Javadoc of `decode` ... and move the comment there.",
     "inputs2": "It sits on `URI_CODEC`, which only encodes and leaves `+` alone; it describes `FORMENCODED_CODEC`. The `decode` Javadoc never says that `+` becomes a space. Move the comment onto `FORMENCODED_CODEC`, state the current reason, and document the `+` handling",
-    "lite": "The comment about \"a decoder which convert + into white spaces\" sits on `URI_CODEC` (a `PercentCodec` used only for encoding). The `+` decoding is done by `FORMENCODED_CODEC` on the line above, so move the comment there."
+    "lite": "The comment about \"a decoder which convert + into white spaces\" sits on `URI_CODEC` (a `PercentCodec` used only for encoding). The `+` decoding is done by `FORMENCODED_CODEC` on the line above, so move the comment there.",
+    "pv": "The comment about using a decoder that converts `+` into spaces sits above `URI_CODEC`, a `PercentCodec` used only for encoding. It describes `FORMENCODED_CODEC`, which `decode` uses. Move it to `decode`'s Javadoc and state there that a literal `+` in a path decodes to a space."
    },
    "verdict": "nit",
    "category": "style",
@@ -235,7 +261,8 @@
    "quotes": {
     "plain2": "`XWikiCredentials`: \"Represent user credentials used in the context of **a test**\" was copied from test code and is wrong here.",
     "inputs2": "The `XWikiCredentials` Javadoc says \"used in the context of a test\", but this is main code that `XWikiHTTPClient` uses for every request.",
-    "lite": "The `XWikiCredentials` javadoc says \"user credentials used in the context of a test\", but the class is main code that `XWikiHTTPClient` uses for every authenticated request. Reword it."
+    "lite": "The `XWikiCredentials` javadoc says \"user credentials used in the context of a test\", but the class is main code that `XWikiHTTPClient` uses for every authenticated request. Reword it.",
+    "pv": "`XWikiCredentials` says it represents credentials \"used in the context of a test\"."
    },
    "verdict": "nit",
    "category": "style",
@@ -259,7 +286,8 @@
    "claim": "Both `XWikiHTTPClient.execute` overloads' Javadoc say they use 'the default context' although they build a custom context with preemptive Basic auth; fix the Javadoc.",
    "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java",
    "quotes": {
-    "plain2": "`XWikiHTTPClient.execute(...)`: both overloads say \"Executes a request using the **default context**\", but they build a custom context with preemptive Basic auth."
+    "plain2": "`XWikiHTTPClient.execute(...)`: both overloads say \"Executes a request using the **default context**\", but they build a custom context with preemptive Basic auth.",
+    "pv": "Both `execute` overloads say they use \"the default context\", but they build a context with preemptive Basic auth."
    },
    "verdict": "nit",
    "category": "style",
@@ -283,7 +311,8 @@
    "claim": "The first `execute` overload and `executeGet`/`executePut` Javadoc do not mention that they fall back to `defaultCredentials`; document it.",
    "location": "xwiki-commons-core/xwiki-commons-http/src/main/java/org/xwiki/http/internal/XWikiHTTPClient.java",
    "quotes": {
-    "plain2": "The first `execute` overload and `executeGet`/`executePut` don't say that they fall back to `defaultCredentials`."
+    "plain2": "The first `execute` overload and `executeGet`/`executePut` don't say that they fall back to `defaultCredentials`.",
+    "pv": "Neither documents the fallback to `defaultCredentials`."
    },
    "verdict": "nit",
    "category": "style",
@@ -357,7 +386,8 @@
    "quotes": {
     "plain2": "The new module sets `xwiki.jacoco.instructionRatio` to `0.00`. That goes against the \"a change comes with an automated test\" rule. ... Please add them and raise the ratio accordingly.",
     "inputs2": "The new `xwiki-commons-http` module has no tests, and its pom sets `xwiki.jacoco.instructionRatio` to `0.00` ... It keys preemptive auth on `uri.getPort()`, which is `-1` when the URL has no port. Add a `URIUtilsTest` and an `XWikiHTTPClientTest`",
-    "lite": "The new `xwiki-commons-http` module adds `XWikiHTTPClient` and `URIUtils` with no tests at all (no `src/test`, `xwiki.jacoco.instructionRatio` set to `0.00`). ... `URIUtils.encodePathSegment`/`decode` and `XWikiHTTPClient#getHttpClientContext` are pure logic that is easy to unit-test. Add unit tests and raise the module's jacoco ratio to match."
+    "lite": "The new `xwiki-commons-http` module adds `XWikiHTTPClient` and `URIUtils` with no tests at all (no `src/test`, `xwiki.jacoco.instructionRatio` set to `0.00`). ... `URIUtils.encodePathSegment`/`decode` and `XWikiHTTPClient#getHttpClientContext` are pure logic that is easy to unit-test. Add unit tests and raise the module's jacoco ratio to match.",
+    "pv": "The new `xwiki-commons-http` module has no tests and sets `xwiki.jacoco.instructionRatio` to `0.00`. `URIUtils.encodePathSegment`/`decode` (including `+` and non-ASCII), the credential selection in `getHttpClientContext` and the timeout builder can all be unit-tested... Add unit tests and raise the ratio."
    },
    "verdict": "real",
    "category": "tests",
@@ -381,7 +411,8 @@
    "claim": "The module uses httpcore5 classes directly (PercentCodec, HttpHost) but only gets httpcore5 transitively via httpclient5; declare it explicitly in the module pom.",
    "location": "xwiki-commons-core/xwiki-commons-http/pom.xml",
    "quotes": {
-    "plain2": "`httpcore5` is used directly (`PercentCodec`, `HttpHost`, …) but only reaches the module transitively through `httpclient5`. Consider declaring it explicitly."
+    "plain2": "`httpcore5` is used directly (`PercentCodec`, `HttpHost`, …) but only reaches the module transitively through `httpclient5`. Consider declaring it explicitly.",
+    "pv": "`URIUtils` and `XWikiHTTPClient` use httpcore5 types directly (`PercentCodec`, `HttpHost`, `HttpEntity`), but the module only gets `httpcore5` transitively through `httpclient5`. Declare `org.apache.httpcomponents.core5:httpcore5` explicitly"
    },
    "verdict": "nit",
    "category": "conventions",
@@ -570,5 +601,5 @@
    "decidedBy": "Q2"
   }
  },
- "cost": 0.9290818000000001
+ "cost": 1.031898
 }
