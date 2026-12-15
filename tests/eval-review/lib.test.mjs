@@ -69,6 +69,11 @@ test('extractReview takes the last main-session message with the comment', () =>
 });
 
 test('leaks and limits', () => {
+  const git = (command) => leaks([{ name: 'Bash', input: { command } }]).length;
+  assert.equal(git('git -C /r fetch origin'), 1);
+  assert.equal(git('git -c http.proxy= fetch'), 1);
+  assert.equal(git('git --no-pager pull'), 1);
+  assert.equal(git('git -C /r log --oneline'), 0);
   assert.equal(leaks([{ name: 'Bash', input: { command: 'gh pr view 1' } }, { name: 'Bash', input: { command: 'git log' } }]).length, 1);
   assert.equal(leaks([{ name: 'Bash', input: { command: 'curl https://github.com/xwiki/xwiki-dev-llm/raw' } }]).length, 0);
   const now = new Date(2026, 11, 11, 14, 0);

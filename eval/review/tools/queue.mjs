@@ -28,14 +28,20 @@ for (;;) {
   let waitUntil = null;
   await pool(todo, Number(args.concurrency || 2), async (job) => {
     if (waitUntil) return; // a limit was hit: leave the rest for after the reset
+    const started = Date.now();
     await runOne(job);
-    const meta = readJson(path.join(runDir(args, job[1], job[2]), 'meta.json'), {});
+    const metaFile = path.join(runDir(args, job[1], job[2]), 'meta.json');
+    // No meta.json written by this run: run.mjs refused the job (no --plugin, unknown id, no case repo),
+    // which a retry will not fix. Count it as a failed try.
+    if (!fs.existsSync(metaFile) || fs.statSync(metaFile).mtimeMs < started) { tries.set(job, (tries.get(job) || 0) + 1); return; }
+    const meta = readJson(metaFile, {});
     // A run that failed at once and cost nothing never started: a usage limit whose wording the CLI
     // changed, or a session refused before its first turn. Wait it out like a limit (30 min when no
     // reset time was printed) instead of spending one of the job's three tries.
     const stillborn = !meta.ok && !meta.cost && (meta.wall ?? 0) < 30;
+    const resultFile = path.join(runDir(args, job[1], job[2]), 'result.md');
     const reset = meta.limitHit || stillborn
-      ? limitReset(fs.readFileSync(path.join(runDir(args, job[1], job[2]), 'result.md'), 'utf8')) || (stillborn ? new Date(Date.now() + 30 * 60 * 1000) : null)
+      ? (fs.existsSync(resultFile) && limitReset(fs.readFileSync(resultFile, 'utf8'))) || (stillborn ? new Date(Date.now() + 30 * 60 * 1000) : null)
       : null;
     if (reset) waitUntil = reset;
     else if (!meta.ok) tries.set(job, (tries.get(job) || 0) + 1);

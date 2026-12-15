@@ -68,7 +68,7 @@ export function leaks(calls) {
     if (name.startsWith('mcp__') && /fetch|web|url|http|github/i.test(name)) return true;
     if (name !== 'Bash') return false;
     const cmd = String(input.command || '');
-    return /(^|[\s;&|(])gh\s/.test(cmd) || /git\s+(fetch|pull|push|ls-remote|clone)\b/.test(cmd)
+    return /(^|[\s;&|(])gh\s/.test(cmd) || /git(\s+-[Cc]\s+\S+|\s+--?[\w-]+(=\S+)?)*\s+(fetch|pull|push|ls-remote|clone)\b/.test(cmd)
       || (/github\.com/.test(cmd) && !/xwiki-dev-llm/.test(cmd));
   }).map(({ name, input }) => `${name}: ${String(input.command || input.url || input.query || JSON.stringify(input)).slice(0, 300)}`);
 }
