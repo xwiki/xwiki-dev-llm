@@ -40,7 +40,6 @@ Whenever you hand-edit a page XML, run `mvn xar:format` on that module (e.g.
 xar-packaging module **fails the build** if any page breaks the conventions. It checks, among others:
 
 - Encoding is UTF-8; authors are `xwiki:XWiki.Admin`; `comment` is empty; `minorEdit` is `false`.
-- **`<version>` is `1.1`** (this is why extension pages always keep version 1.1 — see above).
 - `defaultLanguage` empty for technical pages, non-empty (and matching the configured language) for
   content/translatable pages; `hidden` set correctly per page type.
 - License headers present (when `formatLicense` is on); attachments have a mimetype.
