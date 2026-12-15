@@ -3,9 +3,9 @@
 // "breakage" incidents — one of them folded into an unrelated RealtimeWYSIWYGEditorIT failure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rootCauseOf } from '../../xwiki/scripts/jenkins.mjs';
+import { detailOf, rootCauseOf, withLogChecksRan } from '../../xwiki/scripts/jenkins.mjs';
 import { flickerLookup } from '../../xwiki/scripts/jira-flickers.mjs';
-import { breakageGroups } from '../../xwiki/skills/xwiki-ci-check/tools/lib/sweep.mjs';
+import { breakageGroups, outerLogChecks } from '../../xwiki/skills/xwiki-ci-check/tools/lib/sweep.mjs';
 import { renderDigest } from '../../xwiki/skills/xwiki-ci-check/tools/lib/render.mjs';
 import { causeKey } from '../../xwiki/skills/xwiki-ci-check/tools/lib/util.mjs';
 
@@ -84,4 +84,48 @@ test('a class-level failure is not "tracked" by every issue naming its class', (
     summary: 'AllIT$NestedMacroIT#macroWithParameters is flickering', status: { name: 'Open' } } }]);
   assert.equal(lookup('org.xwiki.cluster.test.AllIT#'), null);
   assert.equal(lookup('org.xwiki.rendering.test.ui.AllIT$NestedMacroIT#macroWithParameters')?.key, 'XWIKI-25301');
+});
+
+// stable-18.4.x Environment Tests #216 (2026-12-15): one WebSocket error, logged during
+// NestedRealtimeWYSIWYGEditorIT, reported by Jenkins as the nested class's and as AllIT's.
+test('the outer AllIT log check is dropped when a nested class failed it in the same environment', () => {
+  const realtime = 'org.xwiki.realtime.wysiwyg.test.ui.AllIT';
+  const env = 'env-tests/MySQL latest, Tomcat 11-jdk25, Filesystem, Chrome';
+  const row = (id, ...envs) => [id, { id, failedEnvs: new Set(envs) }];
+  const rows = new Map([
+    row(`${realtime}$NestedRealtimeWYSIWYGEditorIT#executionError`, env),
+    row(`${realtime}#executionError`, env),
+    // A log line of the outer class alone: no nested class failed in that environment.
+    row('org.xwiki.other.test.ui.AllIT#executionError', env),
+    row(`${realtime}$NestedRealtimeWYSIWYGEditorIT#dragAndDropFilesAtTheSameTime`, env)
+  ]);
+  assert.deepEqual(outerLogChecks(rows), [`${realtime}#executionError`]);
+  rows.get(`${realtime}#executionError`).failedEnvs.add('env-tests/PostgreSQL 17, Jetty 12, Filesystem, Firefox');
+  assert.deepEqual(outerLogChecks(rows), []);
+});
+
+// Same build: the log check is reported only in the environment where it failed, but ran in every
+// environment that ran a test of its class.
+test('a log check ran wherever its class ran, not only where it failed', () => {
+  const nested = 'org.xwiki.realtime.wysiwyg.test.ui.AllIT$NestedRealtimeWYSIWYGEditorIT';
+  const test = (id, ran, failed = []) => [id, { id, ran: new Set(ran), failed: new Set(failed) }];
+  const byTest = withLogChecksRan(new Map([
+    test(`${nested}#executionError`, ['mysql'], ['mysql']),
+    test(`${nested}#editSource`, ['mysql', 'postgres']),
+    test('org.xwiki.realtime.wysiwyg.test.ui.AllIT$NestedOtherIT#other', ['oracle']),
+    test('org.xwiki.realtime.wysiwyg.test.ui.AllIT#executionError', ['mysql'], ['mysql'])
+  ]));
+  assert.deepEqual([...byTest.get(`${nested}#executionError`).ran].sort(), ['mysql', 'postgres']);
+  assert.deepEqual([...byTest.get('org.xwiki.realtime.wysiwyg.test.ui.AllIT#executionError').ran].sort(),
+    ['mysql', 'oracle', 'postgres']);
+});
+
+test('a log check is described by its first forbidden line, without the log prefixes', () => {
+  const details = ['The following lines were matching forbidden content:[',
+    '04:17:43.574 [docker-java-stream-980990384] INFO  o.x.t.d.i.j.s.ServletContainerExecutor - STDOUT: '
+      + '2026-12-15 04:17:43,535 [http-nio-8080-exec-14 - http://xwikiweb0:8080/xwiki/bin/get/A/B?x=1] '
+      + 'ERROR .o.i.DefaultObservationManager - Failed to send event', ']'].join('\n');
+  assert.equal(detailOf(details), 'ERROR .o.i.DefaultObservationManager - Failed to send event');
+  assert.equal(detailOf('expected: <true> but was: <false>\n\tat x(X.java:1)'), 'expected: <true> but was: <false>');
+  assert.equal(detailOf(null), '');
 });

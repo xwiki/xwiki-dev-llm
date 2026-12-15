@@ -263,7 +263,50 @@ export async function outcomes(buildUrl) {
       if (testCase.status === "FAILED" || testCase.status === "REGRESSION") failed.add(id);
     }
   }
+  for (const id of [...ran]) for (const container of containersOf(id)) ran.add(`${container}#executionError`);
   return { ran, failed };
+}
+
+/**
+ * The class of a test and, for a nested `AllIT$NestedFooIT`, its `AllIT` too: the classes whose
+ * forbidden-log assertion (`executionError`) ran when this test did.
+ */
+const containersOf = id => {
+  const className = id.split("#")[0];
+  return className.includes("$") ? [className, className.split("$")[0]] : [className];
+};
+
+/**
+ * The first line of a failure's message, or for the forbidden-log assertion the first forbidden
+ * line, which is what tells one log check's failure from another: its own first line is always
+ * "The following lines were matching forbidden content:[". The prefixes the test framework and the
+ * server add to that line (times, threads, the request URL) are dropped.
+ */
+export function detailOf(errorDetails) {
+  const lines = (errorDetails || "").split("\n");
+  if (!/forbidden content:\[?$/.test(lines[0]) || !lines[1]) return lines[0];
+  return lines[1]
+    .replace(/^[\d:.]+ \[[^\]]*\] +\w+ +\S+ - STDOUT: /, "")
+    .replace(/^\d{4}-\d\d-\d\d [\d:,]+ \[[^\]]*\] /, "");
+}
+
+/**
+ * Jenkins reports a class's forbidden-log assertion (`executionError`) only where it failed: a run
+ * that logged nothing forbidden has no such case. Read as reported, it ran only where it failed, so
+ * it failed every environment and every build it "ran" in, and a flicker read as a breakage
+ * (stable-18.4.x, 2026-12-15). It ran wherever a test of its class did.
+ */
+export function withLogChecksRan(byTest) {
+  for (const test of byTest.values()) {
+    if (!test.id.endsWith("#executionError")) continue;
+    const container = test.id.split("#")[0];
+    for (const other of byTest.values()) {
+      if (other !== test && containersOf(other.id).includes(container)) {
+        for (const env of other.ran) test.ran.add(env);
+      }
+    }
+  }
+  return byTest;
 }
 
 /**
@@ -289,6 +332,13 @@ export const idOf = (className, name) => `${className}#${name.replace(/\([^)]*\)
 
 /** A whole-class setup failure or a forbidden-log assertion, not a test method. */
 export const isPseudoTest = id => /#(initializationError|executionError)$/.test(id);
+
+/**
+ * A whole class failing to set up, which hides every test of it. Unlike the forbidden-log assertion
+ * (`executionError`), which runs after the tests and can flicker like any of them, it has no history
+ * in Develocity and is never a flicker.
+ */
+export const isClassSetupFailure = id => id.endsWith("#initializationError");
 
 /**
  * The innermost `Caused by:` of a stack trace, its standalone numbers normalised (`[500]`, a port),
@@ -323,13 +373,13 @@ export async function testResults(buildUrl) {
       if (testCase.status === "FAILED" || testCase.status === "REGRESSION") {
         test.failed.add(env);
         if (!test.detail) {
-          test.detail = (testCase.errorDetails || "").split("\n")[0].slice(0, 200);
+          test.detail = detailOf(testCase.errorDetails).slice(0, 200);
           test.cause = rootCauseOf(testCase.errorStackTrace);
         }
       }
     }
   }
-  return byTest;
+  return withLogChecksRan(byTest);
 }
 
 /** The shared pipeline library every job checks out alongside the project it builds. */

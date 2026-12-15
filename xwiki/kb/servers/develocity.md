@@ -7,7 +7,7 @@ summary: Analyse a test's failures across CI builds with `dv-test-history` (xwik
 sources:
   - https://github.com/xwiki/xwiki-dev-tools/blob/master/bash/dv-test-history
 provenance: official
-last-confirmed: 2026-10-17
+last-confirmed: 2026-12-15
 related: [servers/jenkins.md, testing/flickers.md, testing/ci-watch.md, servers/index.md]
 ---
 
@@ -25,8 +25,9 @@ execution across builds, branches and configurations. Server map and MCP: [[inde
   over the `develocity` MCP: one run replaces dozens of MCP calls, and per-build scan data is cached
   so a re-run is cheap. Without it, fall back to the MCP.
 - Target: `'Container#testCase'`, a container alone (every test case at once — handy for an
-  `AllIT$Nested…IT`), or a `/scans/tests` URL copied from the Develocity UI. 28 days by default;
-  options in `--help`.
+  `AllIT$Nested…IT`), or a `/scans/tests` URL from its UI. 28 days by default;
+  options in `--help`. `'AllIT$NestedFooIT#executionError'` ([[jenkins]]) is a class
+  failure, absent from per-test results.
 - Failures are grouped by message and stack trace **normalised** so that one failure groups across
   branches and browsers: hashes, session ids, hosts, temp paths, versions, timestamps and source line
   numbers are replaced, exception-building frames and the driver-specific wording of a

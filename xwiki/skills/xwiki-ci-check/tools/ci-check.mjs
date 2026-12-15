@@ -20,7 +20,7 @@
  */
 
 import { exitAfterOutput } from '../../../scripts/cli-entry.mjs';
-import { isPseudoTest } from '../../../scripts/jenkins.mjs';
+import { isClassSetupFailure } from '../../../scripts/jenkins.mjs';
 import { closedFlickers, knownFlickers } from '../../../scripts/jira-flickers.mjs';
 import { develocityFacts, regressionOf } from './dv-test-history.mjs';
 import { gateFacts, nameAuthors } from './sonar-gate.mjs';
@@ -388,7 +388,9 @@ for (const incident of deep) {
   // A class-level failure (`@AfterAll`, `@BeforeAll`) has no method to look up: SubWikiIT's teardown
   // came back "null failures in null executions" on 2026-10-19.
   // Nor has a whole class failing to set up (`initializationError`): Develocity records no such test.
-  if (incident.tests[0].endsWith('#') || isPseudoTest(incident.tests[0])) continue;
+  // Its forbidden log content (`executionError`) it does record, as a failure of the class itself,
+  // and `dv-test-history` reads it under that name.
+  if (incident.tests[0].endsWith('#') || isClassSetupFailure(incident.tests[0])) continue;
   // Tests grouped by a root cause they share: no one test's history is that cause's.
   if (incident.rootCause) continue;
   // The test that names the incident, and the incident's own error line so that a test failing two

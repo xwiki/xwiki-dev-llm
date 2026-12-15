@@ -4,7 +4,7 @@
  */
 
 import {
-  ENV_TESTS_FOLDER, MAIN_FOLDER, branchesOf, buildRevision, buildSummaries, isPseudoTest, jobUrl, outcomes,
+  ENV_TESTS_FOLDER, MAIN_FOLDER, branchesOf, buildRevision, buildSummaries, isClassSetupFailure, jobUrl, outcomes,
   testResults
 } from '../../../../scripts/jenkins.mjs';
 import { attribute } from './blame.mjs';
@@ -207,6 +207,30 @@ function maskedWindow(job, masking, firstBad, at) {
 const incidentId = (target, signature) => `${target.repo.replace(/^xwiki-/, '')}/${target.branch}/${signature}`;
 
 /**
+ * The `AllIT#executionError` rows that only repeat the nested classes' own.
+ *
+ * Jenkins reports a nested class's forbidden log content twice, as `AllIT$NestedFooIT#executionError`
+ * and as `AllIT#executionError`, and Develocity counts the outer one's failures as the nested ones'
+ * (the realtime WYSIWYG WebSocket error on stable-18.4.x, 2026-12-15). Reported apart, the outer
+ * row is a second incident with no class to fold it into and a history that is the nested one's
+ * again. Kept when it failed in an environment none of its nested classes did: that log line is
+ * the outer class's own.
+ *
+ * @param {Map<string, {id: string, failedEnvs: Set<string>}>} rows the failing tests by id
+ * @returns {string[]} the ids to drop
+ */
+export function outerLogChecks(rows) {
+  const nestedChecks = [...rows.values()].filter(row => row.id.endsWith('#executionError') && row.id.includes('$'));
+  return [...rows.values()].filter(row => {
+    if (!row.id.endsWith('#executionError') || row.id.includes('$')) return false;
+    const prefix = `${row.id.split('#')[0]}$`;
+    const covered = new Set(nestedChecks.filter(nested => nested.id.startsWith(prefix))
+      .flatMap(nested => [...nested.failedEnvs]));
+    return covered.size > 0 && [...row.failedEnvs].every(env => covered.has(env));
+  }).map(row => row.id);
+}
+
+/**
  * Flickers of one test class that failed in exactly the same builds, as one incident.
  *
  * Each test of a class can have its own old flicker issue, and each then got its own row, its own
@@ -327,6 +351,8 @@ export async function incidentsOf(target, args, flickerFor, closedFlickerFor) {
     }
   }
 
+  for (const id of outerLogChecks(rows)) rows.delete(id);
+
   const breakages = [];
   const flickering = [];
   for (const [id, row] of rows) {
@@ -339,7 +365,10 @@ export async function incidentsOf(target, args, flickerFor, closedFlickerFor) {
     // failure needs the evidence threshold instead — recurring across builds and days — before it
     // may be called one. Systematic is never a flicker, however often it has recurred; nor is a
     // whole class failing to set up (`initializationError`), which hides every test of its module.
-    const flickers = !isPseudoTest(id)
+    // The forbidden-log assertion (`executionError`) is judged like a test: it runs after the
+    // tests, and a log line that only some runs write is a flicker like any other — the WebSocket
+    // error of the realtime WYSIWYG tests failed 10 builds in 6 weeks (stable-18.4.x, 2026-12-15).
+    const flickers = !isClassSetupFailure(id)
       && (verdict === 'intermittent' || (verdict === 'single env' && flickerProven(row)));
     if (flickers) {
       const jira = flickerFor(id);
@@ -368,7 +397,7 @@ export async function incidentsOf(target, args, flickerFor, closedFlickerFor) {
         blame: { tier: 'none', reason: 'a flicker rarely has a culprit commit', suspects: [] }
       } });
     } else {
-      breakages.push({ id, row, window, verdict, pseudo: isPseudoTest(id) });
+      breakages.push({ id, row, window, verdict, pseudo: isClassSetupFailure(id) });
     }
   }
 

@@ -320,13 +320,14 @@ export function regressionOf(facts, branch) {
  * line decides: its exception class, then the words of its message. No match at all is honest — the
  * group is left out rather than guessed, and the counts above still stand for the whole test.
  */
-function pickGroup(groups, match) {
+export function pickGroup(groups, match) {
   if (!groups.length) return null;
   if (!match) return groups[0];
   const wanted = String(match).toLowerCase();
   const scored = groups.map(group => {
     const exception = (group.exception || '').toLowerCase();
-    const words = (group.normalised_message || '').toLowerCase()
+    // A log check's message starts with the same header in every group: its words are the logged lines.
+    const words = (group.normalised_message || '').replace(/^[^\n]*forbidden content:\[/, '').toLowerCase()
       .replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(word => word.length > 3).slice(0, 10);
     const overlap = words.filter(word => wanted.includes(word)).length;
     return { group, score: (wanted.includes(spelt(group.exception)) ? 4 : 0)

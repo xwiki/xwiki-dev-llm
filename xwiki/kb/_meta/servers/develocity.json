@@ -30,8 +30,9 @@
     "One test: `dv-test-history`": {
       "questions": [
         "How can I tell whether a test is flickering or really broken, and since when it has been failing?",
-        "Is there a script that summarizes one test's failures by browser, database and branch?",
-        "How do I get a compact failure report for one test without flooding my context with data?"
+        "How do I get a compact failure report for one test without flooding my context with data?",
+        "Can I see the screenshot or video from a recent failure of a test in its CI history?",
+        "Can I get the failure history of every test in one test class at once, not just one test?"
       ],
       "aliases": [
         "dv-test-history script",
@@ -86,18 +87,18 @@
   },
   "proposed": {
     "related": [
-      "servers/jenkins.md",
       "testing/flickers.md",
+      "servers/jenkins.md",
       "testing/ci-watch.md",
       "servers/index.md"
     ],
     "applies-to": []
   },
-  "source_hash": "9fa717aa66118914354391b6e151c59f54babe9709f4167c3cdff2c00720c414",
+  "source_hash": "e4b134d090789b5334b78320939588e62374ef975d560967360e7c106bce600e",
   "file_hash": "69f3e46148e0d971be2464426fca97490daa325e42860a5065cede3c6e696cc2",
   "section_hashes": {
     "Develocity (community.develocity.cloud) — a test's failure history across CI builds": "54a22b9983c9a4a1e5e346087e5adb4b39f8e21f42b62e4385da873c5df44fe2",
-    "One test: `dv-test-history`": "260b5313b6dcbaf3691ea89705619e374f45c3e3d435d73c9f105969746fb77a",
+    "One test: `dv-test-history`": "23a041e85aca593e8f1aee8e48bc1cb6c57914d60adb585a5a0dffff40a3a23d",
     "Finding candidates: `--recent-failures [HOURS]`": "447e4df4b6a29fbdf1d47d511621bd2f079ee8959a65aa261b3447a84f4e9d54",
     "A test's output has no server log": "a9abb7b98986844ad621a41aefc0d7d0106b4b5b8b9cd880c60de7254f531359",
     "A `flaky` outcome is a failure": "e9aea6253ab1564444320bdae57b6ef9cdafa1293514661333eb24850b42014a",
