@@ -121,8 +121,8 @@ the arbiter.
   branch, report exactly what's missing (and any prerequisite issue that would have to be backported
   first), and leave it for manual handling.
 - **Dependency upgrades:** a conflict on the version line means the branch missed earlier upgrades
-  (never write the target version), and an xwiki-commons build tool upgrade may also need
-  xwiki-rendering/xwiki-platform adaptations — `kb/conventions/dependencies.md` (Backporting a
+  (never write the target version), and an xwiki-commons/xwiki-rendering build tool upgrade may need
+  adaptations in the repositories building on it — `kb/conventions/dependencies.md` (Backporting a
   dependency upgrade) has the rules.
 - **A backport that reproduces the original commit's `--stat` (files/insertions) is a strong
   correctness signal.**

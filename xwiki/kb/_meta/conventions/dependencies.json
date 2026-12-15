@@ -64,7 +64,7 @@
       "processes/release.md",
       "processes/release-notes.md",
       "conventions/commit-messages.md",
-      "processes/security-policy.md"
+      "servers/jira.md"
     ],
     "applies-to": [
       "**/pom.xml",
@@ -72,11 +72,11 @@
       "**/pnpm-lock.yaml"
     ]
   },
-  "source_hash": "d44c02f635597dd9abeac643dac249f5fcd2132bb589129e86d218f86554d245",
+  "source_hash": "505558089c51c882f17b79635b4560ba4253ec443cb491987c4f355b2a31668f",
   "file_hash": "ee5f0b621f45aed03a8a04cccc86946083bbb79d89b091f38bb8e28ee08ef0b7",
   "section_hashes": {
     "Accepting a new third-party dependency": "aa5ede999b85c7b929e3d08f7325480959e8f5890d2a530955ed15feecdb7284",
     "Upgrading a JavaScript dependency": "abf21363c12cd9f819eca621fbc33c8fd21708ae81de6ee009af7813fe258b5d",
-    "Backporting a dependency upgrade": "970005b4f2f27a6b790e86d9f024f5c0867832eab0c3f5aeccfb4bb9f3348ca6"
+    "Backporting a dependency upgrade": "944cf795e4aadd6067b49d7d488da7f2b2da13538ff73e2461bd3ec95c033d16"
   }
 }
