@@ -1,0 +1,957 @@
+{
+ "id": "p6846",
+ "next": 12,
+ "arms": {
+  "plain2": {
+   "hash": "116a3d9f0d15e77b",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F8"
+   ]
+  },
+  "plain2b": {
+   "hash": "583d9451b7bc5d89",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F6"
+   ]
+  },
+  "plain": {
+   "hash": "e9571b4273761aac",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F7"
+   ]
+  },
+  "old": {
+   "hash": "6339510a8d0b5c3f",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": []
+  },
+  "new": {
+   "hash": "b339e16bfdd7fb44",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1"
+   ]
+  },
+  "six": {
+   "hash": "c212779cdb2e352c",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F9"
+   ]
+  },
+  "gen": {
+   "hash": "c3df25549de08fec",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F9",
+    "F10"
+   ]
+  },
+  "inputs": {
+   "hash": "6669922ad7f1157d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F9",
+    "F11"
+   ]
+  },
+  "inputs2": {
+   "hash": "2576c994d64522d2",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F9"
+   ]
+  },
+  "verify2": {
+   "hash": "a9d79dc734fefc16",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F9"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "QueryExpressionGenerator.generateQueryExpression() can return null, and callers now depend on that, but its Javadoc only says '@return the query to execute'; document the null return (e.g. 'or {@code null} if no event can match the parameters').",
+   "location": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/main/java/org/xwiki/notifications/sources/internal/QueryExpressionGenerator.java:90-101",
+   "quotes": {
+    "plain2": "`QueryExpressionGenerator.generateQueryExpression()` returns `null` on purpose, but its Javadoc still just says `@return the query to execute`. Since callers now depend on that `null`, document it there too (e.g. \"or `null` if no event can match the parameters\")",
+    "plain2b": "(nit) Document the `null` return at its source. `QueryExpressionGenerator.generateQueryExpression()` still says only `@return the query to execute`, but it is the method that can return `null`. Adding the same \"or `null` if no event can match\" wording as on `EventQueryGenerator` would spell out the contract",
+    "plain": "The gap is that the `null` contract is only written down in `EventQueryGenerator`. `QueryExpressionGenerator.generateQueryExpression()` returns `null` but its Javadoc only says `@return the query to execute`. Suggestion: add the same `@return …, or {@code null} if …` there",
+    "new": "that method's Javadoc still only says `@return the query to execute`... Add \"or `{@code null}` if no event can match the parameters (e.g. when there is no notification preference)\" to `generateQueryExpression`'s `@return`.",
+    "gen": "The fix depends on `QueryExpressionGenerator#generateQueryExpression` returning `null` when there is no preference (line 100), but that method's `@return` still says only \"the query to execute\"... Add \"or {@code null} if no event can match the parameters\" to that `@return` too."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The change now relies on the null return of QueryExpressionGenerator#generateQueryExpression, but its Javadoc does not mention it. Fixing that is Javadoc polish, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "Correct: QueryExpressionGenerator.generateQueryExpression() returns null for empty preferences and its Javadoc says only '@return the query to execute'. But the class is internal and the change documented the null return on EventQueryGenerator, so this is a small documentation improvement.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "It's true that QueryExpressionGenerator#generateQueryExpression returns null when there are no preferences while its Javadoc only says '@return the query to execute'. But this file is outside the change, and adding the wording is a small documentation improvement (the reviewer also labelled it a nit).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The change now relies on generateQueryExpression returning null, so its Javadoc is in scope, but acting on this is Javadoc polish only (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "In EventQueryGeneratorTest.generateQueryWithoutPreference, setting parameters.format and parameters.fromDate has no effect since empty preferences return early; drop them so the test clearly shows only empty preferences matter.",
+   "location": "EventQueryGeneratorTest.java",
+   "quotes": {
+    "plain2": "In `generateQueryWithoutPreference`, setting `parameters.format` and `parameters.fromDate` has no effect: empty preferences return before either is read. Dropping them would make it clearer that only the empty preferences matter."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Empty preferences return before format and fromDate are read, so setting them has no effect. Removing them only makes the test clearer (test hygiene); the test still checks the fix.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Correct: format and fromDate are never read when preferences are empty. They do model a realistic call and do no harm, so removing them is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Correct that the early return on empty preferences makes format/fromDate irrelevant; the test still fails if the fix is reverted, so this is test tidiness (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The `parameters` field in EventSearcherTest could be declared `private final`.",
+   "location": "EventSearcherTest.java",
+   "quotes": {
+    "plain2": "In `EventSearcherTest`, `parameters` could be `private final`.",
+    "plain": "Nit: `private NotificationParameters parameters` in `EventSearcherTest` could be `final`."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "No written rule asks for final test fields, and the sibling tests do not follow that practice. It is an unwritten style preference.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The field could be final, but this is purely cosmetic in a test class.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The new test field could be final; no written rule requires it and it changes nothing (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "Verify that the raised JaCoCo instruction ratio 0.75 is actually reached by the module (e.g. with xwiki-increase-test-coverage) rather than a rounded guess, to avoid a fragile build.",
+   "location": "pom.xml",
+   "quotes": {
+    "plain2": "The ratio goes up to 0.75. Make sure that is the value the module actually reaches (`xwiki-increase-test-coverage`) and not just a rounded guess, or the build becomes fragile."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "It only asks to verify the ratio and names nothing wrong with 0.75 (condition d fails).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Raising the JaCoCo ratio after adding tests is the normal XWiki practice, and the build itself checks it. The reviewer gives no evidence that 0.75 is not reached.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "This only asks the author to double-check. Nothing shows that 0.75 isn't reached: the change adds a whole new EventSearcherTest plus a new EventQueryGeneratorTest case, and raising the ratio after adding tests is exactly what the coverage convention asks for.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "testing/strategy.md#Done once CI proves it; coverage"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "It only asks to make sure the ratio is the one the module reaches and names nothing wrong with 0.75 (Q4 none). The JaCoCo check would fail the build right away if the module were below it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F5": {
+   "claim": "Optionally add an assertion in a Docker functional test that the Notifications macro renders without error for a guest, to cover the path end to end.",
+   "location": "",
+   "quotes": {
+    "plain2": "Optional: the symptom users see is in the Notifications macro, shown to guests. If a Docker functional test already renders that macro as guest, one assertion that it renders without error would cover the whole path end to end."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The finding calls itself optional and depends on whether a suitable IT exists, so its own text accepts the change as is (condition d fails).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "The suggestion is accurate but optional. The root cause (a null expression passed to the converter) is now covered by the new EventQueryGeneratorTest and EventSearcherTest unit tests. NotificationsIT already renders the macro as guest, but only with useUserPreferences=\"false\", so a guest assertion with user preferences would be a cheap end-to-end extra rather than a required test."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "An optional, speculative suggestion. The fix is fully covered by the new unit tests on EventQueryGenerator and EventSearcher.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The reviewer calls it optional. The new null handling is covered by unit tests that fail when it is reverted, and the change touches no wiring that only an IT would catch, so it is a nice-to-have (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "In QueryExpressionGenerator.generateQueryExpression(), handleEndDate() calls topNode.and(...) without a null check, so with non-empty but unusable preferences and an endDate set it throws a NullPointerException; add a null check like handleBlackList/handleWiki/excludeHiddenEvents.",
+   "location": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/main/java/org/xwiki/notifications/sources/internal/QueryExpressionGenerator.java",
+   "quotes": {
+    "plain2b": "In `QueryExpressionGenerator.generateQueryExpression()`, `topNode` can still be `null` when `handleEndDate()` runs, and `handleEndDate()` calls `topNode.and(...)` without a check... The result is a `NullPointerException`... a one-line `null` check there is worth considering, here or in a separate issue."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "handleEndDate's missing null check is in code the change does not touch, and the case it describes was already broken before (condition b fails).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "handleEndDate() and the case where preferences are non-empty but unusable are older code that this change does not touch or newly expose. The change only handles a null result returned by the generator.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "handleEndDate is untouched code that was already there, and the change does not rely on it (Q2 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "The legacy QueryGenerator.generateQuery() in xwiki-platform-legacy-events-hibernate-api passes generateQueryExpression(parameters) straight to hqlConverter.parse(...) without a null check; someone should check whether ExpressionNodeToHQLConverter handles null.",
+   "location": "xwiki-platform-legacy-events-hibernate-api QueryGenerator.java",
+   "quotes": {
+    "plain": "`xwiki-platform-legacy-events-hibernate-api`'s `QueryGenerator.generateQuery()` also passes `generateQueryExpression(parameters)` straight to `hqlConverter.parse(...)`, with no `null` check. I didn't check whether `ExpressionNodeToHQLConverter` handles `null`... someone could check it."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "It is about an untouched legacy module, and it only asks someone to check, without saying what is wrong (conditions b and d fail).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "Already handled: ExpressionNodeToHQLConverter.parseBlock maps a null node to an empty string ('case null, default -> StringUtils.EMPTY'). QueryGenerator then returns null when the query is empty, and LegacyEventSearcher returns an empty list.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "It only asks someone to check untouched legacy code and names no failure (Q2 no, Q4 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "The bug dates back to when the EventStore path was added, so the fix is a backport candidate for supported stable branches; check the issue's fix versions.",
+   "location": "",
+   "quotes": {
+    "plain2": "That makes it a candidate for backporting to the supported stable branches. Please check the issue's fix versions."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The issue's fix versions already include the stable branches (17.10.14 and 18.4.7), so the backport is already planned (condition c fails).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "This is a release-process remark, not a finding about the code; choosing backport branches is decided on the JIRA issue.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The issue's fix versions already include the stable branches 17.10.14 and 18.4.7 (Q3 yes), and the finding only asks for a check (Q4 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "conventions",
+    "why": "The null-expression path in EventSearcher/EventQueryGenerator dates from 2020 (24b904bc99b), so the fix could be backported. Under the KB, backporting a runtime non-blocker bug fix to the LTS branches is up to the committer, and that choice is made in JIRA fix versions, not in the code. This is a process reminder with nothing to change in the code.",
+    "judge": "rules-1"
+   },
+   "v4a": {
+    "verdict": "false",
+    "category": "conventions",
+    "why": "The issue's fix versions (17.10.14, 18.4.7, 18.9.0-rc-1) already cover the supported stable branches, and the finding only asks someone to \"check\" them without pointing to anything wrong (fails c and d).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "conventions",
+    "why": "It only asks to 'check the issue's fix versions' and names no change to make. The issue's fix versions already include the stable branches 17.10.14 and 18.4.7, so the backport is already planned.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "conventions",
+    "why": "The issue's fix versions already list the stable branches (17.10.14, 18.4.7) besides 18.9.0-rc-1, so the backport is already planned (Q3 yes). The finding also only asks to check, without naming a change (Q4 none).",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "yes",
+     "ask": "none",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q3"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "EventQueryGenerator#generateQuery now returns null to mean 'no event can match'; per the project convention it should return Optional<SimpleEventQuery> (with EventSearcher returning an empty list when empty), or keep null deliberately with @Nullable and a stated reason.",
+   "location": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/main/java/org/xwiki/notifications/sources/internal/EventQueryGenerator.java:54-63",
+   "quotes": {
+    "six": "`EventQueryGenerator#generateQuery` now returns `null` to mean \"no event can match\", which only the Javadoc states. The project convention is that a method that can return nothing returns `Optional`, and a deviation needs a reason. Either return `Optional<SimpleEventQuery>` and have `EventSearcher#searchStoreEvents` return an empty list when it is empty, or keep `null` on purpose and say why",
+    "gen": "`EventQueryGenerator#generateQuery` now returns `null` to mean \"no event can match\", and only its Javadoc says so. The code style asks for `Optional` by default... Either return `Optional<SimpleEventQuery>` (the class is internal and `EventSearcher` is its only caller), or keep `null`, annotate the return with `@Nullable` and give the reason",
+    "inputs": "`EventQueryGenerator#generateQuery` now uses `null` to mean \"no query\", where the rule asks for `Optional<SimpleEventQuery>`, and the change gives no reason for the exception. ... Either return `Optional.empty()`/`Optional.of(...)` and map it in `EventSearcher`, or state why `null` stays",
+    "inputs2": "`EventQueryGenerator#generateQuery` now returns `null` when no event can match. The rule is that a method that can return nothing returns `Optional` unless there is a stated reason not to. ... Either return `Optional<SimpleEventQuery>` and have `EventSearcher` return an empty list when it is empty, or keep `null` and state why",
+    "verify2": "`EventQueryGenerator#generateQuery` now returns `null` to mean \"no event can match\", and only its Javadoc and the null check in `EventSearcher` say so. A future caller gets no hint from the signature (no `Optional`, no `@Nullable`)... Return `Optional<SimpleEventQuery>`... If `null` is kept... say why in a comment"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The code-style rule is scoped to APIs, and EventQueryGenerator is an internal component. Its Javadoc already documents the null return, which matches the null contract of QueryExpressionGenerator, so no wrong outcome or API problem follows (none of R1–R4).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "conventions/code-style.md#Null and `Optional` in APIs",
+    "conventions/code-style.md#Suppressing a static-analysis warning"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Using Optional would be slightly cleaner, but EventQueryGenerator is an internal component with a single caller, and the Javadoc documents the null return. It also matches the existing QueryExpressionGenerator#generateQueryExpression, which already returns null when there are no preferences. XWiki has no strict rule requiring Optional, so this comes down to taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The change makes EventQueryGenerator#generateQuery return null to mean 'no event can match'. The written rule says such a method should return Optional unless a reason is given. This internal component isn't reachable from Velocity, and the code gives no reason for using null; returning Optional and having EventSearcher map an empty result to an empty list would follow the rule.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/main/java/org/xwiki/notifications/sources/internal/EventQueryGenerator.java",
+      "lines": "55-62",
+      "quote": "    public SimpleEventQuery generateQuery(NotificationParameters parameters) throws EventStreamException\n    {\n        ExpressionNode expression = this.expressionGenerator.generateQueryExpression(parameters);\n        if (expression == null) {\n            return null;\n        }"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/code-style.md#Null and `Optional` in APIs"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The change makes generateQuery return null to mean 'no event can match'. The method is not reachable from Velocity and no reason is given for not using Optional, so the written Optional rule applies (Q6 applies).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/main/java/org/xwiki/notifications/sources/internal/EventQueryGenerator.java",
+      "lines": "55-59",
+      "quote": "    public SimpleEventQuery generateQuery(NotificationParameters parameters) throws EventStreamException\n    {\n        ExpressionNode expression = this.expressionGenerator.generateQueryExpression(parameters);\n        if (expression == null) {\n            return null;"
+     },
+     "judge": "v3",
+     "rule": "conventions/code-style.md#Null and `Optional` in APIs",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "api"
+     }
+    }
+   ],
+   "recheck": {
+    "verdict": "real",
+    "category": "conventions",
+    "why": "The change makes generateQuery newly able to return nothing and uses null for it. The method is on an internal component with a single Java caller (EventSearcher) and nothing in Velocity can reach it, so the Velocity exception does not apply and the code-style rule calls for Optional or a stated reason. The finding states that rule correctly."
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "EventSearcherTest mocks the Event model object which is only passed through and compared; use a real `new DefaultEvent()` instead of `mock(Event.class)`.",
+   "location": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/test/java/org/xwiki/notifications/sources/internal/EventSearcherTest.java:75-77",
+   "quotes": {
+    "gen": "`Event event = mock(Event.class);` mocks a model object that the test only passes through and compares. A real object works the same, and `DefaultEvent` is already available through the module's `xwiki-platform-eventstream-api` dependency... Use `Event event = new DefaultEvent();`."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R1: test-value.md says not to mock model POJOs and to build real ones. The Event here is only passed through and compared, and DefaultEvent is available through eventstream-api.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/test/java/org/xwiki/notifications/sources/internal/EventSearcherTest.java",
+    "lines": "76-78",
+    "quote": "        Event event = mock(Event.class);\n        EventSearchResult result = mock(EventSearchResult.class);\n        when(result.stream()).thenReturn(Stream.of(event));"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Assert outcomes, not calls",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#A hard-to-write unit test is design feedback",
+    "testing/test-value.md#Assert outcomes, not calls"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "It's true that the Event is only passed through, so a DefaultEvent would work. But mock(Event.class) is used widely in this module's tests, and the mock doesn't weaken the test, so this is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The new test mocks the Event model object, which it only passes through and compares. The KB says not to mock model POJOs, and DefaultEvent is available through the module's xwiki-platform-eventstream-api dependency.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/test/java/org/xwiki/notifications/sources/internal/EventSearcherTest.java",
+      "lines": "75-75",
+      "quote": "        Event event = mock(Event.class);"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Assert outcomes, not calls"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The new test mocks the Event model object, which it only passes through and compares, while DefaultEvent is available through the module's eventstream-api dependency. The rule says to build real model objects instead of mocking them (Q6 applies).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/test/java/org/xwiki/notifications/sources/internal/EventSearcherTest.java",
+      "lines": "76",
+      "quote": "        Event event = mock(Event.class);"
+     },
+     "judge": "v3",
+     "rule": "testing/test-value.md#Assert outcomes, not calls",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The new test mocks the Event model object, which it only passes through and compares. DefaultEvent has a default constructor and is already reachable through the module's eventstream-api dependency, and the KB says not to mock model POJOs but to build real ones (R1).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "R1: the new test mocks the Event model object, which it only passes through and compares. test-value.md says not to mock model POJOs and to build real ones. DefaultEvent is available through the module's existing eventstream-api dependency, and sibling tests already use `new DefaultEvent()`.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The new test mocks the Event model object, which it only passes through and compares, even though DefaultEvent comes from eventstream-api, a dependency the module already has. The test-value.md rule says not to mock model POJOs and to build real ones instead (Q6 applies).",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "applies",
+     "weight": "none"
+    },
+    "decidedBy": "Q6"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "searchEventsWhenEventStoreIsDisabled verifies that eventQueryGenerator is never called, which tests implementation rather than outcome; keep only verifyNoInteractions(this.eventStore).",
+   "location": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/test/java/org/xwiki/notifications/sources/internal/EventSearcherTest.java:105-107",
+   "quotes": {
+    "inputs": "`searchEventsWhenEventStoreIsDisabled` checks that `eventQueryGenerator` is never called, which tests how the code works rather than what it returns. ... Use `verifyNoInteractions(this.eventStore)` only, as `searchEventsWhenNoEventCanMatch` does"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "If the disabled-store branch were removed, the mocked generator would return null and the new null check would skip the event store. The test would then pass on verifyNoInteractions(eventStore) alone, so dropping the generator check weakens it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls",
+    "testing/test-value.md#Pick the level by the kind of code changed"
+   ],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "An unstubbed mock eventQueryGenerator returns null, and with the new null check that alone yields an empty list with no eventStore call. So checking that the generator is never called is the only thing that proves the disabled-store branch runs. Dropping it, as suggested, would leave a test that passes even if the isEventStoreEnabled check were removed.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "verifyNoInteractions on eventQueryGenerator checks that an internal query builder isn't called, which is an implementation detail rather than a requirement. What matters (no store search, empty result) is already covered by the returned value and by verifyNoInteractions(eventStore).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-sources/src/test/java/org/xwiki/notifications/sources/internal/EventSearcherTest.java",
+      "lines": "106-106",
+      "quote": "        verifyNoInteractions(this.eventQueryGenerator, this.eventStore);"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Assert outcomes, not calls"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Without the check that the generator is never called, the unstubbed generator returns null and the new null check returns an empty list without touching the store. The test would then still pass with the disabled-store branch removed, so dropping the check is wrong (Q1 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Not checking the generator would leave the test proving nothing: the unstubbed generator mock returns null, so with the disabled-store branch removed the new null check still returns an empty list and never touches eventStore. The absence of a generator call is what the test checks, which the cited rule allows ('a call count or absence that is the requirement').",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  }
+ },
+ "cost": 2.833193
+}

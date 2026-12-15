@@ -1,0 +1,403 @@
+{
+ "id": "h7542",
+ "next": 14,
+ "arms": {
+  "inputs2": {
+   "hash": "8af435484ba678f9",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`showActivity(String, Predicate)` and its `MAX_RELOAD_ATTEMPTS = 10` copy the reload-until-condition loop of `NotificationsContainerElement#waitUntilNotifications`, without its page-ready wait. Two options: add a container-locator variant of `waitUntilNotifications`, or render the activity on load with the sheet's `category=wikis&wikiName=<id>` URL, wait with `waitUntilNotifications`, then click \"show activity\" once."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9"
+   ]
+  },
+  "plain2": {
+   "hash": "20d09893a84fc1a5",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F3",
+    "F6",
+    "F8",
+    "F10",
+    "F11",
+    "F12",
+    "F13"
+   ]
+  },
+  "lite": {
+   "hash": "03a8fbf6924f81af",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3"
+   ]
+  },
+  "pv": {
+   "hash": "f246c0092ce80fdd",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F3",
+    "F10",
+    "F11",
+    "F12"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "WikisUserProfilePage#showActivity(wikiId) returns as soon as .notifications-macro exists, before async.js fills the .xwiki-async placeholder, so the condition is usually checked against zero entries and the test will flicker; wait for the async content (e.g. waitUntilPageIsReady or no .xwiki-async left) before returning.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-pageobjects/src/main/java/org/xwiki/wiki/test/po/WikisUserProfilePage.java:78",
+   "quotes": {
+    "inputs2": "`showActivity(wikiId)` returns as soon as `.notifications-macro` is in `#wikiActivityColumn`, before the entries load. The macro renders with `getNotifications($notifParameters, true)`, which always returns an `.xwiki-async` placeholder. ... Wait for the async content before returning, for example with `waitUntilPageIsReady()`",
+    "lite": "`WikisUserProfilePage.showActivity(String)` returns as soon as the `.notifications-macro` div is in `#wikiActivityColumn`, but the macro renders its events through a forced async placeholder ... So `showActivity(String, Predicate)` tests its condition before the events are rendered ... Do the same here, or wait until the `.xwiki-async` placeholder inside the macro has been replaced"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "The macro is rendered with getNotifications(..., true), which forces an .xwiki-async placeholder that async.js fills with a later request. showActivity returns once .notifications-macro exists, before the entries arrive, so the condition is checked against an empty list. The sibling waitUntilNotifications calls waitUntilPageIsReady for exactly this reason. R1 applies (a page-object action waits for its own outcome, here the macro rendered) and so does R2 (the test flickers).",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-pageobjects/src/main/java/org/xwiki/wiki/test/po/WikisUserProfilePage.java",
+    "lines": "79-85",
+    "quote": "    public NotificationsContainerElement showActivity(String wikiId)\n    {\n        getDriver().findElement(By.cssSelector(\"#wikis > li[id='\" + wikiId + \"'] .wikiActivity a\")).click();\n        WebElement activityColumn = getDriver().findElement(ACTIVITY_COLUMN);\n        getDriver().waitUntilCondition(\n            driver -> getDriver().hasElementWithoutWaiting(activityColumn, NOTIFICATIONS_MACRO));\n        return new NotificationsContainerElement(activityColumn.findElement(NOTIFICATIONS_MACRO));"
+   },
+   "rule": "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The test asserts the order List.of(\"update\", \"create\") and uses indexes.get(0), but entries created back to back can share the same second-precision date and have non-deterministic order; compare types without order and select the update entry by type.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java:367",
+   "quotes": {
+    "inputs2": "`assertEquals(List.of(\"update\", \"create\"), …)` and `indexes.get(0)` assume the order of two entries that can have the same date. ... Compare the types without order (`containsInAnyOrder`) and pick the update entry by its type among `indexes`."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "DocumentEventRecorder takes the event date from doc.getDate(), which XWikiDocument truncates to the second. The Solr query sorts on date only, so three back-to-back REST saves can tie and the create entry can come first. R2: the IT fails intermittently on a fast CI.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java",
+    "lines": "368-371",
+    "quote": "        assertEquals(List.of(\"update\", \"create\"),\n            indexes.stream().map(activity::getNotificationType).toList());\n\n        int updateIndex = indexes.get(0);"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The new WikisUserProfilePage class and NotificationsContainerElement methods isNotificationDetailsDisplayed/toggleNotificationDetails carry @since 18.10.0, which is already released; use @since 18.10.1 and @since 19.0.0RC1.",
+   "location": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-test/xwiki-platform-notifications-test-pageobjects/src/main/java/org/xwiki/platform/notifications/test/po/NotificationsContainerElement.java:302",
+   "quotes": {
+    "inputs2": "The new page-object methods `isNotificationDetailsDisplayed` and `toggleNotificationDetails`, and the new class `WikisUserProfilePage`, carry `@since 18.10.0`. 18.10.0 is already released without them... Use one line per branch, `@since 18.10.1` and `@since 19.0.0RC1`",
+    "plain2": "Wrong `@since` (needs a fix). `WikisUserProfilePage` and the two new `NotificationsContainerElement` methods ... say `@since 18.10.0`. ... On master these should be `@since 19.0.0RC1`. Since the fix is going back to 18.10.x, add `@since 18.10.1` as well",
+    "lite": "The new page-object API is tagged `@since 18.10.0`, a version already released; XWIKI-11437 ships in 19.0.0RC1 and 18.10.1. Use `@since 18.10.1` and `@since 19.0.0RC1` on `isNotificationDetailsDisplayed`, `toggleNotificationDetails` and the `WikisUserProfilePage` class",
+    "pv": "The new class `WikisUserProfilePage` and the two new `NotificationsContainerElement` methods (`isNotificationDetailsDisplayed`, `toggleNotificationDetails`) carry `@since 18.10.0`. The root pom is 19.0.0-SNAPSHOT and the fix targets 19.0.0RC1 and 18.10.1, so 18.10.0 is wrong. Use `@since 18.10.1` and `@since 19.0.0RC1`"
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "Master is 19.0.0-SNAPSHOT and the fix ships in 18.10.1 and 19.0.0-rc-1, so 18.10.0 is already released and does not contain these page-object APIs. R1: page objects carry @since, with one line per branch the change reaches.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-notifications/xwiki-platform-notifications-test/xwiki-platform-notifications-test-pageobjects/src/main/java/org/xwiki/platform/notifications/test/po/NotificationsContainerElement.java",
+    "lines": "303",
+    "quote": "     * @since 18.10.0"
+   },
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+    "conventions/versioning.md#Affected version of an issue"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "The getNotificationIndexes(activity, pageTitle) helper in the test should be moved to NotificationsContainerElement next to getNotificationIndex(String) for reuse.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java:382",
+   "quotes": {
+    "inputs2": "`getNotificationIndexes(activity, pageTitle)` is a lookup that belongs on `NotificationsContainerElement`, next to `getNotificationIndex(String type)`. This change already edits that class, and other ITs loop over `getNotificationPage(i)` by hand."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The helper only calls page-object methods (no selectors or WebElements), so it does not break the page-object boundary. Moving it for reuse is a tidiness refactoring, and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The UserWikiSheet comment \"The response holds the rendered notifications\" is inaccurate since the response holds an async placeholder; reword it.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-ui/xwiki-platform-wiki-ui-mainwiki/src/main/resources/WikiManager/UserWikiSheet.xml:158",
+   "quotes": {
+    "inputs2": "The comment \"The response holds the rendered notifications\" is inaccurate: the response holds the macro container with an async placeholder. ... Reword it to say that."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The response does hold the macro container with an async placeholder, not the rendered entries, so the comment is inaccurate. Still, it is comment wording, and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "showActivity(wikiId, condition) silently returns a non-matching activity after MAX_RELOAD_ATTEMPTS; it should throw with a message naming the wiki.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-pageobjects/src/main/java/org/xwiki/wiki/test/po/WikisUserProfilePage.java:100",
+   "quotes": {
+    "inputs2": "When `showActivity(wikiId, condition)` runs out of attempts, it returns the last activity without saying so. Throw instead, naming the wiki, so the failure says what went wrong.",
+    "plain2": "`showActivity(String, Predicate)` gives up silently after `MAX_RELOAD_ATTEMPTS` and returns an activity that doesn't match. The test's assertions then fail with a less obvious message than a timeout would give."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The method does return a non-matching activity after the last attempt, but the test still fails on its next assertion, and the sibling waitUntilNotifications behaves the same way. Only the failure message is affected, which is test diagnostics.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "Each \"show activity\" click creates an XWikiAsyncNotificationsMacro that observes the whole document and never disconnects, so observers pile up; observe the macro element instead (in NotificationsMacro.xml).",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-ui/xwiki-platform-wiki-ui-mainwiki/src/main/resources/WikiManager/UserWikiSheet.xml:160",
+   "quotes": {
+    "inputs2": "Each \"show activity\" click now creates an `XWikiAsyncNotificationsMacro`, which observes the whole `document` and never disconnects. The observers pile up, one per click."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "Each click now creates an XWikiAsyncNotificationsMacro, and each one registers a document-wide MutationObserver that is never disconnected, so observers do accumulate. The effect is negligible, a cheap has() check per mutation that only grows with repeated manual clicks, so R2 does not clearly hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "The test comment \"Edit the page twice\" sits above three createPage calls where the first creates the page; reword to \"Create the page, then edit it twice\".",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java:357",
+   "quotes": {
+    "inputs2": "The comment says \"Edit the page twice\" above three `createPage` calls. The first call creates the page. Say \"Create the page, then edit it twice …\".",
+    "plain2": "The comment's wording is also off: the code calls `createPage` three times, meaning one create and two edits."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The first createPage call does create the page, so the comment is imprecise. Rewording a comment is polish, and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "The new comment cites XWIKI-21594 as a bare URL; include the issue key and title.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java:82",
+   "quotes": {
+    "inputs2": "The new comment cites XWIKI-21594 as a bare URL. Give the issue's key and its title, so the reference survives if the link breaks."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the new comment adds an issue reference as a bare URL, and the rule says a given reference must state the issue's ID and its title. The comment line above using the same pattern is not a precedent.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java",
+    "lines": "83-84",
+    "quote": "        // The Solr store is not ready yet to be installed as an extension, so we need to add it to WEB-INF/lib\n        // manually. See https://jira.xwiki.org/browse/XWIKI-21594"
+   },
+   "rule": "conventions/code-comments.md#Code comment policy",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-comments.md#Code comment policy"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "The wait condition getNotificationIndexes(...).size() == 2 is satisfied after the create and first update, so the test never verifies that two edits are grouped into one entry; also wait until the update entry holds two events or tone down the comment.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java",
+   "quotes": {
+    "plain2": "the wait condition is only `getNotificationIndexes(...).size() == 2`. That condition is already true once the create event and the *first* update are recorded. ... either the comment overstates the test, or the condition should also wait until the update entry holds two events",
+    "pv": "The wait in `showWikiActivityFromUserProfile` only requires a create entry and an update entry. That already holds after the first edit, and an entry with a single event also renders the details and the toggle button. So the test never checks the grouping of the two edits that its comment describes. Wait until the update entry lists two events, or drop the grouping claim from the comment."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "size()==2 already holds after the create and the first update, and the details toggle is rendered even for a single event, so grouping is not verified. However, the fixed behaviour (expanding and collapsing entries) is still tested and the test would fail with the fix reverted, so R3 does not hold. Only the comment overstates the test.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "The duplicate-entry checks are racy because asynchronously appended entries could arrive before or after the reads; wait until no .notifications-macro-load-more.loading element is present (LOADING_OLDER selector) before reading the list.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java",
+   "quotes": {
+    "plain2": "The final `assertEquals(indexes, getNotificationIndexes(activity, pageTitle))` runs after the toggles. If the old double-loading came back ... the two lists could still be equal. ... Waiting until no `.notifications-macro-load-more.loading` element is present before reading the list would make the duplicate check reliable.",
+    "pv": "If the second load came back, its entries would be appended asynchronously. Both `List.of(\"update\", \"create\")` and the final `assertEquals(indexes, …)` could then pass before the duplicates show up, so the test would not catch the regression. Waiting until the macro has finished loading (the page object already has a `LOADING_OLDER` selector) before reading the list"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "With the fix there is no second load, so nothing races. The proposed .notifications-macro-load-more.loading selector only tracks the 'load more' button, not the initial load that caused the duplicates, so it would not make the check reliable. With the fix reverted, the test already fails on the details-hidden assertion.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "WikisUserProfilePage.showActivity(String) would return a previously displayed macro immediately if another wiki's activity is already shown; document this or wait for the old element to go stale.",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-pageobjects/src/main/java/org/xwiki/wiki/test/po/WikisUserProfilePage.java",
+   "quotes": {
+    "plain2": "Clicking a second wiki while one activity is already shown would return the *old* macro straight away. ... A one-line note in the Javadoc, or waiting for the old element to go stale, would make the page object safer to reuse.",
+    "pv": "`showActivity(String)` waits only until some `.notifications-macro` exists in `#wikiActivityColumn`. If it is called again on the same page for another wiki, it can return the previous wiki's macro. Wait for the old macro to go stale, or document that it must be called on a freshly loaded page."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Clicking a second wiki while an activity is already shown would indeed return the old macro immediately. No current caller does this, since each attempt reloads the page first, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "MAIN_WIKI = \"xwiki\" is hardcoded in the test; consider using a utility such as getUtil().getMainWiki().",
+   "location": "xwiki-platform-core/xwiki-platform-wiki/xwiki-platform-wiki-test/xwiki-platform-wiki-test-docker/src/test/it/org/xwiki/wiki/test/ui/SubWikiIT.java",
+   "quotes": {
+    "plain2": "`MAIN_WIKI = \"xwiki\"` is hardcoded. That is fine for the test environment, though `getUtil().getMainWiki()` or similar may exist."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The finding only says 'consider', and its own text calls the hardcoded value fine. Also, the MAIN_WIKI constant is in WikisUserProfilePage, not in SubWikiIT, where MAIN_WIKI_NAME predates the change.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 1.2996822
+}

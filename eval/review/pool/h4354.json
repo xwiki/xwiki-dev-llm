@@ -1,0 +1,460 @@
+{
+ "id": "h4354",
+ "next": 15,
+ "arms": {
+  "inputs2": {
+   "hash": "b54ce88c7c70f5fe",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F8",
+    "F9"
+   ]
+  },
+  "plain2": {
+   "hash": "13d457ecc09951a2",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14"
+   ]
+  },
+  "lite": {
+   "hash": "8ac35f053141fa18",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F6",
+    "F9"
+   ]
+  },
+  "pv": {
+   "hash": "1a3e3331dfca5d10",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F9"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The new same-document nesting limit in DocumentContentDisplayer (limit check, exception, finally pop) has no test; add tests that nested display at the limit throws, nesting below it works, the stack is popped (also after exceptions), and optionally unit-test DocumentReferenceDequeContext itself.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentContentDisplayer.java:72-101",
+   "quotes": {
+    "inputs2": "The new nesting limit in `DocumentContentDisplayer` (`INCLUSION_LIMIT`, the count check and the `finally` pop) has no test, so reverting it leaves the suite green. ... Add a test that stubs a real `DocumentReference` and makes the mocked `BlockAsyncRendererExecutor.execute` call `display()` again.",
+    "plain2": "The new guard has no test. ... Nothing checks that `DocumentContentDisplayer.display()` throws on the 6th nested display of the same document. Nothing checks that the stack is popped in `finally` ... Nothing tests `DocumentReferenceDequeContext` on its own",
+    "lite": "Nothing tests the new `INCLUSION_LIMIT` check in `DocumentContentDisplayer`, or the push/pop of the reference around rendering. ... Add a unit test that displays a document whose `\"content\"` deque already holds its reference `INCLUSION_LIMIT` times and asserts the exception. Also check that the deque is empty again after a normal display.",
+    "pv": "The new content-display recursion limit (`INCLUSION_LIMIT`) and `DocumentReferenceDequeContext` have no test: the only test changes are `@ComponentList` additions, so nothing checks that the 6th nested display of the same document throws, that 5 nested displays still work, or that the reference is popped in `finally`"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: the new same-document limit in DocumentContentDisplayer (count check, throw, finally pop) is not exercised by any test; DocumentContentDisplayerTest only has baseMetaDataIsSetBeforeExecutingTransformations, so reverting the guard leaves the suite green.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentContentDisplayer.java",
+    "lines": "73-82",
+    "quote": "        Deque<DocumentReference> documentDeque =\n            this.documentReferenceDequeContext.getDocumentReferenceDeque(\"content\");\n\n        if (countMatchingReferences(document, documentDeque) >= INCLUSION_LIMIT) {\n            this.logger.warn(\"Infinite recursion of document content detected in [{}].\",\n                document.getDocumentReference());\n            throw new RuntimeException(\"Infinite document inclusion detected.\");\n        }\n\n        documentDeque.push(document.getDocumentReference());"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional-test classes: rights checks, `AllIT` and `@Order`",
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The deque is a plain LinkedList declared inherited() without cloneValue(), so execution contexts cloned for other threads share an unsynchronized list, risking ConcurrentModificationException or cross-thread pops; make the value per-context (Cloneable wrapper around ArrayDeque with cloneValue()).",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentReferenceDequeContext.java:72-77",
+   "quotes": {
+    "inputs2": "The stack is a plain `LinkedList` declared `inherited()` without `cloneValue()`, so an `ExecutionContext` cloned for another thread ... shares the same unsynchronized list. ... Make the value per-context: a small `Cloneable` wrapper around an `ArrayDeque`, declared with `.cloneValue()`."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "No concrete path is named where two threads use the same inherited deque at once. The inherited LinkedList is the same pattern the title displayer already used, and the proposed Cloneable wrapper conflicts with code-style.md (no clone()/Cloneable).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "No test reaches the title displayer's recursion fallback branch (now using the shared component under the \"title\" key); add a test where rendering the title displays the same document's title again and assert the static-title fallback.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/AbstractDocumentTitleDisplayer.java:123-134",
+   "quotes": {
+    "inputs2": "The title displayer's recursion guard now reads the shared component under the `\"title\"` key, and no test reaches its fallback branch, before or after the move. ... Add a case where rendering the title displays the same document's title again, and assert the static-title fallback."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The title fallback branch was untested before the change too. The move to the shared component does not change its behaviour, so reverting the modified line would not make any test fail; R3 does not clearly hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "getDocumentReferenceDeque(String) hands out a raw mutable deque selected by free-form string literals, so typos silently create separate stacks and callers duplicate push/pop logic; use constants/enum for the names and ideally let the component own push/pop (e.g. AutoCloseable push).",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentReferenceDequeContext.java:63-79",
+   "quotes": {
+    "inputs2": "`getDocumentReferenceDeque(String)` hands out the raw mutable deque, picked by a literal name, so each caller repeats its own count, push and `finally` pop, and a mistyped name silently gets a separate, empty stack. Let the component own the operation ... At least make `\"title\"` and `\"content\"` constants.",
+    "plain2": "`getDocumentReferenceDeque(String displayerName)` takes free-form strings (`\"title\"`, `\"content\"`) at the call sites. Two constants, or an enum, would avoid typos producing a separate key that is never checked.",
+    "pv": "`getDocumentReferenceDeque` is called with the free-form strings `\"content\"` and `\"title\"`: a typo would silently create a separate stack that is never checked. Declare them as constants on `DocumentReferenceDequeContext`"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "A valid design improvement for an internal component with only two callers. No bug, no public API, and S1192 does not apply because each literal appears only once per file; none of R1–R4 clearly holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "architecture/module-design.md#The questions"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The Javadoc of DOCUMENT_REFERENCE_STACK_KEY (and the execution field) was copied from the title displayer, is outdated (mentions XWiki context map) and describes only the title case; document the %s displayer-name placeholder and per-displayer stacks.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentReferenceDequeContext.java:45-56",
+   "quotes": {
+    "inputs2": "The Javadoc on `DOCUMENT_REFERENCE_STACK_KEY` and on the `execution` field was copied from the title displayer. It still says the stack is \"on the XWiki context map\" ... It also only describes the title case. Say that `%s` is the displayer name",
+    "plain2": "the Javadoc of `DOCUMENT_REFERENCE_STACK_KEY` still describes only the title case ... It is now a format string shared by several displayers; describe the `%s` placeholder and keep the title example only as an example.",
+    "lite": "The Javadoc of `DOCUMENT_REFERENCE_STACK_KEY` still gives only the title displayer case (title field / first content heading), but the key is now a format that both the `\"title\"` and `\"content\"` displayers use. Describe it generically, or mention nested content display too.",
+    "pv": "The Javadoc of `DOCUMENT_REFERENCE_STACK_KEY` still describes only the title displayer, although the key is now a `%s` format shared by several displayers. Describe the placeholder and keep the title case as an example"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The copied Javadoc of a private constant still describes only the title case. This is Javadoc polish on a private field and not a contract issue.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-comments.md#Code comment policy"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "When the limit is hit the code logs a WARN and throws a RuntimeException whose message omits the document reference (double reporting, log flooding); put the reference (and clearer recursion wording) in the exception message and drop or downgrade the warn log.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentContentDisplayer.java:75-81",
+   "quotes": {
+    "inputs2": "At the limit, the code both logs a WARN naming the document and throws `RuntimeException(\"Infinite document inclusion detected.\")`, whose message ... leaves the reference out. Put `document.getDocumentReference()` in the exception message ... and drop the `logger.warn` and the `Logger` field.",
+    "plain2": "The message doesn't name the document. It is also logged at WARN just before, so each event is reported twice ... Putting the reference in the exception message (and maybe logging at debug) would make the rendered error more useful ... Something like \"Maximum recursion depth [5] reached when displaying the content of document [%s]\"",
+    "lite": "The exception thrown when the limit is reached does not name the document. `IncludeMacro` rethrows it as `MacroExecutionException(e.getMessage(), e)`, so the error shown on the page is only \"Infinite document inclusion detected.\", and the reference appears only in the separate warning log. Put `document.getDocumentReference()` in the exception message.",
+    "pv": "The exception message \"Infinite document inclusion detected.\" names neither the document nor the limit (only the WARN line above it does), and it says \"inclusion\" although the guard also covers sheets and `getRenderedContent()`. Put the reference and the limit in the message"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The exception message does omit the reference, and the event is reported twice. This is about message wording and logging detail, which do not meet any of R1–R4.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "The recursion-limit failure is thrown as a generic RuntimeException indistinguishable from wrapped rendering failures; use a dedicated unchecked exception or at least IllegalStateException.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentContentDisplayer.java",
+   "quotes": {
+    "plain2": "A dedicated unchecked exception, or at least `IllegalStateException`, would let callers tell this case apart from rendering failures, which are wrapped in the same `RuntimeException` in the `catch` just below.",
+    "pv": "use a type other than the plain `RuntimeException` that the `catch` below also uses to wrap rendering failures"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "A generic RuntimeException is thrown, but no current caller needs to tell this case apart from rendering failures, and no written rule requires a dedicated type.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "countMatchingReferences hand-rolls a frequency count; replace it with Collections.frequency (or a stream filter) and remove the static helper.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentContentDisplayer.java:102-107",
+   "quotes": {
+    "inputs2": "`countMatchingReferences` hand-rolls `Collections.frequency(documentDeque, reference)`. Read the reference once in `display()`, use `Collections.frequency`, and delete the helper.",
+    "plain2": "`countMatchingReferences` can be written as `documentDeque.stream().filter(documentReference::equals).count()`, and doesn't need to be `static` with the document passed in. Optional."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The helper already uses documentDeque.stream().filter(...).count(), which is exactly what the reviewer proposes. It does not hand-roll a count, so condition c fails.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "Removing getDocumentReferenceDeque() left two consecutive blank lines in AbstractDocumentTitleDisplayer; delete one.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/AbstractDocumentTitleDisplayer.java:141-144",
+   "quotes": {
+    "inputs2": "Removing `getDocumentReferenceDeque()` left two consecutive blank lines before `displayTitle`. Delete one.",
+    "plain2": "`AbstractDocumentTitleDisplayer` keeps two blank lines where `getDocumentReferenceDeque()` was removed (after the `display` method). Checkstyle may not complain, but please remove one.",
+    "lite": "Removing `getDocumentReferenceDeque()` left two blank lines in a row before `displayTitle()`. Remove one.",
+    "pv": "Two consecutive blank lines are left where `getDocumentReferenceDeque()` was removed; remove one"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "There are indeed two blank lines after display(). This is pure formatting.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "The guard only bounds repetitions of the same document, so chains of distinct documents remain unbounded; document this limitation or add a generous cap on total stack depth (documentDeque.size()).",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentContentDisplayer.java",
+   "quotes": {
+    "plain2": "`countMatchingReferences` only bounds how often one reference repeats. A chain of distinct documents (A→B→C→…) ... is still unbounded. ... please say so in a comment. Otherwise, consider adding a cap on the total depth (`documentDeque.size()`), for example a generous one around 50–100."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The guard only bounds repeats of the same document. A chain of distinct documents deep enough to overflow the stack needs thousands of real documents, which no current setup produces.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "Contexts created without inheritance (ExecutionContextManager.clone, pushContext(ctx,false), async jobs) start with an empty deque and reset the counter; document this in the class Javadoc.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentReferenceDequeContext.java",
+   "quotes": {
+    "plain2": "`ExecutionContextManager.clone()` builds a fresh context through the initializers, and so does any `pushContext(ctx, false)`. Those start with an empty deque. ... Still, it is worth a sentence in the class Javadoc so nobody later assumes the count covers the whole request."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The behaviour it asks to document (how ExecutionContextManager.clone copies properties) is in xwiki-commons and cannot be verified from this checkout. It is a 'worth a sentence' request with no path that makes the change wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "The new guard overlaps with AbstractIncludeMacro.checkRecursion; explain in the INCLUSION_LIMIT Javadoc which paths the new guard is meant to cover.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentContentDisplayer.java",
+   "quotes": {
+    "plain2": "The include and display macros already reject direct recursion on the same reference with a `MacroExecutionException`. A sentence in the `INCLUSION_LIMIT` Javadoc on which paths the new guard is meant for would help future readers."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The new guard targets display paths that bypass the macros' checkRecursion, such as $doc.getRenderedContent() in the issue's reproduction, and the INCLUSION_LIMIT Javadoc already explains the limit. The finding names nothing wrong, so condition d fails.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F13": {
+   "claim": "The documentReferenceDequeContext field in AbstractDocumentTitleDisplayer and the two new injected fields in DocumentContentDisplayer lack Javadoc, unlike neighbouring fields; add it for consistency.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/AbstractDocumentTitleDisplayer.java",
+   "quotes": {
+    "plain2": "The `documentReferenceDequeContext` field in `AbstractDocumentTitleDisplayer` lost its Javadoc while the neighbouring injected fields still have theirs. Same for the two new fields in `DocumentContentDisplayer`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The new injected field in AbstractDocumentTitleDisplayer replaced the Javadoc'd execution field but has no Javadoc itself; in DocumentContentDisplayer the sibling fields have none either. This is comment polish and no rule requires it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "The hard-coded inclusion limit of 5 might need to be made configurable later for legitimately deep sheet stacks.",
+   "location": "xwiki-platform-core/xwiki-platform-display/xwiki-platform-display-api/src/main/java/org/xwiki/display/internal/DocumentContentDisplayer.java",
+   "quotes": {
+    "plain2": "The hard-coded limit of 5 is justified in the comment, which is good. If there's any doubt about legitimate deep sheet stacks, think about making it configurable later, though that's not needed for this fix."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The finding itself says the change is not needed for this fix and only suggests thinking about it later, so condition d fails.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 0.7991592
+}

@@ -1,0 +1,717 @@
+{
+ "id": "c1963",
+ "next": 9,
+ "arms": {
+  "plain2b": {
+   "hash": "7e4414b57b918fe7",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Pre-existing, outside this change (FYI). `ReadWriteSemaphore.lockWrite()`/`lockRead()` are check-then-act on two `AtomicInteger`s and the semaphore, with no common lock... The new sleep happens to keep the test away from this window as well. It might deserve a separate issue, but it should not block this commit."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3"
+   ]
+  },
+  "plain2": {
+   "hash": "3ceb72d9b931f267",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Possible root cause in the production code (pre-existing, outside this change). `ReadWriteSemaphore` does a check-then-act on two separate `AtomicInteger`s without any synchronization... It's probably worth a separate XCOMMONS issue, not this PR."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4"
+   ]
+  },
+  "new": {
+   "hash": "341b6e1de9b193dc",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The commit is filed under XCOMMONS-2092 \"Possible race condition in ReadWriteSemaphore\" but only adds a sleep to the test, and `ReadWriteSemaphore` is unchanged... the sleep only keeps this test out of that window... Instead: use the values returned by `incrementAndGet`/`decrementAndGet`, and make the counter check plus the permit arithmetic atomic"
+    }
+   },
+   "findings": [
+    "F1",
+    "F5"
+   ]
+  },
+  "plain": {
+   "hash": "b1e7f65957c3f033",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Separate from this PR: `ReadWriteSemaphore.lockWrite()` has a race in production code. It can make this same test flicker, and the sleep doesn't fully cover it... The production bug should get its own XCOMMONS issue... Not a blocker for this PR."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F6"
+   ]
+  },
+  "old": {
+   "hash": "5988722cab1450a8",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "This is its only commit, and it changes only the test by adding a `Thread.sleep`, so `ReadWriteSemaphore` is unchanged. In `ReadWriteSemaphore`, `lockWrite`/`unlockWrite` and `lockRead`/`unlockRead` update one counter and then read the other with no lock held across both steps... Either fix the semaphore under this key, or re-scope the issue"
+    }
+   },
+   "findings": [
+    "F1",
+    "F5"
+   ]
+  },
+  "gen": {
+   "hash": "6f8146b4aafe8447",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`ReadWriteSemaphore` reads and updates `readCounter`/`writeCounter` in separate steps, so that overlap can let A2 start while AB2 still holds A, which fails `assertNull(jobA2...)` and the later ordering checks. Move the wait to straight after `this.executor.execute(jobA2);`, before `jobAB1.unlock()`"
+    }
+   },
+   "findings": [
+    "F1",
+    "F5"
+   ]
+  },
+  "six": {
+   "hash": "f7db534a0ef8b457",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "XCOMMONS-2092 (\"Possible race condition in ReadWriteSemaphore\") is closed by a test-only timing change, while the check-then-act race in `ReadWriteSemaphore` is untouched and can produce the same failure. ... Either make each `ReadWriteSemaphore` operation atomic with its counters (one lock or a single state variable), with a concurrent unit test"
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F7"
+   ]
+  },
+  "inputs": {
+   "hash": "1e8b82e664d65ae9",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The commit closes XCOMMONS-2092 (\"Possible race condition in ReadWriteSemaphore\") with a test-only sleep, but `ReadWriteSemaphore` is unchanged. Its race is still reachable: `lockWrite` increments `writeCounter` then reads `readCounter` in a separate step. ... Either make the counter update and the acquire/release decision atomic (one monitor around `lockWrite`/`lockRead`/`unlock*`) and add a latch-based test that forces the interleaving"
+    }
+   },
+   "findings": [
+    "F1",
+    "F5"
+   ]
+  },
+  "inputs2": {
+   "hash": "a19a80e9ec6de7b0",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "This commit closes XCOMMONS-2092 (\"Possible race condition in ReadWriteSemaphore\") but only adds a sleep to the test, and `ReadWriteSemaphore` is unchanged. ... The sleep keeps the test from reaching this order, but production code still can. Either fix `ReadWriteSemaphore` under this issue (decide each counter change and its permit count atomically, acquire outside that block, and add a deterministic test)"
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F8"
+   ]
+  },
+  "verify2": {
+   "hash": "3aaa37a90497aeaf",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The fixed Thread.sleep(WAIT_VALUE) only narrows the race window and can still flicker on a loaded agent; replace it with a deterministic wait (poll A2's thread state or a package-private accessor such as hasQueuedThreads()/writeCounter on ReadWriteSemaphore/JobGroupPathLockTree), which would also remove the sleeps in the ChildrenFirst test.",
+   "location": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java:266",
+   "quotes": {
+    "plain2b": "A fixed `Thread.sleep(WAIT_VALUE)` (100 ms) makes the race much less likely but cannot rule it out on a very slow agent... Poll for that thread to be parked... Add a small package-private accessor such as `Semaphore#hasQueuedThreads()` / `getQueueLength()` on `ReadWriteSemaphore`",
+    "plain2": "It's still timing-based. 100 ms is a guess, so on a heavily loaded CI agent this can still flicker... A fully deterministic fix would wait for A2's thread to be parked on the `A` semaphore. That would need a test-visible hook",
+    "new": "A fixed `Thread.sleep(WAIT_VALUE)` (100 ms) still does not guarantee that A2's pool thread has reached `lockWrite` on path `A`... add a small package-private accessor (for example, `writeCounter > 0` or `Semaphore#hasQueuedThreads()` for path `A`) and poll it",
+    "plain": "It is still a fixed sleep, not real synchronization... A deterministic option is to poll until A2's pool thread is parked... Or add a small package-private test hook on `ReadWriteSemaphore`/`JobGroupPathLockTree`",
+    "old": "The fixed `Thread.sleep(WAIT_VALUE)` (100 ms) only makes it likely that A2 has registered its write request... A package-private accessor on `JobGroupPathLockTree`/`ReadWriteSemaphore` for that counter, or for `hasQueuedThreads()`, would let the test poll the real condition",
+    "gen": "`Thread.sleep(WAIT_VALUE)` uses the 100 ms polling bound as a fixed delay, which makes the ordering likely but does not guarantee it on a loaded agent. ... a package-private accessor on `JobGroupPathLockTree`/`ReadWriteSemaphore` exposing `Semaphore.hasQueuedThreads()` for a path could be polled with a bounded loop like `waitJobState`.",
+    "six": "`Thread.sleep(WAIT_VALUE)` makes A2-before-AB3 likely but does not guarantee it. ... Poll with a bound for the state the test needs, e.g. until the \"A job group daemon thread\" is WAITING inside `ReadWriteSemaphore.lockWrite`. A helper like that could also replace the two FIXME sleeps at lines 360 and 375.",
+    "inputs": "`Thread.sleep(WAIT_VALUE)` only makes it likely that A2's worker is parked on group A's semaphore before AB3 is submitted. ... a slow agent can still let AB3 in first, and every run pays 100 ms. Wait on the real condition instead: add package-private accessors (`ReadWriteSemaphore` → `semaphore.getQueueLength()`, exposed through `JobGroupPathLockTree` ...) and poll it like `waitJobState` before `execute(jobAB3)`.",
+    "inputs2": "A fixed 100 ms `Thread.sleep` makes the A2-before-AB3 order more likely but does not guarantee it. ... Wait on the condition instead. For example, add a package-private accessor such as `hasQueuedThreads()` on `ReadWriteSemaphore` ... The same helper could replace the two identical FIXME sleeps in `matchingGroupPathAreBlockedPoolMultiSizeChildrenFirst`.",
+    "verify2": "The added `Thread.sleep(WAIT_VALUE)` (100 ms) only makes the bad ordering rarer: it cannot guarantee that A2 has reached `ReadWriteSemaphore.lockWrite` on `A` before AB3 calls `lockRead` on `A` ... Before `execute(jobAB3)`, wait on the condition itself: for example, add package-private access to the fair semaphore's `hasQueuedThreads()` for path `A` through `JobGroupPathLockTree` and poll it in a bounded loop like `waitJobState`."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The finding is right: a fixed 100 ms sleep only narrows the window before A2 increments writeCounter in lockWrite. None of R1–R4 clearly holds, though. The 'never Thread.sleep' rule in strategy.md covers Docker functional tests only, the sibling ChildrenFirst test uses the same guard, and the fix the finding proposes adds production accessors.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The fix for a long-standing flickering test is a fixed 100 ms Thread.sleep. That makes the race less likely but does not remove it on a loaded CI agent. A deterministic wait, such as polling until A2's thread is parked on the semaphore, would actually fix it, so the author should at least consider one.",
+     "citation": {
+      "path": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java",
+      "lines": "267-269",
+      "quote": "        // We wait a bit to ensure A2 actually requested the lock before starting AB3.\n        // FIXME: We cannot use waitJobWaiting since the job itself is not started yet (blocked by previous jobs)\n        Thread.sleep(WAIT_VALUE);"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "It is true that a fixed 100 ms sleep makes the race less likely without removing it. A2 only has to increment writeCounter within more than 100 ms, so a residual flicker needs an extremely loaded agent (Q5 latent). The 'never wait on a timer' rule in strategy.md covers Docker functional tests only, not this unit test.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "Move the sleep to right after executor.execute(jobA2) (before jobAB1.unlock()) since that is where the race window opens, making the AB1 release ordering deterministic too.",
+   "location": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java:266",
+   "quotes": {
+    "plain2b": "The sleep only waits for A2 to register, which has nothing to do with AB1 finishing. Placing it right after `this.executor.execute(jobA2)`, next to the existing comment that explains why A2 is submitted late, would make the intent clearer.",
+    "plain2": "Putting it right after `this.executor.execute(jobA2)`, before `jobAB1.unlock()`, would also fix the order in which A2's `lockWrite` and AB1's release happen.",
+    "plain": "The sleep would work better right after `execute(jobA2)`. The race window opens when A2 is submitted, not when AB1 finishes... It also makes the AB1 unlock happen in a known state"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "Moving the sleep earlier changes no ordering: the time between execute(jobA2) and execute(jobAB3) stays at least as long either way. AB1's release is correct whether or not A2 has registered yet, so the claimed gain in determinism is wrong and only a placement preference is left.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Placing the sleep right after execute(jobA2) would state the intent more clearly, but the current placement waits just as well before AB3 is submitted. Moving it would not make AB1's release ordering any more deterministic, so this is only about readability.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Moving the sleep is a placement and readability preference. The current position, which mirrors the sibling test, also waits for A2 to register before AB3 is submitted, so acting on it changes nothing material (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "Fix the typos \"ABtually\" and \"ABcount\" in nearby comments, leftovers of a search-and-replace.",
+   "location": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java:243",
+   "quotes": {
+    "plain2b": "Typos in nearby context (nit, not in the diff): \"ABtually\" and \"ABcount\" (around line 243 / 247) look like leftovers from a search-and-replace of \"ac\" → \"AB\". They could be fixed while touching the method."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The typos 'ABtually' and 'ABcount' are in comment lines the change does not touch (fails b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "style",
+    "why": "The typos do exist (lines 229 and 232: \"ABcount\", \"ABtually\"), but they are in comments this change does not touch. The diff only adds a sleep and changes the method signature, so the fix is outside this change's scope, and the reviewer says as much."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The typos \"ABcount\" and \"ABtually\" really are in the method, but they are in comments the change does not touch. This is a purely cosmetic cleanup.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The typos 'ABcount' and 'ABtually' are in comment lines this change does not touch (Q2 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "The new comment is labelled FIXME though it describes a test-helper limitation; make it a plain comment or a TODO pointing at the deterministic-wait follow-up.",
+   "location": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java:266",
+   "quotes": {
+    "plain2": "The comment is labelled `FIXME` (nit). It's copied from the sibling test. It describes a limitation of the test helpers rather than something to fix in the code. Calling it a plain explanatory comment, or a `TODO` pointing at remark 1, would be more accurate."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "No written rule governs FIXME versus TODO labels, and the new comment copies the sibling test's existing FIXME wording verbatim. This is an unwritten convention that the file itself contradicts.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "The comment is copied word for word from the sibling ChildrenFirst test, which uses the same FIXME label. Choosing FIXME, TODO or a plain comment is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "No written rule limits what a FIXME may describe. The same file's sibling test uses this exact FIXME comment for the same limitation, so the asserted convention is contradicted by the file itself (Q1 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F5": {
+   "claim": "The commit summary line does not reproduce the JIRA issue title (\"Possible race condition in ReadWriteSemaphore\") verbatim; use the issue title and keep test details in the body bullets.",
+   "location": "",
+   "quotes": {
+    "new": "The summary line \"XCOMMONS-2092: Flickering test DefaultJobExecutorTest...\" is not the issue's title, \"Possible race condition in ReadWriteSemaphore\"... On the next commit under this key, copy the title verbatim",
+    "old": "The commit subject `XCOMMONS-2092: Flickering test ...` is not the issue's title, which is \"Possible race condition in ReadWriteSemaphore\". The text after the key should be the JIRA title word for word.",
+    "gen": "The commit summary `XCOMMONS-2092: Flickering test DefaultJobExecutorTest.matchingGroupPathAreBlockedPoolMultiSizeParentFirst` is not the issue's title, \"Possible race condition in ReadWriteSemaphore\". ... Use the issue title as the summary, or file this test change under its own flicker issue and use that key and title.",
+    "six": "The commit summary \"XCOMMONS-2092: Flickering test DefaultJobExecutorTest.matchingGroupPathAreBlockedPoolMultiSizeParentFirst\" is not the issue's title, which is \"Possible race condition in ReadWriteSemaphore\". ... Use the key followed by the JIRA title verbatim, and describe the test change in the `*` bullets.",
+    "inputs": "The commit summary does not reproduce the issue title: it reads \"Flickering test DefaultJobExecutorTest.matchingGroupPathAreBlockedPoolMultiSizeParentFirst\" while XCOMMONS-2092 is \"Possible race condition in ReadWriteSemaphore\". ... Use `XCOMMONS-2092: Possible race condition in ReadWriteSemaphore`, or, if the flicker gets its own issue (see 1), that issue's key and exact title.",
+    "inputs2": "The summary line \"XCOMMONS-2092: Flickering test DefaultJobExecutorTest.matchingGroupPathAreBlockedPoolMultiSizeParentFirst\" is not the issue's title (\"Possible race condition in ReadWriteSemaphore\"). ... Use the key of the issue whose title this is, or the verbatim title of XCOMMONS-2092, and keep what the commit does in the body bullets."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The finding is correct: the summary line says 'Flickering test DefaultJobExecutorTest.matchingGroupPathAreBlockedPoolMultiSizeParentFirst', while the title of XCOMMONS-2092 is 'Possible race condition in ReadWriteSemaphore'. The rule applies, but the problem is in the message of an already-recorded commit, not in any file in the checkout. The KB itself says a pushed commit message cannot be fixed, so asking for another commit would not fix it. None of R1–R4 can be met by a further commit.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 2,
+   "rule": "conventions/commit-messages.md#Commit message convention",
+   "judge": "v4",
+   "rules": [
+    "conventions/commit-messages.md#Commit message convention"
+   ],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The JIRA issue title cannot be checked offline, so there is no evidence the summary line differs from it. The commit is also already made, which leaves nothing for the author to change in this change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The summary line reads \"XCOMMONS-2092: Flickering test DefaultJobExecutorTest.matchingGroupPathAreBlockedPoolMultiSizeParentFirst\", but the issue title is \"Possible race condition in ReadWriteSemaphore\". The written convention says the text after the key must be the issue title copied word for word, with what the commit does going in the bullets.",
+     "citation": {
+      "path": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java",
+      "lines": "267-269",
+      "quote": "        // We wait a bit to ensure A2 actually requested the lock before starting AB3.\n        // FIXME: We cannot use waitJobWaiting since the job itself is not started yet (blocked by previous jobs)\n        Thread.sleep(WAIT_VALUE);"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/commit-messages.md#Commit message convention"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The commit summary is \"XCOMMONS-2092: Flickering test DefaultJobExecutorTest.matchingGroupPathAreBlockedPoolMultiSizeParentFirst\", but the issue's title is \"Possible race condition in ReadWriteSemaphore\". The written rule says the summary must repeat the issue title verbatim, so Q6 applies. The commit message is not a file in the checkout, so the citation points to the lines this commit adds.",
+     "citation": {
+      "path": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java",
+      "lines": "267-269",
+      "quote": "        // We wait a bit to ensure A2 actually requested the lock before starting AB3.\n        // FIXME: We cannot use waitJobWaiting since the job itself is not started yet (blocked by previous jobs)\n        Thread.sleep(WAIT_VALUE);"
+     },
+     "judge": "v3",
+     "rule": "conventions/commit-messages.md#Commit message convention",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "The assertNull(jobAB3.getStatus().getState()) immediately after execute(jobAB3) passes almost trivially and proves little; the meaningful check is the later one.",
+   "location": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java",
+   "quotes": {
+    "plain": "right after `execute(jobAB3)`, `assertNull(jobAB3.getStatus().getState())` passes almost trivially because AB3's thread usually hasn't run yet. The real check is the later `assertNull(jobAB3...)` after `waitJobWaiting(jobA2)`."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The assertNull right after execute(jobAB3) existed before this change and is not modified by it (fails b), and the finding names no concrete change (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "The assertNull(jobAB3...) right after execute(jobAB3) is existing code that this change does not touch; the change only adds a Thread.sleep before execute(jobAB3). The remark may be accurate, but it is about pre-existing test logic and does not need action in this fix."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "This assertion is existing code that the change does not touch. The finding itself says the meaningful check comes later, so there is nothing to fix in this change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The assertNull(jobAB3...) after execute(jobAB3) is existing code the change does not modify (Q2 no), and the finding asks for no concrete change (Q4 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "The assertNull(jobAB3...) right after execute(jobAB3) at line 277 was already there before this change; the change only adds the sleep before it. The finding also names no concrete change to make (fails b and d).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "The assertNull(jobAB3...) after execute(jobAB3) predates this change, which only adds the sleep before execute. The finding also names no concrete change, so conditions b and d fail.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Q2 no: the assertNull(jobAB3...) right after execute(jobAB3) was already in the test. The change only adds the Thread.sleep and the throws clause.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "no",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q2"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "The commit message wrongly credits the fair semaphore for the fix; in the failing case AB3 never calls acquire, so what matters is A2's writeCounter increment, and the explanation should be corrected.",
+   "location": "",
+   "quotes": {
+    "six": "The commit text also credits the fair semaphore; in the failing case AB3 never calls `acquire`, so what matters is A2's `writeCounter` increment."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The finding is correct: when writeCounter is 0, ReadWriteSemaphore.lockRead never acquires, so semaphore fairness plays no role and what matters is A2's writeCounter increment. However, this only corrects the wording of the commit message's explanation, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Part of this is right. In the failing order, A2 has not yet incremented writeCounter, so AB3's lockRead on A only bumps readCounter and never calls acquire. Fairness still matters in the passing order, though: once A2 is queued waiting for several permits, the fair semaphore is what keeps AB3's single-permit acquire behind it. So 'wrongly credits' overstates it, and this only refines commit-message wording, with no effect on the code.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The commit message says the fix is the added wait, not the fair semaphore. Once A2 has called lockWrite and raised writeCounter, AB3's lockRead does call acquire, and the fair semaphore is what queues it behind A2, which still needs two permits. So the explanation is at most imprecise about the failing interleaving, not wrong. A pushed commit message also can't be corrected.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct: when A2 has not yet incremented writeCounter, AB3's lockRead never calls acquire, so the fair semaphore is not what protects the order. Still, this only corrects the commit message's explanation (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "false",
+    "category": "style",
+    "why": "The commit message says the problem is A2 not registering on the semaphore before AB3, and that is accurate. Once A2's lockWrite has incremented writeCounter, AB3's lockRead does call acquire, and the fair semaphore is what queues it behind A2. So naming fairness is not wrong; the point is at most a matter of wording.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "style",
+    "why": "The commit message is not wrong. Once A2 has incremented writeCounter, AB3's lockRead calls acquireUninterruptibly() on A's semaphore while 1 permit is free. Only fairness, with A2 queued first for 2 permits, stops AB3 from barging, so both the increment and the fair queueing matter.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "style",
+    "why": "Q1 no: the commit message says the flicker comes from AB3 locking before A2 had registered its lock request, which is accurate. The fair semaphore does matter once A2 has registered: AB3's lockRead then calls acquire(1) while 2 permits are free, and only fairness stops it from barging ahead of A2's queued acquire(3). So the message does not wrongly credit fairness; at most it is imprecise, which is wording polish.",
+    "judge": "v3",
+    "answers": {
+     "correct": "no",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "The `*` bullets in the commit message body are hard-wrapped across several lines; write each bullet on a single line.",
+   "location": "",
+   "quotes": {
+    "inputs2": "Both `*` bullets of the commit body are hard-wrapped over several lines. Write each bullet as one line."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Both bullets in the commit body are hard-wrapped over several lines. This breaks xwiki-org.md ('a paragraph or list item is one line'), and the finding is right about that, even though it cites the wrong section. Still, it is a formatting point in an already-recorded commit message that no follow-up commit can fix, so none of R1–R4 can be met by asking for another commit.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "instructions/xwiki-org.md#Code conventions",
+   "tries": 2,
+   "judge": "v4",
+   "rules": [
+    "instructions/xwiki-org.md#Commits, issues & PRs"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "Both `*` bullets in the body of commit 537583ec8 are hard-wrapped over 3–4 lines. xwiki-org.md (Code conventions) says never to hard-wrap prose in commits: a list item is one line. The commit message is not a file in the checkout, so the citation points to the test lines this commit adds, which the bullets describe.",
+     "citation": {
+      "path": "xwiki-commons-core/xwiki-commons-job/xwiki-commons-job-default/src/test/java/org/xwiki/job/internal/DefaultJobExecutorTest.java",
+      "lines": "267-269",
+      "quote": "        // We wait a bit to ensure A2 actually requested the lock before starting AB3.\n        // FIXME: We cannot use waitJobWaiting since the job itself is not started yet (blocked by previous jobs)\n        Thread.sleep(WAIT_VALUE);"
+     },
+     "judge": "rules-1",
+     "rule": "instructions/xwiki-org.md#Code conventions"
+    }
+   ]
+  }
+ },
+ "cost": 3.0051963999999995
+}

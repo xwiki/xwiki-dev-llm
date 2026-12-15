@@ -1,0 +1,1159 @@
+{
+ "id": "p6675",
+ "next": 14,
+ "arms": {
+  "old": {
+   "hash": "98dd9aa38df0cb06",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": []
+  },
+  "plain2": {
+   "hash": "de92ca1dd636d7c5",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9"
+   ]
+  },
+  "new": {
+   "hash": "ad23410140b3de15",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`XWikiCacheStore.saveXWikiDoc` clears the cache entry after the store write, and other cluster nodes clear theirs only when the remote event arrives, so a just-saved attachment can also be missing from the document and be skipped. Word it as \"attachments not found in the current document\"."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`assertTrue(....contains(\"data-size=\\\"10\\\"\"), () -> \"Unexpected file size: \" + ...)` builds by hand a message that Hamcrest prints on its own. Use `assertThat((String) rows.get(1).get(\"filesize\"), containsString(\"data-size=\\\"10\\\"\"))` instead."
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F10",
+    "F11"
+   ]
+  },
+  "plain2b": {
+   "hash": "ff64d73d2d61ced6",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F6",
+    "F9",
+    "F10",
+    "F12",
+    "F13"
+   ]
+  },
+  "plain": {
+   "hash": "d9f180aa29d7d57d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F8",
+    "F10",
+    "F11",
+    "F12"
+   ]
+  },
+  "gen": {
+   "hash": "c937fb74cd995488",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F11"
+   ]
+  },
+  "six": {
+   "hash": "829f0ae0c0f9cf16",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "inputs": {
+   "hash": "8226556e778dcc2b",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`XWikiCacheStore.saveXWikiDoc` saves first and invalidates the cache only afterwards, in `finally`. A refresh in that window therefore gets the new attachment from the query but not from `$xwiki.getDocument(...)`, and drops its row while `totalrows` still counts it."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "Use `assertThat(filesize, containsString(\"data-size=\\\"10\\\"\"))` (Hamcrest is already on the test classpath) and drop the message."
+    }
+   },
+   "findings": [
+    "F1",
+    "F10",
+    "F11",
+    "F12"
+   ]
+  },
+  "inputs2": {
+   "hash": "d738f7ba897de9fc",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`assertTrue(((String) ...).contains(\"data-size=\\\"10\\\"\"), () -> \"Unexpected file size: \" + ...)` builds by hand the failure message that Hamcrest's substring matcher already gives. Use `assertThat((String) rows.get(1).get(\"filesize\"), containsString(\"data-size=\\\"10\\\"\"))` and drop the message"
+    }
+   },
+   "findings": [
+    "F1",
+    "F10"
+   ]
+  },
+  "verify2": {
+   "hash": "944a2db68f6b06fa",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "When a row is skipped, `returnedrows` is corrected but `totalrows` keeps the `$query.count()` value, so LiveData shows a total and a last page that the returned rows don't add up to. The skip also covers a newly saved attachment whose document is still stale in the cache, not only a deleted one."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`assertTrue(x.contains(\"data-size=\\\"10\\\"\"), () -> \"Unexpected file size: \" + x)` is a substring check with a hand-written message that only restates the value. Use `assertThat(x, containsString(\"data-size=\\\"10\\\"\"))` (Hamcrest is already on the test classpath through `xwiki-platform-test-page`) and drop the message."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "$xwiki.getDocument is called once per row although all rows belong to the same document; load the document once before the #foreach to avoid repeated lookups/rights checks and give all rows a consistent snapshot.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/attachmentsjson.vm:146",
+   "quotes": {
+    "plain2": "Move `$xwiki.getDocument` out of the loop (`attachmentsjson.vm:146`). The query is limited to `doc.id = :docId`, so every row belongs to the same document. Fetching it once before the `#foreach` would: avoid one cache lookup and one API `Document` wrapper per row; give all rows a single consistent snapshot of the document.",
+    "new": "`$xwiki.getDocument(...)` is called once per row, although the query is restricted to a single document (`doc.id = :docId`). The lookup is repeated up to `$limit` times, and rows in one response can come from different versions of the document if it is saved during the loop. Load the document once after `$query.execute()`",
+    "plain2b": "Load the document once, outside the loop (suggestion). ... `$xwiki.getDocument($attachmentReference.documentReference)` therefore runs once per row, up to `limit` times. ... Load it once just after `$query.execute()`",
+    "plain": "Load the document once, before the `#foreach`. ... Each call repeats the rights check, the cache lookup and the `newDocument` wrap. Each row could also see a different version of the document if a save happens during the loop.",
+    "gen": "The current document is reloaded with `$xwiki.getDocument` for every row, although the query (`doc.id = :docId`, bound to `$doc.getId()`) only returns attachments of that one document. Each row repeats a view check, a cache lookup and a new API `Document` wrapper, up to `$limit` times per refresh. Load it once right after `$query.execute()`",
+    "six": "The document is reloaded with `$xwiki.getDocument(...)` on every row, although the query is restricted to `doc.id = :docId`, so every row belongs to the same document. Loading it per row repeats the lookup and wrapper, and lets one response mix two versions of the document if a save lands during the loop. Load it once after `$query.execute()`",
+    "inputs": "The document is reloaded for every row, with a rights check and a new API wrapper each time, although the query is restricted to `doc.id = :docId` ... Load it once after `$query.execute()`, for example `#set ($currentDoc = $xwiki.getDocument($doc.documentReference))`",
+    "inputs2": "`$xwiki.getDocument($attachmentReference.documentReference)` is called once per row, but the query is constrained by `doc.id = :docId`, so every row belongs to the same page. Each row repeats the lookup and its right check, and a save during the loop can give rows from different versions of the page. Load it once right after `#set ($attachmentsReferences = $query.execute())`",
+    "verify2": "The document is reloaded with `$xwiki.getDocument(...)` once per row, but the query is limited to `doc.id = :docId`, so every row belongs to the same document, and two rows of one response can come from different versions if a save lands mid-loop. Load the current document once, right after `$query.execute()`"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Correct: the query is constrained to doc.id = :docId, so every row is from the same page and the lookup could be hoisted. It is not required: the lookup hits the document cache for at most `limit` rows (15 by default), so the cost is negligible and no wrong outcome is shown (none of R1–R4).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "All rows do belong to the same document (doc.id = :docId), so fetching it once would work. But $xwiki.getDocument is a cached lookup, pages are small (15 rows by default), and fetching per row is no less correct, so this is minor tuning.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Q5 latent: all rows belong to the same document, so $xwiki.getDocument per row is redundant. But the lookup is cached, there are at most `limit` rows, and a version mix within one response fixes itself on the next refresh, so the effect is negligible.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "totalrows still comes from $query.count(), so when an attachment is skipped the total can exceed the returned rows and pagination/client indexes can be off until the next refresh.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/attachmentsjson.vm",
+   "quotes": {
+    "plain2": "`totalrows` can still disagree with the rows. `totalrows` still comes from `$query.count()`, so if an attachment was deleted in the meantime, the count can be one higher than what was returned, and pagination can show a short page. This is temporary and corrects itself on the next refresh.",
+    "plain2b": "Skipped rows shift the client-side indexes (minor, acceptable). `totalrows` still comes from `$query.count()`, which includes attachments deleted afterwards. In `livetable.js` (`updateFetchedRows`), the rows that follow a skipped one move up one index, and the last slot of the page stays empty until it is fetched again.",
+    "plain": "Count when rows are skipped: `totalrows` still comes from `$query.count()`, so it can be one higher than the real number for that single refresh. ... the leftover count mismatch is acceptable.",
+    "verify2": "When a row is skipped, `returnedrows` is corrected but `totalrows` keeps the `$query.count()` value, so LiveData shows a total and a last page that the returned rows don't add up to. ... Subtract the skipped rows from `totalrows` (`#livetable_filterObfuscated` in `macros.vm` already does this for removed rows)"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The reviewer calls the point 'minor, acceptable' and asks for no concrete change, so condition (d) fails.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "Correct: `totalrows` still comes from `$query.count()`, so a skipped row leaves the total one higher than the rows returned and moves the later client-side indexes. But this only happens when an attachment is deleted in the short window between the query and the rendering, the next refresh fixes it, and the reviewer itself calls it minor and acceptable."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "totalrows comes from $query.count(), which this change does not touch. The mismatch only happens when an attachment is deleted at the same moment, and it fixes itself on the next refresh. The reviewer also calls it acceptable, and there is no concrete fix to make.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "Q4 none: the reviewer's own text calls the index shift \"minor, acceptable\" and asks for no change. totalrows coming from $query.count() also predates this change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "The test reads the template via a working-directory-relative Path.of(\"src/main/resources/...\"), which is brittle; resolve it from basedir/classpath or at least add a comment explaining why.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java:70",
+   "quotes": {
+    "plain2": "The test reads the template from `Path.of(\"src/main/resources/flamingo/attachmentsjson.vm\")`. That depends on surefire's working directory being the module basedir, which is true in the normal reactor but brittle. ... Declaring it as an extra `<testResource>` and rendering through the classpath would be more robust.",
+    "new": "The template is read with `Path.of(\"src/main/resources/flamingo/attachmentsjson.vm\")`, which depends on the JVM working directory; no other test in the platform locates a template this way. Resolve it from the `basedir` system property, or from the classpath.",
+    "plain2b": "Template read from a relative filesystem path. `Path.of(\"src/main/resources/flamingo/attachmentsjson.vm\")` works only when the test's working directory is the module directory ... a short comment explaining why would help the next person who adds a skin template test.",
+    "plain": "Template read from a relative path. `Path.of(\"src/main/resources/flamingo/attachmentsjson.vm\")` depends on the working directory being the module's base directory. ... A short comment saying why it isn't loaded from the classpath would help the next reader.",
+    "gen": "The added `testResources` execution copies nothing, since the module has no `src/test/resources`. Meanwhile the test reads the template through `Path.of(\"src/main/resources/flamingo/attachmentsjson.vm\")`, which depends on the JVM working directory. Either drop the execution, or declare a `<testResource>` on `src/main/resources/flamingo` (`*.vm`, `targetPath` `templates`)."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct: the module has no src/test/resources, so the added testResources execution copies nothing, and the template path depends on the working directory. Surefire runs from basedir, so the test works in the default build; this is dead build configuration and test hygiene, and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Surefire always runs with the module basedir as working directory in the Maven build, so the relative path works. Reading it from the classpath or adding a comment would be a small improvement.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Q5 latent: Surefire's default working directory is ${basedir}, so the relative Path works in the build. The empty testResources execution is redundant configuration, which is hygiene only.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "Surefire runs with the module basedir as working directory, so Path.of(\"src/main/resources/...\") works, and other XWiki tests (e.g. the livedata tests) use relative src/ paths too. The added testResources execution does copy nothing because there is no src/test/resources, but removing it or switching to a testResource is minor cleanup, not a defect.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "Running tests in a pom-packaged module is a new build pattern; verify it works with release/quality profiles (checkstyle on tests, JaCoCo coverage threshold) and consider documenting it.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/pom.xml",
+   "quotes": {
+    "plain2b": "First pom-packaged module to run tests. No other module in `xwiki-platform-core` binds `testCompile` and `test` explicitly for `pom` packaging ... Please confirm that the extra lifecycle bindings work with the release and quality profiles: checkstyle on test sources, and jacoco, which has no `xwiki.jacoco.instructionRatio` for this module.",
+    "plain": "New build setup in the `pom.xml`. The `testResources`/`testCompile`/`test` executions add a build pattern to a `pom` module. ... worth making sure the CI quality profiles (checkstyle on tests, etc.) behave on this module too. / Coverage step ... confirm the JaCoCo check doesn't complain for a `pom`-packaged module."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "It only asks to verify and 'consider documenting' without naming anything that is wrong (condition d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "This only asks the author to check that the build still works and names no concrete failure. JaCoCo skips a module that has no main classes directory, and checkstyle on test sources is configured for every module anyway.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "This only asks the author to confirm that the build works under other profiles. It names no concrete failure, so it is speculative. The explicit testResources/testCompile/test bindings are the standard way to run tests in a pom-packaged module.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q4 none: it only asks to verify or confirm that the profiles work, without naming anything that is wrong.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "false",
+    "category": "design",
+    "why": "The finding only asks to 'verify' and 'consider documenting' that the lifecycle bindings work with the release/quality profiles. It names no actual failure, so it asks for no concrete change (condition d fails).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "design",
+    "why": "It only asks to confirm or verify that the new lifecycle bindings work with the release and quality profiles. It names no actual failure, so condition (d) fails.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "design",
+    "why": "Q4 none: the finding only asks to confirm that the new lifecycle bindings work with the release and quality profiles, and to consider documenting them. It names nothing concrete that is wrong.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "none",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q4"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "It only asks to confirm and consider the build setup with other profiles, and names no concrete failure (fails d).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F5": {
+   "claim": "The module now runs surefire with the CaptureConsole listener, so ensure rendering #displayAttachmentActions in the test does not log warnings (e.g. missing officemanager/uix/icon script services).",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java",
+   "quotes": {
+    "plain2": "The module will now run surefire (with the `CaptureConsole` listener) during release and CI builds. Make sure the test doesn't log to the console; for example, missing `officemanager`, `uix` or `icon` script services must not produce warnings when `#displayAttachmentActions` renders."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "It asks to 'make sure' the test logs nothing but shows no log line the test actually produces; no failing path is named (condition d / tie-break).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Speculative. A missing script service in Velocity just renders the reference as-is and logs no warning, and the reviewer shows no actual console output.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Q4/Q5 none: it asks to \"make sure\" the test stays silent without showing that it logs anything. CaptureConsole would fail the build if it did.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "minor",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "Unchecked/raw casts in the test should be annotated with a local @SuppressWarnings(\"unchecked\").",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java",
+   "quotes": {
+    "plain2": "The unchecked casts (`(List<Map<String, Object>>)`, `(List) references`, `(Map<String, Object>)`) would be cleaner with a local `@SuppressWarnings(\"unchecked\")`.",
+    "plain2b": "Unchecked-cast warnings (nit). `(List<Map<String, Object>>) result.get(\"rows\")`, `(List) references` and `(Map<String, Object>) argument.getValue()` produce raw and unchecked warnings. Add `@SuppressWarnings(\"unchecked\")` on the affected methods."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "No written rule requires @SuppressWarnings(\"unchecked\"), and sibling PageTests (GetdocumentsPageTest, LikersPageTest, ...) make the same casts without it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "These are compiler warnings only. Many XWiki page tests use the same casts without @SuppressWarnings.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: adding @SuppressWarnings for compiler warnings in a test is hygiene, and no written rule requires it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The casts do produce unchecked/raw warnings, but no written XWiki rule requires @SuppressWarnings(\"unchecked\") in test code, and the reviewer itself calls it a nit.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "Replace List.of(fileNames).stream() with Stream.of(fileNames) in the test.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java",
+   "quotes": {
+    "plain2": "`List.of(fileNames).stream()` can be `Stream.of(fileNames)`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Correct, trivial simplification of test code; pure style, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Purely cosmetic simplification.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: replacing List.of(...).stream() with Stream.of(...) is a purely stylistic simplification.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "The test uses the internal class org.xwiki.query.internal.ScriptQuery; acceptable in tests but check the dependency is declared explicitly rather than transitively.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java",
+   "quotes": {
+    "plain2": "`org.xwiki.query.internal.ScriptQuery` is an internal class; that's acceptable in a test.",
+    "plain": "Internal class in a test. The test mocks `org.xwiki.query.internal.ScriptQuery`, which is internal API. That's acceptable in a test, but check the dependency is declared and not just pulled in transitively."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "It only asks to 'check' the dependency and names nothing wrong; the reviewer itself says using the internal class in a test is acceptable (condition d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "Many XWiki page tests (web-templates, livetable, index, panels) mock org.xwiki.query.internal.ScriptQuery and rely on query-manager coming in transitively through the test-page/oldcore dependencies. That is common practice, not a violation.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "ScriptQuery is needed because the template calls addFilter(String) and other ScriptQuery-only methods, so the public Query interface can't stand in for it. It comes from the same artifact (query-manager) as the public QueryManagerScriptService, which reaches the test through oldcore/test-page. No written XWiki rule requires declaring it directly, so there is nothing to act on.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "Q4 none: it only asks to check the dependency declaration and itself says using the internal class in a test is acceptable.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "$authorReference is set but never used in the template; remove it while editing this block.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/attachmentsjson.vm:155",
+   "quotes": {
+    "plain2": "Leftover from before this change: `$authorReference` (line 155) is set but never used. You could drop it while editing this block.",
+    "plain2b": "`$authorReference` is unused (pre-existing). It is set at line 155 but never read. You could drop it while you're editing this block.",
+    "six": "`$authorReference` is set in the rewritten block but never read: `#displayUserNameWithAvatar` takes `$attachment.author` directly, and the `rev` branch builds the same row without it. Delete the line, which also removes one `resolveDocument` call per row",
+    "verify2": "The moved line `#set ($authorReference = $services.model.resolveDocument($attachment.author))` is never read, neither in the template nor in any `attachment_macros.vm` macro the row calls. Delete it while the block is being moved anyway."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Correct: $authorReference is set on a line the change re-indents and moves, and nothing reads it (no macro in web-templates or flamingo uses it). Removing it is dead-code cleanup, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct: $authorReference is never read, including by the included macros. But the problem predates this change, and removing it is cleanup.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: $authorReference really is unused (nothing reads it, not even the macros), but removing it is dead-code cleanup.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "No test covers the no-view-right path; add a test where hasAccess returns false and assert the {doc_viewable: false} row is kept and counted in returnedrows.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java:100",
+   "quotes": {
+    "new": "The new `#if (!$hasAccess || $attachment)` guard is only tested with `hasAccess` stubbed to `true` for every reference, so the `{doc_viewable: false}` row path the change rewrote never runs. ... Add a reference for which `hasAccess` returns false and assert that its `{doc_viewable: false}` row is still returned and counted in `returnedrows`.",
+    "plain2b": "Missing case: no view right. Both tests mock `hasAccess` to `true`. A third test with `hasAccess` returning `false` should check that the row is kept with only `doc_viewable: false`, and that `$xwiki.getDocument` isn't relied on.",
+    "plain": "No test for the no-access path. Neither test covers a row the user can't view. One extra `@Test` that stubs `hasAccess` to `false` for one reference and asserts it appears as `{doc_viewable: false}` would lock in the behaviour this change deliberately keeps.",
+    "six": "No test covers the non-viewable half of the rewritten condition `#if (!$hasAccess || $attachment)`, nor `returnedrows` when such a row is present, because `setUp` grants view right on every reference. ... Add a case where the query returns one reference the user cannot view and one missing from the document, stub `hasAccess` per reference, and assert a single row with `doc_viewable == false` and `returnedrows == 1`",
+    "inputs": "no test covers that branch. The test grants view on everything (`hasAccess(any(), any())` returns true), so if the `!$hasAccess` half were dropped, those rows would vanish ... Add a test where `hasAccess` returns false for one queried attachment, and assert that its `{doc_viewable: false}` row is still returned and counted.",
+    "inputs2": "The new row condition `#if (!$hasAccess || $attachment)` keeps the `{'doc_viewable': false}` row for an attachment the user cannot view, but every test stubs `hasAccess(any(), any())` to `true`, so that branch is never run. ... Add a case where view is denied for one returned reference, and assert that its row is present with `doc_viewable == false` and no `id`, and that `returnedrows` counts it",
+    "verify2": "No test covers the \"view right denied\" branch of the new `#if (!$hasAccess || $attachment)` condition, because `hasAccess(any(), any())` is stubbed to `true` for every reference. ... Add a case where view is denied on one `AttachmentReference`, and assert that its row is present with `doc_viewable == false` and no `id`, and that `returnedrows` counts it."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: setUp grants view right on every reference, so the new `!$hasAccess ||` half of the condition is never exercised. Mutating the condition to `#if ($attachment)` would drop non-viewable rows and no test would fail.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/attachmentsjson.vm",
+    "lines": "149-150",
+    "quote": "    ## Skip the attachments deleted after the query was executed.\n    #if (!$hasAccess || $attachment)"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Coverage is a floor, not a target",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls",
+    "testing/test-value.md#Coverage is a floor, not a target",
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/strategy.md#URLs and runtime configuration in functional tests"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The change rewrote the row logic so that rows without view right are kept through the new `!$hasAccess || $attachment` guard. The tests set hasAccess to true for every reference, so a regression that drops the {doc_viewable: false} rows would not be caught.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java",
+      "lines": "100",
+      "quote": "        when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(any(), any())).thenReturn(true);"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The change rewrites the row condition to `!$hasAccess || $attachment` and adds `returnedrows`, but setUp grants view right on everything. Dropping the `!$hasAccess ||` half would therefore pass every test, and the non-viewable row and its count are never checked.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java",
+      "lines": "100",
+      "quote": "        when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(any(), any())).thenReturn(true);"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Coverage is a floor, not a target"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q7 test: setUp grants view right on everything, so changing the new condition to `#if ($attachment)` would silently drop the non-viewable rows and no test would fail.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/attachmentsjson.vm",
+      "lines": "149-153",
+      "quote": "    ## Skip the attachments deleted after the query was executed.\n    #if (!$hasAccess || $attachment)\n      #set ($row = {\n        'doc_viewable': $hasAccess\n      })"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "The initial returnedrows value ($mathtool.min(...)) in the $results map literal is now dead because it is always overwritten after the loop; remove it.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/attachmentsjson.vm:135",
+   "quotes": {
+    "new": "`\"returnedrows\": $mathtool.min(...)` in the `$results` literal is now dead, because the `put` after the loop always overwrites it. Drop it from the literal and keep only the `put`.",
+    "plain": "Drop the dead initial value of `returnedrows`. The `$mathtool.min($attachmentsReferences.size(), $limit)` set in the `$results` map literal (around line 135) is always overwritten later. Removing it avoids two sources of truth.",
+    "gen": "The `\"returnedrows\": $mathtool.min(...)` entry of the `$results` map literal is now dead: the new `$results.put('returnedrows', $results.rows.size())` after the loop always overwrites it. This leaves two competing definitions of the same field. Drop the entry from the literal and keep only the `put`.",
+    "six": "The new `put('returnedrows', ...)` after the loop always overwrites the `$mathtool.min(...)` value set when `$results` is built, so readers see two competing definitions. Drop the initial entry, or keep it as a placeholder with a short comment.",
+    "inputs": "The `\"returnedrows\": $mathtool.min(...)` entry in the `$results` map literal is now dead, because the new `$results.put('returnedrows', $results.rows.size())` after the loop always overwrites it. Drop the entry from the literal so the field is set in one place.",
+    "verify2": "The `\"returnedrows\": $mathtool.min(...)` entry in the `$results` literal is now always overwritten by the `put` after the loop, so it is dead and suggests a value that is never sent. Drop it from the literal, or initialise it to `0`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Correct: the new put after the loop always overwrites the literal's returnedrows entry. This is redundant code, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "Correct: the `returnedrows` value in the map literal is now always overwritten by the `$results.put('returnedrows', ...)` after the loop. But the leftover value is harmless, and keeping the key in the literal keeps its position in the JSON output, so removing it is only cosmetic."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct: the initial returnedrows value is now always overwritten after the loop. It is harmless but redundant, so removing it is minor cleanup.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: the initial returnedrows value is always overwritten after the loop, so removing it only cleans up dead code.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "Correct: the new put after the loop always overwrites the literal's returnedrows. But this is only redundant code with no wrong outcome, so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   }
+  },
+  "F12": {
+   "claim": "The combined condition #if (!$hasAccess || $attachment) with a nested #if ($hasAccess) is hard to read; restructure as #if (!$hasAccess) ... #elseif ($attachment) ... (also removing the $NULL reset).",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/attachmentsjson.vm:143",
+   "quotes": {
+    "plain2b": "Readability (nit). Lines 143–167 test `$hasAccess` twice and the combined condition `!$hasAccess || $attachment` takes a moment to parse. A version that is easier to read: ... This also removes the need for `#set ($attachment = $NULL)`.",
+    "plain": "Simplify the nested condition. `#if (!$hasAccess || $attachment)` followed by an inner `#if ($hasAccess)` is a bit roundabout. Something like this reads more directly: #if (!$hasAccess) add the not-viewable row #elseif ($attachment) add the full row #end",
+    "inputs": "The loop tests `$hasAccess` three times and needs the `$NULL` reset only to make the combined condition work, yet there are just two cases. Use one `#if (!$hasAccess)` ... `#else` (load `$attachment`, then `#if ($attachment)` build and add the full row) `#end`, and drop the reset and the combined condition."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The restructuring is valid and simpler, but it is a readability refactoring of code that already behaves correctly; none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The current structure is correct, and the suggested restructuring is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: restructuring the condition into if/else is a readability refactoring that leaves behaviour unchanged.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "Test attachmentDeletedAfterTheQuery actually simulates an attachment that never existed in the document; add a comment clarifying the simulated scenario.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/test/java/org/xwiki/flamingo/skin/AttachmentsjsonPageTest.java",
+   "quotes": {
+    "plain2b": "Test name (nit). `attachmentDeletedAfterTheQuery` actually covers an attachment that never existed in the document. That's equivalent for the template, but a one-line comment would make it clear the scenario is simulated."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct: the test simulates the deletion with an attachment that was never in the document, and a comment would make that clear. This is comment polish, and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "True: the test simulates the deletion by having the query return a name the document never had. The template treats both cases the same way, so adding a clarifying comment is purely cosmetic."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The template behaves the same either way. A clarifying comment would be cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Q7 none: adding a comment that explains the simulated scenario is documentation polish, since the test is equivalent for the template.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "It is correct that deleted.txt was never in the document, so the test only simulates the deletion; for the template the two cases are equivalent. Adding a clarifying comment is comment polish, so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "The test does simulate an attachment that never existed in the document, and the reviewer asks for a clarifying comment. That is comment or naming polish: the test still checks the fix, so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "The point is accurate: deleted.txt never existed in the document. But it only asks for a clarifying comment in the new test, so Q7 is none and no written rule covers it, which makes it a nit.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q7"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 3.0349914000000004
+}

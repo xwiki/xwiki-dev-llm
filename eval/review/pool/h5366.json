@@ -1,0 +1,393 @@
+{
+ "id": "h5366",
+ "next": 13,
+ "arms": {
+  "inputs2": {
+   "hash": "18b43f3c4d530f79",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F7",
+    "F8"
+   ]
+  },
+  "plain2": {
+   "hash": "2be83821e3e0121d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "lite": {
+   "hash": "25b943d588e80c84",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4"
+   ]
+  },
+  "pv": {
+   "hash": "6915644bcb3391a4",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F12"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "DefaultDocumentAccessBridge#getLocalReferenceMaxLength dereferences readonlyContextProvider.get().getWiki().getStore() without null checks, unlike its neighbour methods, so it can throw an NPE; it should fall back to the interface default (768) when the context or wiki is null.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/DefaultDocumentAccessBridge.java:997",
+   "quotes": {
+    "inputs2": "`getLocalReferenceMaxLength()` calls `readonlyContextProvider.get().getWiki().getStore()` without a null check, while its neighbour `getCurrentAuthorReference()` ... check `xcontext != null && xcontext.getWiki() != null`. ... When the context or its wiki is null, return `DocumentAccessBridge.super.getLocalReferenceMaxLength()` (768).",
+    "plain2": "No null check on the context in `DefaultDocumentAccessBridge#getLocalReferenceMaxLength`. ... The new method dereferences `xWikiContext.getWiki().getStore()` directly. ... Fall back to the interface default (`768`) when the context is null, for consistency.",
+    "lite": "The same method dereferences `readonlyContextProvider.get()` without a null check, while the sibling `getCurrentAuthorReference()` just above guards against a null context. Called without an XWiki context ... it throws a `NullPointerException` instead of falling back to the interface default of 768. Guard the null context and return the default in that case.",
+    "pv": "`DefaultDocumentAccessBridge#getLocalReferenceMaxLength()` calls `xWikiContext.getWiki().getStore()` without checking the context for null, while the getters just above it (`getCurrentWiki()`, `getCurrentAuthorReference()`) both check `xcontext != null`. Called with no XWiki context, the splitter's naming criterion gets an NPE. Return the interface default (768) when there is no context."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "Pure hardening: the only caller (HeadingNameNamingCriterion during document splitting) always runs with an XWiki context and wiki, and the reviewer names no path where the readonly context or wiki is null.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F2": {
+   "claim": "The new DefaultDocumentAccessBridge#getLocalReferenceMaxLength (and the API default method) has no test and the bridge jacoco ratio was lowered instead; add tests (e.g. in DefaultDocumentAccessBridgeTest with a stubbed store limit) and keep the coverage threshold.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/DefaultDocumentAccessBridge.java:1002",
+   "quotes": {
+    "inputs2": "Nothing tests the new `DefaultDocumentAccessBridge#getLocalReferenceMaxLength()` ... Add a test to the existing `DefaultDocumentAccessBridgeTest` (`@OldcoreTest`) that stubs `oldcore.getMockStore().getLimitSize(...)` to a value other than ... 255 and asserts that value comes back.",
+    "plain2": "The new method has no test, so coverage was lowered instead. The bridge implementation is not covered ... and the jacoco ratio of `xwiki-platform-bridge` drops to 0.49. Please don't lower the ratio. A test of the default method in the API module, plus one of the oldcore implementation against a mocked store, would keep it at 0.50.",
+    "lite": "The new `DefaultDocumentAccessBridge#getLocalReferenceMaxLength()` has no unit test: `DefaultDocumentAccessBridgeTest` does not exercise it ... Add a case to `DefaultDocumentAccessBridgeTest` stubbing `getStore().getLimitSize(...)`. / `xwiki.jacoco.instructionRatio` is lowered from 0.50 to 0.49 ... for added code, cover it with a test instead.",
+    "pv": "The new `getLocalReferenceMaxLength()` gets no test: the bridge default method and the `DefaultDocumentAccessBridge` override are both uncovered, and the bridge module's `xwiki.jacoco.instructionRatio` is lowered from 0.50 to 0.49 to make up for it. ... Add a test for the default method in the bridge module and one for the oldcore override against a mocked store in the existing `DefaultDocumentAccessBridgeTest`, then put the ratio back to 0.50."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R1/R3: the change adds code, and the coverage rule allows lowering the ratio only when a change removes covered code. Neither the new default method nor the oldcore implementation has a test, yet the bridge ratio was lowered from 0.50 to 0.49.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-bridge/pom.xml",
+    "lines": "35",
+    "quote": "    <xwiki.jacoco.instructionRatio>0.49</xwiki.jacoco.instructionRatio>"
+   },
+   "rule": "testing/strategy.md#Done once CI proves it; coverage",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Done once CI proves it; coverage"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The bridge method duplicates the store lookup already done by XWikiDocument#getLocalReferenceMaxLength() (hard-coding \"fullName\" twice); share the lookup or delegate to the existing method, or at least document the deliberate duplication.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/doc/DefaultDocumentAccessBridge.java:1006",
+   "quotes": {
+    "inputs2": "The new bridge method repeats the store lookup `getLimitSize(..., XWikiDocument.class, \"fullName\")` that `XWikiDocument#getLocalReferenceMaxLength()` already does ... Share the lookup, for example a static helper in `XWikiDocument` that both methods call.",
+    "plain2": "This duplicates an existing API. `XWikiDocument#getLocalReferenceMaxLength()` ... already does exactly this ... mention the existing method in the commit or PR description ... Also say whether the bridge implementation should just delegate to it."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The one-line getLimitSize(..., \"fullName\") lookup really is repeated. But XWikiDocument#getLocalReferenceMaxLength is an instance method that needs a document, not a shared utility, so this is a tidiness refactoring and none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "The comment \"Fallback max size in case of issue when accessing the document reference\" in maybeTruncate is wrong since there is no fallback; rewrite it to describe the store-provided max length or remove it.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterion.java:183",
+   "quotes": {
+    "inputs2": "The comment \"Fallback max size in case of issue when accessing the document reference\" describes a fallback the code does not have ... Rewrite the comment to say what the line does (e.g. \"Max length of a local document reference allowed by the store\")",
+    "plain2": "The new comment is wrong. `HeadingNameNamingCriterion.java:183` says `// Fallback max size in case of issue when accessing the document reference`, but nothing here is a fallback ... Remove the comment or rewrite it",
+    "lite": "The comment \"Fallback max size in case of issue when accessing the document reference\" does not describe the code: the next line only reads the store limit from the bridge, and there is no fallback. Reword it to say what the value is (the store's maximum full-name length).",
+    "pv": "The comment \"Fallback max size in case of issue when accessing the document reference\" describes a fallback that isn't there: the line just reads the store limit. Rewrite it to say what the value is, for example \"Maximum length the store allows for a document's local reference\", or remove it."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the comment describes a fallback that the code does not have (it just reads the store limit), which breaks the rule that comments describe the code as it is now. It reads like a leftover from an earlier version.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterion.java",
+    "lines": "183-184",
+    "quote": "        // Fallback max size in case of issue when accessing the document reference\n        var maxSize = this.docBridge.getLocalReferenceMaxLength();"
+   },
+   "rule": "conventions/code-comments.md#Code comment policy",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-comments.md#Code comment policy"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The suffix length 3 in maybeTruncate is a magic local variable whose comment restates it; make it a named constant (e.g. SUFFIX_SIZE) and have the comment refer to it.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterion.java:182",
+   "quotes": {
+    "inputs2": "the comment that follows restates `var suffixSize = 3`. ... make the suffix length a named constant that the next comment refers to.",
+    "plain2": "`suffixSize` should be a named constant, `private static final int SUFFIX_SIZE = 3`. The comment \"Reserve 3 characters…\" then hard-codes the number again. Refer to the constant instead.",
+    "pv": "hard-codes `3` as a local, and repeats the number in the comment \"Reserve 3 characters\". ... make the suffix a `private static final int SUFFIX_SIZE = 3`, and have the comment refer to it."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Turning a local literal used once into a constant is a style preference. S1192 is about duplicated string literals and does not apply, so no R holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "maybeTruncate mixes `var` (maxSize, suffixSize) with an explicitly typed `int maxLength`; pick one style.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterion.java",
+   "quotes": {
+    "plain2": "It uses `var` for `maxSize` and `suffixSize` next to an explicitly typed `int maxLength`. Pick one style.",
+    "pv": "`maybeTruncate` declares `var maxSize` and `var suffixSize` next to an explicitly typed `int maxLength` ... Use one style"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Mixing var and int is purely stylistic, and no written rule covers it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "No test covers the `maxSize - suffixSize` truncation branch (reference already exists or was generated before); add an assertion for it, e.g. stub exists() to true and check the shorter truncated length with suffix.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/test/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterionTest.java:146",
+   "quotes": {
+    "inputs2": "No test covers the `maxSize - suffixSize` branch (formerly 765). ... Stub `docBridge.exists(...)` to true for the untruncated reference, then assert that the result ends with `-1` and has length 769 - 3 + 2.",
+    "plain2": "the truncation case only tests the \"not used before\" branch (`maxSize`). Add an assertion for the `maxSize - suffixSize` branch, i.e. a reference that already exists or was generated before.",
+    "pv": "The test's only truncation assertion is for a reference not used before (the `maxSize` branch). The `maxSize - suffixSize` branch, for a reference already generated or existing, is never run with the store-provided limit, so nothing shows that the suffix reservation follows the new value. Add that assertion (766 with the stub returning 769)."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: the change rewrote the reserved-suffix branch (765 became maxSize - suffixSize), but no test reaches it with a realistic limit. Breaking that expression would make no test fail.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterion.java",
+    "lines": "189-190",
+    "quote": "        int maxLength = this.documentReferences.contains(documentReference) || exists(documentReference) ?\n            maxSize - suffixSize : maxSize;"
+   },
+   "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Every change has a test; tests stay silent"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "In HeadingNameNamingCriterionTest, getLocalReferenceMaxLength() is stubbed only right before the long-name assertion, so earlier assertions run with Mockito's default 0 which silently disables truncation; stub it once at the start (e.g. @BeforeEach) with a realistic value.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/test/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterionTest.java:146",
+   "quotes": {
+    "inputs2": "`getLocalReferenceMaxLength()` is stubbed only just before the 769 assertion, so every earlier assertion ... runs with Mockito's default of 0. That makes `maxLength` 0 (or -3) and turns truncation off ... Stub it once at the start of the test with a realistic value",
+    "plain2": "Default mocks return `0`, which makes the test fragile. ... `getLocalReferenceMaxLength()` returns `0` in every assertion before the stub at line 147. ... Stub the method once at the start (for example in a `@BeforeEach`) with a realistic value such as `768`.",
+    "pv": "It would also help to stub `getLocalReferenceMaxLength()` once in a setup method with a realistic value, rather than letting the earlier assertions run with the mock's default of 0."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "It is true that the earlier assertions run with the mock's default of 0, which turns truncation off. But they use short names and do not test truncation, so their results would be the same with a realistic limit. This is test hygiene, not a test that proves nothing.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "All commits are `--wip-- [skip ci]` without a JIRA key; squash into one commit titled `XWIKI-xxxxx: <issue title>` and create an issue for the new public API method.",
+   "location": "",
+   "quotes": {
+    "plain2": "All 8 commits are `--wip-- [skip ci]` with no JIRA key. Squash them into one commit titled `XWIKI-xxxxx: <issue title>`. A new public API method, even `@Unstable`, needs an issue."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: every commit in the range is '--wip-- [skip ci]' with no JIRA key, while the convention requires the issue key followed by the issue title.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-bridge/src/main/java/org/xwiki/bridge/DocumentAccessBridge.java",
+    "lines": "885-888",
+    "quote": "     * @since 18.3.0RC1\n     */\n    @Unstable\n    default int getLocalReferenceMaxLength()"
+   },
+   "rule": "conventions/commit-messages.md#Commit message convention",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "The limit is the local reference (fullName column) length but maybeTruncate compares it against documentReference.toString() which includes the wiki prefix; either measure the local reference or document that callers compare against a wiki-qualified reference.",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterion.java",
+   "quotes": {
+    "plain2": "The name and Javadoc don't match how the value is used. ... the limit is the `XWD_FULLNAME` column, which holds the local reference ... However, `maybeTruncate` compares the limit against `documentReference.toString()`, which includes the `wiki:` prefix. ... Either: measure the local reference, or document that callers compare it against a reference that includes the wiki."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Correct: the limit is for the local full name, yet it is compared against the wiki-prefixed toString(). That mismatch already existed with the hard-coded 768, and it only truncates more than needed, so no wrong outcome or regression follows.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "There is no lower bound on the store-reported limit, so a 0/-1 value silently disables truncation; add a defensive fallback (e.g. `<= 0 → 768`).",
+   "location": "xwiki-platform-core/xwiki-platform-refactoring/xwiki-platform-refactoring-api/src/main/java/org/xwiki/refactoring/splitter/criterion/naming/HeadingNameNamingCriterion.java",
+   "quotes": {
+    "plain2": "The limit has no lower bound. If the store reports a very small or `-1` limit ... truncation is skipped without any warning. ... a defensive `<= 0 → 768` would cost nothing."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "No input triggers this: HibernateStore#getLimitSize falls back to the Hibernate column length when the metadata lookup returns -1, so it never reports 0 or -1 for fullName.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "The Javadoc of DocumentAccessBridge#getLocalReferenceMaxLength says \"full name (i.e. the serialized reference of the document)\" while the limit applies to the local reference without the wiki; reword it to \"local reference (without the wiki)\" to match the name and the fullName column.",
+   "location": "xwiki-platform-core/xwiki-platform-bridge/src/main/java/org/xwiki/bridge/DocumentAccessBridge.java:880",
+   "quotes": {
+    "pv": "The new API is named `getLocalReferenceMaxLength`, and its limit comes from the `fullName` column, which holds the local reference without the wiki. Its Javadoc instead says \"full name (i.e. the serialized reference of the document)\". Say \"local reference (without the wiki)\" so the contract matches the name and the column."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The new Javadoc's \"serialized reference of the document\" is ambiguous, because the limit comes from the fullName column, which is the local reference without the wiki. But \"full name\" already means the local reference in XWiki terms, and the text is copied from XWikiDocument#getLocalReferenceMaxLength. This is Javadoc wording polish and none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 1.0431522
+}

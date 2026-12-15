@@ -1,0 +1,723 @@
+{
+ "id": "h4817",
+ "next": 23,
+ "arms": {
+  "plain2": {
+   "hash": "7c662d4f6163e752",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "partial",
+     "quote": "Missing Javadoc: none of the new public page-object methods have Javadoc. Add Javadoc, `@since` tags and a `@param` that says which values `panelSide` accepts."
+    },
+    "G4": {
+     "verdict": "hit",
+     "quote": "Better still, use a small `enum PanelSide { LEFT, RIGHT }` instead of the `Objects.equals(panelSide, RIGHT) ? … : …` checks that are repeated four times."
+    },
+    "G5": {
+     "verdict": "hit",
+     "quote": "Brace placement: opening braces are on the same line for `togglePanels`, `resizePanels`, `assertAlmostEqualSize` and all the new page-object methods. XWiki style puts them on the next line. ... Blank lines are missing between methods and between the last `@FindBy` field and the constants."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F22"
+   ]
+  },
+  "inputs2": {
+   "hash": "230bf7919ad9267b",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "The six new public members of this existing page object (`RIGHT`, `LEFT`, `panelIsToggled`, `togglePanel`, `getPanelWidth`, `resizePanel`) have no Javadoc and no `@since`."
+    },
+    "G4": {
+     "verdict": "hit",
+     "quote": "The new methods take the column as a free `String`, and any value other than `\"right\"` ... silently acts on the left column. ... Take the existing `PageLayoutTabContent.Column { LEFT, RIGHT }` from the same package (or a nested enum)"
+    },
+    "G5": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F12",
+    "F14",
+    "F15",
+    "F21"
+   ]
+  },
+  "lite": {
+   "hash": "b67b32a7c4bb7f47",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "The new public members of the reusable page object (`RIGHT`, `LEFT`, `panelIsToggled`, `togglePanel`, `getPanelWidth`, `resizePanel`) have no Javadoc and no `@since`"
+    },
+    "G4": {
+     "verdict": "hit",
+     "quote": "The panel side is a free `String`, and every method maps anything other than `\"right\"` to the left column (`Objects.equals(panelSide, RIGHT) ? … : left…`), so a typo silently acts on the wrong side; ... An enum (or left/right method pairs like the existing `hasLeftPanels`/`hasRightPanels`) ... would make both explicit."
+    },
+    "G5": {
+     "verdict": "hit",
+     "quote": "The new methods put the opening brace on the signature line (`PanelIT` 186, 232, 307; `PageWithPanels` 90, 96, 100, 105), and `PageWithPanels` has no blank line before `getPanelWidth` or `resizePanel`, unlike the rest of both files; follow the files' existing brace-on-next-line style."
+    }
+   },
+   "findings": [
+    "F3",
+    "F5",
+    "F9",
+    "F14",
+    "F15"
+   ]
+  },
+  "pv": {
+   "hash": "835f1db0d240c186",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "The new public members `RIGHT`, `LEFT`, `panelIsToggled`, `togglePanel`, `getPanelWidth` and `resizePanel` of this existing page object have no Javadoc and no `@since`."
+    },
+    "G4": {
+     "verdict": "hit",
+     "quote": "An enum such as `PanelSide { LEFT, RIGHT }` (holding the element-id prefix) removes both the repetition and the silent fallback."
+    },
+    "G5": {
+     "verdict": "hit",
+     "quote": "The opening braces of `togglePanels`, `resizePanels`, `assertAlmostEqualSize` and the new page-object methods are on the same line, unlike the rest of both files. ... there is no blank line before the constants or between methods"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F7",
+    "F12",
+    "F14",
+    "F16",
+    "F18"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The `public static constant String RIGHT/LEFT` declarations are not valid Java, so the page-objects module does not compile; use `public static final String`.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:54",
+   "quotes": {
+    "plain2": "`constant` is not a Java keyword, so `xwiki-platform-panels-test-pageobjects` fails to build. These lines were added in the second commit and never fixed... It should be `public static final String`.",
+    "inputs2": "`public static constant String RIGHT/LEFT` is not valid Java, so the page-objects module does not compile and neither new `PanelIT` test can run. ... Use `public static final String` (or the enum from point 7), then run the IT.",
+    "pv": "`public static constant String RIGHT/LEFT` does not compile, because `constant` is not a Java modifier. Neither `PageWithPanels` nor `PanelIT` builds at this head. Use `public static final String`."
+   },
+   "verdict": "real",
+   "category": "bug",
+   "why": "`public static constant String` is not valid Java, so the page-objects module and PanelIT do not compile (R2).",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java",
+    "lines": "55-56",
+    "quote": "    public static constant String RIGHT = \"right\";\n    public static constant String LEFT = \"left\";"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "resizePanels asserts fixed pixel widths (100/200/300, 270/330/210) although layout.less sizes columns in vw, so expected widths should be computed from the viewport/measured default width and resizes asserted as deltas.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java:242",
+   "quotes": {
+    "plain2": "`layout.less` defines the column widths in viewport units... `resizePanels` instead expects exactly 200 / 100 / 300 px, with a ±2 px margin. ... compute the expected sizes from `window.innerWidth` ... Then assert the resize *deltas* relative to the starting width.",
+    "inputs2": "`resizePanels` expects absolute widths (100/200/300, then 270/330/210, within 2px), but `layout.less` sizes the columns in `vw`... Compute the expected values from the page: measure the Medium default... and check each resize against the width measured just before the drag.",
+    "pv": "`resizePanels` expects fixed pixel widths (200/100/300, then 270/330/210) within ±2px. `layout.less` sets the panel columns in `vw` ... Compute the expected widths from `window.innerWidth` (or the computed CSS width), and assert the resize deltas relative to the starting width."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "layout.less does size the columns in vw, so the fixed pixel values depend on the viewport. But the Docker viewport is fixed and the author tuned the test to it, so the default setup produces no failure. This is robustness, not R2.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "After navigate().refresh() (and gotoPage) the test reads aria-expanded without waiting for the asynchronously applied stored state, causing flakiness; wait for page readiness (e.g. panelPage.reloadPage()) or for the attribute.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java:219",
+   "quotes": {
+    "plain2": "No wait after `navigate().refresh()` in `togglePanels`. The stored toggle state is applied asynchronously, inside a `require(['jquery'], …)` callback... Wait for the page to be ready... or wait for the attribute value.",
+    "inputs2": "After `getDriver().navigate().refresh()` the test reads `aria-expanded` straight away... So the `assertFalse` after the first refresh can fail at random... Use `panelPage.reloadPage()`, which refreshes and calls `waitUntilPageIsReady()`",
+    "lite": "`togglePanels` reloads with `testUtils.getDriver().navigate().refresh()` and asserts the toggle state straight away, but that state is re-applied from localStorage by `applyLocalStorageValues()` ... nothing waits for page JS to be ready, so the assertions can run before it does and the test can flicker ... Use `panelPage.reloadPage()`",
+    "pv": "After `getDriver().navigate().refresh()`, `panelIsToggled` is read straight away. `flamingo.js` applies the stored toggle state inside an asynchronous `require(['jquery'])` callback ... Use `panelPage.reloadPage()`, which refreshes and then waits for the page to be ready."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "After a raw navigate().refresh() the test reads aria-expanded without waitUntilPageIsReady. The stored state is applied by require callbacks, so the assertions can race and the test can flicker in the default CI setup (R2). The test also calls getDriver() directly, which the page-object boundary rule forbids (BasePage#reloadPage exists).",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java",
+    "lines": "220-222",
+    "quote": "        testUtils.getDriver().navigate().refresh();\n        assertFalse(panelPage.panelIsToggled(PageWithPanels.LEFT));\n        assertFalse(panelPage.panelIsToggled(PageWithPanels.RIGHT));"
+   },
+   "rule": "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: waits, cleanup and containers",
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "panelIsToggled only checks the toggle button's aria-expanded, so the test does not verify the panel columns are actually shown/hidden; also assert #leftPanels/#rightPanels visibility or body classes.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:89",
+   "quotes": {
+    "plain2": "`panelIsToggled` checks only the button's `aria-expanded`, not what the user sees... Also assert that `#leftPanels` / `#rightPanels` is shown or hidden, or that the `body` class is right.",
+    "inputs2": "`togglePanels` never checks that a panel column is actually shown or hidden. `panelIsToggled` only reads the toggle button's `aria-expanded`... Add a page-object method such as `isPanelColumnDisplayed(side)` ... and assert it.",
+    "pv": "`panelIsToggled` only reads the toggle button's `aria-expanded`. The column is really hidden by the `hideleft`/`hideright` body classes and `display:none`, so the test would still pass if that broke. Also assert that `#leftPanels`/`#rightPanels` is shown or hidden."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The test only checks aria-expanded, a proxy for the column being visible. The flamingo.js toggle function updates that attribute together with the body classes, and aria-expanded is still a state users can observe. An extra visibility assertion would be stronger, but the current check does prove the toggle works, so none of R1–R4 clearly holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "Rename panelIsToggled to something like isPanelColumnExpanded since true means expanded.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:89",
+   "quotes": {
+    "plain2": "Rename `panelIsToggled` to something like `isPanelColumnExpanded`.",
+    "inputs2": "Also rename `panelIsToggled` to something like `isPanelColumnExpanded`, since `true` means expanded.",
+    "lite": "also, `panelIsToggled` returns true when the column is *expanded*, which its name does not say. ... a name such as `isPanelColumnExpanded` would make both explicit."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Naming polish only.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "The test relies on the 1280px Docker viewport for panel hiding (min-width @screen-md-min); add a comment documenting this.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java",
+   "quotes": {
+    "plain2": "Hiding only applies at `min-width: @screen-md-min`. Add a comment saying the test relies on the 1280 px Docker viewport for this."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Asks for an explanatory comment only. Comment additions are polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "resizePanel drags by panelSizeDiff + 6 with an unexplained magic 6 that has asymmetric effects; explain/name it or remove it and assert relative widths.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:108",
+   "quotes": {
+    "plain2": "The `+6` in `resizePanel` is unexplained... Explain where 6 comes from (for example half the handle width or the drag start distance), or drop it and assert relative widths with a tolerance.",
+    "inputs2": "`resizePanel` drags by `panelSizeDiff + 6` with an unexplained 6, so `resizePanel(side, n)` does not resize by `n`... name the constant and give the real reason inline.",
+    "pv": "The `+ 6` in `resizePanel` is a magic offset with only a vague comment. It is added before the side's sign is applied, so it pushes the drag outward on both sides ... Explain where the 6px comes from (handle width, grab point), or drop it and assert relative changes."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The comment on the line before already explains the +6: a correction for the shift caused by where the handle is grabbed. The same 6px is lost on both sides, so the effect is not asymmetric (condition c).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "Fix the typo \"the handled is taken\" in the resizePanel comment.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:108",
+   "quotes": {
+    "inputs2": "The comment above it also has a typo (\"the handled is taken\")."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "A real typo in an added comment, but fixing comment wording is polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-comments.md#Code comment policy"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "Use the existing getDriver().createActions() instead of new Actions(getDriver().getWrappedDriver()).",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:108",
+   "quotes": {
+    "inputs2": "Also use the existing `getDriver().createActions()` instead of `new Actions(getDriver().getWrappedDriver())`.",
+    "lite": "`new Actions(this.getDriver().getWrappedDriver())` re-implements `XWikiWebDriver#createActions()`; use `getDriver().createActions()`."
+   },
+   "verdict": "real",
+   "category": "design",
+   "why": "R4: the code repeats the existing XWikiWebDriver#createActions() utility, which the finding names and which does exactly `new Actions(getWrappedDriver())`.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java",
+    "lines": "109",
+    "quote": "        Actions action = new Actions(this.getDriver().getWrappedDriver());"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "The tests change wiki panel preferences and never restore them, leaking layout into other nested AllIT tests; restore previous values (finally/@AfterEach).",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java:186",
+   "quotes": {
+    "plain2": "Both tests set `rightPanels`, `leftPanels`, `showRightPanels`, `showLeftPanels`, `rightPanelsWidth` and `leftPanelsWidth` and never reset them... Restore the preferences in a `finally` or `@AfterEach`",
+    "inputs2": "drop the previous values that `setWikiPreference` returns, so the changed preferences stay set after the class runs. ... restore the previous values at the end."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The KB says a module's own -test-docker skips configuration cleanup. The tests that run after PanelIT (ApplicationsPanelAdministrationIT and NewPagePanelIT) do not depend on these preferences, and sibling tests also set panel preferences without restoring them, so no real leak is shown.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "testing/strategy.md#Functional tests: waits, cleanup and containers",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F11": {
+   "claim": "Browser localStorage panel keys (xwiki-panel-enabled-*, xwiki-panel-width-*) can leak between tests; clear them at the start of each test.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java",
+   "quotes": {
+    "plain2": "Browser `localStorage` (`xwiki-panel-enabled-*`, `xwiki-panel-width-*`) can also leak between tests. ... clear the relevant `localStorage` keys at the start of each test."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "This is hardening with no failing path named. Both tests finish with the panels in their default state, so flamingo.js clears the localStorage entries.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "The duplicated wiki-preference setup and navigation in both tests should be extracted into a shared helper.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java:186",
+   "quotes": {
+    "plain2": "Duplicated setup: the four `setWikiPreference` calls plus the navigation are copied in both tests. Extract them into a helper.",
+    "inputs2": "Both tests repeat the same wiki-preference setup ... Extract a shared setup helper",
+    "pv": "Both tests repeat the same four `setWikiPreference` calls plus the reference computation and `gotoPage`. Extract them into a private helper."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Extracting a helper is a tidiness refactoring. The finding does not ask to merge the methods per the fixture rule.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "The tests navigate to a page that is never created, so they run on a 'page doesn't exist' view; document this or create the page.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java",
+   "quotes": {
+    "plain2": "No test page is created. The tests navigate to `testClassName.testMethodName`, which is never created, so they run against a \"page doesn't exist\" view. That's fine for panels, but say so, or create the page"
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct, but the reviewer agrees it works for panels. Adding a comment or creating the page is polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "Remove the unused import org.openqa.selenium.By in PanelIT.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java:24",
+   "quotes": {
+    "plain2": "Unused import: `org.openqa.selenium.By` in `PanelIT`.",
+    "inputs2": "The added `import org.openqa.selenium.By;` is unused, and Checkstyle is skipped here, so nothing catches it. Remove it.",
+    "lite": "`import org.openqa.selenium.By;` is added to `PanelIT` but never used; remove it.",
+    "pv": "The new `import org.openqa.selenium.By;` is unused in `PanelIT`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The added `By` import is unused, but an unused import is dead code, and Checkstyle is skipped in these test modules.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F15": {
+   "claim": "The new public page-object methods lack Javadoc and @since tags (with @param documenting accepted values); add them.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:89",
+   "quotes": {
+    "plain2": "none of the new public page-object methods have Javadoc. Add Javadoc, `@since` tags and a `@param` that says which values `panelSide` accepts.",
+    "inputs2": "(`RIGHT`, `LEFT`, `panelIsToggled`, `togglePanel`, `getPanelWidth`, `resizePanel`) have no Javadoc and no `@since`. ... Add Javadoc with `@since 18.0.0RC1`, plus one `@since` line for each backport branch (17.10.3, 17.4.9).",
+    "lite": "The new public members of the reusable page object (... `panelIsToggled`, `togglePanel`, `getPanelWidth`, `resizePanel`) have no Javadoc and no `@since`, and Checkstyle is skipped for the panels-test modules, so nothing else will flag it. Add Javadoc with `@since 18.0.0RC1`"
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: versioning.md requires `@since` on new members added to existing page objects (`*-test-pageobjects`), and the new public constants and methods have none.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java",
+    "lines": "90-94",
+    "quote": "    public boolean panelIsToggled(String panelSide) {\n        WebElement panelToggle = (Objects.equals(panelSide, RIGHT)) ? rightPanelsToggle : leftPanelsToggle;\n        return Objects.equals(panelToggle.getDomAttribute(\"aria-expanded\"), \"true\") \n            || Objects.equals(panelToggle.getDomAttribute(\"aria-expanded\"), null);\n    }"
+   },
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+    "conventions/versioning.md#Affected version of an issue"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F16": {
+   "claim": "Remove trailing whitespace on blank lines and after `|| `, and avoid line breaks inside ternaries.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java",
+   "quotes": {
+    "plain2": "There is trailing whitespace on the blank lines and after `|| `. There are line breaks inside the ternaries.",
+    "pv": "there is trailing whitespace (lines 57, 89, 92, 95); short ternaries are split across lines."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Trailing whitespace and line breaks are formatting only.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F17": {
+   "claim": "Remove the redundant `throws Exception` from both test methods.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java",
+   "quotes": {
+    "plain2": "Redundant `throws Exception` on both test methods."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The `throws Exception` is not redundant: TestUtils#setWikiPreference declares `throws Exception`, so the methods would not compile without it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F18": {
+   "claim": "panelToggle.getDomAttribute(\"aria-expanded\") is read twice; read it once into a local variable.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-pageobjects/src/main/java/org/xwiki/panels/test/po/PageWithPanels.java:89",
+   "quotes": {
+    "plain2": "Duplicate attribute read: `panelToggle.getDomAttribute(\"aria-expanded\")` is called twice. Read it into a local variable: `!\"false\".equals(value)`.",
+    "pv": "`getDomAttribute(\"aria-expanded\")` is called twice, which costs two WebDriver round-trips. `return !\"false\".equals(panelToggle.getDomAttribute(\"aria-expanded\"));` does the same thing."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "A tidiness refactoring with no behaviour change.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F19": {
+   "claim": "Use `//` comments instead of `/* … */` inside method bodies.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java",
+   "quotes": {
+    "plain2": "Comment style: `/* … */` inside a method body; use `//`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Comment style is formatting only, and no written rule requires `//`.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F20": {
+   "claim": "Constant names PANELSIZE_* and PANEL_FIELD_WIDTH_* are inconsistent; rename consistently (e.g. PANEL_SIZE_SMALL).",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java",
+   "quotes": {
+    "plain2": "Constant naming: `PANELSIZE_*` / `PANEL_FIELD_WIDTH_*` are inconsistent (`PANEL_SIZE_SMALL`?)."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Naming consistency is polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F21": {
+   "claim": "Replace the custom assertAlmostEqualSize helper with JUnit's assertEquals delta overload and a named tolerance constant.",
+   "location": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker/src/test/it/org/xwiki/panels/test/ui/docker/PanelIT.java:306",
+   "quotes": {
+    "inputs2": "`assertAlmostEqualSize` does the same check as JUnit's delta overload. Use `assertEquals(270, panelPage.getPanelWidth(...), 2)`, with the 2px margin as a named constant."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Correct: the private helper does the same check as JUnit's assertEquals(expected, actual, delta), and `getPanelWidth` returns an int. But this is a small tidiness refactoring inside a test, and the helper already carries a comment explaining the 2px margin. No written rule asks for it and it changes no outcome, so none of R1–R4 clearly holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F22": {
+   "claim": "Squash the commit series (including the WIP 'still need to be fixed' commit) before merging.",
+   "location": "",
+   "quotes": {
+    "plain2": "Commit history: squash before merge. The middle commit says \"Some of the resize tests still need to be fixed\", and the series should land as one coherent change."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The middle commit's note does say some resize tests 'still need to be fixed', and the last commit fixes them. But no written rule requires squashing: commit-messages.md treats several commits sharing one issue as normal and only says how their bodies should differ. This is commit-history hygiene, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 1.8108436000000003
+}

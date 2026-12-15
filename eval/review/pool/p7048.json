@@ -1,0 +1,1167 @@
+{
+ "id": "p7048",
+ "next": 14,
+ "arms": {
+  "plain2b": {
+   "hash": "cfd8f640be096fd6",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ]
+  },
+  "plain": {
+   "hash": "c62c294f00dca0ba",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F7",
+    "F8"
+   ]
+  },
+  "old": {
+   "hash": "92920d7af3253682",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": []
+  },
+  "plain2": {
+   "hash": "ee6558f139a6ea70",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "**Simpler condition.** `#if (\"$!rawResponseException\" != '')` could be `#if ($rawResponseException)`. This is only style; the current form is a common idiom in the codebase."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F4",
+    "F9"
+   ]
+  },
+  "new": {
+   "hash": "906b1e1923539232",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1"
+   ]
+  },
+  "gen": {
+   "hash": "eb0eed2ea7e2122c",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F10",
+    "F11"
+   ]
+  },
+  "six": {
+   "hash": "f0053d9ac0dce5ee",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F11"
+   ]
+  },
+  "inputs": {
+   "hash": "7c9e60b1aa0bc706",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F12",
+    "F13"
+   ]
+  },
+  "inputs2": {
+   "hash": "d07c77631c15129d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F10",
+    "F11"
+   ]
+  },
+  "verify2": {
+   "hash": "a44b91e02d984794",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The #try around flushBuffer() catches every exception and logs it at debug as a client disconnect, hiding real server-side failures; keep debug only when the root cause is an IOException and log other failures at warn (and add a test for a non-IOException failure).",
+   "location": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/main/resources/templates/macros.vm:3119-3127",
+   "quotes": {
+    "plain": "`#try` catches any `Exception` from `flushBuffer()` and reports every one as \"the connection was probably closed by the client\", at debug level, which is off by default. A real server-side problem would disappear silently... Keep debug level only when the root cause is an `IOException`... Log anything else at warn or error, as before.",
+    "plain2": "`#try` catches any exception from `flushBuffer()` and logs the \"connection was probably closed by the client\" message at debug level... a real server-side I/O problem here would now be hidden at debug level. Two options: Log at `warn` when the root cause isn't an `IOException`. At least state this trade-off in the comment.",
+    "new": "`#rawResponse` logs every failure of `$response.flushBuffer()` at debug as \"the connection was probably closed by the client\", whatever the cause... Check the root cause (e.g. `$exceptiontool.getRootCause($rawResponseException)`): keep `debug` for an `IOException`, otherwise log a warning with the exception. Add a `MacrosTest` case where `flushBuffer()` throws a non-`IOException`.",
+    "gen": "`#try` catches any `Exception`, so a non-`IOException` failure (for example a runtime exception from a response wrapper) is now hidden at a level that is off by default, under a message that blames the client. ... Check the root cause (`$exceptiontool.getRootCause(...)`): log at debug when it is an `IOException`, otherwise warn with the exception.",
+    "six": "A failure other than an I/O error, such as an `IllegalStateException` from the container or a response wrapper, is now hidden at the default log level and described wrongly... Log at debug only when `$exceptiontool.getRootCause($rawResponseException)` is an `IOException`... Otherwise call `warn(...)`, and add a `MacrosTest` case where `flushBuffer()` throws a `RuntimeException`.",
+    "inputs": "The `#try` around `$response.flushBuffer()` logs every exception it catches at debug as \"the connection was probably closed by the client\", not only an `IOException`. ... keep debug for an `IOException`, log a warning with the exception otherwise, and add a test where `flushBuffer` throws a non-I/O exception.",
+    "inputs2": "`#rawResponse` catches every failure of `$response.flushBuffer()` and logs it at debug level ... Check the root cause, e.g. with `$exceptiontool.getRootCause($rawResponseException)` ... Log at debug for an `IOException` and at warn with the exception otherwise, as `XWikiAction` does. Add a test for the non-IO case.",
+    "verify2": "`#rawResponse` catches every exception thrown by `$response.flushBuffer()` and logs it at debug level ... log at debug when `$exceptiontool.getRootCause($rawResponseException)` is an `IOException`, otherwise `warn` with the exception. Add a test next to `rawResponseWhenTheClientClosedTheConnection` where `flushBuffer` throws a non-IO exception."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "The #try logs any flushBuffer failure at debug, unlike the issue's proposed fix (warn for non-IOException). But flushBuffer in practice throws only IOExceptions such as a client abort, and no current path producing another exception is shown, so R2 does not clearly hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "`flushBuffer()` declares only IOException. Container client-abort exceptions (ClientAbortException, EofException) are IOExceptions. The reviewer gives no concrete non-IOException failure that this would hide, and the same broad `#try` catch is already used elsewhere in the templates.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "The #try catches every failure of flushBuffer() and always logs it at debug as a client disconnect. The issue's proposed fix asks for debug only when the cause is an IOException and a warning with the exception otherwise, and no test covers a non-IOException failure.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/main/resources/templates/macros.vm",
+      "lines": "3120-3126",
+      "quote": "  #try ('rawResponseException')\n    #set ($discard = $response.flushBuffer())\n  #end\n  #if (\"$!rawResponseException\" != '')\n    #set ($discard = $services.logging.getLogger('macros.vm').debug(\n      'Failed to send the response, the connection was probably closed by the client.', $rawResponseException))\n  #end"
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "The new #try does log every flush failure at debug, which goes against the issue's proposed fix. But flushBuffer() on a servlet response fails almost only with an IOException, and the reviewer names no non-IO path that current code produces, so Q5 is latent.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The debug log message assumes the client closed the connection for any flush failure; use more neutral wording such as 'Failed to flush the response (the client probably closed the connection).'",
+   "location": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/main/resources/templates/macros.vm",
+   "quotes": {
+    "plain2b": "the message says \"the connection was probably closed by the client\" for any `IOException`. Since it only appears at debug level, this is acceptable. A more neutral wording would also be fine, e.g. `Failed to flush the response (the client probably closed the connection).`"
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The reviewer says the current wording is acceptable, and the message already says 'probably'. It is a wording preference with no concrete defect (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Rewording a debug-level message is purely cosmetic, and the reviewer says the current wording is acceptable.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The reviewer's own text says the current wording is acceptable and the alternative 'would also be fine', so Q4 is none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "$rawResponseException remains defined in the caller's Velocity context after the macro returns; reset it (#set to $NULL) or use a more specific name to avoid clashes.",
+   "location": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/main/resources/templates/macros.vm",
+   "quotes": {
+    "plain2b": "Like `$characterEncoding` already does, `$rawResponseException` stays defined in the calling script after the macro returns. This is harmless and consistent with the rest of the macro. A more specific name would lower the risk of a clash",
+    "plain2": "`$rawResponseException` stays in the calling template's Velocity context after the macro... This is harmless and consistent with the existing code. A `#set ($rawResponseException = $NULL)` after the log would keep the caller's context clean."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The reviewer calls it harmless. The existing #try('uriException') uses in the same file leave their variable set as well. No path is named where the leftover variable causes a clash.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Leaving a `#try` result variable in the context is common across XWiki templates. The new test shows it does not leak into a later call, because `#try` resets it, so this is only context hygiene.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The reviewer calls it harmless and consistent with existing code. No caller is named that reads a stale $rawResponseException, and the test shows it doesn't leak into a later call, so Q5 is none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "The two new MacrosTest tests duplicate the LoggingScriptService/Logger/response mock setup; extract it into a helper or @BeforeEach.",
+   "location": "MacrosTest.java",
+   "quotes": {
+    "plain2b": "Both register a mocked `LoggingScriptService`, stub `getLogger(\"macros.vm\")` and mock the `XWikiResponse` with a writer. This could move into a small helper or a `@BeforeEach`-style setup for these tests. Minor.",
+    "plain": "Nit: the setup for `LoggingScriptService` and the `Logger` is duplicated across both tests and could move into a small helper, or into `@BeforeEach` if other tests won't be affected.",
+    "plain2": "Both tests repeat the same five lines that register the mocked `LoggingScriptService` and its `Logger`. A small helper, or a field initialised in a `@BeforeEach`, would remove the duplication."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The two new tests do duplicate the logging and response mock setup. Extracting it is test tidiness, and no R applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Two short tests share about four lines of mock setup. Extracting them into a helper is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Duplicated mock setup across two tests is test hygiene, and no written rule asks for the extraction, so Q7 is none.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The rawResponse test should use an InOrder check to verify flushBuffer() is called after setContentLength.",
+   "location": "MacrosTest.java",
+   "quotes": {
+    "plain2b": "It doesn't check that `flushBuffer()` runs after `setContentLength`. An `InOrder` check would lock in why the flush is there (the length header must be set before the response is committed). Optional."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The reviewer marks it optional. The KB (test-value.md) treats InOrder as a design smell, so this is not a concrete needed change.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "An InOrder check would be a small optional improvement. The test already checks that both calls happen, and the reviewer calls it optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The reviewer calls it 'Optional', so Q4 is none. test-value.md also lists InOrder as a sign of a call-replaying test rather than asking for it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "The module's JaCoCo coverage threshold was not updated despite the added unit tests.",
+   "location": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/pom.xml",
+   "quotes": {
+    "plain2b": "The commit changes unit tests in this module, but the module's JaCoCo coverage threshold wasn't updated. The change is small, though, so the ratio probably barely moves."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The module pom has no JaCoCo threshold to update. The reviewer also says the ratio barely moves, so nothing concrete is wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The module's pom.xml has no JaCoCo coverage threshold, so there is nothing to update.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The module has no Java main sources, only resources (templates), so template tests don't change its JaCoCo ratio. Q1 is no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "The commit message should mention the behaviour change that setFinished(true) now runs even when the flush fails.",
+   "location": "",
+   "quotes": {
+    "plain": "A failed flush no longer stops the macro, so `setFinished(true)` now runs where before it didn't. That's desirable... but a bullet saying so would help reviewers and a later backport."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The commit message already says the failure is logged 'instead of failing the macro', which implies the rest of the macro, including setFinished, runs (c).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "The commit message already says the macro no longer fails when the flush fails, which implies that the rest of the macro still runs. Adding a bullet would be optional detail.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The commit message already says the failure is logged 'instead of failing the macro', so it already conveys that the macro now finishes. No written rule asks for this extra bullet.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The commit message already says the failure is logged at debug 'instead of failing the macro', which implies the rest of the macro, setFinished included, now runs. Q3 is yes.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "recheck": {
+    "verdict": "nit",
+    "category": "conventions",
+    "why": "It's true that a failed flush used to throw out of the macro before `setFinished(true)` ran, and now that call always runs. But the commit message already says the failure is caught \"instead of failing the macro\", which implies the rest of the macro runs. An extra bullet would only spell that out, so this is a matter of taste."
+   },
+   "v4a": {
+    "verdict": "false",
+    "category": "conventions",
+    "why": "The commit message already says the flush failure is logged 'instead of failing the macro', which implies the rest of the macro, including setFinished(true), still runs. The reviewer also calls the extra bullet optional.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "conventions",
+    "why": "Correct: setFinished(true) now runs after a failed flush, and the commit message only says the macro no longer fails. Adding that to the commit message is wording polish, so none of R1–R4 applies.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "conventions",
+    "why": "Q3 yes: the commit message already says the flush failure is logged 'instead of failing the macro', so it already tells the reader that the rest of the macro (setFinished) now runs.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "yes",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q3"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "The failure test calls #rawResponse without a content type but does not check the text/plain fallback; add a one-line assertion.",
+   "location": "MacrosTest.java",
+   "quotes": {
+    "plain": "Nit: `#rawResponse('first')` and `#rawResponse('second')` run without a content type. The test doesn't check that the second call falls back to `text/plain`. That's fine for this issue, but a one-line check would be cheap."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The text/plain fallback is untouched behaviour, and the reviewer says it is fine for this issue (b/d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The text/plain fallback is existing behaviour that this change does not touch. Adding an assertion for it is optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The text/plain fallback isn't behaviour this change introduces (Q2 is no), and the reviewer says leaving it is fine for this issue (Q4 is none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "The text/plain fallback is existing behaviour that this change does not touch, and the reviewer says the test is fine for this issue without the check, so condition (d) fails.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "The text/plain fallback is existing behaviour that this change does not touch, and the reviewer says leaving it out is fine. Condition (b) fails.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Q4 none: the reviewer says the current test is 'fine for this issue'. Also, the text/plain fallback is existing behaviour that this change does not touch.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "none",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q4"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "The reviewer's own text says the test is fine for this issue (condition d fails). The text/plain fallback is also existing #rawResponse behaviour that this change does not touch (condition b fails).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F9": {
+   "claim": "The new test uses a Java text block, which will need rewriting as string concatenation if backported to a branch building with Java 11.",
+   "location": "MacrosTest.java",
+   "quotes": {
+    "plain2": "The second test uses a Java text block (`\"\"\"`), which needs Java 15 or later... if it goes to a branch that still builds with Java 11, it will need a plain string concatenation."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The fix versions are 17.10.x, 18.4.x and 18.10, and all of these branches build with Java 17+, which supports text blocks. No target branch builds with Java 11.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The branch under review builds with a Java version that supports text blocks. A possible future backport is speculative and does not call for any change here.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The fix versions are 18.10, 18.4.x and 17.10.x, and all of those branches build with Java 17+, where text blocks are supported. No Java 11 backport target exists, so Q1 is no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F10": {
+   "claim": "The new MacrosTest tests mock LoggingScriptService/Logger and verify exact debug calls (with duplicated setup) instead of asserting the logged outcome; use the real LoggingScriptService with a LogCaptureExtension at DEBUG and assert the captured message and IOException root cause.",
+   "location": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java:553-559",
+   "quotes": {
+    "gen": "This replays the template's exact calls instead of asserting the logged message. Logging the same message another way (a different `debug` overload, `$logtool`) would break the test. Use the real `LoggingScriptService` (in `@ComponentList`, as `ImportExtensionPageTest` does) with a `LogCaptureExtension` at `LogLevel.DEBUG`... This also removes the duplicated setup.",
+    "inputs2": "The tests mock `LoggingScriptService` and its `Logger` and check the calls (`verify(logger).debug(eq(...), captor)`, `verifyNoMoreInteractions`), with the same setup repeated in both tests. They do not assert the logged event. `LogCaptureExtension(LogLevel.DEBUG)` with the real `LoggingScriptService` ... would assert the message and the cause directly"
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "The test mocks the logger and verifies the exact debug call with an ArgumentCaptor instead of asserting the logged message. The real LoggingScriptService returns LoggerFactory.getLogger(name), so a LogCaptureExtension at DEBUG could assert the message. R1 holds.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java",
+    "lines": "554-558",
+    "quote": "        ArgumentCaptor<Throwable> throwableCaptor = ArgumentCaptor.forClass(Throwable.class);\n        verify(logger).debug(eq(\"Failed to send the response, the connection was probably closed by the client.\"),\n            throwableCaptor.capture());\n        assertSame(exception, ExceptionUtils.getRootCause(throwableCaptor.getValue()));\n        verifyNoMoreInteractions(logger);"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Assert outcomes, not calls",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls",
+    "testing/test-value.md#Pick the level by the kind of code changed"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The mocked logger check does test the new behaviour: it verifies the debug message, that the root cause is the IOException, and that nothing else is logged. Switching to the real LoggingScriptService with LogCaptureExtension and removing the duplicated setup would be a bit more idiomatic, but that is a matter of test style, not a problem with the test.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The tests mock LoggingScriptService and Logger, verify the exact debug(...) call through an ArgumentCaptor, and repeat the same setup in both tests. The KB lists the logged message as an outcome to assert. The real LoggingScriptService with a LogCaptureExtension at DEBUG is feasible and is already used by other page tests.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java",
+      "lines": "553-558",
+      "quote": "        verify(rawResponse, times(2)).flushBuffer();\n        ArgumentCaptor<Throwable> throwableCaptor = ArgumentCaptor.forClass(Throwable.class);\n        verify(logger).debug(eq(\"Failed to send the response, the connection was probably closed by the client.\"),\n            throwableCaptor.capture());\n        assertSame(exception, ExceptionUtils.getRootCause(throwableCaptor.getValue()));\n        verifyNoMoreInteractions(logger);"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Assert outcomes, not calls"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The test mocks the Logger and checks the template's exact debug(...) call. test-value.md counts the logged message as an outcome to assert, and verify() is only legitimate for effects that cannot be observed otherwise; a log can be captured with LogCaptureExtension. Q6 applies.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java",
+      "lines": "555-556",
+      "quote": "        verify(logger).debug(eq(\"Failed to send the response, the connection was probably closed by the client.\"),\n            throwableCaptor.capture());"
+     },
+     "judge": "v3",
+     "rule": "testing/test-value.md#Assert outcomes, not calls",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "The new debug log uses the logger name 'macros.vm', which is outside the org.xwiki hierarchy so org.xwiki log configuration cannot enable/filter it; use a name under org.xwiki (possibly aligning existing calls in a follow-up).",
+   "location": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/main/resources/templates/macros.vm:3123-3125",
+   "quotes": {
+    "gen": "The new debug log uses the logger name `macros.vm`, which is outside `org.xwiki.*`. Turning on debug for `org.xwiki` will therefore not show it... switching all of them to a prefixed name can be a separate issue.",
+    "six": "The new debug log uses a logger named `'macros.vm'`, which is outside the `org.xwiki` hierarchy. The usual `org.xwiki.*` logger configuration cannot enable or filter it... Use a name under `org.xwiki` (for example `org.xwiki.web.templates.macros`) and update the mocked `getLogger(\"macros.vm\")` in `MacrosTest`.",
+    "inputs2": "The new debug log uses the logger name `macros.vm`, so it cannot be turned on through an `org.xwiki.*` logger setting. ... either keep it on purpose or rename all the template loggers in a separate change. Don't rename only this call."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "No written rule requires an org.xwiki logger name, and the existing debug logs in macros.vm already use getLogger('macros.vm').",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The same file already logs URI parsing failures through getLogger('macros.vm'), and logging_macros.vm names its logger the same way. The new call follows the existing convention for template loggers; it does not break one.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "macros.vm already logs under the name 'macros.vm' elsewhere (lines 3384 and 3394), and other templates follow the same pattern (drawer.vm, logging_macros.vm). Logback can configure any logger name, and no written rule requires names under org.xwiki.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "No written rule requires an org.xwiki logger name, and macros.vm already uses getLogger('macros.vm') elsewhere (lines 3384, 3394), as logging_macros.vm does with its own file name. Q1 is no.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "In rawResponseWhenTheClientClosedTheConnection, assertTrue(isFinished()) is satisfied by the second successful #rawResponse call, so it doesn't prove the failed-flush call marks the context finished; evaluate the first call alone, assert isFinished(), then reset and evaluate the second.",
+   "location": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java:548-553",
+   "quotes": {
+    "inputs": "`assertTrue(this.context.isFinished())` is satisfied by the second, successful `#rawResponse('second')` call. It does not show that the call whose flush failed still marks the context finished. ... Evaluate `#rawResponse('first')` alone and assert `isFinished()`, then reset the flag and evaluate the second call for the no-leak check."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "The second, successful #rawResponse call also sets finished, so assertTrue(isFinished()) does not prove that the call whose flush failed still marks the context finished. R3 holds.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java",
+    "lines": "548-552",
+    "quote": "        this.velocityManager.evaluate(new StringWriter(), \"rawResponse\", new StringReader(\"\"\"\n            #rawResponse('first')\n            #rawResponse('second')\"\"\"));\n\n        assertTrue(this.context.isFinished());"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls",
+    "testing/test-value.md#A hard-to-write unit test is design feedback"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Both calls run against the same context, so isFinished() is also true after the second call, whose flush succeeds. If setFinished were skipped when the flush fails, which is the case this fix is about, the test would still pass. Asserting after the first call alone would cover it.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java",
+      "lines": "548-552",
+      "quote": "        this.velocityManager.evaluate(new StringWriter(), \"rawResponse\", new StringReader(\"\"\"\n            #rawResponse('first')\n            #rawResponse('second')\"\"\"));\n\n        assertTrue(this.context.isFinished());"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Both calls run in one evaluation and the second flush succeeds, so assertTrue(isFinished()) would pass even if the call whose flush failed never reached setFinished(true). The test therefore doesn't check the behaviour the change adds.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java",
+      "lines": "548-553",
+      "quote": "        this.velocityManager.evaluate(new StringWriter(), \"rawResponse\", new StringReader(\"\"\"\n            #rawResponse('first')\n            #rawResponse('second')\"\"\"));\n\n        assertTrue(this.context.isFinished());\n        verify(rawResponse, times(2)).flushBuffer();"
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The second, successful #rawResponse call also sets the finished flag, so assertTrue(isFinished()) doesn't prove that the call whose flush failed still marks the context finished. Q7 is test.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java",
+      "lines": "549-552",
+      "quote": "            #rawResponse('first')\n            #rawResponse('second')\"\"\"));\n\n        assertTrue(this.context.isFinished());"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "The claim is correct: the second, successful #rawResponse call also sets finished, so assertTrue(isFinished()) cannot fail because of the first call. But times(2) on flushBuffer already shows that evaluation continued past the failed flush, and setFinished(true) runs unconditionally after the #try block. Splitting the test would only make it slightly more precise.",
+    "judge": "rules-1"
+   },
+   "v4a": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "R3: the second, successful #rawResponse call also sets the finished flag, so assertTrue(isFinished()) passes whether or not the call whose flush failed set it. The new behaviour (the context is still marked finished after a failed flush) is therefore not proven.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "R3: the change newly makes setFinished(true) run after a failed flush. The only isFinished() assertion is also satisfied by the second, successful call, so it does not prove the failed call marks the context finished.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "Q7 test: the second, successful #rawResponse call also sets the finished flag. So if the failure path stopped calling setFinished(true), assertTrue(isFinished()) would still pass. The behaviour this change adds after a failed flush has no assertion that would catch it.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "test"
+    },
+    "decidedBy": "Q7"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "The test calls #rawResponse with space-separated arguments while production callers use commas; use a comma separator.",
+   "location": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java:520-522",
+   "quotes": {
+    "inputs": "`#rawResponse('{\"name\": \"été\"}' 'application/json')` separates its arguments with a space, while every production caller of `#rawResponse` uses a comma. Write `#rawResponse('...', 'application/json')`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The added test at MacrosTest.java:521 does call `#rawResponse('…' 'application/json')` with a space separator, and every production caller uses a comma, so the finding is correct. But the cited velocity-code-style.md rule is scoped to .vm templates, skin resources and wiki pages (applies-to **/*.vm and src/main/resources/**/*.xml), not to Velocity strings inside a Java test. Velocity accepts either separator and the test checks the fix either way, so this is formatting polish and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 2,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "conventions/velocity-code-style.md#Formatting"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Velocity allows macro arguments separated by spaces, and XWiki templates use them often (e.g. #displayLocations, #diffIcon). Production #rawResponse callers use commas, so switching is only a cosmetic consistency change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The Velocity code style rule covers .vm and XML wiki pages, not Velocity strings inside a Java test. Space-separated arguments work in Velocity, so using a comma is only cosmetic consistency with production callers.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "uncited",
+     "category": "conventions",
+     "why": "quoted lines not found in xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java: \"new StringReader(\"#rawResponse('{\\\"name\\\": \\\"été\\\"}' 'application/json')\"));\"; The new test's Velocity snippet separates the #rawResponse arguments with a space. The written Velocity style rule says macro arguments are comma-separated, and every production caller uses a comma, so Q6 applies.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates/src/test/java/org/xwiki/web/MacrosTest.java",
+      "lines": "520-521",
+      "quote": "        this.velocityManager.evaluate(new StringWriter(), \"rawResponse\",\n            new StringReader(\"#rawResponse('{\\\"name\\\": \\\"été\\\"}' 'application/json')\"));"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 2.8767026000000007
+}

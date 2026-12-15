@@ -1,0 +1,209 @@
+diff -ruN plugin-inputs/xwiki/skills/xwiki-review/SKILL.md plugin-inputs2/xwiki/skills/xwiki-review/SKILL.md
+--- plugin-inputs/xwiki/skills/xwiki-review/SKILL.md	2026-12-11 23:03:46
++++ plugin-inputs2/xwiki/skills/xwiki-review/SKILL.md	2026-12-12 10:05:38
+@@ -48,7 +48,8 @@
+ It writes `pack.md` (commits, changed files and their module profile, applicable `CLAUDE.md` files,
+ the JIRA issues), `diff.patch`, `prior-reviews.md` (what committers said on earlier pull requests
+ touching the same files), `mechanical-findings.md` (scripted checks of written rules) and
+-`existing-lookalikes.md` (existing code the added code may duplicate), and prints the gate. **If `stop` is set, stop** — post nothing, except that
++`existing-lookalikes.md` (existing code the added code may duplicate) with its strongest entries in
++`lookalike-candidates.md`, and prints the gate. **If `stop` is set, stop** — post nothing, except that
+ a change too large to review gets a one-line comment saying so.
+ 
+ One judgement call is left, from the diff alone: stop if the change carries no human judgement worth
+@@ -92,7 +93,10 @@
+ ## 3. Verify — every finding, independently
+ 
+ Merge findings that make the same point about the same code, keeping the best evidence and the most
+-specific source. Then run one verifier per finding, **in parallel**, each given the finding, the pack
++specific source. Each entry of `lookalike-candidates.md` is one more finding — a design `suggestion`
++to use, or move next to, the existing code — merged into a reviewer's finding on the same code if
++there is one, and verified **even if a reviewer rejected it**: the verifier, not the reviewer, rules
++on reuse. Then run one verifier per finding, **in parallel**, each given the finding, the pack
+ directory, the plugin root and the absolute path of `references/verifier.md`, which holds its
+ instructions. Keep the findings it returns as `keep`, at the severity it gives; drop the rest.
+ 
+diff -ruN plugin-inputs/xwiki/skills/xwiki-review/references/reviewers.md plugin-inputs2/xwiki/skills/xwiki-review/references/reviewers.md
+--- plugin-inputs/xwiki/skills/xwiki-review/references/reviewers.md	2026-12-11 23:03:46
++++ plugin-inputs2/xwiki/skills/xwiki-review/references/reviewers.md	2026-12-12 10:05:38
+@@ -19,7 +19,9 @@
+ scope (report it, citing that rule) **or reject** it in one line with the reason, after your findings
+ under `Rejected mechanical findings` — never pass over one silently. `existing-lookalikes.md` lists, for
+ each method or type the change adds, existing code it may duplicate or belong next to: weigh each that
+-could apply before judging what the change adds.
++could apply before judging what the change adds. The strongest of them (`lookalike-candidates.md`)
++go to a verifier whatever you conclude: if you find one does not apply, say why in one line under
++`Look-alike candidates`, with the code that shows it, so the verifier can check your reason.
+ 
+ **Read the code, not just the diff.** Start with `pack.md` and the diff, then open what you need to
+ judge the change: the whole changed files, their callers, the classes they use, sibling classes that
+diff -ruN plugin-inputs/xwiki/skills/xwiki-review/references/verifier.md plugin-inputs2/xwiki/skills/xwiki-review/references/verifier.md
+--- plugin-inputs/xwiki/skills/xwiki-review/references/verifier.md	2026-12-11 21:25:36
++++ plugin-inputs2/xwiki/skills/xwiki-review/references/verifier.md	2026-12-12 10:05:38
+@@ -12,6 +12,12 @@
+ the finding stands *without* it before rejecting it. A cited skill may be a pointer to a dev.xwiki.org
+ page; follow one hop before deciding the rule is not there.
+ 
++A **look-alike candidate** (from `lookalike-candidates.md`, perhaps with a reviewer's note against
++it) proposes existing code instead of what the change adds. Read both: `keep` when the existing code
++does what the new code does, or the new code clearly belongs next to it, and using it would be simpler
++or more consistent for this change; `false` when it does something else or cannot serve here (say
++what differs); `noise` when it fits but changes nothing worth the author's time.
++
+ A rule is not required. A real problem on a line the change touches, or a concrete alternative a
+ committer would plausibly take, stands on the code alone.
+ 
+diff -ruN plugin-inputs/xwiki/skills/xwiki-review/tools/lookalikes.mjs plugin-inputs2/xwiki/skills/xwiki-review/tools/lookalikes.mjs
+--- plugin-inputs/xwiki/skills/xwiki-review/tools/lookalikes.mjs	2026-12-11 23:02:12
++++ plugin-inputs2/xwiki/skills/xwiki-review/tools/lookalikes.mjs	2026-12-12 10:05:29
+@@ -5,8 +5,9 @@
+  * code takes as parameters (a static helper that only reads its parameter may belong on that type), public
+  * methods of the module's declared dependencies (`SetUtils.union`), and components with a similar role.
+  * Offline: the checkout and ~/.m2 only. Ranked and capped, since it goes into reviewer context.
++ * The few strongest entries (pickCandidates) also become candidate findings that the verifier rules on.
+  *
+- * Usage: node lookalikes.mjs [--dir <checkout>] --base <rev> [--head <rev>] [--out <file>] [--json]
++ * Usage: node lookalikes.mjs [--dir <checkout>] --base <rev> [--head <rev>] [--out <file>] [--json | --candidates]
+  * Read-only.
+  */
+ import { writeFileSync } from 'node:fs';
+@@ -20,6 +21,8 @@
+ export const MAX_PER_ITEM = 4;
+ export const MAX_ITEMS = 25;
+ export const MAX_BYTES = 12000;
++/** At most this many look-alikes per change go to the verifier as candidate findings. */
++export const MAX_CANDIDATES = 3;
+ 
+ const STOP = new Set(['get', 'set', 'is', 'has', 'can', 'should', 'to', 'of', 'the', 'a', 'an', 'for', 'with', 'by', 'from', 'new', 'and', 'or',
+   'default', 'abstract', 'internal', 'impl', 'base', 'helper', 'helpers', 'util', 'utils', 'test', 'tests', 'it', 'script', 'service',
+@@ -134,6 +137,31 @@
+   return text;
+ }
+ 
++/**
++ * The look-alikes that plausibly cover what an added method does, one per added method (its strongest),
++ * best first, at most `max`. Tiers: a static helper that reads only its parameter and may belong on that
++ * type (3), a dependency method (2), a parameter-type method sharing name words that the new method does
++ * not call, or a same-name declaration in main code (1). Similar types are left to the reviewers.
++ */
++export function pickCandidates(items, max = MAX_CANDIDATES) {
++  const best = [];
++  for (const it of items) {
++    const c = [...(it.candidates ?? [])].sort((a, b) => b.tier - a.tier || b.score - a.score)[0];
++    if (c) best.push({ title: it.title, where: it.where, ...c });
++  }
++  return best.sort((a, b) => b.tier - a.tier || b.score - a.score).slice(0, max);
++}
++
++export function renderCandidates(picked) {
++  let text = '# Look-alike candidates — each goes to a verifier as a finding\n\n'
++    + 'Produced by a script from `existing-lookalikes.md`: the strongest look-alikes of what the change adds, '
++    + `at most ${MAX_CANDIDATES}. Each is a candidate design finding, "use or move next to the existing code instead", `
++    + 'whatever a reviewer concluded about it; its verifier rules from the code whether reuse is possible and better.\n';
++  if (!picked.length) return `${text}\nNone.\n`;
++  picked.forEach((c, i) => { text += `\n${i + 1}. ${c.title} — \`${c.where}\`: ${c.text}\n`; });
++  return text;
++}
++
+ // ---- I/O ------------------------------------------------------------------------------------------
+ 
+ function nearestPom(src, path, files) {
+@@ -214,12 +242,17 @@
+ 
+   for (const { path, file, d } of added) {
+     const lines = [];
++    const candidates = [];
+     if (searchable(d)) {
+       const module = path.split('/src/')[0];
+       const hits = (sameName.get(d.name) ?? [])
+         .map((h) => ({ h, score: (h.path.startsWith(`${module}/`) ? 2 : 0) + (/\/src\/main\//.test(h.path) ? 1 : 0) }))
+         .sort((a, b) => b.score - a.score).slice(0, 2);
+-      for (const { h } of hits) lines.push(`same name: \`${h.text.trim().replace(/\s*\{?\s*$/, '').slice(0, 140)}\` — \`${h.path}:${h.line}\``);
++      for (const { h, score } of hits) {
++        const line = `same name: \`${h.text.trim().replace(/\s*\{?\s*$/, '').slice(0, 140)}\` — \`${h.path}:${h.line}\``;
++        lines.push(line);
++        if (/\/src\/main\//.test(h.path)) candidates.push({ tier: 1, score, text: line });
++      }
+ 
+       d.params.forEach((type, i) => {
+         if (JDK_TYPES.has(type) || /^[a-z]/.test(type) || type.endsWith('[]')) return;
+@@ -229,6 +262,11 @@
+         const envy = d.modifiers.includes('static') && d.params.length === 1 && t.local && ranked.some((r) => r.why.includes('calls it'));
+         // Without the "may belong on" hint, a getter the method merely calls is no look-alike: keep name matches only.
+         const shown = envy ? ranked : ranked.filter((r) => r.why.includes('shares'));
++        if (envy) candidates.push({ tier: 3, score: ranked[0].score, text: `\`${d.name}\` reads only its \`${type}\` (\`${t.where}\`): it may duplicate, or belong on that type next to, ${ranked.map((r) => `\`${sig(r.method)}\``).join(', ')}` });
++        else {
++          const own = shown.filter((r) => !r.why.includes('calls it'));
++          if (own.length) candidates.push({ tier: 1, score: own[0].score, text: `on \`${type}\` (\`${t.where}\`): ${own.map((r) => `\`${sig(r.method)}\``).join(', ')}` });
++        }
+         if (shown.length) {
+           lines.push(`on parameter type \`${type}\` (\`${t.where}\`): ${shown.map((r) => `\`${sig(r.method)}\` (${r.why})`).join(', ')}`
+             + (envy ? ` — \`${d.name}\` is static and reads its \`${type}\`: it may belong on \`${type}\`, next to these` : ''));
+@@ -236,8 +274,12 @@
+       });
+ 
+       const deps = rankDependencyMethods(d, depClasses(nearestPom(src, path, fileSet))).slice(0, 2);
+-      for (const x of deps) lines.push(`in dependency \`${x.cls.coords}\`: \`${x.cls.simpleName}.${sig(x.method)}\``);
+-      if (lines.length) items.push({ title: `\`${d.owner}#${sig(d)}\``, where: `${path}:${d.line}`, lines });
++      for (const x of deps) {
++        const line = `in dependency \`${x.cls.coords}\`: \`${x.cls.simpleName}.${sig(x.method)}\``;
++        lines.push(line);
++        candidates.push({ tier: 2, score: x.score, text: line });
++      }
++      if (lines.length) items.push({ title: `\`${d.owner}#${sig(d)}\``, where: `${path}:${d.line}`, lines, candidates });
+     }
+     if (d.kind === 'type' && !/\/src\/test\//.test(path)) {
+       const deps = depClasses(nearestPom(src, path, fileSet));
+@@ -272,7 +314,7 @@
+   for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[i + 1]?.startsWith('--') || argv[i + 1] === undefined ? true : argv[++i];
+   if (!opt.base) throw new Error('--base <rev> is required');
+   const items = collectAndRank(opt.dir ?? '.', opt.base, opt.head ?? null);
+-  const text = opt.json ? JSON.stringify(items, null, 1) : render(items);
++  const text = opt.json ? JSON.stringify(items, null, 1) : opt.candidates ? renderCandidates(pickCandidates(items)) : render(items);
+   if (opt.out) writeFileSync(opt.out, text); else process.stdout.write(text);
+ }
+ 
+diff -ruN plugin-inputs/xwiki/skills/xwiki-review/tools/pack.mjs plugin-inputs2/xwiki/skills/xwiki-review/tools/pack.mjs
+--- plugin-inputs/xwiki/skills/xwiki-review/tools/pack.mjs	2026-12-11 23:03:30
++++ plugin-inputs2/xwiki/skills/xwiki-review/tools/pack.mjs	2026-12-12 10:05:18
+@@ -12,6 +12,7 @@
+  *                     project's review memory, which no rule file holds
+  *   mechanical-findings.md  deterministic checks of written rules on the added lines (mechanical.mjs)
+  *   existing-lookalikes.md  what already exists that the added code may duplicate (lookalikes.mjs)
++ *   lookalike-candidates.md the strongest of those (≤ 3), each verified as a finding (lookalikes.mjs)
+  * and prints the gate as JSON on stdout: { stop: null | "<reason>", head, base, files, lines }.
+  *
+  * Usage (from the checkout under review, at the head being reviewed):
+@@ -29,7 +30,7 @@
+ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { dirname, join } from 'node:path';
+ import { collect, renderFindings, runChecks } from './mechanical.mjs';
+-import { collectAndRank, render as renderLookalikes } from './lookalikes.mjs';
++import { collectAndRank, pickCandidates, render as renderLookalikes, renderCandidates } from './lookalikes.mjs';
+ 
+ export const MAX_LINES = 3000;
+ export const MAX_FILES = 150;
+@@ -219,7 +220,8 @@
+     `- Repository: ${repo}`, `- Base: ${base}`, `- Head: ${head ?? 'working tree'}`, `- Size: ${lines} changed lines in ${paths.length} files`,
+     `- Diff: ${join(opt.out, 'diff.patch')}`, `- Review comments on earlier PRs touching these files: ${join(opt.out, 'prior-reviews.md')}`,
+     `- Mechanical findings (scripted rule checks to confirm or reject): ${join(opt.out, 'mechanical-findings.md')}`,
+-    `- What already exists (look-alikes of the added code): ${join(opt.out, 'existing-lookalikes.md')}`, '',
++    `- What already exists (look-alikes of the added code): ${join(opt.out, 'existing-lookalikes.md')}`,
++    `- Look-alike candidates (each goes to a verifier as a finding): ${join(opt.out, 'lookalike-candidates.md')}`, '',
+     '## Commits', '', log.trim(), '',
+     '## Changed files', '', ...fileLines, '',
+     '## CLAUDE.md / AGENTS.md that apply', '', ...(claudeMdPaths(root, paths).map((p) => `- ${p}`)), '',
+@@ -230,9 +232,12 @@
+   writeFileSync(join(opt.out, 'pack.md'), pack);
+   writeFileSync(join(opt.out, 'diff.patch'), diff);
+ 
++  let lookalikes = null;
++  const lookalikeItems = () => lookalikes ?? (lookalikes = collectAndRank(root, base, head ?? null));
+   for (const [name, build] of [
+     ['mechanical-findings.md', () => renderFindings(runChecks(collect(root, base, head ?? null)))],
+-    ['existing-lookalikes.md', () => renderLookalikes(collectAndRank(root, base, head ?? null))],
++    ['existing-lookalikes.md', () => renderLookalikes(lookalikeItems())],
++    ['lookalike-candidates.md', () => renderCandidates(pickCandidates(lookalikeItems()))],
+   ]) {
+     let text;
+     try { text = build(); } catch (e) { text = `Could not compute: ${e.message}\n`; }

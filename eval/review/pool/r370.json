@@ -1,0 +1,1217 @@
+{
+ "id": "r370",
+ "next": 15,
+ "arms": {
+  "old": {
+   "hash": "e177ee99101604a4",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1"
+   ]
+  },
+  "new": {
+   "hash": "4e30e66c925852d3",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "An empty context list falls back to the configured transformations, but an empty list from `RenderingConfiguration` runs none... `setTransformationNames(List.of())` silently runs everything... Either fall back only on `null`, so that empty means no transformation"
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "The Javadoc of `setTransformationNames` does not say what a caller needs to know: that the entries are `Transformation` component hints (e.g. `{@code macro}`)"
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "plain": {
+   "hash": "1d480bed1221d656",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "An empty list can't mean \"run nothing\"... treat only `null` as \"use the configuration\" and let an empty list run nothing"
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F6",
+    "F7",
+    "F8"
+   ]
+  },
+  "plain2": {
+   "hash": "77abe9b05d78e83b",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "An empty list means \"use the configuration\", so you can't ask for \"no transformations\"... it would be more natural for `null` to mean \"not set\" and an empty list to mean \"run nothing\"."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F5",
+    "F6",
+    "F8",
+    "F9"
+   ]
+  },
+  "plain2b": {
+   "hash": "d36fb9e351f13686",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`getTransformations(TransformationContext)` treats `null` and an empty list the same way. So a caller who sets `setTransformationNames(List.of())` to get *no* transformations silently gets all the configured ones. ... But `null` already means \"not set\", so letting an empty list mean \"none\" would be more expressive and less surprising."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F5",
+    "F6",
+    "F8",
+    "F10",
+    "F11",
+    "F12"
+   ]
+  },
+  "gen": {
+   "hash": "46d2b2167932ac66",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "An empty list is treated like \"not set\", so `setTransformationNames(List.of())` runs the full configured list, but only the getter's `@return` says so. State in the setter's `@param` that `null` or an empty list means the configured transformations are used, or make only `null` fall back."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F13"
+   ]
+  },
+  "six": {
+   "hash": "8142df1fed9a78da",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "An empty list set on the context is treated as \"not set\", so `setTransformationNames(List.of())` runs the configured transformations instead of none. ... Consider falling back only on `null`, so an empty list means \"execute none\"."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F4",
+    "F5",
+    "F13"
+   ]
+  },
+  "inputs": {
+   "hash": "27360e226be909fd",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "An empty list falls back to the configured transformations exactly like `null`, but the setter Javadoc (\"Use this to override the configured list\") does not say so. A caller passing `List.of()` will be surprised. Say on the setter that an empty list does not disable transformations"
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F6",
+    "F13"
+   ]
+  },
+  "inputs2": {
+   "hash": "c7ab1755766999d8",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "An empty list on the context is treated as \"not set\", so a context cannot ask to run no transformations. ... Treat only `null` as unset (`if (transformationNames == null)`) and update the getter Javadoc to match."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F13",
+    "F14"
+   ]
+  },
+  "verify2": {
+   "hash": "ca6dbb9e55ef7aa2",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F13"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The new transformation-list override from the context has no unit test; add DefaultTransformationManagerTest cases for context names overriding the configured list and for null/empty fallback (and unknown hints).",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java:108",
+   "quotes": {
+    "old": "The new override in `DefaultTransformationManager#getTransformations(TransformationContext)` has no test, and nothing under `src/test` changed. Two cases are uncovered: the names from `TransformationContext#getTransformationNames()` should replace the configured list, and a null or empty list should fall back to it.",
+    "new": "No test covers the new override of the transformation list from the context... reverting line 86 to `getTransformations()` or swapping the two branches still passes... Add tests to `DefaultTransformationManagerTest`",
+    "plain": "No test. `DefaultTransformationManagerTest` exists, but the commit doesn't touch it... the context names override the configured names...; `null` or an empty list falls back to `configuration.getTransformationNames()`. The jacoco ratio in `xwiki-rendering-api` (0.62) should then be rechecked.",
+    "plain2": "No test. ... the context list overrides the configured one...; a `null` list and an empty list both fall back to the configuration; an unknown hint in the context list is logged as a warning and skipped",
+    "plain2b": "Nothing covers the new branch. Please add at least: the context sets [\"tx2\"] while the configuration returns [\"tx1\", \"tx2\"] → only tx2 runs ...; the context list is null or empty → the configured transformations run; the context names an unknown hint → it is skipped with a warning",
+    "gen": "Nothing tests the new choice between the context's names and the configured list. ... have the configuration return `[\"tx1\",\"tx2\"]` and the context hold `[\"tx2\"]`, then check that only `tx2` reaches `transformInContext`. Add a case with an empty list that falls back to the configuration.",
+    "six": "No test covers the new override, where names set on the transformation context replace the configured list. ... Add cases to `DefaultTransformationManagerTest`: context names `[\"tx2\"]` with configured `[\"tx1\"]` should run only `tx2` ... and a null or empty list should run the configured ones.",
+    "inputs": "The new per-context override of the transformation list ships with no test. Both tests in `DefaultTransformationManagerTest` build a `TransformationContext` without names, so they only reach the configuration fallback... Add tests to `DefaultTransformationManagerTest` that set names on the context (e.g. only `tx2`) and assert only that transformation ran, plus one for the empty-list fallback.",
+    "inputs2": "No test covers the new rule: the list on the context overrides the default, and a null or empty list falls back to it. ... Add cases where context `[\"tx2\"]` runs only `tx2` and unset/empty runs the configured list, and add the new field to `TransformationContextTest#testClone`.",
+    "verify2": "The new context override in `getTransformations(TransformationContext)` has no test: nothing calls `TransformationContext#setTransformationNames`... Add cases to `DefaultTransformationManagerTest`... With the context set to `[\"tx2\"]` and the configuration to `[\"tx1\",\"tx2\"]`, only `tx2` runs. With a null or empty context list, the configured list runs."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: the change touches no test, and both DefaultTransformationManagerTest cases build a context without names. Reverting the context-override branch would not make any test fail.",
+   "citation": {
+    "path": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java",
+    "lines": "109-119",
+    "quote": "    private List<Transformation> getTransformations(TransformationContext context)\n    {\n        List<String> transformationNames = context.getTransformationNames();\n        if (transformationNames == null || transformationNames.isEmpty()) {\n            // Execute the transformations specified in the configuration.\n            return getTransformations();\n        } else {\n            // Execute the transformations specified on the transformation context.\n            return getTransformations(transformationNames);\n        }\n    }"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Pick the level by the kind of code changed",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#URLs and runtime configuration in functional tests",
+    "testing/strategy.md#Unit tests: the lightest base and oldcore",
+    "testing/test-value.md#Pick the level by the kind of code changed"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The new context-driven selection of transformations has no test, and DefaultTransformationManagerTest already exists, so adding override and fallback cases there would be easy.",
+     "citation": {
+      "path": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java",
+      "lines": "109-119",
+      "quote": "    private List<Transformation> getTransformations(TransformationContext context)\n    {\n        List<String> transformationNames = context.getTransformationNames();\n        if (transformationNames == null || transformationNames.isEmpty()) {\n            // Execute the transformations specified in the configuration.\n            return getTransformations();\n        } else {\n            // Execute the transformations specified on the transformation context.\n            return getTransformations(transformationNames);\n        }\n    }"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The change adds selection logic (use the context names, or fall back to configuration when the list is null or empty), but DefaultTransformationManagerTest was not touched and its tests only reach the configuration path. A unit test is the natural level for this logic.",
+     "citation": {
+      "path": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java",
+      "lines": "109-119",
+      "quote": "    private List<Transformation> getTransformations(TransformationContext context)\n    {\n        List<String> transformationNames = context.getTransformationNames();\n        if (transformationNames == null || transformationNames.isEmpty()) {\n            // Execute the transformations specified in the configuration.\n            return getTransformations();\n        } else {\n            // Execute the transformations specified on the transformation context.\n            return getTransformations(transformationNames);\n        }\n    }"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Pick the level by the kind of code changed"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The change adds selection logic (context names vs. configuration fallback) but ships no test, and no test fails if that logic is reverted. strategy.md requires a test with every change (Q6 applies).",
+     "citation": {
+      "path": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java",
+      "lines": "109-119",
+      "quote": "    private List<Transformation> getTransformations(TransformationContext context)\n    {\n        List<String> transformationNames = context.getTransformationNames();\n        if (transformationNames == null || transformationNames.isEmpty()) {\n            // Execute the transformations specified in the configuration.\n            return getTransformations();\n        } else {\n            // Execute the transformations specified on the transformation context.\n            return getTransformations(transformationNames);\n        }\n    }"
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The setTransformationNames/getTransformationNames Javadoc should document the list's semantics: unknown hints are logged and skipped, null/empty falls back to configuration, and the list order is ignored (sorted by priority).",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java:177",
+   "quotes": {
+    "new": "The Javadoc of `setTransformationNames` does not say ... that unknown hints are logged and skipped, and that `null` or an empty list falls back to the configuration (only the getter says this). Add these to the `@param` and description.",
+    "plain2": "The order of the list is ignored. `getTransformations(List<String>)` sorts by priority... Unknown hints are skipped with a warning, not reported as an error. Both points are worth stating on `setTransformationNames` and `getTransformationNames`",
+    "plain2b": "If the current meaning stays, consider a short comment in the setter's Javadoc too, since the setter is where callers will look."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "It is correct that the Javadoc does not say the list order is ignored or that unknown hints are skipped (the null/empty fallback is already documented). This is Javadoc polish; the contract is not wrong, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "The getter Javadoc already covers the null/empty fallback. The setter links to the configuration's getTransformationNames, which has the same semantics, including priority ordering, so adding more detail is optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The getter Javadoc already documents the null/empty fallback. Sorting by priority and skipping unknown hints are the same as for the configured list, so stating them again is optional polish.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "The getter already documents the null/empty fallback. Saying that order is ignored and unknown hints are skipped would only make the Javadoc more precise (Q7 none), so this is a nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "recheck": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The getter's Javadoc already says that a null or empty list falls back to the configured transformations, and both methods link to RenderingConfiguration#getTransformationNames(). Also mentioning that the list order is ignored (transformations are sorted by priority) and that unknown hints are skipped with a warning would help, but it is a minor documentation improvement."
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The Javadoc of the public getTransformations() is now inaccurate since context names may run instead; reword it to say it returns the configured transformations used when the context specifies none.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java:120",
+   "quotes": {
+    "new": "The Javadoc of the public `getTransformations()` (\"the ordered list of Transformations to execute\") is no longer accurate: when the context sets names, those run instead... Reword it",
+    "six": "The Javadoc of `getTransformations()` (\"the ordered list of Transformations to execute\") is no longer accurate. When the context sets transformation names, those run instead. Describe it as the configured or default list used when the context specifies none, and add `@see TransformationContext#getTransformationNames()`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The Javadoc of the internal class's getTransformations() is now slightly imprecise. Rewording it is Javadoc polish on an internal class, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "This is an internal class and the method returns the configured list. Making the wording more precise would be cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "getTransformations() is an unchanged public method on an internal class and still returns what the configuration says to run. Rewording its Javadoc is minor polish.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The change leaves this Javadoc on an internal class slightly imprecise, but the method still returns the configured list, so a rewording is only polish (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "The new accessors are placed between getTargetSyntax() and setTargetSyntax(), splitting that pair; move them after setTargetSyntax().",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java:171",
+   "quotes": {
+    "new": "The new accessors sit between `getTargetSyntax()` and `setTargetSyntax()`, which splits that pair... Move them after `setTargetSyntax()`, before `clone()`.",
+    "gen": "The new getter and setter are inserted between `getTargetSyntax()` and `setTargetSyntax()`, splitting a pair ... Move them after `setTargetSyntax()`, before `clone()`.",
+    "six": "The new accessor pair sits between `getTargetSyntax()` and `setTargetSyntax()`, which separates a getter from its setter. ... Move the new methods after `setTargetSyntax()`, before `clone()`.",
+    "inputs": "The new getter/setter pair is inserted between `getTargetSyntax()` and `setTargetSyntax()`, splitting the only accessor pair that is now apart. Move the new methods after `setTargetSyntax(Syntax)`, before `clone()`",
+    "verify2": "The new getter and setter sit between `getTargetSyntax()` and `setTargetSyntax()`, which splits the only accessor pair in the class that is not kept together. Move them after `setTargetSyntax()`, before `clone()`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The new methods do split the getTargetSyntax/setTargetSyntax pair. Method order is formatting only.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The new accessors split the getTargetSyntax/setTargetSyntax pair. Where members go in the file is purely cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The new methods do sit between getTargetSyntax and setTargetSyntax, but moving them is cosmetic and no written rule covers member order (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The new accessors do sit between getTargetSyntax() and setTargetSyntax(). Member ordering is pure layout, no written rule covers it, and no R1–R4 applies.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   }
+  },
+  "F5": {
+   "claim": "setTransformationNames stores the caller's mutable list and clone() is shallow, so cloned contexts share the list; copy it defensively in the setter or in clone().",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java",
+   "quotes": {
+    "plain": "`setTransformationNames` stores the caller's list as is, and `clone()` is a shallow `super.clone()`. So a cloned context... shares the same mutable list... copy the list in the setter (`new ArrayList<>(...)` / `List.copyOf`, keeping `null`); or copy it in `clone()`.",
+    "plain2": "`TransformationContext.clone()` copies the reference, and `MacroTransformationContext.clone()` (line 196) relies on it... copy the list defensively in the setter, for example with `List.copyOf`... or copy it in `clone()`",
+    "plain2b": "TransformationContext.clone() is a shallow super.clone(), so a clone and its original hold the same List instance. ... Either copy the list in the setter (transformationNames == null ? null : new ArrayList<>(transformationNames)), copy it in clone(), or document that the list is held by reference.",
+    "gen": "`setTransformationNames` stores the caller's list by reference, and `clone()` only calls `super.clone()`, so a context and its clones ... share one mutable list. Copy it in the setter",
+    "six": "`setTransformationNames` stores the caller's list as is, and the shallow `clone()` copies only the reference. ... Copy it in the setter (`transformationNames != null ? List.copyOf(transformationNames) : null`).",
+    "inputs": "`setTransformationNames` stores the caller's list by reference and `clone()` is a plain `super.clone()`. The original context, every clone ... and the caller therefore share one mutable list... Store `transformationNames != null ? List.copyOf(transformationNames) : null` in the setter and extend `testClone`",
+    "inputs2": "`setTransformationNames` stores the caller's list as is, and the shallow `clone()` then shares it between a context and its clones ... Store a copy in the setter (`transformationNames != null ? List.copyOf(transformationNames) : null`)."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "This is pure hardening: nothing mutates the stored list, and the sibling setters also store by reference.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "clone() is deliberately shallow for every field, including the mutable XDOM. Callers override the list by calling the setter, not by mutating it, so the reviewer gives no concrete failing case.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "bug",
+     "why": "This is a defensive copy with no trigger: nothing mutates the list after it is set, and the sibling fields are also stored by reference and cloned shallowly (Q5 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "The override is not inherited by nested renderings that build a fresh TransformationContext; document that it applies only to the performTransformations call receiving this context.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java",
+   "quotes": {
+    "plain": "Nested content doesn't inherit the override... any code that starts a new full `performTransformations` from inside a transformation will silently lose the override. A sentence in the javadoc saying the override applies only to that one `performTransformations` call would set expectations.",
+    "plain2": "The override does not carry over to nested renderings... the javadoc should say that the override only applies to the `performTransformations()` call that receives this context",
+    "plain2b": "Code that builds a new TransformationContext and calls TransformationManager.performTransformations() again gets the configured list. ... If so, please say in the getter's Javadoc that the override applies only to this performTransformations call and is not inherited by nested renderings. If inheritance is wanted, the value has to be carried through RenderingContext/MutableRenderingContext",
+    "inputs": "The new Javadoc leaves the override's scope unstated. It does not say that it takes precedence over the per-request list as well as the configured one, that clones share it, or that a nested `performTransformations` call with a fresh `TransformationContext` does not inherit it... Add one or two sentences saying so"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "A fresh context naturally carries no override, as the per-execution design intends. Saying so in the Javadoc is clarification, not a misleading contract.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Any context property is naturally scoped to the context object passed in. A sentence in the Javadoc could help, but it is optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "This is speculative. clone() copies the field, so nested code that clones or reuses the context does inherit the override, and the issue only asks for a per-execution override, which is what was implemented.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "The override is in fact per-context and is not inherited by a fresh context. Writing that down is only a Javadoc clarification (Q7 none), so this is a nit.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "It is true that a freshly built TransformationContext does not carry the override. But every other field (id, restricted, targetSyntax, xdom) works the same way, and the setter is clearly scoped to the context passed to performTransformations. Adding a Javadoc sentence about this is optional clarification, not a defect.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "Only DefaultTransformationManager honours the new property; add a note to TransformationManager.performTransformations Javadoc that implementations should honour TransformationContext#getTransformationNames().",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationManager.java",
+   "quotes": {
+    "plain": "The new behaviour lives only in `DefaultTransformationManager`, and the `TransformationManager` interface javadoc doesn't mention it... Consider adding a note to `TransformationManager.performTransformations` saying it should honour `TransformationContext#getTransformationNames()`."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The interface Javadoc does not mention the new property, but the contract is stated on TransformationContext and no other implementation exists. The point is optional Javadoc polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Adding a contract note to the interface is reasonable, but DefaultTransformationManager is effectively the only implementation, so this is a minor documentation improvement.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Mentioning the property in the TransformationManager interface Javadoc would help other implementors, but DefaultTransformationManager is the only real implementation. Optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "The new property's Javadoc on TransformationContext already states the contract. Adding a note to the interface Javadoc is documentation polish (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "The @since tag on the private field transformationNames is unnecessary and should be removed.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java:62",
+   "quotes": {
+    "plain": "`@since` on the private field `transformationNames` (`TransformationContext.java:62`) isn't needed.",
+    "plain2": "The `@since 18.1.0RC1` on the private field `transformationNames` (`TransformationContext.java:62`) isn't needed. `@since` belongs on the public API",
+    "plain2b": "@since 18.1.0RC1 on the private field transformationNames adds nothing; it only matters on the public getter and setter."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "versioning.md says @since on a private member is optional and must never be flagged, whether present or absent.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "conventions/versioning.md#Versions in code and issues (@since / @Deprecated, affected version)",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "@since is not needed on private fields. It does no harm, though, and removing it is trivial.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The KB says @since on a private member is optional and must never be flagged, whether it is there or not.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "conventions/versioning.md#API versioning (`@since` / `@Deprecated`)"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "versioning.md says @since on a private member is optional and must never be flagged, whether present or absent, so the finding is wrong (Q1 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "conventions/versioning.md#API versioning (`@since` / `@Deprecated`)",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "The new private getTransformations(TransformationContext) overloads existing getTransformations methods; rename it (e.g. getTransformationsToExecute) for readability.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java:86",
+   "quotes": {
+    "plain2": "The new private `getTransformations(TransformationContext)` overloads the public `getTransformations()` and the protected `getTransformations(List<String>)`. A different name, such as `getTransformationsToExecute(TransformationContext)`, would make the call site at line 86 easier to read."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The private overload exists as described. Renaming it is a naming preference with no functional impact.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Renaming the private overload is a readability preference. The call site is already clear from its argument.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Renaming a private overload is a readability preference with no behaviour or API impact (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The private method does overload the public and protected getTransformations methods, and renaming it is a concrete change. It is only a naming preference: no R1–R4 applies, because it is private and behaves correctly.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   }
+  },
+  "F10": {
+   "claim": "The two inline comments in the private getTransformations(TransformationContext) just restate the code and could be removed.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java:113",
+   "quotes": {
+    "plain2b": "On the private getTransformations(TransformationContext), the two inline comments repeat what the code says; they could be dropped."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The comments do restate the code. Removing them is comment tidiness.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The two comments do roughly repeat the if/else branches. They are harmless, though, and they explain which source of names wins, so removing them is purely a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Dropping comments that restate the code is comment polish (Q7 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "false",
+    "category": "style",
+    "why": "The comments add information the code doesn't show: the bare getTransformations() call doesn't say the list comes from the configuration, and the comments say so. Removing them is a matter of taste, not a fix for a wrong or redundant comment.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F11": {
+   "claim": "The protected getTransformations(List<String> transformationNames) Javadoc lacks a @param tag; add it now that it has a second caller.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java:132",
+   "quotes": {
+    "plain2b": "Pre-existing: the protected getTransformations(List<String> transformationNames) has no @param tag in its Javadoc. It's worth fixing while you're in that code, now that a second caller passes a list to it."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The change does not touch the Javadoc of the protected getTransformations(List); the finding is about pre-existing code (b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The missing @param on the protected getTransformations(List) was already there before this change, and the change does not modify that method. Calling it from a new private helper does not expose it any further.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The change does not touch this method or its Javadoc, and it does not newly expose it: the method was already protected and already called.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The missing @param is on pre-existing Javadoc the change does not touch (Q2 no).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "false",
+    "category": "style",
+    "why": "The Javadoc of the protected getTransformations(List<String>) is untouched by the change and the reviewer itself labels it pre-existing; a missing @param on unchanged code is outside the change (b).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "style",
+    "why": "The change does not touch this method or its Javadoc (the reviewer says the gap was already there). The new code calls the method but does not depend on its Javadoc, so condition (b) fails. Even if it applied, adding a @param tag is Javadoc polish, which none of R1–R4 covers.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "style",
+    "why": "Q2 no: the change does not touch the protected getTransformations(List<String>) method or its Javadoc. The finding itself calls the gap pre-existing, and the new caller relies on the method, not on its Javadoc.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "no",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q2"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "Subclasses overriding the public getTransformations() are bypassed when the context sets names because the new code calls the protected getTransformations(List) directly; check for such subclasses before merging.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java:117",
+   "quotes": {
+    "plain2b": "A subclass that overrides the public getTransformations() (for example in platform) is now bypassed when the context sets names, since the new code calls the protected getTransformations(List) directly. That's probably fine, but check for subclasses before merging."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The finding only asks to 'check for subclasses', calls the behaviour probably fine, and names no concrete defect (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Nothing in the repository subclasses DefaultTransformationManager. Also, skipping the configuration-based list when the context gives explicit names is exactly what this feature is meant to do, so the concern is speculative and has no concrete case.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "It only asks to check for subclasses and says the behaviour is probably fine, without naming a concrete problem (Q4 none).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F13": {
+   "claim": "The new public getTransformationNames()/setTransformationNames(List<String>) have @since but no @Unstable; add @Unstable to both as required for new public API.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java:182",
+   "quotes": {
+    "gen": "The new public `getTransformationNames()` and `setTransformationNames(List<String>)` carry `@since 18.1.0RC1` but no `@Unstable`. ... Add `@Unstable` (`org.xwiki.stability.Unstable`) to both methods",
+    "six": "The new public methods `getTransformationNames()` and `setTransformationNames(List<String>)` have `@since 18.1.0RC1` but no `@Unstable`. New public API must carry `@Unstable` as well as `@since`... Add `@Unstable` (`org.xwiki.stability.Unstable`) to both methods.",
+    "inputs": "`getTransformationNames()` and `setTransformationNames(List<String>)` are new public API in a non-`internal` package with `@since 18.1.0RC1` but no `@Unstable`... Add `@Unstable` (`org.xwiki.stability.Unstable`, already used in this module by `ListenerChain`) on both methods",
+    "inputs2": "The new public methods `TransformationContext#getTransformationNames()` and `#setTransformationNames(List<String>)` have `@since 18.1.0RC1` but no `@Unstable`. ... Add `@Unstable` (`org.xwiki.stability.Unstable`, already used in this module by `ListenerChain`) to both methods, next to their `@since`.",
+    "verify2": "The new public methods `TransformationContext#getTransformationNames()` and `#setTransformationNames(List<String>)` have `@since 18.1.0RC1` but no `@Unstable`... Add `@Unstable` (`org.xwiki.stability.Unstable`, already used in this module by `ListenerChain`) to both methods."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: new public API in the non-internal package org.xwiki.rendering.transformation must carry @Unstable next to @since, and both new methods lack it.",
+   "citation": {
+    "path": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java",
+    "lines": "181-198",
+    "quote": "     * @since 18.1.0RC1\n     */\n    public List<String> getTransformationNames()\n    {\n        return this.transformationNames;\n    }\n\n    /**\n     * Set the list of transformations to execute. Use this to override the configured list of transformations.\n     *\n     * @param transformationNames the list of transformations to execute\n     * @see org.xwiki.rendering.configuration.RenderingConfiguration#getTransformationNames()\n     * @since 18.1.0RC1\n     */\n    public void setTransformationNames(List<String> transformationNames)\n    {\n        this.transformationNames = transformationNames;\n    }"
+   },
+   "tries": 1,
+   "rule": "conventions/backward-compatibility.md#`@Unstable` annotation",
+   "judge": "v4",
+   "rules": [
+    "conventions/backward-compatibility.md#Evolving an interface without breaking it",
+    "conventions/backward-compatibility.md#`@Unstable` annotation"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "XWiki's convention is that new public API gets @Unstable along with @since. The `org.xwiki.stability.Unstable` annotation is already used in this module (`ListenerChain.getStackingDepth`), but the two new public methods only have `@since 18.1.0RC1`.",
+     "citation": {
+      "path": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java",
+      "lines": "181-197",
+      "quote": "     * @since 18.1.0RC1\n     */\n    public List<String> getTransformationNames()\n    {\n        return this.transformationNames;\n    }\n\n    /**\n     * Set the list of transformations to execute. Use this to override the configured list of transformations.\n     *\n     * @param transformationNames the list of transformations to execute\n     * @see org.xwiki.rendering.configuration.RenderingConfiguration#getTransformationNames()\n     * @since 18.1.0RC1\n     */\n    public void setTransformationNames(List<String> transformationNames)"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The KB requires new public API to carry @Unstable next to @since. The two new public methods in the non-internal TransformationContext only have @since.",
+     "citation": {
+      "path": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java",
+      "lines": "181-184",
+      "quote": "     * @since 18.1.0RC1\n     */\n    public List<String> getTransformationNames()\n    {"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/backward-compatibility.md#`@Unstable` annotation"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "These are new public methods in a non-internal package with @since but no @Unstable, and backward-compatibility.md requires both (Q6 applies).",
+     "citation": {
+      "path": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/transformation/TransformationContext.java",
+      "lines": "177-198",
+      "quote": "     * @since 18.1.0RC1\n     */\n    public List<String> getTransformationNames()\n    {\n        return this.transformationNames;\n    }\n\n    /**\n     * Set the list of transformations to execute. Use this to override the configured list of transformations.\n     *\n     * @param transformationNames the list of transformations to execute\n     * @see org.xwiki.rendering.configuration.RenderingConfiguration#getTransformationNames()\n     * @since 18.1.0RC1\n     */\n    public void setTransformationNames(List<String> transformationNames)"
+     },
+     "judge": "v3",
+     "rule": "conventions/backward-compatibility.md#`@Unstable` annotation",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "api"
+     }
+    }
+   ],
+   "recheck": {
+    "verdict": "real",
+    "category": "conventions",
+    "why": "The getter and setter are new public methods in a non-internal package. They carry @since 18.1.0RC1 but no @Unstable, and the KB rule says new public API must have both."
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "The fallback inline comment and the getter Javadoc say the 'configured' transformations run, but getTransformations() is overridable (in XWiki it checks the request parameter first); reword to 'the default list of transformations'.",
+   "location": "xwiki-rendering-api/src/main/java/org/xwiki/rendering/internal/transformation/DefaultTransformationManager.java:112",
+   "quotes": {
+    "inputs2": "The fallback comment \"Execute the transformations specified in the configuration\" and the getter Javadoc (\"the configured list of transformations will be executed\") describe only the rendering-standalone case. `getTransformations()` is overridable, and in XWiki it checks the `transformations` request parameter first. Say \"the default list of transformations\" instead."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "getTransformations() is overridable and, per the issue, XWiki checks a request parameter first, so 'configured' is imprecise. This is a wording change only.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The claim holds: `getTransformations()` is public and can be overridden, and in XWiki the subclass also reads a request parameter, so \"configured\" is slightly imprecise. Still, this is only comment and Javadoc wording, and \"configured\" stays accurate for the normal case.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    }
+   ]
+  }
+ },
+ "cost": 2.3989328
+}

@@ -1,0 +1,319 @@
+{
+ "id": "h7747",
+ "next": 10,
+ "arms": {
+  "plain2": {
+   "hash": "c707c7cb6419b9b2",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "`range.setStartBefore(nestedEditable)` places the caret inside the macro widget's DOM, next to the nested editable. That spot is the widget's non-editable output, not editable content. It works because `widget.setData` is followed by `xwiki-refresh`, which saves and transforms the text selection. ... Between the removal and the end of the refresh, the caret is somewhere the user can't type."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8"
+   ]
+  },
+  "inputs2": {
+   "hash": "0c015dd9da4b0d2d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "The test depends on today's caret position after the modal (Ctrl+Shift+Right selects \"Modified\" at the start of the title, expected `title=\"Final Parent Info\"`), which XWIKI-26162 describes as a limitation: the expected behaviour is the selection from before the modal. ... Add a comment saying the asserted position is the current limitation"
+    }
+   },
+   "findings": [
+    "F3",
+    "F4",
+    "F9"
+   ]
+  },
+  "lite": {
+   "hash": "4516e487ecfd576d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": []
+  },
+  "pv": {
+   "hash": "b057a937787bdb00",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F6"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "cacheSelection is now also called for the iframe-based editor, which never had the bug and already restores the selection through CKEditor's lock/unlock; limit the call to in-line editors or document that it is meant for both.",
+   "location": "xwiki-platform-core/xwiki-platform-ckeditor/xwiki-platform-ckeditor-plugins/src/main/webjar/xwiki-macro/plugin.js:367",
+   "quotes": {
+    "plain2": "`xwiki-macro/plugin.js:367` calls `cacheSelection` whatever the editor type. In the iframe editor, `isEditingAreaFocused` is also true ... So now two restores run on focus ... Either limit the call to `editor.editable().isInline()`, or say in the javadoc/comment that it's intentionally used for both.",
+    "pv": "`_showMacroWizard` calls `cacheSelection` for every editor type, and `isEditingAreaFocused` is also true when the editing iframe is the active element. So the iframe editor now caches the ranges too, and on focus both CKEditor's own unlock and the capture focus listener restore the selection... Either guard the call with `editor.editable().isInline()` or say in the javadoc that it is meant for both editors."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The call is unconditional, while the Javadoc says it is needed for the in-line editor. In the iframe editor the cached ranges just restore the same selection that CKEditor restores, so no wrong outcome follows (no R applies). Limiting or documenting the call is clarity only.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The cached selection ranges can stay behind if no focus event follows the modal (editor already focused, destroyed, or switched to Source), so getSelection keeps returning stale ranges; clear the cache explicitly after editor.focus() when it is still set.",
+   "location": "xwiki-platform-core/xwiki-platform-ckeditor/xwiki-platform-ckeditor-plugins/src/main/webjar/xwiki-macro/plugin.js",
+   "quotes": {
+    "plain2": "If the editor is already focused, or `editor.focus()` doesn't fire a native focus event ... the stale DOM ranges stay. ... consider clearing the cache explicitly after `await editor.toBeReady(); editor.focus();` when it's still there."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The named path does not happen. The modal holds the focus, so the editor is never already focused when editor.focus() runs after it closes, and Source mode cannot be switched while the modal is open. getSelection uses the cache only when the editor is unfocused, and the next focus clears it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "moveCaretBefore sets the caret with the native DOM selection API, bypassing CKEditor's selection API that the rest of the plugin uses; switch to CKEditor's range API or add a comment explaining why the native route is needed.",
+   "location": "xwiki-platform-core/xwiki-platform-ckeditor/xwiki-platform-ckeditor-plugins/src/main/webjar/xwiki-macro/plugin.js:1061-1074",
+   "quotes": {
+    "plain2": "The function also sets the native DOM selection directly, bypassing CKEditor's selection API. ... Fine, but a short note on why the native API is fine here would match the style of the nearby comments.",
+    "inputs2": "`moveCaretBefore` places the caret with the native DOM API ... while the rest of the plugin and `xwikiSelection.setSelection` go through CKEditor's selection API ... Use CKEditor's range API, or, if the native route is needed ... say why in the comment above the function."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "No problem with the native route is named, and no written rule requires CKEditor's API. The same plugin already uses the native selection API elsewhere (setBaseAndExtent, defaultView.getSelection).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "The cacheSelection doc comment is incomplete: it should say that the method does nothing unless the editing area has the focus, that the restore is done by the focus listener registered in init, and how it differs from saveSelection (or the method should be renamed).",
+   "location": "xwiki-platform-core/xwiki-platform-ckeditor/xwiki-platform-ckeditor-plugins/src/main/webjar/xwiki-selection/plugin.js:198-209",
+   "quotes": {
+    "plain2": "`cacheSelection` javadoc: \"Keeps the current selection while the editing area doesn't have the focus, and restores it when the editing area gets the focus back.\" The restoring happens in the existing `contentDom` focus listener, not in this method. Point to it",
+    "inputs2": "The doc comment of the new public `cacheSelection` does not say that it does nothing unless the editing area has the focus, nor how it differs from `saveSelection` just above ... Add both points to the comment, or rename the method."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The Javadoc does not say the method only caches when the editing area has the focus, or that the focus listener does the restore. This is Javadoc polish of a broadly correct description, so none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The functional test covers only the submit path; add a test that opens the macro modal, cancels it and then types, to cover the cancel path that now also restores the caret.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
+   "quotes": {
+    "plain2": "It only covers the submit path. Cancelling the modal also goes through `cacheSelection` → `editor.focus()` and now restores the caret differently in the in-line editor. Something like \"open modal, cancel, type\" would be cheap to add",
+    "pv": "`editMacroWithTheModal` only covers submitting the modal. Cancelling takes a separate path: the nested editables stay, and the caret is restored only by the focus listener applying the cached ranges. A cheap \"open modal, cancel, type\" check would cover that path too."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Cancelling now goes through cacheSelection and restores the cached ranges, and no test covers that path. But the issue and its fix are about the submit path, which the IT covers, and it is unclear that the cancel outcome differs from before. So R3 does not clearly hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "Add a JavaScript unit test for cacheSelection (it caches only when the editing area is focused, and the focus listener applies and clears the cache) in the existing xwiki-selection JS test suite.",
+   "location": "xwiki-platform-core/xwiki-platform-ckeditor/xwiki-platform-ckeditor-plugins/src/test/javascript/xwiki-selection.js",
+   "quotes": {
+    "plain2": "There's a JS unit-test suite for this plugin (`ckeditor-plugins/src/test/javascript/xwiki-selection.js`). A small unit test for `cacheSelection` (caches only when the editing area is focused, and the focus listener applies and clears it) would be cheaper and less flaky",
+    "pv": "The new public `cacheSelection` has no Jasmine test, while `src/test/javascript/xwiki-selection.js` already tests this plugin. A unit test that the ranges are cached only when the editing area is focused, and that the focus listener applies them and then clears them, would be cheaper and less flaky than the Docker test alone."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "A JS unit-test suite for xwiki-selection exists and could test cacheSelection. But the method is a trivial one-condition wrapper, and its effect is exercised end to end by the new IT (test-value.md lists trivial code as needing no test of its own). So R3 does not clearly hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "In the test, add an inline hint that \"The \" is typed into the title and \".1\" into the macro content, so the later title assertion is easier to follow.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java",
+   "quotes": {
+    "plain2": "Nit: the comment `// Change the title parameter and the macro content inline.` is accurate, but the following line doesn't make clear that `\"The \"` goes into the title and `\".1\"` into the content. A short inline hint would make the later `assertEquals(\"The Parent Info\", …)` easier to follow."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "An inline comment would make the test easier to read, but it is a readability nit only.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "The new public cacheSelection method on CKEDITOR.plugins.xwikiSelection could be mentioned in the issue's documentation fields for extension developers.",
+   "location": "xwiki-platform-core/xwiki-platform-ckeditor/xwiki-platform-ckeditor-plugins/src/main/webjar/xwiki-selection/plugin.js",
+   "quotes": {
+    "plain2": "New public method on `CKEDITOR.plugins.xwikiSelection`: other plugins could use it, so it may be worth noting in the issue's documentation fields for extension developers. Optional."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The finding calls itself optional and asks for no change to the code, test, Javadoc or commit message, only a note in the issue's documentation fields (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "The test never checks the inline edit of the macro content (\".1\"), so it would still pass if those keystrokes landed outside the content nested editable; assert the modal's macro content (e.g. contains **one.1**) before calling setMacroContent.",
+   "location": "xwiki-platform-core/xwiki-platform-edit/xwiki-platform-edit-test/xwiki-platform-edit-test-docker/src/test/it/org/xwiki/edit/test/ui/InplaceEditIT.java:694-707",
+   "quotes": {
+    "inputs2": "The inline edit of the macro content (`\".1\"` typed at line 695) is never checked ... If those keystrokes landed outside the content nested editable, the test would still pass ... Assert `macroEditModal.getMacroContent()` (e.g. that it contains `**one.1**`) before calling `setMacroContent`."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The claim is wrong. The final assertion checks the whole page content, so \".1\" landing outside the macro would fail it. Landing in the title would fail the assertEquals(\"The Parent Info\", ...) check. Only fully lost keystrokes would go unnoticed, which is not the case the finding names.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 0.8221742
+}

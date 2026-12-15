@@ -1,0 +1,297 @@
+{
+ "id": "h1487",
+ "next": 10,
+ "arms": {
+  "plain2": {
+   "hash": "6df6353956939459",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`<npmVersion>${npm.version}</npmVersion>` does nothing. It's set on `install-node-and-pnpm`, but that goal has no `npmVersion` parameter ... so it's silently ignored. Remove it."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9"
+   ]
+  },
+  "inputs2": {
+   "hash": "bdb37b7b24545d34",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`<npmVersion>${npm.version}</npmVersion>` is passed to `install-node-and-pnpm`, which has no `npmVersion` parameter (frontend-maven-plugin 1.15.1 and 2.0.2), so it is dead configuration that suggests npm is still pinned. Drop it"
+    }
+   },
+   "findings": [
+    "F1",
+    "F5",
+    "F8"
+   ]
+  },
+  "lite": {
+   "hash": "2145e4a23e2fcd30",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The `install-node-and-pnpm` goal is still given `<npmVersion>${npm.version}</npmVersion>`, but that goal has no `npmVersion` parameter (only `install-node-and-npm` had one). The setting is dead configuration... Remove the line; nothing in commons uses `npm.version` after that."
+    }
+   },
+   "findings": [
+    "F1",
+    "F4"
+   ]
+  },
+  "pv": {
+   "hash": "a0dab33bfdb81318",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`<npmVersion>${npm.version}</npmVersion>` does nothing: the `install-node-and-pnpm` goal has `nodeVersion` and `pnpmVersion` but no `npmVersion` parameter (checked in frontend-maven-plugin 1.12.0, 1.15.1 and 2.0.2). Remove it, and drop or deprecate the `npm.version` property in `pom.xml` if nothing else uses it."
+    }
+   },
+   "findings": [
+    "F1",
+    "F4",
+    "F5"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The webjar content is now copied from target/node-dist, and copy-resources silently skips a missing directory, so modules whose bundler still writes elsewhere get a passing build with an empty webjar; pass the output folder to the build, or document it next to the mojo, and/or fail the build when node-dist is missing or empty.",
+   "location": "xwiki-commons-tools/xwiki-commons-tool-webjar-node-handlers/src/main/resources/META-INF/plexus/components.xml:108",
+   "quotes": {
+    "plain2": "`maven-resources-plugin:copy-resources` doesn't fail when the source folder is missing, so the build passes but the jar contains no JS. Some fixes: Have the lifecycle pass the output folder to the build (an env var or argument)... Or make the build fail when `target/node-dist` is missing or empty.",
+    "inputs2": "`copy-resources` skips a missing directory with an info log, so a consumer whose bundler still writes to `dist` (as before) gets a passing build and a jar with no `META-INF/resources/webjars/...` content. Add a comment next to this mojo stating where the bundler must write, and optionally make the build fail when `node-dist` is missing",
+    "lite": "The package phase now copies `${project.build.directory}/node-dist`, which exists only if each consuming module's bundler config writes there... A `webjar-node` module whose build still writes to `dist` produces an empty webjar without any build failure, because `copy-resources` skips a missing directory. Document this in a comment next to the `copy-resources` mojo, or expose the path as a property.",
+    "pv": "`copy-resources` skips a resource directory that does not exist, so the build passes and the webjar ships without any JS. Fail the build when `target/node-dist` is missing or empty, or pass the output folder to the build (env var or argument) so it no longer depends on each module following the convention."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Correct: maven-resources-plugin skips a missing directory without failing, and the change moves the expected output to target/node-dist, so a bundler still writing to dist yields an empty webjar. But the consumers (platform modules) are migrated at the same time and no repository module here uses webjar-node. This is a robustness/documentation suggestion, and none of R1–R4 clearly holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "With CI=true pnpm install uses a frozen lockfile, so every existing webjar-node module that only has a package-lock.json will now fail and must add a pnpm-lock.yaml.",
+   "location": "xwiki-commons-tools/xwiki-commons-tool-webjar-node-handlers/src/main/resources/META-INF/plexus/components.xml",
+   "quotes": {
+    "plain2": "Every module needs a `pnpm-lock.yaml`. With `CI=true`, `pnpm install` defaults to `--frozen-lockfile`, so a module with only a `package-lock.json` fails."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "Requiring a pnpm lockfile is the intent of migrating to pnpm (npm ci also required a lockfile). The finding states a consequence for consumers and asks for no concrete change to this code (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "The change is a breaking change for webjar-node consumers and should be documented (JIRA, commit body or release notes) with the required migration steps: lockfile, output folder, node_modules in .gitignore.",
+   "location": "",
+   "quotes": {
+    "plain2": "Nothing documents this for extension authors. The JIRA issue, the commit body or the release notes should say it's a breaking change for `webjar-node` users and list what to change: lockfile, output folder, and adding `node_modules` to `.gitignore`."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "The commit body documents only the node-dist move, not the lockfile or node_modules requirements, so documenting the migration is a valid ask. But no written rule makes it a precondition of the commit, and release or upgrade notes are written separately at release time. None of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "Building in place in src/main/node puts node_modules, caches and build output in the source tree where mvn clean doesn't remove them and .gitignore doesn't cover them; justify it and add a maven-clean-plugin fileset for src/main/node/node_modules (or restore the copy to target).",
+   "location": "xwiki-commons-tools/xwiki-commons-tool-webjar-node-handlers/src/main/resources/META-INF/plexus/components.xml",
+   "quotes": {
+    "plain2": "The build now writes into the source tree. The removed `validate` copy kept `node_modules`, caches and build output out of `src/`... `mvn clean` no longer removes them... consider adding a `maven-clean-plugin` fileset for `src/main/node/node_modules`.",
+    "lite": "Also, now that `pnpm install` runs in `src/main/node`, `node_modules` lands in the source tree and `mvn clean` no longer removes it.",
+    "pv": "Installing and building in `${basedir}/src/main/node` puts `node_modules` and the pnpm/bundler caches in the source tree... `mvn clean` no longer removes them... Add a `maven-clean-plugin` fileset for `src/main/node/node_modules` (plus a `.gitignore` entry), or say in the issue why the build must run in place."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Correct: the pnpm goals now run in ${basedir}/src/main/node, so node_modules ends up in the source tree, outside what mvn clean removes. It is a deliberate design choice with only developer-hygiene effects, not a wrong build outcome, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "Relying on the CI=true environment variable to get a frozen-lockfile install is implicit and has side effects; pass `install --frozen-lockfile` explicitly (or at least comment why CI is set).",
+   "location": "xwiki-commons-tools/xwiki-commons-tool-webjar-node-handlers/src/main/resources/META-INF/plexus/components.xml:52",
+   "quotes": {
+    "plain2": "Use `--frozen-lockfile` instead of `CI=true`... `CI=true` is an indirect way to get it. It also changes other behaviour... `<arguments>install --frozen-lockfile</arguments>` says what's meant",
+    "inputs2": "`<CI>true</CI>` is what makes `pnpm install` use the frozen lockfile and run without prompts, replacing the former `npm ci`, but nothing says so... Pass `install --frozen-lockfile` explicitly or add a one-line comment giving the reason",
+    "pv": "`CI=true` gives the reproducible install of the old `npm ci` only indirectly, through pnpm's CI detection, which turns on `--frozen-lockfile`. Write `<arguments>install --frozen-lockfile</arguments>` instead. If `CI=true` is also there to skip pnpm's question ... keep it and add a comment saying so."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Setting CI=true implicitly gives the frozen-lockfile, non-interactive behaviour, and an explicit flag or a comment would be clearer. The behaviour itself is correct, though, so this is clarity polish and none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "pnpm 10 blocks dependency install scripts by default (e.g. esbuild, vue-demi) unless listed in onlyBuiltDependencies; confirm the change was tested on a real consumer and reference that consumer change.",
+   "location": "",
+   "quotes": {
+    "plain2": "pnpm 10 blocks dependency install scripts by default. Packages such as `esbuild` or `vue-demi` won't run their postinstall unless the module lists them under `onlyBuiltDependencies`. Was this tested on a real consumer (the platform webjar-node modules)?"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "It only asks for confirmation that the change was tested on a real consumer and names no defect in this change. Whether a dependency's install scripts are allowed is configured in each consumer module, not here (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "The pnpm version pinned in the parent pom may conflict with a module's package.json packageManager field; decide which one is authoritative.",
+   "location": "pom.xml",
+   "quotes": {
+    "plain2": "The pnpm version is hard-coded in the parent pom. Modules may also declare a `packageManager` field in `package.json`; if the two differ, the module's Corepack-style pin is ignored. Decide which one is authoritative."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "It only says \"decide which one is authoritative\" without naming a concrete change. KB dependencies.md already makes the commons parent pom's pnpm.version the authoritative pin (d, c).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "The new pnpm.version 10.12.0 is outdated (lower than latest 10.x and than the 10.17.1 xwiki-platform already uses), which would downgrade pnpm for inheritors; bump/align it or justify the lower version.",
+   "location": "pom.xml:263",
+   "quotes": {
+    "plain2": "`10.12.0` was already behind the latest 10.x when this was written; worth confirming it's the version you meant.",
+    "inputs2": "The new `pnpm.version` 10.12.0 is lower than the 10.17.1 that xwiki-platform 17.9.0 already pins. Once platform stops setting its own value and inherits this one, its builds go back to an older pnpm... Align it with the version platform uses, or say why it is lower"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "10.12.0 was older than the current pnpm 10.x at the time, so bumping it is a valid suggestion. But the cited KB section only says the parent pom holds the pin and does not require the latest version. Platform still sets its own value and adapts its lockfiles to whatever pin it inherits, so no current setup breaks. None of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/dependencies.md#Upgrading a JavaScript dependency",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/dependencies.md#Upgrading a JavaScript dependency",
+    "conventions/dependencies.md#Backporting a dependency upgrade"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "The two commits share the same summary and the second just fixes the first; squash them into one commit with a descriptive bullet body.",
+   "location": "",
+   "quotes": {
+    "plain2": "Commit history needs squashing. Both commits share the same summary, the first has no body, and the second only adds `node-dist`, which is part of the same change. Squash them into one commit with a `*` bullet body"
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "Both commits are already pushed to main, and the KB says a pushed commit message cannot be fixed without rewriting a shared branch. The convention also explicitly allows several commits sharing one issue summary, distinguished by their bodies, so asking to squash is not an actionable, correct request.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "conventions/commit-messages.md#Commit message convention",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 0.5599846
+}

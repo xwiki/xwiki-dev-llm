@@ -1,0 +1,92 @@
+diff -ruN plugin-inputs2/xwiki/skills/xwiki-review/SKILL.md plugin-lite/xwiki/skills/xwiki-review/SKILL.md
+--- plugin-inputs2/xwiki/skills/xwiki-review/SKILL.md	2026-12-12 10:05:38
++++ plugin-lite/xwiki/skills/xwiki-review/SKILL.md	2026-12-15 10:03:30
+@@ -56,49 +56,27 @@
+ reviewing — `mvn license:format` or `xar:format` output, a translation sync, a typo in a comment, a
+ single `@since` fix.
+ 
+-## 2. Reviewers — in parallel, one agent each
++## 2. Review — yourself, in one pass
+ 
+-| Reviewer | Runs when |
+-|---|---|
+-| **Correctness** | the change touches code (anything but docs or translations) |
+-| **Design** | the change adds or reshapes code |
+-| **Tests** | the change touches code or tests |
+-| **History** | always |
+-| **Conventions** | always |
+-| **Defensive conventions** | always — at `full` depth, replaced by §2b |
++Review the change yourself, as a strong XWiki committer reviewing a pull request: read the diff and
++the code around it, and look for bugs, a better existing tool or place for new code, tests that prove
++nothing, and broken written conventions. Use the pack: `mechanical-findings.md` (each entry is a
++finding, citing its rule), `lookalike-candidates.md` (each entry is a design `suggestion` to reuse the
++existing code) and `prior-reviews.md`. Search the KB (the plugin's absolute root, in Claude Code
++`${CLAUDE_PLUGIN_ROOT}`; the KB is its `kb/`) only when a point turns on a convention. Do not spawn
++reviewer agents. Write each finding with its file and line, its severity and its evidence.
+ 
+-Say in one line which ran and which did not, and why. Give each agent its role name, the pack
+-directory, the plugin's absolute root (in Claude Code `${CLAUDE_PLUGIN_ROOT}`, in Kimi Code
+-`${KIMI_SKILL_DIR}/../..`, in opencode `$XWIKI_LLM_HOME/xwiki`; the KB is its `kb/`) and the absolute
+-path of `references/reviewers.md`, which it reads — the shared part and its own role only. Run every
+-reviewer and verifier **on the session's model**: Correctness and Design are where a weaker model
+-loses most. They are read-only: never edit, build, push or post.
+-
+-**Read `references/reviewers.md`'s "Never write the word" yourself before fanning out**, and load
++**Read `references/reviewers.md`'s "Never write the word" yourself before reviewing**, and load
+ `kb/processes/security-policy.md`: that section binds your own narration, the comment and every log
+ from here on (§5 says why).
+ 
+-### 2b. Full security depth — delegate to `xwiki-security-review`
++## 3. Verify — one verifier for all findings
+ 
+-At `full` depth the Defensive conventions reviewer does not run: `xwiki-security-review` does its
+-work and more. Invoke it on the same change set, concurrently with the reviewers, and let it follow
+-its own procedure and gate unchanged.
+-
+-Its output **never joins this pipeline**: not §3's verifiers (it proves its own findings), not §4's
+-comment, not any log. It stays in that skill's report in the work directory and in the terminal;
+-§4's comment leaves the role out of both its run and its skipped lists. Should the developer then ask
+-to tell the author about one of its findings, that skill's gate says how — phrased as §5 prescribes,
+-as one more finding of the comment.
+-
+-## 3. Verify — every finding, independently
+-
+-Merge findings that make the same point about the same code, keeping the best evidence and the most
+-specific source. Each entry of `lookalike-candidates.md` is one more finding — a design `suggestion`
+-to use, or move next to, the existing code — merged into a reviewer's finding on the same code if
+-there is one, and verified **even if a reviewer rejected it**: the verifier, not the reviewer, rules
+-on reuse. Then run one verifier per finding, **in parallel**, each given the finding, the pack
+-directory, the plugin root and the absolute path of `references/verifier.md`, which holds its
+-instructions. Keep the findings it returns as `keep`, at the severity it gives; drop the rest.
++Merge findings that make the same point about the same code. Then run **one** verifier agent, on the
++session's model, given every finding (numbered), the pack directory, the plugin root and the absolute
++path of `references/verifier.md`, which holds its instructions: it checks each finding against the code
++independently and returns one verdict per finding. Keep the findings it returns as `keep`, at the
++severity it gives; drop the rest.
+ 
+ ## 4. Post
+ 
+diff -ruN plugin-inputs2/xwiki/skills/xwiki-review/references/verifier.md plugin-lite/xwiki/skills/xwiki-review/references/verifier.md
+--- plugin-inputs2/xwiki/skills/xwiki-review/references/verifier.md	2026-12-12 10:05:38
++++ plugin-lite/xwiki/skills/xwiki-review/references/verifier.md	2026-12-15 10:03:37
+@@ -1,8 +1,9 @@
+ # Verifier
+ 
+-You are given one finding from an `xwiki-review` reviewer, the context pack (`pack.md`, the diff)
++You are given the numbered findings of an `xwiki-review` review, the context pack (`pack.md`, the diff)
+ and the absolute path of the plugin, against which an `kb/...` or skill citation resolves. You did
+-not write the finding and have no stake in it. Decide whether it should reach the author.
++not write the findings and have no stake in them. Decide, for each one separately, whether it should
++reach the author.
+ 
+ **Check it against the code yourself.** Open the file at the cited line and whatever else the claim
+ rests on — callers, the class it says to reuse, the test it says is missing, the commit it says is
+@@ -21,7 +22,7 @@
+ A rule is not required. A real problem on a line the change touches, or a concrete alternative a
+ committer would plausibly take, stands on the code alone.
+ 
+-Return exactly one verdict, worded verbatim — the orchestrator filters on it — then the severity you
++For each finding, by its number, return exactly one verdict, worded verbatim — the orchestrator filters on it — then the severity you
+ would give it (it may differ from the reviewer's) and one or two sentences of evidence:
+ 
+ - **`false`** — the claim does not hold in the code: the scenario cannot happen, the "missing" thing

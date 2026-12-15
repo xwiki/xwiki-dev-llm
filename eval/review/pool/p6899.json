@@ -1,0 +1,1559 @@
+{
+ "id": "p6899",
+ "next": 19,
+ "arms": {
+  "old": {
+   "hash": "d68a5be6b88127b6",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2"
+   ]
+  },
+  "plain2": {
+   "hash": "8d6f8b208256cef1",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "**No license header** in `headers.css`, which matches `modals.css` and `users.css`."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F7",
+    "F8",
+    "F9"
+   ]
+  },
+  "plain": {
+   "hash": "d6de1343579deda0",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14"
+   ]
+  },
+  "plain2b": {
+   "hash": "339b06397a6610af",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "**License header.** `css/headers.css` has no LGPL header. Neither do the sibling `modals.css` and `users.css`, so this matches the existing converted files. The org rule is still that every file format allowing comments gets one. Worth fixing for all three in a follow-up, or here, using a `/* */` comment"
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3",
+    "F5",
+    "F7",
+    "F8",
+    "F10",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17"
+   ]
+  },
+  "new": {
+   "hash": "01b55cfa5e300fdc",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2",
+    "F4",
+    "F5",
+    "F18"
+   ]
+  },
+  "gen": {
+   "hash": "c8a358cccc92fc67",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F9",
+    "F10",
+    "F18"
+   ]
+  },
+  "six": {
+   "hash": "cf8c127112b5ebd2",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F18"
+   ]
+  },
+  "inputs": {
+   "hash": "5b32421cad27df25",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The new `headers.css` has no LGPL license header, and `license-maven-plugin` doesn't check these files. Add the standard `/* */` header; yuicompressor strips it from the minified output."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F6",
+    "F10",
+    "F12",
+    "F18"
+   ]
+  },
+  "inputs2": {
+   "hash": "f8c8f32515926ba9",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The new `headers.css` has no LGPL license header. No build check covers `flamingo/css/`, but the rule covers every file with a comment syntax. Add the standard `/* … */` header"
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F18"
+   ]
+  },
+  "verify2": {
+   "hash": "c5b6e74c0b358a85",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The new `headers.css` has no LGPL license header, and no build check covers skin `.css` files (its siblings `modals.css` and `users.css` lack it too). Add the standard `/* See the NOTICE file … */` block."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F12",
+    "F18"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "Adding SkinVisualIT to the failsafe includes starts a second XWiki instance and browser for a single screenshot; nest it in AllIT and set the icon theme at runtime via a wiki preference instead (or document why that is impossible).",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/pom.xml:219",
+   "quotes": {
+    "old": "`SkinVisualIT` is added to the failsafe includes next to `AllIT`, so a second XWiki instance and browser start for a single screenshot method in every CI configuration... Nesting the class in `AllIT` and doing the same in `@BeforeAll` keeps one start.",
+    "plain2": "Adding `SkinVisualIT` to the failsafe includes adds a full container startup to every CI run of this module, for one screenshot. ... `DefaultIconSetManager` reads `iconTheme` from the configuration source, so it could probably be set through a wiki preference or REST ... from inside `AllIT`.",
+    "plain2b": "Adding `SkinVisualIT.java` to the failsafe includes starts a second Docker XWiki in every CI run of this module... `setup.setWikiPreference(\"iconTheme\", \"IconThemes.FontAwesome\")`, plus a cache-busting reload, inside an `AllIT` `@Nested` class might be enough.",
+    "gen": "Adding `SkinVisualIT` to the failsafe `<includes>` next to `AllIT` makes `xwiki-platform-flamingo-skin-test-docker`, a module already considered too big, start a second XWiki instance for one screenshot. ... Make `SkinVisualIT` a `@Nested` class of `AllIT`, drop the `iconTheme` property and the `<includes>` override",
+    "six": "The new failsafe `<includes>` makes SkinVisualIT start a second XWiki instance in a module the testing guide already calls far too big. On non-Firefox configurations `ScreenshotComparator` compares nothing, so that instance starts for no check. Keep it in a module of its own ... or skip it when the browser is not Firefox, or explain on the issue why it has to live here.",
+    "inputs": "Adding `**/SkinVisualIT.java` to the failsafe `<includes>` starts a second XWiki instance and browser on every run of `xwiki-platform-flamingo-skin-test-docker`, for one screenshot that only needs the Font Awesome icon. ... Make `SkinVisualIT` a `@Nested` class of `AllIT` and drop the override",
+    "inputs2": "The failsafe `<includes>` override starts a second XWiki instance in `flamingo-skin-test-docker` for one screenshot. On non-Firefox CI configurations `ScreenshotComparator.assertMatches` only logs and returns ... Nest it in `AllIT` ... or put it in a module that already runs `**/*IT.java` on its own instance"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The change already documents why SkinVisualIT runs outside AllIT, in both the failsafe config comment and the class Javadoc/@UITest comment. The reason holds: xwiki.js renders the section edit icon through Velocity and the browser caches it, so the reviewer's 'or document why' alternative is already done (c).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional-test module layout",
+    "testing/strategy.md#URLs and runtime configuration in functional tests"
+   ],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The author already explains in the Javadoc and @UITest comment why a separate instance is needed. xwiki.js renders the pencil icon with Velocity, and the browser caches it. Switching the icon theme inside AllIT would also affect the other nested tests. The reviewer's alternative is a guess with no worked case.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "design",
+     "why": "The KB makes AllIT the only class failsafe runs, so XWiki starts once. Adding SkinVisualIT to the includes starts a second instance and browser in the module the KB calls far too big, for one screenshot that ScreenshotComparator skips on browsers other than Firefox.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/pom.xml",
+      "lines": "220-225",
+      "quote": "          <!-- SkinVisualIT runs on an XWiki instance of its own, outside of AllIT, because it needs a different icon\n               theme from the start. -->\n          <includes>\n            <include>**/AllIT.java</include>\n            <include>**/SkinVisualIT.java</include>\n          </includes>"
+     },
+     "judge": "rules-1",
+     "rule": "testing/strategy.md#Functional-test module layout"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q3 yes: the finding accepts documenting why the test cannot be nested in AllIT, and the change already does that in the pom comment, the class Javadoc and the @UITest comment (the icon theme must be set before the browser caches the skin JavaScript).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F2": {
+   "claim": "The new xwiki-platform-flamingo-skin-test-content XAR module exists only to ship one hardcoded fixture page; create the page in the test with setup.createPage on an injected TestReference and drop the module.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java:72",
+   "quotes": {
+    "old": "The test's only fixture page is hardcoded as `new LocalDocumentReference(SPACE, \"Headings\")` and shipped through a whole new module... A single `setup.createPage` call on an injected `TestReference` can create the same content and drop the extra pom and XAR.",
+    "plain2": "`xwiki-platform-flamingo-skin-test-content` exists only to ship `SkinVisualIT.Headings`... Creating the page in `@BeforeAll` with `setup.createPage(...)` would avoid the module, its POM, the `contentPages` configuration and the extra dependencies.",
+    "new": "The test's single fixture page, a wiki page with no objects, ships in a new `xwiki-platform-flamingo-skin-test-content` XAR module under a hardcoded `SkinVisualIT` space... The page could be built in the test with `setup.createPage(testReference, ...)` from an injected `TestReference`",
+    "gen": "A whole new Maven module, `xwiki-platform-flamingo-skin-test-content`, ships one ~20-line page that the test opens by a hard-coded reference ... Create the page from a constant in `SkinVisualIT` (injected `TestReference`)",
+    "six": "Create the `Headings` page in the test with `setup.createPage(testReference, …)` and drop the `-test-content` module.",
+    "inputs": "A new XAR module, `xwiki-platform-flamingo-skin-test-content`, exists to ship one static wiki page. ... Create the page in `SkinVisualIT` with `setup.createPage(...)` on a `TestReference`, as `VelocityIT` does",
+    "inputs2": "A whole new XAR module (`xwiki-platform-flamingo-skin-test-content`) is added for a single page of plain xwiki/2.1 content, reached through a hardcoded `LocalDocumentReference(\"SkinVisualIT\", \"Headings\")`. ... Drop the module: keep the markup as a text-block constant in `SkinVisualIT`, inject `TestReference` and `createPage` it",
+    "verify2": "A whole XAR module (pom, `contentPages` config, reactor entry, docker dependency) ships a single page of ~20 lines of plain markup with no objects or attachments ... Creating the page from the test with `setup.createPage(...)` and inline content, as `SideMenuIT` does for its screenshot test, keeps fixture and assertion together and drops the module"
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the KB says fixtures are built with TestUtils (createPage) and that a page the test needs is named by an injected TestReference, not hardcoded. The test hardcodes `new LocalDocumentReference(SPACE, \"Headings\")` and ships the fixture through a dedicated XAR module.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+    "lines": "73-76",
+    "quote": "    void headings(TestUtils setup, ScreenshotComparator screenshots) throws IOException\n    {\n        ViewPage viewPage = setup.gotoPage(new LocalDocumentReference(SPACE, \"Headings\"));\n        screenshots.assertMatches(\"headings\", viewPage.getContentContainer());"
+   },
+   "tries": 1,
+   "rule": "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/strategy.md#Functional-test module layout"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "design",
+     "why": "A new XAR module, with its own pom and a hardcoded space, ships a single wiki page that has no objects. In XWiki docker tests, such pages are normally created in the test with setup.createPage on a TestReference, which keeps the fixture next to the assertion.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+      "lines": "75-76",
+      "quote": "        ViewPage viewPage = setup.gotoPage(new LocalDocumentReference(SPACE, \"Headings\"));\n        screenshots.assertMatches(\"headings\", viewPage.getContentContainer());"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The single fixture page, which has no objects, comes from a new XAR module under a hardcoded space. The KB says fixtures are built with TestUtils (createPage) and pages are named by an injected TestReference, not hardcoded.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+      "lines": "57-76",
+      "quote": "    private static final String SPACE = \"SkinVisualIT\";\n\n    @BeforeAll\n    void beforeAll(TestUtils setup) throws Exception\n    {\n        // Only the users who can edit the pages see the section edit links.\n        setup.loginAsSuperAdmin();\n        setup.setWikiPreference(\"colorTheme\", \"FlamingoThemes.Iceberg\");\n    }\n\n    /**\n     * Verify the layout of the headings of all levels and of their section edit links, displayed at the end of the\n     * heading row, including next to a floated box.\n     */\n    @Test\n    @Order(1)\n    void headings(TestUtils setup, ScreenshotComparator screenshots) throws IOException\n    {\n        ViewPage viewPage = setup.gotoPage(new LocalDocumentReference(SPACE, \"Headings\"));\n        screenshots.assertMatches(\"headings\", viewPage.getContentContainer());"
+     },
+     "judge": "rules-1",
+     "rule": "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q6 applies: the strategy says fixtures are built with TestUtils.createPage and a page the test needs is named by an injected TestReference, not hardcoded. The test instead hardcodes SkinVisualIT.Headings and ships it in a new XAR module.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+      "lines": "57-75",
+      "quote": "    private static final String SPACE = \"SkinVisualIT\";\n...\n        ViewPage viewPage = setup.gotoPage(new LocalDocumentReference(SPACE, \"Headings\"));"
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "api"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "R1: the strategy rule says fixtures are built with TestUtils (`createPage`) and that a page the test needs is named by an injected TestReference, not hardcoded. Here the fixture is a single page of plain wiki markup, shipped through a new XAR module, and the test opens it with a hardcoded `LocalDocumentReference(SPACE, \"Headings\")`. The module's two theme dependencies can move to the docker pom, so nothing requires a separate module.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The new XAR module ships one page of plain wiki markup that is only a test fixture, and the test opens it through a hardcoded space. The KB rule says fixtures are built with TestUtils (createPage) and that a page the test needs is named by an injected TestReference. The finding applies that written rule to code this change adds (R1).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The change adds a whole XAR module that only ships one plain-markup fixture page, and the test opens it through a hardcoded reference. strategy.md says fixtures are built with TestUtils (createPage) and that a page the test needs is named by an injected TestReference, not hardcoded, so the rule applies (Q6).",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "applies",
+     "weight": "api"
+    },
+    "decidedBy": "Q6"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The test-content dependency is module-wide, so its transitive flamingo-theme-ui and icon-fontawesome XARs are also installed in the AllIT instance; confirm this does not change AllIT's environment (icon/color theme).",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/pom.xml",
+   "quotes": {
+    "plain2b": "The new `xwiki-platform-flamingo-skin-test-content` dependency is module-wide. Its transitive `xwiki-platform-flamingo-theme-ui` and `xwiki-platform-icon-fontawesome` XARs therefore also land in `AllIT`'s instance... please confirm it does not change `AllIT`'s environment.",
+    "plain2": "Because it's a runtime dependency of the docker module, it also installs `flamingo-theme-ui` and `icon-fontawesome` into the `AllIT` instance. This is probably harmless, but it changes that instance's setup.",
+    "gen": "its `flamingo-theme-ui` / `icon-fontawesome` dependencies, which the test configuration needs rather than the page, also get installed in the `AllIT` instance through the runtime dependency.",
+    "six": "The `-test-content` XAR is a non-test dependency of the whole docker module, so the test framework installs it, and the `flamingo-theme-ui` XAR it brings in, in the AllIT instance as well, not only in SkinVisualIT's.",
+    "verify2": "as a runtime dependency of `-test-docker`, it (and the theme/icon XARs) also gets installed into the `AllIT` instance."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "It only asks to 'confirm' and names no actual change to AllIT's environment. Installing the XARs does not switch the icon or color theme, which are wiki preferences (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional-test module layout"
+   ],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The XARs do land in AllIT's instance, but that does not change its environment. colorTheme is only set as a wiki preference inside SkinVisualIT. iconTheme is only set in SkinVisualIT's xwiki.properties, and DefaultIconSetManager falls back to the built-in default when it is not configured. The concern has no concrete failure case.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Installing the flamingo-theme-ui and icon-fontawesome XARs does not select a color or icon theme: with no configuration the default icon set is still used, and the color theme is only set by SkinVisualIT's own wiki preference. The finding is a speculative request to confirm, with no concrete effect on AllIT.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q4 none: it only asks the author to confirm that AllIT's environment is unchanged and names no test or behaviour that would go wrong.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "The reference headings.png was committed after the CSS conversion, so it may have been generated from the new CSS rather than the old LESS; confirm/regenerate it on the pre-migration commit (and ideally order the commits so the test comes first).",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java:39",
+   "quotes": {
+    "plain2": "the test was added in `36a982d8`, after `6fc3548c` had already deleted `headers.less`. Nothing in the branch shows that `headings.png` was generated from the LESS version... Please confirm it was generated on `5078b324`... Ideally, order the commits so the test and its reference come first",
+    "plain": "the test (36a982d) was added after the CSS conversion (6fc3548, 8602dde). Was the PNG produced from a checkout of `5078b324` (the LESS version)? ... Please confirm, or regenerate it from the parent commit.",
+    "new": "Nothing shows that `headings.png` was generated with the old `headers.less`... Please confirm it was generated on 5078b32, or regenerate it there with `-Dxwiki.test.ui.screenshots.update=true`",
+    "gen": "Was `headings.png` generated on the base, before the conversion? It was committed in 36a982d, after `headers.less` had been converted and reworked ... Confirm it, or regenerate it on 5078b32 with `-Dxwiki.test.ui.screenshots.update=true`",
+    "six": "`headings.png` was first committed in 36a982d8498, after `headers.less` had been deleted ... Confirm it was generated on base 5078b32442, or regenerate it there.",
+    "inputs": "Nothing shows that `headings.png` was taken with the pre-conversion `headers.less`, as the class Javadoc requires. The PNG was added in 36a982d8498, after the conversion commits ... Regenerate the reference on base 5078b324 with `-Dxwiki.test.ui.screenshots.update=true`",
+    "inputs2": "Nothing shows the reference `headings.png` was taken with the LESS styles, so the test may only prove that `headers.css` matches itself. ... Confirm the committed reference passes on base 5078b324 (with `headers.less` imported), or regenerate it there",
+    "verify2": "Was `headings.png` generated with the LESS styles from before the migration, as the class Javadoc prescribes? It was added in 36a982d8498, after the commits that removed `headers.less` and rewrote `line-height` to `1lh`; if it was captured on the branch, the test compares the new CSS with itself"
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "It asks to confirm how the PNG was generated and names no line or path showing it was taken with the new CSS. The commit order alone does not prove that (d, tie-break).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "headings.png was added in 36a982d, after 6fc3548 had already deleted headers.less. The history therefore gives no evidence that the reference was taken with the pre-migration styles, which the Javadoc itself says it must be. If it came from the new CSS, the test proves nothing about the migration.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+      "lines": "40-42",
+      "quote": " * stylesheet is migrated, e.g. from LESS to CSS, generate the reference screenshots with the styles from before the\n * migration, by running the test with {@code -Dxwiki.test.ui.screenshots.update=true}, then check that the test\n * still passes with the migrated styles."
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "headings.png was added in 36a982d8, after 6fc3548c had already deleted headers.less. Nothing shows the reference comes from the pre-migration styles, as the class Javadoc itself prescribes, and a reference taken with the new CSS would prove nothing about the conversion.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+      "lines": "39-42",
+      "quote": " * displayed with the Iceberg color theme and the Font Awesome icon theme, the defaults of XWiki Standard. When a\n * stylesheet is migrated, e.g. from LESS to CSS, generate the reference screenshots with the styles from before the\n * migration, by running the test with {@code -Dxwiki.test.ui.screenshots.update=true}, then check that the test\n * still passes with the migrated styles."
+     },
+     "judge": "rules-1",
+     "rule": "testing/strategy.md#Every change has a test; tests stay silent"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Q4 none: it asks for confirmation that the reference was generated from the LESS styles, and nothing in the branch shows that it was not.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F5": {
+   "claim": "Only H1/H2 get section edit links (default section depth 2), so the floated box before the H4 never exercises an edit link next to a float and H3–H6 have no links; move the float before an H1/H2 or raise xwiki.section.depth and regenerate the reference.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-content/src/main/resources/SkinVisualIT/Headings.xml:48",
+   "quotes": {
+    "plain": "only H1 and H2 have a pencil icon. Section editing is limited to levels 1–2 by default (`xwiki.section.depth`)... the H4 next to the floated box has no edit link... raise the section depth... or reorder the page so that an H1/H2 sits next to the float",
+    "plain2b": "The test page puts the `floatinginfobox` before the H4 heading, which never gets an edit link. So the case the Javadoc describes ... is never exercised... Either put the float before an H1/H2, or raise the section editing depth for this test",
+    "new": "The floated box sits before the level-4 heading, but only H1 and H2 get a section edit link... Move the `floatinginfobox` block ... before an H1/H2, or add `xwikiCfgAdditionalProperties=xwiki.section.depth=6` to the `@UITest` properties, then regenerate the reference.",
+    "gen": "The floated box in `Headings.xml` sits next to Heading 4, which never gets a section edit link, so the screenshot does not cover the \"section edit link next to a floated box\" case ... Put the floated box and the long wrapping heading at level 1 or 2 (or raise `xwiki.section.depth` for this test), regenerate the reference",
+    "six": "The floated box sits next to Heading 3/4, but section edit links are only rendered on h1/h2 (`xwiki.section.depth` defaults to 2), so the committed screenshot never shows an edit link next to a float. ... Put the `floatinginfobox` before a long level-1 or level-2 heading (or raise the section depth for this instance), then regenerate the PNG.",
+    "inputs": "The floated box sits next to Heading 4, which never gets a section edit link, so the screenshot misses the case the flex/`min-width` rules exist for. ... Put the floated box before a long, wrapping H2, or set `xwiki.section.depth` in the `@UITest` properties.",
+    "inputs2": "the heading next to the float (Heading 4) gets no edit link. `xwiki.js` only adds them to `H1..H{xwiki.section.depth}`, which defaults to 2 ... Move the `floatinginfobox` before `== Heading 2 ==` (or Heading 1) and regenerate the reference, or correct the Javadoc.",
+    "verify2": "The floated box sits next to Heading 3/4, but section edit links are only added to H1–H2 (`xwiki.js` `insertSectionEditLinks` uses `H[1-$xwiki.getSectionEditingDepth()]`, and `xwiki.section.depth` defaults to 2), so the \"section edit link next to a floated box\" case that the `headings()` Javadoc claims is never rendered"
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct: xwiki.section.depth defaults to 2, so only H1/H2 get edit links and the float next to H4 never shows an edit link. However, display:flex, min-width and the 1lh edit link are still exercised (the H4 next to the float, the H1/H2 links), so reverting the CSS lines still fails the test. This is extra coverage, not R3.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Every change has a test; tests stay silent"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "xwiki.cfg.vm sets xwiki.section.depth=2, so only H1 and H2 get edit links. The floated box sits before the H4, so no edit link is ever shown next to a float, even though the test Javadoc says that case is covered.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-content/src/main/resources/SkinVisualIT/Headings.xml",
+      "lines": "47-54",
+      "quote": "=== Heading 3 ===\n\n(% class=\"floatinginfobox\" %)\n(((\nA box floated next to the headings.\n)))\n\n==== Heading 4 next to a floated box, with a title long enough to wrap on more than one line even on a wide screen, so that its lines have to stay next to the box ===="
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "xwiki.section.depth defaults to 2, and the committed PNG shows edit links only on H1 and H2. The float sits next to H3/H4, which have no link, so the 'edit link next to a floated box' case the test claims to verify is never exercised.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-content/src/main/resources/SkinVisualIT/Headings.xml",
+      "lines": "47-54",
+      "quote": "=== Heading 3 ===\n\n(% class=\"floatinginfobox\" %)\n(((\nA box floated next to the headings.\n)))\n\n==== Heading 4 next to a floated box, with a title long enough to wrap on more than one line even on a wide screen, so that its lines have to stay next to the box ===="
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q7 test: xwiki.section.depth defaults to 2 (xwiki.cfg.vm), and the reference PNG shows edit links only on H1/H2. The float sits before H4, so the case the test's Javadoc claims (an edit link next to a floated box) is never exercised.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-content/src/main/resources/SkinVisualIT/Headings.xml",
+      "lines": "47-54",
+      "quote": "=== Heading 3 ===\n\n(% class=\"floatinginfobox\" %)\n(((\nA box floated next to the headings.\n)))\n\n==== Heading 4 next to a floated box, with a title long enough to wrap on more than one line even on a wide screen, so that its lines have to stay next to the box ===="
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "The hover/focus opacity rule is not covered by the screenshot test; add a second screenshot with a focused edit link.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+   "quotes": {
+    "plain": "add a second screenshot with a focused edit link (`.edit_section` after `sendKeys`/focus) so `opacity: 1` is covered.",
+    "six": "The rewritten hover/focus selector `.edit_section:not(.disabled):is(:hover, :focus)` is not covered: the only screenshot is taken at rest, at opacity .65. Add a second `assertMatches` with a section edit link focused through a page-object method.",
+    "inputs": "The rewritten `.edit_section:not(.disabled):is(:hover, :focus)` rule is not covered. The only screenshot is taken at rest ... focus the H1 section edit link through a page-object method and assert a second screenshot.",
+    "verify2": "The rewritten `.edit_section:not(.disabled):is(:hover, :focus)` rule is never exercised: the only screenshot has no link focused. Focus the first section edit link through a page-object action and take a second `assertMatches(\"headings-focused\", …)` in the same method."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "True that the screenshot never covers the hover/focus opacity rule. But this is a behaviour-preserving syntax rewrite of a trivial selector in a conversion, and no written rule or wrong outcome makes a focused screenshot mandatory.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/strategy.md#Every change has a test; tests stay silent"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "A second screenshot just to cover an opacity change on hover or focus would be nice but is marginal. The rule was only rewritten mechanically with :is().",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "It is true that the hover/focus opacity is not captured, but the :is() rewrite of a two-state selector is simple and equivalent, so a second screenshot is optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q7 test: the rewritten hover/focus selector is behaviour the change modifies, and the only screenshot is taken at rest, so no test fails if that rule is broken or reverted.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/css/headers.css",
+      "lines": "31-33",
+      "quote": ".edit_section:not(.disabled):is(:hover, :focus) {\n  opacity: 1;\n}"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "`line-height: 1lh` requires Firefox 120+/Chrome 109+/Safari 16.4+; confirm older browsers are acceptable and mention it in the PR.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/src/main/resources/flamingo/css/headers.css",
+   "quotes": {
+    "plain2": "**Nit:** `lh` needs Firefox 120+, Chrome 109+ and Safari 16.4+. In an older browser the declaration is dropped and the icon ends up slightly lower. That seems acceptable, but it's worth saying in the PR.",
+    "plain": "Browser support: Firefox 120+, Chrome 109+, Safari 16.4+. That fits the \"latest browsers\" policy, but please confirm nobody relies on an older ESR or embedded browser.",
+    "plain2b": "`lh` needs Chrome 109, Firefox 120 or Safari 16.4 or later. That fits XWiki's \"latest browsers\" policy, but please confirm it is acceptable for 18.10."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "It asks to 'confirm' and mention the point in the PR, and the reviewer's own text calls the behaviour acceptable (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "XWiki supports recent browser versions, which all handle the lh unit. On an older browser the only effect is a slight misalignment of the icon, as the reviewer says.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q4 none: the reviewer's own text calls the behaviour acceptable and only asks for a mention in the PR, so no code change is requested.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "`@Order(1)` on the only test method is useless; drop it.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+   "quotes": {
+    "plain2": "**Nit:** `@Order(1)` on the only test method does nothing; `@UITest` already applies `OrderAnnotation`. Drop it, or keep it if more methods are planned.",
+    "plain": "`@Order(1)` on the only test method does nothing; drop it, or keep it only if more methods are planned.",
+    "plain2b": "`@Order(1)` does nothing useful with a single test method. `@UITest` already applies `OrderAnnotation`, so it is harmless."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The KB requires @Order on every functional test method, even when it is the only one, so the finding contradicts the written rule (a).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "testing/strategy.md#Functional-test classes: rights checks, `AllIT` and `@Order`",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct: @Order(1) on the only test method does nothing, but this is purely cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "Q1 no: the KB requires @Order on every functional test method 'even when it is the only one', so removing it would break a written rule.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Functional-test classes: rights checks, `AllIT` and `@Order`",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F9": {
+   "claim": "The test Javadoc calls Iceberg/Font Awesome the XWiki Standard defaults while the POM comment says other tests rely on the default icon theme (Silk here); reword one to avoid the apparent contradiction.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+   "quotes": {
+    "plain2": "the Javadoc says Iceberg and Font Awesome are \"the defaults of XWiki Standard\", while the comment in the POM says the other tests \"rely on the default icon theme\". Since this instance falls back to Silk when nothing is configured, reword one of them",
+    "gen": "The class Javadoc uses \"default\" in two senses: Font Awesome is \"the defaults of XWiki Standard\" (line 39), yet the other skin tests \"rely on the default icon theme\" (line 45), which is Silk in the test instance. Say \"the default of the XWiki Standard flavor\""
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The Javadoc does use 'default' for both the XWiki Standard default (Font Awesome) and the test instance's default (Silk). Rewording Javadoc is polish, so none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Both statements are true: XWiki Standard defaults to Font Awesome, while the bare test instance falls back to the built-in default. The wording could be clearer, but this is cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The Javadoc uses 'default' in two senses (the XWiki Standard flavor vs the bare test instance). Rewording it is purely cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: this only rewords a Javadoc that uses 'default' in two senses; it changes no behaviour.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F10": {
+   "claim": "Removing edit-section-relative-height from variablelist.vm can break custom skins/themes that used it; mention it in release notes or the JIRA issue.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/src/main/resources/flamingo/less/variablelist.vm",
+   "quotes": {
+    "plain": "a color theme or skin extension whose custom LESS used `@edit-section-relative-height` ... will now fail to compile or will silently lose the value... Please mention it in the release notes for extension and skin developers.",
+    "plain2b": "This also drops the `--edit-section-relative-height` CSS custom property. The template header says these variables are not API yet, so it is acceptable. Still, mention it in the JIRA issue or release notes in case a custom skin or theme used it.",
+    "gen": "Removing `edit-section-relative-height` from `variablelist.vm` stops the skin from publishing the `@edit-section-relative-height` LESS variable and the `--edit-section-relative-height` CSS property ... Keep the entry and use `font-size: calc(var(--edit-section-relative-height) * 100%)` in `headers.css`, or announce the removal in the release notes.",
+    "inputs": "Removing `\"edit-section-relative-height\"` from `$xsVariablesValues` deletes the `@edit-section-relative-height` LESS variable and the `--edit-section-relative-height` CSS property, with no deprecation step. ... Keep the entry with a comment ... If the removal is intended, record it in the release notes."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Removing the entry does drop the --edit-section-relative-height CSS property, published since 17.3. But headers.less always redefined the LESS variable locally, no XWiki code uses it, and no written rule covers CSS variable compatibility. No current caller breaks, so R2/R4 do not clearly hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "conventions/frontend.md#HTML, CSS, accessibility",
+    "conventions/frontend.md#JavaScript backward compatibility"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "The header of variablelist.vm says these variables are not API yet, so removing one is allowed. Mentioning it in the release notes is optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "design",
+     "why": "Since XWIKI-23080, the variablelist.vm entry published both @edit-section-relative-height and --edit-section-relative-height, which skins, color themes and extensions could use. No earlier LESS-to-CSS conversion removed an entry, so this silent removal should either be kept (with calc(var(...) * 100%)) or announced.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/css/headers.css",
+      "lines": "17-19",
+      "quote": "  /* Slightly smaller than the heading text, in case the section edit link uses a font icon. */\n  font-size: 70%;"
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Q5 latent: dropping the entry stops publishing --edit-section-relative-height, but nothing in XWiki Standard uses it any more, so only a hypothetical custom skin would break.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "api"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "false",
+    "category": "design",
+    "why": "variablelist.vm itself states its variables \"should not be considered as API yet\", so dropping an entry is not a compatibility break. Nothing in the repository uses it, and the finding names no custom skin that relies on it. The claimed breakage has no real path.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F11": {
+   "claim": "ScreenshotComparator does not scroll the element into view, so growing the Headings page could push it past the viewport; add a comment or scroll to top before the shot.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+   "quotes": {
+    "plain": "`ScreenshotComparator` doesn't scroll the element into view... adding more cases to `SkinVisualIT.Headings` could push it past the viewport and make it fail. A short comment, or scrolling to the top before taking the shot, would help."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "This is hardening against a hypothetical future growth of the page. The current page passes, and ScreenshotComparator's Javadoc already documents that it does not scroll into view.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "ScreenshotComparator's Javadoc already documents that it does not scroll elements into view, and the current page fits in the viewport. The risk only appears if the page grows later.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The page is loaded fresh and scrolled to the top, and ScreenshotComparator's Javadoc already documents that it does not scroll. The concern is only about hypothetical future content.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Q5 none: the current page fits in the viewport (the reference image is about 340px high), and ScreenshotComparator's Javadoc already documents the limitation. This is only a 'what if the page grows'.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "recheck": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "The page is captured right after loading, and the reference screenshot (1220x337) shows the headings content fits easily in the viewport. ScreenshotComparator's own javadoc already documents that it doesn't scroll the element into view, so the concern only applies if someone adds content later, with no concrete failure in this change."
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "The xwiki-platform-flamingo-theme-ui dependency belongs in the docker test module's pom next to the test that uses it, not in the content module.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-content/pom.xml",
+   "quotes": {
+    "plain": "there is also a dependency on `xwiki-platform-flamingo-theme-ui` in the *content* module. Since it is only needed at runtime by the test, it would read more naturally in the docker module's pom, next to the test that uses it.",
+    "inputs": "It also carries the test instance's theme dependencies (`flamingo-theme-ui`, `icon-fontawesome`), which the page itself doesn't use. ... declare the theme dependencies in the `-test-docker` pom.",
+    "verify2": "declare `xwiki-platform-icon-fontawesome` directly in the `-test-docker` pom."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "Moving the theme dependencies to the docker pom is a placement preference. No written rule requires it, and either placement installs the same XARs in the test instance, so none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional-test module layout",
+    "testing/strategy.md#URLs and runtime configuration in functional tests"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Where the runtime theme dependencies are declared is a matter of taste. The point mostly goes away if the content module is dropped, as F2 suggests.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "Moving the theme dependency next to the test is a reasonable preference, but no written rule requires it and it changes nothing at runtime.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Q7 none: moving the theme dependency between poms is tidiness; no written rule places it, and the test environment is the same either way.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "Commit 36a982d creates xwiki-platform-flamingo-visual modules that 6fcbc42 then moves; squash on merge so the throwaway modules never appear in history.",
+   "location": "",
+   "quotes": {
+    "plain": "36a982d creates a `xwiki-platform-flamingo-visual` module set and 6fcbc42 moves it into the skin test modules. Please squash these on merge so that module set never exists in history.",
+    "plain2b": "Commit 36a982d adds `xwiki-platform-flamingo-visual` modules, and commit 6fcbc42 then moves them into the skin test modules. Squash these, or the whole series, before merging so the history never contains the throwaway modules."
+   },
+   "verdict": "nit",
+   "category": "conventions",
+   "why": "True that the series adds modules in one commit and moves them in the next. XWiki PRs are squash-merged as a matter of course, so this does not call for another commit.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Keeping commit history tidy is a merge-time concern, and XWiki PRs are usually squashed anyway.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "Q7 none: the PR process already squash-merges, so this only tidies the history of intermediate commits.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "`margin-left: 1em` on .edit_section could become `margin-inline-start` for right-to-left layouts (optional/follow-up).",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/src/main/resources/flamingo/css/headers.css",
+   "quotes": {
+    "plain": "`margin-left: 1em` on `.edit_section` could become `margin-inline-start` for right-to-left languages. That behaviour predates this change, so a follow-up issue rather than this PR.",
+    "plain2b": "**`margin-left: 1em`** stays physical while `padding-inline` became logical. Using `margin-inline-start` would make the edit link correct in right-to-left layouts. This is optional"
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The reviewer's own text says the behaviour predates the change and belongs in a follow-up, not this change (d/b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "margin-left predates this change. The reviewer themselves calls switching to margin-inline-start optional follow-up work.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "Q4 none: the reviewer's own text says the behaviour predates the change and belongs in a follow-up, not in this PR.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "style",
+    "why": "The finding itself says the behaviour predates the change and belongs in a follow-up issue rather than this PR, so it does not ask for a change here (condition d fails).",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F15": {
+   "claim": "The screenshot of the content container with a wrapping heading depends on browser window width; check that the window size is pinned.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+   "quotes": {
+    "plain2b": "The screenshot of `getContentContainer()` with a wrapping heading depends on the browser window width. `ScreenshotComparator` presumably fixes or tolerates this, so this is just a check that the window size is pinned."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "It only asks to check that the window size is pinned and names no defect (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "The window size is already handled: XWikiDockerExtension maximizes the browser window inside a container with a fixed screen size.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Q4 none: it only asks to check that the window size is pinned and names nothing that goes wrong.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "none",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F16": {
+   "claim": "The Javadoc paragraph about generating reference screenshots with the pre-migration styles describes this PR's history; phrase it as a general procedure.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java:39",
+   "quotes": {
+    "plain2b": "The Javadoc paragraph about generating the reference screenshots \"with the styles from before the migration\" describes this PR's history. Per the comment conventions, it is better phrased as a general procedure for future migrations"
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The paragraph is already a general procedure ('When a stylesheet is migrated, e.g. from LESS to CSS, generate the reference screenshots…'), not a description of this PR's history (a/c).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The paragraph is already written as a general procedure ('When a stylesheet is migrated, e.g. from LESS to CSS, ...'). It does not narrate this PR's history.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "The paragraph is already phrased as a general procedure ('When a stylesheet is migrated, e.g. from LESS to CSS, generate...') and does not tell this change's history.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "Q1 no: the paragraph is already a general procedure ('When a stylesheet is migrated, e.g. from LESS to CSS, generate the reference screenshots ...'), not this PR's history.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F17": {
+   "claim": "The SPACE constant in SkinVisualIT is used only once and could be inlined.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+   "quotes": {
+    "plain2b": "The `SPACE` constant is used only once."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "SPACE is indeed used once. Inlining it is a tidiness refactoring, so none of R1–R4 applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct: the SPACE constant is used only once, but inlining it is purely cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: inlining a constant used once is purely a style tidy-up.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F18": {
+   "claim": "The test class carries `@since 18.10.0RC1` but test classes should not have @since; drop it.",
+   "location": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java:47",
+   "quotes": {
+    "new": "The new test class carries `@since 18.10.0RC1`, but test classes carry no `@since` because nothing calls them. Drop the line and keep `@version $Id$`.",
+    "gen": "The test class `SkinVisualIT` carries `@since 18.10.0RC1`; tests are not reusable API, so remove it.",
+    "six": "`SkinVisualIT` carries `@since 18.10.0RC1`, but test classes take no `@since`; drop it",
+    "inputs": "The test class carries `@since 18.10.0RC1`, but test classes take no `@since`. Drop the line.",
+    "inputs2": "The test class carries `@since 18.10.0RC1`; tests are not API. Remove the line.",
+    "verify2": "`SkinVisualIT` carries `@since 18.10.0RC1`; test classes take none (\"Tests themselves carry no `@since`\"). Remove the line."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "The new IT class under src/test carries @since 18.10.0RC1; versioning.md states tests carry no @since (R1).",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+    "lines": "47-48",
+    "quote": " * @version $Id: 6475145fe281d48fb9f1df524d1d9ef2f33b3b37 $\n * @since 18.10.0RC1"
+   },
+   "tries": 2,
+   "recheck": {
+    "verdict": "false",
+    "category": "conventions",
+    "why": "XWiki has no rule against @since on test classes: about 181 of the ~268 functional IT classes in the repository have one. Adding `@since 18.10.0RC1` to a new IT follows common practice, so there is nothing to act on."
+   },
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+    "testing/strategy.md#Functional-test classes: rights checks, `AllIT` and `@Order`"
+   ],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "XWiki ITs commonly carry @since; AllIT in this same module has '@since 11.2RC1'. No convention bans it.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "The KB says tests carry no @since (src/test/**, *IT.java); SkinVisualIT is a new test class carrying one.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+      "lines": "48",
+      "quote": " * @since 18.10.0RC1"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "Q6 applies: versioning.md says 'Tests themselves carry no @since', and the new SkinVisualIT test class has one.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-test/xwiki-platform-flamingo-skin-test-docker/src/test/it/org/xwiki/flamingo/test/docker/SkinVisualIT.java",
+      "lines": "48",
+      "quote": " * @since 18.10.0RC1"
+     },
+     "judge": "v3",
+     "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 5.3057438
+}

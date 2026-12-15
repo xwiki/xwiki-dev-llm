@@ -1,0 +1,200 @@
+{
+ "id": "h4883",
+ "next": 7,
+ "arms": {
+  "inputs2": {
+   "hash": "1d6ef218de49d79f",
+   "gt": {},
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "plain2": {
+   "hash": "13260daf419173cf",
+   "gt": {},
+   "findings": [
+    "F1",
+    "F4",
+    "F5",
+    "F6"
+   ]
+  },
+  "lite": {
+   "hash": "86889e75c7c32898",
+   "gt": {},
+   "findings": [
+    "F3",
+    "F4"
+   ]
+  },
+  "pv": {
+   "hash": "22adddc39a90b50a",
+   "gt": {},
+   "findings": [
+    "F1",
+    "F4"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The new tests only cover narrowing; add a test where a whole space (or wiki) is included and assert that its nested spaces are still traversed and exported, to guard against over-filtering of nested spaces.",
+   "location": "xwiki-platform-core/xwiki-platform-filter/xwiki-platform-filter-instance/xwiki-platform-filter-instance-api/src/test/java/org/xwiki/filter/instance/internal/input/InstanceInputFilterStreamTest.java:87",
+   "quotes": {
+    "inputs2": "The new stream test only covers narrowing; nothing checks that nested spaces are still exported when the selection covers them ... Add a second `@Test` reusing the same tree with `entities.includes(spaceA)` and assert `beginWikiSpace(\"X\")`/`(\"Y\")` are emitted, or add `assertMatchesSpace(\"wiki:space.nested\")` to `EntityReferenceSetTest.includeSpace`.",
+    "plain2": "Optional extra test case. One case where a whole space is included (`entities.includes(spaceAB)`) would guard the other half of the contract: nested spaces such as `A.B.C` and `A.B.Y` must still be traversed.",
+    "pv": "The new nested-space `isSpaceEnabled` check is only tested with a single-document include, so nothing checks that including a whole space still walks all its nested spaces. Add a case with `entities.includes(spaceAB)` that verifies `A.B.C` and `A.B.Y` are still traversed"
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The change's new isSpaceEnabled guard on nested spaces relies on EntityReferenceSet matching nested spaces of an included space, and no unit test checks that (includeSpace/includeWiki only check top-level spaces). But the narrowing test does fail when the line is reverted, so R3 does not clearly hold. The cited test-value.md section is about duplicate tests and does not apply. This is an extra regression guard, not a required one.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#When two tests check the same thing"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The new test imports javax.inject.Named and javax.inject.Provider; new code should use jakarta.inject.* instead.",
+   "location": "xwiki-platform-core/xwiki-platform-filter/xwiki-platform-filter-instance/xwiki-platform-filter-instance-api/src/test/java/org/xwiki/filter/instance/internal/input/InstanceInputFilterStreamTest.java:24",
+   "quotes": {
+    "inputs2": "The new test imports `javax.inject.Named` and `javax.inject.Provider`; new code should use `jakarta.inject.*` — the component manager bridges a jakarta-typed mock to the component's `javax` `Provider` injection, so the switch works as is."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the new test class is new code, and code-style.md says new code uses jakarta.inject.* for Named and Provider instead of javax.inject.*.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-filter/xwiki-platform-filter-instance/xwiki-platform-filter-instance-api/src/test/java/org/xwiki/filter/instance/internal/input/InstanceInputFilterStreamTest.java",
+    "lines": "25-26",
+    "quote": "import javax.inject.Named;\nimport javax.inject.Provider;"
+   },
+   "rule": "conventions/code-style.md#javax → jakarta migration",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-style.md#javax → jakarta migration",
+    "conventions/code-style.md#Use the component system, not context passing"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "Most getDocumentReferences stubs in the new test are redundant (they return Mockito's default empty list or stub calls asserted never() to happen); keep only the spaceABC stub.",
+   "location": "xwiki-platform-core/xwiki-platform-filter/xwiki-platform-filter-instance/xwiki-platform-filter-instance-api/src/test/java/org/xwiki/filter/instance/internal/input/InstanceInputFilterStreamTest.java:110",
+   "quotes": {
+    "inputs2": "Four of the five `getDocumentReferences` stubs return what Mockito already returns for an unstubbed `List` (an empty list), and the `spaceAX`/`spaceABY` ones stub calls the test then asserts are `never()` made. Keep only the `spaceABC` stub.",
+    "lite": "The `getDocumentReferences` stubs returning `Collections.emptyList()` for `spaceA`, `spaceAB`, `spaceAX` and `spaceABY` are redundant, since a Mockito mock already returns an empty `List`; the `spaceAX`/`spaceABY` stubs also set up calls that the test then verifies `never()` happen. Keep only the `spaceABC` stub (and drop the then-unused `Collections` import)."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "Correct: Mockito already returns an empty List for unstubbed calls, and the spaceAX/spaceABY stubs are for calls the test asserts never happen. Still, this is only redundant test setup. It does not weaken what the test proves, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "Lines 92 and 109 of the new test are blank lines containing trailing whitespace; strip them.",
+   "location": "xwiki-platform-core/xwiki-platform-filter/xwiki-platform-filter-instance/xwiki-platform-filter-instance-api/src/test/java/org/xwiki/filter/instance/internal/input/InstanceInputFilterStreamTest.java:92",
+   "quotes": {
+    "inputs2": "Lines 92 and 109 are blank lines made of trailing spaces; strip them.",
+    "plain2": "Trailing whitespace on two blank lines of `InstanceInputFilterStreamTest.java`, lines 92 and 109.",
+    "lite": "Two blank lines in the new test contain trailing whitespace (8 spaces). Remove it.",
+    "pv": "Lines 92 and 109 of `InstanceInputFilterStreamTest` are blank lines that contain only spaces. Strip the trailing whitespace."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Lines 92 and 109 do contain only whitespace. This is pure formatting, and no written KB rule covers it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The comment in the new EntityReferenceSetTest case gives a misleading reason for ancestor-space documents not matching; reword it to say only the selected document is included, not other documents of its ancestor spaces.",
+   "location": "xwiki-platform-core/xwiki-platform-model/xwiki-platform-model-api/src/test/java/org/xwiki/model/reference/EntityReferenceSetTest.java:442",
+   "quotes": {
+    "plain2": "Misleading comment in `EntityReferenceSetTest`. It says \"(they have no document child in the include set)\". The real reason is that only `A.B.C.D.document` is included ... Consider \"only the selected document is included, not other documents of its ancestor spaces\"."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The added comment gives an unclear reason (documents have no children). It only asks to reword a test comment, which is wording polish, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "writeWiki still loads every space of the wiki via getSpaceReferences(wiki) even for a single-page export; consider a follow-up issue to load spaces level by level if this remains costly on large wikis.",
+   "location": "xwiki-platform-core/xwiki-platform-filter/xwiki-platform-filter-instance/xwiki-platform-filter-instance-api/src/main/java/org/xwiki/filter/instance/internal/input/InstanceInputFilterStream.java:156",
+   "quotes": {
+    "plain2": "`getSpaceReferences(wiki)` still loads every space of the wiki. See the existing `TODO` in `writeWiki`. This change removes the per-space document queries ... but a single-page export still pays for loading the whole space tree. If that still shows up on very large wikis, it's worth a follow-up issue."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "This is about untouched code (getSpaceReferences in writeWiki), whose existing TODO already records the cost. It also only suggests considering a follow-up issue, not a concrete change to this commit (fails b, c and d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 0.7653774000000001
+}

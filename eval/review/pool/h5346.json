@@ -1,0 +1,315 @@
+{
+ "id": "h5346",
+ "next": 10,
+ "arms": {
+  "inputs2": {
+   "hash": "a2b6c2ec23322c2e",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`@CsvSource({\"jar\", \"webjar\"})` feeds a single argument. `@ValueSource(strings = {\"jar\", \"webjar\"})` is the usual idiom for that"
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "plain2": {
+   "hash": "5dece90fa57a3640",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`@CsvSource({\"jar\", \"webjar\"})` holds single string values. `@ValueSource(strings = {\"jar\", \"webjar\"})` is the idiomatic form."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "parameterize `installJar`, `uninstallExtension` and `getInstalledJarTranslations` the same way. Include `webjar-node` too, since it's now supported."
+    }
+   },
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9"
+   ]
+  },
+  "lite": {
+   "hash": "027772e7e6f01293",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`@CsvSource({\"jar\", \"webjar\"})` feeds a single String argument; `@ValueSource(strings = {\"jar\", \"webjar\"})` is the direct form"
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "pv": {
+   "hash": "49629c46bc6720ac",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`@CsvSource({\"jar\", \"webjar\"})` carries single string values; `@ValueSource(strings = {\"jar\", \"webjar\"})` is the idiomatic JUnit form."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "The upgrade, uninstall and startup-scan (`initialize()`) checks, which were all changed, never see a webjar, and `webjar-node` is not tested anywhere."
+    }
+   },
+   "findings": [
+    "F2",
+    "F3"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "Webjar bundles now get registered with only Admin Right (the webjar install requirement) instead of the Programming Right that GLOBAL translation documents need, and extensionAdded falls back to the root component manager when the wiki's one does not exist, so a webjar installed on one wiki can be registered for all wikis; use getComponentManager(namespace, true) and settle which rights root-namespace webjar bundles need.",
+   "location": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/src/main/java/org/xwiki/localization/jar/internal/JARTranslationBundleFactoryListener.java:113",
+   "quotes": {
+    "inputs2": "`WebjarExtensionValidator` requires only Admin Right to install on the root namespace, while `DocumentTranslationBundleFactory#checkRegistrationAuthorization` requires Programming Right for a GLOBAL-scope bundle. Also, `extensionAdded` falls back to the root component manager ... Use `getComponentManager(namespace, true)` for a non-null namespace"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The fallback to the root component manager in extensionAdded is untouched code that was already there, and the finding names no input that makes it trigger for webjars. Webjars installed by an admin can already serve JavaScript, and \"settle which rights\" is not a concrete change. The issue itself asks for JarExtensionHandler#isSupported.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F2": {
+   "claim": "The webjar parameterization only exercises the install path because the upgrade/uninstall helpers and the initialize setup still hard-code \"jar\"; pass the type through those helpers and parameterize installJar, uninstall and initialize tests too.",
+   "location": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/src/test/java/org/xwiki/localization/jar/internal/JARTranslationBundleFactoryTest.java:198",
+   "quotes": {
+    "inputs2": "`mockUpgradeExtension`, `mockUninstallExtension` and the `getInstalledJarTranslations` setup still hard-code `\"jar\"`, so the changed checks for uninstall, `initialize()` and upgrade ... could go back to `\"jar\".equals(...)` and every test would still pass. ... Parameterize `installJar` ... and pass `type` through the upgrade and uninstall helpers and the initialize setup.",
+    "plain2": "`mockUpgradeExtension` still creates both the previous and the new extension as `\"jar\"` ... Uninstall and the startup scan (`getInstalledJarTranslations`) are never run with a webjar. Suggestion: pass `type` through `mockUpgradeExtension` and `mockUninstallExtension`, and parameterize `installJar`, `uninstallExtension` and `getInstalledJarTranslations`",
+    "lite": "Only the install step is covered for a non-`jar` type: in the parameterized `upgradeJar`, `mockUpgradeExtension` and `mockUninstallExtension` still build both extensions as `\"jar\"`, and so does `getInstalledJarTranslations`. Reverting the `isSupported` change in the uninstall branch of `onEvent`, in `initialize()` or in `extensionUpgraded` leaves every test green. Pass the type through the upgrade/uninstall/initialize helpers",
+    "pv": "`upgradeJar` is parameterized with `jar`/`webjar`, but `mockUpgradeExtension` still builds both the previous and the new extension through the 2-argument `mockInstalledExtension`, which hardcodes `\"jar\"`. The webjar run therefore checks only the install step. ... Pass `type` through `mockUpgradeExtension`/`mockUninstallExtension` and parameterize `installJar`, `uninstallExtension` and `getInstalledJarTranslations` the same way."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: mockUpgradeExtension, mockUninstallExtension and the initialize setup still build \"jar\" extensions. Reverting the changed checks in the uninstall, initialize and upgrade paths (previous and new extension) to \"jar\".equals(...) would leave every test passing.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/src/test/java/org/xwiki/localization/jar/internal/JARTranslationBundleFactoryTest.java",
+    "lines": "144-158",
+    "quote": "    private void mockUpgradeExtension(ExtensionId previousExtensionId, ExtensionId newExtensionId, String namespace)\n        throws ComponentLookupException\n    {\n        DefaultInstalledExtension previousInstalledExtension = mockInstalledExtension(previousExtensionId, namespace);\n        DefaultInstalledExtension newInstalledExtension = mockInstalledExtension(newExtensionId, namespace);\n\n        getObservationManager().notify(new ExtensionUpgradedEvent(newExtensionId, namespace), newInstalledExtension,\n            Arrays.asList(previousInstalledExtension));\n    }\n\n    private void mockUninstallExtension(ExtensionId extensionId, String namespace) throws ComponentLookupException\n    {\n        DefaultInstalledExtension installedExtension = mockInstalledExtension(extensionId, namespace);\n\n        getObservationManager().notify(new ExtensionUninstalledEvent(extensionId, namespace), installedExtension);"
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The new compile-scope xwiki-commons-extension-handler-jar dependency is placed under the <!-- Test dependencies --> comment; move it next to xwiki-commons-extension-api with the main dependencies.",
+   "location": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/pom.xml:80",
+   "quotes": {
+    "inputs2": "The new compile-scope `xwiki-commons-extension-handler-jar` dependency sits under the `<!-- Test dependencies -->` comment, so it reads as test-only. Move it up next to `xwiki-commons-extension-api`.",
+    "plain2": "In `pom.xml` the `xwiki-commons-extension-handler-jar` dependency was added at the end of the test section with no `<scope>`. ... readers will take it for a test dependency. Move it up next to `xwiki-commons-extension-api` with the other main dependencies.",
+    "lite": "The new compile-scope `xwiki-commons-extension-handler-jar` dependency is added after the `<!-- Test dependencies -->` comment, among the test-scoped ones, so it reads as a test dependency. Move it up with the other compile dependencies",
+    "pv": "The new `xwiki-commons-extension-handler-jar` dependency is compile scope and needed by the main code, but it was added under `<!-- Test dependencies -->` after the test-scoped entries, so it reads as a test dependency. Move it next to `xwiki-commons-extension-api` with the other main dependencies."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The compile-scope dependency does sit under the \"Test dependencies\" comment, but moving it is a tidiness fix. No written rule covers it and the build is not affected.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "The new mockInstallExtension signature is 125 characters, over the 120-character limit; put the throws clause on its own line.",
+   "location": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/src/test/java/org/xwiki/localization/jar/internal/JARTranslationBundleFactoryTest.java:137",
+   "quotes": {
+    "inputs2": "The new `mockInstallExtension(..., String type) throws ComponentLookupException` signature is 125 characters, over the 120-character limit ... Put the `throws` clause on its own line.",
+    "plain2": "Checkstyle line-length violation (build break). `JARTranslationBundleFactoryTest.java:137` is 125 characters ... Move `throws ComponentLookupException` to its own line, as `mockUpgradeExtension` already does.",
+    "lite": "This line is 125 characters, over the 120-character limit; wrap the `throws` clause"
+   },
+   "verdict": "real",
+   "category": "style",
+   "why": "R1: the added line 137 is longer than 120 characters, and the KB says lines in source files must not exceed 120.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/src/test/java/org/xwiki/localization/jar/internal/JARTranslationBundleFactoryTest.java",
+    "lines": "137",
+    "quote": "    private void mockInstallExtension(ExtensionId extensionId, String namespace, String type) throws ComponentLookupException"
+   },
+   "rule": "conventions/code-style.md#Formatting",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-style.md#File encoding",
+    "conventions/code-style.md#Formatting"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The localization module now depends on the internal commons class JarExtensionHandler (no Revapi protection, heavy transitive dependency stack); consider a local Set of supported types or a public commons API, or document the choice.",
+   "location": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/src/main/java/org/xwiki/localization/jar/internal/JARTranslationBundleFactoryListener.java",
+   "quotes": {
+    "plain2": "`org.xwiki.extension.jar.internal.handler.JarExtensionHandler` is internal commons API, so Revapi won't protect it ... Keep a local `Set.of(\"jar\", \"webjar\", \"webjar-node\")` ... Better long term: expose this check through a public, non-internal commons API."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The finding only says \"consider\" alternatives or \"document the choice\". The issue being fixed explicitly says JarExtensionHandler#isSupported must be used, so it names nothing wrong to change.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "The change includes unrelated formatting edits (trailing whitespace, Arrays.<Event> asList spacing); keep them out or replace Arrays.<Event>asList with List.of.",
+   "location": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/src/main/java/org/xwiki/localization/jar/internal/JARTranslationBundleFactoryListener.java",
+   "quotes": {
+    "plain2": "The trailing whitespace removed in the class Javadoc and `Arrays.<Event> asList` → `Arrays.<Event>asList` are harmless but unrelated noise. With the type check now inferred, `Arrays.<Event>asList(...)` could simply be `List.of(...)`."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The finding itself calls the edits harmless, and List.of is an optional suggestion. No rule or defect is named (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "The second commit only fixes a ${project.version} mistake from the first, so squash the two commits before merging to avoid a broken intermediate state.",
+   "location": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/pom.xml",
+   "quotes": {
+    "plain2": "The second commit (`ba3a93ed9e`) only fixes `${project.version}` → `${commons.version}`, a mistake from the first commit. Squash it before merge so the history has no broken intermediate state"
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The first commit is not broken: the platform's project.version and commons.version are both 18.3.0-SNAPSHOT. Neither the KB nor xwiki-org.md requires squashing.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "Neither commit has a body; add * bullet points describing the change, as the convention requires.",
+   "location": "",
+   "quotes": {
+    "plain2": "Neither commit has a body. Per the convention, add `*` bullets describing what the change does, e.g. \"Use `JarExtensionHandler.isSupported` so webjar and webjar-node extensions are scanned for translations\"."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "Both commits (2b266e519b and ba3a93ed9e) have only the summary line, which is the issue title, and no body. R1 holds: the convention says what each commit does goes in the body as `*` bullets, especially when several commits share one issue. The commit replaces the hard-coded \"jar\" type check with JarExtensionHandler.isSupported, which the summary line does not say.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/src/main/java/org/xwiki/localization/jar/internal/JARTranslationBundleFactoryListener.java",
+    "lines": "113-115",
+    "quote": "        if (event instanceof ExtensionInstalledEvent) {\n            if (JarExtensionHandler.isSupported(extension.getType())) {\n                extensionAdded(extension, extensionEvent.getNamespace());"
+   },
+   "rule": "conventions/commit-messages.md#Commit message convention",
+   "tries": 2,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "After extending the tests, rerun the coverage check and raise xwiki.jacoco.instructionRatio (0.69) if coverage went up.",
+   "location": "xwiki-platform-core/xwiki-platform-localization/xwiki-platform-localization-sources/xwiki-platform-localization-source-jar/pom.xml",
+   "quotes": {
+    "plain2": "After extending the tests, consider re-running the coverage check so `xwiki.jacoco.instructionRatio` (0.69) is raised if it went up."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The finding only says to consider rerunning the check \"if coverage went up\", and does not show that it did. The new parameter adds no newly covered instructions.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 0.9916905999999999
+}

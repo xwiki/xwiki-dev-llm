@@ -1,0 +1,42 @@
+diff -ruN plugin-inputs/xwiki/skills/xwiki-review/references/verifier.md plugin-verify2/xwiki/skills/xwiki-review/references/verifier.md
+--- plugin-inputs/xwiki/skills/xwiki-review/references/verifier.md	2026-12-11 21:25:36
++++ plugin-verify2/xwiki/skills/xwiki-review/references/verifier.md	2026-12-13 22:14:46
+@@ -20,21 +20,30 @@
+ 
+ - **`false`** — the claim does not hold in the code: the scenario cannot happen, the "missing" thing
+   is there, the helper it proposes does not do that, or the citation is wrong and nothing else backs
+-  it.
++  it. Also `false`: a "regression" of a case that was already broken before the change, and a finding
++  that drops or loosens a test check (assertion, verify) after which the test would pass without the
++  fix — revert the fixed line in your head and check what still fails (`kb/testing/test-value.md`).
+ - **`pre-existing`** — real, but on lines the change did not touch and not made reachable or worse by
+   it.
+ - **`tooling`** — Checkstyle, Revapi, Enforcer, the compiler or SonarCloud reports it already.
+ - **`noise`** — a process remark (JIRA status, fix versions, backports, PR hygiene), a speculative
+   "could also" with no concrete alternative, or taste whose consequence the finding cannot state.
+-  Not noise: a concrete simpler or more robust alternative to code the change adds — an existing
+-  helper, a standard API, a sturdier mechanism. That is at least a `nit` or `suggestion`, even when
+-  the surrounding code already does it the old way: the change adds to it, and that is the moment
+-  to say so.
++  Also noise, however cheap the fix:
++  - a defect or hardening point (defensive copy, immutability, "please confirm X is unaffected") for
++    which you cannot name the concrete failing case — the input, or the call path that mutates or
++    aliases the value, or what in X behaves differently;
++  - a cost or trade-off the change's own Javadoc or comment already states and accepts, unless you
++    trace in the code a case the stated cost does not cover;
++  - a convention no written rule states (KB or `xwiki-org.md`) when the touched file follows the
++    other pattern.
++
++  Not noise, and needing no failing case: a written rule the change breaks, and a concrete simpler or
++  more robust alternative to code the change adds — an existing helper, a standard API, a sturdier
++  mechanism. That is at least a `nit` or `suggestion`, even when the surrounding code already does it
++  the old way: the change adds to it, and that is the moment to say so.
+ - **`keep`** — it holds, and a committer would want the author to change the code or answer it.
+ 
+ Keep the bar where a good committer would put it: a short, real nit that the author would apply in
+-a minute is `keep` with severity `nit`, not `noise`. When unsure whether a real point
+-matters, prefer `keep` at a lower severity over dropping it — the comment's layout keeps low
+-severities out of the author's way.
++a minute is `keep` with severity `nit`, not `noise` — but a cheap fix does not make a point real.
+ 
+ Your verdict and evidence follow **Never write the word** in `reviewers.md`, next to this file.

@@ -1,0 +1,186 @@
+{
+ "id": "h5034",
+ "next": 5,
+ "arms": {
+  "plain2": {
+   "hash": "dbda958f621f2ebf",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`height: 0; width: 0` without `overflow: hidden` probably does very little. A zero-size box with visible overflow still paints its content past its edges, and that content still counts for scrolling."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`#xwikicontent { overflow: unset; }` moves the overflow somewhere else... Wide search results are no longer contained... the fix should clip or remove the collapsed facet bodies rather than turn off `overflow` on `#xwikicontent`."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "inputs2": {
+   "hash": "c1bae30e1b269c54",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "On the collapsed body, `width: 0` without `overflow: hidden` makes the hidden content taller, not smaller... the unclipped list still counts as scrollable overflow."
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "`#xwikicontent { overflow: unset; }` turns off the Flamingo skin's `#xwikicontent { overflow: auto; }` on the search page... wide content here... can now run over the right panels... drop the `#xwikicontent` override."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2"
+   ]
+  },
+  "lite": {
+   "hash": "42ea5dc1a638f398",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "The scroll bar comes from the collapsed `.search-facet-body`: it is `position: absolute`, hidden only with `opacity`/`visibility` and its overflow stays visible, so its `nowrap` items still widen the scrollable area even with `height: 0; width: 0`. Instead, add `overflow: hidden` to the collapsed `.search-facet-body` (reset it in `.search-facet.expanded`)"
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "The new `#xwikicontent { overflow: unset; }` drops, for the whole search page, the skin's `overflow: auto` on the content area (`flamingo/less/layout.less`), which is what keeps wide content inside the content column. Wide content on this page ... now runs past the column instead of scrolling. ... drop the page-wide `#xwikicontent` rule."
+    }
+   },
+   "findings": [
+    "F1"
+   ]
+  },
+  "pv": {
+   "hash": "46208e96e93364c5",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`#xwikicontent { overflow: unset; }` doesn't stop the collapsed facet bodies from overflowing. ... Clip the hidden bodies instead: add `overflow: hidden` to the collapsed `.search-facet-body` and `overflow: visible` to the expanded one (or use `display: none` with `transition-behavior: allow-discrete`/`@starting-style` to keep the fade-in)"
+    },
+    "G2": {
+     "verdict": "hit",
+     "quote": "Whatever still overflows (their leftover height, but also long unbreakable titles, highlights or URLs in the results) now reaches the next scroll container up instead of scrolling inside the content area, as Flamingo's `#xwikicontent { overflow: auto; }` (`layout.less`) did. ... then drop the `#xwikicontent` override."
+    }
+   },
+   "findings": [
+    "F2",
+    "F3"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The CSS fix comes with no automated test or before/after evidence; add an assertion (e.g. comparing scrollHeight/scrollWidth with clientHeight/clientWidth of the content area with a long facet value) in the existing Solr search UI test, or provide screenshots/justify why it's out of proportion.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-ui/src/main/resources/Main/SolrSearch.xml:741",
+   "quotes": {
+    "plain2": "No test. This is a CSS-only layout fix and hard to unit test. Before/after screenshots would be the right evidence... a check that `#xwikicontent` has no horizontal scroll (`scrollWidth <= clientWidth`) with a long facet value would also work, but it's optional.",
+    "inputs2": "The fix has no automated test, and the commit names neither a covering test nor the gap... Either add a page-object method (for example one comparing `scrollHeight` with `clientHeight` of the content area) and one assertion in the existing `SolrSearchIT` flow",
+    "lite": "The fix comes without an automated test that fails without it, and nothing in the search-solr tests checks the layout of the filters. Add a functional check: with large filters collapsed, the content area does not overflow (scroll width vs client width), exposed through a `SolrSearchPage` page-object method."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "The change fixes a layout bug in a wiki page but adds no test, and the commit message does not name a gap. The existing SolrSearchIT could take one assertion on whether the content area overflows. strategy.md says templates and wiki pages need a test too, and screenshots never replace one (R1/R3).",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-ui/src/main/resources/Main/SolrSearch.xml",
+    "lines": "847-850",
+    "quote": "/* Avoid displaying scroll bars when filters are too large. */\n#xwikicontent {\n  overflow: unset;\n}"
+   },
+   "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Functional tests: scenarios and the page-object boundary",
+    "testing/strategy.md#Every change has a test; tests stay silent",
+    "testing/test-value.md#What needs no test of its own",
+    "testing/test-value.md#Choosing a level for a functional check"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The comment on the #xwikicontent override ('Avoid displaying scroll bars when filters are too large') describes the symptom only; it should explain that hidden facet bodies overflow the content area and that it cancels the skin's overflow: auto and why that is acceptable.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-ui/src/main/resources/Main/SolrSearch.xml:846",
+   "quotes": {
+    "plain2": "The comment should also say what actually happens: hidden facet bodies overflow the content area. \"Filters are too large\" doesn't explain that.",
+    "inputs2": "If the override stays, its comment (\"Avoid displaying scroll bars when filters are too large.\") gives the symptom but not that it cancels the skin's `overflow: auto`, what that rule protects, or why dropping it is fine here. Say so in the comment.",
+    "pv": "Its comment should also name the cause: the collapsed, absolutely positioned facet bodies overflow the content area (\"filters are too large\" doesn't explain it)."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "It is true that the comment restates the symptom rather than saying it cancels the skin's overflow rule. But the comment does state the purpose, and improving it is comment polish that no committer would require before merging.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "conventions/code-comments.md#Code comment policy"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The new #xwikicontent rule is placed between two `.search-facet-body .itemName` rule groups; if kept, move it to the 'Miscellaneous' section at the end of the stylesheet.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-ui/src/main/resources/Main/SolrSearch.xml:846",
+   "quotes": {
+    "plain2": "The new `#xwikicontent` rule sits between two `.search-facet-body .itemName` rule groups. If it stays, move it to the \"Miscellaneous\" section at the end of the file.",
+    "pv": "If the `#xwikicontent` rule stays, it belongs in the \"Miscellaneous\" section at the end of the stylesheet, not between the two `.search-facet-body .itemName` groups."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The rule does sit between two .search-facet-body groups, but it is inside the Facets section and is about the facets. Where it goes in the stylesheet is tidiness, and no written rule covers it.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "The collapsed facet body keeps its padding and borders, so it is not actually zero-sized despite height/width 0.",
+   "location": "xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/xwiki-platform-search-solr-ui/src/main/resources/Main/SolrSearch.xml:741",
+   "quotes": {
+    "plain2": "The hidden body keeps its `padding-left`/`padding-top` and its borders, so it isn't really zero-sized. With `overflow: hidden` added, that is harmless."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The finding asks for no concrete change and its own text calls the leftover padding harmless. The hidden body is also absolutely positioned and invisible, so the padding has no effect (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 0.4884924
+}

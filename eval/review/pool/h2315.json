@@ -1,0 +1,254 @@
+{
+ "id": "h2315",
+ "next": 8,
+ "arms": {
+  "plain2": {
+   "hash": "91e97c59c032a72d",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "The new exception stays internal. It is private and extends `ComponentLookupException`. Its only caller, `getRegisteredInstance()`, is wrapped by the catch in `getInstance(Type, String)`. Nested dependency lookups during `createInstance()` go through the public `getInstance(Type, String)` and retry there."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F5",
+    "F6",
+    "F7"
+   ]
+  },
+  "inputs2": {
+   "hash": "8c400747a73cedf7",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4"
+   ]
+  },
+  "lite": {
+   "hash": "f26d19573bd6a5d2",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F4"
+   ]
+  },
+  "pv": {
+   "hash": "89f187bfe372029e",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F3"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "The retry after UnregisteredComponentException recursively calls the public, overridable getInstance() from its own catch block; replace it with a while(true) loop around getRegisteredInstance() to avoid unbounded stack growth under churn and to avoid re-entering an overridable method.",
+   "location": "xwiki-commons-core/xwiki-commons-component/xwiki-commons-component-default/src/main/java/org/xwiki/component/embed/EmbeddableComponentManager.java:333-341",
+   "quotes": {
+    "plain2": "Use a loop instead of recursion for the retry (`EmbeddableComponentManager.java:333-341`). `getInstance()` calls itself from its own catch block. If a component kept being re-registered under heavy churn, each retry would add a stack frame with no limit. A `while (true) { try { return getRegisteredInstance(...); } catch (UnregisteredComponentException e) { /* retry */ } }` behaves the same",
+    "inputs2": "The retry after `UnregisteredComponentException` calls the public, overridable `getInstance(roleType, roleHint)` again instead of looping on the new private `getRegisteredInstance()`. A loop says \"look up the current entry again\" more directly, adds no stack frame for each concurrent replacement, and doesn't go back through a method a subclass could override",
+    "lite": "The retry after `UnregisteredComponentException` calls the public, overridable `getInstance(Type, String)` recursively, with no limit. Each retry adds a stack frame and goes back through any override of that method ... Retry in a local loop instead: `while (true) { try { return getRegisteredInstance(roleType, roleHint); } catch (UnregisteredComponentException e) { /* look it up again */ } }`",
+    "pv": "The retry in `getInstance(Type, String)` calls itself from its own `catch (UnregisteredComponentException)` block, adding a stack frame per retry. A `while (true) { try { return getRegisteredInstance(roleType, roleHint); } catch (UnregisteredComponentException e) { /* look up again */ } }` loop does the same without growing the stack"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "The retry is indeed a recursive call from the catch block, and a loop would be equivalent. Not required: each extra stack frame needs another concurrent unregistration of the same component during the lookup, so the stack growth is negligible in practice. None of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The lock-free fast path of getComponentInstance() can still return an instance that removeComponent() has marked unregistered and is about to dispose; consider checking a volatile unregistered flag on the fast path too, or at least add a comment documenting the remaining window.",
+   "location": "xwiki-commons-core/xwiki-commons-component/xwiki-commons-component-default/src/main/java/org/xwiki/component/embed/EmbeddableComponentManager.java:783",
+   "quotes": {
+    "plain2": "A known race remains on the lock-free fast path (`getComponentInstance()`, the first `instance.get() != null` check). ... The lookup still returns the old instance, which is disposed right after. ... One possible fix is to check `unregistered` on the fast path too (it would need to be `volatile`). ... a short comment noting the remaining window would help the next reader."
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "The lock-free fast path is untouched, and the window it describes existed before the change. A volatile check would not close the check-then-return race anyway, and the finding only offers 'consider' or 'add a comment' (fails b and d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "When a component has no implementation class, createInstance() still fails with an NPE (descriptor.getImplementation().newInstance()) that becomes the cause; throw an explicit ComponentLookupException explaining the instance was released and there is no implementation class to re-create it, and assert on that message in the test instead of \"[null]\".",
+   "location": "xwiki-commons-core/xwiki-commons-component/xwiki-commons-component-default/src/main/java/org/xwiki/component/embed/EmbeddableComponentManager.java:673",
+   "quotes": {
+    "plain2": "Fail explicitly when there is no implementation. `releaseComponentWithoutImplementation` locks in a message containing `Failed to lookup component [null] …`, with an NPE from `createInstance()` ... as the cause. ... in `createInstance()`, when `getImplementation() == null`, throw a `ComponentLookupException` saying the component was registered with an instance that has since been released ... The test could then assert on that message instead of `[null]`.",
+    "pv": "`createInstance()` still fails with an NPE on `descriptor.getImplementation().newInstance()`, so the lookup reports component `[null]` with an NPE as cause, and `releaseComponentWithoutImplementation` locks that message in. Throwing an explicit `ComponentLookupException` from `createInstance()` when `getImplementation() == null` ... would give a meaningful error, and the test could assert on it instead of `[null]`"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "After release() of an instance-only component, the lookup still goes through createInstance and fails with an NPE as the cause. Not required: the caller still gets a ComponentLookupException that names the type and hint, and the concurrent path from the issue is now handled. This only improves the message of an explicit-release case, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F4": {
+   "claim": "The lookup error message prints \"Failed to lookup component [null] ...\" when there is no implementation class and the test asserts that exact wording; omit the implementation part (or print the descriptor, whose toString handles null) and update the expected test message.",
+   "location": "xwiki-commons-core/xwiki-commons-component/xwiki-commons-component-default/src/main/java/org/xwiki/component/embed/EmbeddableComponentManager.java:388-390",
+   "quotes": {
+    "inputs2": "When a component has no implementation class, the lookup error message now reads \"Failed to lookup component [null] identified by type [...] and hint [...]\", and `releaseComponentWithoutImplementation` asserts that exact wording. \"[null]\" tells the person reading the log nothing ... Leave out the implementation part when there is no implementation class ... or print the descriptor",
+    "lite": "For a component registered without an implementation class, the error message now reads `Failed to lookup component [null] identified by type [...] and hint [...]`, and `releaseComponentWithoutImplementation` asserts that text. `[null]` tells the reader nothing ... Leave out the implementation part when it is null, and update the test's assertion."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The message does print '[null]' and the test asserts that wording. Only the wording of an error message is at stake, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "Calling release() on an instance-only component (e.g. a wiki macro) leaves it permanently unusable while the follow-up \"registered\" event invites listeners to look up a component that can only fail (pre-existing issue worth considering).",
+   "location": "xwiki-commons-core/xwiki-commons-component/xwiki-commons-component-default/src/main/java/org/xwiki/component/embed/EmbeddableComponentManager.java",
+   "quotes": {
+    "plain2": "Related observation (pre-existing): `release()` on an instance-only component, such as a wiki macro, leaves it permanently unusable, and the follow-up \"registered\" event tells listeners to look up a component that can only fail."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The reviewer calls this a pre-existing issue 'worth considering' and asks for no concrete change to this commit (fails b and d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "The retry comment in getInstance() refers to \"a wiki macro whose page is saved\", a Platform concept, in Commons code; reword it generically (e.g. a component replaced by registering a new instance with the same role and hint).",
+   "location": "xwiki-commons-core/xwiki-commons-component/xwiki-commons-component-default/src/main/java/org/xwiki/component/embed/EmbeddableComponentManager.java:338",
+   "quotes": {
+    "plain2": "The comment in `getInstance()` mentions \"a wiki macro whose page is saved\", which is a Platform concept explained in Commons code. It's useful context, but \"e.g. a component replaced by registering a new instance with the same role and hint\" would be accurate regardless of the module."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Rewording an accurate example in a code comment is comment polish, and no written rule forbids citing a Platform use case in Commons comments.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "In the replace-during-lookup test, the comment says \"Components registered ...\" (plural) although a single descriptor is registered twice; fix the wording.",
+   "location": "xwiki-commons-core/xwiki-commons-component/xwiki-commons-component-default/src/test/java/org/xwiki/component/embed/EmbeddableComponentManagerTest.java:819",
+   "quotes": {
+    "plain2": "In the replace test, the comment \"Components registered … as a wiki macro\" says \"Components\" (plural), but the setup is one descriptor registered twice. Trivial."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The test registers two component instances (two registerComponent calls), so the plural 'Components' is not wrong (fails a).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  }
+ },
+ "cost": 0.4951238
+}

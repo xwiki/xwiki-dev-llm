@@ -1,0 +1,1209 @@
+{
+ "id": "p7056",
+ "next": 16,
+ "arms": {
+  "new": {
+   "hash": "88461971767771f5",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "The check looks only at the root-cause message. ... Better, also require the cause chain to show a failed write to the response (e.g. the container's client-abort exception type)."
+    }
+   },
+   "findings": [
+    "F1"
+   ]
+  },
+  "plain2": {
+   "hash": "7e858b3a410e6cdf",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Nit: matching on `ExceptionUtils.getRootCauseMessage()` strings is locale- and OS-dependent. These messages come from native `strerror` text, and on Windows a reset reads \"An existing connection was forcibly closed by the remote host\". That's fine as a best-effort filter, but the constant's Javadoc could say it only covers Linux/macOS JVM messages."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F7",
+    "F8",
+    "F9",
+    "F10"
+   ]
+  },
+  "old": {
+   "hash": "6b5841498af27dab",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": []
+  },
+  "plain": {
+   "hash": "23257eb428bf99ff",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "Matching on the root-cause message is fragile (`XWikiAction.java:154-155`) ... a helper such as `isClientAbort(Throwable)` that walks the cause chain could check both well-known types (`EofException`, Tomcat `ClientAbortException`, `SocketException`) and messages."
+    }
+   },
+   "findings": [
+    "F2",
+    "F4",
+    "F5",
+    "F6",
+    "F10",
+    "F11",
+    "F12"
+   ]
+  },
+  "plain2b": {
+   "hash": "cd3a02f50b231fce",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "Matching on the exact message is fragile (`XWikiAction.java:154-155`) ... It misses `SocketException: Connection reset by peer` (classic sockets), `SocketException: Connection reset`, `EofException` with no cause from Jetty, and Windows or localized messages. ... either say in its javadoc that it is a best-effort list, or match on the message alone without the class prefix."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F10",
+    "F13",
+    "F14"
+   ]
+  },
+  "six": {
+   "hash": "1474004f90ec41c5",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`CLIENT_ABORT_ROOT_CAUSES` matches the whole string `ExceptionUtils.getRootCauseMessage()` builds (`<short class name>: <message>`), so it only recognizes a root cause whose class is exactly `IOException`. ... Consider a small `isClientAbort(Throwable)` helper: take `ExceptionUtils.getRootCause(e)`, check `instanceof IOException`, then match the plain messages (`Broken pipe`, `Connection reset by peer`)."
+    }
+   },
+   "findings": []
+  },
+  "gen": {
+   "hash": "cb685f6ef87c7577",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`CLIENT_ABORT_ROOT_CAUSES` compares exact `ShortClassName: message` strings from `getRootCauseMessage`, so other forms of the same client disconnect are missed: `SocketException: Connection reset`, OS-specific wordings, or a container-specific root-cause type. ... One small shared oldcore helper could walk `ExceptionUtils.getThrowableList(e)` and accept an `IOException` (subclasses included) whose message matches a known list."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F15"
+   ]
+  },
+  "inputs": {
+   "hash": "b492b04e7fe5265c",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`CLIENT_ABORT_ROOT_CAUSES` only recognises a client-closed connection when `ExceptionUtils.getRootCauseMessage(e)` is exactly `IOException: Broken pipe` or `IOException: Connection reset by peer`. The same event can be reported in other words, such as `SocketException: Connection reset` or the Windows \"An existing connection was forcibly closed by the remote host\"... Consider checking the root cause's type (`IOException`/`SocketException`) and whether its message contains the known texts, instead of an exact match on the formatted string"
+    }
+   },
+   "findings": []
+  },
+  "inputs2": {
+   "hash": "6ea94bcb89068b01",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2"
+   ]
+  },
+  "verify2": {
+   "hash": "f2b19e9c391374e9",
+   "gt": {
+    "G1": {
+     "verdict": "partial",
+     "quote": "`CLIENT_ABORT_ROOT_CAUSES` compares the exact `getRootCauseMessage()` text, so it only recognizes the Linux/macOS wording of a client disconnect. On Windows the same reset surfaces as `IOException: An existing connection was forcibly closed by the remote host` ... Either add the Windows wordings or state in the constant's javadoc that only the Linux/macOS messages are covered."
+    }
+   },
+   "findings": []
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "Treating a root cause of 'IOException: Connection reset by peer' as a client abort also silences genuine server-side failures (e.g. outbound NIO connections reset by a remote service), returning with no log and no error page; at least log at debug before returning, preferably also require evidence the failure came from writing the response.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/web/XWikiAction.java:715",
+   "quotes": {
+    "new": "Adding \"IOException: Connection reset by peer\" to CLIENT_ABORT_ROOT_CAUSES also silences server-side failures with that root cause: execute() then returns with nothing logged at any level and no error page sent. ... At minimum, log the skipped exception at debug before the return",
+    "plain2": "The \"Connection reset by peer\" filter can swallow real server-side failures, both the log and the error page ... At minimum, log the swallowed case at debug level, as the send-response branch does, rather than returning without any log.",
+    "plain2b": "\"Connection reset by peer\" can come from a server-side connection, and the failure is then silent ... At least LOGGER.debug(\"Connection aborted by the client\", e) before the return ... Better, only treat the exception as a client abort when it really comes from writing the response.",
+    "gen": "Adding `IOException: Connection reset by peer` to `CLIENT_ABORT_ROOT_CAUSES` makes this branch return without logging anything, at any level, and without sending an error page, whatever caused the reset. ... Log `LOGGER.debug(\"Connection aborted\", e);` before the `return`, as the other two client-abort branches (lines 678 and 730) do"
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "Adding the connection reset root cause does make that branch return silently whatever caused the reset, and adding a debug log there is a concrete ask. None of R1–R4 holds: it is about logging detail, and the outbound-reset case needs a root cause that is exactly IOException, which no current caller is shown to produce.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "bug",
+     "why": "getRootCauseMessage gives \"IOException: Connection reset by peer\" for any plain IOException, including NIO-based outbound connections such as java.net.http. A failed call to a remote service is now dropped with no log and no error page. A debug log before the return costs nothing and keeps a trace.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/web/XWikiAction.java",
+      "lines": "715-717",
+      "quote": "                        if (CLIENT_ABORT_ROOT_CAUSES.contains(ExceptionUtils.getRootCauseMessage(e))) {\n                            return;\n                        }"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "Q5 latent: a reset that is not a client abort only happens if an action's own outbound NIO connection fails with that exact root-cause message, and no current path is shown to do that. The suggested debug log only adds logging detail.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "real",
+    "category": "design",
+    "why": "The change now treats any root cause of `IOException: Connection reset by peer` as a client abort. That branch returns with no log at any level and no error page, even when the reset came from an outbound NIO connection rather than the client. The two sibling client-abort branches log at debug, so adding the same `LOGGER.debug(\"Connection aborted\", e)` here costs nothing and keeps genuine failures diagnosable.",
+    "judge": "rules-1"
+   },
+   "v4a": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "Lines 715-716 do return without any log for the newly added reset root cause, and a debug log is a concrete request. But it is only logging detail: no current caller is shown where a server-side NIO failure ends with exactly 'IOException: Connection reset by peer', so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "Correct that the newly covered 'Connection reset by peer' root cause returns with no log at any level, unlike the two other client-abort branches, and a debug log is a concrete ask. But no current action is shown where a server-side reset surfaces through this path, and the issue asks for exactly this skip. What is left is logging detail, so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "It's true that any root cause of 'Connection reset by peer' now returns with nothing logged. But no current action is shown to reach this through an outbound connection that a remote service resets. The issue explicitly asks for both root causes to be skipped, and Broken pipe was already skipped the same way. Q5 latent → nit.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "latent",
+     "rule": "none",
+     "weight": "behaviour"
+    },
+    "decidedBy": "Q5"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F2": {
+   "claim": "The client-abort early return sits inside `if (LOGGER.isWarnEnabled())`, so whether the error page is sent depends on the log level; move the CLIENT_ABORT_ROOT_CAUSES check outside the guard.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/web/XWikiAction.java:711-718",
+   "quotes": {
+    "plain2": "the client-abort check sits inside if (LOGGER.isWarnEnabled()). With WARN disabled, the error page is rendered for broken pipes and resets. With WARN enabled, it isn't. ... Moving the check out of the isWarnEnabled() block would make it consistent.",
+    "plain": "The early return sits inside if (LOGGER.isWarnEnabled()). With WARN disabled for this logger, a client abort falls through and XWiki still tries to render the exception template onto a dead connection. ... moving the CLIENT_ABORT_ROOT_CAUSES check outside the guard would be a cheap fix.",
+    "plain2b": "the client-abort early return sits inside if (LOGGER.isWarnEnabled()). With WARN disabled, the error page is still written to a closed connection. ... moving the check outside the if would make the logic easier to follow.",
+    "gen": "The client-abort check and its `return` sit inside `if (LOGGER.isWarnEnabled())`, so the log level set for `XWikiAction` decides whether the exception page is rendered to a closed connection. Since this change rewrites the condition, move the check above the guard and drop `isWarnEnabled()`",
+    "inputs2": "The check that skips the error page when the client closed the connection is nested inside `if (LOGGER.isWarnEnabled())`, so whether the `exception`/`exceptioninline` template is sent depends on the logging configuration. ... Move the `CLIENT_ABORT_ROOT_CAUSES.contains(...)` check and its `return` before the `isWarnEnabled()` guard"
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The early return sitting inside the isWarnEnabled() guard was there before the change (line 711 is untouched). The change only extends the set of root causes, and when warn logging is off, sending the page to a closed connection just ends up in the debug-logged inner catch, so nothing goes wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Correct: putting the check inside the isWarnEnabled guard ties the flow to the log level. But the structure was already there and nobody realistically turns off WARN for XWikiAction.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q2 no: the isWarnEnabled guard around the early return already existed and the change didn't touch it. The change only widened the condition, and with warn disabled the result is the same as before (the page is sent and the inner catch logs at debug).",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F3": {
+   "claim": "The inner `catch (XWikiException ex)` silently drops every error code other than ERROR_XWIKI_APP_SEND_RESPONSE_EXCEPTION, so failures while building the error page leave no trace; add an else branch that logs them.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/web/XWikiAction.java",
+   "quotes": {
+    "plain2": "Pre-existing: the inner catch (XWikiException ex) silently drops every code other than ERROR_XWIKI_APP_SEND_RESPONSE_EXCEPTION. A template rendering failure with another code while building the error page leaves no trace. ... an else debug or warn log would be a one-line improvement."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The reviewer itself calls this pre-existing: the change does not touch how other codes are dropped in the inner catch (fails b).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "This is pre-existing behaviour in code the change does not touch or newly expose.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q2 no: the reviewer itself calls this pre-existing. The change doesn't touch the handling of the other error codes in the inner catch.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "no",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "The inner catch now logs any ERROR_XWIKI_APP_SEND_RESPONSE_EXCEPTION at debug regardless of root cause, hiding real server-side write failures; keep a warn when the root cause is not a known client abort.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/web/XWikiAction.java:726-730",
+   "quotes": {
+    "plain": "Any ERROR_XWIKI_APP_SEND_RESPONSE_EXCEPTION thrown while rendering the error page is now logged at debug, whatever its root cause. ... you could keep a warn when the root cause is not in CLIENT_ABORT_ROOT_CAUSES. Then only the client-abort case is downgraded"
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "It is true that the inner catch now logs any send-response failure at debug, and keeping a warn for other root causes is a concrete ask. But this matches the sibling branch at line 678 (XWIKI-7408) and the fix the issue proposes, and no current path is shown that produces a server-side write failure here, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The outer handler (line 675-680) already logs every ERROR_XWIKI_APP_SEND_RESPONSE_EXCEPTION at debug whatever its root cause. The inner catch now matches it, and a failed write of the response is a client-side event in practice.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The outer handler (XWIKI-7408) already logs every ERROR_XWIKI_APP_SEND_RESPONSE_EXCEPTION at debug whatever the root cause, so the change just makes the error-page path match it, which is the fix the issue proposes. An IOException while writing the response is a client-side event, and the finding names no concrete server-side write failure that would be hidden.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "Q5 latent: in the inner catch, SEND_RESPONSE comes only from Utils.parseTemplate failing to write the response. Such failures are client aborts in practice, and the outer branch at line 678 (from XWIKI-7408) already logs every SEND_RESPONSE at debug, as the issue's proposed fix asks.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "There is no test for a send failure whose root cause is not a client abort; add one if the inner-catch behaviour is made stricter.",
+   "location": "XWikiActionTest.java",
+   "quotes": {
+    "plain": "There is no test for remark 1, a send failure whose root cause is not a client abort. If you keep the current behaviour that's fine; if you adopt the suggestion, it needs a test."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The test is only requested if F4 is adopted, and the reviewer says keeping the current behaviour is fine (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "This only applies if F4's suggestion is adopted, and F4 is not a valid concern.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Q4 none: the finding only asks for a test if F4 is adopted, and its own text says keeping the current behaviour is fine.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F6": {
+   "claim": "Functional tests may contain per-test expected lines or excludes mentioning the removed 'Connection aborted' message that would now be stale; search for and remove them.",
+   "location": "LogCaptureValidator.java",
+   "quotes": {
+    "plain": "Only LogCaptureValidator was checked; I didn't search the functional tests for per-test expected lines or excludes that mention this message. Those would now be stale or unmatched, so it's worth a quick search."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "Searching the repository finds 'Connection aborted' only in XWikiAction and the new unit test. There are no stale expected lines or excludes, so the finding is wrong (fails a).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "A search of the repository finds the message only in XWikiAction and the new test, so no stale per-test expectations remain.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Q1 no: a search for 'Root cause is [IOException' finds nothing anywhere in the repository. The only expected line, the global one in LogCaptureValidator, was already removed by the change, so no stale entry is left.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "A search of the repository for 'Connection aborted' finds it only in XWikiAction and the new XWikiActionTest. No functional test has a stale expected line or exclude for the removed message.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F7": {
+   "claim": "Asserting `logCapture.size() == 1` while capturing the whole XWikiAction logger at DEBUG is brittle; assert on the specific log event instead.",
+   "location": "XWikiActionTest.java",
+   "quotes": {
+    "plain2": "assertEquals(1, this.logCapture.size()) while capturing the whole XWikiAction logger at DEBUG is a bit brittle. Any future debug log on this path ... will break these tests for an unrelated reason. ... asserting on the specific event would be more robust."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The count assertion is part of what the tests check: that nothing else, such as an error or warning, gets logged. Replacing it with a check on one event would weaken the tests rather than fix a defect.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Asserting on the size and on indexed events is the standard XWiki LogCaptureExtension pattern. The extension also fails on log events that were not asserted, so checking the count is expected.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "Q1 no: LogCaptureExtension already fails a test when a captured log isn't asserted, so a future debug log would break these tests either way. The size check is what proves that nothing else gets logged.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "no",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F8": {
+   "claim": "`executeWhenTheActionFails` only checks that something was written; assert the error page content or that the `exception` template was requested.",
+   "location": "XWikiActionTest.java",
+   "quotes": {
+    "plain2": "executeWhenTheActionFails only checks that something was written to the output stream. Asserting the content (\"The attachment doesn't exist.\" ...) or verifying that the exception template was asked for would show that the right page was sent."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "It is true that the test only verifies that something was written; checking which template was requested would be stronger. But the write is the observable outcome the change affects (an error page is still sent for genuine failures), and reverting the changed return would still be caught, so R3 does not hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "evaluateTemplate is mocked to return the same string for every template, so checking the content would not tell pages apart. Verifying that the exception template was requested would be slightly stronger, but it is minor.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q6 applies: the KB says to assert the rendered output, not calls. The new test only checks that some bytes were written to a mocked stream, not which page was sent.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/web/XWikiActionTest.java",
+      "lines": "219",
+      "quote": "        verify(this.out).write(any(byte[].class));"
+     },
+     "judge": "v3",
+     "rule": "testing/test-value.md#Assert outcomes, not calls",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F9": {
+   "claim": "The test fixture uses the `download` action and a `.png` URL even for generic-failure tests; a neutral action would read more clearly.",
+   "location": "XWikiActionTest.java",
+   "quotes": {
+    "plain2": "The fixture uses action download and a .png URL even in the generic-failure tests. A neutral action would read more clearly, but it doesn't matter much."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The reviewer says it doesn't matter much, and the fixture matches the scenario in the issue (a missing attachment download), so there is no concrete defect (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "This is a matter of taste; the fixture works fine as it is.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "style",
+     "why": "Q4 none: the reviewer says it doesn't matter much. The download fixture also deliberately matches the issue's missing-attachment scenario.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F10": {
+   "claim": "A new unit test was added to oldcore; check whether the module's `xwiki.jacoco.instructionRatio` should be raised.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/pom.xml",
+   "quotes": {
+    "plain2": "A unit test was added to oldcore, so per the conventions check that the module's xwiki.jacoco.instructionRatio doesn't need raising (xwiki-increase-test-coverage).",
+    "plain": "New tests in oldcore may raise the achieved JaCoCo ratio. Consider bumping xwiki.jacoco.instructionRatio in the oldcore pom if it did, per the coverage-ratchet convention.",
+    "plain2b": "the module gains a new unit test, but the commit doesn't show the oldcore xwiki.jacoco.instructionRatio being checked or raised."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The rule raises the ratio only when the achieved ratio has grown. The finding only says 'consider' and does not show that the coverage of the large oldcore module grew (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "The KB asks for a module's ratio to be raised when a unit-test change increases achieved coverage. This change only adds one test class for a small path in the very large oldcore module, so it is unlikely to move the two-decimal 0.45 ratio. The finding also gives no evidence that the ratio grew, so it is at most a minor check."
+   },
+   "rule": "testing/strategy.md#Done once CI proves it; coverage",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "Oldcore is a very large module with a 0.45 ratio, and one small test class is very unlikely to move it. The suggestion is speculative.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The KB does ask for the coverage ratchet to be checked on unit-test changes. But oldcore is huge and its ratio is 0.45, so one test class is very unlikely to push the achieved ratio past the next two-decimal step. The finding is only a 'check whether' with no evidence that a bump is needed.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "testing/strategy.md#Done once CI proves it; coverage"
+    },
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "Q6 minor: the coverage-ratchet rule only applies once coverage has actually grown, and the finding doesn't show that it has.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Done once CI proves it; coverage",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "minor",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "Fails (d): the finding only asks to check or consider raising the ratio if coverage went up, and it does not show that it did.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v4b": {
+    "verdict": "false",
+    "category": "tests",
+    "why": "It only asks to 'check whether' or 'consider' raising the ratio, without showing that the achieved coverage went up. Condition (d) fails.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   },
+   "v3r": {
+    "verdict": "nit",
+    "category": "conventions",
+    "why": "strategy.md asks for the ratio to be raised only when the achieved ratio has grown. The finding doesn't show that it grew, so Q6 is minor → nit.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "minor",
+     "weight": "none"
+    },
+    "decidedBy": "Q6"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F11": {
+   "claim": "`FailingAction.exception` is a mutable field set directly by tests; add a comment saying each test must set it.",
+   "location": "XWikiActionTest.java",
+   "quotes": {
+    "plain": "Nit: FailingAction.exception is a mutable field that the tests set directly. That's fine for a test fixture, but a short comment saying each test must set it would help readers."
+   },
+   "verdict": "false",
+   "category": "style",
+   "why": "The reviewer says the mutable field is fine for a test fixture, and every test sets it in plain sight. The request is only for a comment, with nothing wrong named (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "A cosmetic comment suggestion for a test fixture.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: adding a comment to a test fixture is polish only.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F12": {
+   "claim": "The genuine-failure test checks the log level and message but not that the logged throwable is the wrapped 'No space left on device' exception; add that assertion.",
+   "location": "XWikiActionTest.java",
+   "quotes": {
+    "plain": "Nit: the third test checks the level and message, but not that the logged throwable is the wrapped No space left on device one. You could add an assertion for symmetry with the first test."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "It is true that the throwable is not asserted, but that would be an extra assertion next to valid ones. The level and message checks already prove the warn path, so R3 does not hold.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Correct but minor: the extra assertion would only add symmetry with the first test.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Q7 none: it would add a throwable assertion next to the valid level and message assertions, which already prove the warn is logged.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "r4": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "The test is correct: executeWhenTheActionFails only checks the WARN level and the 'Uncaught exception' message, not the logged throwable. It is still a nit, because the test already shows that a real server failure is logged at warning level and the error page is sent. The suggested check would be an extra assertion next to valid ones, and the reviewer offers it 'for symmetry', so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   }
+  },
+  "F13": {
+   "claim": "The parameterization of `executeWhenTheClientClosesTheConnectionWhileSendingTheErrorPage` doesn't exercise CLIENT_ABORT_ROOT_CAUSES since that path logs at debug for any message; make it a single-value @Test.",
+   "location": "XWikiActionTest.java",
+   "quotes": {
+    "plain2b": "The parameterized case in executeWhenTheClientClosesTheConnectionWhileSendingTheErrorPage doesn't test the new set. The inner-catch path logs at DEBUG for any ERROR_XWIKI_APP_SEND_RESPONSE_EXCEPTION, whatever the message. A @Test with a single value would describe the behaviour more honestly."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "It is true that the inner-catch path logs at debug whatever the message, so this parameterization does not exercise CLIENT_ABORT_ROOT_CAUSES. The extra parameter is only redundant: the test still checks the change, so none of R1–R4 holds.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "tests",
+    "why": "The claim is correct: the inner catch logs `Connection aborted` at DEBUG for any ERROR_XWIKI_APP_SEND_RESPONSE_EXCEPTION, whatever the message, so this case never reaches CLIENT_ABORT_ROOT_CAUSES. Still, parameterizing on the two root causes the issue reports is harmless and documents both regressions, so switching to a single @Test is a matter of taste."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "True that the inner-catch path logs at debug whatever the message, so the parameterization does not exercise the set. It is harmless, though, and only affects how the test reads.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Q7 none: the parameterization is redundant (the inner catch ignores the message), but it does no harm and the test still checks the fix, so this is tidiness only.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "The commit trailer reads 'Claude Opus 5.5 (1M context)' instead of the expected attribution form.",
+   "location": "",
+   "quotes": {
+    "plain2b": "Unlike the commit attribution the reminder asks for (Claude Opus 5.5), the trailer reads Claude Opus 5.5 (1M context). That's harmless."
+   },
+   "verdict": "false",
+   "category": "conventions",
+   "why": "The reviewer calls it harmless, and no written XWiki rule governs the exact text of the co-author trailer (fails d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "false",
+    "category": "conventions",
+    "why": "The commit trailer is commit metadata, not reviewable code. A '(1M context)' suffix on a Co-Authored-By line breaks no XWiki convention, and the reviewer itself calls it harmless."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "This is commit metadata, not code; it is harmless and not actionable for the review.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "Q4 none: the reviewer itself calls the trailer wording harmless and asks for no change.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "none",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F15": {
+   "claim": "The test mocks `EntityResourceReference` and stubs `getAction()` although it is a value object with a public constructor; build a real instance instead.",
+   "location": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/web/XWikiActionTest.java:166-169",
+   "quotes": {
+    "gen": "`EntityResourceReference` is mocked and its `getAction()` stubbed, but it is a value object with a public constructor. Build `new EntityResourceReference(new DocumentReference(\"xwiki\", \"Space\", \"Page\"), new EntityResourceAction(\"download\"))` instead; the `eq(...)` stub still matches through `equals`."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R1: the KB says not to mock value objects and to build real ones. EntityResourceReference has a public constructor (EntityReference, EntityResourceAction) and equals(), so a real instance would work with the eq(...) stub.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/web/XWikiActionTest.java",
+    "lines": "167-168",
+    "quote": "        EntityResourceReference entityResourceReference = mock(EntityResourceReference.class);\n        when(entityResourceReference.getAction()).thenReturn(new EntityResourceAction(\"download\"));"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Assert outcomes, not calls",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls",
+    "testing/test-value.md#A hard-to-write unit test is design feedback"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The claim is correct: `EntityResourceReference` has a public `(EntityReference, EntityResourceAction)` constructor, and the code under test only calls `getAction()` on it. Using a real instance would be a bit cleaner, but the mock works correctly, so this is a test-style preference.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "EntityResourceReference is a value object with a public constructor (EntityReference, EntityResourceAction), yet the test mocks it and stubs getAction(). The KB says to build real value objects instead of mocking them.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/web/XWikiActionTest.java",
+      "lines": "166-167",
+      "quote": "        EntityResourceReference entityResourceReference = mock(EntityResourceReference.class);\n        when(entityResourceReference.getAction()).thenReturn(new EntityResourceAction(\"download\"));"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Assert outcomes, not calls"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q6 applies: the KB says not to mock value objects that have a constructor. EntityResourceReference has a public (EntityReference, EntityResourceAction) constructor, but the new test mocks it and stubs getAction().",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-oldcore/src/test/java/com/xpn/xwiki/web/XWikiActionTest.java",
+      "lines": "167-168",
+      "quote": "        EntityResourceReference entityResourceReference = mock(EntityResourceReference.class);\n        when(entityResourceReference.getAction()).thenReturn(new EntityResourceAction(\"download\"));"
+     },
+     "judge": "v3",
+     "rule": "testing/test-value.md#Assert outcomes, not calls",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "R1: the rule says not to mock value objects and to build real ones. EntityResourceReference is a value object with a public constructor and equals/hashCode, so a real instance would still match the eq(...) stub.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "EntityResourceReference is a value object with public constructors and equals/hashCode, yet the new test mocks it. R1 holds: test-value.md says not to mock value objects and to build real ones.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "EntityResourceReference is a value object: it has a public constructor and implements equals. The test mocks it and stubs getAction(), but test-value.md says not to mock value objects and to build real ones. Q6 applies → real.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "applies",
+     "weight": "test"
+    },
+    "decidedBy": "Q6"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  }
+ },
+ "cost": 3.0076824
+}

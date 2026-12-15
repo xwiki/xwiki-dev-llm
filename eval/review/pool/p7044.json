@@ -1,0 +1,1599 @@
+{
+ "id": "p7044",
+ "next": 17,
+ "arms": {
+  "plain2b": {
+   "hash": "c9af41a59c4996a0",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "Design: static `IdentityHashMap`. It works, but the code already keeps blob-store runtime state on the configuration (`testConfiguration.getBlobStore().setEndpoint(...)` for S3). Storing the volume name the same way, or on `TestConfiguration`, would drop the global map and `forgetVolume()`"
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "An alternative would be to set the store directory through configuration: `FilesystemAttachmentsConfiguration.getDirectory()` already supports a configured directory. That avoids the symlink and works the same on every OS."
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F6",
+    "F7"
+   ]
+  },
+  "old": {
+   "hash": "a8bc74169b8c61bb",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F4",
+    "F5"
+   ]
+  },
+  "plain2": {
+   "hash": "0abc142a8c029a37",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "Better still, don't depend on object identity at all. For example, keep the volume name on the `TestConfiguration`, or derive it deterministically from `SESSION_ID` plus the output directory."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F6",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "plain": {
+   "hash": "d9e9aebc43b7ef55",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "Better: drop the static map and pass the volume name explicitly, either through an internal field on `TestConfiguration` or from `BlobStoreContainerExecutor` to the servlet executor. `forgetVolume()` then goes away, and so does the static mutable state in test infrastructure that is meant to support parallel builds."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F6",
+    "F8",
+    "F9",
+    "F12",
+    "F13"
+   ]
+  },
+  "new": {
+   "hash": "7cbeba0685ad59ca",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "Store the name on the `BlobStore` held by the configuration, as `setEndpoint` already does for S3 (and `Database.setIP`/`setPort`), and drop `VOLUME_NAMES`/`forgetVolume`. ... (\"Mutable static state in particular ties every caller to one hidden lifecycle\")"
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ]
+  },
+  "six": {
+   "hash": "120c815af3365e73",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "The volume name reaches `ServletContainerExecutor` through a static `IdentityHashMap`. ... Keep the name with the per-test-class state (the `ExtensionContext` store, or the configuration as `BlobStore#setEndpoint` does for S3), or at least fail fast on `null`."
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2",
+    "F4",
+    "F5",
+    "F6",
+    "F9",
+    "F10",
+    "F14",
+    "F15"
+   ]
+  },
+  "gen": {
+   "hash": "76cf050f912a9ac5",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "partial",
+     "quote": "that name comes from a static `IdentityHashMap` keyed by the `TestConfiguration` instance ... Keep the volume name with the other runtime state, the way `BlobStore#setEndpoint`, `SolrMode#setBaseURL` and `Database#setIP` do, which also removes the static map and `forgetVolume`"
+    },
+    "G3": {
+     "verdict": "hit",
+     "quote": "The filesystem store location can be configured: `DefaultFilesystemAttachmentsConfiguration#getDirectory()` reads `store.file.directory` ... Instead of hard-coding that default in `STORE_PATH` and creating a symbolic link ... `ConfigurationFilesGenerator#getBlobStoreConfigurationProperties()` could write `store.file.directory`"
+    }
+   },
+   "findings": [
+    "F2",
+    "F4",
+    "F6",
+    "F9",
+    "F15"
+   ]
+  },
+  "inputs": {
+   "hash": "857ae92272365614",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F6",
+    "F9",
+    "F10"
+   ]
+  },
+  "inputs2": {
+   "hash": "44003527142ff797",
+   "gt": {
+    "G1": {
+     "verdict": "hit",
+     "quote": "`isShared` is a derived predicate over `isCluster()` and `getBlobStore()`, like `TestConfiguration#isDatabaseEmbedded()`, which already lives on `TestConfiguration`. A `TestConfiguration#isBlobStoreShared()` would follow that precedent, at the cost of one more public method."
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F6",
+    "F14",
+    "F16"
+   ]
+  },
+  "verify2": {
+   "hash": "7d0b17d1788e389f",
+   "gt": {
+    "G1": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G2": {
+     "verdict": "miss",
+     "quote": ""
+    },
+    "G3": {
+     "verdict": "miss",
+     "quote": ""
+    }
+   },
+   "findings": [
+    "F2",
+    "F3",
+    "F4",
+    "F6",
+    "F16"
+   ]
+  }
+ },
+ "findings": {
+  "F1": {
+   "claim": "`mountVolume` builds a VOLUME mount with a possibly null volume name from the identity-keyed map (e.g. when a reused ServletContainerExecutor holds another TestConfiguration), making Docker create an anonymous per-container volume that silently undoes the sharing; it should fail fast when the name is missing.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java:157",
+   "quotes": {
+    "plain2b": "If `getVolumeName(testConfiguration)` returns `null`, `Mount.withSource(null)` makes Docker create an anonymous volume for each container... Suggest failing fast instead, e.g. `Objects.requireNonNull(volumeName, \"No shared blob store volume was created for ...\")` or a `DockerTestException`.",
+    "plain2": "A missing volume name silently means \"not shared\"... A second top-level `@UITest` class in the same JVM therefore gets an executor whose `this.testConfiguration` is the first class's instance... Fix: fail fast in `mountVolume` when the name is `null`",
+    "plain": "If it returns `null`, the code still builds `new Mount().withType(VOLUME).withSource(null)`. Docker then creates an anonymous volume for each container... Fix: throw (e.g. `DockerTestException`) when the name is `null`.",
+    "new": "When two cluster classes run in the same JVM (`-Dit.test=DocumentCacheIT,PanelsIT`, or the IDE), the second class mounts a volume with no name. Docker then creates an anonymous volume per container... At minimum, have `mountVolume` throw when the name is missing.",
+    "inputs": "`mountVolume` does not check that `getVolumeName()` returned a name. A `VOLUME` mount with no source makes Docker create a separate anonymous volume per container, which quietly brings back one blob store per instance. ... Throw an `IllegalStateException` when the name is null.",
+    "inputs2": "`mountVolume` silently relies on `createVolume` having run first for the same `TestConfiguration` instance (static identity map). When it hasn't, the `VOLUME` mount gets a `null` source and Docker gives each container its own anonymous volume... Fail fast in `mountVolume`"
+   },
+   "verdict": "false",
+   "category": "bug",
+   "why": "No current path gives a null name: the executors are created per top-level class context with the same TestConfiguration instance passed to startBlobStore, and nothing restarts a container after stopBlobStore. This is hardening with no trigger.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "architecture/module-design.md#The questions"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "Executors live in the root store, so reuse with a stale TestConfiguration is possible in theory. But the cluster ITs run as a single top-level AllIT, and a reused executor would already be broken in other ways (DB config and so on). A fail-fast null check is cheap hardening, not a fix for an observed bug.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "Q5 latent: ServletContainerExecutors live in the root store and are reused across top-level classes. A stale TestConfiguration (so a null volume name) therefore only arises when several top-level cluster classes run in one JVM. CI runs only AllIT, which nests the four cluster ITs under a single top-level class.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F2": {
+   "claim": "No test exercises the actual fix (mountVolume, createVolume, Jetty symlink, cluster with FILESYSTEM blob store); add a unit test capturing the CreateContainerCmd modifier and/or a cluster IT with `blobStore = FILESYSTEM` sharing an attachment between nodes, or name the covering ITs.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java:41",
+   "quotes": {
+    "plain2b": "No test covers the actual fix. `SharedFileSystemBlobStoreTest` only tests the trivial helpers... The natural one is a cluster IT ... run with `blobStore = BlobStore.FILESYSTEM`. At the very least, `mountVolume` could be unit-tested by capturing the `CreateContainerCmd` modifier",
+    "plain2": "No test exercises the actual feature... `mountVolume` (the mount target and keeping existing mounts), `createVolume` and the Jetty symlink logic are untested... a small cluster IT configured with `blobStore = FILESYSTEM` that uploads an attachment on node 0 and reads it from node 1.",
+    "plain": "Nothing in this repo exercises the change, and the new tests only cover the trivial helpers... `mountVolume`: run the captured modifier against a mocked `CreateContainerCmd`/`HostConfig`... The Jetty standalone symlink step. The branching in `BlobStoreContainerExecutor.start`.",
+    "new": "No test that runs on the main CI fails if the fix is reverted... Name the covering ITs (e.g. `DocumentCacheIT`)... Alternatively, add a cluster IT with `@UITest(blobStore = BlobStore.FILESYSTEM, ...)`. / `mountVolume()` is untested... capture the modifier passed to `withCreateContainerCmdModifier` and apply it to a mocked `CreateContainerCmd`",
+    "six": "No test would fail if the fix itself were reverted: the symbolic link for Jetty standalone, the volume mount in each container, and the reset of the shared directory. ... Name in the commit or PR which cluster IT (e.g. `DocumentCacheIT`) was run with that option",
+    "gen": "`mountVolume`, the method that does the fix, has no test ... Apply the captured create-command modifier to a `HostConfig` that already has one mount and assert both mounts, the VOLUME type, the source and the `<permanentDirectory>/store/file` target",
+    "inputs": "The Jetty standalone link is reached by no test or CI job, while the `getDirectory()` test only restates `new File(outputDirectory, \"blobstore\")`. Replace the latter with a `@TempDir` test of the link: write through one instance's `store/file`, read through the other's, and check that deleting the data directory keeps the shared content.",
+    "inputs2": "No test fails if the instances still don't share the store. The unit tests only cover `isShared` and the naming helpers, not the `mountVolume` target and kept mounts, the Jetty standalone symlink or the directory reset.",
+    "verify2": "No test fails without this change. `DocumentCacheIT` only checks data held in the shared database... In the existing `documentCacheSyncForAttachments`, also read the attachment *content* on the other instance (e.g. through `setup.rest()`) and assert it equals the uploaded content."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "No test on the main CI fails if mountVolume, createVolume or the Jetty symlink is reverted, because clusters there default to S3. The commit message names no covering IT either, so R1 and R3 hold.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+    "lines": "155-159",
+    "quote": "    public static void mountVolume(GenericContainer<?> container, TestConfiguration testConfiguration)\n    {\n        Mount mount = new Mount()\n            .withType(MountType.VOLUME)\n            .withSource(getVolumeName(testConfiguration))"
+   },
+   "tries": 1,
+   "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Every change has a test; tests stay silent",
+    "testing/strategy.md#URLs and runtime configuration in functional tests",
+    "testing/test-value.md#Choosing a level for a functional check"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Cluster tests default to the S3 blob store (getBlobStore() returns S3 when isCluster()), and nothing in the repo sets FILESYSTEM for a cluster. So no CI test reaches createVolume, mountVolume or the Jetty symlink. The unit tests only cover trivial helpers (isShared, newVolumeName, labels, getDirectory).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+      "lines": "42-44",
+      "quote": "class SharedFileSystemBlobStoreTest\n{\n    private TestConfiguration testConfiguration;"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "The added unit tests only cover the small helpers (isShared, newVolumeName, getVolumeLabels, getDirectory). mountVolume, createVolume, the Jetty symlink and the FILESYSTEM cluster path are untested, and the commit doesn't name the cluster ITs (DocumentCacheIT…) that cover the fix, which only fail in the Filesystem environment runs anyway.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+      "lines": "37-43",
+      "quote": "/**\n * Unit tests for {@link SharedFileSystemBlobStore}.\n *\n * @version $Id$\n */\nclass SharedFileSystemBlobStoreTest\n{"
+     },
+     "judge": "rules-1",
+     "rule": "testing/strategy.md#Every change has a test; tests stay silent"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q6 applies: the new unit tests cover only isShared, the volume name, the labels and the directory. None of them fails if the volume mount, the volume creation or the Jetty symlink is reverted. The commit message names no covering IT (DocumentCacheIT only exercises the change in the Filesystem environments).",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+      "lines": "42-50",
+      "quote": "class SharedFileSystemBlobStoreTest\n{\n    private TestConfiguration testConfiguration;\n\n    @BeforeEach\n    void beforeEach()\n    {\n        this.testConfiguration = mock(TestConfiguration.class);\n    }"
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Every change has a test; tests stay silent",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The unit test covers only isShared/names/labels/directory; mountVolume, createVolume and the Jetty symlink (the actual fix) have no test failing when reverted, and the commit message names no covering IT (main CI clusters default to S3). R1/R3 hold.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The fix (volume creation, mount via CreateContainerCmd modifier, Jetty symlink) has no test that fails on the main CI when reverted, and the commit message names no covering IT (the cluster ITs only use FILESYSTEM in the nightly Environment Tests); the strategy rule requires one or naming the covering tests (R1/R3).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The unit tests only cover isShared, the volume name, the labels and the directory path. If the mountVolume call or the Jetty symlink is reverted, none of them fails, and the commit message names no covering IT (on the main CI, clusters use S3). The rule requires a test that fails without the fix, or the covering tests to be named (Q6 applies).",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "applies",
+     "weight": "test"
+    },
+    "decidedBy": "Q6"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F3": {
+   "claim": "The module's jacoco `xwiki.jacoco.instructionRatio` (0.19) was not revisited; check whether it can be raised with the new tests.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/pom.xml",
+   "quotes": {
+    "plain": "Per the module conventions, check whether `xwiki.jacoco.instructionRatio` (currently `0.19`) can be raised with the new tests.",
+    "new": "Then run `xwiki-increase-test-coverage`, since the module ratio (0.19) was not revisited.",
+    "verify2": "Unit tests were added to the module, but `xwiki.jacoco.instructionRatio` stays at 0.19. Run `xwiki-increase-test-coverage` on the module and raise the ratio if it grew."
+   },
+   "verdict": "false",
+   "category": "tests",
+   "why": "The finding only says to check whether the ratio can be raised and does not show that coverage grew. The change also adds main code (createVolume, mountVolume, the executor paths) that no unit test covers, so fails condition (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "testing/strategy.md#Done once CI proves it; coverage",
+   "judge": "v4",
+   "rules": [
+    "testing/strategy.md#Done once CI proves it; coverage",
+    "testing/strategy.md#XWiki testing strategy (overview)"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "conventions",
+     "why": "The new tests cover only small helpers, while the change adds mostly untested code. The jacoco ratio is unlikely to be raisable, so checking it is minor bookkeeping.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Q6 minor: the rule only says to raise the ratio when the achieved ratio has grown, and the finding does not show that it grew.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "testing/strategy.md#Coverage",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "minor",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F4": {
+   "claim": "The new SharedFileSystemBlobStore class only has `@since 18.10.0RC1` although the issue is also fixed in 18.4.8; add `@since 18.4.8` so the block is identical on both branches.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java:50",
+   "quotes": {
+    "old": "The new `SharedFileSystemBlobStore` class has only `@since 18.10.0RC1`, but XWIKI-25426 also lists Fix Version 18.4.8. A backport is planned, so the block should already include `@since 18.4.8`.",
+    "new": "The new class carries only `@since 18.10.0RC1`, but XWIKI-25426 is also fixed in 18.4.8. Write `@since 18.4.8` then `@since 18.10.0RC1`, so that the block is identical on both branches.",
+    "six": "`SharedFileSystemBlobStore` has only `@since 18.10.0RC1`, but XWIKI-25426 is also fixed for 18.4.8 ... Use `@since 18.4.8` followed by `@since 18.10.0RC1`",
+    "gen": "The new class has only `@since 18.10.0RC1`, but XWIKI-25426 is also fixed in 18.4.8. ... Add `@since 18.4.8`",
+    "inputs": "The new class carries only `@since 18.10.0RC1`, but XWIKI-25426 is fixed in 18.4.8 too. ... Add `@since 18.4.8` above `@since 18.10.0RC1`, on master and in the backport.",
+    "inputs2": "`SharedFileSystemBlobStore` carries only `@since 18.10.0RC1`, but XWIKI-25426 also has fix version 18.4.8. Add `@since 18.4.8` above it",
+    "verify2": "The new class carries only `@since 18.10.0RC1`, but XWIKI-25426 is also fixed in 18.4.8. List `@since 18.4.8` then `@since 18.10.0RC1`, identical on both branches."
+   },
+   "verdict": "real",
+   "category": "conventions",
+   "why": "R1: the issue lists fix version 18.4.8, and the rule says a change that will clearly be backported already carries one @since line per branch. This applies to test-framework classes too.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+    "lines": "51",
+    "quote": " * @since 18.10.0RC1"
+   },
+   "tries": 1,
+   "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+   "judge": "v4",
+   "rules": [
+    "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+    "conventions/versioning.md#Affected version of an issue"
+   ],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "conventions",
+     "why": "The 18.4.8 fix version can't be checked offline and no backport exists. For an internal test-framework class, @since tags are normally added when the backport is actually made.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "XWIKI-25426 also has fix version 18.4.8, so a backport is planned. The KB says the original commit should already carry one @since line per branch it will reach, and that this applies to internal test-framework classes too. The class only has @since 18.10.0RC1, so @since 18.4.8 should be added.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+      "lines": "50-51",
+      "quote": " * @version $Id: 52fdf64f93a049ab1fee70ce5e8f0203f77f42d2 $\n * @since 18.10.0RC1"
+     },
+     "judge": "rules-1",
+     "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason"
+    },
+    {
+     "verdict": "real",
+     "category": "conventions",
+     "why": "Q6 applies: the issue's fix versions include 18.4.8, so the backport is planned. versioning.md requires the original commit to carry one @since per branch, including on internal test-framework classes.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+      "lines": "51",
+      "quote": " * @since 18.10.0RC1"
+     },
+     "judge": "v3",
+     "rule": "conventions/versioning.md#`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "api"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "real",
+    "category": "conventions",
+    "why": "The issue's fix versions include 18.4.8, so the backport is planned; the KB says the original commit already carries one @since line per branch it will reach, including on internal test-framework classes (R1).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "real",
+    "category": "conventions",
+    "why": "R1: the issue's Fix Versions include 18.4.8, so a backport is clear and versioning.md requires the original commit to carry one @since line per branch it will reach. The new class in the test framework module has only @since 18.10.0RC1.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "conventions",
+    "why": "Q6 applies: versioning.md says `@since` goes on test-framework classes in `*-test-*` modules, and that when a backport is clear (XWIKI-25426 lists Fix Version 18.4.8), the original commit already carries one line per branch. The new class only has `@since 18.10.0RC1`.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "applies",
+     "weight": "none"
+    },
+    "decidedBy": "Q6"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F5": {
+   "claim": "The Jetty standalone symlink logic is inlined in JettyStandaloneExecutor while the Docker counterpart is in SharedFileSystemBlobStore.mountVolume; move it into a `SharedFileSystemBlobStore.linkDirectory(...)` and make `STORE_PATH` private (also enabling unit tests).",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/servletengine/JettyStandaloneExecutor.java:147",
+   "quotes": {
+    "old": "Moving that into a `SharedFileSystemBlobStore.linkDirectory(File dataDirectory, TestConfiguration)` next to `mountVolume` would keep how a cluster shares the store in one class and let `STORE_PATH` become private. It would also make the Jetty standalone case unit-testable",
+    "new": "The Jetty standalone half of linking an instance to the shared store is inline in the executor, while the Docker half is `SharedFileSystemBlobStore.mountVolume()`. That inline code is the only reason `STORE_PATH` is public. Add a `SharedFileSystemBlobStore.linkDirectory(...)` counterpart and make `STORE_PATH` private.",
+    "six": "the host-side symbolic link is hand-written in `JettyStandaloneExecutor`, and `STORE_PATH` is public only for that. A `SharedFileSystemBlobStore.linkDirectory(...)` next to `mountVolume` would keep it in one place and let `STORE_PATH` be private.",
+    "inputs": "the Jetty standalone link ... is written inline in `JettyStandaloneExecutor`, and `STORE_PATH` is public only for that. A `SharedFileSystemBlobStore.linkDirectory(File dataDirectory, TestConfiguration)` next to `mountVolume` would keep both in one class, let `STORE_PATH` become private, and give the link a unit to test.",
+    "inputs2": "The Jetty standalone half of the sharing lives outside `SharedFileSystemBlobStore`... `STORE_PATH` is public only for that symlink block, and `getVolumeName` is public but only used by `mountVolume`. Consider a `create(TestConfiguration)` and a `linkDirectory(…)` on `SharedFileSystemBlobStore` mirroring `mountVolume`, then make both members private."
+   },
+   "verdict": "nit",
+   "category": "design",
+   "why": "Moving the symlink logic into SharedFileSystemBlobStore would improve locality. But the code is in the same module and internal package, so no R4 layer violation applies and this is a tidiness refactoring.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "The asymmetry is real: the symlink logic is inline in the executor, while the Docker mount is in the helper. But this is an internal package, so a public STORE_PATH is not an API concern. Moving the five lines into a linkDirectory helper is a taste-level refactoring, not a defect."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "architecture/module-design.md#The questions"
+   ],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Moving the symlink code into the helper would be more symmetric, but the inline code is a few lines and a public constant does no harm. This is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Moving the four symlink lines into SharedFileSystemBlobStore next to mountVolume would be a bit tidier and would let STORE_PATH be private. The inline version is still clear and correct, so this is a matter of taste.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Q7 none: moving the symlink code next to mountVolume and making STORE_PATH private is a tidiness refactoring inside the same internal module. The locality rule is not clearly breached.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "It's true that the four-line symlink block sits in JettyStandaloneExecutor, and that STORE_PATH and getVolumeName are public only for that use. But this is all internal test-framework code, the block is tiny, and the logic is already easy to find, so moving it into a linkDirectory method next to mountVolume is a tidy-up, not a design problem.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F6": {
+   "claim": "With `isPermanentDirectoryDataSaved()`, the nested volume mounted on `<permanentDir>/store/file` hides the blob store content from the saved host permanent directory; handle it (e.g. bind a host dir) or document the limitation.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/servletengine/ServletContainerExecutor.java:437",
+   "quotes": {
+    "plain2b": "When the permanent directory is bind-mounted to the host for debugging, the nested volume on `.../store/file` hides that part. Attachments then won't be among the saved data on the host. A one-line comment would be enough",
+    "plain2": "When the permanent directory is bound to the host for debugging, the nested volume mount now hides `store/file`... a one-line comment noting this would avoid surprises",
+    "plain": "`isPermanentDirectoryDataSaved()` misses the blob data... The attachments... are no longer saved there. Not a blocker; a short comment would help.",
+    "new": "A cluster test that keeps its permanent directory for debugging therefore loses the blob store content. Either bind a host directory there in that case, or document the limitation.",
+    "six": "With `isPermanentDirectoryDataSaved()`, every container already binds the same host `permanentDirectory`, but the new volume is mounted over its `store/file` ... Skip the volume when that bind is in place (it already shares `store/file`), or at least say so in the comment above it.",
+    "gen": "When the permanent directory is saved for debugging, the volume is mounted on top of `<permanentDirectory>/store/file` of the host bind ... Skip the volume when `isPermanentDirectoryDataSaved()` is set.",
+    "inputs": "In a containerized cluster with `savePermanentDirectoryData` on, the blob store is no longer saved with the permanent directory. The shared volume is mounted on `<permanent dir>/store/file`, inside the bind mount ... When `isPermanentDirectoryDataSaved()` is set, bind-mount a host directory instead ... or at least document that the blob store is left out.",
+    "inputs2": "With `savePermanentDirectoryData` on, a cluster using the filesystem blob store no longer keeps its blob store content after the test. The new Docker volume is mounted on `<permanentDirectory>/store/file`, inside the host bind-mount added by XWIKI-19867.",
+    "verify2": "With `savePermanentDirectoryData = true`, the new volume is mounted over `<permanentDirectory>/store/file`, on top of the bind mount of `<outputDirectory>/permanentDirectory`. The blob store data then goes into the volume, which carries the session label and is removed at the end of the session."
+   },
+   "verdict": "nit",
+   "category": "bug",
+   "why": "It is true that the nested volume hides the blob store from the saved host directory. But this only happens with the opt-in savePermanentDirectoryData debug option combined with a filesystem cluster, so no R2 default path applies.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "Correct: the nested volume hides store/file from the bind-mounted permanent directory. But this only affects an opt-in debugging feature, so a comment at most.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "Q5 latent: the store is hidden from the saved host directory only with the opt-in savePermanentDirectoryData debug option combined with a containerized filesystem cluster, and no test sets that option.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "behaviour"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "The claim is correct: a Docker volume mounted on <permanentDir>/store/file inside the bind mount keeps the blob store out of the saved host directory. However, this only affects the opt-in savePermanentDirectoryData debugging aid on containerized clusters, so the limitation is minor.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F7": {
+   "claim": "`BlobStoreContainerExecutor.stop()` now calls `forgetVolume()` for every blob store type; guard it with `isShared(...)` for symmetry with `start()` or note in the comment that it is a no-op otherwise.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/BlobStoreContainerExecutor.java",
+   "quotes": {
+    "plain2b": "`forgetVolume()` now runs for every blob store type, including S3. That's harmless, but the comment could say it's a no-op when nothing was shared. Alternatively, guard it with `SharedFileSystemBlobStore.isShared(...)` for symmetry with `start()`."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The reviewer agrees the unconditional forgetVolume is harmless (a Map.remove). Adding a guard or a comment is polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "forgetVolume is a harmless map removal for non-shared configurations. Guarding it or adding a comment is cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: forgetVolume is a harmless no-op for the other blob stores, so guarding it or adding to the comment is only polish.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F8": {
+   "claim": "`Files.createSymbolicLink` in the Jetty standalone path needs extra privileges on Windows, so local Windows cluster runs would fail; at least catch the error and give a clear message.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/servletengine/JettyStandaloneExecutor.java:148",
+   "quotes": {
+    "plain2": "`Files.createSymbolicLink` needs extra privileges on Windows. That's probably acceptable for the test framework, but worth knowing.",
+    "plain": "`Files.createSymbolicLink` needs extra privileges on Windows. A Jetty standalone cluster run by a developer on Windows would fail there. Probably acceptable, but catching the error and showing a clear message would be friendlier."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The reviewer's own text calls the current code \"probably acceptable\", and the failure needs a Windows developer environment (opt-in). Fails condition (d).",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "design",
+     "why": "True that Windows can require privileges for symlinks, but a Jetty standalone cluster run on Windows is a rare developer scenario, and the reviewer calls it acceptable. A friendlier message is optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "bug",
+     "why": "Q5 latent: the failure needs a developer running a Jetty-standalone filesystem cluster on Windows without symlink privileges, an opt-in environment that CI does not use.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "rA": {
+    "verdict": "nit",
+    "category": "bug",
+    "why": "It's correct that Files.createSymbolicLink needs extra privileges on Windows. But only a local Windows run of a Jetty standalone cluster would hit this, the reviewer themselves calls it probably acceptable, and the suggestion is just a friendlier error message.",
+    "judge": "rules-1"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1",
+   "r4": {
+    "verdict": "false",
+    "category": "design",
+    "why": "The finding itself says the current code is \"probably acceptable\" and only suggests a friendlier message (fails Q1 d). The failure also needs an opt-in setup: a Windows developer machine running Jetty standalone with a cluster and the filesystem blob store. Even then, createSymbolicLink already throws an explicit FileSystemException.",
+    "judge": "v4",
+    "answers": {
+     "true": "no",
+     "required": "no"
+    },
+    "decidedBy": "Q1"
+   }
+  },
+  "F9": {
+   "claim": "The shared volume is only removed by Ryuk via the session label, so with Ryuk disabled every cluster run leaks a volume; document this in the Javadoc (removal at session end) or best-effort remove the volume in `stop()`.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+   "quotes": {
+    "plain2": "Cleanup depends on Ryuk... With `TESTCONTAINERS_RYUK_DISABLED=true`, every run leaks a volume holding attachments... A short note in the class Javadoc, or a best-effort `removeVolumeCmd` in `stop()` after the servlet engines are stopped... would make it more robust.",
+    "plain": "Volumes depend entirely on Ryuk for cleanup... Where Ryuk is disabled (`TESTCONTAINERS_RYUK_DISABLED=true`...), the volumes are never deleted. Worth saying so in the Javadoc, or deleting the volume in `stop()` once the containers are gone",
+    "six": "The volume has a name, so with Ryuk disabled it is never removed. ... Create the volume without `withName` (keeping the labels and the returned name), or remove it explicitly.",
+    "gen": "The Javadoc says the named volume is removed with the session's containers, which only holds while Ryuk runs. ... Remove the volume explicitly once the containers are gone, or say in the Javadoc that this relies on Ryuk.",
+    "inputs": "The named volume is only removed when Ryuk runs, which the class Javadoc (\"removed with the containers of the session\") does not say. With `TESTCONTAINERS_RYUK_DISABLED=true` ... each `xwiki-blobstore-<session>-<uuid>` volume stays behind. ... Remove the volume yourself once its containers are gone, or state the Ryuk dependency in the Javadoc."
+   },
+   "verdict": "false",
+   "category": "design",
+   "why": "The Javadoc already says the volume is removed with the session's containers. The framework relies on Ryuk for its other resources in the same way (see the KB on leftover containers), and running with Ryuk disabled is an opt-in setup.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The class Javadoc already says the volume is removed with the session's containers at the end. Without Ryuk, the framework's containers leak just the same; the repo doesn't disable Ryuk anywhere.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "The volume is cleaned up the same way as the framework's containers and networks: Testcontainers removes all of them, by session label, and they all leak alike when Ryuk is disabled. It can't be removed in stop() because the containers using it are kept until the session ends, as the Javadoc already says.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "testing/running-docker-its.md#Leftover containers and networks: ryuk has to reach the daemon"
+    },
+    {
+     "verdict": "false",
+     "category": "design",
+     "why": "Q3 yes: the class Javadoc already says the volume is labelled with the Testcontainers session so it is removed with the session's containers. Those containers and networks also depend on Ryuk, so the stated behaviour is accurate.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "yes",
+      "ask": "change",
+      "failure": "latent",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "With Ryuk disabled the volume does leak, but that is an opt-in environment in which containers and networks leak too; the Javadoc already says removal relies on the session label at the end of the tests. No R holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "The volume does leak only with Ryuk disabled. That is an opt-in setup in which the framework's containers and networks leak too (running-docker-its.md), and the Javadoc already ties the volume's removal to the session's containers, so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "false",
+    "category": "design",
+    "why": "The class Javadoc already says the volume is labelled with the Testcontainers session and removed with the session's containers at the end of the tests, which is the documentation the finding asks for (Q3 yes). With Ryuk disabled, the containers and networks are not removed either.",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "yes",
+     "ask": "change",
+     "failure": "latent",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q3"
+   },
+   "answers": {
+    "true": "no",
+    "required": "no"
+   },
+   "decidedBy": "Q1"
+  },
+  "F10": {
+   "claim": "`SharedFileSystemBlobStore.getDirectory()` may return a relative file (from `getOutputDirectory()`); make it return an absolute file so callers don't need `getAbsoluteFile()`.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+   "quotes": {
+    "plain2": "`getDirectory()` resolves from `getOutputDirectory()`, which may be relative. The `getAbsoluteFile()` at the call site handles that. Nit: `getDirectory()` could return an absolute file itself, so callers don't need to remember to do it.",
+    "six": "`getDirectory` can return a relative `File`, so each caller has to remember `getAbsoluteFile()` before using it as a link target. Return `.getAbsoluteFile()` from `getDirectory`",
+    "inputs": "`getDirectory` returns a relative `File`, so each caller must remember `.getAbsoluteFile()`. A relative target in `Files.createSymbolicLink` resolves against the link's own directory. Return `.getAbsoluteFile()` from the method"
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "The only caller that needs an absolute path already calls getAbsoluteFile(). This is a tidiness nit, and the reviewer calls it one.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The only caller already calls getAbsoluteFile(). Returning an absolute file is a minor convenience.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: the only call site that needs an absolute path already calls getAbsoluteFile(), so this is a tidiness tweak.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "The only caller that needs an absolute path already calls getAbsoluteFile(), so nothing breaks; moving that call is a tidiness refactoring.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The point is correct, but it is a self-described nit. The one call site that needs an absolute path already calls getAbsoluteFile(), so nothing goes wrong and none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "nit",
+    "category": "design",
+    "why": "Both callers work: the Jetty caller already calls getAbsoluteFile(), and the commons-io calls resolve against the working directory. Returning an absolute file is only tidiness (Q7 none).",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q7"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F11": {
+   "claim": "`createSharedFileSystemBlobStore` wipes the host directory on every `start()`; add a comment that this runs once per top-level test class, not per instance.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+   "quotes": {
+    "plain2": "`createSharedFileSystemBlobStore` wipes the host directory on every `start()`. This matches the database behaviour, but it would be worth a comment that it runs once per top-level test class (not per instance), so nodes never delete each other's data."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "This only asks for an extra comment. The code already says \"start from an empty directory, like the database\", and no behaviour is wrong.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Correct: it runs once in beforeAll for the top-level class. A clarifying comment is optional.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: it asks for an explanatory comment; the behaviour itself (start runs once per top-level class) is correct.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F12": {
+   "claim": "The SharedFileSystemBlobStore class Javadoc wording \"deleted documents and attachments, etc.\" should be clarified to \"everything stored by the `store/file` blob store\".",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+   "quotes": {
+    "plain": "`SharedFileSystemBlobStore` Javadoc: \"deleted documents and attachments, etc.\" Only `store/file` is shared... but \"everything stored by the `store/file` blob store\" would be clearer."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "Rewording a Javadoc sentence that is already correct is polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Javadoc wording preference.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "The current Javadoc wording is accurate. The proposed wording is purely cosmetic.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: a rewording of an already correct Javadoc sentence.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "This only rewords a correct Javadoc sentence, which is polish.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "This only rewords a Javadoc sentence that is already correct, which is polish, so none of R1–R4 holds.",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "no"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "Rewording a Javadoc sentence that is already accurate is polish (Q7 none).",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "none"
+    },
+    "decidedBy": "Q7"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F13": {
+   "claim": "The `forgetVolume` Javadoc \"Forget the volume of a cluster which is stopped\" should be reworded to \"Forget the volume of a stopped cluster\".",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/main/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStore.java",
+   "quotes": {
+    "plain": "`forgetVolume` Javadoc: \"Forget the volume of a cluster which is stopped\" reads better as \"Forget the volume of a stopped cluster\"."
+   },
+   "verdict": "nit",
+   "category": "style",
+   "why": "This is Javadoc wording polish.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "tries": 1,
+   "recheck": {
+    "verdict": "nit",
+    "category": "style",
+    "why": "The Javadoc wording is accurate. The suggested rewording only reads slightly better and changes nothing in behaviour or meaning."
+   },
+   "rule": "",
+   "judge": "v4",
+   "rules": [],
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Javadoc wording preference.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Purely cosmetic rewording of a correct Javadoc sentence.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "nit",
+     "category": "style",
+     "why": "Q7 none: a Javadoc wording polish.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "none"
+     }
+    }
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2"
+  },
+  "F14": {
+   "claim": "The `isShared` tests mock `TestConfiguration` and stub `getBlobStore()`, skipping the DEFAULT→S3 cluster resolution; use a real `TestConfiguration` and add the DEFAULT cluster and single-instance cases.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java:51",
+   "quotes": {
+    "six": "The `isShared` tests mock `TestConfiguration` and stub `getBlobStore()`, so they skip the `DEFAULT` → S3-for-clusters resolution ... The most common real case, a cluster with no blob store set (which must not be shared), is never tested. Build a real `TestConfiguration` ... and add the `DEFAULT` cluster and single-instance cases.",
+    "inputs2": "The `isShared` tests mock `TestConfiguration`, so the `DEFAULT` → S3 resolution for clusters in `TestConfiguration#getBlobStore()` is never exercised... Build real configurations instead... and add the \"default cluster is not shared\" case."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R1: TestConfiguration is a configuration bean with a public constructor and setters (WikiDescriptorTargetUpdaterTest builds one), so the rule says to build a real one, not mock it. Mocking getBlobStore() also skips the DEFAULT→S3 resolution for clusters, the most common real case.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+    "lines": "46-50",
+    "quote": "    @BeforeEach\n    void beforeEach()\n    {\n        this.testConfiguration = mock(TestConfiguration.class);\n    }"
+   },
+   "tries": 1,
+   "rule": "testing/test-value.md#Assert outcomes, not calls",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#A hard-to-write unit test is design feedback",
+    "testing/test-value.md#Assert outcomes, not calls"
+   ],
+   "prev": [
+    {
+     "verdict": "false",
+     "category": "tests",
+     "why": "`isShared` only uses `isCluster()` and `getBlobStore()`, so mocking those is the right way to unit test it. The DEFAULT→S3 resolution lives in `TestConfiguration.getBlobStore()`, which this change doesn't touch. The single-instance case is already covered by `isNotSharedForSingleInstance`.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "TestConfiguration is a configuration bean with a public no-arg constructor and setters (setBlobStore, setXWikiInstances), yet the tests mock it. Because getBlobStore() is stubbed, the DEFAULT→S3 resolution for clusters is bypassed, and the most common real case (a cluster with no blob store set, which must not be shared) is never tested.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+      "lines": "46-59",
+      "quote": "    void beforeEach()\n    {\n        this.testConfiguration = mock(TestConfiguration.class);\n    }\n\n    @Test\n    void isSharedForClusterWithFileSystemBlobStore()\n    {\n        when(this.testConfiguration.isCluster()).thenReturn(true);\n        when(this.testConfiguration.getBlobStore()).thenReturn(BlobStore.FILESYSTEM);\n\n        assertTrue(SharedFileSystemBlobStore.isShared(this.testConfiguration));\n    }"
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Assert outcomes, not calls"
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q6 applies: TestConfiguration is a configuration bean with a public constructor and setters (setBlobStore, setXWikiInstances), and test-value.md says to build such beans rather than mock them. Mocking getBlobStore() skips the DEFAULT→S3 resolution for clusters, so the most common cluster case is never tested.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+      "lines": "49-58",
+      "quote": "        this.testConfiguration = mock(TestConfiguration.class);\n    }\n\n    @Test\n    void isSharedForClusterWithFileSystemBlobStore()\n    {\n        when(this.testConfiguration.isCluster()).thenReturn(true);\n        when(this.testConfiguration.getBlobStore()).thenReturn(BlobStore.FILESYSTEM);\n\n        assertTrue(SharedFileSystemBlobStore.isShared(this.testConfiguration));"
+     },
+     "judge": "v3",
+     "rule": "testing/test-value.md#Assert outcomes, not calls",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "applies",
+      "weight": "test"
+     }
+    }
+   ],
+   "recheck": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "`isShared` depends on `TestConfiguration#getBlobStore()` turning `DEFAULT` into S3 for clusters. Mocking that getter hides the most common cluster case (no blob store set, so it must not be shared). `TestConfiguration` is a configuration bean you can build directly (`WikiDescriptorTargetUpdaterTest` already does `new TestConfiguration()`) and set up with `setBlobStore`/`setXWikiInstances`, and the KB says to build such beans rather than mock them. The single-instance case is already covered, so only the `DEFAULT` cluster case is missing."
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F15": {
+   "claim": "`getVolumeLabels` is tested only for the session-id label; assert the whole map including `DockerClientFactory.DEFAULT_LABELS`, which Ryuk needs to remove the volume.",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java:88",
+   "quotes": {
+    "six": "`getVolumeLabels` is tested only for the session-id label. Ryuk removes a resource only when it carries all its filter labels (`DockerClientFactory.DEFAULT_LABELS` plus the session id), so dropping `DEFAULT_LABELS` from `getVolumeLabels()` would leave the volumes behind and still pass. Assert the whole map.",
+    "gen": "`getVolumeLabels` is only checked for the session label ... or removing `DEFAULT_LABELS` (which the Testcontainers cleanup filter also needs) would all keep the tests green ... also assert every `DockerClientFactory.DEFAULT_LABELS` entry."
+   },
+   "verdict": "real",
+   "category": "tests",
+   "why": "R3: Ryuk only removes resources that carry all its filter labels (DEFAULT_LABELS plus the session id). The test would still pass if DEFAULT_LABELS were dropped from getVolumeLabels(), and that mutation would leave the volumes behind.",
+   "citation": {
+    "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+    "lines": "93-94",
+    "quote": "        assertEquals(DockerClientFactory.SESSION_ID,\n            SharedFileSystemBlobStore.getVolumeLabels().get(DockerClientFactory.TESTCONTAINERS_SESSION_ID_LABEL));"
+   },
+   "tries": 1,
+   "rule": "",
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Pick the level by the kind of code changed"
+   ],
+   "prev": [
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "`getVolumeLabels()` copies `DockerClientFactory.DEFAULT_LABELS` and adds the session id, and Ryuk only removes resources that match all of its filter labels. The test checks only the session-id entry, so removing `DEFAULT_LABELS` would leave volumes behind while the test still passes, even though its comment claims the volume is removed with the session.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+      "lines": "88-94",
+      "quote": "    @Test\n    void getVolumeLabels()\n    {\n        // The volume is removed with the resources of the Testcontainers session.\n        assertEquals(DockerClientFactory.SESSION_ID,\n            SharedFileSystemBlobStore.getVolumeLabels().get(DockerClientFactory.TESTCONTAINERS_SESSION_ID_LABEL));\n    }"
+     },
+     "judge": "v0"
+    },
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "Asserting the whole label map would be slightly stronger, but it's a small tightening of a test on a trivial helper whose body visibly copies DEFAULT_LABELS.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": ""
+    },
+    {
+     "verdict": "real",
+     "category": "tests",
+     "why": "Q7 test: the test checks only the session-id label. Dropping DEFAULT_LABELS from getVolumeLabels(), which Ryuk's label filter needs to remove the volume, would still pass.",
+     "citation": {
+      "path": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java",
+      "lines": "89-95",
+      "quote": "    @Test\n    void getVolumeLabels()\n    {\n        // The volume is removed with the resources of the Testcontainers session.\n        assertEquals(DockerClientFactory.SESSION_ID,\n            SharedFileSystemBlobStore.getVolumeLabels().get(DockerClientFactory.TESTCONTAINERS_SESSION_ID_LABEL));\n    }"
+     },
+     "judge": "v3",
+     "rule": "",
+     "answers": {
+      "correct": "yes",
+      "scope": "yes",
+      "handled": "no",
+      "ask": "change",
+      "failure": "n/a",
+      "rule": "none",
+      "weight": "test"
+     }
+    }
+   ],
+   "v4a": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The test asserts only the session-id label, so it still passes if the copy of DockerClientFactory.DEFAULT_LABELS (part of the session cleanup filter) is removed from getVolumeLabels(). No test fails when that added line is reverted (R3).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v4b": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The test only checks the session-id label, so removing DockerClientFactory.DEFAULT_LABELS from getVolumeLabels() (which Ryuk's label filter needs in order to remove the volume) would still pass. The added behaviour therefore has no test that fails when that line is reverted (R3).",
+    "judge": "v4",
+    "answers": {
+     "true": "yes",
+     "required": "yes"
+    },
+    "decidedBy": "Q2"
+   },
+   "v3r": {
+    "verdict": "real",
+    "category": "tests",
+    "why": "The test asserts only the session-id label. If DockerClientFactory.DEFAULT_LABELS were dropped from getVolumeLabels, Ryuk's filter would no longer match the volume and the test would still pass. Behaviour the change adds has no test that fails when it is reverted (Q7 test).",
+    "judge": "v3",
+    "answers": {
+     "correct": "yes",
+     "scope": "yes",
+     "handled": "no",
+     "ask": "change",
+     "failure": "n/a",
+     "rule": "none",
+     "weight": "test"
+    },
+    "decidedBy": "Q7"
+   },
+   "answers": {
+    "true": "yes",
+    "required": "yes"
+   },
+   "decidedBy": "Q2"
+  },
+  "F16": {
+   "claim": "The getDirectory() unit test merely restates the one-line implementation and protects no behaviour; drop it or replace it with a meaningful check (e.g. of the mount target).",
+   "location": "xwiki-platform-core/xwiki-platform-test/xwiki-platform-test-docker/src/test/java/org/xwiki/test/docker/internal/junit5/blobstore/SharedFileSystemBlobStoreTest.java:97",
+   "quotes": {
+    "inputs2": "The `getDirectory()` test restates the one-line `new File(outputDirectory, \"blobstore\")`, so it only detects a rename. Drop it, or replace it with a check of the mount target (see 2).",
+    "verify2": "`getDirectory()` asserts the same one-line expression the method returns (`new File(outputDirectory, \"blobstore\")`). It fails on a harmless rename and protects no behaviour, so drop it."
+   },
+   "verdict": "nit",
+   "category": "tests",
+   "why": "The test does just restate a trivial one-line method. But it still fails if that line is mutated, and removing a low-value test is test hygiene, not something a committer would require.",
+   "citation": {
+    "path": "",
+    "lines": "",
+    "quote": ""
+   },
+   "rule": "",
+   "tries": 1,
+   "judge": "v4",
+   "rules": [
+    "testing/test-value.md#Assert outcomes, not calls",
+    "testing/test-value.md#Coverage is a floor, not a target"
+   ],
+   "answers": {
+    "true": "yes",
+    "required": "no"
+   },
+   "decidedBy": "Q2",
+   "prev": [
+    {
+     "verdict": "nit",
+     "category": "tests",
+     "why": "The test does just repeat `new File(outputDirectory, \"blobstore\")`, so it adds little. Still, it checks a returned value, which is an outcome and not a call, and it pins that the directory sits under the configuration's output directory. Dropping or reworking it is a matter of taste, not something the cited rules require.",
+     "citation": {
+      "path": "",
+      "lines": "",
+      "quote": ""
+     },
+     "judge": "rules-1",
+     "rule": "testing/test-value.md#Coverage is a floor, not a target"
+    }
+   ]
+  }
+ },
+ "cost": 6.296982
+}
