@@ -53,7 +53,7 @@ sources:
   - https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiSyntax/?syntax=2.0&section=Links
   - https://diataxis.fr/
 provenance: official
-last-confirmed: 2026-11-30
+last-confirmed: 2026-12-16
 related: [conventions/documentation-mechanics.md, conventions/documentation-migration.md, conventions/page-deletion.md]
 ---
 
@@ -587,9 +587,9 @@ Full signature (Documentation 1.7+, per
 [Version Macro](https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/version-macro/)):
 `{{version product="…" since|before="…, …, …"}}content{{/version}}`.
 
-- **`since`/`before` take a comma-separated *list* of versions**. A `since` one reads "this one and
-  above", so **after the lowest, keep a version only if some version below it, above the one before,
-  lacks the feature**: `since="18.10.1"` for 19.0.0RC1 backported to 18.10.1, but
+- **`since`/`before` take a comma-separated *list***. A `since` one reads "this one and above", so
+  **after the lowest, keep a version only if some version below it, above the one before, lacks the
+  feature** (likewise `before`): `since="18.10.1"` for 19.0.0RC1 backported to 18.10.1, but
   `since="18.10.15, 19.1.0"` when 19.0.x lacks it — not the per-branch `@since` list.
 - **`product`** is free text, defaulting to `XWiki`.
 - **How it renders:** `since` produces `XWiki 17.10.11+, 18.4.3+, 18.6.0+` and `before` produces

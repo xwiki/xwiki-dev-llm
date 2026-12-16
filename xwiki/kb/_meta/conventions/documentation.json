@@ -288,7 +288,7 @@
     ],
     "applies-to": []
   },
-  "source_hash": "4c1c6e4ab100c583ba68de9269cd4cc378ff32b7bc4de7118fdf0fde0532cc0c",
+  "source_hash": "55a552f955d880d5021c83e6d0515c73703e31ea3a09136178ce5646b1ac6e35",
   "file_hash": "3ff74e8df1b9a0011c889178b4a80f75f6fc911f27187d7e127da272908a1b0f",
   "section_hashes": {
     "XWiki documentation conventions (Documentation Guide)": "87444d75e01ea4997af6db6bd850e4793e9f82cbf239eb7d4382fea2302723ac",
@@ -304,7 +304,7 @@
     "Attachments, images and videos": "cb64c341b55bcd4431e2807d8164630748bb6643b9fc17bf0983c3adb9d7a4a8",
     "Screenshots: capture width, framing and the red box": "27ee5fc561705604eaebefd4b761a267ebed2e2fe1be4d92d96f0758fc2ecccb",
     "Choose the right location": "9f7356a01323165c1e9cd90b929852b8c7ec73f02bee29e1b652e484f5bef5bf",
-    "Versioning and perspective": "7284a6b910eb7977da5f32abe9540d2926d4f1c96429ec74de93778ffe764617",
+    "Versioning and perspective": "ccc15e655d65b5f4f4540e43da905102ce337006bc3a518fedcf48b01f18480d",
     "Saving changes: minor directly, major via a Change Request": "a674875327964e7473ba049dadfe1b876ddf391f409e4d265d619b9786f86933",
     "Handling the original page after migration": "42d573040567e7fd0d9cd3caddc4d5ae4cba29e0fe52c16339cf90a2672be793",
     "Deleting a page": "26d2e05945aaa70764c070f1e9edfa33a036105be5831cff967f0df4ad89e897",
