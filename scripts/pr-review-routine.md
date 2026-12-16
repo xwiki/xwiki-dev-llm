@@ -38,11 +38,9 @@ on top: finding the PR, what must never be trusted or run, and how the result is
   ```
 
 - **Run now** on a draft, or to review again after new pushes: give `PR <number>` as the run's text.
-- **Fork PRs** never fire the GitHub trigger. `.github/workflows/pr-review-fork.yml` fires the
-  routine for them, through an API trigger on the routine: the variable `PR_REVIEW_ROUTINE_ID` (its
-  `trig_…` id) and secret `PR_REVIEW_ROUTINE_TOKEN` (its API token) of the repository's environment
-  `pr-review-routine`, limited to the `master` branch. Its
-  header says what keeps it safe and whose PRs it skips; a skipped one is reviewed with **Run now**.
+- **Fork PRs** never fire the GitHub trigger: `.github/workflows/pr-review.yml` fires the routine for
+  them, through an API trigger (setup: `docs/setup.md`). Its header says what keeps it safe and whose
+  PRs it skips; a skipped one is reviewed with **Run now**.
 
 ## The task
 

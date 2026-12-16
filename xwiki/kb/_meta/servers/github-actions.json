@@ -32,7 +32,8 @@
         "Why did my GitHub run show 'GitHub restricts pull_request_target on public repositories by default'?",
         "My pull request run ended with no job and no logs. How do I get it to run again?",
         "How do I add a repository or workflow to the xwiki Actions policy so it stops failing at startup?",
-        "How can I check the xwiki organization's Actions policies with the gh CLI?"
+        "How can I check the xwiki organization's Actions policies with the gh CLI?",
+        "Can I just add my new workflow to the existing xwiki Actions policy, or does each repository need its own?"
       ],
       "aliases": [
         "default policy for pull_request_target",
@@ -48,14 +49,14 @@
       "servers/index.md"
     ],
     "applies-to": [
-      "**/.github/workflows/*.yml",
-      "**/.github/workflows/*.yaml"
+      ".github/workflows/*.yml",
+      ".github/workflows/*.yaml"
     ]
   },
-  "source_hash": "969e3a935bdfb30d419896c385b0c2e10f4f3df9389ea56ada02c6005ddfcbde",
+  "source_hash": "192e1fe27ff3af3884ef98ed4eaeb836716180aabca99df8f2b6e38083d9f122",
   "file_hash": "55ee86721d47c8274924751b4948fdef8b2fd626e7d429831c5f24ca837821db",
   "section_hashes": {
     "GitHub Actions — the pull_request_target Actions policy": "94d12dea958175d3467bdb486824f62ef9d2e9a17c543dd5f2193829b5e170ad",
-    "Blocked by default": "15053e43a3e2dc466dd51dfdf18828271a7e0998a310d43f46bf1df86bc5bc22"
+    "Blocked by default": "399f64516e7fd1dfff06cb532d7608188ba70f18d366ea1c8535744dcab63fa6"
   }
 }

@@ -50,6 +50,7 @@ jobs:
           printf '%s' "$ROUTINE_ID" | grep -Eqx 'trig_[A-Za-z0-9_]+' \
             || { echo "PR_REVIEW_ROUTINE_ID is not a routine id (trig_…)" >&2; exit 1; }
           if [ -z "$ROUTINE_TOKEN" ]; then echo "PR_REVIEW_ROUTINE_TOKEN is not set" >&2; exit 1; fi
+          # The same request as fire() in xwiki/scripts/mention-gate.mjs: change both together.
           curl --fail-with-body --silent --show-error --max-time 30 \
             -X POST "https://api.anthropic.com/v1/claude_code/routines/$ROUTINE_ID/fire" \
             -H "Authorization: Bearer $ROUTINE_TOKEN" \
