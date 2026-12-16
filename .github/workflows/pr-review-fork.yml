@@ -11,6 +11,9 @@
 # - The job's GITHUB_TOKEN has no permission at all.
 # - The secret is the routine's own API token, which can only start that one routine; the routine treats
 #   the pull request as untrusted data and writes only its one review comment (scripts/pr-review-routine.md).
+#   It is a secret of the environment pr-review-routine, whose deployment branches are master alone, so a
+#   workflow pushed to any other branch of this repository cannot read it. pull_request_target runs on the
+#   base branch, master, so this job can.
 # - It fires only for an author GitHub marks as an owner, member, collaborator or past contributor of the
 #   repository, so an unknown account cannot spend the routine's usage by opening pull requests. A
 #   first-time contributor's pull request is reviewed by firing the routine by hand with `PR <n>`.
@@ -32,6 +35,7 @@ jobs:
       && github.event.pull_request.head.repo.full_name != github.repository
       && !github.event.pull_request.draft
       && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR","CONTRIBUTOR"]'), github.event.pull_request.author_association)
+    environment: pr-review-routine
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
