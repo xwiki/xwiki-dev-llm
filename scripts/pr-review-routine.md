@@ -38,13 +38,10 @@ on top: finding the PR, what must never be trusted or run, and how the result is
   ```
 
 - **Run now** on a draft, or to review again after new pushes: give `PR <number>` as the run's text.
-- **Fallback trigger**, if fork PRs turn out not to fire the GitHub trigger (untested): an
-  API trigger on the routine, and a workflow on `pull_request_target` [`opened`, `ready_for_review`]
-  that skips drafts and POSTs `{"text": "PR <n>"}` to its fire URL, the token in a repo secret. Safe
-  under `pull_request_target` because it checks out nothing, but GitHub blocks that trigger here until
-  the organization's Actions policy covers the workflow (`xwiki/kb/servers/github-actions.md`, *Blocked by
-  default*). Remove the GitHub trigger then, or each PR
-  is fired twice (the marker of step 6 stops the second run, not its cost).
+- **Fork PRs** never fire the GitHub trigger. `.github/workflows/pr-review-fork.yml` fires the
+  routine for them, through an API trigger on the routine: the repository variable
+  `PR_REVIEW_ROUTINE_ID` (its `trig_…` id) and secret `PR_REVIEW_ROUTINE_TOKEN` (its API token). Its
+  header says what keeps it safe and whose PRs it skips; a skipped one is reviewed with **Run now**.
 
 ## The task
 

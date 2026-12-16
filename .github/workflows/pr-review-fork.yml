@@ -1,0 +1,56 @@
+# Starts the pull request review routine (scripts/pr-review-routine.md) for a pull request opened from a
+# fork, which the routine's own GitHub trigger never fires for. A pull request from a branch of this
+# repository is left to that trigger, so no pull request is reviewed twice.
+#
+# Security: pull_request_target runs in this repository's context, with its secrets, for code anyone can
+# push to a fork. This workflow is safe only while it keeps all of the following:
+# - It checks out nothing and uses no action: one curl call, nothing from the pull request runs.
+# - The only value it takes from the event is the pull request's number, passed through the
+#   environment and checked to be digits, never written into the script by ${{ }}: no title, branch
+#   name or body reaches the shell, the request or the routine.
+# - The job's GITHUB_TOKEN has no permission at all.
+# - The secret is the routine's own API token, which can only start that one routine; the routine treats
+#   the pull request as untrusted data and writes only its one review comment (scripts/pr-review-routine.md).
+# - It fires only for an author GitHub marks as an owner, member, collaborator or past contributor of the
+#   repository, so an unknown account cannot spend the routine's usage by opening pull requests. A
+#   first-time contributor's pull request is reviewed by firing the routine by hand with `PR <n>`.
+#
+# GitHub blocks pull_request_target on this public repository until the organization's Actions policy
+# covers this workflow (xwiki/kb/servers/github-actions.md, "Blocked by default").
+name: pr-review-fork
+
+on:
+  pull_request_target:
+    types: [opened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  fire:
+    if: >-
+      github.repository == 'xwiki/xwiki-dev-llm'
+      && github.event.pull_request.head.repo.full_name != github.repository
+      && !github.event.pull_request.draft
+      && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR","CONTRIBUTOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Start the review routine
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ROUTINE_ID: ${{ vars.PR_REVIEW_ROUTINE_ID }}
+          ROUTINE_TOKEN: ${{ secrets.PR_REVIEW_ROUTINE_TOKEN }}
+        run: |
+          set -eu
+          case "$PR_NUMBER" in ''|*[!0-9]*) echo "Not a pull request number: $PR_NUMBER" >&2; exit 1;; esac
+          printf '%s' "$ROUTINE_ID" | grep -Eqx 'trig_[A-Za-z0-9_]+' \
+            || { echo "PR_REVIEW_ROUTINE_ID is not a routine id (trig_…)" >&2; exit 1; }
+          if [ -z "$ROUTINE_TOKEN" ]; then echo "PR_REVIEW_ROUTINE_TOKEN is not set" >&2; exit 1; fi
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            -X POST "https://api.anthropic.com/v1/claude_code/routines/$ROUTINE_ID/fire" \
+            -H "Authorization: Bearer $ROUTINE_TOKEN" \
+            -H 'anthropic-version: 2023-06-01' \
+            -H 'anthropic-beta: experimental-cc-routine-2026-04-01' \
+            -H 'Content-Type: application/json' \
+            --data "{\"text\": \"PR $PR_NUMBER\"}" > /dev/null
+          echo "Review routine started for PR $PR_NUMBER"
