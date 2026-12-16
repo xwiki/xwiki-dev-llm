@@ -10,7 +10,7 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HAddinganewDependency
   - https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/#HWhattoBackport
 provenance: official
-last-confirmed: 2026-12-06
+last-confirmed: 2026-12-14
 related: [conventions/commit-messages.md, servers/jira.md, processes/release.md]
 applies-to: ["**/pom.xml", "**/package.json"]
 applies-when:
@@ -73,7 +73,11 @@ like any security bug. For a security one:
 Any backported upgrade, security or tooling, never jumps: it cherry-picks (`-x`) **every** master
 upgrade between the branch's version and the target, in order, with the adaptations each upgrade
 needed (a configuration change, an exclusion a new major needed), not master's other changes; each
-of those issues gets the branch's Fix Version. Only a step master never made (a patch release of a
-line master had already left) is a new commit, adapted from the master one. Never resolve a conflict
-by editing the version line to the target. A step not known to be safe for the branch ([[release]])
-blocks the backport until the forum or the chat agrees it is safe.
+of those issues gets the branch's Fix Version. A build tool or dependency upgraded in the
+xwiki-commons or xwiki-rendering parent pom also applies to the repositories building on it
+(xwiki-rendering and xwiki-platform, or xwiki-platform): their master adaptations to it are
+backported too, and their branches are built against the upgraded one before the backport is merged.
+Only a step master never made (a patch release of a line master had already left) is a new commit,
+adapted from the master one. Never resolve a conflict by editing the version line to the target. A
+step not known to be safe for the branch ([[release]]) blocks the backport until the forum or the
+chat agrees it is safe.
