@@ -57,5 +57,6 @@ jobs:
             -H 'anthropic-version: 2023-06-01' \
             -H 'anthropic-beta: experimental-cc-routine-2026-04-01' \
             -H 'Content-Type: application/json' \
-            --data "{\"text\": \"PR $PR_NUMBER\"}" > /dev/null
+            --data "{\"text\": \"PR $PR_NUMBER\"}" --output response.json \
+            || { echo "The routine API refused the fire: $(cat response.json 2>/dev/null)" >&2; exit 1; }
           echo "Review routine started for PR $PR_NUMBER"
