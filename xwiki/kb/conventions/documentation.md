@@ -53,7 +53,7 @@ sources:
   - https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiSyntax/?syntax=2.0&section=Links
   - https://diataxis.fr/
 provenance: official
-last-confirmed: 2026-11-30
+last-confirmed: 2026-12-16
 related: [conventions/documentation-mechanics.md, conventions/documentation-migration.md, conventions/page-deletion.md]
 ---
 
@@ -587,18 +587,18 @@ Full signature (Documentation 1.7+, per
 [Version Macro](https://www.xwiki.org/xwiki/bin/view/documentation/extensions/user/documentation/version-macro/)):
 `{{version product="…" since|before="…, …, …"}}content{{/version}}`.
 
-- **`since`/`before` take a comma-separated *list* of versions**, not a single value — which is what
-  you need when a change ships on several maintained branches at once.
+- **`since`/`before` take a comma-separated *list***. A `since` one reads "this one and above", so
+  **after the lowest, keep a version only if some version below it, above the one before, lacks the
+  feature** (likewise `before`): `since="18.10.1"` for 19.0.0RC1 backported to 18.10.1, but
+  `since="18.10.15, 19.1.0"` when 19.0.x lacks it — not the per-branch `@since` list.
 - **`product`** is free text, defaulting to `XWiki`.
 - **How it renders:** `since` produces `XWiki 17.10.11+, 18.4.3+, 18.6.0+` and `before` produces
   `XWiki <17.10.11, <18.4.3, <18.6.0`. The badge is **prefixed to** the wrapped content, so **the
   sentence must not repeat the numbers** or the reader sees them twice.
 - **Where it works:** inline, **inside a table cell**, and as a block wrapping several paragraphs plus
   a code block.
-- **It normalises the qualifier away:** `since="18.8.0RC1"` renders `XWiki 18.8.0+`. So the Java
-  `@since` value can be passed to the macro **verbatim**, without hand-stripping the `RC1`/`M1`
-  suffix — the reader still sees the release they install. This is only about the *value*: the
-  `@since` tag itself is a source-code convention and never becomes a column on the page.
+- **It normalises the qualifier away:** `since="18.8.0RC1"` renders `XWiki 18.8.0+`. So a Java
+  `@since` value can be passed **verbatim**, `RC1`/`M1` suffix included.
 
 ### What deserves a version badge at all
 

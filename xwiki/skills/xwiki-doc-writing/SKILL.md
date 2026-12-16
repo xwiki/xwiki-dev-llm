@@ -134,8 +134,9 @@ applies to everything a regex cannot decide.
     for changed behavior) only for genuine new/changed behavior. A version is **only ever** a
     `{{version}}` badge, never bare text and never a table column; and only versions **at or after the
     current LTS** appear at all — anything older is deleted, not badged. The macro strips the
-    qualifier (`since="18.8.0RC1"` renders `XWiki 18.8.0+`), so a Java `@since` value can be passed to
-    it verbatim. See `kb/conventions/documentation.md`.
+    qualifier (`since="18.8.0RC1"` renders `XWiki 18.8.0+`), so a Java `@since` version needs no
+    stripping, but a list keeps only the versions the lower ones don't imply. See
+    `kb/conventions/documentation.md`.
 12. **Run the de-duplication *and trimming* pass before saving** — this is a separate step because every
     page reads fine on its own and both defects are invisible while writing. Start with the two that need
     no judgement and that `lint` decides for you — **the sibling How-tos' step 1** and **an attachment
