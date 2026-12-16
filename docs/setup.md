@@ -45,6 +45,12 @@ that each repository calls. It needs, once, an organization variable `XWIKI_MENT
 routine's `trig_…` id) and an organization secret `XWIKI_MENTION_ROUTINE_TOKEN` (the routine's API
 token), both limited to the calling repositories; `scripts/mention-routine.md` has the rest.
 
+The pull request review routine of `scripts/pr-review-routine.md` is started for a fork's pull request
+by `.github/workflows/pr-review.yml`, which needs the variable `PR_REVIEW_ROUTINE_ID` (the routine's
+`trig_…` id) and the secret `PR_REVIEW_ROUTINE_TOKEN` (its API token) in this repository's environment
+`pr-review-routine`, whose only deployment branch is `master`, and the organization's Actions policy
+for it (`xwiki/kb/servers/github-actions.md`).
+
 Up to plugin version 1.5.0 the work root was `~/.xwiki-llm/work` on every OS. If you still have files
 there, move them to the new root — each session reminds you while any remain — or point
 `XWIKI_LLM_WORK` at the old path.
