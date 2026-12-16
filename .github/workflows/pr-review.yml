@@ -1,6 +1,7 @@
-# Starts the pull request review routine (scripts/pr-review-routine.md) for a pull request opened from a
-# fork, which the routine's own GitHub trigger never fires for. A pull request from a branch of this
-# repository is left to that trigger, so no pull request is reviewed twice.
+# Starts the pull request review routine (scripts/pr-review-routine.md) when a pull request is opened or
+# marked ready for review. It is the routine's only trigger: a GitHub trigger on the routine itself never
+# fires for a pull request from a fork, and a fire it skips leaves no trace anywhere, where a failed run
+# here shows on the pull request.
 #
 # Security: pull_request_target runs in this repository's context, with its secrets, for code anyone can
 # push to a fork. This workflow is safe only while it keeps all of the following:
@@ -20,7 +21,7 @@
 #
 # GitHub blocks pull_request_target on this public repository until the organization's Actions policy
 # covers this workflow (xwiki/kb/servers/github-actions.md, "Blocked by default").
-name: pr-review-fork
+name: pr-review
 
 on:
   pull_request_target:
@@ -32,7 +33,6 @@ jobs:
   fire:
     if: >-
       github.repository == 'xwiki/xwiki-dev-llm'
-      && github.event.pull_request.head.repo.full_name != github.repository
       && !github.event.pull_request.draft
       && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR","CONTRIBUTOR"]'), github.event.pull_request.author_association)
     environment: pr-review-routine

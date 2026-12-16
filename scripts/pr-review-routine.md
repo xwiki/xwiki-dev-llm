@@ -12,12 +12,14 @@ on top: finding the PR, what must never be trusted or run, and how the result is
 
 ## Routine config
 
-- **Trigger:** GitHub, two events: `pull_request.opened` with the filter *Is draft* equals `false` (a
-  draft PR sends `pull_request.opened.draft` instead, so it does not fire), and
-  `pull_request.ready_for_review`, so a draft is reviewed once it is marked ready. Not `synchronize`: a
-  review per push would bury the first one.
-- **Repository:** `xwiki/xwiki-dev-llm`, first in the list, so a triggered session starts on the PR's
-  head commit.
+- **Trigger:** an API trigger, fired by `.github/workflows/pr-review.yml` when a PR is opened or marked
+  ready for review, never for a draft. Not on each push: a review per push would bury the first one. Its
+  `trig_…` id and token are the variable `PR_REVIEW_ROUTINE_ID` and secret `PR_REVIEW_ROUTINE_TOKEN` of
+  the repository's environment `pr-review-routine`, limited to the `master` branch. The workflow's
+  header says what keeps it safe and whose PRs it skips; a skipped one is reviewed with **Run now**. No
+  GitHub trigger on the routine: it never fires for a fork's PR, and with the workflow it would review
+  each PR twice.
+- **Repository:** `xwiki/xwiki-dev-llm`.
 - **Model:** Opus 5. **Tools:** Bash, Read, Write, Edit, Glob, Grep, WebFetch, Agent (the verifier).
   **Connectors:** none (`clear_mcp_connections`): the server otherwise attaches every connector of the
   owner's account to a run that reads untrusted text.
@@ -38,11 +40,6 @@ on top: finding the PR, what must never be trusted or run, and how the result is
   ```
 
 - **Run now** on a draft, or to review again after new pushes: give `PR <number>` as the run's text.
-- **Fork PRs** never fire the GitHub trigger. `.github/workflows/pr-review-fork.yml` fires the
-  routine for them, through an API trigger on the routine: the variable `PR_REVIEW_ROUTINE_ID` (its
-  `trig_…` id) and secret `PR_REVIEW_ROUTINE_TOKEN` (its API token) of the repository's environment
-  `pr-review-routine`, limited to the `master` branch. Its
-  header says what keeps it safe and whose PRs it skips; a skipped one is reviewed with **Run now**.
 
 ## The task
 
