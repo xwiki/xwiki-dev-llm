@@ -8,6 +8,7 @@ summary: JavaScript must be AMD/RequireJS modules prefixed xwiki-, shipped as We
   variables; XWiki commits to WCAG 2.2 level AA.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HFrontendDevelopmentPractices
+  - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HJavaScriptBestPractices
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/XhtmlCssCodeStyle/
   - https://dev.xwiki.org/xwiki/bin/view/Community/Accessibility/
   - https://www.xwiki.org/xwiki/bin/view/Documentation/DevGuide/FrontendResources/
@@ -17,7 +18,7 @@ sources:
   - https://www.xwiki.org/xwiki/bin/view/documentation/xs/dev/front-end/test/mock-dependencies/
   - https://www.npmjs.com/package/vitest-mock-extended
 provenance: official
-last-confirmed: 2026-11-17
+last-confirmed: 2026-12-13
 related: [conventions/server-side-rendering.md, conventions/backward-compatibility.md, conventions/naming.md, conventions/translations.md]
 applies-to: ["**/src/main/webjar/**/*.js", "**/src/main/webapp/**/*.js", "**/src/main/resources/**/*.js", "**/*.less", "**/*.css", "xwiki-platform-core/xwiki-platform-node/src/main/node/**/*.test.ts"]
 ---
@@ -39,6 +40,12 @@ applies-to: ["**/src/main/webjar/**/*.js", "**/src/main/webapp/**/*.js", "**/src
 - **No inline `<script>` and no inline handlers** (`onclick`, …): they break event handling and are
   often WCAG-invalid.
 - Localize through the dedicated i18n module and its loader (see the `xwiki-translations` skill).
+- **Await; never chain promises** (mandatory in new code, encouraged when modifying old code): no
+  `.then()`/`.catch()`/`.finally()`, nor jQuery `.done()`/`.fail()`/`$.Deferred()` (jQuery promises
+  are awaitable); errors go through `try`/`catch`. Allowed: `new Promise` only to wrap a callback API;
+  `Promise.all`/`allSettled`/`race` for independent operations, never awaited one by one; and, each
+  with a comment saying why, a fire-and-forget call ending in `.catch()` or a queue chained on the
+  previous promise.
 - Enable strict mode. Rewrite Prototype.js code to jQuery or plain JavaScript, and when touching
   non-AMD code convert it to AMD instead of mixing both styles in one file.
 - Native events (`click`, …) use the DOM API; XWiki custom events (prefixed `xwiki:`, e.g.
@@ -87,7 +94,8 @@ on xwiki.org.
 
 ## HTML, CSS, accessibility
 
-- HTML and CSS follow the HTML & CSS code style on the dev wiki. Render an icon with the Icon macro
+- HTML and CSS follow the HTML & CSS code style on the dev wiki: `class` and `id` values, custom CSS
+  property and LESS variable names are **kebab-case**. Render an icon with the Icon macro
   or `$services.icon.renderHTML(…)`, carets too (`caret-down`, not Bootstrap's `.caret`) — never
   `image:icon:` or a CSS background image, which ignore the icon theme ([[naming]] has the icon
   set's rules).
