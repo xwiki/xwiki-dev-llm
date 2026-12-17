@@ -9,10 +9,11 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HBackwardCompatibility
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HCodeThatIsNotAPI
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#H40UnstableAnnotation
+  - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HRevapiIgnores
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HDeprecationRules
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HPackagenames
 provenance: official
-last-confirmed: 2026-12-10
+last-confirmed: 2026-12-17
 related: [conventions/versioning.md, conventions/code-style.md, processes/release-notes.md, decisions/check-binary-not-source-compatibility.md]
 applies-to: ["**/*.java", "**/*.aj", "**/pom.xml"]
 applies-when:
@@ -26,14 +27,9 @@ applies-when:
 
 # Backward compatibility policy
 
-XWiki pays close attention to backward compatibility. The **Revapi** Maven plugin (run in the
-default build) fails the build when a public API change breaks compatibility. It checks:
-
-- **Binary** incompatibilities, and
-- **Semantic** incompatibilities.
-
-It deliberately does **not** check source incompatibilities (too strict — e.g. adding generics to a
-return type should not break the build).
+The **Revapi** Maven plugin (default build) fails the build on a **binary** or **semantic**
+incompatibility of a public API, never on a source one
+([[check-binary-not-source-compatibility]]).
 
 ## Who may use `internal` packages
 
@@ -122,9 +118,8 @@ the main jar:
 sets `<xwiki.revapi.skip>true</xwiki.revapi.skip>`, and Revapi runs on the legacy module instead,
 comparing the woven jar with its previous release — so the check is on what extensions actually get,
 and a failure there means the re-add is not faithful (fix the re-add, never ignore it). Never add an
-ignore pre-emptively; the only exception is a downstream consumer (see the last section). The full
-procedure — migrate callers (`xwiki-fix-deprecation`), then remove, re-add, ban in the WAR, verify
-(`xwiki-legacy`) — lives in those two skills.
+ignore pre-emptively; the only exception is a downstream consumer (see the last section). The procedure
+is `xwiki-fix-deprecation`, then `xwiki-legacy`.
 
 ## Choosing the `<criticality>` of a Revapi ignore
 
@@ -147,20 +142,23 @@ ignore found in a module pom moves there. When that pom inherits ignores from it
 root pom does), put `combine.children="append"` on `<analysisConfiguration>`, or Maven silently merges your
 `<item>`s *positionally* into the inherited ones and each takes on their `<old>`/`<ignore>`, matching nothing.
 
+**Which releases it targets** — each difference lists the releases first containing the change, one per
+branch it is backported to (`19.0.0-rc-1,18.10.2`), in an `observedInVersions` entry of the `<attachments>` of
+its `<item>` or of its `<revapi.differences>` group (the item's wins). The Enforcer fails the build when one
+lists none, a non-release version, or none above `xwiki.compatibility.previous.version` and up to the project
+version (stale, or missing this branch).
+
 ## Where Revapi does and does not look
 
 Revapi analyses the primary artifact **and its transitive dependencies**, but only reports differences
-on dependency classes the primary artifact's own API *reaches*. Its coverage is therefore **not uniform
+on dependency classes the primary artifact's own API *reaches*. Its coverage is **not uniform
 per module**: a module can opt out with `<xwiki.revapi.skip>true</xwiki.revapi.skip>`
 (every main module wrapped by a weaving `-legacy` module does, the legacy module checking the woven jar
 in its place; a non-weaving one checks only its own classes, so its main module keeps its own check).
 A downstream module that depends on the **clean** main jar still sees the dropped API as removed when
-its own API *reaches* the class, and fails far from the change (moving the
-`XWikiHibernateStore` constructors to legacy failed `xwiki-platform-extension-script`, which reaches the
-class via `XWiki.getHibernateStore()`). The fix is **not** a per-method ignore: exclude the wrapped main
+its own API *reaches* the class, and fails far from the change. The fix is **not** a per-method ignore: exclude the wrapped main
 artifact from the Revapi analysis of its dependents, in the `<revapi.filter><archives><exclude>` of the
 parent pom they share (e.g. `<item>org\.xwiki\.platform:xwiki-platform-oldcore:.*</item>` in
 `xwiki-platform-core/pom.xml`), with a comment saying its API is checked by the legacy module that wraps it.
 Per-method `java.method.removed` ignores for moved methods are then useless — remove them. A green build on the changed
-module therefore never means "compatible": build the modules depending on it before pushing, rather than waiting for CI
-to fail.
+module therefore never means "compatible": build the modules depending on it before pushing.

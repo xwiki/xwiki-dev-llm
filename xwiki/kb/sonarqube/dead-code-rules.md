@@ -49,8 +49,8 @@ idiom).
 **Public utility classes: allowed, with a Revapi ignore.** Removing the implicit public constructor of
 a public class with only static members is an
 [agreed breakage](https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HRevapiIgnores):
-add a `java.method.visibilityReduced` ignore with `<criticality>highlight</criticality>` and a
-justification. `-legacy` modules **re-export** oldcore's public classes, so add it in the legacy module
+add a `java.method.visibilityReduced` ignore with `<criticality>highlight</criticality>`, a
+justification and its `observedInVersions` ([[backward-compatibility]]). `-legacy` modules **re-export** oldcore's public classes, so add it in the legacy module
 too, or `xwiki-platform-legacy-oldcore` fails Revapi for everyone. A Revapi failure on `<init>()` of
 legacy classes you never touched is that pre-existing debt, not your change — see [[verification]].
 No ignore is needed in an `internal` package or on a package-private holder.

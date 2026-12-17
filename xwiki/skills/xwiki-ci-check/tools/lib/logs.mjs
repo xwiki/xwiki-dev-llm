@@ -60,12 +60,9 @@ const BREAK_MATCHERS = [
     file: m => m[1] || null
   },
   {
-    tool: 'revapi',
-    re: /\[ERROR\].*(?:revapi|API problems found|java\.(?:class|method|field)\.\S+)/,
-    locate: () => 'revapi:api-break',
-    file: () => null
-  },
-  {
+    // Before `revapi`: the Enforcer check of the Revapi ignores' `observedInVersions` fails in the
+    // execution `enforce-revapi-ignore-version` and lists the ignored differences' `java.*` codes,
+    // so the `revapi` matcher would sign it as an API break.
     // `[ERROR]` is deliberately not required: Maven prints this message twice, once prefixed in the
     // build output and once bare inside the `MojoExecutionException` it dumps — and the bare one is
     // what survives in the 10 KiB log tail this tool reads first. Requiring the prefix left the tail
@@ -77,6 +74,12 @@ const BREAK_MATCHERS = [
     // Maven build, and matching it would sign half the breaks in the project as enforcer failures.
     re: /(?:Rule \d+: \S+ failed with message)|\[ERROR\].*(?:enforcer-rules|banned dependencies)/,
     locate: () => 'enforcer:rule-failed',
+    file: () => null
+  },
+  {
+    tool: 'revapi',
+    re: /\[ERROR\].*(?:revapi|API problems found|java\.(?:class|method|field)\.\S+)/,
+    locate: () => 'revapi:api-break',
     file: () => null
   },
   {
