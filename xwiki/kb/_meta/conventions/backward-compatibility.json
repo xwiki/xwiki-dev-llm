@@ -20,13 +20,11 @@
       "questions": [
         "What does XWiki require for keeping public APIs compatible across releases?",
         "Will the build fail if my change breaks existing extensions?",
-        "What kinds of compatibility does Revapi check in XWiki and what does it ignore?",
-        "Does the build fail on source-only incompatibilities, or only on binary and semantic ones?"
+        "What kinds of compatibility does Revapi check in XWiki and what does it ignore?"
       ],
       "aliases": [
         "API stability policy",
-        "compatibility rules",
-        "binary compatibility"
+        "compatibility rules"
       ]
     },
     "Who may use `internal` packages": {
@@ -86,7 +84,7 @@
         "When can I move a deprecated API into the legacy module?",
         "Can I remove a deprecated API from a legacy module, and how is that decided?",
         "Can I add new code or a new feature to a -legacy module when I'm touching an old API?",
-        "What command do I run to deprecate an API and move it into a -legacy module?"
+        "What happens if a legacy module declares the main module's artifact id in xwiki.extension.features without weaving the jar?"
       ],
       "aliases": [
         "@Deprecated",
@@ -101,7 +99,9 @@
         "Where should I put a Revapi ignore in the pom and why does my ignore not match?",
         "Why does my Revapi ignore still fail the build even though it's in the pom?",
         "Should a Revapi ignore go in the parent pom or in the module that changed?",
-        "What does combine.children=\"append\" do for my Revapi ignore when I declare it in an extension's module pom?"
+        "What does combine.children=\"append\" do for my Revapi ignore when I declare it in an extension's module pom?",
+        "Which parent pom in xwiki-platform, xwiki-commons or xwiki-rendering should my Revapi ignore go in?",
+        "Which versions do I list in the observedInVersions attachment of a Revapi ignore, and why does the Enforcer reject it?"
       ],
       "aliases": [
         "criticality highlight documented allowed",
@@ -116,14 +116,12 @@
         "Why does a downstream module fail Revapi when I moved a class to a legacy module?",
         "Which modules does Revapi analyze and how do I exclude a wrapped artifact from its checks?",
         "Why is a green build not proof that my API change is compatible?",
-        "How do I stop Revapi from checking a module that has a -legacy wrapper?",
-        "Is Revapi coverage the same for every module, or can one opt out with xwiki.revapi.skip?"
+        "How do I stop Revapi from checking a module that has a -legacy wrapper?"
       ],
       "aliases": [
         "revapi coverage",
         "revapi filter",
-        "transitive dependency check",
-        "xwiki.revapi.skip"
+        "transitive dependency check"
       ]
     }
   },
@@ -131,8 +129,8 @@
     "related": [
       "conventions/versioning.md",
       "decisions/check-binary-not-source-compatibility.md",
-      "conventions/code-style.md",
-      "processes/release-notes.md"
+      "processes/release-notes.md",
+      "conventions/code-style.md"
     ],
     "applies-to": [
       "**/*.java",

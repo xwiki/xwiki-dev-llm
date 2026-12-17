@@ -32,8 +32,7 @@
         "Sonar says to add a private constructor to my helper class, but the build fails with FinalClass. What do I do?",
         "How do I hide the implicit public constructor of a static-only class without breaking its users?",
         "Is making a constructor private safe if the class is part of a public API checked by Revapi?",
-        "Do I need a Revapi ignore in the -legacy module too when I hide a public utility class's constructor?",
-        "Can I hide the default constructor of a public static-only utility class if Revapi flags it, and what ignore do I add?"
+        "Do I need a Revapi ignore in the -legacy module too when I hide a public utility class's constructor?"
       ],
       "aliases": [
         "utility class constructor",
