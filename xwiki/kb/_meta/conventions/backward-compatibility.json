@@ -20,11 +20,13 @@
       "questions": [
         "What does XWiki require for keeping public APIs compatible across releases?",
         "Will the build fail if my change breaks existing extensions?",
-        "What kinds of compatibility does Revapi check in XWiki and what does it ignore?"
+        "What kinds of compatibility does Revapi check in XWiki and what does it ignore?",
+        "Does the build fail on source-only incompatibilities, or only on binary and semantic ones?"
       ],
       "aliases": [
         "API stability policy",
-        "compatibility rules"
+        "compatibility rules",
+        "binary compatibility"
       ]
     },
     "Who may use `internal` packages": {
@@ -84,7 +86,7 @@
         "When can I move a deprecated API into the legacy module?",
         "Can I remove a deprecated API from a legacy module, and how is that decided?",
         "Can I add new code or a new feature to a -legacy module when I'm touching an old API?",
-        "What happens if a legacy module declares the main module's artifact id in xwiki.extension.features without weaving the jar?"
+        "What command do I run to deprecate an API and move it into a -legacy module?"
       ],
       "aliases": [
         "@Deprecated",
@@ -99,14 +101,14 @@
         "Where should I put a Revapi ignore in the pom and why does my ignore not match?",
         "Why does my Revapi ignore still fail the build even though it's in the pom?",
         "Should a Revapi ignore go in the parent pom or in the module that changed?",
-        "What does combine.children=\"append\" do for my Revapi ignore when I declare it in an extension's module pom?",
-        "Which parent pom in xwiki-platform, xwiki-commons or xwiki-rendering should my Revapi ignore go in?"
+        "What does combine.children=\"append\" do for my Revapi ignore when I declare it in an extension's module pom?"
       ],
       "aliases": [
         "criticality highlight documented allowed",
         "revapi.differences",
         "revapi ignore",
-        "revapi analysisConfiguration"
+        "revapi analysisConfiguration",
+        "observedInVersions"
       ]
     },
     "Where Revapi does and does not look": {
@@ -114,12 +116,14 @@
         "Why does a downstream module fail Revapi when I moved a class to a legacy module?",
         "Which modules does Revapi analyze and how do I exclude a wrapped artifact from its checks?",
         "Why is a green build not proof that my API change is compatible?",
-        "How do I stop Revapi from checking a module that has a -legacy wrapper?"
+        "How do I stop Revapi from checking a module that has a -legacy wrapper?",
+        "Is Revapi coverage the same for every module, or can one opt out with xwiki.revapi.skip?"
       ],
       "aliases": [
         "revapi coverage",
         "revapi filter",
-        "transitive dependency check"
+        "transitive dependency check",
+        "xwiki.revapi.skip"
       ]
     }
   },
@@ -127,8 +131,8 @@
     "related": [
       "conventions/versioning.md",
       "decisions/check-binary-not-source-compatibility.md",
-      "processes/release-notes.md",
-      "conventions/code-style.md"
+      "conventions/code-style.md",
+      "processes/release-notes.md"
     ],
     "applies-to": [
       "**/*.java",
@@ -136,16 +140,16 @@
       "**/pom.xml"
     ]
   },
-  "source_hash": "823b3575417307a23c1e98f88177f11591618a187e3df934720c1327ec41e7a2",
+  "source_hash": "8d07c09cbfe3ade99dbdfd17396d070028cb55213d0945f4e345c1566133be3e",
   "file_hash": "3d2051700906c9f3ea68d34ae59e85e07516b3cf335c250330c0ff5b052faf04",
   "section_hashes": {
-    "Backward compatibility policy": "223b876a27207ffd9e3edd2b4731a5f36451c729a33efd216bc308a34c1d72e3",
+    "Backward compatibility policy": "bb7744026eafa23f8e4ba42875c5c43dd5807f0281ee43e3926f5f9a5a98c4ca",
     "Who may use `internal` packages": "725ffc6e4098320855a4cd9db181d55cacfd0fb689c3cc593b69391b06e7b31b",
     "Test code is not API": "da617ebe5a47da2765688581a34fc9134761a1b8d778cbba0e7b9c9db8f4934b",
     "`@Unstable` annotation": "404e6d1555a970069125e1b1e4e36dc9bd44556035081e1db1b230d6d6bd3ddc",
     "Evolving an interface without breaking it": "40b5a2f6d264c0f5a3ca2656454e6363674294ad4fa3b2597e30ba71ca15c80c",
-    "Deprecation": "77025faba8db10ca967dcadecaad6203897f531696bbee69b2a261cfd9e900fa",
-    "Choosing the `<criticality>` of a Revapi ignore": "d323871c87abcf6f1d447cba0e27281f51a5365bbd290383a0a3ff896ae3c3f1",
-    "Where Revapi does and does not look": "80c7eb1b9e9e98b63806529ad1d37f661ee3ff0829b25048df442c2e7b59c393"
+    "Deprecation": "a79902b33edb38c28de90248fb0c913e0d4af76212730c1bf9d641fd0b836bfd",
+    "Choosing the `<criticality>` of a Revapi ignore": "f8bf435302f132a6a961d55e8dfaff73daf1c411e3ecff7d4bd2d7273cc21149",
+    "Where Revapi does and does not look": "3b4a8d84476ff58c7bf013ca3a9bd82eab133a50bf46bf57ff4c8962dda14a28"
   }
 }

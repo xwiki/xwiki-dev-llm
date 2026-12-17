@@ -174,3 +174,31 @@ test('a kept line is bounded, but never cut inside the infrastructure match that
   assert.match(kept, /status code: 500$/);
   assert.equal(keep(['[ERROR] ' + 'x'.repeat(500)])[0].length, 300);
 });
+
+// The Enforcer check of the Revapi ignores' observedInVersions attachment, as maven-enforcer-plugin 3.7.0 reports it:
+// its execution id and its message both say "revapi", and its list names the ignored difference's code.
+const REVAPI_IGNORE_VERSION = [
+  '10:12:01,100 [ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:3.7.0:enforce'
+    + ' (enforce-revapi-ignore-version) on project xwiki-platform-core:',
+  '10:12:01,100 [ERROR] Rule 0: org.xwiki.tool.enforcer.RevapiIgnoreVersionCheck failed with message:',
+  '10:12:01,100 [ERROR] The following Revapi differences of [/root/workspace/xwiki-platform-core/pom.xml] don\'t'
+    + ' target a version not released yet (greater than [18.10.1] and lower than or equal to [19.0.0]):',
+  '10:12:01,100 [ERROR] - java.method.removed old [method void org.xwiki.foo.Foo::bar()]: no [observedInVersions]'
+    + ' attachment',
+  '10:12:01,101 [ERROR]   mvn <args> -rf :xwiki-platform-core'
+];
+
+const REVAPI_BREAK = [
+  '10:12:01,100 [ERROR] Failed to execute goal org.revapi:revapi-maven-plugin:0.15.1:check (default) on project'
+    + ' xwiki-commons-job: The following API problems caused the build to fail:',
+  '10:12:01,100 [ERROR] java.method.removed: method void org.xwiki.job.Foo::bar(): Element no longer exists.',
+  '10:12:01,101 [ERROR]   mvn <args> -rf :xwiki-commons-job'
+];
+
+test('a Revapi ignore missing its observedInVersions is an Enforcer failure, not an API break', () => {
+  assert.equal(classified(REVAPI_IGNORE_VERSION).signature, 'Build/enforcer:rule-failed');
+});
+
+test('a Revapi check failure is still an API break', () => {
+  assert.equal(classified(REVAPI_BREAK).signature, 'Build/revapi:api-break');
+});

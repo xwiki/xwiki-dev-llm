@@ -1,6 +1,6 @@
 ---
 name: xwiki-backport
-description: Backport any change (bug fix, feature, refactor, or test) to an older branch of an XWiki repo (xwiki-platform / xwiki-commons / xwiki-rendering / xwiki-contrib). Cherry-pick `-x` the source commit(s) into a worktree, ADAPT the result to the older branch (module pom versions, Java level, `@since` tags, data migration versions and skip ranges, style/API divergence), verify it compiles against that branch, and push / open a PR. Use whenever a commit that exists on one branch needs to be applied to an older/maintenance branch. For the `testneeded`-labelled test sweep use xwiki-backport-testneeded (which builds on this skill); for Maven commands use xwiki-build; for PR/commit conventions use xwiki-pull-request; for the versioning/`@since` conventions (the format and what carries `@since`) use xwiki-knowledge.
+description: Backport any change (bug fix, feature, refactor, or test) to an older branch of an XWiki repo (xwiki-platform / xwiki-commons / xwiki-rendering / xwiki-contrib). Cherry-pick `-x` the source commit(s) into a worktree, ADAPT the result to the older branch (module pom versions, Java level, `@since` tags, data migration versions and skip ranges, Revapi ignore versions, style/API divergence), verify it compiles against that branch, and push / open a PR. Use whenever a commit that exists on one branch needs to be applied to an older/maintenance branch. For the `testneeded`-labelled test sweep use xwiki-backport-testneeded (which builds on this skill); for Maven commands use xwiki-build; for PR/commit conventions use xwiki-pull-request; for the versioning/`@since` conventions (the format and what carries `@since`) use xwiki-knowledge.
 ---
 
 Apply a change that exists on one branch (the **source** — often `master`, but it can be any newer
@@ -44,20 +44,17 @@ Work in a dedicated git worktree so the current checkout is undisturbed. Cherry-
 ```
 git worktree add <path> origin/<target-branch>
 git checkout -B backport/<target-branch>/XWIKI-nnnnn origin/<target-branch>
-git cherry-pick -x <sha>...        # oldest-first; resolve conflicts per §4.C
+git cherry-pick -x <sha>...        # oldest-first; resolve conflicts per §3.C
 ```
 
 **Dry-run first when unsure:** attempt the cherry-pick in a throwaway worktree and record CLEAN vs
 CONFLICT (and the conflicting files) before committing to the work. Note that `git cherry-pick`'s
 conflict list does **not** distinguish a content conflict from a **modify/delete** conflict — the
-latter means the file/module does not exist on the target branch (a structural blocker, §4.C).
-
-The `backport/<target-branch>/XWIKI-nnnnn` name mirrors the auto-backport bot's
-`backport/<target-branch>/pr-<n>` scheme.
+latter means the file/module does not exist on the target branch (a structural blocker, §3.C).
 
 ## 3. Adapt to the branch — the part that actually matters
 
-Run **all five** checks below after every cherry-pick, clean or conflicted.
+Run **all six** checks below after every cherry-pick, clean or conflicted.
 
 ### 3.A — Module pom versions (MANDATORY, fires even on a clean cherry-pick)
 
@@ -169,6 +166,12 @@ nothing fails to tell you:
   (`!(version >= 171014000 && version < 180000000)`), tested on both bounds — a separate commit/PR per
   branch, as in §3.D. A second backport adds a second range to each copy.
 
+### 3.F — Revapi ignores (fires when the change adds one)
+
+Add the target branch's next release, dashed (`18.10.2`, never the `@since` spelling `19.0.0RC1`), to the
+ignore's `observedInVersions` (`kb/conventions/backward-compatibility.md`), or the target's Enforcer
+fails; as in §3.D, add it to the source branch's copy too.
+
 ## 4. When a backport branch goes stale (base moved under it)
 
 If the target base advanced after you branched (another PR merged and touched the same files), do
@@ -211,11 +214,9 @@ mvn -B -ntp -Plegacy -DskipTests test-compile
         -Dit.test=<TheIT> -Dxwiki.checkstyle.skip=true -Dxwiki.surefire.captureconsole.skip=true \
         -Dxwiki.revapi.skip=true -Dxwiki.enforcer.skip=true -Dxwiki.license.skip=true"
   ```
-  Caveats: the image is **amd64-only** — on Apple silicon it runs under emulation and spins up more
-  emulated containers per test, so runs are slow/flaky. A common local failure is Docker-out-of-Docker
+  Caveats: the image is **amd64-only** (slow and flaky under emulation on Apple silicon). A common local failure is Docker-out-of-Docker
   networking (Testcontainers `Could not connect to Ryuk`): the test compiles and is discovered, then
-  the *environment* fails to come up — infra, not a backport defect. Prefer CI; use the local run only
-  to prove the code compiles and the test is picked up. If a test itself flickers, see
+  the *environment* fails to come up — infra, not a backport defect. If a test itself flickers, see
   **xwiki-fix-flickering-docker-test**.
 
 ## 6. Push / open the PR
@@ -232,6 +233,5 @@ PR, commit on the branch and `git push origin HEAD:<target-branch>` — still ru
 verify first. Follow xwiki-pull-request for commit-message conventions.)
 
 ## Notes
-- Do the work in an isolated git worktree so it doesn't disturb the current checkout.
 - Checkpoint progress (branch decision, PR numbers, which §3 fixes were applied) if the run is long,
   so a session reset / rate-limit pause can resume cleanly.

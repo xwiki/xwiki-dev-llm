@@ -271,7 +271,9 @@ definitions.
 
 - The `legacy` profile activates backward-compatibility shim modules and is almost always required.
 - Skip flags worth knowing: `-Dxwiki.checkstyle.skip=true` (Checkstyle),
-  `-Dxwiki.revapi.skip=true` (API compat), `-Dxwiki.surefire.captureconsole.skip=true`
+  `-Dxwiki.revapi.skip=true` (API compat; the Enforcer check of the ignores' `observedInVersions`
+  still runs: `-Dxwiki.enforcer.revapi-ignore-version.skip=true`),
+  `-Dxwiki.surefire.captureconsole.skip=true`
   (stdout capture check), `-Dxwiki.jacoco.skip=true` (JaCoCo — not `-Djacoco.skip`, which the
   parent POM overrides).
 - Checkstyle and Revapi run in the `verify` phase (not `test`), so `mvn test` won't catch them —

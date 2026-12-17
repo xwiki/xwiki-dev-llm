@@ -32,7 +32,8 @@
         "Sonar says to add a private constructor to my helper class, but the build fails with FinalClass. What do I do?",
         "How do I hide the implicit public constructor of a static-only class without breaking its users?",
         "Is making a constructor private safe if the class is part of a public API checked by Revapi?",
-        "Do I need a Revapi ignore in the -legacy module too when I hide a public utility class's constructor?"
+        "Do I need a Revapi ignore in the -legacy module too when I hide a public utility class's constructor?",
+        "Can I hide the default constructor of a public static-only utility class if Revapi flags it, and what ignore do I add?"
       ],
       "aliases": [
         "utility class constructor",
@@ -139,11 +140,11 @@
       "**/*.java"
     ]
   },
-  "source_hash": "d71105461dd89f144081dada785cf7c2bac0f1e8410dbca67be4f819cb0d957e",
+  "source_hash": "90bece2f0bcf4d7a39f9e63b28a7cfd0c05b3270dbcade2c656cc398c92c2c78",
   "file_hash": "956ec87e921d7f29621e48d3576a31dc4518adf65b06013c6f296d3b94240974",
   "section_hashes": {
     "SonarQube dead-code and unused-code rules": "2aca35d77c027bc49836dedf2b567d3aa876192b79e34edc44032674208a1744",
-    "S1118 — add a private constructor to a utility class": "8d8fbb3aea08fbd2ff00328bf407e60775206cfc57979829474b191919cad2e1",
+    "S1118 — add a private constructor to a utility class": "887c41e662aa0e0298d5ffbdf293d448648421fc7a92fafad43a6fcd2d94955c",
     "S1185 — remove an override that only calls `super`": "d978a12d22c201982eb78b813e7b8368fc12ffb0af758bb7c081b2076084f0d0",
     "S1144 — remove an unused private method": "f29c421c4c13bca1db8ca3069a14cc8010339acc6135eb71a0d042e1e1eb0223",
     "S1172 — remove an unused method parameter": "d80a88a32be609574b7146366010eef18a3e39e0111a5a647f53865a7e19a040",
