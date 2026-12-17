@@ -84,7 +84,6 @@
     },
     "Dependency-upgrade issues": {
       "questions": [
-        "How should I file a JIRA issue for upgrading a third-party library?",
         "What goes in the description of a dependency upgrade ticket?",
         "Which component do I pick for a dependency upgrade that only affects developers?",
         "Can I reuse an open upgrade ticket for the same library instead of filing a new one, and what if a release branch was already cut?",
@@ -234,13 +233,13 @@
   "proposed": {
     "related": [
       "conventions/versioning.md",
-      "conventions/commit-messages.md",
       "processes/release-notes.md",
+      "conventions/commit-messages.md",
       "testing/flickers.md"
     ],
     "applies-to": []
   },
-  "source_hash": "918a7caa12ec99fd6260f4c5f9a6904cfeaef419696eaed74c79d8eae1e3e7b1",
+  "source_hash": "674804fb90fcda0b44b977c985b86d662e0a87ecebb86f7f168f819a9185f2c9",
   "file_hash": "b46e7ff5dfb23a35df1f5c3a6847751f3d4846517f256f3445e68a936649bbab",
   "section_hashes": {
     "JIRA (jira.xwiki.org) — access and issue-field conventions": "22f8c8fdd5dad93872a558af8f785059b48424c7faf447d48324655ff5311349",
@@ -248,7 +247,7 @@
     "Whether to file an issue at all": "8634c196396e3848d257ab7aa3f6f15a5f89d230671d079cb3ac8d5dbd994437",
     "Issue-field conventions (every issue type)": "cfa4f2696cca1699592fdc95f290947cfbdb271eba910eeae2cf700e4925df95",
     "Tracking issues (work in several steps)": "a1f52542e82d984c14bb48775e6fc3692e34715f3b7598746eb017d7b2e9d2f7",
-    "Dependency-upgrade issues": "5177237e72dd6cb1fe00eaf408b38338dc31da58e4fa149dd61019e1ac1e1079",
+    "Dependency-upgrade issues": "0f74893510488b3693686feb0f64d41b5fe17876fcdc7dd72832260276e5a9a1",
     "Flickering tests": "17683f0582ac801ca1519f13f2e8e0fd9e448b84a00109447e06da522fce9d08",
     "`testneeded` issues (missing automated test)": "c930dcbc3865e38b7caa9f3c7daecba3ac898394e13a9b2fe774ec130e76a7ae",
     "The documentation fields": "0a60fd8c32024564491556acf648c9d72281abf82fedd3da5438da1fcc849915",
