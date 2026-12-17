@@ -168,7 +168,7 @@ nothing fails to tell you:
 
 ### 3.F — Revapi ignores (fires when the change adds one)
 
-Add the target branch's next release, dashed (`18.10.2`, never the `@since` spelling `19.0.0RC1`), to the
+Add the target branch's next release (`18.10.2`, `19.0.0-rc-1`, not the `@since` form `19.0.0RC1`) to the
 ignore's `observedInVersions` (`kb/conventions/backward-compatibility.md`), or the target's Enforcer
 fails; as in §3.D, add it to the source branch's copy too.
 

@@ -175,8 +175,9 @@ test('a kept line is bounded, but never cut inside the infrastructure match that
   assert.equal(keep(['[ERROR] ' + 'x'.repeat(500)])[0].length, 300);
 });
 
-// The Enforcer check of the Revapi ignores' observedInVersions attachment, as maven-enforcer-plugin 3.7.0 reports it:
-// its execution id and its message both say "revapi", and its list names the ignored difference's code.
+// The Enforcer check of the Revapi ignores' observedInVersions attachment. Rebuilt from the message format of
+// RevapiIgnoreVersionCheck, not taken from a CI log: replace it with a real excerpt once one exists. Its execution id
+// and its message both say "revapi", and its list names the ignored difference's code.
 const REVAPI_IGNORE_VERSION = [
   '10:12:01,100 [ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:3.7.0:enforce'
     + ' (enforce-revapi-ignore-version) on project xwiki-platform-core:',
