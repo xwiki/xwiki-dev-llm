@@ -91,7 +91,7 @@ test('previousOf hands the model the old metadata of the changed parts only', as
   assert.deepEqual(previous, { file: null, sections: { Format: { questions: ['format q'], aliases: ['fmt'] } }, gone: {} });
   const text = prompt(v2, [v2], previous);
   assert.match(text, /section "Format": questions \["format q"\], aliases \["fmt"\]/);
-  assert.match(text, /Only when the new text answers something none of them covers/);
+  assert.match(text, /kept as they are,\swhatever you return/);
   assert.doesNotMatch(text, /levels q|file q|no longer exist/);
   assert.doesNotMatch(prompt(v1, [v1], previousOf(v1, old)), /had metadata before|no longer exist/);
   // A renamed heading: its old questions go to the model as a former section, not lost.
@@ -202,4 +202,49 @@ test('a changed section shows the model its new sentences and the questions it i
   assert.deepEqual(oldSectionTexts(noGit, topic, old), {});
   assert.deepEqual(changesOf(noGit, topic, old).missing, ['Closing']);
   assert.deepEqual(oldSectionTexts(root, topic, { ...old, section_hashes: undefined }), {});
+});
+
+test('mergeSidecar keeps a changed part\'s metadata and only adds the model\'s, up to the maximum', async () => {
+  const { hashes, mergeSidecar } = await import('../../scripts/kb-pipeline/gen-metadata.mjs');
+  const { splitSections: split } = await import('../../xwiki/scripts/kb-search.mjs');
+  const topicOf = (text) => {
+    const sections = split(parseFrontmatter(text).body, 'Logging');
+    return { rel: 'conventions/logging.md', text, title: 'Logging', summary: 'About logs.', sections,
+      headings: sections.map((s) => s.heading) };
+  };
+  const v1 = topicOf(`${TOPIC}\n## Format\n\nOne line.\n`);
+  const v2 = topicOf(`${TOPIC}\n## Format\n\nOne line. No colors.\n`);
+  const format = { questions: ['curated q', 'which layout'], aliases: ['fmt'] };
+  const old = { file: { questions: ['file q'], aliases: [] },
+    sections: { Levels: { questions: ['levels q'], aliases: [] }, Format: format },
+    proposed: { related: ['a.md', 'b.md'], 'applies-to': ['**/*.java'] }, ...hashes(v1) };
+  // The model leaves out the curated question and rewords nothing: it is kept, first, and the new one added.
+  const fresh = { file: { questions: ['x'], aliases: [] }, sections: { Levels: { questions: ['y'], aliases: [] },
+    Format: { questions: ['which layout', 'are colors logged'], aliases: ['fmt', 'colour'] } },
+  proposed: { related: ['b.md', 'a.md'], 'applies-to': ['**/*.java'] }, source_hash: 'x' };
+  const previous = { file: null, sections: { Format: format }, gone: {}, added: { Format: ['No colors.'] } };
+  const capped = [];
+  const merged = mergeSidecar(v2, fresh, old, previous, capped);
+  assert.deepEqual(merged.sections.Format, { questions: ['curated q', 'which layout', 'are colors logged'],
+    aliases: ['fmt', 'colour'] });
+  assert.deepEqual(merged.sections.Levels.questions, ['levels q']);
+  assert.deepEqual(capped, []);
+  // The same related paths in another order keep the previous order.
+  assert.deepEqual(merged.proposed.related, ['a.md', 'b.md']);
+  assert.deepEqual(mergeSidecar(v2, { ...fresh, proposed: { related: ['c.md'], 'applies-to': [] } }, old, previous)
+    .proposed.related, ['c.md']);
+
+  // A section already at its maximum keeps its questions and reports the addition instead of dropping one.
+  const full = { questions: ['q1', 'q2', 'q3', 'q4'], aliases: [] };
+  const atMax = { ...previous, sections: { Format: full } };
+  const capped2 = [];
+  const kept = mergeSidecar(v2, fresh, { ...old, sections: { ...old.sections, Format: full } }, atMax, capped2);
+  assert.deepEqual(kept.sections.Format.questions, full.questions);
+  assert.deepEqual(capped2.filter((c) => c.kind === 'question'),
+    [{ part: 'Format', kind: 'question', value: 'which layout', max: 4 },
+      { part: 'Format', kind: 'question', value: 'are colors logged', max: 4 }]);
+
+  // A section that only lost sentences keeps its metadata verbatim, whatever the model answered.
+  const cut = { ...previous, added: { Format: [] } };
+  assert.deepEqual(mergeSidecar(v2, fresh, old, cut).sections.Format, format);
 });

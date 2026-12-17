@@ -16,24 +16,30 @@
 //
 // Stable: a regenerated topic keeps the metadata of each section whose heading and text are unchanged
 // (`section_hashes`) and its file-level questions while its title and summary are (`file_hash`), and
-// calls no model when nothing it would replace changed: a title or summary edit renews the file part
-// only, a body edit only the changed sections. The model's wording varies from run to run, and each
+// calls no model when nothing it would add to changed: a title or summary edit adds to the file part
+// only, a body edit only to the changed sections. The model's wording varies from run to run, and each
 // varied word moves search scores; `--force` regenerates everything. A current sidecar without these
 // hashes gets them, with no model call.
 //
-// Edited, not rerolled: a changed part's previous questions and aliases go to the model, which keeps
-// those the new text still answers word for word and adds what is new. A changed section comes with
-// its new sentences (against its old text, found in git by the recorded hash, and logged as a `note`
-// when not found) and gets a question about them. The previous questions a part ranks first for are
-// marked, to keep while the text still answers them; when all four of a section's are, the new
-// question is its fifth, the only case the code lets a section have five. A section whose heading is
-// gone (renamed, merged, split) gets neither: its questions go to the model to place. Each previous
-// question is then searched with the part's new metadata (a gone heading's: anywhere in the file); a
-// part now ranking lower for one it ranked within RANK_WATCH is printed as a `RANK` line and the run
-// exits 2, the sidecar written — so a rerun finds it current and prints nothing: the RANK lines are
-// the only record, whatever the exit code. Exit 1 is a failed model call, to rerun — after copying any
+// Added to, never rerolled: the questions and aliases are partly curated by hand, so the code keeps a
+// changed part's previous ones, word for word and in their order, and takes from the model only what it
+// adds. A changed section whose old text git has (found by the recorded hash) and whose change adds no
+// sentence — sentences removed or re-wrapped only — keeps its metadata with no model call for it, the
+// removed sentences counted in a `note` line, since a question they answered is now to drop by hand.
+// One whose old text is not found (logged as a `note`) can't be shown to add nothing, so it goes to the
+// model like a section with new sentences, which are listed to it and get a question. The previous
+// questions a part ranks first for are marked; when all four of a section's are, the new question is
+// its fifth, the only case the code lets a section have five. An addition past a part's maximum
+// (SECTION_QUESTIONS, or the fifth; FILE_QUESTIONS; ALIASES) is not added, and nothing is dropped to
+// make room: it is printed as a `CAP` line. A section whose heading is gone (renamed, merged, split)
+// gets neither rule: its questions go to the model to place. Each previous question is then searched
+// with the part's new metadata (a gone heading's: anywhere in the file); a part now ranking lower for
+// one it ranked within RANK_WATCH is printed as a `RANK` line. A run printing either exits 2, the
+// sidecar written — so a rerun finds it current and prints nothing: the CAP and RANK lines are the only
+// record, whatever the exit code. Exit 1 is a failed model call, to rerun — after copying any CAP and
 // RANK lines the same run printed.
 //
+// After a `CAP` line: replace a previous question by hand when the new one matters more, or leave it.
 // After a `RANK` line or a tests/kb-hooks/ probe failure: a dropped question the text no longer answers
 // is expected; otherwise put the question back in the sidecar by hand (the validator checks hashes, not
 // wording). Whatever is not fixed, the change lists verbatim in its PR (or run report) for a committer.
@@ -60,6 +66,9 @@ const RANK_DEPTH = 30;
 const HISTORY_DEPTH = 30;
 // A section's questions: at most SECTION_QUESTIONS, one more only where `fifths` allows it.
 const SECTION_QUESTIONS = 4;
+// The file part's questions, and any part's aliases: the most the model is asked for.
+const FILE_QUESTIONS = 5;
+const ALIASES = 5;
 
 const stringList = (min, max) => ({ type: "array", items: { type: "string" }, minItems: min, maxItems: max });
 
@@ -166,13 +175,10 @@ function previousBlock(previous) {
   const gone = Object.entries(previous.gone || {});
   if (!parts.length && !gone.length) return "";
   const changed = parts.length ? `
-These parts had metadata before their text changed. Keep, word for word, every question the new text
-still answers and every alias that still names something in it; drop the others; then add what the new
-text answers that they miss — at least one question asking for what its new sentences say, when listed.
-Only when the new text answers something none of them covers and the part is already at its maximum,
-replace its previous question least central to the new text, but not one it is the best search match
-for that the new text still answers, even in part — developers find the part by those — unless all of
-its questions are:
+These parts had metadata before their text changed. Their questions and aliases are kept as they are,
+whatever you return: return them unchanged, then add what the new text answers that they miss — at least
+one question asking for what its new sentences say, when listed. Don't reword them into new ones: a
+reworded question is added as a duplicate. When a part is already at its maximum, add nothing to it:
 ${parts.map(([name, m, heading]) => line(name, m) + detail(m, heading)).join("\n")}
 ` : "";
   const moved = gone.length ? `
@@ -313,19 +319,22 @@ function askedOf(previous) {
 
 /**
  * What the model and the RANK check need to know of `topic`'s changes since `old`: `previousOf`'s parts,
- * plus `added` (each changed section's new sentences), `missing` (the changed sections whose old text
- * git does not have) and `ranks` (`[part, question, rank]` for each previous question, ranked with
- * `old`'s metadata against the new text).
+ * plus `added` and `removed` (each changed section's new and gone sentences), `missing` (the changed
+ * sections whose old text git does not have) and `ranks` (`[part, question, rank]` for each previous
+ * question, ranked with `old`'s metadata against the new text).
  */
 export function changesOf(root, topic, old) {
   const previous = previousOf(topic, old);
   const texts = oldSectionTexts(root, topic, old);
   previous.added = {};
+  previous.removed = {};
   previous.missing = [];
   for (const s of topic.sections) {
     if (!Object.hasOwn(previous.sections, s.heading)) continue;
-    if (Object.hasOwn(texts, s.heading)) previous.added[s.heading] = addedSentences(texts[s.heading], s.text);
-    else previous.missing.push(s.heading);
+    if (Object.hasOwn(texts, s.heading)) {
+      previous.added[s.heading] = addedSentences(texts[s.heading], s.text);
+      previous.removed[s.heading] = addedSentences(s.text, texts[s.heading]);
+    } else previous.missing.push(s.heading);
   }
   const asked = askedOf(previous);
   const [index] = asked.length ? indexes(root, topic, [{ ...old, source_hash: bodyHash(topic.text) }]) : [];
@@ -347,6 +356,21 @@ export function fifths(previous) {
   return Object.entries(previous.sections).filter(([h, m]) => previous.added?.[h]?.length
     && (m.questions || []).length >= SECTION_QUESTIONS && m.questions.every((q) => best.has(`${h}\n${q}`)))
     .map(([h]) => h);
+}
+
+/**
+ * The changed sections whose old text git has and whose change adds no sentence (sentences removed or
+ * re-wrapped only): their metadata is kept as it is.
+ */
+export function cutOnly(previous) {
+  return Object.keys(previous.sections || {}).filter((h) => previous.added?.[h] && !previous.added[h].length);
+}
+
+/** Whether `topic` has a part the model must write or add to, given `old` and `changesOf`'s `previous`. */
+export function needsModel(topic, old, previous) {
+  const kept = reusable(topic, old);
+  const cut = new Set(cutOnly(previous));
+  return kept.file === null || topic.headings.some((h) => !Object.hasOwn(kept.sections, h) && !cut.has(h));
 }
 
 /** kb-search indexes of `root` with `topic`'s sidecar replaced by each of `sidecars`, built on a copy. */
@@ -392,13 +416,52 @@ export function rankDrops(root, topic, sidecar, previous) {
     .filter((r) => r.after === null || r.after > RANK_WATCH)];
 }
 
-/** `fresh` (a new sidecar) with the parts of `old` that `reusable` keeps, and the topic's hashes. */
-export function mergeSidecar(topic, fresh, old) {
+/**
+ * `fresh` (a new sidecar) with the parts of `old` that `reusable` keeps, the topic's hashes, and, for each
+ * changed part of `previous` (from `changesOf`), its previous metadata kept: as it is for a `cutOnly`
+ * section, else followed by what `fresh` adds, up to the part's maximum. An addition past it goes to
+ * `capped` as `{ part, kind, value, max }`, kind "question" or "alias". A `proposed` list holding the
+ * same entries as `old`'s keeps `old`'s order.
+ */
+export function mergeSidecar(topic, fresh, old, previous = { file: null, sections: {} }, capped = []) {
   const kept = reusable(topic, old);
+  const cut = new Set(cutOnly(previous));
+  const fifth = new Set(fifths(previous));
+  const add = (part, before, now, max) => ({
+    questions: extend(part, "question", before.questions, now?.questions, max, capped),
+    aliases: extend(part, "alias", before.aliases, now?.aliases, ALIASES, capped),
+  });
   const sections = {};
-  for (const h of topic.headings) sections[h] = Object.hasOwn(kept.sections, h) ? kept.sections[h] : fresh.sections[h];
-  return { ...fresh, file: kept.file || fresh.file, sections, ...hashes(topic), source_hash: bodyHash(topic.text) };
+  for (const h of topic.headings) {
+    const before = previous.sections?.[h];
+    if (Object.hasOwn(kept.sections, h)) sections[h] = kept.sections[h];
+    else if (before && cut.has(h)) sections[h] = before;
+    else if (before) sections[h] = add(h, before, fresh.sections[h], SECTION_QUESTIONS + (fifth.has(h) ? 1 : 0));
+    else sections[h] = fresh.sections[h];
+  }
+  const file = kept.file || (previous.file ? add("(file)", previous.file, fresh.file, FILE_QUESTIONS) : fresh.file);
+  const proposed = fresh.proposed && { ...fresh.proposed };
+  for (const k of ["related", "applies-to"]) {
+    const was = old?.proposed?.[k];
+    if (proposed && sameEntries(was, proposed[k])) proposed[k] = was;
+  }
+  return { ...fresh, file, sections, ...(proposed ? { proposed } : {}), ...hashes(topic),
+    source_hash: bodyHash(topic.text) };
 }
+
+/** `before` followed by the entries of `now` it lacks, up to `max`; the ones past it go to `capped`. */
+function extend(part, kind, before = [], now = [], max, capped) {
+  const out = [...before];
+  for (const value of now) {
+    if (out.includes(value)) continue;
+    if (out.length < max) out.push(value);
+    else capped.push({ part, kind, value, max });
+  }
+  return out;
+}
+
+const sameEntries = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length
+  && a.every((x) => b.includes(x));
 
 /**
  * Turns the model's answer into the sidecar object, or throws when it does not fit the topic. A section
@@ -548,12 +611,27 @@ async function generate(o) {
       console.error(`note ${topic.rel}#${h}: old text not in the last ${HISTORY_DEPTH} commits of git (shallow `
         + "clone, renamed file, uncommitted): no new sentences");
     }
+    for (const h of cutOnly(previous)) {
+      const n = previous.removed?.[h]?.length || 0;
+      if (n) {
+        console.error(`note ${topic.rel}#${h}: questions kept, ${n} sentence(s) removed — drop by hand a question `
+          + "the text no longer answers");
+      }
+    }
+    if (old && !needsModel(topic, old, previous)) {
+      writeSidecar(o.root, topic.rel, mergeSidecar(topic, old, old, previous));
+      console.log(`kept ${topic.rel} (sentences removed or re-wrapped only)`);
+      return;
+    }
     let sidecar = null;
+    const capped = [];
     for (let attempt = 1; !sidecar; attempt++) {
+      capped.length = 0;
       try {
         const env = await claude(prompt(topic, all, previous), o.model);
         cost += env.total_cost_usd || 0;
-        sidecar = mergeSidecar(topic, toSidecar(topic, env.structured_output, known, fifths(previous)), old);
+        sidecar = mergeSidecar(topic, toSidecar(topic, env.structured_output, known, fifths(previous)), old,
+          previous, capped);
       } catch (e) {
         if (attempt < 2) continue;
         failed++;
@@ -563,6 +641,10 @@ async function generate(o) {
     }
     writeSidecar(o.root, topic.rel, sidecar);
     console.log(`ok   ${topic.rel} (${topic.headings.length} sections)`);
+    for (const c of capped) {
+      console.error(`CAP ${topic.rel}#${c.part}: "${c.value}" not added (${c.kind}(s) at its maximum of ${c.max})`);
+    }
+    drops += capped.length;
     let lower;
     try {
       lower = rankDrops(o.root, topic, sidecar, previous);
@@ -577,7 +659,7 @@ async function generate(o) {
   });
   console.log(`cost: $${cost.toFixed(4)}${failed ? `, ${failed} failed — rerun to retry them` : ""}`);
   if (drops) {
-    console.error(`${drops} previous question(s) rank lower; a rerun will not show them again — see this script's header`);
+    console.error(`${drops} CAP or RANK line(s); a rerun will not show them again — see this script's header`);
   }
   if (failed) process.exitCode = 1;
   else if (drops) process.exitCode = 2;
