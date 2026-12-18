@@ -34,8 +34,15 @@ function setup() {
   const topic = join(dir, 'kb', 'conventions', 'logging.md');
   const sidecar = join(dir, 'kb', '_meta', 'conventions', 'logging.json');
   let stderr = '';
+  const git = (...a) => spawnSync('git', a, { cwd: join(dir, 'kb'), stdio: 'ignore' });
   return {
     get stderr() { return stderr; },
+    // Commits the KB, so a later run finds the old text of a changed section in git.
+    commit: () => {
+      git('init', '-q');
+      git('add', '.');
+      git('-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'kb');
+    },
     write: (summary, body) => writeFileSync(topic, `---\ntitle: Logging\nsummary: ${summary}\n---\n\n# Logging\n\n${body}\n`),
     run: (tag, env = {}) => {
       writeFileSync(join(dir, 'log'), '');
@@ -68,16 +75,59 @@ test('generate: no model call when nothing changed; reordering, deleting or refl
   assert.deepEqual(questions(k.json()), ['g1 file', 'Format=g1 Format']);
 });
 
-test('generate: a summary-only edit renews only the file part, a section edit only that section', () => {
+test('generate: a summary edit adds to the file part only, a section edit to that section only, keeping theirs', () => {
   const k = setup();
   k.write('About logs.', `${LEVELS}\n\n${FORMAT}`);
   k.run('g1');
   k.write('About logging.', `${LEVELS}\n\n${FORMAT}`);
   assert.deepEqual(k.run('g2'), { status: 0, calls: 1 });
-  assert.deepEqual(questions(k.json()), ['g2 file', 'Levels=g1 Levels', 'Format=g1 Format']);
+  assert.deepEqual(k.json().file.questions, ['g1 file', 'g2 file']);
+  assert.deepEqual(k.json().sections.Levels.questions, ['g1 Levels']);
   k.write('About logging.', `${LEVELS}\n\n## Format\n\nTwo lines.`);
   assert.deepEqual(k.run('g3'), { status: 0, calls: 1 });
-  assert.deepEqual(questions(k.json()), ['g2 file', 'Levels=g1 Levels', 'Format=g3 Format']);
+  assert.deepEqual(k.json().file.questions, ['g1 file', 'g2 file']);
+  assert.deepEqual(k.json().sections.Format.questions, ['g1 Format', 'g3 Format']);
+});
+
+test('generate: a section that only lost sentences keeps its metadata with no model call, and says so', () => {
+  const k = setup();
+  k.write('About logs.', `${LEVELS}\n\n## Format\n\nOne line. No colors.`);
+  k.run('g1');
+  k.commit();
+  const before = k.json().sections.Format;
+  k.write('About logs.', `${LEVELS}\n\n## Format\n\nOne\nline.`);
+  assert.deepEqual(k.run('g2'), { status: 0, calls: 0 });
+  assert.deepEqual(k.json().sections.Format, before);
+  assert.match(k.stderr, /note conventions\/logging\.md#Format: questions kept, 1 sentence\(s\) removed/);
+  // The hash is renewed: the sidecar is current, a rerun has nothing to do.
+  assert.deepEqual(k.run('g3'), { status: 0, calls: 0 });
+  assert.equal(k.stderr, '');
+});
+
+test('generate: a section that gained and lost sentences adds to its metadata and notes the removed ones', () => {
+  const k = setup();
+  k.write('About logs.', `${LEVELS}\n\n## Format\n\nOne line. No colors.`);
+  k.run('g1');
+  k.commit();
+  k.write('About logs.', `${LEVELS}\n\n## Format\n\nOne line. Plain text.`);
+  assert.deepEqual(k.run('g2'), { status: 0, calls: 1 });
+  assert.deepEqual(k.json().sections.Format.questions, ['g1 Format', 'g2 Format']);
+  assert.match(k.stderr, /note conventions\/logging\.md#Format: questions kept, 1 sentence\(s\) removed/);
+});
+
+test('generate: an addition past a section\'s maximum is not added, exits 2 with a CAP line, sidecar written', () => {
+  const k = setup();
+  k.write('About logs.', `${LEVELS}\n\n${FORMAT}`);
+  k.run('g1');
+  const full = ['one line', 'log format', 'line layout', 'message shape'];
+  const j = k.json();
+  k.setRaw({ ...j, sections: { ...j.sections, Format: { questions: full, aliases: [] } } });
+  k.write('About logs.', `${LEVELS}\n\n## Format\n\nTwo lines.`);
+  assert.deepEqual(k.run('g2'), { status: 2, calls: 1 });
+  assert.deepEqual(k.json().sections.Format.questions, full);
+  assert.match(k.stderr,
+    /CAP conventions\/logging\.md#Format: "g2 Format" not added \(question\(s\) at its maximum of 4\)/);
+  assert.deepEqual(k.run('g3'), { status: 0, calls: 0 });
 });
 
 test('generate: a failed model call leaves the sidecar byte-identical and exits 1', () => {
@@ -100,14 +150,17 @@ test('generate: a current sidecar without hashes gets them, its generated text u
   assert.deepEqual(k.json(), { ...unhashed, file_hash: file, section_hashes: sections });
 });
 
-test('generate: a previous question its section no longer finds exits 2 with a RANK line, sidecar written', () => {
+test('generate: a previous question no section finds anymore exits 2 with a RANK line, sidecar written', () => {
   const k = setup();
   k.write('About logs.', `${LEVELS}\n\n${FORMAT}`);
-  k.run('zebra', { FAKE_NOHEAD: '1' });
-  k.write('About logs.', `${LEVELS}\n\n## Format\n\nTwo lines.`);
-  assert.deepEqual(k.run('g2', { FAKE_NOHEAD: '1' }), { status: 2, calls: 1 });
-  assert.match(k.stderr, /RANK conventions\/logging\.md#Format: "zebra" \d+ → gone \(dropped\)/);
-  assert.deepEqual(k.json().sections.Format.questions, ['g2']);
+  k.run('g1');
+  const j = k.json();
+  k.setRaw({ ...j, sections: { ...j.sections, Format: { questions: ['zebra'], aliases: [] } } });
+  // A renamed heading: its questions go to the model to place, and this one is placed nowhere.
+  k.write('About logs.', `${LEVELS}\n\n## Layout\n\nOne line.`);
+  assert.deepEqual(k.run('g2'), { status: 2, calls: 1 });
+  assert.match(k.stderr, /RANK conventions\/logging\.md#Format: "zebra" heading gone → gone \(dropped\)/);
+  assert.deepEqual(k.json().sections.Layout.questions, ['g2 Layout']);
   // The sidecar is current now: a rerun calls nothing and shows nothing, which is why RANK has its own code.
   assert.deepEqual(k.run('g3'), { status: 0, calls: 0 });
 });

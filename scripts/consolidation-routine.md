@@ -165,9 +165,10 @@ affected skill, old vs new.
   the PR body or run log, and judge only what your change adds.
 - A KB topic whose body, title or summary you changed fails `validate.mjs` until its search sidecar is
   regenerated: run `node scripts/kb-pipeline/gen-metadata.mjs --only <path under kb/>` (Haiku through
-  `claude -p`) for each, in the same commit and before the recall check — it edits the generated
-  questions of the sections you changed (and the file's, when its title or summary changed), so it too
-  changes what search finds. A `tests/kb-hooks/` probe failing after it, or a `RANK` line it prints (copy
+  `claude -p`) for each, in the same commit and before the recall check — it adds to the generated
+  questions of the sections you changed (and the file's, when its title or summary changed), keeping
+  theirs, so it too changes what search finds. A `tests/kb-hooks/` probe failing after it, or a `CAP` or
+  `RANK` line it prints (copy
   them verbatim whatever the exit code: a rerun shows nothing), is handled as that script's header says,
   never re-rolled. Never drop the edit for any of these alone, nor for a failed model call (exit 1): keep
   it and list the topic, the lines and that command under `## For a committer`.
