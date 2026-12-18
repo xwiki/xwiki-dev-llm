@@ -16,8 +16,12 @@ credential is set (see `kb/servers/index.md`); without one, give the developer t
   - `vote` — a formal decision. Its rules (who votes, minimum duration, veto, posting the result)
     are on [Committership](https://dev.xwiki.org/xwiki/bin/view/Community/Committership#HVoting):
     read them there before drafting a vote rather than recalling them.
+- **`documentation`** — add it *alongside* the type tag whenever the topic is about writing or
+  changing documentation: a page of xwiki.org's documentation, the Documentation Guide, the
+  Documentation application, or a fix that consists in editing any of them. When the draft is the
+  developer's, don't add it silently — tell them the topic looks like one and let them decide.
 - **Title**: the subject alone. **Never a type prefix** (`[Brainstorming]`, `Proposal:`, `[VOTE]`):
-  the tag already says it. Pass the tag in the tool's `tags` parameter.
+  the tag already says it. Pass the tags in the tool's `tags` parameter.
 
 ## Body
 
@@ -36,7 +40,7 @@ It posts under the developer's account. Before any create or edit call, show the
 
 ```
 Category: Development
-Tags:     brainstorming
+Tags:     brainstorming, documentation
 Title:    Committing an AGENTS.md in our repos
 Body:     <the full text>
 ```
