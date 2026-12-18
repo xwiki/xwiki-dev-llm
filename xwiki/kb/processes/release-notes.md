@@ -87,7 +87,9 @@ ReleaseNotes.Data.<Product>.<ShortVersion>.WebHome        ← ReleaseNotes.Code.
 ```
 
 - The release-note page carries `ReleaseNotes.Code.ReleaseNoteClass`: `product`, `version`,
-  `released`, `date`.
+  `released`, `date`, and since 2.9 the Manual QA Validation: `qaValidation` (static list `notTested`,
+  the default with no badge, / `validated` / `notValidated`) and `qaValidationDate`, stored in the class
+  format `dd/MM/yyyy` but listed as `yyyy-MM-dd` by `GET /xwiki/rest/wikis/xwiki/releasenotes?product=XWiki`.
 - **The "New and Noteworthy" list is not page content.** The page calls `{{releasenotechanges/}}`,
   which queries its child entry pages. Writing prose into the release-note page does not add an
   entry.

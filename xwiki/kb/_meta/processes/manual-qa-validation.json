@@ -1,0 +1,48 @@
+{
+  "file": {
+    "questions": [
+      "What does it mean when a XWiki version is marked Validated or Not validated by Manual QA?",
+      "Which known issues stop a XWiki release from being validated, like data loss or login broken?",
+      "Where is the manual QA validation status and date stored for a release note?",
+      "Does a later bug found in a version change its validated status?"
+    ],
+    "aliases": [
+      "QA sign-off",
+      "release QA approval",
+      "manual testing status",
+      "release validation badge",
+      "qaValidation"
+    ]
+  },
+  "sections": {
+    "Manual QA Validation of a release — meaning, criterion and storage": {
+      "questions": [
+        "What does Manual QA validated mean for a XWiki release, and which known issues block it?",
+        "Is a release still validated if a problem is found after the validation date?",
+        "When the first validated 10.x release comes out, which older LTS branches get dropped?",
+        "Where is the Manual QA validation status stored on a release note, and which object and fields hold it?",
+        "Does every Blocker stop a release from being validated, and what if a lower-priority bug meets the blocking criterion?"
+      ],
+      "aliases": [
+        "release QA sign-off",
+        "notValidated release",
+        "release note validation badge",
+        "qaValidation field",
+        "validated release blocker"
+      ]
+    }
+  },
+  "proposed": {
+    "related": [
+      "processes/release-notes.md",
+      "processes/release.md",
+      "testing/manual-tests.md"
+    ],
+    "applies-to": []
+  },
+  "source_hash": "ce0c5be270d9405a19ad845769a458cff1166a8feee3f94f71241db593137dde",
+  "file_hash": "63974a11ad4a66ac2493df62f6f8457bbceed878c5b7c9a7955388bffc9cec45",
+  "section_hashes": {
+    "Manual QA Validation of a release — meaning, criterion and storage": "c7c1dc217100c01f3ec20e5ec534a6c89a8ca35938c8af2b1e0bd26700932fb2"
+  }
+}

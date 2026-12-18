@@ -232,6 +232,9 @@ after the user's OK.
 Ask before deleting the test spaces, users and external-tool data the run created (keep them while
 findings are open, so the user can look), and stop only the instances the run started.
 
+When the run covered an XWiki version's whole test plan, offer `xwiki-manual-validate-release` to decide
+and record its Manual QA Validation.
+
 ## Re-test
 
 `plan.json` keeps the verdicts. A re-test of the same scope re-runs the items that are not
