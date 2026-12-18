@@ -179,7 +179,8 @@ test('a changed section shows the model its new sentences and the questions it i
   const answer = (n) => ({ file: { questions: ['f', 'g'], aliases: [] }, related: [], applies_to: [],
     sections: topic.headings.map((h) => ({ heading: h, questions: ['a', 'b', 'c', 'd', 'e'].slice(0, n), aliases: [] })) });
   const counts = (s) => Object.values(s.sections).map((m) => m.questions.length);
-  assert.deepEqual(counts(toSidecar(topic, answer(5), new Set(), fifths(previous))), [5, 4]);
+  // A changed section is not cut here: mergeSidecar caps its additions and reports the ones left out.
+  assert.deepEqual(counts(toSidecar(topic, answer(5), new Set(), ['Closing'])), [5, 4]);
   assert.deepEqual(counts(toSidecar(topic, answer(5), new Set())), [4, 4]);
 
   // A question another section answers better is not marked, and then no fifth is allowed.
@@ -243,6 +244,23 @@ test('mergeSidecar keeps a changed part\'s metadata and only adds the model\'s, 
   assert.deepEqual(capped2.filter((c) => c.kind === 'question'),
     [{ part: 'Format', kind: 'question', value: 'which layout', max: 4 },
       { part: 'Format', kind: 'question', value: 'are colors logged', max: 4 }]);
+
+  // The model repeats the four as it was told not to, then adds one: the addition is reported, not lost.
+  const echoed = { ...fresh, sections: { ...fresh.sections, Format: { questions: [...full.questions, 'new one'],
+    aliases: [] } } };
+  const capped3 = [];
+  const answer = { file: fresh.file, related: [], applies_to: [], sections: Object.entries(echoed.sections)
+    .map(([heading, m]) => ({ heading, ...m })) };
+  const { toSidecar } = await import('../../scripts/kb-pipeline/gen-metadata.mjs');
+  mergeSidecar(v2, toSidecar(v2, answer, new Set(), ['Format']), { ...old, sections: { ...old.sections, Format: full } },
+    atMax, capped3);
+  assert.deepEqual(capped3, [{ part: 'Format', kind: 'question', value: 'new one', max: 4 }]);
+
+  // A copy of a kept question differing only in case or punctuation is not an addition.
+  const reworded = { ...fresh, sections: { ...fresh.sections, Format: { questions: ['Curated q?', 'new q'],
+    aliases: ['FMT'] } } };
+  assert.deepEqual(mergeSidecar(v2, reworded, old, previous).sections.Format,
+    { questions: ['curated q', 'which layout', 'new q'], aliases: ['fmt'] });
 
   // A section that only lost sentences keeps its metadata verbatim, whatever the model answered.
   const cut = { ...previous, added: { Format: [] } };

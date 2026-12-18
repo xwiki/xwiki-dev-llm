@@ -104,6 +104,17 @@ test('generate: a section that only lost sentences keeps its metadata with no mo
   assert.equal(k.stderr, '');
 });
 
+test('generate: a section that gained and lost sentences adds to its metadata and notes the removed ones', () => {
+  const k = setup();
+  k.write('About logs.', `${LEVELS}\n\n## Format\n\nOne line. No colors.`);
+  k.run('g1');
+  k.commit();
+  k.write('About logs.', `${LEVELS}\n\n## Format\n\nOne line. Plain text.`);
+  assert.deepEqual(k.run('g2'), { status: 0, calls: 1 });
+  assert.deepEqual(k.json().sections.Format.questions, ['g1 Format', 'g2 Format']);
+  assert.match(k.stderr, /note conventions\/logging\.md#Format: questions kept, 1 sentence\(s\) removed/);
+});
+
 test('generate: an addition past a section\'s maximum is not added, exits 2 with a CAP line, sidecar written', () => {
   const k = setup();
   k.write('About logs.', `${LEVELS}\n\n${FORMAT}`);

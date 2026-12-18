@@ -23,10 +23,10 @@
 //
 // Added to, never rerolled: the questions and aliases are partly curated by hand, so the code keeps a
 // changed part's previous ones, word for word and in their order, and takes from the model only what it
-// adds. A changed section whose old text git has (found by the recorded hash) and whose change adds no
-// sentence — sentences removed or re-wrapped only — keeps its metadata with no model call for it, the
-// removed sentences counted in a `note` line, since a question they answered is now to drop by hand.
-// One whose old text is not found (logged as a `note`) can't be shown to add nothing, so it goes to the
+// adds (one differing only in case or punctuation is not new). A changed section whose old text git has
+// (found by the recorded hash) and whose change adds no sentence — sentences removed or re-wrapped only —
+// keeps its metadata with no model call for it. Any changed section that lost sentences gets a `note`
+// line counting them, since a question they answered is now to drop by hand. One whose old text is not found (logged as a `note`) can't be shown to add nothing, so it goes to the
 // model like a section with new sentences, which are listed to it and get a question. The previous
 // questions a part ranks first for are marked; when all four of a section's are, the new question is
 // its fifth, the only case the code lets a section have five. An addition past a part's maximum
@@ -40,8 +40,8 @@
 // RANK lines the same run printed.
 //
 // After a `CAP` line: replace a previous question by hand when the new one matters more, or leave it.
-// After a `RANK` line or a tests/kb-hooks/ probe failure: a dropped question the text no longer answers
-// is expected; otherwise put the question back in the sidecar by hand (the validator checks hashes, not
+// After a `RANK` line or a tests/kb-hooks/ probe failure: a question a gone heading had, placed nowhere,
+// is expected when the text no longer answers it; otherwise put the question back in the sidecar by hand (the validator checks hashes, not
 // wording). Whatever is not fixed, the change lists verbatim in its PR (or run report) for a committer.
 // Never regenerate to make it pass: that tunes the KB to the probes. Residual risk: kb-search counts a
 // file's questions in every section of that file, so regenerating them can move other files' probes.
@@ -176,9 +176,10 @@ function previousBlock(previous) {
   if (!parts.length && !gone.length) return "";
   const changed = parts.length ? `
 These parts had metadata before their text changed. Their questions and aliases are kept as they are,
-whatever you return: return them unchanged, then add what the new text answers that they miss — at least
-one question asking for what its new sentences say, when listed. Don't reword them into new ones: a
-reworded question is added as a duplicate. When a part is already at its maximum, add nothing to it:
+whatever you return: return only what you add to them — what the new text answers that they miss, and
+at least one question asking for what its new sentences say, when listed. Don't reword theirs into new
+ones: a reworded question is added as a duplicate. With nothing to add to a part, return two of its
+questions as they are (a repeated one is ignored):
 ${parts.map(([name, m, heading]) => line(name, m) + detail(m, heading)).join("\n")}
 ` : "";
   const moved = gone.length ? `
@@ -449,11 +450,17 @@ export function mergeSidecar(topic, fresh, old, previous = { file: null, section
     source_hash: bodyHash(topic.text) };
 }
 
-/** `before` followed by the entries of `now` it lacks, up to `max`; the ones past it go to `capped`. */
+/**
+ * `before` followed by the entries of `now` it lacks (compared ignoring case and punctuation), up to
+ * `max`; the ones past it go to `capped`.
+ */
 function extend(part, kind, before = [], now = [], max, capped) {
+  const key = (v) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const out = [...before];
+  const seen = new Set(out.map(key));
   for (const value of now) {
-    if (out.includes(value)) continue;
+    if (seen.has(key(value))) continue;
+    seen.add(key(value));
     if (out.length < max) out.push(value);
     else capped.push({ part, kind, value, max });
   }
@@ -465,9 +472,10 @@ const sameEntries = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length =
 
 /**
  * Turns the model's answer into the sidecar object, or throws when it does not fit the topic. A section
- * keeps SECTION_QUESTIONS questions, one more when listed in `fifth`.
+ * keeps SECTION_QUESTIONS questions, except one listed in `open` (a changed part, whose additions
+ * `mergeSidecar` caps and reports).
  */
-export function toSidecar(topic, answer, known, fifth = []) {
+export function toSidecar(topic, answer, known, open = []) {
   if (answer.sections.length !== topic.headings.length) {
     throw new Error(`${answer.sections.length} sections returned for ${topic.headings.length}`);
   }
@@ -475,7 +483,7 @@ export function toSidecar(topic, answer, known, fifth = []) {
   const sections = {};
   topic.headings.forEach((heading, i) => {
     const s = answer.sections.find((x) => x.heading.trim() === heading) || answer.sections[i];
-    sections[heading] = { questions: clean(s.questions).slice(0, SECTION_QUESTIONS + (fifth.includes(heading) ? 1 : 0)),
+    sections[heading] = { questions: open.includes(heading) ? clean(s.questions) : clean(s.questions).slice(0, SECTION_QUESTIONS),
       aliases: clean(s.aliases) };
   });
   return {
@@ -611,8 +619,8 @@ async function generate(o) {
       console.error(`note ${topic.rel}#${h}: old text not in the last ${HISTORY_DEPTH} commits of git (shallow `
         + "clone, renamed file, uncommitted): no new sentences");
     }
-    for (const h of cutOnly(previous)) {
-      const n = previous.removed?.[h]?.length || 0;
+    for (const [h, gone] of Object.entries(previous.removed || {})) {
+      const n = gone.length;
       if (n) {
         console.error(`note ${topic.rel}#${h}: questions kept, ${n} sentence(s) removed — drop by hand a question `
           + "the text no longer answers");
@@ -630,7 +638,7 @@ async function generate(o) {
       try {
         const env = await claude(prompt(topic, all, previous), o.model);
         cost += env.total_cost_usd || 0;
-        sidecar = mergeSidecar(topic, toSidecar(topic, env.structured_output, known, fifths(previous)), old,
+        sidecar = mergeSidecar(topic, toSidecar(topic, env.structured_output, known, Object.keys(previous.sections)), old,
           previous, capped);
       } catch (e) {
         if (attempt < 2) continue;
