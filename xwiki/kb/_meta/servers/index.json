@@ -101,18 +101,18 @@
     "related": [
       "servers/jenkins.md",
       "servers/jira.md",
-      "servers/develocity.md",
+      "conventions/versioning.md",
       "sonarqube/verification.md"
     ],
     "applies-to": []
   },
-  "source_hash": "e232d40c4a16a7431a8cb7f6e63fbce93a195db00083772061b0931b29707e4c",
+  "source_hash": "314120f2dcaaca4a026177a095d79935869b6c61e4ac94d2c7711d8da5eb2129",
   "file_hash": "45fda19810c700c3521446cb33506fe75a450902af5989df5f8c50b3c0b8faec",
   "section_hashes": {
     "XWiki development server ecosystem": "b01da2f6d80d820436a4109464c1861c36c710f5988c424d98e84b673130388f",
     "Server map": "073aeb8e9c490d6a158661e6c84fed32278770e8642842574d6fd705b3506ade",
     "What has MCP today vs. `curl`-only": "34e2f425f3bce52b1b06f9529190fb7f22d14d0abecfa3eed7d43355d674a06e",
-    "Accessing / writing to the XWiki-run sites via REST": "7af1227c78c575f197dec2b9fc461d0ba713ec042901b1bea3d19752d7d9b949",
+    "Accessing / writing to the XWiki-run sites via REST": "67ef04619894472bed74abf27409d0e3fef561da06813333446a354343e5f145",
     "Posts an LLM co-wrote": "c4d324195fb2aaf53822183821390f35a9b2aac46cae1f50833b624011c4aa28",
     "Verifying volatile facts": "0098908c623e3d2dddcfb3fedfe382567bca7343e23c4fa789b59f1e775d5523"
   }

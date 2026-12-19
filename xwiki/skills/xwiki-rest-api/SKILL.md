@@ -279,5 +279,9 @@ and a link to its REST resource — feed that link back into use case 1 to fetch
   login — on xwiki.org see the KB's `servers/index.md`); with it, that user lacks the right on the page
   or the wiki is read-only. A `403` (body `Invalid or missing form token.`) is a missing/stale CSRF
   token — see the `XWiki-Form-Token` note under Fundamentals.
+- **Writing through `/bin/` when REST ignores the login** (the KB's `servers/index.md` says when): in
+  one cookie session (`curl -c jar -b jar`, the form token being session-bound), `GET
+  /xwiki/bin/edit/<Space>/<Page>?editor=wiki`, then `POST` to `/xwiki/bin/save/<Space>/<Page>` its
+  `form_token` with `content` and `comment`; read the page back over REST.
 - The XML representations conform to the [REST model XSD](https://github.com/xwiki/xwiki-platform/blob/master/xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-model/src/main/resources/xwiki.rest.model.xsd);
   full endpoint reference: https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiRESTfulAPI
