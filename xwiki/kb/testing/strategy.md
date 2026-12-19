@@ -103,9 +103,9 @@ method where possible. No `public` on the class, the test methods or JUnit lifec
   `AllIT`, which is how CI runs it.
   (https://dev.xwiki.org/xwiki/bin/view/Community/Testing/DockerTesting/#HScenarios,
   https://dev.xwiki.org/xwiki/bin/view/Community/Testing/DockerTesting/#HTestReference)
-- **The scenario runs as the user with the least rights it needs**: guest only for flows that save
-  nothing (view, login, register); a simple user, at least for anything that saves a page; a simple
-  user with script right for scripting features needing no admin right; a real admin
+- **The scenario runs as the user with the least rights it needs**: guest when it is about what a
+  guest can do (viewing, logging in, or editing once guests have the edit right); a simple user for
+  what a logged-in user does, and when the stored author is asserted; a simple user with script right for scripting features needing no admin right; a real admin
   (`createAdminUser()`) when it needs admin right; an admin with programming rights only when the
   feature needs them; superadmin only to test the superadmin feature itself. Superadmin bypasses the
   rights checks, has programming rights and no profile or group, so it hides a missing right, a
