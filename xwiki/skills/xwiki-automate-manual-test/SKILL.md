@@ -96,10 +96,11 @@ feature; if it is not the current repo, stop and tell the user which one it is. 
 - **Cover the intent, not each click.** Every meaningful step and every expected result gets an
   assertion; setup the manual test does by hand (creating pages, users, rights) is done through
   `TestUtils`/REST when that is not what the test is about.
-- **Run it as the manual test's `userType`** (a simple user, an admin — not superadmin when the test
-  says admin), or list the difference as a gap.
-- **Make the mapping readable in the code**: the method's Javadoc links the manual test page, and a
-  short `// Step N: …` comment marks where each manual step is done, numbered as on test.xwiki.org.
+- **Run it as the users the steps name** (not superadmin when they say admin; who, from steps and
+  `userType`: `kb/testing/manual-tests.md`), or list the difference as a gap.
+- **The method's Javadoc is the scenario**, read without the manual test (deleted once automated):
+  the behaviour it guarantees, an `<ol>` of the steps as the test does them, the manual test as
+  `@see`. Code comments say why, not which step.
 - Steps you cannot cover are kept as a list, with the reason, for the table.
 
 ### 5. Prove it
@@ -123,7 +124,7 @@ The other configurations the issue names are left to the CI matrix; say so in th
 
 Build the coverage list that goes in the PR body — a `- [ ]` task list, the only checkboxes GitHub
 lets a reader tick: one item per manual step and per expected result, the text **quoted** from
-test.xwiki.org, plus one item for the `userType` the test runs as, then the test method with a link
+test.xwiki.org, plus one item for the users the test runs as, then the test method with a link
 to its lines, then a verdict:
 
 - **what the assertion checks, in plain words** ("checks the page shows the title *Foo*");
