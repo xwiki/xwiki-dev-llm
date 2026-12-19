@@ -8,7 +8,7 @@ sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy
   - https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiRESTfulAPI#HAuthentication
 provenance: official
-last-confirmed: 2026-12-09
+last-confirmed: 2026-12-19
 related: [servers/jenkins.md, servers/jira.md, servers/develocity.md, sonarqube/verification.md]
 ---
 
@@ -94,11 +94,16 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   store the developer points at.
 - **An unexpected `401` on xwiki.org: read the `XWiki-User` header** (`xwiki-rest-api` skill).
   **Present**: a right was refused — read-only during an announced upgrade (wait), else the user
-  lacks the right on that page. **Absent**, with the right credentials: the failed-login captcha
-  (`XWiki.Authentication.Configuration`: 3 rejections within 300 s lock the username with **no
-  expiry**, until a browser login answers it or the node restarts; each node counts on its own, so
-  another node can look unlocked). Stop at that first `401` (each retry is a failure)
-  and ask for a browser login.
+  lacks the right on that page. **Absent**: REST did not take the login, which has two causes;
+  tell them apart with one authenticated `GET /xwiki/bin/edit/<page>?editor=wiki`, whose HTML
+  carries `data-xwiki-user-reference` when the login works. **The `/bin/` login works**: REST is
+  ignoring Basic auth (seen on the whole farm, REST answering as guest while `/bin/` logged in
+  with the same credentials): write through `/bin/save/<page>` instead, a form `POST` with
+  `content`, `comment` and the `form_token` of that edit page, then read the page back over REST.
+  **It fails too**: the failed-login captcha (`XWiki.Authentication.Configuration`: 3 rejections
+  within 300 s lock the username with **no expiry**, until a browser login answers it or the node
+  restarts; each node counts on its own, so another node can look unlocked). Stop at that first
+  `401` (each retry is a failure) and ask for a browser login.
 - **Just after an upgrade, a starting node answers a Tomcat HTML `404`** on valid URLs: retry.
 - **Render test, no write:** edit a missing page (`/bin/edit/Sandbox/X?editor=wiki`),
   Preview, Cancel: creates nothing. Set it via `.CodeMirror` `.CodeMirror.setValue()`, not the
