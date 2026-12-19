@@ -104,13 +104,16 @@ method where possible. No `public` on the class, the test methods or JUnit lifec
   (https://dev.xwiki.org/xwiki/bin/view/Community/Testing/DockerTesting/#HScenarios,
   https://dev.xwiki.org/xwiki/bin/view/Community/Testing/DockerTesting/#HTestReference)
 - **The scenario runs as the user with the least rights it needs**: guest when it is about what a
-  guest can do (viewing, logging in, or editing once guests have the edit right); a simple user for
-  what a logged-in user does, and when the stored author is asserted; a simple user with script right for scripting features needing no admin right; a real admin
-  (`createAdminUser()`) when it needs admin right; an admin with programming rights only when the
-  feature needs them; superadmin only to test the superadmin feature itself. Superadmin bypasses the
-  rights checks, has programming rights and no profile or group, so it hides a missing right, a
-  dependency on the author's rights and a broken profile or group feature. Fixtures and cleanup may
-  keep superadmin. In flavor tests `XWikiAdminGroup` has programming rights, so `Admin` has them too.
+  guest can do (viewing, logging in, registering, or editing once guests have the edit right); a
+  simple user (`createUserAndLogin(...)` or one the test creates) for what a logged-in user does; a
+  simple user with script right for scripting features needing no admin right; a real admin
+  (`createAdminUser()`) when it needs admin right; an admin with programming rights
+  (`createAdminUser(true)`) only when the feature needs them; superadmin only to test the superadmin
+  feature itself. Superadmin bypasses the rights checks, has programming rights and no profile or
+  group, so it hides a missing right, a dependency on the author's or on programming rights, and a
+  broken profile or group feature. Fixtures and cleanup may keep superadmin. A test asserting the
+  stored author of a change logs in as a named user and asserts that user. In flavor tests
+  `XWikiAdminGroup` has programming rights, so `Admin` has them too.
   (https://dev.xwiki.org/xwiki/bin/view/Community/Testing/DockerTesting/#HUsers)
 - **A test knows nothing of the HTML or JavaScript — the page-object boundary** — a functional test
   (`*IT.java`) drives *and inspects* the UI only through page objects, in the user's terms. Any
