@@ -78,10 +78,10 @@
     ],
     "applies-to": []
   },
-  "source_hash": "b61cf64b52063f288a0d793eb8caf69686578c8cd869d28e85623067ba91255b",
+  "source_hash": "d7efaae98ae9d71f4f73836deb4d870e2785c8f8eec10e4537da7420d98e603b",
   "file_hash": "e2cd099f5ba5822ee67e8edd56535938a23218731b7ee3c58cf6d532f588aba6",
   "section_hashes": {
-    "Manual tests on test.xwiki.org — data model and automation status": "214429b828251d1369a168cb7169fd72d3bb552595bfd87ef863cfc695f5a9b0",
+    "Manual tests on test.xwiki.org — data model and automation status": "8028d12a9b14d92cca7bcaa13001b1cc8526435a18c0ff96574216e0afea6674",
     "Reading it over REST": "30e436fcf003ae324ff0f4660eec2783d80708a3bc06be6d678e749893bbbb26",
     "Automation status": "0dfd389882f8d37c4aaecd9fcaaa4b98ad2211b7cf1362763f9229d6ae9d3f59",
     "Matching a manual test to its automation issue": "d5e7853480985607900559279ce782dc5817b7c8bc3e50ef026096a67832e57c"
