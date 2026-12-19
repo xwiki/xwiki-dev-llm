@@ -94,11 +94,13 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   store the developer points at.
 - **An unexpected `401` on xwiki.org: read the `XWiki-User` header** (`xwiki-rest-api` skill).
   **Present**: a right was refused — read-only during an announced upgrade (wait), else the user
-  lacks the right on that page. **Absent**, with the right credentials: the failed-login captcha
-  (`XWiki.Authentication.Configuration`: 3 rejections within 300 s lock the username with **no
-  expiry**, until a browser login answers it or the node restarts; each node counts on its own, so
-  another node can look unlocked). Stop at that first `401` (each retry is a failure)
-  and ask for a browser login.
+  lacks the right on that page. **Absent**, with the right credentials: either REST is not taking a
+  login that `/bin/` takes, or the failed-login captcha (`XWiki.Authentication.Configuration`: 3
+  rejections within 300 s lock the username with **no expiry**, until a browser login answers it or
+  the node restarts; each node counts on its own, so another node can look unlocked). Make one
+  authenticated `GET /xwiki/bin/edit/<page>?editor=wiki`, the only request after that `401`: its
+  HTML carries `data-xwiki-user-reference` when the login works, and then write through `/bin/`
+  (`xwiki-rest-api` skill); otherwise stop and ask for a browser login.
 - **Just after an upgrade, a starting node answers a Tomcat HTML `404`** on valid URLs: retry.
 - **Render test, no write:** edit a missing page (`/bin/edit/Sandbox/X?editor=wiki`),
   Preview, Cancel: creates nothing. Set it via `.CodeMirror` `.CodeMirror.setValue()`, not the
