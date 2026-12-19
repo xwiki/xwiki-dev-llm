@@ -96,11 +96,11 @@ feature; if it is not the current repo, stop and tell the user which one it is. 
 - **Cover the intent, not each click.** Every meaningful step and every expected result gets an
   assertion; setup the manual test does by hand (creating pages, users, rights) is done through
   `TestUtils`/REST when that is not what the test is about.
-- **Run it as the users the steps name** (not superadmin when they say admin; who, from steps and
-  `userType`: `kb/testing/manual-tests.md`), or list the difference as a gap.
-- **The method's Javadoc is the scenario**, read without the manual test (deleted once automated):
-  the behaviour it guarantees, an `<ol>` of the steps as the test does them, the manual test as
-  `@see`. Code comments say why, not which step.
+- **Run it as the users the steps name, each with the least rights the steps need**
+  (`kb/testing/manual-tests.md`, `kb/testing/strategy.md`), or list the difference as a gap.
+- **The method's Javadoc is the scenario**, read without the manual test (QA stops running it once
+  automated): the behaviour it guarantees, an `<ol>` of the steps as the test does them, the manual
+  test as `@see`. No step-number comments.
 - Steps you cannot cover are kept as a list, with the reason, for the table.
 
 ### 5. Prove it

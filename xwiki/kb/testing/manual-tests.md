@@ -21,7 +21,7 @@ reviewed for automation, and what to record once it is automated: the "Manual te
 strategy" section of the Manual Test Strategy page.
 
 - **A test** is a page with a `QA.TestClass` object. The steps are the page content; the object holds `expectedResult`, `userType`, `wikiType` and `deprecated` (a test dropped instead of automated). A dropped test often leaves the flag unset, saying `Deprecated` only in its or its space's title: treat that as deprecated.
-- **The steps say who does what; `userType` does not.** A test that needs a second user names it in its steps ("log in with another user", "create U2 and log in with it", "log out"), whatever its `userType`. `user` or `admin` names the user to run as. `both`, the most common value, mostly means anyone: most `both` tests name no user, and some cannot run as a simple user at all (installing an extension). Run a `both` test as the users its steps name, as a simple user when they name none.
+- **The steps say who does what; `userType` is only a hint.** A test that needs a second user names it in its steps ("log in with another user", "create U2 and log in with it", "log out"), whatever its `userType`. When the steps name no user, `user` or `admin` says who runs it (`admin` is a real admin, never superadmin). `both`, the most common value, mostly means anyone: most `both` tests name no user, so they run as the user with the least rights their steps need ([[strategy]]).
 - **A run** is a `QA.ExecutionClass` object, stored not on the test page but on
   `TestReportingExecutions.<test page full name><major version>`: one page holds every run of that
   test for one major version. `product` is a page reference whose dots are escaped, so a
