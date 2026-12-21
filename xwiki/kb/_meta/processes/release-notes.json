@@ -60,7 +60,6 @@
         "ReleaseNoteClass",
         "EntryClass",
         "Entry###",
-        "What's New",
         "release notes page"
       ]
     },
@@ -107,13 +106,13 @@
     ],
     "applies-to": []
   },
-  "source_hash": "c86a5e88dd30578d8fb837e3213303c327afb61b5f28beaa5d7fdb82d6ef9391",
+  "source_hash": "8715f64423abb533843557ea8d55d013f1dac903257575ce2ff6f121368c626e",
   "file_hash": "33f6e1333cc0a46698b1662c4ed675f2cfa12927a3411511995bd7dfe625b5d2",
   "section_hashes": {
     "Release notes and the documentation fields of an issue": "d6c4528a4b197b439755fc0cb8e6d4ce6472cd5e910a90c6238c6d7eed937aa5",
     "The two JIRA fields": "9f59d644d4d8a7ca603b6fd2a707ce6cad0998264bd02a8b8288546b699666ac",
     "Extensions not bundled in XWiki Standard": "f185dcef2116d514352d31d09179c96761bfe6526bebf6ae1c45f68ad2ce5768",
-    "How a release note is stored": "4f8a62dbe582c6519beeaad0161fb0e620ec30379f5b30e64a553dc694318c21",
+    "How a release note is stored": "337f08a6ebe7ec63e0c61681ac457c7c5b035b944ad7431eb74882f47b5cfc75",
     "The REST endpoints (since Release Notes Application 2.7)": "92c5f674fd5d6df1ea8eb235bc5d44803aaaa4c9847c7df824fe451fd5fe5af1",
     "Writing an entry": "9cb17faddddf7d6fb066160936efea892bc02257120e0a26006a6e58620c75a5",
     "Access": "b3f3539a1de88a4f1169274000e6eff1c0e4955022b4b9762767f7437f247ba5"
