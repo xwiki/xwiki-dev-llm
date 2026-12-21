@@ -80,7 +80,8 @@ complete every section meaningfully:
 - Assign the committer who will do the final merge; ping reviewers for parts outside their
   expertise. Dependency-upgrade PR default assignees: webjar Maven → @mflorea,
   non-webjar Maven → @tmortagne, npm → @manuelleduc.
-- Reserved branch names: `master`/`main`, `stable-xxx`. Cross-repo changes use a shared
+- Reserved branch names, even as a prefix (CI fully builds any `stable-*` as a maintained branch):
+  `master`/`main`, `stable-xxx`; a backport goes through `xwiki-backport`. Cross-repo changes use a shared
   `feature-deploy-xxx` branch in each repo — keep it until every repo's PR is merged, and never commit
   its branch version (`kb/processes/feature-deploy-branches.md`).
 - Merge with `gh pr merge <url> --squash --delete-branch`: backports cherry-pick the merge commit,
