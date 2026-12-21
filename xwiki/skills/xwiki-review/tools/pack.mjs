@@ -100,6 +100,8 @@ export function renderPriorComments(comments, maxBytes = 30000) {
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...opts });
 const git = (...args) => run('git', args);
+// The paths are read from the `diff --git a/… b/…` headers, which diff.noprefix or diff.mnemonicprefix change.
+const PREFIXES = ['--src-prefix=a/', '--dst-prefix=b/'];
 const ghJson = (args) => JSON.parse(run('gh', args));
 const ghApi = (path) => ghJson(['api', '--paginate', '--slurp', path]).flat();
 
@@ -190,12 +192,12 @@ async function main(argv) {
   }
 
   if (head) {
-    diff = git('diff', `${base}..${head}`);
+    diff = git('diff', ...PREFIXES, `${base}..${head}`);
   } else {
     base = 'HEAD';
-    diff = git('diff', 'HEAD');
+    diff = git('diff', ...PREFIXES, 'HEAD');
     for (const f of git('ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean)) {
-      try { git('diff', '--no-index', '/dev/null', f); } catch (e) { diff += e.stdout; } // exit 1 = differences
+      try { git('diff', ...PREFIXES, '--no-index', '/dev/null', f); } catch (e) { diff += e.stdout; } // exit 1 = differences
     }
   }
   const paths = [...diff.matchAll(/^diff --git a\/\S+ b\/(\S+)$/gm)].map((m) => m[1]);

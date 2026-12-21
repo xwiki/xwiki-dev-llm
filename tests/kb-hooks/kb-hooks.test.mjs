@@ -22,6 +22,8 @@ const script = join(dirname(fileURLToPath(import.meta.url)), '../../xwiki/script
 function gitRepo(origin) {
   const dir = mkdtempSync(join(tmpdir(), 'kb-hooks-repo-'));
   execFileSync('git', ['init', '-q', dir]);
+  // A developer's diff prefix setting must not change what the hooks read.
+  execFileSync('git', ['-C', dir, 'config', 'diff.mnemonicprefix', 'true']);
   if (origin) execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', origin]);
   return dir;
 }

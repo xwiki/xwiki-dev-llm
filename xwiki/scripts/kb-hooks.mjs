@@ -373,7 +373,7 @@ function workTreeAdditions(root, base, untracked) {
   let files;
   let added = [];
   try {
-    files = diffAdditions(git(root, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=d", base]));
+    files = diffAdditions(git(root, ["diff", "--src-prefix=a/", "--dst-prefix=b/", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=d", base]));
     if (untracked) added = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
   } catch {
     return null;
