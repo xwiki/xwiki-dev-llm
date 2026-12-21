@@ -8,7 +8,9 @@ or an issue in scope has one among its Fix Versions; SKILL.md §1 says why no en
 fixes the bug, and an improvement needs its entry here as much as anywhere**. Every issue in one
 is also fixed forward, so its Fix Version list names the `.0` or RC version too, and *that* is where
 its entry goes and renders. The bugfix note is not left silent: its `{{jira}}` list covers the issue
-by summary, and the feature note carries the prose.
+by summary, and the feature note carries the prose. **Except for a bugfix release that comes out
+before the next version's first release** (`X.10.1`, `X.10.2`): that version's note starts after it,
+so the issue gets no entry anywhere (`kb/processes/release-notes.md#How a release note is stored`).
 
 So the triage row for a bugfix sweep carries the RC alongside the bugfix version, and its release
 status with it — an entry against an **already-released** note is a retroactive edit and needs the
