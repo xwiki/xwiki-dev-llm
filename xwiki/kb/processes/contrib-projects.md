@@ -9,6 +9,7 @@ sources:
   - https://contrib.xwiki.org/xwiki/bin/view/Main/RequestingAProject
   - https://contrib.xwiki.org/xwiki/bin/view/Main/Administration
   - https://contrib.xwiki.org/xwiki/bin/view/Main/Committers
+  - https://contrib.xwiki.org/xwiki/bin/view/Main/ReleasingAProject
 provenance: official
 last-confirmed: 2026-12-09
 related: [conventions/naming.md, processes/module-lifecycle.md, servers/jira.md, conventions/versioning.md]

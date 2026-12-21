@@ -162,11 +162,11 @@ result, a bookmark or a link, none of which carry the surrounding context.
   they should now see* — "The macro is inserted in the page, as follows:" plus the screenshot (or the
   code macro, when the result is text, or the produced output on a Developer page). No check catches its
   absence.
-- **Reference** — prefer **tables**, keep it concise. An API reference may instead give each element
+- **Reference** — structured data **must** be in **tables**, which **should** be concise. An API reference may instead give each element
   a section with a code macro; either way it documents each element's purpose, parameters, types,
   supported and default values, and return value. Avoid a `name: meaning` bullet list — a table in
   disguise; `docpages.py lint` flags it, advisory.
-- **Explanation** — explain concepts, limitations, consequences, and background; link to the How-tos
+- **Explanation** — explain concepts, limitations, consequences, and background; it **should** link to the How-tos
   applying the concept and the References pinning down its details.
 - **A topic page** — top of a tree, with children — **must be an Explanation**.
 
@@ -383,7 +383,7 @@ Use the guide for the authoring rules, and that page for what each structure fie
 
 ## Documentation style
 
-- **Syntax** — write content in XWiki syntax. **Avoid HTML**; use XWiki syntax instead. Per the
+- **Syntax** — write content in XWiki syntax. **Never HTML**; use XWiki syntax instead. Per the
   guide's [Documentation Style](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle/)
   "Syntax" section.
 - **No inline styles** — do not write `(% style="font-family:…" %)` or similar; pages carry **content
@@ -674,7 +674,7 @@ own two sections below.
   `{{html}}`, so `<…>` placeholders need no escaping.
 - **Copy-pasted content carries non-breaking spaces (`\xa0`)**, which defeat exact-string matching and
   look like double spaces. Match on line prefixes rather than whole-string equality.
-- **An image inside a list item must be wrapped in `(((…)))`.** Writing the `{{image}}` macro on its
+- **An image or a table inside a list item must be wrapped in `(((…)))`.** Writing the `{{image}}` macro on its
   own line after a list item ends the list and starts a second one, leaving the image outside the
   item. `* Item 2(((` + the macro + `)))` keeps it inside. Per the guide's
   [Documentation Style](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle/)
@@ -746,11 +746,11 @@ an advanced "build your own image" How-to can easily precede the pages that tell
 
 The authority is the guide's
 [Documentation Navigation Panel](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationNavigationPanel/):
-top-level nodes **must** be pinned, ordered by "usability, relevance, and importance"; other pages
-pinned "where it makes sense"; **type landing pages** (a distinct thing from ordinary pages) are
-pinned in Diataxis order Tutorial → How-to → Reference → Explanation; and a node is pinned **in full
-or not at all**, since a partial pin leaves the rest sorting alphabetically underneath the pinned
-ones, which is worse than either extreme because it looks deliberate.
+an audience root **must** be pinned as Get Started, then its top-level pages in the order a reader
+needs them, then **last** its **type landing pages**, in Diataxis order Tutorial → How-to →
+Reference → Explanation; other levels **could** be; and a node is pinned **in full
+or not at all**, since a partial pin leaves the rest sorted alphabetically below the pinned
+ones, which looks unintentional and confusing.
 
 One further rule, established in practice and **not** stated in the guide:
 

@@ -7,6 +7,7 @@ summary: Line length, license headers, Javadoc form, file encoding, Optional and
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HAlwayswriteJavadoconseverallines
+  - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaScriptCodeStyle
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HCopyrightheaderinsourcefiles
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HFileencoding
 provenance: official

@@ -643,11 +643,11 @@
   },
   {
     "id": "D16",
-    "fact": "\"You must link XWiki concepts to their corresponding documentation pages whenever such documentation exists… The link should be applied to the relevant wording within the sentence, rather than added as a separate or generic link\".",
+    "fact": "\"You must link XWiki concepts to their corresponding documentation pages whenever such documentation exists… The link must be applied to the relevant wording within the sentence, rather than added as a separate or generic link\".",
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle",
-        "version": "7.3",
+        "version": "7.19",
         "sections": [
           "Linking"
         ]
@@ -660,11 +660,11 @@
   },
   {
     "id": "D17",
-    "fact": "\"Pages must be written in xwiki/2.1 syntax\"; when converting a page from 2.0 to 2.1, \"look at the end result and check for conversion errors\".",
+    "fact": "\"Pages must be written in xwiki/2.1 syntax\"; when converting a page from 2.0 to 2.1, \"you should look at the end result and check for conversion errors\".",
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle",
-        "version": "7.3",
+        "version": "7.19",
         "sections": [
           "Syntax"
         ]
@@ -694,11 +694,11 @@
   },
   {
     "id": "D19",
-    "fact": "\"Keep How-to instructions generic and applicable across different systems and configurations. If a step applies only to a specific system, platform, or configuration, clearly indicate its scope (e.g., \"If you are using Linux, ...\").\"",
+    "fact": "\"How-to instructions must stay generic and applicable across different systems and configurations. A step that applies only to a specific system, platform, or configuration must clearly indicate its scope (e.g., \"If you are using Linux, ...\").\"",
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/Diataxis/ApplyDiataxis",
-        "version": "1.34",
+        "version": "1.50",
         "sections": [
           "How-to"
         ]
@@ -1017,6 +1017,23 @@
     "note": "Bootstrap 3's `.hidden` class is the reflex in an XWiki skin; `aria-hidden` is overused."
   },
   {
+    "id": "S23",
+    "fact": "In JavaScript, write code comments as `//` line comments, even when they span several lines; keep `/** */` for the JSDoc of classes, functions and methods, and `/* */` for licence headers.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaScriptCodeStyle",
+        "version": "1.1",
+        "sections": [
+          "Comments"
+        ]
+      }
+    ],
+    "kb_target": "kb/conventions/frontend.md",
+    "probe": "I'm adding a three-line explanation above a block in a WebJar module. Should it be a /* */ comment?",
+    "status": "candidate",
+    "note": "Models use `/* */` block comments for multi-line explanations (the Java habit). partial: kb/conventions/code-style.md#Formatting (the `/* … */` licence header)"
+  },
+  {
     "id": "C03",
     "fact": "XClass translation keys: a field's prettyName is translated by `Space.ApplicationClass_fieldName`; a static/database list value by `Space.ApplicationClass_fieldName_value` (the stored value); boolean labels come from the field's `displayType` (`yesno` default, `truefalse`, `active`, `allow`), and a custom display type `newtype` is defined by translating `newtype_0` / `newtype_1`.",
     "sources": [
@@ -1152,6 +1169,58 @@
     "probe": "I want to introduce `attack_ssrf`. Anything besides using it?",
     "status": "candidate",
     "note": "Hidden coupling; rare task."
+  },
+  {
+    "id": "S14",
+    "fact": "The committers of an xwiki-contrib repository have Admin on it (through its `<repository>-committers` team, synced from xwiki-committers), so they create and handle their repository's draft security advisories themselves and are the first point of contact for its security issues; to let a contributor of the extension see one of its draft advisories, they add that contributor to that advisory only.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/SecurityPolicy",
+        "version": "71.1",
+        "sections": [
+          "Security Advisories of contrib extensions"
+        ]
+      }
+    ],
+    "kb_target": "kb/processes/security-policy.md",
+    "probe": "A vulnerability was reported in my xwiki-contrib extension. Who drafts the GitHub advisory, and how do I let a non-committer contributor of the extension see it?",
+    "status": "candidate",
+    "note": "Replaces the old 'request on the forum, then the project lead gives repository access' rule (edit 70.1, forum 19109). partial: kb/processes/contrib-projects.md#Creating a project (the `<repository>-committers` team with Admin)"
+  },
+  {
+    "id": "S15",
+    "fact": "When a contrib extension's vulnerability is not fixed (nobody maintains it, or its maintainers won't fix it), whatever its severity: contact the maintainers (a direct email if they can't be reached on chat, pointing to the policy); if there is no reaction within 30 days, or as soon as they refuse, warn on the private security channels and mark the extension deprecated on extensions.xwiki.org with a warning box saying it is unmaintained and has security issues; 3 months after that warning, publish the CVE and remove the JIRA Confidential level even though no fix exists, scheduling the disclosure with the Security Advisory Application. If maintainers intend to fix but miss the fix timeframes, a vote on the security forum category can apply the warning step, and later the disclosure step.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/SecurityPolicy",
+        "version": "71.1",
+        "sections": [
+          "Vulnerabilities in contrib extensions that are not maintained",
+          "Are security issues ever publicly disclosed?"
+        ]
+      }
+    ],
+    "kb_target": "kb/processes/security-policy.md",
+    "probe": "A confidential issue about an xwiki-contrib extension has had no answer from its maintainers for two months. What should the security team do, and can a CVE be published without a fix?",
+    "status": "candidate",
+    "note": "The only exception to 'a CVE is published only after the fix is released'. A model would wait forever for a fix."
+  },
+  {
+    "id": "S17",
+    "fact": "If a contrib vulnerability disclosed without a fix is fixed afterwards (by the maintainers or anyone else): the release with the fix removes the warning from the extension's summary, the advisory and the CVE are updated with the fixed version (closing the affected range), and if the CVE isn't published yet the regular embargo applies.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/SecurityPolicy",
+        "version": "71.1",
+        "sections": [
+          "Vulnerabilities in contrib extensions that are not maintained"
+        ]
+      }
+    ],
+    "kb_target": "kb/processes/security-policy.md",
+    "probe": "I just released a fix for a contrib extension whose CVE was published unfixed last month. What else must I update?",
+    "status": "candidate",
+    "note": "A model fixing a disclosed-unfixed contrib vulnerability releases the fix but leaves the warning box and the open affected range (>= x) on the advisory and CVE."
   },
   {
     "id": "A17",
@@ -1422,12 +1491,29 @@
     "note": "A model extends the nearest legacy functional test instead of writing a Docker one. partial: skills/xwiki-convert-tests-docker/SKILL.md (converts from the legacy framework, without saying it is gone from 19.0.0RC1 on)."
   },
   {
+    "id": "S19",
+    "fact": "Since 18.10.0RC1 `@UITest` is inherited: when several test classes of a module share the same configuration, declare it once on a common (abstract) base class they all extend instead of repeating it on each; each class can then also be run on its own with that configuration, and the XWiki instance started for one can be reused to run another (`-Dxwiki.test.ui.servletEngine=external`).",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/Testing/DockerTesting",
+        "version": "86.1",
+        "sections": [
+          "Suites"
+        ]
+      }
+    ],
+    "kb_target": "kb/testing/strategy.md",
+    "probe": "Five IT classes in my module need the same extraJARs and properties. Do I repeat that @UITest configuration on each of them?",
+    "status": "candidate",
+    "note": "Models repeat the configuration on every class, or only on the AllIT container. partial: kb/testing/strategy.md#Functional-test classes: rights checks, `AllIT` and `@Order`"
+  },
+  {
     "id": "D14",
-    "fact": "Rendering-macro and UIXP Reference pages \"use the ##DocApp.Code.RenderingMacroClass## and ##DocApp.Code.UIXPClass## objects\", each with a dedicated guide page (and Confluence macros/plugins too).",
+    "fact": "Rendering-macro and UIXP Reference pages: \"the ##DocApp.Code.RenderingMacroClass## and ##DocApp.Code.UIXPClass Object## objects must be used\", each with a dedicated guide page (and Confluence macros/plugins too).",
     "sources": [
       {
         "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/Diataxis/ApplyDiataxis",
-        "version": "1.34",
+        "version": "1.50",
         "sections": [
           "Reference"
         ]
@@ -1825,6 +1911,89 @@
     "probe": "I just added a new Checkstyle rule to the build on master. Does it need backporting, and what if it fails on stable-17.10.x?",
     "status": "candidate",
     "note": "Not to land before https://forum.xwiki.org/t/19108 agrees: the rule is on the page, but the thread is open (runtime dependencies a tooling backport drags in; proposed semver rule). A model treats build and test tooling as master-only and backports only bug fixes; it would also backport a check without fixing what it reports on the branch. partial: kb/processes/release.md#Durable facts (backport targets are the LTS branches)."
+  },
+  {
+    "id": "S16",
+    "fact": "An advisory for an unfixed contrib-extension vulnerability, disclosed under the unmaintained-extension process, gives an open range of affected versions that also covers future versions (e.g. `>= 1.2`), since new versions might be released for other reasons without the fix.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/SecurityPolicy",
+        "version": "71.1",
+        "sections": [
+          "Vulnerabilities in contrib extensions that are not maintained"
+        ]
+      }
+    ],
+    "kb_target": "skills/xwiki-security-advisory/references/affected-products.md",
+    "probe": "Draft the affected versions for the advisory of an unmaintained contrib extension whose vulnerability was never fixed (present since 1.2).",
+    "status": "candidate",
+    "note": "An exception to the reference's 'Never leave the newest band without an upper bound'."
+  },
+  {
+    "id": "S18",
+    "fact": "When a final or bugfix version is released, the backward compatibility cleanup removes the versions now released from each Revapi ignore's `observedInVersions`, and removes the ignore once none is left; ignores added on `master` after the release branch was created are therefore kept.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices",
+        "version": "278.1",
+        "sections": [
+          "Revapi Ignores"
+        ]
+      }
+    ],
+    "kb_target": "kb/conventions/backward-compatibility.md",
+    "probe": "18.10.2 was just released. During the post-release cleanup, what do I do with a Revapi ignore whose observedInVersions is 19.0.0-rc-1,18.10.2, and with one listing only 18.10.2?",
+    "status": "candidate",
+    "note": "A model either deletes every ignore present at release time (losing master's unreleased ones) or leaves them all. partial: kb/conventions/backward-compatibility.md#Choosing the `<criticality>` of a Revapi ignore."
+  },
+  {
+    "id": "S20",
+    "fact": "To have an xwiki-contrib project built by ci.xwiki.org and its SNAPSHOTs published to nexus.xwiki.org, use an XWiki Contrib parent POM (`org.xwiki.contrib:parent-*`, which carries the distribution management) and add a `Jenkinsfile` at the repository root calling `xwikiModule {}`; the project then appears on the XWiki Contrib CI view automatically within 24 hours (ask on the chat or the forum to get it sooner).",
+    "sources": [
+      {
+        "url": "https://contrib.xwiki.org/xwiki/bin/view/Main/DevelopingAProject",
+        "version": "2.1",
+        "sections": [
+          "Requesting CI / Snapshot builds for your project"
+        ]
+      }
+    ],
+    "kb_target": "kb/processes/contrib-projects.md",
+    "probe": "My new xwiki-contrib repository was just created. How do I get it built on ci.xwiki.org?",
+    "status": "candidate",
+    "note": "Models expect an admin to create a Jenkins job by hand, and don't know the minimal `xwikiModule {}` Jenkinsfile or the automatic discovery. partial: kb/processes/contrib-projects.md#Requesting a project (CI job listed as a requested tool)"
+  },
+  {
+    "id": "S21",
+    "fact": "To have an xwiki-contrib project translated on l10n.xwiki.org (Weblate), someone without admin rights there asks on the forum (Development category), giving the GitHub repository link and the path of each translation source relative to the repository root; an l10n.xwiki.org admin follows the Weblate configuration procedure instead.",
+    "sources": [
+      {
+        "url": "https://contrib.xwiki.org/xwiki/bin/view/Main/DevelopingAProject",
+        "version": "2.1",
+        "sections": [
+          "Requesting translation component on l10n.xwiki.org"
+        ]
+      }
+    ],
+    "kb_target": "kb/processes/contrib-projects.md",
+    "probe": "How do I get my contrib extension's ApplicationResources.properties translated by the community?",
+    "status": "candidate",
+    "note": "Models invent a process (a JIRA issue, a PR to a Weblate config) and omit the source paths. partial: kb/conventions/translations.md#Where a translation resource lives and kb/processes/contrib-projects.md#Requesting a project"
+  },
+  {
+    "id": "S22",
+    "fact": "Releasing an xwiki-contrib extension is reserved to the committers of its repository and to core committers.",
+    "sources": [
+      {
+        "url": "https://contrib.xwiki.org/xwiki/bin/view/Main/ReleasingAProject",
+        "version": "2.1",
+        "sections": []
+      }
+    ],
+    "kb_target": "kb/processes/contrib-projects.md",
+    "probe": "My fix was merged into an xwiki-contrib extension I'm not a committer of. Can I cut a release of it myself?",
+    "status": "candidate",
+    "note": "Models assume anyone with Nexus credentials may release; xwiki-contrib-release does not check who releases."
   },
   {
     "id": "AC1",
