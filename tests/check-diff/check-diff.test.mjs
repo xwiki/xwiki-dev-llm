@@ -62,6 +62,8 @@ function repo(files, changes = {}, { remote = ORIGIN, stage = true } = {}) {
   git('init', '-q');
   git('config', 'user.email', 't@example.invalid');
   git('config', 'user.name', 'T');
+  // A developer's diff prefix setting must not change what the check reads.
+  git('config', 'diff.mnemonicprefix', 'true');
   if (remote) git('remote', 'add', 'origin', remote);
   const write = (all) => {
     for (const [p, c] of Object.entries(all)) {

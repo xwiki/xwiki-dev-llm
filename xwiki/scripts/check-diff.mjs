@@ -90,7 +90,7 @@ export function readCommit(cwd, { amend = false, unstaged = false, adds = false 
   }
   const has = (rev) => { try { git(root, ["rev-parse", "--verify", "-q", `${rev}^{commit}`]); return true; } catch { return false; } };
   const base = amend ? (has("HEAD~1") ? "HEAD~1" : EMPTY_TREE) : (has("HEAD") ? "HEAD" : EMPTY_TREE);
-  const diff = git(root, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames",
+  const diff = git(root, ["diff", "--src-prefix=a/", "--dst-prefix=b/", "-U0", "--no-color", "--no-ext-diff", "--no-renames",
     ...(unstaged ? [base] : ["--cached", base])]);
   const files = parseDiff(diff);
   if (adds) {
