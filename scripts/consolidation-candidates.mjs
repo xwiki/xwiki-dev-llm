@@ -86,7 +86,7 @@ if (args.includes("--lossless")) {
   for (const p of all) for (const s of shingles(words(read(p)), 5)) corpus.add(s);
   const removed = new Map(); // file -> removed text
   let file = null;
-  for (const line of git("diff", "-U0", base, "--", "*.md").split("\n")) {
+  for (const line of git("diff", "--src-prefix=a/", "--dst-prefix=b/", "-U0", base, "--", "*.md").split("\n")) {
     if (line.startsWith("--- ")) file = line.slice(6);
     else if (line.startsWith("-") && file) removed.set(file, (removed.get(file) ?? "") + line.slice(1) + "\n");
   }
