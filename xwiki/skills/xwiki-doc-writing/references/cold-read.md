@@ -15,7 +15,7 @@ search engine, and reports, quoting the page:
 5. **Relevance** — what would be just as true without XWiki, and belongs in another product's
    documentation.
 
-Ask it to say "nothing" rather than invent a finding.
+Ask it to say "nothing" rather than invent a finding. A small edit to an existing page does not need this.
 
 ## What to do with the findings
 
@@ -34,5 +34,5 @@ Ask it to say "nothing" rather than invent a finding.
 - **A rewrite can introduce an error.** Check the changed claims again
   (`xwiki-doc-convert/references/fact-check.md`), so run the cold read before the independent fact-check.
 
-The relevance and plain-writing criteria are this skill's own, not rules of the Documentation Guide. The
-cold read does not replace a human reading the page: say in the Change Request that none has yet.
+The cold read does not replace a human reading the page: say in the Change Request that none has yet.
+That, and the relevance and plain-writing criteria, are this plugin's own rules, not the project's.
