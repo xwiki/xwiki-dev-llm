@@ -15,7 +15,8 @@ Each finding cites the rule it relates to; confirm against the live guide when b
 - [ ] **Title** — follows the verb rule for its type; Tutorial titles are specific.
 - [ ] **Page name** — kebab-case, no stop words, follows the title, no parent/child path repetition.
 - [ ] **Steps** — in How-to/Tutorial each step starts with a verb and is in a numbered list, no
-      inline explanations.
+      inline explanations. One reader does **all** the steps, in order: alternatives to choose from, or
+      precautions, mean another type or several How-tos.
 - [ ] **Result step** — a How-to/Tutorial's **last step shows the result** (what the reader should now
       see), normally with a screenshot, or a code macro when the result is text; the list does not stop
       at the final action.
@@ -35,6 +36,8 @@ Each finding cites the rule it relates to; confirm against the live guide when b
 - [ ] **No gratuitous visual** — flag a decorative screenshot, a diagram of something that is not a
       structure, or a snippet added to satisfy a rule. The test is whether it replaces or clarifies
       something the prose does badly.
+- [ ] **Facts** — every claim was checked against the code, or a running instance for the UI, not
+      taken from another page; no example does what this page or another one warns against, or weakens a default protection without stating the consequence.
 - [ ] **Verbosity** — no sentence survives that the reader does not need in order to act; no paragraph
       restates the next section, motivates the feature at length, or describes what a screenshot shows.
 - [ ] **Hub pages link in context** — a hub page links each child it introduces where its prose reaches
