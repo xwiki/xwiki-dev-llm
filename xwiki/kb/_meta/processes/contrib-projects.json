@@ -103,25 +103,21 @@
   },
   "proposed": {
     "related": [
+      "conventions/contrib-parent-pom.md",
       "conventions/naming.md",
       "servers/jira.md",
-      "conventions/versioning.md",
-      "processes/module-lifecycle.md"
+      "conventions/versioning.md"
     ],
-    "applies-to": [
-      "**/xwiki-contrib.yaml",
-      "**/people.yaml",
-      "**/xwiki.yaml"
-    ]
+    "applies-to": []
   },
-  "source_hash": "c43d6b0449383dc10e086c8f939e2aadb6f8beb206b74b7c618d7fe47185447a",
+  "source_hash": "9fc724a0e637b6d54bacf730886a588dd74dc9ad486e27f21b05700f5056227d",
   "file_hash": "d7751d6891f67ab4c6d0872aa054e45725073b0beaca8b46851b240d986f774b",
   "section_hashes": {
     "xwiki-contrib projects — requesting, naming, creating, committers": "d79be9e74aefffbb3fb0a773d900eabb85e19bc9c1d14a570024bff9fbfe73a9",
     "Requesting a project": "ad7039bcb8a50fceaba31141619d34f326a285c5ec5169233765cf63189322a2",
     "Choosing the name": "7aa5e8f1647864e296b6951e6ea303fbfd2c0ea19a4e8533910cb9d59d5bebbd",
     "groupId and Java packages": "a50ebf12f85be985117b2b198bab289aa24496c13cd7f9d6d26e6b4fd82df6a2",
-    "Creating a project": "fe37a7fae7c096c64d30c0d988d3ed36d9bef4ab66ebe870290102f879d2396f",
+    "Creating a project": "c28b544b9727b8deb67e733b504d9210a5a9f47fc0372f0f9527511965ea749f",
     "Committer changes": "31369c5c481f38e702e146ea7d7cdd9b6410576d8fc6af8182389ba079276f29"
   }
 }

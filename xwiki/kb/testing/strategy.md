@@ -224,13 +224,14 @@ method where possible. No `public` on the class, the test methods or JUnit lifec
   author's rights. A Programming Right check proves nothing here: PRChecker (above) denies
   Programming Right to all wiki content, so the test passes with the bug still in.
 - **An `AllIT` container class carries a bare `@UITest`** — the Docker framework resolves the
-  `@UITest` of the container class **and of every nested class** (walking each nested class's
-  superclass chain) and merges them all into one configuration
-  (`ExtensionContextTestConfigurationResolver`). So `properties`, `extraJARs` and the rest declared
+  `@UITest` of the container class **and of every nested class** and merges them all into one
+  configuration (`ExtensionContextTestConfigurationResolver`). So `properties`, `extraJARs` and the rest declared
   on an individual `*IT` class already apply when it runs nested: repeating them on the container is
   redundant, and repeating a scalar (`browser`, `database`, `servletEngine`, …) that a nested class
   also sets aborts the run with a `DockerTestException` as soon as the two values differ. **Every
-  nested test class carries its own `@UITest` too**, bare or with the configuration it needs.
+  nested test class carries its own `@UITest` too**, bare or with the configuration it needs, unless
+  it inherits one: since 18.10.0RC1 `@UITest` is inherited, and a class's own `@UITest`, even a bare
+  one, replaces its base class's configuration instead of merging with it.
   `xwiki-platform-rest-test-docker` deliberately leaves its classes unannotated: an exception, not a
   template.
 - **Every functional test method carries `@Order`, in source order** — give each `@Test` of a
