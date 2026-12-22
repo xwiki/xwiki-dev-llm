@@ -120,8 +120,9 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
 3. **Decompose by Diataxis type**, working from the inventories rather than the raw legacy text. A
    legacy page usually mixes types — some explanation, a procedure
    or two, a configuration reference, maybe a tutorial. Identify each distinct piece and its type and
-   audience. Do **not** keep the mixed structure, nor force a type: alternatives to choose from,
-   precautions and options are not the steps of a How-to, but a Reference or an Explanation.
+   audience. Do **not** keep the mixed structure, nor force a type: a list of options or
+   precautions is not a procedure, so not a How-to, and alternatives for one goal are split per
+   `kb/conventions/documentation.md#How much belongs on one page`.
 4. **Split into target pages** — one page per How-to, one per Explanation, one per Reference topic,
    and a separate Tutorial whenever an end-to-end scenario exists. Splitting is preferred over a long
    mixed page. Merge only when several legacy pages describe a single coherent topic.
@@ -169,8 +170,8 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
     earlier in this conversion** and then merged, moved or dropped. Every deletion follows
     `kb/conventions/page-deletion.md`, and relocating a page is a rename/move, never a
     delete-and-recreate.
-12. **Publish, once, at the end** — as a single task, after `dedup` and `originals` have settled the
-    set. Save the pages **parents before children** so no page is ever live without its hub, then run
+12. **Publish, once, at the end** — as a single task, after `dedup`, `fact-check` and `originals` have
+    settled the set. Save the pages **parents before children** so no page is ever live without its hub, then run
     `docpages.py verify`, which is the first time xwiki.org's own doc checker sees them: expect a
     round of fixes (page-name violations in particular) and re-save. Prefer a **Change Request** for
     the whole set where the tooling can write into one — a conversion is a major change, the new

@@ -18,7 +18,7 @@ where invention hides.
 
 | Claim | Proof |
 |---|---|
-| Behavior, default, right, API, configuration | The source code of the version documented (`git show origin/master:<path>` in a clone, never a stale checkout), or the comments of the shipped `xwiki.properties` / `xwiki.cfg` |
+| Behavior, default, right, API, configuration | The source code of the **latest release** (`git show <release tag>:<path>` in an up-to-date clone), or the comments of the `xwiki.properties` / `xwiki.cfg` it ships. What only `master` has is unreleased: badge it with `{{version since}}` |
 | UI label, step, what the user sees | The local instance the screenshots come from |
 
 Read the implementation, not only the Javadoc, and follow **who can reach it**: which component manager,
