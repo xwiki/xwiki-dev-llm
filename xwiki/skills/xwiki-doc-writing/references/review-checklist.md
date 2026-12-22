@@ -77,8 +77,8 @@ Each finding cites the rule it relates to; confirm against the live guide when b
 - [ ] **Title/name has no type word** — no "How to", "Explanation", "Reference", "Tutorial" in the
       title or the page name; disambiguation, if any, is a parenthetical in the **title only**.
 - [ ] **Understandable out of context** — the title and page name make sense from a search result.
-- [ ] **No inline styles** — no `(% style="…" %)`; no raw HTML where XWiki syntax exists.
-- [ ] **Images in list items** — wrapped in `(((…)))` so the list is not split.
+- [ ] **No inline styles** — no `(% style="…" %)`; no HTML.
+- [ ] **Images and tables in list items** — wrapped in `(((…)))` so the list is not split.
 - [ ] **Screenshot standards** — latest skin, captured while using the feature, captured at the exact
       `size` width, PNG, red (`255, 0, 0`) box around the UI element concerned.
 - [ ] **Screenshot framing** — each shot is cropped to the element plus the landmark that locates it,

@@ -75,9 +75,9 @@ An organization owner creates what the request asks for:
   category (the one LATEX is in), and a committer as the mandatory Project Lead, which means nothing
   else: the project has a group of committers, no lead. The JIRA sync (below) gives that group the
   project's Committers and Administrators roles, so that they release versions, administer the project
-  and handle confidential issues. It finds the project through the repository's `jira:` key in
-  `xwiki-contrib.yaml`, which is why a new project's is recorded there: a new repository has no
-  `pom.xml` naming it yet. The LATEX configuration also gives these roles to the `contrib-committers`
+  and handle confidential issues (`processes/security-policy.md`). It finds the project through
+  the repository's `jira:` key in `xwiki-contrib.yaml`, which is why a new project's is recorded
+  there: a new repository has no `pom.xml` naming it yet. The LATEX configuration also gives these roles to the `contrib-committers`
   and `xwiki-committers` groups.
 - **Matrix room**, only if requested and the project is large enough: public, with the address agreed
   in the request.

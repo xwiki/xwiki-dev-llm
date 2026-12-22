@@ -162,12 +162,12 @@ result, a bookmark or a link, none of which carry the surrounding context.
   they should now see* — "The macro is inserted in the page, as follows:" plus the screenshot (or the
   code macro, when the result is text, or the produced output on a Developer page). No check catches its
   absence.
-- **Reference** — structured data **must** be in **tables**, which **should** be concise. An API reference may instead give each element
-  a section with a code macro; either way it documents each element's purpose, parameters, types,
-  supported and default values, and return value. Avoid a `name: meaning` bullet list — a table in
-  disguise; `docpages.py lint` flags it, advisory.
-- **Explanation** — explain concepts, limitations, consequences, and background; it **should** link to the How-tos
-  applying the concept and the References pinning down its details.
+- **Reference** — structured data **must** be in **tables**, which **should** be concise. An API
+  reference may instead give each element a section with a code macro; either way it documents each
+  element's purpose, parameters, types, supported and default values, and return value. Avoid a
+  `name: meaning` bullet list — a table in disguise; `docpages.py lint` flags it, advisory.
+- **Explanation** — explain concepts, limitations, consequences, and background; it **should**
+  link to the How-tos and Tutorials applying the concept and the References giving its details.
 - **A topic page** — top of a tree, with children — **must be an Explanation**.
 
 Source: the guide's
@@ -383,8 +383,8 @@ Use the guide for the authoring rules, and that page for what each structure fie
 
 ## Documentation style
 
-- **Syntax** — write content in XWiki syntax. **Never HTML**; use XWiki syntax instead. Per the
-  guide's [Documentation Style](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle/)
+- **Syntax** — write content in XWiki syntax, **never HTML**. Per the guide's
+  [Documentation Style](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle/)
   "Syntax" section.
 - **No inline styles** — do not write `(% style="font-family:…" %)` or similar; pages carry **content
   only**, so they all look the same. Same source page, "No Styles" section.
@@ -674,9 +674,9 @@ own two sections below.
   `{{html}}`, so `<…>` placeholders need no escaping.
 - **Copy-pasted content carries non-breaking spaces (`\xa0`)**, which defeat exact-string matching and
   look like double spaces. Match on line prefixes rather than whole-string equality.
-- **An image or a table inside a list item must be wrapped in `(((…)))`.** Writing the `{{image}}` macro on its
-  own line after a list item ends the list and starts a second one, leaving the image outside the
-  item. `* Item 2(((` + the macro + `)))` keeps it inside. Per the guide's
+- **An image or a table inside a list item must be wrapped in `(((…)))`.** Writing the
+  `{{image}}` macro on its own line after a list item ends the list and starts a second one, leaving
+  the image outside the item. `* Item 2(((` + the macro + `)))` keeps it inside. Per the guide's
   [Documentation Style](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle/)
   "List Items" section.
 
@@ -748,9 +748,9 @@ The authority is the guide's
 [Documentation Navigation Panel](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationNavigationPanel/):
 an audience root **must** be pinned as Get Started, then its top-level pages in the order a reader
 needs them, then **last** its **type landing pages**, in Diataxis order Tutorial → How-to →
-Reference → Explanation; other levels **could** be; and a node is pinned **in full
-or not at all**, since a partial pin leaves the rest sorted alphabetically below the pinned
-ones, which looks unintentional and confusing.
+Reference → Explanation (no Tutorial for Extensions); other levels **could** be; and a node is
+pinned **in full or not at all**, since a partial pin leaves the rest sorted alphabetically below the
+pinned ones, which looks unintentional.
 
 One further rule, established in practice and **not** stated in the guide:
 

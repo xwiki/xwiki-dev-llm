@@ -136,13 +136,15 @@
         "Should I wrap long lines of prose in my documentation page?",
         "How do I mark UI buttons and menu names in the docs?",
         "How do I link to a file on GitHub from an xwiki.org page?",
-        "Can I put raw HTML tags such as div or br in an xwiki.org documentation page?"
+        "Can I put raw HTML tags such as div or br in an xwiki.org documentation page?",
+        "Do I have to write documentation content in XWiki syntax instead of HTML?"
       ],
       "aliases": [
         "writing style",
         "em dash",
         "monospace text",
-        "HTML markup"
+        "HTML markup",
+        "XWiki 2.1 syntax"
       ]
     },
     "Attachments, images and videos": {
@@ -278,7 +280,8 @@
         "How do I control the order of child pages in the documentation navigation panel?",
         "Why are my documentation child pages sorted alphabetically instead of how I want?",
         "Should the navigation order match the order of links on the landing page?",
-        "In what order should I pin the top-level pages of a documentation audience?"
+        "In what order should I pin the top-level pages of a documentation audience?",
+        "Do I have to pin every child page in the navigation, or can I pin only some of them?"
       ],
       "aliases": [
         "document tree pin",
@@ -297,19 +300,19 @@
     ],
     "applies-to": []
   },
-  "source_hash": "9fa12bab5224bf2d62f8234cca66864545a5f8a176d4023c27a342f022c16464",
+  "source_hash": "29ff001da03a744406cbddb5ef07af7aa4a10ba6c12d7b13d50919ef9c54b06c",
   "file_hash": "3ff74e8df1b9a0011c889178b4a80f75f6fc911f27187d7e127da272908a1b0f",
   "section_hashes": {
     "XWiki documentation conventions (Documentation Guide)": "87444d75e01ea4997af6db6bd850e4793e9f82cbf239eb7d4382fea2302723ac",
     "Diataxis: one type + one audience per page": "66b9a4ff9f69643ba88d80acd03740ca3d4d1dffedefd59f0bb6b0ae59bd320c",
     "Titles and page names": "edc5c851f83e7c3e2ddac5792228f2fe5e4b3318503cce2da179cafb1ebc054f",
-    "Content rules per type": "684fd0961937f75468cf9cc5fbb080ccf0f5973920baa68772ebd8e8f9c36b14",
+    "Content rules per type": "3fb6bc1b681accb3e01a53581d7012ee92e742aafd0e4b1d6c6b0327a2fb79f0",
     "How much belongs on one page": "db94f28b4c104802a55cd7d9d40f09f91cdb9e5a56e249a804f666a6e7ccbe33",
     "Page-structure fields": "2931cddbe285ac22db84deb773566177cea85e72dae76c331571fb802e37da93",
     "FAQ and Highlights fields: entry limits and when to fill them": "a1101b7f7543103bb223def34bbacecbcf158d1dbd0eada4e8b72bed27cda185",
     "Related links field: no children, no self-link, audience labels": "43569636b83cc23040dc49fbe8ef2b1b99b9def1040144a027c44d10d5b8b443",
     "Technical ID field: the `xwiki:`/`npm:` prefix and the Website match": "0bf17d5e904d904a098afd3e1e0ab051c74e9e2d06c3c7102df2801faed15b27",
-    "Documentation style": "0b3bba8085dd286e758025090a2218ebecd11e4f34fb711bb2984d6b7fe99695",
+    "Documentation style": "ae20afc6d62cfdc1f208aa1fefe2bcf84e30792984e3768511ff45536bd97b1d",
     "Attachments, images and videos": "cb64c341b55bcd4431e2807d8164630748bb6643b9fc17bf0983c3adb9d7a4a8",
     "Screenshots: capture width, framing and the red box": "27ee5fc561705604eaebefd4b761a267ebed2e2fe1be4d92d96f0758fc2ecccb",
     "Choose the right location": "9f7356a01323165c1e9cd90b929852b8c7ec73f02bee29e1b652e484f5bef5bf",
@@ -317,9 +320,9 @@
     "Saving changes: minor directly, major via a Change Request": "a674875327964e7473ba049dadfe1b876ddf391f409e4d265d619b9786f86933",
     "Handling the original page after migration": "42d573040567e7fd0d9cd3caddc4d5ae4cba29e0fe52c16339cf90a2672be793",
     "Deleting a page": "26d2e05945aaa70764c070f1e9edfa33a036105be5831cff967f0df4ad89e897",
-    "Syntax traps: newlines, lists and escaping": "bb9e3951eb581d470090c01afa14ca17a1b1f64290fa9514d83ecf765a8cfcd9",
+    "Syntax traps: newlines, lists and escaping": "303396beca1f9b7880e6c221855eaef776974ab6a0f6678d103351d6982e5642",
     "Syntax traps: linking to xwiki.org pages": "e0a9885c7913cc1c99ed9dd626f76834d09d71ea76f63df88d944b18a9c25b03",
     "Syntax traps: anchors and headings": "a384abecf61fe0d67499f7e268f82d44c6feb8ea25d65938ffd93c02f408c90d",
-    "Navigation order — pinning child pages": "92b6d1d8997f71e58bd9ea751c69f25e5f831da54b2bb7458ac504193534e7f2"
+    "Navigation order — pinning child pages": "07449826525f00f55899d734d18b4db726c48df0cec20be4e855412c7c13d7f7"
   }
 }

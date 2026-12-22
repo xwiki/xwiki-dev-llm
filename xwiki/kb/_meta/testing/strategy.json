@@ -172,12 +172,10 @@
     ],
     "applies-to": [
       "**/src/test/**/*.java",
-      "**/*-test-pageobjects/**/*.java",
-      "**/*-test-docker/pom.xml",
-      "**/*-test/pom.xml"
+      "**/*-test-pageobjects/**/*.java"
     ]
   },
-  "source_hash": "baae160f82a5f2bb0b9b358ac782e90716f7f67968d717e3a53f49acc900b6da",
+  "source_hash": "9162eaf559e3a44416cf3e1a7c652eee4c3347f80824d21373bb86b822b88845",
   "file_hash": "2269cf7266410f0fe7a642b3663d95a8c8dc72617689e39731f1d9fcad11aa75",
   "section_hashes": {
     "XWiki testing strategy (overview)": "9c88d12e960031a38b250c267917d2fb2a5d0f155b77a58c5ece564bf0c7ba58",
@@ -186,7 +184,7 @@
     "Functional tests: scenarios and the page-object boundary": "946d3e6bc877b0fdc00026ed3296d299c440b0d81c005019b6a20d9cda3f7080",
     "Functional tests: waits, cleanup and containers": "4b63ef75f7a9397c3132d16596ac3127d60b1b0d3e570f6e9dcde42883b550f7",
     "URLs and runtime configuration in functional tests": "1436c3cd314e731a9576d91fb8df56ef929e2f3d9219ae71f34d26d2fde4b20a",
-    "Functional-test classes: rights checks, `AllIT` and `@Order`": "a3405242da4dedb05947f26b2af63c35e9331095b9979c91799c9f55c83e94da",
+    "Functional-test classes: rights checks, `AllIT` and `@Order`": "75b3951a02dbf0c9f242c6290b02b9a176e43a02effa757e5a0801a05761d070",
     "Unit tests: the lightest base and oldcore": "a1986c29cf91a1d68299e20b988fb873f34f882f341d173ddf864e5a442c8a21",
     "Done once CI proves it; coverage": "1f537d4e79a60246ac4dad2e7500a3c7b06a4ff2d569a2ad7c77fee0bbcb2272",
     "Functional-test module layout": "2f851333f5c3bb7d1858f0268b3395c08b9b385e353f5f3ecc387aa5936b6ff3",

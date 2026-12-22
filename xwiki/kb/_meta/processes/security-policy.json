@@ -130,10 +130,10 @@
     ],
     "applies-to": []
   },
-  "source_hash": "a87da7d9ff027f393c41a27f0b6c19d98a8e25f9ed468d4a7d291b030297c96b",
+  "source_hash": "75ea40310f7832eefbc66d3395e140d3af8a1f7f909ceea39271fa568b459446",
   "file_hash": "c4db5caeaeacde6fb9a81fd0392424e8d8728def19e1be1bfaf91e3bf3981119",
   "section_hashes": {
-    "Do not disclose a vulnerability publicly until it is disclosed (durable rule)": "4cf4c8c902fde511056d108ac3b7563c3bff6f501351c265a12bd5285d1edaaa",
+    "Do not disclose a vulnerability publicly until it is disclosed (durable rule)": "d1487a7a9b5576fecd506641fe02091262ed1a9bff0107eef349f07f615007af",
     "One vulnerability per confidential JIRA issue": "c45725c06aede7e73a07dd83a8e0432f4ea6c9310688b1650b3b02d334820ee2",
     "Merging a non-committer's security pull request": "08278abdc366872eccac67bdc86c724e4dbe1eaa6ac3e350d072610a5f4bbc4d",
     "Severity scoring — CVSS 4 (read the source before scoring)": "5a7780fa9ac7621790e281a7dd468464043ac79d57e6bebc67f16f5b4fcabe68",
