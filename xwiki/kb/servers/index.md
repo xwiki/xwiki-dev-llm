@@ -97,7 +97,9 @@ The procedure lives in the `xwiki-rest-api` skill; the durable gotchas are:
   lacks the right on that page. **Absent**, with the right credentials: either REST is not taking a
   login that `/bin/` takes, or the failed-login captcha (`XWiki.Authentication.Configuration`: 3
   rejections within 300 s lock the username with **no expiry**, until a browser login answers it or
-  the node restarts; each node counts on its own, so another node can look unlocked). Make one
+  the node restarts, even with the right password; each node counts on its own and a session stays on
+  its node (`NODESESSIONID` cookie), so writes work or fail from one session to the next, while a
+  `GET` answers `200`, as Guest). Make one
   authenticated `GET /xwiki/bin/edit/<page>?editor=wiki`, the only request after that `401`: its
   HTML carries `data-xwiki-user-reference` when the login works, and then write through `/bin/`
   (`xwiki-rest-api` skill); otherwise stop and ask for a browser login.

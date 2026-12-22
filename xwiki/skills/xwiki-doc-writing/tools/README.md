@@ -198,9 +198,9 @@ you never have to open the PNG to find out.
 
 - The **form token is session-bound**. `xwikidoc.py` keeps a cookie jar for that reason; without one,
   object writes fail intermittently with `403 Invalid or missing form token.`
-- **A server of the farm can ignore valid credentials** and answer as Guest, with a `200`; the session then
-  stays on that server, and its writes fail with a `401`. So before the first write `xwikidoc.py` opens
-  sessions until the `XWiki-User` response header names the account, and stops if none does.
+- **Before its first write, `xwikidoc.py` checks that the server recognises the account** (the `XWiki-User`
+  header) and tries a second session, no more, when it does not: why, and what to do when it stops, are in
+  `kb/servers/index.md` ("An unexpected `401`").
 - The tools send `curl/8.0` as User-Agent, the one Cloudflare lets through (`kb/servers/index.md`).
 - A Live Data table on a fetched `/bin/` page shows no rows: they load client-side.
 - **A Change Request is created through the application's `/changerequest/` form endpoint — it has no

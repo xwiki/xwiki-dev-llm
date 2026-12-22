@@ -1,5 +1,5 @@
 // docpages.py preview and the session xwikidoc.py opens before a write, against a fake wiki: a server of the
-// farm can answer a request with valid credentials as Guest, with a 200, and keep the session.
+// farm on which the username is locked answers as Guest, with a 200, even with the right password.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -48,24 +48,27 @@ async function run(args, { pages = [], guests = 0, html = '', refuse = 0 } = {})
 const PUT = ['-c', "import xwikidoc as x; print(x.put_page(x.WWW, 'A.WebHome', content='c')[0])"];
 const puts = (requests) => requests.filter((r) => r.method === 'PUT');
 
-test('a write waits for a session in which the server recognises the account', async () => {
-  const { out, requests } = await run(PUT, { guests: 2 });
+test('a write uses a second session when the first one is answered as Guest', async () => {
+  const { out, requests } = await run(PUT, { guests: 1 });
   assert.equal(out.trim(), '202');
-  assert.deepEqual(puts(requests).map((r) => [r.session, r.token]), [[3, 'token3']]);
+  assert.deepEqual(puts(requests).map((r) => [r.session, r.token]), [[2, 'token2']]);
 });
 
-test('no write is sent when every session is answered as Guest', async () => {
+test('no write is sent and the login stops before the lock when the account is not recognised', async () => {
   const { code, out, requests } = await run(PUT, { guests: 99 });
   assert.notEqual(code, 0);
-  assert.match(out, /as Guest/);
+  assert.match(out, /answered as Guest/);
+  assert.equal(requests.length, 2);
   assert.deepEqual(puts(requests), []);
 });
 
-test('a refused write is retried once, in a new session', async () => {
-  assert.deepEqual(puts((await run(PUT, { refuse: 1 })).requests).map((r) => r.session), [1, 2]);
-  const refused = await run(PUT, { refuse: 9 });
-  assert.equal(refused.out.trim(), '401');
-  assert.equal(puts(refused.requests).length, 2);
+test('a write refused for a missing right is not retried, one refused for its token is, once', async () => {
+  const denied = await run(PUT, { refuse: 9, html: 'Access denied' });
+  assert.equal(denied.out.trim(), '401');
+  assert.equal(puts(denied.requests).length, 1);
+  const stale = await run(PUT, { refuse: 1, html: 'Invalid or missing form token.' });
+  assert.equal(stale.out.trim(), '202');
+  assert.deepEqual(puts(stale.requests).map((r) => r.session), [1, 2]);
 });
 
 const page = (name, fields = {}) => ({ space: ['documentation', name], page: 'WebHome', title: 'Foo', type: 'reference',

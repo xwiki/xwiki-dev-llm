@@ -37,7 +37,9 @@ _OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_JAR))
 # Per host: the form token, and the hosts whose session is known to be the account's.
 _tokens = {}
 _logged_in = set()
-LOGIN_ATTEMPTS = 8
+# Logins rejected per host: the third one within 5 minutes locks the username on xwiki.org.
+_rejected = {}
+MAX_REJECTED = 2
 
 
 def _host(url):
@@ -103,14 +105,14 @@ def call(url, method='GET', data=None, ctype=None, token=False, accept='applicat
 def login(base=WWW):
     """Open a session in which the server recognises the account, before the first write to that host.
 
-    A server behind the farm's load balancer can ignore the credentials: the request is then answered as
-    Guest, with a 200, and the session cookie keeps every later request on that server. So the only proof
-    is the `XWiki-User` header, and the only way out is a new session."""
+    A node on which the username is locked answers as Guest even with the right password, and the session
+    stays on that node, so another session may reach a node that accepts it. A rejected login counts
+    towards that lock (kb/servers/index.md), hence the cap, for the whole run."""
     host = _host(base)
     if host in _logged_in:
         return
     _auth()
-    for _ in range(LOGIN_ATTEMPTS):
+    while _rejected.get(host, 0) < MAX_REJECTED:
         for domain in {c.domain for c in _JAR if c.domain in (host, host + '.local')}:
             _JAR.clear(domain)
         _tokens.pop(host, None)
@@ -118,8 +120,10 @@ def login(base=WWW):
         if h.get('XWiki-User') and host in _tokens:
             _logged_in.add(host)
             return
-    raise SystemExit(f'{host} answered {LOGIN_ATTEMPTS} new sessions as Guest: either the credentials are '
-                     f'wrong, or the server ignores them. This write was not done.')
+        _rejected[host] = _rejected.get(host, 0) + 1
+    raise SystemExit(f'{host} answered as Guest: the password is wrong, or the username is locked there after '
+                     f'failed logins. Do not run this again: log in with a browser first, answering the '
+                     f'captcha if there is one (kb/servers/index.md). This write was not done.')
 
 
 def form_token(base=WWW):
@@ -129,11 +133,11 @@ def form_token(base=WWW):
 
 
 def write(url, method, data=None, ctype=None, base=WWW):
-    """State-changing call, sent as the account. A refusal is retried once in a new session: the session
-    and its token are lost on a server restart."""
+    """State-changing call, sent as the account. Retried once in a new session when this one is lost, with its
+    token, as on a server restart; a right that the account lacks is not retried."""
     login(base)
     st, h, b = call(url, method, data, ctype, token=True)
-    if st in (401, 403):
+    if st in (401, 403) and (not h.get('XWiki-User') or b'form token' in b):
         _logged_in.discard(_host(base))
         login(base)
         st, h, b = call(url, method, data, ctype, token=True)
