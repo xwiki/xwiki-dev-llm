@@ -843,7 +843,7 @@
     "kb_target": "kb/conventions/support-strategy.md",
     "probe": "\"Can I use `structuredClone` / CSS `:has()` in a new xwiki-platform JS module?\"",
     "status": "candidate",
-    "note": "Models hedge for old browsers (polyfills, avoiding modern APIs) or assume IE11 still matters. Partial: kb/conventions/frontend.md#JavaScript modules (\"check the supported-browser list\", list not held)."
+    "note": "Models hedge for old browsers (polyfills, avoiding modern APIs) or assume IE11 still matters. Partial: kb/conventions/frontend.md#JavaScript modules (the four supported browsers, not the dropped ones)."
   },
   {
     "id": "B14",

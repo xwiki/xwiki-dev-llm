@@ -20,7 +20,7 @@
         "How do I write a JavaScript module in XWiki with RequireJS and AMD define?",
         "Why does my XWiki JavaScript module need an xwiki- prefix in its name?",
         "How do I get my JavaScript loaded on a page: WebJar, JSX, or skin file?",
-        "Why does my JavaScript fail the linter with line length or complexity errors?",
+        "Do I have to avoid modern JavaScript syntax like arrow functions or optional chaining in an old file that still uses var?",
         "Can I use .then() and .catch() on promises in XWiki JavaScript, or should I use await and try/catch?"
       ],
       "aliases": [
@@ -98,15 +98,16 @@
       "**/src/main/webjar/**/*.js",
       "**/src/main/webapp/**/*.js",
       "**/src/main/resources/**/*.js",
+      "**/*.vm",
       "**/*.less",
       "**/*.css",
       "xwiki-platform-core/xwiki-platform-node/src/main/node/**/*.test.ts"
     ]
   },
-  "source_hash": "fdcc960708baa059c5b909b84e4aeb02e05da7e4c51dcf9421f94792c04be95a",
+  "source_hash": "6157fbd894f6ef9cde8b3777e9726bbb12dd0ea849c7d0d7df0a1101dfe612c0",
   "file_hash": "3ef48cb81fc46933c535e982b8af41b8cf8a3ddddb99f882fd0ee72ba5f3cf55",
   "section_hashes": {
-    "JavaScript modules": "0482e1d408f48da4628f674a6088d6b57750472cf1f670201f26722efe11ecb3",
+    "JavaScript modules": "4e8a25b0c45692b09c185b2e10b32139240a1fad16d2fdccfe73615da6fa08c1",
     "Never mix server-side scripting into JavaScript": "f1f3233d94e6bf2ff6c23ce87dff720a3641236c8e3024fd47e965fdb3c91d8f",
     "JavaScript backward compatibility": "d47f1bba0218b52bb39d45ef960e2791568e695e8fe8a3d594f00a11ceafa58b",
     "Mocks in TypeScript unit tests": "3e3734a24b446847d72e0178daede2ee0854eeaeb78faed2a40601de66b5de77",
