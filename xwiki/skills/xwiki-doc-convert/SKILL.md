@@ -181,10 +181,9 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
     decision to record in PLAN.md's Setup section, and it does not license publishing early: the set
     still goes live in one pass, at the end.
 
-    Two consequences for the tasks before it. **The offline `lint` is the only gate a `page-*` task
-    has**, so anything the live checker would have caught has to be checkable offline — page names
-    with stop words in them, for one. And a `page-*` task cannot prove its page renders correctly,
-    so the `publish` task **reads back what it published** rather than assuming the syntax was right.
+    Before it, **`docpages.py lint` and `preview` are the only gates a `page-*` task has**: the first is
+    offline, the second renders the draft without saving it. Neither runs the live checker nor shows
+    the images and diagrams, so the `publish` task still **reads back what it published**.
 
 Refs: [Migrate and Refactor Documentation](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/MigrateDocumentation/),
 [Handle Original Documentation Pages](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/MigrateDocumentation/HandleOriginalDocumentationPages/).

@@ -11,7 +11,7 @@ was added the first time it produced a defect on a live page.
 | Script | Use |
 |---|---|
 | `xwikidoc.py` | REST client for the farm. Imported by the others; usable on its own. |
-| `docpages.py` | `lint` \| `save` \| `pin` \| `verify` over a page set held as a Python module. |
+| `docpages.py` | `lint` \| `preview` \| `save` \| `pin` \| `verify` over a page set held as a Python module. |
 | `docshot.sh` | Capture a screenshot at a `size` width with the mandatory red box, and check it. |
 | `checkredbox.py` | Prove each screenshot's red box is a closed rectangle. |
 | `docplan.py` | `status` \| `brief` \| `next` \| `start` \| `done` over a conversion's `PLAN.md`. Also the plan bookkeeping of `xwiki-doc-export`. |
@@ -80,6 +80,7 @@ three fields filled, and no level 1-3 heading in them), `save` creates and updat
 
 ```bash
 python3 docpages.py lint          # offline. Iterate until it prints 0 problems.
+python3 docpages.py preview       # renders the drafts on the wiki, saving nothing. Same goal.
 python3 docpages.py save          # idempotent: only what differs is written
 python3 docpages.py pin           # child order, verified through the tree service
 python3 docpages.py verify        # independent read-back audit + both checker surfaces
@@ -94,7 +95,7 @@ python3 docplan.py done 07 "source/latex.txt + inventory, 41 items"
 python3 docplan.py brief          # chaining on in the same session: the next task's brief alone
 ```
 
-`save` takes page references to limit it to those pages. Add `--pages <module>` before the command to
+`preview` and `save` take page references to limit it to those pages. Add `--pages <module>` before the command to
 use a module other than `pages.py`.
 
 Screenshots, per capture:
@@ -144,6 +145,13 @@ pages — and are why the whole set is linted rather than one page.
 write an inline `{{code}}` in most paragraphs, and a scanner testing the opening pattern first treats
 one as an opener that never closes, blanking the rest of the field from every check.
 
+**`preview`** — what only a rendering shows, found before the page is public or in a Change Request, where
+nothing else renders it: a macro that fails (`{{version …/}}`, whose content is mandatory, looks right in
+the source) and a link to a page that does not exist, on any wiki of the farm (`doc:extensions:Extension.Foo`
+without its `.WebHome`). It posts the draft to the `preview` action, so the page need not exist, and does not
+report links between pages of the set. It shows neither the images not yet attached nor the diagrams, which
+render asynchronously: those are `verify`'s.
+
 **`save`** — writes attachments *before* content, so no revision is ever saved with a dangling image;
 then reads every field back, because **a `202` does not mean the write landed** (a property write
 issued right after a content write can be dropped) and a malformed property write also returns `202`
@@ -190,6 +198,9 @@ you never have to open the PNG to find out.
 
 - The **form token is session-bound**. `xwikidoc.py` keeps a cookie jar for that reason; without one,
   object writes fail intermittently with `403 Invalid or missing form token.`
+- **Before its first write, `xwikidoc.py` checks that the server recognises the account** (the `XWiki-User`
+  header) and tries a second session, no more, when it does not: why, and what to do when it stops, are in
+  `kb/servers/index.md` ("An unexpected `401`").
 - The tools send `curl/8.0` as User-Agent, the one Cloudflare lets through (`kb/servers/index.md`).
 - A Live Data table on a fetched `/bin/` page shows no rows: they load client-side.
 - **A Change Request is created through the application's `/changerequest/` form endpoint — it has no

@@ -70,6 +70,7 @@ the pages as a `pages.py` data module, then
 
 ```bash
 python3 tools/docpages.py lint      # offline; the mechanical rules of documentation.md
+python3 tools/docpages.py preview   # renders the drafts, saving nothing: macro errors, missing link targets
 python3 tools/docpages.py save      # idempotent publish, every field read back
 python3 tools/docpages.py pin       # child order, verified via the tree service
 python3 tools/docpages.py verify    # audit + BOTH doc-checker surfaces
@@ -79,7 +80,7 @@ plus `tools/docshot.sh` and `tools/checkredbox.py` for screenshots. `tools/READM
 page-set contract and, for each step, the silent failure it protects against — a lost `202`, an object
 write blanked by a `#`-less field name, a finding that creates no violation object, a red box clipped
 into three sides. Read it before writing the first page; the review checklist (see "Review") still
-applies to everything a regex cannot decide.
+applies to everything a regex cannot decide. Run `preview` before a Change Request too, whatever creates it.
 
 ## Flow — create a new page
 

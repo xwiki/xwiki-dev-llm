@@ -161,7 +161,7 @@ work, not by a session: a small task is merged, never given a session of its own
    about XWiki — say so — or a gap; a subject the legacy page calls out of scope does not get a page), and **append one `page-<slug>` task per target page to the task table**, writing each
    task file.
 3. **`page-<slug>`** — one per target page: draft it into `pages.py`, capture its screenshots, and
-   run `docpages.py lint` until it is clean, checking its claims as it writes them
+   run `docpages.py lint`, then `preview`, until both are clean, checking its claims as it writes them
    ([fact-check.md](fact-check.md)). **It does not save anything to xwiki.org** — it is a
    preparation task. One page per task; if a page turns out to need more, split the task.
 4. **`dedup`** — the cross-page de-duplication and trimming pass, hub prose included. Cannot be done
@@ -188,9 +188,9 @@ Publishing once, at the end, is what keeps the visible state of the wiki either 
 or "converted", never "half". Why, and the rules, are in `kb/conventions/documentation-migration.md`
 → *A migration publishes once, at the end*. For the plan's tasks:
 
-- `page-*` tasks **draft and lint**; they never call `docpages.py save`.
-- The **offline `lint` is the only gate the drafting tasks have.** Whatever the live checker would
-  have told them has to be decidable offline instead; when a `publish` round finds a class of defect
+- `page-*` tasks **draft, lint and preview**; they never call `docpages.py save`.
+- **`lint` and `preview` are the only gates the drafting tasks have**: xwiki.org's own checker sees only
+  saved pages. When a `publish` round finds a class of defect
   the lint could have caught, add the check rather than only fixing the page.
 
 ## Resume protocol

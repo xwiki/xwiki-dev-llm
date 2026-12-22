@@ -2,6 +2,7 @@
 """Lint, publish and audit a set of xwiki.org documentation pages held in a Python module.
 
     python3 docpages.py lint                    # offline; run until it prints 0 problems
+    python3 docpages.py preview [ref …]         # render the drafts on the wiki, saving nothing
     python3 docpages.py save [ref …]            # idempotent publish (page, attachments, xobjects)
     python3 docpages.py pin                     # pin child order, verified via the tree service
     python3 docpages.py verify                  # read-back audit + both doc-checker surfaces
@@ -29,6 +30,8 @@ import os
 import re
 import sys
 import time
+from html import unescape
+from urllib.parse import unquote
 
 import xwikidoc as x
 
@@ -219,6 +222,10 @@ def lint(mod):
                 if re.search(r'(?<!\{)\{/', line) or re.search(r'/\}(?!\})', line):
                     problems.append(f'{where} single-brace macro (an f-string field halves '
                                     f'`{{{{`, double them): {line[:80]}')
+                # The version macro requires content: a badge alone renders as an error box.
+                if re.search(r'\{\{version\b[^}]*(?:/\}\}|\}\}\s*\{\{/version\}\})', line):
+                    problems.append(f'{where} version macro without content fails to render, wrap what '
+                                    f'the version applies to: {line[:80]}')
                 if re.search(r'\(% *style', line):
                     problems.append(f'{where} inline style: {line[:80]}')
             # Raw field: `strip_verbatim` drops the inline pairs this looks for.
@@ -379,6 +386,54 @@ def lint(mod):
             problems.append(f'{a}: declared by {len(on)} pages ({", ".join(on)}) — an attachment has '
                             f'one owning page, and the others link to that page')
 
+    return problems
+
+
+def render_problems(ref, html):
+    """The defects only the rendered page shows, the same for a preview and for a saved page."""
+    problems = [f'{ref}: RENDER {m.group(0).strip()}' for m in re.finditer(r'Best practice:[^<]{0,140}', html)]
+    errors = [re.sub(r'<[^>]*>?', ' ', html[m.end():m.end() + 400])
+              for m in re.finditer(r'class="[^"]*\bxwikirenderingerror\b[^"]*"[^>]*>', html)]
+    problems += [f'{ref}: RENDER error: {" ".join(unescape(e).split())[:150]}' for e in errors]
+    if not errors and 'rendering-error' in html:
+        problems.append(f'{ref}: RENDER rendering error')
+    return problems
+
+
+def missing_links(html, drafted):
+    """The labels of the links to a page that does not exist, on any wiki of the farm. `drafted` holds the
+    paths of the set's own pages, which may not be saved yet."""
+    links = re.findall(r'<span class="wikicreatelink"><a [^>]*href="([^"]*)"[^>]*>(.*?)</a>', html, re.S)
+    return [f'{unescape(re.sub("<[^>]+>", "", label)).strip()!r} ({path})' for href, label in links
+            for path in [unquote(unescape(href).split('?')[0]).split('/bin/create/')[-1]]
+            if href.startswith('http') or path not in drafted]
+
+
+def preview(mod, only=None):
+    """Render each draft through the wiki's preview action, which saves nothing: the page need not exist."""
+    problems = []
+    drafted = {p['ref'].replace('.', '/') for p in mod.ALL}
+    for p in mod.ALL:
+        ref = p['ref']
+        if only and ref not in only:
+            continue
+        # Without the policy, the fields of an object the page does not have yet are ignored.
+        fields = {'form_token': x.form_token(), 'title': p['title'], 'content': p['content'],
+                  'syntaxId': 'xwiki/2.1', 'objectPolicy': 'updateOrCreate',
+                  f'{EXT_CLASS}_0_id': p.get('ext', '')}
+        for k in ('type', 'target', 'summary', 'faq', 'highlights', 'related'):
+            fields[f'{DOC_CLASS}_0_{k}'] = p[k]
+        for key, cls, names in body_objects(p):
+            fields.update({f'{cls}_0_{k}': p[key].get(k, '') for k in names})
+        st, _, b = x.call(x.WWW.split('/rest/')[0] + '/bin/preview/' + ref.replace('.', '/'), 'POST',
+                          x.form(list(fields.items())), 'application/x-www-form-urlencoded', accept='text/html')
+        html = b.decode('utf-8', 'replace')
+        print('===', ref, st)
+        if st != 200 or 'id="xwikicontent"' not in html:
+            problems.append(f'{ref}: preview -> {st}, no rendered page')
+            continue
+        problems += render_problems(ref, html)
+        problems += [f'{ref}: link to a page that does not exist: {link}' for link in missing_links(html, drafted)]
     return problems
 
 
@@ -588,13 +643,7 @@ def verify(mod):
             problems.append(f'{ref}: rendered GET {st}')
             continue
         html = b.decode('utf-8', 'replace')
-        for m in re.finditer(r'Best practice:[^<]{0,140}', html):
-            problems.append(f'{ref}: RENDER {m.group(0).strip()}')
-        for marker, label in (('macro is not installed', 'missing macro'),
-                              ('Failed to execute the [', 'macro error'),
-                              ('rendering-error', 'rendering error')):
-            if marker in html:
-                problems.append(f'{ref}: RENDER {label}')
+        problems += render_problems(ref, html)
         for a in p['attachments']:
             if a not in html:
                 problems.append(f'{ref}: image {a} is not in the rendered HTML')
@@ -633,9 +682,8 @@ def check_diagrams(ref, expected, html):
     """Prove a page's `{{plantuml}}` diagrams actually rendered.
 
     The macro renders asynchronously: the first HTML carries only `<div class="xwiki-async">`, so
-    `verify`'s `Failed to execute the [` and `rendering-error` markers can never fire on a diagram
-    and a page publishes green with a diagram that shows nothing. Re-fetch until the macro output is
-    inlined, then fetch the image it points at.
+    `render_problems` can never see a diagram's error and a page publishes green with a diagram that
+    shows nothing. Re-fetch until the macro output is inlined, then fetch the image it points at.
     """
     problems, images = [], []
     for _ in range(10):
@@ -667,6 +715,8 @@ def main():
     mod = load(module)
     if command == 'lint':
         problems = lint(mod)
+    elif command == 'preview':
+        problems = preview(mod, only=argv[1:] or None)
     elif command == 'save':
         problems = save(mod, only=argv[1:] or None)
     elif command == 'pin':
@@ -674,7 +724,7 @@ def main():
     elif command == 'verify':
         problems = verify(mod)
     else:
-        raise SystemExit(f'unknown command {command!r} (lint | save | pin | verify)')
+        raise SystemExit(f'unknown command {command!r} (lint | preview | save | pin | verify)')
     print(f'\n{len(mod.ALL)} page(s), {len(problems)} problem(s)')
     for p in problems:
         print(' -', p)
