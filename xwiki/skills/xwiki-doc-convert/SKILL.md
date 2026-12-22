@@ -93,7 +93,7 @@ planning session, and in any session that has to re-plan or split a task.
 
 Which task owns which step: **0–1** the planning session · **2** `extract` · **3–5** `target-map` ·
 **6–8** one `page-*` task per target page, which drafts and lints but does **not** publish · **9**
-`dedup`, then `fact-check` · **10–11** `originals` · **12** the single `publish` task at the end.
+`dedup`, `cold-read`, `fact-check` · **10–11** `originals` · **12** the single `publish` task at the end.
 
 0. **Ask the developer the four setup questions from `xwiki-doc-writing` first** (that skill's "Before
    writing anything" section owns the credentials-file lookup and the exact questions), and **record
@@ -129,7 +129,7 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
 5. **Choose the location** for each target page in the new tree (most relevant existing
    topic/subtopic for its audience and type). Then **fill PLAN.md's target map and write one
    `page-*` task per target page**, mapping every inventory item to the page that will carry it — an
-   item mapped to no page is either deliberately dropped as obsolete (say so in the map) or a gap
+   item mapped to no page is either dropped as obsolete or not about XWiki (say so in the map) or a gap
    that the "nothing lost" audit will later fail on.
 6. **Rewrite each page** with the `xwiki-doc-writing` flow — correct title/page-name, page-structure
    fields, style, and latest-version perspective. The style rules apply to the sentences you *carry
@@ -170,7 +170,7 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
     earlier in this conversion** and then merged, moved or dropped. Every deletion follows
     `kb/conventions/page-deletion.md`, and relocating a page is a rename/move, never a
     delete-and-recreate.
-12. **Publish, once, at the end** — as a single task, after `dedup`, `fact-check` and `originals` have
+12. **Publish, once, at the end** — as a single task, after all the tasks above have
     settled the set. Save the pages **parents before children** so no page is ever live without its hub, then run
     `docpages.py verify`, which is the first time xwiki.org's own doc checker sees them: expect a
     round of fixes (page-name violations in particular) and re-save. Prefer a **Change Request** for
@@ -232,8 +232,7 @@ only complete record of what the legacy page said — comparing legacy → new, 
   **backlinks triaged**. A conversion that stops at the new pages is not done.
 - **No page was deleted with live backlinks** — the intermediate pages this conversion created included.
 - **Guideline compliance** — titles, page names, page-structure fields and style follow
-  `kb/conventions/documentation.md` (reuse the `xwiki-doc-writing` review checklist,
-  `xwiki-doc-writing/references/review-checklist.md`).
+  `kb/conventions/documentation.md` (checklist: `xwiki-doc-writing/references/review-checklist.md`).
 
 Do **not** raise a finding merely because you would have phrased something differently: every finding
 must be justified by lost information, changed meaning, outdated content, a Diataxis violation, a

@@ -40,6 +40,11 @@ Each finding cites the rule it relates to; confirm against the live guide when b
       taken from another page (how: `xwiki-doc-convert/references/fact-check.md`); no example does what this page or another one warns against, or weakens a default protection without stating the consequence.
 - [ ] **Verbosity** — no sentence survives that the reader does not need in order to act; no paragraph
       restates the next section, motivates the feature at length, or describes what a screenshot shows.
+      A general truth, a metaphor or a value judgement gives no fact, consequence or action: delete it.
+- [ ] **Relevant** — the page documents XWiki; what is just as true without it is a link to the other
+      product's documentation.
+- [ ] **Cold read** — a new or substantially rewritten page passed the one of `cold-read.md`, and a type it found
+      forced was settled by the developer.
 - [ ] **Hub pages link in context** — a hub page links each child it introduces where its prose reaches
       what that child covers, the link on those words rather than on a title or a trailing "see X"; it
       neither narrates the feature without those links nor lists children bare.
@@ -93,4 +98,4 @@ Each finding cites the rule it relates to; confirm against the live guide when b
 
 Report findings as a list of concrete, actionable items. Do **not** flag a pure style preference:
 every finding must be justified by a rule violation (type/title/page-name/structure/style/link/
-location/versioning) or a concrete usability or maintainability problem.
+location/versioning), an unmet criterion of this checklist, or a concrete usability or maintainability problem.

@@ -178,3 +178,7 @@ the procedure, what the deletion wizard does and does not repoint, and the triag
 Reviewing a page — when asked to, and on **every page you wrote or updated, before step 13 saves it**
 — means applying `references/review-checklist.md` to it, page by item. Read that file at that point
 each time: `lint` covers only its mechanical subset.
+
+A new or substantially rewritten page also gets the **cold read** of `references/cold-read.md`: a fresh
+sub-agent that sees only the page says what it does not understand, which sentences say nothing, and
+whether the type is forced.
