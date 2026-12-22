@@ -1,5 +1,5 @@
 ---
-title: Versions in code and issues (@since / @Deprecated, affected version)
+title: Versions — X.Y.Z format, @since / @Deprecated, affected version
 stability: durable
 summary: Every version has three parts (X.Y.Z), contrib included. Use the next release of the
   current dev version, written <X.Y.0>RC1, for @since and @Deprecated(since=…). The current version
@@ -19,21 +19,26 @@ provenance: official
 last-confirmed: 2026-12-10
 related: [conventions/backward-compatibility.md, servers/jira.md, processes/release.md]
 applies-when:
+  - '<version>\d+\.\d+-SNAPSHOT</version>'
   - '@since\s'
   - '@Deprecated\b'
   - '@deprecated\s'
 ---
 
-# API versioning (`@since` / `@Deprecated`)
+# Versions
 
-**The format rule is durable:** for `@since` and `@Deprecated(since = "…")` tags, use the **next
-release of the actual current dev version**, written as `<X.Y.0>RC1` (e.g. `18.5.0RC1`).
+## Version format (X.Y.Z)
 
-**Every version has three numeric segments**, the last written even when it is 0 (since 16.0.0,
+**Every version has three segments**, the last written even when it is 0 (since 16.0.0,
 [Version Types](https://dev.xwiki.org/xwiki/bin/view/Community/VersioningAndReleasePractices/#HVersionTypes)):
 release, tag, `-SNAPSHOT`, tracker version and `@since` alike, contrib extensions included
 ([Development Practices](https://contrib.xwiki.org/xwiki/bin/view/Main/WebHome#HDevelopmentPractices)).
 Write `18.3.0RC1`, never `18.3RC1`; `2.31.0`, never `2.31`.
+
+## `@since` version
+
+For `@since` and `@Deprecated(since = "…")` tags, use the **next release of the actual current dev
+version**, written as `<X.Y.0>RC1` (e.g. `18.5.0RC1`).
 
 ## `@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason
 

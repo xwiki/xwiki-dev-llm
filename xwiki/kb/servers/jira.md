@@ -217,8 +217,9 @@ Component/s against its committed files (*Issue-field conventions*). The distinc
   any branch more recent than one whose `X.Y.0` is unreleased (`18.0.0-rc-1` or `18.0.0`, not also
   `18.1.0-rc-1`). JIRA version
   names use dashes, unlike the `18.7.0RC1` of a `@since` tag ([[versioning]]). When one of them does
-  not exist yet in JIRA (e.g. a contrib project whose next version was not created after its last
-  release), ask the developer rather than closing without it or creating it.
+  not exist yet in the tracker, JIRA or OpenProject (e.g. a contrib project whose next version was
+  not created after its last release), ask the developer rather than closing without it or creating
+  it, proposing a three-part name (`2.10.0`, never `2.10`, [[versioning]]).
 - **A change made for another issue fixed it** → **Solved By**, linked to that issue, with **its Fix
   Version/s**, so that querying JIRA by version finds it (e.g. a security issue fixed by a
   non-security change). The security issue gets the `Security Advisory` web link (*The
