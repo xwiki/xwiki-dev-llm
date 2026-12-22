@@ -31,21 +31,15 @@ the mechanics here), **xwiki-build** (Maven), **xwiki-pull-request** (PR/commit 
   after a fetch (e.g. `17.10.10-SNAPSHOT`) — never derived from local tags, which go stale; see
   `kb/conventions/versioning.md`. Needed for the pom-version check (§3.A) and the `@since` adjustment
   (§3.D).
-- **The target branch's Java level.** It depends on the XWiki version and differs across lines (newer
-  lines use newer JDKs). Do NOT hardcode — resolve it from the version via the Java Support Strategy
-  (linked from the org instructions / `dev.xwiki.org`), or read the branch's effective build config.
+- **The target branch's Java level.** It differs across lines (newer lines use newer JDKs). Do NOT
+  hardcode it — resolve it as **xwiki-build** ("Build with the JDK the branch targets — `xmvn`") says.
   Needed for the Java-compatibility check (§3.B); have the matching JDK installed to verify.
 
 ## 2. Cherry-pick oldest-first, in an isolated worktree
 
-Work in a dedicated git worktree so the current checkout is undisturbed. Cherry-pick the commit(s)
-**oldest-first** with `-x` (records the source SHA in the message):
-
-```
-git worktree add <path> origin/<target-branch>
-git checkout -B backport/<target-branch>/XWIKI-nnnnn origin/<target-branch>
-git cherry-pick -x <sha>...        # oldest-first; resolve conflicts per §3.C
-```
+Work in a dedicated git worktree, on a `backport/<target-branch>/XWIKI-nnnnn` branch from
+`origin/<target-branch>`, so the current checkout is undisturbed. Cherry-pick the commit(s)
+**oldest-first** with `-x` (records the source SHA in the message); resolve conflicts per §3.C.
 
 **Dry-run first when unsure:** attempt the cherry-pick in a throwaway worktree and record CLEAN vs
 CONFLICT (and the conflicting files) before committing to the work. Note that `git cherry-pick`'s
@@ -203,17 +197,11 @@ mvn -B -ntp -Plegacy -DskipTests test-compile
   (or build from the reactor root with `-pl <module> -am`). CI builds the full reactor so it doesn't
   hit this.
 - **CI on each PR is authoritative** for functional runs on real infrastructure. To run a Docker IT
-  locally as a demo, use the `xwiki/build` DockerHub image (github.com/xwiki/xwiki-docker-build),
-  mounting the docker socket (Docker-out-of-Docker) and your `~/.m2`:
-  ```
-  docker run --rm [--platform linux/amd64] \
-    -v /var/run/docker.sock:/var/run/docker.sock \
-    -v <worktree-on-backport-branch>:/root/xwiki-platform -v $HOME/.m2:/root/.m2 \
-    --entrypoint /bin/bash xwiki/build -c "cd /root/xwiki-platform/<test-docker-module> && \
-      /home/hudsonagent/maven/bin/mvn -B -ntp verify -Plegacy,integration-tests,docker \
-        -Dit.test=<TheIT> -Dxwiki.checkstyle.skip=true -Dxwiki.surefire.captureconsole.skip=true \
-        -Dxwiki.revapi.skip=true -Dxwiki.enforcer.skip=true -Dxwiki.license.skip=true"
-  ```
+  locally as a demo, run the build inside the `xwiki/build` image with the Docker socket and `~/.m2`
+  mounted (Docker-out-of-Docker; setup in **xwiki-convert-tests-docker**, "Verify the DOOD use case",
+  whose Tomcat engine is not needed here): on the backport worktree, `--platform linux/amd64`,
+  `-Plegacy,integration-tests,docker -Dit.test=<TheIT>`, the checkstyle, captureconsole, revapi,
+  enforcer and license skips; the image's Maven is `/home/hudsonagent/maven/bin/mvn`.
   Caveats: the image is **amd64-only** (slow and flaky under emulation on Apple silicon). A common local failure is Docker-out-of-Docker
   networking (Testcontainers `Could not connect to Ryuk`): the test compiles and is discovered, then
   the *environment* fails to come up — infra, not a backport defect. If a test itself flickers, see
