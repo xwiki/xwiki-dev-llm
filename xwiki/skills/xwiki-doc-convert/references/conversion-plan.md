@@ -157,8 +157,8 @@ work, not by a session: a small task is merged, never given a session of its own
    legacy text**, which is why it must be exhaustive rather than a summary.
 2. **`target-map`** — read the inventories only (never the raw source) and decide the split: the
    target pages, their type, audience and location. Fill the target map table in PLAN.md, map every
-   inventory item to a target page (an item mapped nowhere is either dropped-as-obsolete — say so —
-   or a gap), and **append one `page-<slug>` task per target page to the task table**, writing each
+   inventory item to a target page (an item mapped nowhere is either dropped, as obsolete or as not
+   about XWiki — say so — or a gap; a subject the legacy page calls out of scope does not get a page), and **append one `page-<slug>` task per target page to the task table**, writing each
    task file.
 3. **`page-<slug>`** — one per target page: draft it into `pages.py`, capture its screenshots, and
    run `docpages.py lint` until it is clean, checking its claims as it writes them
@@ -166,17 +166,20 @@ work, not by a session: a small task is merged, never given a session of its own
    preparation task. One page per task; if a page turns out to need more, split the task.
 4. **`dedup`** — the cross-page de-duplication and trimming pass, hub prose included. Cannot be done
    page by page, which is why it is its own task.
-5. **`fact-check`** — the independent pass of [fact-check.md](fact-check.md), by a sub-agent that did
-   not draft the pages, over the settled text. It comes after `dedup`, which still changes meaning.
-6. **`originals`** — for every legacy page: strip the prose, set the "Documentation" button, delete
+5. **`cold-read`** — the pass of `xwiki-doc-writing/references/cold-read.md`, by a sub-agent that sees
+   only the drafted pages. A page type it finds forced goes back to the developer.
+6. **`fact-check`** — the independent pass of [fact-check.md](fact-check.md), by a sub-agent that did
+   not draft the pages, over the settled text. It comes after `dedup` and `cold-read`, which still
+   change meaning.
+7. **`originals`** — for every legacy page: strip the prose, set the "Documentation" button, delete
    the leftover attachments, triage and repoint the backlinks. Then the backlink handling for every
    page the conversion removes, including intermediate pages this conversion itself created and then
    dropped.
-7. **`publish`** — the one task that writes to xwiki.org. Save the
+8. **`publish`** — the one task that writes to xwiki.org. Save the
    whole set in a single pass, **parents before children**, run `docpages.py verify`, fix what the
    live doc checker reports (page-name violations especially — the offline lint cannot see them all)
    and re-save, then `docpages.py pin` the hub orders. Budget for the fix round, not just the save.
-8. **`verify`** — the full "Verify the conversion" checklist in `SKILL.md`, run against
+9. **`verify`** — the full "Verify the conversion" checklist in `SKILL.md`, run against
    `conversion/source/`.
 
 ## Nothing is published until the end
