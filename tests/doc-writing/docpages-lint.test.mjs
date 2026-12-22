@@ -108,3 +108,13 @@ test('the troubleshooting fields are linted like the content', () => {
   const problems = lint([troubleshooting({}, { solution: 'Raise it with {{code}}cacheMaxSize{{/code}}.' })]);
   assert.equal(problems.filter((p) => p.includes('inline code macro')).length, 1);
 });
+
+test('a version macro without content is reported, one with content or shown as an example is accepted', () => {
+  const version = (content) => lint([page(['documentation', 'xs', 'admin', 'group'], { content })])
+    .filter((p) => p.includes('version macro without content'));
+  assert.equal(version('|Foo {{version since="18.4.2"/}}|Bar').length, 1);
+  assert.equal(version('{{version since="18.4.2"}}{{/version}}').length, 1);
+  assert.deepEqual(version('|{{version since="18.4.2"}}Foo{{/version}}|Bar'), []);
+  assert.deepEqual(version('Write ##~{{version since="18.4.2"/}}##.'), []);
+  assert.deepEqual(version('{{code language="none"}}\n{{version since="18.4.2"/}}\n{{/code}}'), []);
+});

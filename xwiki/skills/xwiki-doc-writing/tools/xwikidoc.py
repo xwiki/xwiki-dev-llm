@@ -34,7 +34,14 @@ _UA = 'curl/8.0'
 CREDENTIALS = os.path.expanduser('~/.xwiki-credentials')
 _JAR = http.cookiejar.CookieJar()
 _OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_JAR))
-_token = None
+# Per host: the form token, and the hosts whose session is known to be the account's.
+_tokens = {}
+_logged_in = set()
+LOGIN_ATTEMPTS = 8
+
+
+def _host(url):
+    return urllib.parse.urlsplit(url).hostname
 
 
 def _auth(required=True):
@@ -71,7 +78,6 @@ def viewurl(ref):
 
 
 def call(url, method='GET', data=None, ctype=None, token=False, accept='application/json'):
-    global _token
     headers = {'User-Agent': _UA}
     auth = _auth(required=token)
     if auth:
@@ -81,7 +87,7 @@ def call(url, method='GET', data=None, ctype=None, token=False, accept='applicat
     if ctype:
         headers['Content-Type'] = ctype
     if token:
-        headers['XWiki-Form-Token'] = get_token()
+        headers['XWiki-Form-Token'] = _tokens[_host(url)]
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         r = _OPENER.open(req)
@@ -90,27 +96,46 @@ def call(url, method='GET', data=None, ctype=None, token=False, accept='applicat
         r, body = e, e.read()
     tok = r.headers.get('XWiki-Form-Token')
     if tok:
-        _token = tok
+        _tokens[_host(url)] = tok
     return getattr(r, 'status', None) or r.code, r.headers, body
 
 
-def get_token(base=WWW):
-    global _token
-    if _token is None:
-        call(base, accept=None)
-    if _token is None:
-        raise RuntimeError('no XWiki-Form-Token returned')
-    return _token
+def login(base=WWW):
+    """Open a session in which the server recognises the account, before the first write to that host.
+
+    A server behind the farm's load balancer can ignore the credentials: the request is then answered as
+    Guest, with a 200, and the session cookie keeps every later request on that server. So the only proof
+    is the `XWiki-User` header, and the only way out is a new session."""
+    host = _host(base)
+    if host in _logged_in:
+        return
+    _auth()
+    for _ in range(LOGIN_ATTEMPTS):
+        for domain in {c.domain for c in _JAR if c.domain in (host, host + '.local')}:
+            _JAR.clear(domain)
+        _tokens.pop(host, None)
+        _, h, _ = call(base, accept=None)
+        if h.get('XWiki-User') and host in _tokens:
+            _logged_in.add(host)
+            return
+    raise SystemExit(f'{host} answered {LOGIN_ATTEMPTS} new sessions as Guest: either the credentials are '
+                     f'wrong, or the server ignores them. This write was not done.')
+
+
+def form_token(base=WWW):
+    """The token of a logged-in session, for a `/bin` form: unlike REST, it ignores the header."""
+    login(base)
+    return _tokens[_host(base)]
 
 
 def write(url, method, data=None, ctype=None, base=WWW):
-    """State-changing call. On a token rejection, fetch a fresh one in the same cookie session and
-    retry once — the token rotates on a server restart."""
-    global _token
+    """State-changing call, sent as the account. A refusal is retried once in a new session: the session
+    and its token are lost on a server restart."""
+    login(base)
     st, h, b = call(url, method, data, ctype, token=True)
-    if st == 403 and b'form token' in b:
-        _token = None
-        call(base, accept=None)
+    if st in (401, 403):
+        _logged_in.discard(_host(base))
+        login(base)
         st, h, b = call(url, method, data, ctype, token=True)
     return st, h, b
 
