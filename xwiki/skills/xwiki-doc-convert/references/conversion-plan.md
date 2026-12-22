@@ -27,6 +27,7 @@ repo: none of this is publishable and none of it belongs in a commit.
     source/
       antispam.txt              verbatim legacy source (wiki syntax / xproperties)
       antispam.inventory.md     the atomic material extracted from it, tagged
+    claims.md                   checked claims, verdicts and evidence (fact-check.md)
 ```
 
 `conversion/source/` is the conversion's memory of the legacy page. The final "nothing useful lost"
@@ -151,8 +152,8 @@ work, not by a session: a small task is merged, never given a session of its own
    source mode (for an e.x.o extension page: every xproperty of every xobject) and write it verbatim
    to `conversion/source/<slug>.txt`. Then write `<slug>.inventory.md`: one bullet per atomic piece of
    material — concept, prerequisite, procedure, warning, limitation, config detail, example,
-   troubleshooting note, image/video — each tagged with its Diataxis type and audience, and with the
-   source section it came from. **The inventory is what every later task reads instead of the raw
+   troubleshooting note, image/video, link or issue reference — each tagged with its Diataxis type and
+   audience, and with the source section it came from. **The inventory is what every later task reads instead of the raw
    legacy text**, which is why it must be exhaustive rather than a summary.
 2. **`target-map`** — read the inventories only (never the raw source) and decide the split: the
    target pages, their type, audience and location. Fill the target map table in PLAN.md, map every
@@ -160,19 +161,22 @@ work, not by a session: a small task is merged, never given a session of its own
    or a gap), and **append one `page-<slug>` task per target page to the task table**, writing each
    task file.
 3. **`page-<slug>`** — one per target page: draft it into `pages.py`, capture its screenshots, and
-   run `docpages.py lint` until it is clean. **It does not save anything to xwiki.org** — it is a
+   run `docpages.py lint` until it is clean, checking its claims as it writes them
+   ([fact-check.md](fact-check.md)). **It does not save anything to xwiki.org** — it is a
    preparation task. One page per task; if a page turns out to need more, split the task.
 4. **`dedup`** — the cross-page de-duplication and trimming pass, hub prose included. Cannot be done
    page by page, which is why it is its own task.
-5. **`originals`** — for every legacy page: strip the prose, set the "Documentation" button, delete
+5. **`fact-check`** — the independent pass of [fact-check.md](fact-check.md), by a sub-agent that did
+   not draft the pages, over the settled text. It comes after `dedup`, which still changes meaning.
+6. **`originals`** — for every legacy page: strip the prose, set the "Documentation" button, delete
    the leftover attachments, triage and repoint the backlinks. Then the backlink handling for every
    page the conversion removes, including intermediate pages this conversion itself created and then
    dropped.
-6. **`publish`** — the one task that writes to xwiki.org. Save the
+7. **`publish`** — the one task that writes to xwiki.org. Save the
    whole set in a single pass, **parents before children**, run `docpages.py verify`, fix what the
    live doc checker reports (page-name violations especially — the offline lint cannot see them all)
    and re-save, then `docpages.py pin` the hub orders. Budget for the fix round, not just the save.
-7. **`verify`** — the full "Verify the conversion" checklist in `SKILL.md`, run against
+8. **`verify`** — the full "Verify the conversion" checklist in `SKILL.md`, run against
    `conversion/source/`.
 
 ## Nothing is published until the end

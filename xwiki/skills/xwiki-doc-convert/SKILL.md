@@ -13,9 +13,11 @@ The goal is to move **all** old documentation into the new tree:
 - **New documentation** — https://www.xwiki.org/xwiki/bin/view/documentation/ and the pages nested
   under it.
 
-Conversion is **not** a like-for-like rewrite. Treat the legacy page as **source material**, not as
-the target structure: extract the still-useful information, update it, drop the obsolete parts, and
-**re-organize it into one or more pages** that each follow the new documentation rules.
+Conversion is **not** a like-for-like rewrite. Treat the legacy page as **source material**: extract the
+still-useful information, update it, drop the obsolete parts, and **re-organize it into one or more
+pages** that each follow the new documentation rules. **It is not proof either**: legacy pages hold wrong
+claims, and a rewrite adds its own, so the code decides between them
+([references/fact-check.md](references/fact-check.md)).
 
 This skill builds on **`xwiki-doc-writing`** (the authoring procedure, review checklist, and live
 per-type examples) and on the KB rules in **`kb/conventions/documentation.md`** (Diataxis types,
@@ -54,7 +56,9 @@ through it task after task, keeping the status in that plan so a fresh session c
    decisions are already in context). Do not read the other task files or the raw legacy source.
 4. **Stop only at a gate**, and report what landed and what comes next:
    - after `target-map` — the developer approves the split before any page is drafted;
-   - before `publish` — the one task that writes to public xwiki.org;
+   - before `publish` — the one task that writes to public xwiki.org. Show the developer the
+     **corrected** and **unverified** claims of `conversion/claims.md`, with the reviewer that
+     `references/fact-check.md` has you suggest for them;
    - a task that is blocked, or an open question a following task depends on;
    - the hand-off point below.
 5. **Hand off on context size, not on the window.** Between two tasks, once the context is past
@@ -89,7 +93,7 @@ planning session, and in any session that has to re-plan or split a task.
 
 Which task owns which step: **0–1** the planning session · **2** `extract` · **3–5** `target-map` ·
 **6–8** one `page-*` task per target page, which drafts and lints but does **not** publish · **9**
-`dedup` · **10–11** `originals` · **12** the single `publish` task at the end.
+`dedup`, then `fact-check` · **10–11** `originals` · **12** the single `publish` task at the end.
 
 0. **Ask the developer the four setup questions from `xwiki-doc-writing` first** (that skill's "Before
    writing anything" section owns the credentials-file lookup and the exact questions), and **record
@@ -105,7 +109,8 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
    final audit, still have the legacy content after the original page has been stripped. Alongside the
    verbatim copy write the **inventory**: one bullet per atomic piece of material (concept,
    prerequisite, procedure, warning, limitation, config detail, example, troubleshooting note, image,
-   video), tagged with its Diataxis type and audience. Every later task reads the inventory instead of
+   video, **link and issue reference**), tagged with its Diataxis type and audience. Every later task
+   reads the inventory instead of
    the raw legacy text. For an **e.x.o extension page** the page content is empty and
    the documentation lives in xobject xproperties — **enumerate every xproperty of every xobject and
    filter for prose**, never just `description`. `installation` and `compatibility` routinely hold
@@ -115,7 +120,9 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
 3. **Decompose by Diataxis type**, working from the inventories rather than the raw legacy text. A
    legacy page usually mixes types — some explanation, a procedure
    or two, a configuration reference, maybe a tutorial. Identify each distinct piece and its type and
-   audience. Do **not** keep the mixed structure.
+   audience. Do **not** keep the mixed structure, nor force a type: a list of options or
+   precautions is not a procedure, so not a How-to, and alternatives for one goal are split per
+   `kb/conventions/documentation.md#How much belongs on one page`.
 4. **Split into target pages** — one page per How-to, one per Explanation, one per Reference topic,
    and a separate Tutorial whenever an end-to-end scenario exists. Splitting is preferred over a long
    mixed page. Merge only when several legacy pages describe a single coherent topic.
@@ -127,13 +134,14 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
 6. **Rewrite each page** with the `xwiki-doc-writing` flow — correct title/page-name, page-structure
    fields, style, and latest-version perspective. The style rules apply to the sentences you *carry
    over* too, not only to the ones you write.
-7. **Update while converting** — remove obsolete information (a still-bundled deprecated feature
+7. **Update while converting, with evidence** — read `references/fact-check.md` before drafting: every
+   claim, copied ones included, is checked against the code or a running instance and recorded in `conversion/claims.md`. Remove obsolete information (a still-bundled deprecated feature
    is not obsolete: see `kb/conventions/documentation.md`); update deprecated terminology, UI
    names, and configuration examples; convert version-specific notes to the `{{version}}` macro and
    drop notes for versions no longer supported. **Never silently lose still-valid information.**
-8. **Move the attachments too — and add the visuals the legacy page never had.** A legacy page is rarely
-   illustrated to the new tree's standard, so carrying its images over is the floor, not the goal: the
-   converted User/Administrator pages want **screenshots** of the UI they describe (re-captured on the
+8. **Move the attachments too — and add the visuals the legacy page never had.** Carrying its images over
+   is the floor, not the goal: the converted User/Administrator pages want **screenshots** of the UI they
+   describe (re-captured on the
    local instance, since legacy ones show old skins), the Developer pages **code examples**, and an
    Explanation you extracted about design/architecture a **PlantUML diagram** where the legacy page described the
    structure in prose. Don't add a visual that clarifies nothing. Then, by the new
@@ -145,9 +153,10 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
 9. **De-duplicate and trim across the pages you produced** — splitting one legacy page into several is
    exactly what breeds duplication, because each new page wants to restate the context the legacy page
    stated once. Do the cross-page comparison **and trimming** pass from `xwiki-doc-writing` before
-   declaring the conversion done, hub prose included. Legacy pages are typically far more verbose than the
-   new tree allows, and copying their prose across imports that verbosity: keep only what the reader needs
-   in order to act. A **How-to/Tutorial** you extracted also gets its **result step** (legacy procedures
+   declaring the conversion done, hub prose included. Legacy pages are more verbose than the
+   new tree allows: keep only what the reader needs in order to act. **What goes wrong when a rule is
+   ignored is part of that**: never trim a warning, a condition, or the reason for a rule. A
+   **How-to/Tutorial** you extracted also gets its **result step** (legacy procedures
    almost never have one), and the **hub page** you create over the split links the children it introduces **in context**
    rather than re-telling the legacy page's introduction or listing its children bare.
 10. **Handle the original page** — after the content is moved, follow the guide's
@@ -157,13 +166,12 @@ Which task owns which step: **0–1** the planning session · **2** `extract` ·
     **delete the page's leftover attachments** and **triage and repoint its backlinks**. Both
     procedures, including how to prove an attachment is safe to delete and which backlinks to leave
     alone, are in `kb/conventions/documentation-migration.md`.
-11. **Handle the backlinks of anything you delete — including the pages you created.** A conversion
-    often ends by removing a page: one superseded by the new tree, or one of the **new pages you created
+11. **Handle the backlinks of anything you delete** — a superseded page, or a **new page you created
     earlier in this conversion** and then merged, moved or dropped. Every deletion follows
-    `kb/conventions/page-deletion.md` (list the backlinks, complete the list with a search, handle them,
-    then delete), and relocating a page is a rename/move rather than a delete-and-recreate.
-12. **Publish, once, at the end** — as a single task, after `dedup` and `originals` have settled the
-    set. Save the pages **parents before children** so no page is ever live without its hub, then run
+    `kb/conventions/page-deletion.md`, and relocating a page is a rename/move, never a
+    delete-and-recreate.
+12. **Publish, once, at the end** — as a single task, after `dedup`, `fact-check` and `originals` have
+    settled the set. Save the pages **parents before children** so no page is ever live without its hub, then run
     `docpages.py verify`, which is the first time xwiki.org's own doc checker sees them: expect a
     round of fixes (page-name violations in particular) and re-save. Prefer a **Change Request** for
     the whole set where the tooling can write into one — a conversion is a major change, the new
@@ -193,11 +201,14 @@ only complete record of what the legacy page said — comparing legacy → new, 
 - **Nothing useful lost** — every still-relevant concept, prerequisite, warning, limitation,
   configuration detail, example and troubleshooting note from the legacy page is present somewhere in
   the new pages. Walk the **inventory** item by item: each one is either on a new page or marked
-  obsolete in the target map — an item that is neither is the finding. (Ignore genuinely
+  obsolete in the target map — an item that is neither is the finding. A link to a still-open issue
+  documenting a limitation is not obsolete. (Ignore genuinely
   obsolete or unsupported content — that is meant to be dropped. Deprecated content still bundled in
   XWiki Standard is kept, marked with `{{deprecated}}`.)
-- **Meaning preserved** — the rewrite did not change what the feature does, its requirements, or the
-  relationships between features; nothing was over-simplified into being wrong.
+- **Meaning preserved, or corrected with evidence** — every difference in what the feature does, needs or
+  risks is a **corrected** line of `conversion/claims.md`; nothing was over-simplified.
+- **Facts checked** — the `fact-check` task ran, its findings are settled, and no page contradicts
+  another page of the new tree.
 - **Up to date** — no obsolete UI names, deprecated terminology, removed features, or references to
   unsupported versions survive; the `{{version}}` macro is used correctly.
 - **Diataxis respected** — each new page is exactly one type, re-tested on the drafted page (the
@@ -216,13 +227,10 @@ only complete record of what the legacy page said — comparing legacy → new, 
   How-to/Tutorial ends on a **result step**; hubs link children in context, never as a bare list.
 - **Not more verbose than it needs to be** — the rewrite cut the legacy prose rather than reflowing it;
   no sentence survives that the reader does not need in order to act.
-- **Nothing was live half-built** — the set went public in one pass, parents first, and no reader
-  could reach a converted page while its hub, siblings or parent were still missing.
+- **Nothing was live half-built** — the set went public in one pass, parents first.
 - **Original page finished** — prose stripped, "Documentation" button set, **attachments deleted**,
   **backlinks triaged**. A conversion that stops at the new pages is not done.
-- **No page was deleted with live backlinks** — for every page the conversion removed (the original, a
-  superseded page, or an intermediate page created during this conversion), the backlinks were handled
-  **before** the delete, per `kb/conventions/page-deletion.md`.
+- **No page was deleted with live backlinks** — the intermediate pages this conversion created included.
 - **Guideline compliance** — titles, page names, page-structure fields and style follow
   `kb/conventions/documentation.md` (reuse the `xwiki-doc-writing` review checklist,
   `xwiki-doc-writing/references/review-checklist.md`).
