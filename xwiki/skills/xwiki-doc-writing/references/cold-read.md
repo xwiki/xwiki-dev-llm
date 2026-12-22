@@ -34,5 +34,9 @@ Ask it to say "nothing" rather than invent a finding. A small edit to an existin
 - **A rewrite can introduce an error.** Check the changed claims again
   (`xwiki-doc-convert/references/fact-check.md`), so run the cold read before the independent fact-check.
 
-The cold read does not replace a human reading the page: say in the Change Request that none has yet.
-That, and the relevance and plain-writing criteria, are this plugin's own rules, not the project's.
+The criteria come from the guide's
+[Documentation Style](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle/) (*Plain Writing*, *Relevant Content*)
+and [Apply Diataxis](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/Diataxis/ApplyDiataxis/).
+
+The cold read does not replace a human reading the page: say in the Change Request that none has yet (this
+plugin's own rule, not the project's).
