@@ -9,8 +9,9 @@ sources:
   - https://github.com/xwiki-contrib/application-releasenotes
   - https://www.xwiki.org/xwiki/bin/view/ReleaseNotes/
   - https://extensions.xwiki.org/xwiki/bin/view/Extension/Release%20Notes%20Application
+  - https://dev.xwiki.org/xwiki/bin/view/ReleasePlans/ReleasePlanHelp#HCreatethereleasedashboard
 provenance: official
-last-confirmed: 2026-10-30
+last-confirmed: 2026-12-21
 related: [servers/jira.md, servers/index.md, processes/release.md]
 ---
 
@@ -112,6 +113,10 @@ aggregation, so an entry for a change shipped in the RC goes on the RC only: rep
 final would duplicate it. **The exception is a change that only made it into the final**, after the
 RC was released — its Fix Version is the final, and its entry is stored on the final release note,
 which shows it merged with the RC's (`ReleaseNotes.Data.XWiki.18\.5\.0.Entry001` is one).
+**A version's "New and Noteworthy" starts at the previous version's latest bugfix release shipped
+before it** (`18.3.0RC1` is "since 18.2.1", `18.0.0RC1` "since 17.10.2"), as its release dashboard
+excludes that bugfix release's Fix Version. A change shipped in that bugfix release gets **no** entry,
+even with the RC among its Fix Versions: the bugfix note's issue list covers it.
 
 **A warning for administrators who upgrade is an upgrade note, not an entry.** Each release note
 has a `== Issues specific to {{velocity}}$product $version{{/velocity}} ==` section under
