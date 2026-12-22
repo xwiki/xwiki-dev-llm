@@ -9,6 +9,7 @@ summary: JavaScript must be AMD/RequireJS modules prefixed xwiki-, shipped as We
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HFrontendDevelopmentPractices
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HJavaScriptBestPractices
+  - https://dev.xwiki.org/xwiki/bin/view/Community/SupportStrategy/BrowserSupportStrategy
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/XhtmlCssCodeStyle/
   - https://dev.xwiki.org/xwiki/bin/view/Community/Accessibility/
   - https://www.xwiki.org/xwiki/bin/view/Documentation/DevGuide/FrontendResources/
@@ -18,9 +19,9 @@ sources:
   - https://www.xwiki.org/xwiki/bin/view/documentation/xs/dev/front-end/test/mock-dependencies/
   - https://www.npmjs.com/package/vitest-mock-extended
 provenance: official
-last-confirmed: 2026-12-13
+last-confirmed: 2026-12-22
 related: [conventions/server-side-rendering.md, conventions/backward-compatibility.md, conventions/naming.md, conventions/translations.md]
-applies-to: ["**/src/main/webjar/**/*.js", "**/src/main/webapp/**/*.js", "**/src/main/resources/**/*.js", "**/*.less", "**/*.css", "xwiki-platform-core/xwiki-platform-node/src/main/node/**/*.test.ts"]
+applies-to: ["**/src/main/webjar/**/*.js", "**/src/main/webapp/**/*.js", "**/src/main/resources/**/*.js", "**/*.vm", "**/*.less", "**/*.css", "xwiki-platform-core/xwiki-platform-node/src/main/node/**/*.test.ts"]
 ---
 
 # Front-end conventions
@@ -53,8 +54,10 @@ applies-to: ["**/src/main/webjar/**/*.js", "**/src/main/webapp/**/*.js", "**/src
   `xwiki-events-bridge` forwards only `xwiki:` events, and only between Prototype.js and jQuery:
   `addEventListener` hears neither, and a `document.fire` rewritten to `dispatchEvent` misses
   Prototype listeners and passes jQuery ones no data.
-- Check the supported-browser list (plus MDN / caniuse) before using a newer API or syntax; the
-  minifier may or may not down-level it.
+- Use modern syntax (`const`/`let`, arrow functions, `?.`) and the DOM API in every line you add or
+  change, even in an old file or a `.vm` template: never copy the `var` / Prototype.js style around
+  it. Only the latest Chrome, Firefox, Edge and Safari are supported; check MDN / caniuse for a very
+  recent API, as the minifier may not down-level it.
 - JavaScript modules should have unit-like automated tests, and pass the jsHint/ESLint limits, which
   mirror the Java ones: **max line length 120**, max 5 parameters, max depth 3, max 20 statements,
   max complexity 10, camelCase.
