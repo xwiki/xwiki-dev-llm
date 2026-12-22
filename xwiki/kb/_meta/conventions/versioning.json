@@ -4,7 +4,8 @@
       "Which version string do I put in @since and @Deprecated(since=...) when I add code to XWiki?",
       "What version number should I use for a new method, since the release it ships in isn't out yet?",
       "Why does XWiki write versions as 18.3.0RC1 instead of 18.3, and what do I write for a brand new line?",
-      "How do I find the current dev version number to put in @since without guessing?"
+      "How do I find the current dev version number to put in @since without guessing?",
+      "Do I write the version for a contrib extension with three numbers like 2.31.0, or can I keep 2.31?"
     ],
     "aliases": [
       "@since tag",
@@ -15,17 +16,31 @@
     ]
   },
   "sections": {
-    "Versions in code and issues (@since / @Deprecated, affected version)": {
+    "Version format (X.Y.Z)": {
+      "questions": [
+        "Is 2.31 a valid version for my contrib extension, or do I need to write 2.31.0?",
+        "Why does XWiki insist on a trailing zero like 18.3.0RC1 instead of 18.3RC1?",
+        "What version format do I use for a project whose older releases only had two numbers?",
+        "How should I write the version of a stable-branch release like 16.10.20?"
+      ],
+      "aliases": [
+        "three-part version",
+        "X.Y.Z version format",
+        "contrib version number",
+        "18.3.0RC1 vs 18.3RC1",
+        "major.minor.patch version"
+      ]
+    },
+    "`@since` version": {
       "questions": [
         "What version string do I write in @since for a method I just added?",
-        "Which version should I put in the Affects Version field when reporting a bug?",
-        "How do I deprecate a method that was changed on two stable branches?",
-        "What version string goes in @since for a new class I'm writing on the current dev branch?"
+        "What version string goes in @since for a new class I'm writing on the current dev branch?",
+        "If the pom says 18.4.0-SNAPSHOT, what goes in @since for my new method?"
       ],
       "aliases": [
         "since version",
-        "deprecated since",
-        "affected version"
+        "@since tag",
+        "API version tag"
       ]
     },
     "`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason": {
@@ -61,16 +76,19 @@
     "related": [
       "conventions/backward-compatibility.md",
       "servers/jira.md",
-      "processes/release.md"
+      "processes/release.md",
+      "conventions/contrib-parent-pom.md"
     ],
     "applies-to": [
-      "**/*.java"
+      "**/*.java",
+      "**/pom.xml"
     ]
   },
-  "source_hash": "4e462713aaab64566fed29c53c942be95e7ca8e568184d669ec713f15e5b0b60",
-  "file_hash": "1459980600af03867789060917666021f78060bf38ac22562b25d91b1d03f73f",
+  "source_hash": "70c231bcadde3b3cbe2faf8ccb7381d4f510d1bff6f99920c798638a855a0468",
+  "file_hash": "2917cca42c7253eb0ff6d262d3648d13bcd3b3398e1fe7904a1c5b894fe732a4",
   "section_hashes": {
-    "Versions in code and issues (@since / @Deprecated, affected version)": "181fa03b47fdae149430bf78a8292253a5041dfae9bfb3c0c229cd8639ab9b45",
+    "Version format (X.Y.Z)": "d20a989dbbeffdd414b35b4e99aca00bd7e25cd22f30fa2e8c3c913515075d77",
+    "`@since` version": "85fd9817611512e6037be4e295861f08c8a5a08025409af3c4bb8e1c85235454",
     "`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason": "31f74cb909aaf6a71d6b9d41417bdfb4f7be5c7737ac7e5754b02d6b67aa0c34",
     "Affected version of an issue": "b378f6370bb5c31b05d6bdd2174bc0b92cc6759b5a71555955bd1fe1cf99bc81"
   }
