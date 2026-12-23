@@ -122,8 +122,8 @@ logger.warn("Failed to close …: [{}]", ExceptionUtils.getRootCauseMessage(e));
 
 Bracket every placeholder (`[{}]`) per XWiki convention. In an XWiki `@Component` with no logger, add
 `@Inject private Logger logger;` — the SLF4J `Logger`, injected, **not** a static field — plus the
-`ExceptionUtils` import. XWiki import order is `java`/`javax` first, then `org.*` alphabetically, which
-puts `org.slf4j` between `org.apache` and `org.xwiki`. Grep a sibling class for the established message
+`ExceptionUtils` import. The import order ([[code-style]], *Imports: order and grouping*) puts
+`org.slf4j` between `org.apache` and `org.xwiki`. Grep a sibling class for the established message
 style.
 
 ## S5361 — `replaceAll` → `replace`

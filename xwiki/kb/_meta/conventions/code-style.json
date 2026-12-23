@@ -39,6 +39,21 @@
         "license:format"
       ]
     },
+    "Imports: order and grouping": {
+      "questions": [
+        "In what order should I group imports in an XWiki Java class so Checkstyle passes?",
+        "Why does Checkstyle reject my wildcard import like java.util.*?",
+        "Where do static imports go, and does the default IntelliJ import layout work here?",
+        "Where are the IntelliJ and Eclipse import-order settings kept for XWiki projects?"
+      ],
+      "aliases": [
+        "import order",
+        "AvoidStarImport",
+        "Eclipse import order",
+        "star import",
+        "wildcard import"
+      ]
+    },
     "Comment formatting": {
       "questions": [
         "Why does review reject my one-line Javadoc comment on a private constant?",
@@ -192,14 +207,16 @@
     ],
     "applies-to": [
       "**/*.java",
-      "**/pom.xml"
+      "**/pom.xml",
+      "**/*.properties"
     ]
   },
-  "source_hash": "91ee88345ef10aa192175849a627eebf42e25988bde951806a0702f856884f56",
-  "file_hash": "8ed244f580fb625a3a9bc14d6021337a4ff5adf7ef94386f74959ca79491efe2",
+  "source_hash": "56e90e263c4ff362b3108d540a18c9009aebe6fbcaec16432d2f5e874b111fc5",
+  "file_hash": "764c5eb3ea208b8861e640a64a467fac7df2c756c36eb5f2cfa77634870438cf",
   "section_hashes": {
     "Code style and structural conventions": "7e13825cf53cb6e9d91ebcdd115d05819ea72533c2e396cd0eb0ad3b352ab823",
     "Formatting": "dc5dae3a36804e03f6af5c491878ed6b0bbb546458bf2217382a721eee338e98",
+    "Imports: order and grouping": "56793e3f517e2cd5da6565b1960617f7fad2a87a9ffdc64af75bd0edf1388f9b",
     "Comment formatting": "c4d1fd2693dbc8ba1ae68fb3c5a6d833a1ca39853f113b106082c3af1ad41ea4",
     "File encoding": "6fff6a33478d218722002c55dc568d882cd4fce87faec7692cb917333bedb9af",
     "Rendering macros": "3200f95500cadb6837cee48abbf476ec6d7cd89584f32472ac0439aa80112316",

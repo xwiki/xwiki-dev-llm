@@ -162,10 +162,9 @@ Fully mechanical, with no per-site reading needed:
    drift-proof.
 2. Replace `Mockito.<name>(` → `<name>(`. **The trailing `(` matters**: without it, `Mockito.mock(`
    also eats `Mockito.mockStatic(`.
-3. Add `import static org.mockito.Mockito.<name>;` if absent. **XWiki convention: static imports form
-   one alphabetically sorted block at the end of the import list, after a blank line.** Merge the new
-   ones into the existing block and re-sort it; create the block after the last plain import if the
-   file has none.
+3. Add `import static org.mockito.Mockito.<name>;` if absent, in the static block that ends the import
+   list ([[code-style]], *Imports: order and grouping*). Merge the new ones into the existing block and
+   re-sort it alphabetically; create the block after the last plain import if the file has none.
 4. Drop `import org.mockito.Mockito;` **only if** `Mockito` no longer appears outside import lines
    (strip the import lines first, then word-search) — a surviving `Mockito.verify` or a Javadoc
    `{@link Mockito}` must keep it.

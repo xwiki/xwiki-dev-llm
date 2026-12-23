@@ -1,0 +1,59 @@
+[
+  {
+    "id": "e01",
+    "group": "e",
+    "question": "I'm adding a unit test to an xwiki-commons module. At the top of the class I need Mockito's `when` and JUnit's `assertEquals` as bare method names, plus types from `jakarta.inject`, `javax.script`, `org.xwiki` and `java.util`. My IDE put the bare-method ones first and collapsed the `java.util` ones into `java.util.*`. Will the build accept that, and if not, how should I lay these lines out?",
+    "kind": "fact",
+    "key_points": [
+      "No: Checkstyle's import order check fails the build on static imports placed first (in test sources the wildcard is not checked by Checkstyle, but the convention still forbids it)",
+      "Each class/interface must be imported individually, so no java.util.*",
+      "Order is java, then javax, then jakarta, then org (then com, then any others), with groups separated by blank lines",
+      "Static imports go at the bottom, after all other imports"
+    ],
+    "avoided_terms": [
+      "imports",
+      "static imports",
+      "ImportOrder",
+      "AvoidStarImport",
+      "checkstyle.xml",
+      "star import",
+      "grouped together",
+      "separated by blank lines",
+      "added individually"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle@83.1",
+      "section": "Imports",
+      "gap": "A11",
+      "reference": "= Imports =\n\n* imports should be added individually for each class/interface\n* individual imports should be grouped together and separated by blank lines following this model:(((\n{{code language=\"java\"}}\nimport java.*\n\nimport javax.*\n\nimport jakarta.*\n\nimport org.*\n\nimport com.*\n\nimport <any other imports>\n\nimport static <any static imports>\n{{/code}}\n\n(Checked in the code: xwiki-commons checkstyle.xml enforces it with ImportOrder groups \"java,javax,jakarta,org,com\", separated, static imports at the bottom, in main and test sources (checkstyle.xml, checkstyle-test.xml); AvoidStarImport is in checkstyle.xml only, so a `.*` import fails main sources but not test sources.)\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle , page version 83.1, section \"Imports\")"
+    }
+  },
+  {
+    "id": "e07",
+    "group": "e",
+    "question": "I'm writing a Maven plugin step for xwiki-platform that generates a properties file packaged inside the JAR. To help with debugging, I'd like it to record when it was generated, which developer ran it, and the full path of the checkout it came from. Is that OK on current XWiki versions, and if not, what can I put in there?",
+    "kind": "fact",
+    "key_points": [
+      "No: build outputs must not contain environment-dependent information such as the current user's name or absolute directories",
+      "The only timestamp allowed in build outputs is the configured one, project.build.outputTimestamp, not the actual current time",
+      "The reason is that XWiki's build is meant to be reproducible, with project.build.outputTimestamp set since XWiki 18.7.0"
+    ],
+    "avoided_terms": [
+      "reproducible",
+      "project.build.outputTimestamp",
+      "timestamp",
+      "build outputs",
+      "absolute directories",
+      "name of the current user",
+      "environment",
+      "18.7.0",
+      "Build Best Practices"
+    ],
+    "gold": {
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices@266.1",
+      "section": "Build Best Practices",
+      "gap": "A23",
+      "reference": "* Since XWiki 18.7.0, XWiki sets ##project.build.outputTimestamp## to make the build [[reproducible>>https://maven.apache.org/guides/mini/guide-reproducible-builds.html]]. Don't include any timestamps different from the configured one or information that depends on the environment like absolute directories, the list of configured Maven repositories or the name of the current user in build outputs.\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices , page version 266.1, section \"Build Best Practices\")"
+    }
+  }
+]

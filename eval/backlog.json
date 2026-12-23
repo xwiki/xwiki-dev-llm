@@ -429,8 +429,8 @@
     ],
     "kb_target": "kb/conventions/code-style.md",
     "probe": "In what order do imports go in an XWiki Java file?",
-    "status": "candidate",
-    "note": "IDE defaults (IntelliJ: static first, javax after others) differ; model orders imports wrongly in new files. partial: kb/sonarqube/constant-and-resource-rules.md#S1143 + S1163 — a `finally` block that throws (java/javax first, then org.* alphabetically), kb/sonarqube/test-code-rules.md (the static imports block)."
+    "status": "done",
+    "note": "kb/conventions/code-style.md#Imports: order and grouping. KB batch 2026-12-23: e01 baseline with the code 1,2; comparison 2,3,3 -> 3,3,3. Checked in the code: Checkstyle checks the order in main and test sources, a `.*` import only in main sources (checkstyle-test.xml has no AvoidStarImport); IntelliJ's default already puts static imports last."
   },
   {
     "id": "A29",
@@ -446,8 +446,8 @@
     ],
     "kb_target": "kb/conventions/code-style.md",
     "probe": "How do I put an XML snippet in a Javadoc comment without failing Checkstyle?",
-    "status": "candidate",
-    "note": "Model writes raw `<plugin>` in a `{@code}` block and Checkstyle fails; absent from skills/xwiki-javadoc."
+    "status": "dropped",
+    "note": "page contradicted by the code: raw tags inside `<pre>{@code …}</pre>` pass Checkstyle 14.5.0 in main sources (xwiki-commons ExtractHandler.java, html/HTMLUtils.java), so checkstyle#3351 no longer forces `&#60;` escaping. KB batch 2026-12-23 (baseline 0,0 against the stale page)."
   },
   {
     "id": "A07",
@@ -470,8 +470,8 @@
     ],
     "kb_target": "kb/conventions/build-checks.md",
     "probe": "I added a new rendering macro and the build fails on xwiki.extension.components; what do I do?",
-    "status": "candidate",
-    "note": "New XWiki-specific build rule (18.10.0+); a model adding a macro will not touch the pom and will not understand the failure."
+    "status": "dropped",
+    "note": "findable in the code (3, 3): KB batch 2026-12-23 baseline with the code clones (question e03, removed)."
   },
   {
     "id": "A06",
@@ -487,8 +487,8 @@
     ],
     "kb_target": "kb/conventions/build-checks.md",
     "probe": "Spoon fails because I `@Inject` a `javax.script.ScriptEngineFactory`; how do I fix it?",
-    "status": "candidate",
-    "note": "Unfamiliar Spoon failure message; model does not know the `excludedFieldTypes` escape hatch or `xwiki.spoon.skip`. kb/architecture/component-system.md#Injection says inject a role, not that Spoon enforces it."
+    "status": "dropped",
+    "note": "findable in the code (3, 3): KB batch 2026-12-23 baseline with the code clones (question e04, removed)."
   },
   {
     "id": "A08",
@@ -504,8 +504,8 @@
     ],
     "kb_target": "kb/conventions/build-checks.md",
     "probe": "Can I add a commons-logging dependency to an xwiki-platform module? / Why does my legacy module fail with an AspectJ xlint error?",
-    "status": "candidate",
-    "note": "Model adds commons-lang 2 / log4j by habit, or a legacy aspect pointcut matching nothing, and misreads the failure. partial: skills/xwiki-build/SKILL.md#Notes (other skip flags; says the Enforcer runs, not what it bans)."
+    "status": "dropped",
+    "note": "findable in the code (3, 3): KB batch 2026-12-23 baseline with the code clones (question e05, removed). The page's \"no Commons Logging or Log4j\" is partly stale: commons-logging:commons-logging 1.4.0 and log4j-api are allowed (they delegate to SLF4J); commons-logging-api, jcl-over-slf4j, log4j 1.x and log4j-core are banned (xwiki-commons pom.xml, enforce-jcl-log4j-isolation)."
   },
   {
     "id": "A20",
@@ -521,8 +521,8 @@
     ],
     "kb_target": "kb/conventions/build-checks.md",
     "probe": "A date-format unit test fails locally but passes on CI; why?",
-    "status": "candidate",
-    "note": "A model treats a date-format assertion failure on a non-English machine as a code bug."
+    "status": "dropped",
+    "note": "findable in the code (3, 3): KB batch 2026-12-23 baseline with the code clones (question e06, removed)."
   },
   {
     "id": "A23",
@@ -538,8 +538,8 @@
     ],
     "kb_target": "kb/conventions/build-checks.md",
     "probe": "Can I put the build date in a generated properties file in my module?",
-    "status": "candidate",
-    "note": "A model writing a plugin/resource-filtering step embeds `${maven.build.timestamp}` or `${user.name}`."
+    "status": "done",
+    "note": "kb/conventions/build-checks.md#Reproducible builds: no build date, user name or local path in an output. KB batch 2026-12-23: e07 baseline with the code 2,2; comparison 2,2,2 -> 3,3,3."
   },
   {
     "id": "A24",
@@ -555,8 +555,8 @@
     ],
     "kb_target": "kb/conventions/build-checks.md",
     "probe": "I'm adding a new distribution packaging module; anything to set for the SBOM?",
-    "status": "candidate",
-    "note": "New (18.10.0RC1+); a model adding a distribution module would not set the project type."
+    "status": "dropped",
+    "note": "findable in the code (3, 3): KB batch 2026-12-23 baseline with the code clones (question e08, removed)."
   },
   {
     "id": "S12",
