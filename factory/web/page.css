@@ -37,6 +37,7 @@ button.main { background: var(--main); color: var(--on); border-color: var(--mai
 #offer:empty, #lost:empty, #problem:empty { display: none; }
 #lost { margin: 0; padding: 12px 24px; max-width: none; }
 #lost, #problem { color: var(--warn); font-weight: 600; }
+#key { color: #fff; }
 #back { color: #fff; display: inline-block; margin-right: 16px; }
 #board { max-width: none; }
 #start { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 28px; }
@@ -49,8 +50,11 @@ input { font: inherit; color: var(--ink); background: var(--bg); border: 1px sol
 .stages h3 { margin: 0 0 10px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 380px)); gap: 12px; }
 .card { display: grid; gap: 4px; align-content: start; background: var(--bg); color: var(--ink); padding: 12px;
-  text-decoration: none; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+  position: relative; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
 .stages .card { margin: 0 0 10px; }
+.card .key { font-weight: 700; justify-self: start; position: relative; z-index: 1; }
+.card .page { color: inherit; text-decoration: none; }
+.card .page::after { content: ""; position: absolute; inset: 0; }
 .card:hover { border-color: var(--main); }
 .card small { color: var(--soft); font-size: 14px; }
 .card .status { font-weight: 600; }

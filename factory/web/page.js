@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard } from "./board.js";
+import { drawBoard, toJira } from "./board.js";
 
 {
   const $ = (id) => document.getElementById(id);
@@ -235,7 +235,7 @@ import { drawBoard } from "./board.js";
     const now = current();
     const shown = chosen ?? now;
     const running = shown === now && state.steps.some(({ state: at }) => at === "running");
-    $("key").textContent = state.key;
+    toJira($("key"), state.key);
     $("title").textContent = state.title ?? "XWiki software factory";
     $("spent").textContent = `$${state.costUsd.toFixed(2)} spent, ${Math.round(state.activeMs / 60_000)} min of work`;
     let mark = "…";

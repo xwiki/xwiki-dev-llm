@@ -7,18 +7,29 @@ const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const ENDS = { merged: "Merged", closed: "Closed without a merge", "not taken": "Not taken" };
 
+/** Makes `node` lead to the issue in JIRA, in another tab. */
+export function toJira(node, key) {
+  node.textContent = key;
+  node.href = `https://jira.xwiki.org/browse/${encodeURIComponent(key)}`;
+  node.target = "_blank";
+  node.rel = "noreferrer";
+  node.title = "Open it in JIRA";
+  return node;
+}
+
 /** Draws `runs` in `root`; `el` makes an element whose content is put there as text. */
 export function drawBoard(root, runs, el) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
   const open = root.querySelector("details")?.open;
   const card = ({ key, title, status, text, costUsd, column }, named) => {
-    const node = el("a", [
-      el("b", key), el("span", title ?? "Its title is not read yet"),
+    // Its link covers the whole card, under the one to JIRA.
+    const page = el("a", title ?? "Its title is not read yet", "page");
+    page.href = `#${key}`;
+    return el("div", [
+      toJira(el("a", "", "key"), key), page,
       el("small", named ? COLUMNS[column] : STATUS[status], "status"), el("small", capital(text)),
       !named && el("small", `$${costUsd.toFixed(2)}`),
     ], `card ${status}`);
-    node.href = `#${key}`;
-    return node;
   };
   const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
@@ -26,9 +37,9 @@ export function drawBoard(root, runs, el) {
   const done = runs.filter(({ status }) => status === "done");
   const ended = done.length > 0 && el("details", [el("summary", `Finished (${done.length})`),
     ...done.map(({ key, title, text }) => {
-      const link = el("a", `${key} ${title ?? ""}`);
+      const link = el("a", title ?? "No title");
       link.href = `#${key}`;
-      return el("p", [link, ` ${ENDS[text] ?? text}`]);
+      return el("p", [toJira(el("a"), key), " ", link, ` ${ENDS[text] ?? text}`]);
     })]);
   if (ended && open) ended.open = true;
   root.replaceChildren(...[
