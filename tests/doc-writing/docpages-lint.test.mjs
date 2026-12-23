@@ -118,3 +118,11 @@ test('a version macro without content is reported, one with content or shown as 
   assert.deepEqual(version('Write ##~{{version since="18.4.2"/}}##.'), []);
   assert.deepEqual(version('{{code language="none"}}\n{{version since="18.4.2"/}}\n{{/code}}'), []);
 });
+
+test('an image shown from another page is accepted, one missing from this page is reported', () => {
+  const undeclared = (reference) => lint([page(['documentation', 'xs', 'admin', 'group'],
+    { content: `{{image reference="${reference}" size="large" alt="A group"/}}` })])
+    .filter((p) => p.includes('referenced but not declared'));
+  assert.deepEqual(undeclared('other-page.WebHome@group.png'), []);
+  assert.equal(undeclared('group.png').length, 1);
+});

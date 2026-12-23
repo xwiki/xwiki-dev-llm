@@ -573,8 +573,8 @@
     ],
     "kb_target": "kb/conventions/build-checks.md",
     "probe": "My contrib extension now builds against XWiki 19.0 and the Enforcer fails on junit:junit, which I don't even depend on directly. How do I get the build to pass?",
-    "status": "candidate",
-    "note": "A model excludes the dependency or skips the whole Enforcer instead of migrating, and does not know the `enforce-no-junit4.skip` escape hatch or that a transitive JUnit 4/JMock fails too. partial: skills/xwiki-convert-tests/SKILL.md (how to convert, not that the build now bans JUnit 4)."
+    "status": "dropped",
+    "note": "build check: Enforcer `enforce-no-junit4`, since 19.0.0."
   },
   {
     "id": "D04",
@@ -622,8 +622,8 @@
     ],
     "kb_target": "kb/conventions/documentation.md",
     "probe": "What title for a new top-level admin topic page about configuring the Like application?",
-    "status": "candidate",
-    "note": "The KB presents parenthetical disambiguation as the general fix, without the top-level exception or the 1–3-word cap."
+    "status": "dropped",
+    "note": "documentation check: `TopLevelPageCheck`."
   },
   {
     "id": "D09",
@@ -673,8 +673,8 @@
     ],
     "kb_target": "kb/conventions/documentation.md",
     "probe": "Updating a legacy xwiki/2.0 doc page: keep 2.0?",
-    "status": "candidate",
-    "note": "The KB treats 2.0 pages as editable as is. partial: kb/conventions/documentation.md#Documentation style (\"write content in XWiki syntax\"), #Syntax traps: anchors and headings (2.0 vs 2.1 anchors)."
+    "status": "dropped",
+    "note": "documentation check: `SyntaxCheck`."
   },
   {
     "id": "D18",
@@ -741,8 +741,8 @@
     ],
     "kb_target": "kb/conventions/documentation.md",
     "probe": "The Rights topic already has 24 child pages. Is that a problem?",
-    "status": "candidate",
-    "note": "Models have no limit, or invent arbitrary groupings to shrink a list. The page still carries a WIP banner (C-domains was dropped for it at version 2.1); this rule is new since then, stated with should/must."
+    "status": "dropped",
+    "note": "documentation check: `ChildPagesCheck`; already in kb/conventions/documentation.md."
   },
   {
     "id": "S07",
@@ -775,8 +775,8 @@
     ],
     "kb_target": "kb/conventions/documentation.md",
     "probe": "My new how-to would sit 7 levels below Administrator Documentation. Is that fine?",
-    "status": "candidate",
-    "note": "Models nest without a depth limit. The page still carries a WIP banner (C-domains was dropped for it at version 2.1); this rule is new since then, stated with should/must."
+    "status": "dropped",
+    "note": "documentation check: `DepthCheck`; already in kb/conventions/documentation.md."
   },
   {
     "id": "S09",
@@ -1255,8 +1255,8 @@
     ],
     "kb_target": "skills/xwiki-xar-pages/SKILL.md",
     "probe": "My page uses `enforceRequiredRights`; what must the xwikidoc version be, and how do I set it?",
-    "status": "candidate",
-    "note": "Model leaves the root version alone or bumps it by hand to a value the target XWiki does not know. partial: kb/architecture/required-rights.md#A page carrying the element must declare XAR document version 1.6 — which still says xar:format/verify pass a too-low version and \"nothing warns\", stale for 18.10+ (XCOMMONS-3886 follow-up)."
+    "status": "dropped",
+    "note": "build check: `xar:verify`, whose message names `mvn xar:format`."
   },
   {
     "id": "B02",
@@ -1488,8 +1488,8 @@
     ],
     "kb_target": "kb/testing/strategy.md",
     "probe": "My contrib extension moves its parent to XWiki 19.0 and its functional tests extend `AbstractTest`. Can I keep adding tests there?",
-    "status": "candidate",
-    "note": "A model extends the nearest legacy functional test instead of writing a Docker one. partial: skills/xwiki-convert-tests-docker/SKILL.md (converts from the legacy framework, without saying it is gone from 19.0.0RC1 on)."
+    "status": "dropped",
+    "note": "build check: Enforcer `enforce-no-junit4` refuses the JUnit 4 the old framework needs."
   },
   {
     "id": "S19",
@@ -1944,8 +1944,8 @@
     ],
     "kb_target": "kb/conventions/backward-compatibility.md",
     "probe": "18.10.2 was just released. During the post-release cleanup, what do I do with a Revapi ignore whose observedInVersions is 19.0.0-rc-1,18.10.2, and with one listing only 18.10.2?",
-    "status": "candidate",
-    "note": "A model either deletes every ignore present at release time (losing master's unreleased ones) or leaves them all. partial: kb/conventions/backward-compatibility.md#Choosing the `<criticality>` of a Revapi ignore."
+    "status": "dropped",
+    "note": "build check: Enforcer `revapiIgnoreVersionCheck` refuses an ignore naming no unreleased version."
   },
   {
     "id": "S20",

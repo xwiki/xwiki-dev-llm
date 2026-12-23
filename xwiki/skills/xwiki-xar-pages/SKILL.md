@@ -11,14 +11,7 @@ maintained with the **XAR Maven plugin** (`xwiki-commons-tool-xar-plugin`).
 
 ## Page version stays `1.1` — never bump it
 
-Each page XML carries a `<version>` element. **Always keep it at `<version>1.1</version>`; never
-bump it when editing an extension's XAR page.** The extension's own (Maven) version is what tracks
-changes across releases — the per-page XML `<version>` is not a changelog, and bumping it only
-produces spurious diffs. `xar:verify` enforces this (it fails the build if a page's version is not
-`1.1`).
-
-This is unrelated to Java API `@since` / `@Deprecated` version tags (see the KB `versioning`
-convention).
+The page's `<version>` is not a changelog: the extension's own (Maven) version tracks its changes.
 
 ## After editing: run `mvn xar:format`
 
@@ -36,20 +29,10 @@ Whenever you hand-edit a page XML, run `mvn xar:format` on that module (e.g.
 
 ## The build verifies pages: `xar:verify`
 
-`xar:verify` is bound to the `verify` phase, so a normal `mvn install` / `mvn verify` on a
-xar-packaging module **fails the build** if any page breaks the conventions. It checks, among others:
-
-- Encoding is UTF-8; authors are `xwiki:XWiki.Admin`; `comment` is empty; `minorEdit` is `false`.
-- `defaultLanguage` empty for technical pages, non-empty (and matching the configured language) for
-  content/translatable pages; `hidden` set correctly per page type.
-- License headers present (when `formatLicense` is on); attachments have a mimetype.
-- No `date` fields; `Translations` pages use `plain/1.0` syntax and have neither GLOBAL nor USER
-  visibility; translated pages carry no attachment/object.
-- Since 18.10.0RC1, 18.4.9, 17.10.16, the XAR `<xwikidoc version>` (not `<version>`): at least
-  the format that introduced each element used (attachment `revisions` 1.4, `originalMetadataAuthor`
-  1.5, `enforceRequiredRights` 1.6, object property `type` 1.7 — `xar:format` raises it), at most
-  `XWikiDocument.HIGHEST_KNOWN_FORMAT_VERSION`; a new platform format version must raise (and
-  backport) that constant.
+`xar:verify` runs in the `verify` phase, so a normal `mvn install` on a xar-packaging module **fails the
+build** when a page breaks the conventions; its message names the page and the problem, and `mvn xar:format`
+fixes most of them. When a new platform version raises the XAR format version, raise (and backport)
+`XWikiDocument.HIGHEST_KNOWN_FORMAT_VERSION`, or that check refuses the pages using it.
 
 Skip it (rarely) with `-Dxar.verify.skip=true`.
 

@@ -163,7 +163,8 @@ def farm_wikis():
 
 def minor_query(minor):
     """The query string of a write that may be minor. Every page and object write takes it (since
-    XWiki 10.2); the object writes take no version comment, and an object DELETE is always major
+    XWiki 10.2); before XWiki 18.10.0 the object writes take no version comment, and an object
+    DELETE is always major
     (XWIKI-25300: Allow setting the version comment when modifying xobjects through the REST API,
     and support minorRevision when deleting one)."""
     return '?minorRevision=true' if minor else ''

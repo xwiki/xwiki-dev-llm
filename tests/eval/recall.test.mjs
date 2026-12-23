@@ -60,6 +60,6 @@ test('recall counts a hit at file and section level, and lists a miss with its t
 test('the shipped group (a) questions all name a gold file and section', async () => {
   const { loadQuestions } = await import('../../eval/tools/common.mjs');
   const a = loadQuestions('a');
-  assert.equal(a.length, 40);
+  assert.equal(a.length, 39);
   for (const x of a) assert.ok(x.gold.file && x.gold.section, x.id);
 });

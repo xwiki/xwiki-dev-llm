@@ -101,11 +101,13 @@
         "What happens if my FAQ goes over five entries or 25 lines?",
         "My FAQ answer is too long, what should I do with it?",
         "How do I write the Highlights list, and where does each highlight's description come from?",
-        "Which check warns me when my FAQ has too many entries or too many lines?"
+        "How many children does a page need before I should add a Highlights list, and does the rule apply to landing pages?"
       ],
       "aliases": [
         "highlights limit",
-        "FAQ maximum entries"
+        "FAQ maximum entries",
+        "highlight cap",
+        "FAQ overflow"
       ]
     },
     "Related links field: no children, no self-link, audience labels": {
@@ -153,7 +155,7 @@
         "Can I embed a video or an animated GIF in an xwiki.org doc page?",
         "How should I name and upload an image file to a doc page?",
         "How do I add a PlantUML diagram to an xwiki.org doc page without setting a theme or colors?",
-        "Why must a diagram in a doc page be a PlantUML macro with no theme or colors set, and not a screenshot?"
+        "How do I show a screenshot that's already on another page without uploading it again?"
       ],
       "aliases": [
         "image macro",
@@ -206,12 +208,14 @@
       "questions": [
         "Can I fix a typo on a documentation page without opening a change request?",
         "When do I need to open a Change Request for a documentation change?",
-        "How do I mark an edit as minor when saving a documentation page?"
+        "How do I mark an edit as minor when saving a documentation page?",
+        "How do I mark a doc page edit as minor when I update it through the REST API?"
       ],
       "aliases": [
         "change request",
         "minor edit",
-        "documentation review"
+        "documentation review",
+        "minorRevision parameter"
       ]
     },
     "Handling the original page after migration": {
@@ -300,7 +304,7 @@
     ],
     "applies-to": []
   },
-  "source_hash": "29ff001da03a744406cbddb5ef07af7aa4a10ba6c12d7b13d50919ef9c54b06c",
+  "source_hash": "9159189220ce9bedb93a970df2087d7fef7c04253fda88319a15c5ee5e90edfd",
   "file_hash": "3ff74e8df1b9a0011c889178b4a80f75f6fc911f27187d7e127da272908a1b0f",
   "section_hashes": {
     "XWiki documentation conventions (Documentation Guide)": "87444d75e01ea4997af6db6bd850e4793e9f82cbf239eb7d4382fea2302723ac",
@@ -309,15 +313,15 @@
     "Content rules per type": "3fb6bc1b681accb3e01a53581d7012ee92e742aafd0e4b1d6c6b0327a2fb79f0",
     "How much belongs on one page": "db94f28b4c104802a55cd7d9d40f09f91cdb9e5a56e249a804f666a6e7ccbe33",
     "Page-structure fields": "2931cddbe285ac22db84deb773566177cea85e72dae76c331571fb802e37da93",
-    "FAQ and Highlights fields: entry limits and when to fill them": "a1101b7f7543103bb223def34bbacecbcf158d1dbd0eada4e8b72bed27cda185",
+    "FAQ and Highlights fields: entry limits and when to fill them": "47275d79f1c98bb21fce01c224d27ae13ab3c0283123fc5197800c0917c85df0",
     "Related links field: no children, no self-link, audience labels": "43569636b83cc23040dc49fbe8ef2b1b99b9def1040144a027c44d10d5b8b443",
     "Technical ID field: the `xwiki:`/`npm:` prefix and the Website match": "0bf17d5e904d904a098afd3e1e0ab051c74e9e2d06c3c7102df2801faed15b27",
-    "Documentation style": "ae20afc6d62cfdc1f208aa1fefe2bcf84e30792984e3768511ff45536bd97b1d",
-    "Attachments, images and videos": "cb64c341b55bcd4431e2807d8164630748bb6643b9fc17bf0983c3adb9d7a4a8",
+    "Documentation style": "dd91394e249f3bd608a7bd084b8fd253db39b8537289e81c8c0e2b701b9df3c8",
+    "Attachments, images and videos": "274359f3ccf4778f9a1e43a8050989ea9a8c5e4ce4972da0e1643629ed1e6a13",
     "Screenshots: capture width, framing and the red box": "27ee5fc561705604eaebefd4b761a267ebed2e2fe1be4d92d96f0758fc2ecccb",
     "Choose the right location": "9f7356a01323165c1e9cd90b929852b8c7ec73f02bee29e1b652e484f5bef5bf",
     "Versioning and perspective": "ccc15e655d65b5f4f4540e43da905102ce337006bc3a518fedcf48b01f18480d",
-    "Saving changes: minor directly, major via a Change Request": "a674875327964e7473ba049dadfe1b876ddf391f409e4d265d619b9786f86933",
+    "Saving changes: minor directly, major via a Change Request": "57950ea2f145e9680026b2599584effabe37f8a431f1d5a73cfcf3b477490369",
     "Handling the original page after migration": "42d573040567e7fd0d9cd3caddc4d5ae4cba29e0fe52c16339cf90a2672be793",
     "Deleting a page": "26d2e05945aaa70764c070f1e9edfa33a036105be5831cff967f0df4ad89e897",
     "Syntax traps: newlines, lists and escaping": "303396beca1f9b7880e6c221855eaef776974ab6a0f6678d103351d6982e5642",

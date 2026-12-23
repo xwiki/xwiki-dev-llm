@@ -4,7 +4,8 @@
       "How do I write an XWiki unit test with ComponentTest or OldcoreTest without tripping over the framework's setup rules?",
       "My XWiki unit test fails with 'Following messages must be asserted', what do I do?",
       "Why does my mock not get injected when the code asks for the component through a Provider?",
-      "Where do I stub a mock so it is ready before initialize() runs in an XWiki component test?"
+      "Where do I stub a mock so it is ready before initialize() runs in an XWiki component test?",
+      "Can I use JUnit's @TempDir in XWiki tests, and does it depend on the XWiki version?"
     ],
     "aliases": [
       "XWiki unit testing",
@@ -27,16 +28,19 @@
         "XWiki JUnit 5 test setup"
       ]
     },
-    "A scratch directory: `@XWikiTempDir`, never `@TempDir`": {
+    "A scratch directory: `@XWikiTempDir`, or `@TempDir` since 18.5.0": {
       "questions": [
         "Can I use JUnit's @TempDir in an XWiki test to get a temporary folder?",
         "How do I get a fresh temporary folder for each test in XWiki unit tests?",
-        "Why does Jenkins complain about files my test created outside the workspace?"
+        "Why does Jenkins complain about files my test created outside the workspace?",
+        "Does @TempDir work in XWiki tests on the 18.5.0 branch or later?"
       ],
       "aliases": [
         "temporary folder",
         "temp directory",
-        "TempDir"
+        "TempDir",
+        "XWikiTempDir",
+        "XWikiTempDirExtension"
       ]
     },
     "Setup for one test before `initialize()`": {
@@ -86,11 +90,11 @@
       "**/src/test/java/**/*.java"
     ]
   },
-  "source_hash": "20860af9e48a6ce987cd10f308fb898f689fb9b2368439fb82f231e1a58a4f93",
-  "file_hash": "376a42c869c371fb041ab8ce0d5f60cccf1667f492bc240498928990fc8afd7c",
+  "source_hash": "5f277c89bc68a77286a5167b1d51fed3e9153254c70e6fed6b974f08faef47ce",
+  "file_hash": "327f4a07383199d1747337d02fa56699fff94589de1c16ce10a88952180cd9f7",
   "section_hashes": {
     "Writing a unit test with XWiki's test frameworks — temp dirs, setup order, mocked Providers, logs": "cb675a982ba99797a12065f5ecbc0c48f89006054fa0cb56c69ebf08f9dc134c",
-    "A scratch directory: `@XWikiTempDir`, never `@TempDir`": "4c2f0b21c0fd0f58bd8fa32f916eb39f6d778c224ed0debb00daee7aafc502c4",
+    "A scratch directory: `@XWikiTempDir`, or `@TempDir` since 18.5.0": "89bc966aa80d26dbe323d1a8704631a43e9b9306c1293754620012caf2a6916f",
     "Setup for one test before `initialize()`": "008fd7ba1aab4fbbeeb251a4958859731d1345676a862950db4fd0e7171269cd",
     "A mocked component that the code's `Provider` does not return": "fa5f9feb7d32069dda64e9f517ad3cd750321b220c60f9c4de822a07d5c81c0a",
     "Every captured log must be asserted": "4950226e4e1006d1d20e6b51b186414d31c84044ce54e91dbeb884d935bc1f5c"

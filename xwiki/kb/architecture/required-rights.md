@@ -2,11 +2,10 @@
 title: Required rights on a page an extension ships (analyzer blind spots, XAR version, reading them back)
 stability: durable
 summary: Enforcing required rights caps what a page's author may do, so a level that is too low
-  silently disables the page's function rather than failing loudly. Holds the three things the UI and
+  silently disables the page's function rather than failing loudly. Holds the two things the UI and
   the docs do not tell you — the analyzer has no analyzer for some privileged objects and
-  under-reports them (wiki macros are the live case), a page carrying the element must declare XAR
-  document version 1.6, and how to read the enforced rights back in a test. For pages shipped in a
-  XAR; the admin-facing mechanism is on xwiki.org.
+  under-reports them (wiki macros are the live case), and how to read the enforced rights back in a
+  test. For pages shipped in a XAR; the admin-facing mechanism is on xwiki.org.
 sources:
   - https://www.xwiki.org/xwiki/bin/view/documentation/xs/admin/rights/required-rights/
   - https://www.xwiki.org/xwiki/bin/view/documentation/xs/admin/rights/required-rights/enforce/
@@ -54,15 +53,6 @@ and say in a comment why the two differ.
 **A page like this cannot be validated on a running wiki that already has it installed** — macros,
 UI extensions, bundles and listeners register on save and at startup, so a re-install over a live
 wiki keeps serving the already-registered component. Only a fresh install (a Docker IT) is evidence.
-
-## A page carrying the element must declare XAR document version 1.6
-
-`enforceRequiredRights` was added in XAR document model **1.6** (`XarDocumentModel.VERSION_16`),
-so the page's root element must be `<xwikidoc version="1.6" …>` or higher. The XAR filter maps
-elements by name and does not gate parsing on the declared version, so a page left at `1.2` still
-parses and enforces. Since 18.10.0RC1, 18.4.9 and 17.10.16 `xar:verify` fails such a page and
-`xar:format` raises its version (skill `xwiki-xar-pages`). **Trap:** an extension building against
-an older parent gets no check, so set the version by hand there.
 
 ## Enforcement is per-document, and reaches further only through a script save
 

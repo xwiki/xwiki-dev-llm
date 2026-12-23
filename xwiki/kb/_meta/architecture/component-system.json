@@ -31,12 +31,14 @@
         "What's the difference between a @Role interface and a @Component class in XWiki?",
         "Why does my injection of a generic role like Provider<MyRole<String>> give me nothing or the wrong implementation?",
         "Do I have to edit META-INF/components.txt by hand when I add a new component class?",
-        "Which annotations should I use to inject a dependency into a field, @Inject or @Autowired?"
+        "Which annotations should I use to inject a dependency into a field, @Inject or @Autowired?",
+        "Why isn't my component listed in META-INF/components.txt even though I added the @Component class?"
       ],
       "aliases": [
         "service interface",
         "extension point",
-        "components.txt registration"
+        "components.txt registration",
+        "static registration flag"
       ]
     },
     "Hints (multiple implementations of a role)": {
@@ -142,11 +144,11 @@
       "**/src/main/java/**/*.java"
     ]
   },
-  "source_hash": "829a577012d138478635f10df6cbc3e441280abc29dd8ed23fa646e4bb21ca81",
+  "source_hash": "66e38c0f7cc3c94fb737cf8dce14e88af28b1fe540afc145490887ac3de44b36",
   "file_hash": "fe6a2936cd49582abaa3269286efa1909c9ac24e47dffbc996230384d90fce66",
   "section_hashes": {
     "The XWiki component system": "16ed1f424585dbd7722be4f569fd0814437bf12bfb9314975afd1ec5dcca44cd",
-    "The core concepts": "3275164d383115e2cff2927f8332fb77ebfca0a55dbb508f0a1ad62011c72e3e",
+    "The core concepts": "b6085dc2eadd5c35074db537f2025bce4eb0cc0c2bcd6eb497d3cdff8966c01a",
     "Hints (multiple implementations of a role)": "c21d6db11bf74bdfbe39778bddffe8b317117d44d88e028ac53b3e3f23d22ac0",
     "Instantiation strategy": "70f592547319a1a83748ee56eadb74a6f8781d4d9ca779cab6b5cfa001a108b4",
     "Programmatic lookup": "e61b5103ecf95d6a0a679fa1ec3e67a9dbcbb9b2f7bbb46d4466ca520096f428",

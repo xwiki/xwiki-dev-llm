@@ -314,9 +314,8 @@ Use the guide for the authoring rules, and that page for what each structure fie
 
 - **FAQ** — **optional**; level-2 headings phrased as **questions** a user/admin/developer might have, with answers
   limited to **1–2 sentences**. If a longer answer is needed, create a dedicated Explanation page.
-  **At most 5 entries, and at most 25 lines of FAQ content**: beyond either limit the `faqEntryCount`
-  documentation check reports a **warning**, and the surplus must become separate troubleshooting
-  pages, one per problem. Per [Page Structure](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/PageStructure/).
+  **At most 5 entries, and at most 25 lines of FAQ content**: the surplus becomes separate
+  troubleshooting pages, one per problem. Per [Page Structure](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/PageStructure/).
 - **Highlights** — **a short list of the most important *child* pages**, to guide readers when a page
   has **many** children. It is *not* prose, and *not* a general "key points" summary. The syntax is a
   **plain list of links**, written with plain page references and **no `doc:` prefix**; each highlight
@@ -327,16 +326,14 @@ Use the guide for the authoring rules, and that page for what each structure fie
   ```
   A nested `**` list item, its one-line description, is only a fallback, displayed while the
   highlighted page has no summary (or is a landing page, which has none): give that page a summary
-  instead. The `highlights` check reports a nested item under a page that has a summary as useless.
+  instead.
   **Fill it only when a page has many children**, and then **only with a subset** — the "More" section
   already lists every child, so highlighting all of them defeats the purpose. A **leaf page's Highlights is
   empty**; so is that of a page with one or a few children.
 
   Highlights are **recommended once more than 15 pages are located under a page, at any depth** (the
-  rows of its *More* table), with a **maximum of 6** — on documentation pages and landing pages alike.
-  The `highlights` check enforces the threshold (counting *documentation* pages, when the page itself
-  is saved), the maximum and the syntax, but never sees landing pages, which carry no
-  `DocumentationClass`. Source of truth:
+  rows of its *More* table), with a **maximum of 6** — on documentation pages and landing pages alike (no
+  check sees landing pages). Source of truth:
   [Highlights on a Page](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/HighlightsPage/).
 
 ## Related links field: no children, no self-link, audience labels
@@ -383,11 +380,9 @@ Use the guide for the authoring rules, and that page for what each structure fie
 
 ## Documentation style
 
-- **Syntax** — write content in XWiki syntax, **never HTML**. Per the guide's
-  [Documentation Style](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle/)
-  "Syntax" section.
-- **No inline styles** — do not write `(% style="font-family:…" %)` or similar; pages carry **content
-  only**, so they all look the same. Same source page, "No Styles" section.
+Source: the guide's [Documentation Style](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/DocumentationStyle/).
+
+- **XWiki syntax only**: no HTML and no inline style (`(% style="…" %)`).
 - **UI elements** — buttons, menu items, tabs, panel names go in `"quotes"` — e.g. `Click the
   "Edit" button.`
 - **XWiki terminology** — words with a special XWiki meaning (Panel, Sheet…) are written in **plain
@@ -430,10 +425,8 @@ The guide's own page is
 [Working with Attachments](https://dev.xwiki.org/xwiki/bin/view/Community/DocGuide/WorkingAttachments/).
 
 - **Attachment names follow the page-name rules** — kebab-case, and a **lowercase extension**:
-  `Image.png` and `Image.PNG` are two different attachments with separate version histories. The
-  naming checker enforces those rules on attachment names too, **stop-word removal included**:
-  `change-in-release-note.png` is rejected for `change-release-note.png`, and
-  `release-note-from-template.png` for `release-note-template.png`.
+  `Image.png` and `Image.PNG` are two different attachments with separate version histories.
+  **Stop-word removal included**: `change-release-note.png`, not `change-in-release-note.png`.
 - **Insert an image with the `{{image}}` macro**, always with an `alt` (WCAG):
   `{{image reference="…" size="large" alt="…"/}}`. Present the image *before* a description of what
   it shows. Optional `title` adds context but never replaces `alt`; optional `caption` shows brief text
@@ -446,9 +439,7 @@ The guide's own page is
   never passes it to the image it renders, so every page of the tree renders its *file name* as the
   alt text. Write it anyway: it is the documented form, and it is in the page for the day the macro
   emits it.
-- **In the `documentation` space `size` is mandatory and `width` is forbidden.** The quality checker
-  rejects the image otherwise: *"Best practice: The Image macro, when used in the "documentation"
-  space, must specify a 'size' parameter and no 'width' one."* A screenshot therefore **cannot** be
+- **In the `documentation` space `size` is mandatory and `width` is forbidden.** A screenshot therefore **cannot** be
   rendered at its natural width, which is why the capture rules in the next section fix the width at
   capture time.
 - **Several images side by side go in the Gallery macro**, so variations don't clutter the page.
@@ -465,10 +456,9 @@ The guide's own page is
   (see [[documentation-migration]]).
 - **An image has exactly one owning page**, so needing the same screenshot on two pages means the
   *content* is duplicated: fix that (see "How much belongs on one page") instead of uploading the
-  file twice, or the copies drift as re-capturing one reaches only its own page. And **never point at
-  another page's attachment** — `{{image reference="other-page.WebHome@shot.png"/}}` stops rendering
-  as soon as that page is moved or renamed (`XWIKI-24413`, still open) — which rules out the obvious
-  way around the first half of this rule.
+  file twice, or the copies drift as re-capturing one reaches only its own page. When both pages do need
+  the image, show the one already attached: `{{image reference="other-page.WebHome@shot.png"/}}`. Moving
+  that page with "update links" on updates the reference.
 
 ## Screenshots: capture width, framing and the red box
 
@@ -621,7 +611,8 @@ page splits edits in two, and the split decides whether a Change Request is the 
   short version summary ("fixed typo", "fix broken link"), and use **Preview** before saving. Opening
   a Change Request for a typo is the noise this rule exists to prevent. Over REST, "minor" is
   `?minorRevision=true` on **every** write, an xobject property (FAQ, Related) included
-  (`xwikidoc.py`: `minor=True`); an xobject write cannot carry the summary (XWIKI-25300).
+  (`xwikidoc.py`: `minor=True`); an xobject write cannot carry the summary
+  before XWiki 18.10.0 (`/xwiki/rest/` gives the version xwiki.org runs).
 - **Major changes — a Change Request when you are unsure of the edit or want the Documentation
   Team's review** (recommended for new pages and refactorings); a committer confident of the change
   may save it directly. Major means new documentation, refactoring a page to the guide,

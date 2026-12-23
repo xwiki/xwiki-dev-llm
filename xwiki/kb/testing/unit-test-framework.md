@@ -2,7 +2,7 @@
 title: Writing a unit test with XWiki's test frameworks — temp dirs, setup order, mocked Providers, logs
 stability: durable
 summary: The XWiki JUnit 5 test framework mechanics a model cannot guess. A scratch directory is
-  @XWikiTempDir, never @TempDir. A per-test @BeforeComponent("<test>") runs before initialize(), in a
+  @XWikiTempDir, or @TempDir since 18.5.0. A per-test @BeforeComponent("<test>") runs before initialize(), in a
   fixed annotation order. A mocked component the code's Provider does not return means fixing the
   Provider. Every captured log must be asserted, initialize() logs from a static extension in
   @AfterAll, one per test.
@@ -21,14 +21,16 @@ to write is [[strategy]] and [[test-value]]; converting an old test is the `xwik
 Where this file and the dev.xwiki.org testing pages disagree, it follows the code
 (`xwiki-commons-tool-test`).
 
-## A scratch directory: `@XWikiTempDir`, never `@TempDir`
+## A scratch directory: `@XWikiTempDir`, or `@TempDir` since 18.5.0
 
-Neither the system temp directory nor JUnit 5's `@TempDir` (which uses it): data left in a shared
-location makes other tests fail, and Jenkins errors on files a test creates or removes outside the
-workspace. Annotate a
-`File` with `@XWikiTempDir` for a fresh directory under the module's `target/`: a **static** field
+Files a test creates outside the module's `target/` make other tests fail, and Jenkins errors on them.
+Annotate a `File` with `@XWikiTempDir` for a fresh directory under `target/`: a **static** field
 gets one per class, an instance field one per test, a test-method parameter one for that test. It is
 active under `@ComponentTest` and `@OldcoreTest`, elsewhere with `@ExtendWith(XWikiTempDirExtension.class)`.
+
+JUnit 5's `@TempDir` and `File.createTempFile()` use the system temporary directory. Since 18.5.0 the parent
+POM sets that directory to `target/`, so `@TempDir` is fine too; on an older branch or parent POM, or in a
+test to backport to one, use only `@XWikiTempDir`.
 
 ## Setup for one test before `initialize()`
 

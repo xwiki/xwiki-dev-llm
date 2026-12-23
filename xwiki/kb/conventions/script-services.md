@@ -18,8 +18,7 @@ applies-to: ["**/*ScriptService.java"]
 ## Package: `script`, never `internal`
 
 A script service is **API**: it goes in a non-internal `org.xwiki.<module>.script` package, so Revapi
-checks it and it is in the Javadoc. The build fails on one in an `internal` package unless its name
-ends with `InternalScriptService`. The rule is about the package, not the Maven module: it may sit in
+checks it and it is in the Javadoc. The rule is about the package, not the Maven module: it may sit in
 an `-api`, `-script` or `-default` module.
 
 ## Errors: throw, do not stash
