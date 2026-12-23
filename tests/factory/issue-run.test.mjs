@@ -75,7 +75,7 @@ const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"),
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
-  judged = [], says = [], pauses = [], patches = [] } = {}) {
+  judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], commits: [], hidden: [] };
@@ -116,13 +116,16 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
       if (next instanceof Error) throw next;
       return { state: "open", base: "master", checks: [], comments: [], head: saved().publish.commits.at(-1), ...next };
     },
-    explainCheck: async () => ({ tests: [], everywhere: false, summary: "", ...explained }),
+    explainCheck: async () => {
+      if (down.length > 0) throw new Error(down.shift());
+      return { tests: [], everywhere: false, summary: "", ...explained };
+    },
     pushCommit: async ({ checkout, ...sent }) => seen.pushed.push(sent),
     sendReply: async ({ comment, text }) => {
       seen.replies.push([comment.id, text]);
       return `comment-reply-${seen.replies.length}`;
     },
-    checkBase: async () => ({ base: "master", problem: conflict }),
+    checkBase: async () => ({ base: "master", problem: conflicts.shift() ?? conflict }),
     sendPullRequest: async ({ bodyFile, checkout, ...sent }) => {
       seen.published.push({ ...sent, body: readFileSync(bodyFile, "utf8") });
       return "https://github.com/x/y/pull/1";
@@ -782,4 +785,26 @@ test("comments that change nothing also have a limit, then each session needs an
   assert.equal(await go(), 0);
   assert.equal(seen.judged.length, 6);
   assert.equal(seen.questions.filter((title) => /look again/.test(title)).length, 2);
+});
+
+test("a red build that cannot be read is tried again, then judged without its log", async () => {
+  const { seen, go } = accepted({ pulls: Array.from({ length: 3 }, () => ({ checks: [JENKINS] })), says: ["i"],
+    down: ["503", "503"], judged: [[decide("unrelated")]] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.judged.length, 1);
+  assert.doesNotMatch(seen.judged[0], /could not be read/);
+  rmSync(join(root, "runs"), { recursive: true });
+  const off = accepted({ pulls: Array.from({ length: 30 }, () => ({ checks: [JENKINS] })), says: ["i"],
+    down: Array.from({ length: 30 }, () => "503"), judged: [[decide("unrelated")]] });
+  assert.equal(await off.go(), 0);
+  assert.match(off.seen.judged[0], /could not be read: 503/);
+});
+
+test("a correction goes out even when the pull request conflicts with the main branch", async () => {
+  const world = { pulls: [{ comments: [COMMENT] }], judged: [[decide("fix")]], patches: ["the fix", "better"],
+    reviews: ["a", "a"], publishes: ["p", "p"], conflicts: ["", "It no longer merges."] };
+  const { seen, go } = accepted(world);
+  assert.equal(await go(), 0);
+  assert.equal(seen.pushed.length, 1);
+  assert.ok(seen.said.some((line) => /must be solved before the merge/.test(line)));
 });

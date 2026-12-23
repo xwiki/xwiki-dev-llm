@@ -43,10 +43,10 @@ export const named = ({ class: name, method }) => `${name}#${method}`;
 
 /**
  * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
- * and the results in the `reports` of `surefire` or `failsafe`. The functional tests look for the modules under test
- * in the local Maven repository, hence `install`.
+ * and the results in the `reports` of `surefire` or `failsafe`, those of `module` alone when it is given. The
+ * functional tests look for the modules under test in the local Maven repository, hence `install`.
  */
-export async function maven(name, folder, args, reports, runner) {
+export async function maven(name, folder, args, reports, runner, module) {
   const { code, stdout } = await execIn(name, `
     . "$HOME/env.sh"
     cd "$1"
@@ -55,7 +55,8 @@ export async function maven(name, folder, args, reports, runner) {
   { args: [folder, ...args], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
   const found = await execIn(name, `
     cd "$1"
-    find . -path "*/target/$2-reports/TEST-*.xml" -exec cat {} +`, { args: [folder, reports] }, runner);
+    find . -path "$3/target/$2-reports/TEST-*.xml" -exec cat {} +`,
+  { args: [folder, reports, module && module !== "." ? `./${module}` : module ?? "*"] }, runner);
   if (found.code !== 0) throw new Error(`The test reports could not be read: ${found.stderr.trim()}`);
   return { code, output: stdout.toString(), reports: readReports(found.stdout.toString()) };
 }

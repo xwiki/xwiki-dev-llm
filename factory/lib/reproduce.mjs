@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
+import { weakened } from "./verify.mjs";
 
 const text = { type: "string" };
 const brief = { type: "string", maxLength: 160 };
@@ -42,7 +43,7 @@ export function problemWithFiles(answer, files) {
   }
   const deleted = files.filter(({ status }) => status === "D");
   if (deleted.length > 0) return `Delete no file: ${deleted.map(({ path }) => path).join(", ")}.`;
-  return undefined;
+  return files.map(weakened).find(Boolean);
 }
 
 /**

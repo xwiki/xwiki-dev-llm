@@ -48,6 +48,8 @@ const CONFIG = new URL("../config.json", import.meta.url);
 const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
 /** How often the pull request is read while nothing happens there. */
 const WATCH_MS = 60_000;
+/** How often a red build is read before Claude looks at it without its log: half an hour, for a server that is off. */
+const MAX_UNREAD = 30;
 const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
 export const readConfig = async () => JSON.parse(await readFile(CONFIG, "utf8"));
@@ -680,6 +682,7 @@ async function watch({ term, record, config }, outside) {
   const number = Number(/\/pull\/(\d+)$/.exec(published.url)[1]);
   const state = data.respond ??= { handled: [], rounds: {} };
   let shown;
+  let unread = 0;
   const show = async (text, tell) => {
     if (text === shown) return;
     shown = text;
@@ -712,13 +715,24 @@ async function watch({ term, record, config }, outside) {
       if (news.red.length + news.comments.length > 0) {
         await show("Watching the pull request: reading what is new there…");
         const red = await Promise.all(news.red.map(async (check) =>
-          ({ ...check, explained: await outside.explainCheck(check, base) })));
-        state.items = toItems({ red, comments: news.comments });
-        await record.save();
-        return undefined;
+          ({ ...check, explained: await outside.explainCheck(check, base) }))).catch(async ({ message }) => {
+          unread += 1;
+          if (unread < MAX_UNREAD) {
+            await show("Watching the pull request: a check is red, but its build could not be read, trying again…");
+            return undefined;
+          }
+          const summary = `The build could not be read: ${oneLine(message)}`;
+          return news.red.map((check) => ({ ...check, explained: { tests: [], everywhere: false, summary } }));
+        });
+        if (red) {
+          state.items = toItems({ red, comments: news.comments });
+          await record.save();
+          return undefined;
+        }
+      } else {
+        const now = overall(checks);
+        await show(WATCHED[now], now === "green" && "the checks of the pull request pass");
       }
-      const now = overall(checks);
-      await show(WATCHED[now], now === "green" && "the checks of the pull request pass");
     }
     const choice = await term.pause(WATCH_MS, { r: "check now", q: "stop watching" });
     if (choice === "q") return 3;

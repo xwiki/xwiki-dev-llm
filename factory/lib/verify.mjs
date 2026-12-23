@@ -20,10 +20,28 @@ const ratioOf = (lines) => lines.map((line) => /<xwiki\.jacoco\.instructionRatio
 // Each of these makes a check weaker or silent.
 const WEAKER = [
   [isTest, /@Disabled|@Ignore\b|\bassum(e|ing)\w*\(/, "turns a test off"],
-  [isPom, /<(\w+\.)*skip\w*>\s*true|\.skip>\s*true|<skipTests>|<testFailureIgnore>|<excludes?>/, "skips a check"],
+  [isPom, /<(\w+\.)*skip\w*>\s*true|\.skip>\s*true|<skipTests>|<testFailureIgnore>/, "skips a check"],
+  [isPom, /<(ex|in)cludes?>|<test>|<(excludedG|g)roups>/, "chooses which tests run"],
   [isPom, /revapi/i, "changes what Revapi accepts"],
   [() => true, /NOSONAR|CHECKSTYLE:OFF|@SuppressWarnings/, "silences a check"],
 ];
+
+/** Why a changed file makes a check weaker; undefined when it does not. */
+export function weakened({ path, status, added, removed }) {
+  if (isTest(path) && status === "D") return `A test was deleted: ${path}.`;
+  for (const [concerns, pattern, what] of WEAKER) {
+    const line = concerns(path) && added.find((text) => pattern.test(text));
+    if (line) return `${path} ${what}: ${line.trim()}`;
+  }
+  // One that is only in a comment does not run.
+  const count = (lines) => lines.filter((line) => /^\s*@(Test|ParameterizedTest|RepeatedTest)\b/.test(line)).length;
+  if (isTest(path) && count(removed) > count(added)) return `${path} has fewer tests than before.`;
+  if (isPom(path)) {
+    const [before, after] = [ratioOf(removed), ratioOf(added)];
+    if (before !== undefined && (after === undefined || after < before)) return `${path} lowers the coverage ratio.`;
+  }
+  return undefined;
+}
 
 /**
  * Why the files of a fix cannot be accepted; undefined when they can. `changes` comes from readChanges(), and
@@ -41,19 +59,12 @@ export function problemWithFix({ changes, proof, answer, reviewed = false }) {
   }
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
   if (!mine.some(({ path }) => !isTest(path) && !isPom(path))) return "Nothing but tests changed.";
-  for (const { path, status, added, removed } of mine) {
+  for (const change of mine) {
+    const { path, status } = change;
     if (PROTECTED.test(path)) return `${path} cannot change in a fix.`;
-    if (isTest(path) && status === "D") return `A test was deleted: ${path}.`;
-    for (const [concerns, pattern, what] of WEAKER) {
-      const line = concerns(path) && added.find((text) => pattern.test(text));
-      if (line) return `${path} ${what}: ${line.trim()}`;
-    }
-    const count = (lines) => lines.filter((line) => /@(Test|ParameterizedTest|RepeatedTest)\b/.test(line)).length;
-    if (isTest(path) && count(removed) > count(added)) return `${path} has fewer tests than before.`;
-    if (isPom(path)) {
-      const [before, after] = [ratioOf(removed), ratioOf(added)];
-      if (before !== undefined && (after === undefined || after < before)) return `${path} lowers the coverage ratio.`;
-    }
+    // The Reproduce stage already refused such a change in its own files.
+    const weaker = weakened(change);
+    if (weaker) return weaker;
     if (isTest(path) && status === "M" && !answer.changedTests.some((test) => test.path === path)) {
       return `You changed an existing test without saying why in changedTests: ${path}.`;
     }
@@ -129,7 +140,7 @@ export async function checkNewTests(name, { tests, modules, guards }, runner = r
     .filter(({ results }) => results.length > 0);
   if (ran.length === 0) {
     return { log, check: code === 0 ? "No new test was found to run on the unfixed code."
-      : "The new tests could not be run on the unfixed code: it does not build with them." };
+      : "Nothing shows that the new tests test the fix: the unfixed code does not build with them." };
   }
   const green = ran.filter(({ results }) => !results.some(failed)).map(({ test }) => test);
   const silent = green.filter((test) => !guards.some((guard) => guard.why && guard.test.endsWith(`#${test.method}`)));
@@ -180,8 +191,8 @@ export const functionalTestArgs = ({ module, select }, { offline = true } = {}) 
 export async function verify(name, { modules, proofTests, functionalTests, say }, runner = run) {
   const checks = [];
   let log = "";
-  const build = async (args, reports) => {
-    const result = await maven(name, CHECKOUT, args, reports, runner);
+  const build = async (args, reports, module) => {
+    const result = await maven(name, CHECKOUT, args, reports, runner, module);
     log += `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`;
     return result;
   };
@@ -195,13 +206,14 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
   for (const { module, select } of functionalTests) {
     say(`Verify: functional test ${select}…`);
     const args = functionalTestArgs({ module, select });
-    let result = await build(args, "failsafe");
+    // The reports of another functional test are still in its module, and say nothing about this one.
+    let result = await build(args, "failsafe", module);
     let red = problemWithBuild(result, []);
     let note = "";
     if (red) {
       say("Verify: it is red, trying once more…");
       note = " on the second try only";
-      result = await build(args, "failsafe");
+      result = await build(args, "failsafe", module);
       red = problemWithBuild(result, []);
     }
     if (red) return { problem: `Functional test ${select}, twice. ${red}`, log, checks };

@@ -93,6 +93,8 @@ export function hidePullRequest(name, url) {
     ...["pulls", "issues"].map((kind) => ["api.github.com:443", `${api}/${kind}/${number}`]),
     ...["pulls", "issues"].map((kind) => ["api.github.com:443", `${api}/${kind}/comments`]),
   ];
+  // The same pages, by the repository's number instead of its name.
+  paths.push(["api.github.com:443", "/repositories"]);
   return paths.flatMap(([site, path]) => [path, `${path}/**`].map((one) =>
     ["policy", "deny", "network", site, "--method", "GET,HEAD", "--path", one, "--sandbox", name]));
 }

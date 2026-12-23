@@ -39,16 +39,20 @@ test("a comment on a line knows its thread, and an approval without a word is no
   });
   assert.deepEqual(comments.map(({ id, author, line, thread, answers }) => [id, author, line, thread, answers]), [
     ["comment-1", "ann", undefined, undefined, undefined], ["review-3", "ghost", undefined, undefined, undefined],
-    ["inline-4", "ann", 7, 4, undefined], ["inline-5", "ann", 8, 4, "Why?"]]);
+    ["inline-4", "ann", 7, 4, undefined], ["inline-5", "ann", 8, 4, "ann: Why?"]]);
 });
 
 test("only who may commit is trusted, and an unreadable permission is not one", async () => {
   const answers = {
     "repos/x/y/pulls/3": { state: "open", merged_at: null, head: { sha: "abc" }, base: { ref: "master" } },
-    "repos/x/y/issues/3/comments": [[{ id: 1, user: { login: "ann" }, body: "a" }],
+    "repos/x/y/issues/3/comments": [[{ id: 1, user: { login: "ann" }, body: "a" },
+      { id: 9, user: { login: "ann" }, body: "> b\n\nAgreed" }],
       [{ id: 2, user: { login: "bob" }, body: "b" }, { id: 3, user: { login: "bot[bot]" }, body: "c" }]],
     "repos/x/y/pulls/3/comments": [[{ id: 4, user: { login: "bob" }, body: "d", path: "A" },
-      { id: 5, user: { login: "ann" }, body: "e", path: "A", in_reply_to_id: 4 }]], "repos/x/y/pulls/3/reviews": [[]],
+      { id: 5, user: { login: "ann" }, body: "e", path: "A", in_reply_to_id: 4 },
+      { id: 6, user: { login: "ann" }, body: "Mine", path: "A" },
+      { id: 7, user: { login: "bob" }, body: "f", path: "A", in_reply_to_id: 6 },
+      { id: 8, user: { login: "ann" }, body: "g", path: "A", in_reply_to_id: 6 }]], "repos/x/y/pulls/3/reviews": [[]],
     "repos/x/y/commits/abc/status": { statuses: [] }, "repos/x/y/commits/abc/check-runs": { check_runs: [] },
     "repos/x/y/collaborators/ann/permission": { permission: "write" },
     "repos/x/y/collaborators/bob/permission": { permission: "read" },
@@ -59,9 +63,10 @@ test("only who may commit is trusted, and an unreadable permission is not one", 
   };
   const { state, head, comments } = await readPullRequest({ repository: "x/y", number: 3 }, runner);
   assert.deepEqual([state, head], ["open", "abc"]);
-  // The last one is by a committer, but holds the words it answers.
-  assert.deepEqual(comments.map(({ author, outsider }) => [author, outsider]), [["ann", undefined], ["bob", "bob"],
-    ["bot[bot]", "bot[bot]"], ["bob", "bob"], ["ann", "bob"]]);
+  // A committer who quotes or answers someone else repeats their words.
+  assert.deepEqual(comments.map(({ author, outsider }) => [author, outsider]), [["ann", undefined], ["ann", "bob"],
+    ["bob", "bob"], ["bot[bot]", "bot[bot]"], ["bob", "bob"], ["ann", "bob"], ["ann", undefined], ["bob", "bob"],
+    ["ann", "bob"]]);
 });
 
 test("a build is found from its check, with the job of the main branch, and only on our Jenkins", () => {
@@ -124,6 +129,9 @@ test("what was said about the items is kept from the fix that corrected them, no
   keepAnswers(state, { change: "c", replies: [{ comment: "2. Rename", reply: "Done: renamed." }] });
   keepAnswers(state, { change: "c", replies: [{ comment: "2. A nit", reply: "Refused." }] });
   assert.deepEqual([state.done, state.replies.map(({ draft }) => draft)], [["Renamed."], ["No.", "Done: renamed."]]);
+  const silent = { correcting: true, replies: [{ number: 2, fixed: true, draft: "I will." }] };
+  keepAnswers(silent, { change: "c", replies: [{ comment: "2. Rename", reply: " " }] });
+  assert.deepEqual([silent.done, silent.replies[0].draft, silent.correcting], [["c"], "I will.", undefined]);
 });
 
 test("a comment cannot close the block that holds it", () => {

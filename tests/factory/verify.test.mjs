@@ -32,6 +32,9 @@ test("every way to weaken a check is refused", () => {
     [[change(java, { added: ['    @Disabled("later")'] })], /turns a test off/],
     [[change(java, { added: ["    assumeTrue(false);"] })], /turns a test off/],
     [[change(java, { removed: ["    @Test"] })], /fewer tests/],
+    [[change(java, { removed: ["    @Test"], added: ["    // @Test"] })], /fewer tests/],
+    [[change("ui/pom.xml", { added: ["  <include>**/OneTest.java</include>"] })], /chooses which tests run/],
+    [[change("ui/pom.xml", { added: ["  <excludedGroups>slow</excludedGroups>"] })], /chooses which tests run/],
     [[change(java)], /without saying why/],
     [[change("ui/pom.xml", { added: ["<xwiki.checkstyle.skip>true</xwiki.checkstyle.skip>"] })], /skips a check/],
     [[change("ui/pom.xml", { added: ["  <skipTests>true</skipTests>"] })], /skips a check/],
@@ -94,12 +97,14 @@ test("a red functional test is tried twice, and the second result is told apart"
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
+    const read = [];
     const runner = async (program, args) => {
+      if (!args[5].includes("mvn")) read.push(args.slice(7).join(" "));
       if (args[5].includes("mvn")) builds.push(args.slice(7).join(" "));
       return { code: 0, stdout: Buffer.from(args[5].includes("mvn") ? "log" : reports.shift()), stderr: "" };
     };
     const options = { modules: ["ui"], proofTests: WANTED, functionalTests: ANSWER.functionalTests, say: () => {} };
-    return { builds, ...await verify("box", options, runner) };
+    return { builds, read, ...await verify("box", options, runner) };
   };
   const red = '<testcase name="t" classname="a.IT"><failure message="m" type="t"></failure></testcase>';
   const green = '<testcase name="t" classname="a.IT"/>';
@@ -107,6 +112,9 @@ test("a red functional test is tried twice, and the second result is told apart"
   assert.equal(good.problem, undefined);
   assert.equal(good.builds[0].includes("-Plegacy,quality -pl ui -am"), true);
   assert.match(good.builds[1], /-Dit\.test=AllIT\$NestedBlogCategoriesIT .*-Dxwiki\.test\.ui\.offline=true/);
+  // The reports of another functional test must not count for this one.
+  assert.deepEqual(good.read.map((args) => args.split(" ").slice(-2)),
+    [["surefire", "*"], ["failsafe", "./blog-test/blog-test-docker"]]);
   assert.match((await play(red, green)).checks[1], /on the second try only/);
   const bad = await play(red, red);
   assert.match(bad.problem, /twice\. Tests fail/);
@@ -156,5 +164,5 @@ test("each new test must fail without the fix, or say what it keeps", async () =
   assert.match((await check({ one: "red", two: "green" })).problem, /do not test it: a\.B#two\./);
   const guards = [{ test: "a.B#two", why: "Deleting a category with a parent" }];
   assert.match((await check({ one: "red", two: "green" }, guards)).check, /1 of the 2 .* the others keep/);
-  assert.match((await check({}, [], 1)).check, /could not be run/);
+  assert.match((await check({}, [], 1)).check, /does not build with them/);
 });

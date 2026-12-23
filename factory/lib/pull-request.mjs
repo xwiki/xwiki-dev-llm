@@ -32,23 +32,34 @@ export function readChecks({ statuses = [] }, { check_runs: runs = [] }) {
 export function readComments({ comments, inline, reviews }) {
   const one = (kind, { id, user, body, html_url: url, ...more }) =>
     ({ id: `${kind}-${id}`, author: user?.login ?? "ghost", body, url, ...more });
-  const roots = new Map(inline.map((comment) => [comment.id, comment]));
+  const rootOf = (comment) => comment.in_reply_to_id ?? comment.id;
+  // What a thread says before a comment is what that comment answers.
+  const before = (comment) => inline.filter((other) => rootOf(other) === rootOf(comment) && other.id < comment.id)
+    .map(({ user, body }) => ({ author: user?.login ?? "ghost", body }));
   return [
     ...comments.map((comment) => one("comment", comment)),
     ...reviews.map((review) => one("review", review)),
     ...inline.map((comment) => ({ ...one("inline", comment), path: comment.path,
       line: comment.line ?? comment.original_line, code: comment.diff_hunk,
-      thread: comment.in_reply_to_id ?? comment.id,
-      answers: roots.get(comment.in_reply_to_id)?.body,
-      answered: roots.get(comment.in_reply_to_id)?.user?.login })),
+      thread: rootOf(comment), answered: before(comment).map(({ author }) => author),
+      answers: before(comment).map(({ author, body }) => `${author}: ${body}`).join("\n\n") || undefined })),
   ].filter(({ body }) => body?.trim())
-    .map(({ id, author, body, url, path, line, code, thread, answers, answered }) =>
+    .map(({ id, author, body, url, path, line, code, thread, answers, answered = [] }) =>
       ({ id, author, body, url, path, line, code, thread, answers, answered }));
+}
+
+const words = (text) => text.replace(/\s+/g, " ").trim();
+
+/** Who wrote what `body` quotes, among `others`; undefined when it quotes none of them. */
+function quoted(body, others) {
+  const lines = body.split("\n").map((line) => /^\s*>[\s>]*(.*)$/.exec(line)?.[1]).filter(Boolean).map(words)
+    .filter(Boolean);
+  return others.find((other) => lines.some((line) => words(other.body).includes(line)))?.author;
 }
 
 /**
  * The state of a pull request. Anyone can write there, so a comment has an `outsider` when it holds the words of
- * someone who may not commit to the repository: its author, or the one it answers.
+ * someone who may not commit to the repository: its author, or one it quotes or answers.
  */
 export async function readPullRequest({ repository, number }, runner = run) {
   const all = async (path) => (await gh([`repos/${repository}/${path}?per_page=100`, "--paginate", "--slurp"],
@@ -63,16 +74,17 @@ export async function readPullRequest({ repository, number }, runner = run) {
     gh([`repos/${repository}/commits/${head}/check-runs?per_page=100`], {}, runner),
   ]);
   const found = readComments({ comments, inline, reviews });
-  const people = new Set(found.flatMap(({ author, answered }) => [author, answered ?? author]));
+  const people = new Set(found.flatMap(({ author, answered }) => [author, ...answered]));
   const trusted = new Map(await Promise.all([...people].map(async (author) => {
     const { permission } = await gh([`repos/${repository}/collaborators/${encodeURIComponent(author)}/permission`],
       {}, runner).catch(() => ({}));
     return [author, ["admin", "write"].includes(permission)];
   })));
+  const outsiders = found.filter(({ author }) => !trusted.get(author));
   return {
     state: pull.merged_at ? "merged" : pull.state, head, base: pull.base.ref, checks: readChecks(status, runs),
-    comments: found.map((comment) => ({ ...comment,
-      outsider: [comment.author, comment.answered].find((one) => one && !trusted.get(one)) })),
+    comments: found.map(({ answered, ...comment }) => ({ ...comment,
+      outsider: [comment.author, ...answered].find((one) => !trusted.get(one)) ?? quoted(comment.body, outsiders) })),
   };
 }
 

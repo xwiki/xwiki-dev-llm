@@ -115,15 +115,19 @@ export async function checkBase({ checkout, commit }, runner = run) {
 
 /**
  * Pushes the commit to the new branch `branch`, and opens the pull request. Each half is skipped when it was already
- * done, so that a run stopped in between can go on. Resolves to the pull request's URL.
+ * done, so that a run stopped in between can go on. `earlier` holds the commits it made before this one, which the
+ * branch can have when only its pull request failed. Resolves to the pull request's URL.
  */
-export async function sendPullRequest({ checkout, repository, commit, branch, base, title, bodyFile }, runner = run) {
+export async function sendPullRequest({ checkout, repository, commit, branch, base, title, bodyFile, earlier = [] },
+  runner = run) {
   const remote = (await git(checkout, ["ls-remote", "origin", `refs/heads/${branch}`], {}, runner)).toString();
   const there = remote.split(/\s/)[0];
-  if (there && there !== commit) throw new Error(`The branch ${branch} already exists in ${repository}`);
-  if (!there) {
-    // The empty lease refuses the push if someone created the branch meanwhile.
-    await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:`, "origin",
+  if (there && there !== commit && !earlier.includes(there)) {
+    throw new Error(`The branch ${branch} already exists in ${repository}: delete it if it is from an earlier run`);
+  }
+  if (there !== commit) {
+    // The lease refuses the push if someone created or changed the branch meanwhile.
+    await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${there}`, "origin",
       `${commit}:refs/heads/${branch}`], { timeout: 300_000 }, runner);
   }
   const gh = async (...args) => {
@@ -225,19 +229,23 @@ export async function askPublish({ term, record, repository }, outside) {
   term.step("Publish: sending the commit…");
   // Kept before it is sent, so that a run stopped in between finds the same commit.
   if (publish.message !== texts.commit || publish.of !== publish.fix) {
+    if (publish.commit) publish.earlier = [...publish.earlier ?? [], publish.commit];
     publish.commit = await outside.makeCommit({ checkout, fix, message: texts.commit, parent: previous });
     publish.message = texts.commit;
     publish.of = publish.fix;
     await record.save();
   }
   const { base, problem } = await outside.checkBase({ checkout, commit: publish.commit });
-  if (problem) {
-    term.say(`\n${problem}${previous ? "" : " Start the run again with --restart."}`);
+  if (problem && !previous) {
+    term.say(`\n${problem} Start the run again with --restart.`);
     return "later";
   }
+  // A pull request that is open can be corrected all the same: whoever merges it solves the conflict.
+  if (problem) term.say(`\n${problem} The commit goes out, but the conflict must be solved before the merge.`);
   if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous });
   else {
     publish.url = await outside.sendPullRequest({ checkout, repository, commit: publish.commit, branch: key, base,
+      earlier: publish.earlier,
       title: texts.commit.split("\n")[0], bodyFile: record.path(BODY.file) });
   }
   publish.commits = [...publish.commits ?? [], publish.commit];

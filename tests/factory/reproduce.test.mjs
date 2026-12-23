@@ -56,13 +56,17 @@ test("what a test prints is not read as a result", () => {
 
 test("only tests and pom files can change, and nothing is deleted", () => {
   const answer = { tests: [TEST] };
-  const file = (path, status = "M") => ({ path, status });
+  const file = (path, status = "M") => ({ path, status, added: [], removed: [] });
   const java = file("application-blog-ui/src/test/java/A.java", "A");
   assert.equal(problemWithFiles(answer, [java, file("application-blog-ui/pom.xml"), file("pom.xml")]), undefined);
   assert.match(problemWithFiles(answer, [java, file("ui/src/main/resources/Blog/C.xml")]), /not ui\/src\/main/);
   assert.match(problemWithFiles(answer, [java, file("ui/src/test/java/B.java", "D")]), /Delete no file/);
   assert.match(problemWithFiles(answer, []), /changed no file/);
   assert.match(problemWithFiles({ tests: [] }, [java]), /named no test/);
+  // The checks of the fix do not read these files again.
+  assert.match(problemWithFiles(answer, [{ ...java, added: ["  @Disabled"] }]), /turns a test off/);
+  assert.match(problemWithFiles(answer, [java, { ...file("ui/pom.xml"),
+    removed: ["<xwiki.jacoco.instructionRatio>0.80</x>"] }]), /lowers the coverage/);
 });
 
 test("what the session names cannot become a Maven option or another folder", () => {

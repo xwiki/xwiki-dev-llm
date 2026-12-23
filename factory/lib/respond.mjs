@@ -89,10 +89,11 @@ export const replyAbout = (number, replies = []) =>
 export function keepAnswers(state, { replies = [], change }) {
   if (!state?.correcting) return;
   delete state.correcting;
+  const said = replies.filter(({ reply }) => reply.trim());
   for (const reply of state.replies.filter(({ fixed }) => fixed)) {
-    reply.draft = replyAbout(reply.number, replies) ?? reply.draft;
+    reply.draft = replyAbout(reply.number, said) ?? reply.draft;
   }
-  const done = replies.map(({ reply }) => reply.replace(/^done\s*[:.,-]\s*(?=\S)/i, ""))
+  const done = said.map(({ reply }) => reply.trim().replace(/^done\s*[:.,-]\s*(?=\S)/i, ""))
     .map((text) => text[0].toUpperCase() + text.slice(1));
   state.done = done.length > 0 ? done : [change];
 }
@@ -121,9 +122,10 @@ export async function askStrangers({ term, key, comments }) {
   for (;;) {
     term.title("From people who cannot commit here:");
     for (const [i, { author, outsider, body, answers, url }] of comments.slice(0, MAX_SHOWN).entries()) {
-      const who = author === outsider ? author : `${author}, answering ${outsider}`;
-      const said = author === outsider ? body : `${answers} → ${body}`;
-      term.item(`${i + 1}. ${who}: ${oneLine(said, 300)}${url ? ` ${url}` : ""}`);
+      const own = author === outsider;
+      const who = own ? author : `${author}, repeating or answering ${outsider}`;
+      const about = own || !answers ? "" : ` (after: ${oneLine(answers, 200)})`;
+      term.item(`${i + 1}. ${who}: ${oneLine(body, 300)}${about}${url ? ` ${url}` : ""}`);
     }
     if (comments.length > MAX_SHOWN) term.say(`And ${comments.length - MAX_SHOWN} more, on the pull request.`);
     const choice = await term.ask(`${key}: may Claude read these comments?`, { i: "ignore them",

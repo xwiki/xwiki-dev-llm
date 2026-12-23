@@ -48,8 +48,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const send = (commit) => sendPullRequest({ checkout, repository: "x/y", commit, branch: "BLOG-1", base: "master",
-  title: "BLOG-1: Bug", bodyFile: "body.md" }, runner);
+const send = (commit, more = {}) => sendPullRequest({ checkout, repository: "x/y", commit, branch: "BLOG-1",
+  base: "master", title: "BLOG-1: Bug", bodyFile: "body.md", ...more }, runner);
 
 test("the commit holds the fix alone, by the operator, and the checkout is untouched", async () => {
   const message = commitMessage({ key: "BLOG-1", title: "Bug", changes: ["Use @Inject, see #12"],
@@ -84,6 +84,15 @@ test("the branch is created and the pull request opened, once even when the run 
   open = ["https://github.com/x/y/pull/1"];
   assert.equal(await send(commit), open[0]);
   assert.equal(calls.filter((args) => args[1] === "create").length, 1);
+});
+
+test("a commit whose pull request failed can be replaced by the next one", async () => {
+  const first = await makeCommit({ checkout, fix, message: "BLOG-1: Bug" });
+  git(checkout, "push", "--quiet", "origin", `${first}:refs/heads/BLOG-1`);
+  const second = await makeCommit({ checkout, fix, message: "BLOG-1: Bug, better" });
+  await assert.rejects(send(second), /already exists/);
+  await send(second, { earlier: [first] });
+  assert.equal(git(server, "rev-parse", "BLOG-1"), second);
 });
 
 test("a branch that someone else created is never overwritten", async () => {
