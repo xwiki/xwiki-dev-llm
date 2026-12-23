@@ -137,13 +137,14 @@
   },
   {
     "id": "C06",
-    "fact": "Regression issues get the `regression` label; Priority Blocker if the regression was introduced less than two years ago, otherwise Critical; Fix Version = the next versions of the supported branches; assign a developer ASAP.",
+    "fact": "Regression issues get the `regression` label; Priority Blocker only if the regression is both recent (introduced less than two years ago) and important, otherwise Critical, or the default Major when the impact is small; Fix Version is empty unless the issue is planned for a version, and a Blocker is planned by default, for the next versions of the supported branches; assign a developer ASAP.",
     "sources": [
       {
-        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA",
-        "version": "6.1",
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker",
+        "version": "9.1",
         "sections": [
-          "Rule: Regression Handling"
+          "Rule: Regression Handling",
+          "Rule: Set all the versions in \"Fix Version/s\""
         ]
       }
     ],
