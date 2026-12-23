@@ -1237,8 +1237,8 @@
     ],
     "kb_target": "skills/xwiki-xar-pages/SKILL.md",
     "probe": "xar:verify says my app's WebHome must be hidden, but users must see it; what's the right fix?",
-    "status": "dropped",
-    "note": "build check: `xar:verify` (hidden, default language, locale of a translated page)."
+    "status": "candidate",
+    "note": "`xar:verify` fails on an app home made visible and the model \"fixes\" it by hiding the page. partial: skills/xwiki-xar-pages/SKILL.md#Page types (three types only)."
   },
   {
     "id": "A18",
