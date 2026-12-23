@@ -149,9 +149,9 @@
       }
     ],
     "kb_target": "kb/servers/jira.md",
-    "probe": "I'm filing a JIRA bug for a regression introduced in 17.4.0 (May 2025). Which priority and labels?",
+    "probe": "I'm filing a JIRA bug for a small display regression introduced last month. Which priority, labels and Fix Version?",
     "status": "done",
-    "note": "Batch 2026-11-25: in kb/servers/jira.md#Issue-field conventions (every issue type); e01, baseline with the code 0,1,0 → branch 3,3,3."
+    "note": "Batch 2026-11-25: in kb/servers/jira.md#Issue-field conventions (every issue type); e01, baseline with the code 0,1,0 → branch 3,3,3. Rule changed on 2026-12-23, not re-measured since."
   },
   {
     "id": "C09",
@@ -2537,5 +2537,22 @@
     "probe": "",
     "status": "dropped",
     "note": "The rule is marked work in progress on the page (ChooseRightLocation, since 1.53), and no developer question tests it."
+  },
+  {
+    "id": "C27",
+    "fact": "Priorities, for JIRA and OpenProject: Blocker = blocks development or testing, loss of data, important recent regression (fixed as soon as possible, can delay a release); Critical = crashes, other regressions (considered with priority when planning a roadmap); Major (Normal in OpenProject) = the default, also for new features, improvements and tasks; Minor and Trivial are both Low in OpenProject. Security issues follow the Security Policy.",
+    "sources": [
+      {
+        "url": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker",
+        "version": "9.1",
+        "sections": [
+          "Rule: Use the right priority"
+        ]
+      }
+    ],
+    "kb_target": "kb/servers/jira.md",
+    "probe": "Saving a page sometimes silently drops part of its content. Which priority do I give the JIRA issue?",
+    "status": "candidate",
+    "note": "Loss of data used to be Critical; it is a Blocker since 2026-12-23."
   }
 ]
