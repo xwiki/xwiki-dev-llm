@@ -10,9 +10,9 @@ sources:
 provenance: official
 last-confirmed: 2026-12-23
 related: [conventions/code-style.md, conventions/dependencies.md]
+applies-to: ["**/pom.xml", "**/*.properties"]
 applies-when:
   - '\$\{(?:maven\.build\.timestamp|user\.name|user\.home)\}'
-  - 'System\.getProperty\(\s*"user\.(?:name|home|dir)"'
 ---
 
 # What a module's build output must not contain
