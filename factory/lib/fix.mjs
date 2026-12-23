@@ -1,6 +1,7 @@
 // The Fix stage: what its session is asked, and how its answer is shown.
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { reviewPrompt } from "./review.mjs";
 
 const text = { type: "string" };
 const brief = { type: "string", maxLength: 160 };
@@ -22,12 +23,15 @@ export const FIX_ANSWER = object({
   noFunctionalTest: text,
   otherDefects: text,
   design: text,
+  replies: list(object({ comment: brief, reply: brief })),
   needsAccess: list(object({ site: text, why: text })),
 });
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
-export function fixDetails({ approach, changedTests, noFunctionalTest, otherDefects, design }, checks) {
+export function fixDetails({ approach, changedTests, noFunctionalTest, otherDefects, design, replies = [] }, checks) {
   return [
+    ...replies.length > 0
+      ? [["Your comments", replies.map(({ comment, reply }) => `${comment}\n-> ${reply}`).join("\n\n")]] : [],
     ["What was checked", checks.join("\n")],
     ["Approach", approach],
     ["Existing tests changed", changedTests.map(({ path, why }) => `${path}: ${why}`).join("\n") || "None."],
@@ -37,9 +41,11 @@ export function fixDetails({ approach, changedTests, noFunctionalTest, otherDefe
   ];
 }
 
-export async function fixPrompt(data) {
+/** `review` is what the operator asks after reading an earlier fix, which is then in the session's files. */
+export async function fixPrompt(data, review) {
   const rules = await readFile(new URL("../stages/fix.md", import.meta.url), "utf8");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `DATA-${randomUUID()}`;
-  return `${rules}\n${marker}\n${JSON.stringify(data, null, 2)}\n${marker}\n`;
+  const asked = review ? `\nThe operator's review of the fix, to act on:\n\n${reviewPrompt(review)}\n` : "";
+  return `${rules}${asked}\n${marker}\n${JSON.stringify(data, null, 2)}\n${marker}\n`;
 }

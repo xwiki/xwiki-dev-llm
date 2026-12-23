@@ -11,6 +11,9 @@ const isFunctional = (path) => /(^|\/)[\w.-]+-test(s|-docker|-pageobjects)?\//.t
 const isUi = (path) => /(^|\/)src\/main\/(resources|webapp|webjar)\/.*\.(xml|vm|js|css|less|html)$/.test(path)
   && !/(^|\/)META-INF\//.test(path);
 
+/** What runs by itself: in CI, in any Maven build, or when an editor opens the project. */
+const PROTECTED = /(^|\/)(\.github|\.mvn|\.idea|\.run|\.vscode)\/|(^|\/)Jenkinsfile$/;
+
 const ratioOf = (lines) => lines.map((line) => /<xwiki\.jacoco\.instructionRatio>([\d.]+)</.exec(line)?.[1])
   .filter(Boolean).map(Number)[0];
 
@@ -24,17 +27,22 @@ const WEAKER = [
 
 /**
  * Why the files of a fix cannot be accepted; undefined when they can. `changes` comes from readChanges(), and
- * `proof` holds those of the Reproduce stage: its tests must come back untouched, since they prove the fix.
+ * `proof` holds those of the Reproduce stage: its tests must come back untouched, since they prove the fix. After a
+ * review (`reviewed`) they can change, and the caller proves them again.
  */
-export function problemWithFix({ changes, proof, answer }) {
+export function problemWithFix({ changes, proof, answer, reviewed = false }) {
   const now = new Map(changes.map((change) => [change.path, change]));
+  const left = changes.find(({ added }) => added.some((line) => /\bREVIEW:/.test(line)));
+  if (left) return `A REVIEW: comment is still in ${left.path}. Act on it, then remove it.`;
   for (const { path, id } of proof) {
-    if (isTest(path) && now.get(path)?.id !== id) return `The Reproduce test changed: ${path}. Restore it.`;
+    if (!isTest(path)) continue;
+    if (!now.has(path)) return `The Reproduce test is gone: ${path}. Restore it.`;
+    if (!reviewed && now.get(path).id !== id) return `The Reproduce test changed: ${path}. Restore it.`;
   }
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
   if (!mine.some(({ path }) => !isTest(path) && !isPom(path))) return "Nothing but tests changed.";
   for (const { path, status, added, removed } of mine) {
-    if (/(^|\/)(\.github|\.mvn)\/|(^|\/)Jenkinsfile$/.test(path)) return `${path} cannot change in a fix.`;
+    if (PROTECTED.test(path)) return `${path} cannot change in a fix.`;
     if (isTest(path) && status === "D") return `A test was deleted: ${path}.`;
     for (const [concerns, pattern, what] of WEAKER) {
       const line = concerns(path) && added.find((text) => pattern.test(text));

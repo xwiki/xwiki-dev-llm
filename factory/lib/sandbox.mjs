@@ -36,7 +36,8 @@ export async function removeSandbox(name, runner = run) {
   await sbx(["rm", "--force", name], {}, runner);
 }
 
-async function git(cwd, args, options, runner) {
+/** Runs git in a checkout of this machine and resolves to its output, a Buffer. */
+export async function git(cwd, args, options, runner) {
   // A hook of the checkout must not run on this machine: a stage may have written what it calls.
   const { code, stdout, stderr } =
     await runner("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, ...options });

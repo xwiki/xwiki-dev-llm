@@ -1,4 +1,5 @@
-// `factory run <KEY>`: today, Triage, the operator's decision on it, Reproduce, and the fix with its checks.
+// `factory run <KEY>`: today, Triage, the operator's decision on it, Reproduce, the fix with its checks, and the
+// operator's review of it.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./re
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
+import { limitPatch, openCopy, openEditor, proofChanged, readEdits, reviewFix, showDiff } from "./review.mjs";
 import {
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
@@ -90,7 +92,8 @@ async function prepare(name, { folder, url, plugin = true }) {
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, checkout, prepare,
   takeRefusals, allowAccess, runSession, removeSandbox, takePatch, readChanges, sendPatch,
-  sendImages, checkRed, verify,
+  sendImages, checkRed, verify, limitPatch, openCopy, readEdits, showDiff, openEditor,
+  editor: () => process.env.XWIKI_FACTORY_EDITOR,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -168,19 +171,36 @@ async function fix({ term, record, config }, outside) {
   const folder = record.path("checkout");
   const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
   const proof = await readFile(record.path("reproduce.patch"));
+  // After a review, the session starts from the reviewed fix, with what the operator changed in it.
+  const { sent, sentPatch, previous } = data.review ?? {};
+  const start = sent ? await readFile(record.path(sentPatch)) : proof;
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const prompt = await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
-  });
+    previous,
+  }, sent);
   term.say(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
-  const check = async (answer, { base, proven, round }) => {
+  let proven;
+  /** Proves again, on the unfixed code, a test that the review changed. Resolves to the problem, if any. */
+  const proveAgain = async ({ base, patch, changes, round }) => {
+    const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
+    term.say("Fix: the test of the bug changed, running it on the unfixed code…");
+    const { problem } = await inCleanSandbox({ record, folder, url, patch: tests, logName: `fix-red-${round}.log` },
+      (clean) => outside.checkRed(clean, reproduced.tests), outside);
+    if (problem) return `You changed the Reproduce test, and it no longer proves the bug. ${problem}`;
+    await writeFile(record.path("reproduce.patch"), tests);
+    proven = changes.filter(({ path }) => proven.some((file) => file.path === path));
+    return undefined;
+  };
+  const check = async (answer, { base, round }) => {
     if (answer.outcome === "cannot") return { stop: `It could not be fixed: ${answer.problem}` };
     const { patch, changes } = await outside.takePatch(name, base, folder);
     await writeFile(record.path("fix.patch"), patch);
     const raised = raisedTier({ changes, answer });
     if (raised) return { stop: `The change is high risk, which this version does not take. ${raised}` };
-    const problem = problemWithFix({ changes, proof: proven, answer });
+    const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent) })
+      ?? (proofChanged(changes, proven) ? await proveAgain({ base, patch, changes, round }) : undefined);
     if (problem) return { problem };
     const hasPom = (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
     const { functionalTests } = answer;
@@ -191,11 +211,11 @@ async function fix({ term, record, config }, outside) {
     }, outside);
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
-    await outside.sendPatch(name, proof);
-    const proven = await outside.readChanges(folder, base, proof);
+    if (start.length > 0) await outside.sendPatch(name, start);
+    proven = await outside.readChanges(folder, base, proof);
     return stageSession({
       term, record, config, id: "fix", label: "Fix", name, prompt, schema: FIX_ANSWER, tools: WRITE_TOOLS,
-      check: (answer, round) => check(answer, { base, proven, round }),
+      check: (answer, round) => check(answer, { base, round }),
     }, outside);
   }, outside);
 }
@@ -246,6 +266,10 @@ async function showFix(term, record, { answer, checked }) {
     headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
     files: [["Details", "fix.md"], ["The fix", "fix.patch"]],
   });
+  if (answer.replies?.length > 0) {
+    term.say("\n  Your comments");
+    for (const { comment, reply } of answer.replies) term.item(`${comment}: ${reply}`);
+  }
 }
 
 /** Has the stage run to its end? Resolves to false when it stopped or waits for the operator. */
@@ -319,7 +343,7 @@ async function prove({ term, record, config }, outside) {
   }
   const { result } = data.stages.reproduce;
   if (result.answer.outcome === "done") {
-    if (!data.stages.fix?.result) await showReproduce(term, record, result);
+    if (!data.stages.fix?.result && !data.review) await showReproduce(term, record, result);
     return undefined;
   }
   term.say();
@@ -339,17 +363,27 @@ async function prove({ term, record, config }, outside) {
   return choice === "e" ? 0 : 3;
 }
 
-/** The Fix stage and its checks. Resolves to the exit code. */
+/** The Fix stage, its checks and the operator's review, as often as they send it back. Resolves to the exit code. */
 async function repair({ term, record, config }, outside) {
-  if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) return 3;
-  await showFix(term, record, record.data.stages.fix.result);
-  term.say("\nThe next stages are not built yet; nothing was written to JIRA or GitHub.");
-  return 0;
+  const { data } = record;
+  for (;;) {
+    if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) return 3;
+    await showFix(term, record, data.stages.fix.result);
+    const decision = data.review?.approved ? "approved" : await reviewFix({ term, record }, outside);
+    if (decision === "approved") {
+      term.say("\nYou approved the fix. The next stages are not built yet; nothing was written to JIRA or GitHub.");
+      return 0;
+    }
+    if (decision === "later") {
+      term.say("\nRun the same command when you want to answer.");
+      return 3;
+    }
+  }
 }
 
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. Resolves to the exit code:
- * 0 when the issue is refused or its bug fixed, 3 when the run stopped or waits for the operator.
+ * 0 when the issue is refused or its fix approved, 3 when the run stopped or waits for the operator.
  */
 export async function runIssue(key, term, { restart = false } = {}, outside = world) {
   checkKey(key);

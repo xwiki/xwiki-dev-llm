@@ -12,6 +12,12 @@ What must hold:
 - When the change shows in the UI, name in `functionalTests` the existing Docker test that covers it, corrected if it expects the wrong result. You cannot run it here: the factory does. `select` is what Maven's `-Dit.test` takes, such as `AllIT$NestedBlogPostIT`. If none covers it, say why in `noFunctionalTest`; do not write one.
 - If the change turns out to need a new API, a legacy module, a data migration, a UI redesign or a refactoring first, make no change and set `tier` to `high`.
 
+When the operator reviewed an earlier fix, their review is after these rules, and that fix is already in your files; `previous` is what you said about it. Then:
+
+- Do all they ask, and nothing they did not ask. If a request is wrong or impossible, leave the code as it was and say why in `replies`.
+- You may change the Reproduce test when they ask for it. Keep its class and method names, and put any new test in another class: the factory runs it again on the unfixed code, where it must still fail on an assertion.
+- Update every other field for the fix as a whole.
+
 Load the skills that apply before you edit, such as `xwiki-xar-pages`, `xwiki-build` and `xwiki-test-guidelines`, and follow the knowledge base. Source `~/env.sh` before running Maven, and build with `-am`: the modules of this repository are not in the local Maven repository. Before you answer, build the changed modules with `-Plegacy,quality`. The factory then builds and tests elsewhere, and tells you what does not hold. Do not commit.
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If you cannot fix it, set `outcome` to `cannot`.
@@ -27,4 +33,5 @@ The other fields are the evidence, for a developer. Keep them short too:
 
 - `approach`: the approach, with files and lines, and the one you rejected and why.
 - `otherDefects`: problems you met and did not fix; empty when none.
+- `replies`: for each request of the review, the request in a few words, and what you did about it. Empty when there was no review.
 - `design`: what makes this code fragile or hard to test, and what would solve it; empty when nothing does.

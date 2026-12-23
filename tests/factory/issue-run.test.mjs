@@ -69,9 +69,10 @@ const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"),
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], config = {},
-  files = NEW_TEST, fixes = [], verdicts = [RED], verified = [] } = {}) {
+  files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
+  editor = "idea" } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
-    checked: 0, verified: [], images: 0 };
+    checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -94,7 +95,22 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
     takePatch: async (name) => name.endsWith("-fix")
       ? { patch: "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
     readChanges: async () => NEW_TEST,
-    sendPatch: async (name) => assert.match(name, /^factory-blog-272-(check|fix)$/),
+    sendPatch: async (name, patch) => {
+      assert.match(name, /^factory-blog-272-(check|fix)$/);
+      seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
+    },
+    limitPatch: async () => "the new test",
+    openCopy: async (options) => {
+      seen.copies.push(options);
+      return false;
+    },
+    readEdits: async () => ({ patch: Buffer.from(edits ? "the fix, edited" : "the fix"), edits: Buffer.from(edits) }),
+    showDiff: async (folder, { fresh }) => {
+      seen.fresh.push(fresh);
+      return comments.shift() ?? "";
+    },
+    editor: () => editor,
+    openEditor: async (command, folder) => seen.opened.push(`${command} ${folder}`),
     sendImages: async () => {
       seen.images += 1;
     },
@@ -133,13 +149,17 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
     field: (label, text) => seen.said.push(`${label}: ${text}`),
     item: (text) => seen.said.push(text),
     block: (text) => seen.said.push(text),
-    line: async () => answers.shift(),
+    line: async (prompt) => (/change\?|to add\?/.test(prompt) ? reviews : answers).shift(),
     ask: async (title) => {
+      if (/review the fix|not in the fix|outside a sandbox/.test(title)) {
+        seen.reviews.push(title);
+        return reviews.shift();
+      }
       seen.questions.push(title);
       return answers.shift();
     },
   };
-  return { seen, go: (options) => runIssue(KEY, term, options, outside) };
+  return { seen, outside, go: (options) => runIssue(KEY, term, options, outside) };
 }
 
 test("an accepted issue is asked about once, and its sandbox is removed", async () => {
@@ -367,4 +387,87 @@ test("a change that turns out to be high risk stops the run, and it goes on from
   assert.equal(await second.go(), 0);
   assert.equal(second.seen.checked, 0);
   assert.equal(second.seen.verified.length, 1);
+});
+
+const NOTE = "a/C.xml:L3\nUse the helper";
+
+test("an approved fix is remembered, and the next start asks nothing", async () => {
+  const first = accepted({ reviews: ["q"] });
+  assert.equal(await first.go(), 3);
+  assert.equal(await play({ reviews: ["a"] }).go(), 0);
+  assert.match(saved().review.approved.fix, /^[0-9a-f]{64}$/);
+  const { seen, go } = play({ reviews: [] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.reviews, []);
+});
+
+test("comments and edits go to a new Fix session, whose result is checked and reviewed again", async () => {
+  const { seen, go } = accepted({
+    reviews: ["v", "e", "s", "Shorter, please", "q"], comments: [NOTE], edits: "+// REVIEW: why?",
+  });
+  assert.equal(await go(), 3);
+  assert.equal(seen.opened.length, 1);
+  assert.equal(seen.prompts.length, 4);
+  assert.equal(seen.options[3].resume, undefined);
+  for (const text of ["Use the helper", "Shorter, please", "REVIEW: why?", '"previous"']) {
+    assert.ok(seen.prompts[3].includes(text), text);
+  }
+  // The operator's words come before the block of data that is not to be obeyed.
+  assert.ok(seen.prompts[3].indexOf("Use the helper") < seen.prompts[3].indexOf("DATA-"));
+  assert.ok(seen.sent.includes("fix: the fix, edited"));
+  assert.equal(seen.verified.length, 2);
+  assert.equal(seen.reviews.filter((title) => title.endsWith("review the fix")).length, 4);
+});
+
+test("a review stopped before the new fix is done goes on from what was sent", async () => {
+  const cut = { status: "time cap", costUsd: 1, answer: undefined };
+  const first = accepted({
+    sessions: [{ answer: REPRODUCED }, { answer: FIXED }, cut], reviews: ["v", "s", ""], comments: [NOTE] });
+  assert.equal(await first.go(), 3);
+  assert.equal(saved().stages.fix.result, undefined);
+  const { seen, go } = play();
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[0], /Use the helper/);
+  assert.equal(seen.copies.length, 1);
+  assert.deepEqual(first.seen.fresh, [true]);
+});
+
+test("approving does not lose comments silently", async () => {
+  const back = accepted({ reviews: ["v", "a", "b", "q"], comments: [NOTE] });
+  assert.equal(await back.go(), 3);
+  assert.equal(saved().review.approved, undefined);
+  const { seen, go } = play({ reviews: ["a", "a"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.reviews.length, 2);
+  assert.ok(saved().review.approved);
+});
+
+test("sending back without a word does nothing", async () => {
+  const { seen, go } = accepted({ reviews: ["s", "", "q"] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.prompts.length, 3);
+  assert.ok(saved().stages.fix.result);
+});
+
+test("a test of the bug changed by a review must be red again on the unfixed code", async () => {
+  const touched = [change(NEW_TEST[0].path, "A", { id: "other" }), FIX[1]];
+  const green = { problem: "a.B#delete does not fail", log: "" };
+  const { seen, go } = accepted({
+    reviews: ["v", "s", "", "a"], comments: [NOTE], fixes: [FIX, touched, touched], verdicts: [RED, green, RED] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 3);
+  assert.match(seen.prompts[4], /no longer proves the bug\. a\.B#delete does not fail/);
+  assert.equal(readFileSync(join(root, "runs", KEY, "reproduce.patch"), "utf8"), "the new test");
+  assert.equal(seen.verified.length, 2);
+});
+
+test("an editor opens a fix that changes the build only once the operator agrees", async () => {
+  const pom = accepted({ reviews: ["e", "b", "e", "o", "q"] });
+  pom.outside.readChanges = async () => [...NEW_TEST, change("application-blog-ui/pom.xml", "M")];
+  assert.equal(await pom.go(), 3);
+  assert.equal(pom.seen.opened.length, 1);
+  assert.ok(pom.seen.said.includes("application-blog-ui/pom.xml"));
+  const none = play({ reviews: ["e", "q"], editor: "" });
+  assert.equal(await none.go(), 3);
+  assert.equal(none.seen.opened.length, 0);
 });

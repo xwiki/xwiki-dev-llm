@@ -2,7 +2,7 @@
 
 A command-line tool that will take an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points. It is being built step by step and is not shipped with the plugin.
 
-**What works today:** from an issue to a verified fix. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, and Verify builds and tests the result. Nothing is written outside your machine: opening the pull request is not built yet.
+**What works today:** from an issue to a verified fix that you review. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, and you review it as often as needed. Nothing is written outside your machine: opening the pull request is not built yet.
 
 ## Run an issue
 
@@ -22,6 +22,15 @@ A third session makes the fix. The factory then checks, in this order, and sends
 3. **The functional test** that covers the change, with a browser, when the change shows in the UI. A red one is tried once more.
 
 A change that turns out to be high risk stops the run. At the end, the folder holds `fix.md` and `fix.patch`.
+
+## Review the fix
+
+The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's prompt:
+
+- **`v`** shows the changes in your browser with [difit](https://github.com/yoshiko-pg/difit). Comment on lines, then close the page. It is installed on first use, from the versions and checksums in `review/package-lock.json`.
+- **`e`** opens the whole project in your editor: set `XWIKI_FACTORY_EDITOR` to its command, such as `idea` or `code`. Comment by writing `REVIEW: your remark` in a comment of the code, or correct the code yourself. The factory warns you first when the fix changes a build file, which an editor may run.
+
+Then **`a`** approves the fix, and **`s`** sends it back with all you wrote. A new Fix session starts from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
 
 Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
 
@@ -72,6 +81,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
 | `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
+| `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
 | `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/template.mjs`, `template/` | The template every sandbox starts from |

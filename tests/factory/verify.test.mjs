@@ -52,7 +52,7 @@ test("every way to weaken a check is refused", () => {
 
 test("the Reproduce test must come back untouched, and a fix must fix something", () => {
   const fix = (...changes) => problemWithFix({ changes, proof: [PROOF], answer: ANSWER });
-  assert.match(fix(PAGE), /The Reproduce test changed/);
+  assert.match(fix(PAGE), /The Reproduce test is gone/);
   assert.match(fix({ ...PROOF, id: "other" }, PAGE), /The Reproduce test changed/);
   assert.match(fix(PROOF), /Nothing but tests/);
 });
@@ -115,4 +115,20 @@ test("a pipe fails when either side does", async () => {
   await pipe(["head", "-c", "5000000", "/dev/zero"], ["bash", "-c", "[ $(wc -c) -eq 5000000 ]"]);
   await assert.rejects(pipe(["bash", "-c", "echo broken >&2; exit 3"], ["cat"]), /bash failed \(3\): broken/);
   await assert.rejects(pipe(["echo", "x"], ["bash", "-c", "cat; exit 4"]), /bash failed \(4\)/);
+});
+
+test("after a review, the test of the bug can change but not go, and no review comment is left", () => {
+  const answer = { ...ANSWER, changedTests: [] };
+  const check = (changes, reviewed) => problemWithFix({ changes, proof: [PROOF], answer, reviewed });
+  const changed = { ...PROOF, id: "other" };
+  assert.match(check([changed, PAGE], false), /Reproduce test changed/);
+  assert.equal(check([changed, PAGE], true), undefined);
+  assert.match(check([PAGE], true), /Reproduce test is gone/);
+  assert.match(check([PROOF, { ...PAGE, added: ["## REVIEW: why?"] }], true), /REVIEW: comment is still in/);
+});
+
+test("a fix cannot change what an editor runs when it opens the project", () => {
+  for (const path of [".idea/workspace.xml", "ui/.vscode/tasks.json", ".run/Build.run.xml"]) {
+    assert.match(problem([change(path, { status: "A" })]), /cannot change in a fix/);
+  }
 });
