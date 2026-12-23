@@ -211,12 +211,12 @@
       "**/*.properties"
     ]
   },
-  "source_hash": "56e90e263c4ff362b3108d540a18c9009aebe6fbcaec16432d2f5e874b111fc5",
+  "source_hash": "171fccb42a4d1a4f113b216a1ac8b79a1c76e9b7a9149bce43ec56ac8d50abf7",
   "file_hash": "764c5eb3ea208b8861e640a64a467fac7df2c756c36eb5f2cfa77634870438cf",
   "section_hashes": {
     "Code style and structural conventions": "7e13825cf53cb6e9d91ebcdd115d05819ea72533c2e396cd0eb0ad3b352ab823",
     "Formatting": "dc5dae3a36804e03f6af5c491878ed6b0bbb546458bf2217382a721eee338e98",
-    "Imports: order and grouping": "56793e3f517e2cd5da6565b1960617f7fad2a87a9ffdc64af75bd0edf1388f9b",
+    "Imports: order and grouping": "c21ccf013eba7122fd116356a7f8bd7935156900e97206f5a3034a426c34970e",
     "Comment formatting": "c4d1fd2693dbc8ba1ae68fb3c5a6d833a1ca39853f113b106082c3af1ad41ea4",
     "File encoding": "6fff6a33478d218722002c55dc568d882cd4fce87faec7692cb917333bedb9af",
     "Rendering macros": "3200f95500cadb6837cee48abbf476ec6d7cd89584f32472ac0439aa80112316",

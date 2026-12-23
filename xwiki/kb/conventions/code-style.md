@@ -47,9 +47,8 @@ authoritative source of truth.
 
 One import per class or interface, never `.*`, in groups separated by a blank line, in this order:
 `java.*`, `javax.*`, `jakarta.*`, `org.*`, `com.*`, any other package, then all `import static` last.
-Checkstyle fails the build on a wrong order, and on a `.*` import in main sources (test sources are
-checked for the order only). The IDE settings that follow it are `codestyle-idea.xml` (IntelliJ) and
-`eclipse.importorder` (Eclipse) in `xwiki-commons-tool-verification-resources`.
+The IDE settings that follow it are `codestyle-idea.xml` (IntelliJ) and `eclipse.importorder` (Eclipse)
+in `xwiki-commons-tool-verification-resources`.
 
 ## Comment formatting
 
