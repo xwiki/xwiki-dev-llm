@@ -15,6 +15,10 @@ all of them: ✅ passes, ❌ fails (with a note letter), — does not apply. A s
 missing cell. Each ❌ gets a note under the table carrying its evidence: the page, the line, the query and
 what it returned. The items below are only those where the reviewer's check goes beyond the author's:
 
+- **Not checkable** — for each rule, name the tool that could enforce it (`automated-checks.md`) or say
+  in a few words why none can. Read what that tool checks today: a rule it already enforces is a
+  ❌ too, unless the line is one that file lets stay. A stopgap passes only when its marker names an open issue
+  about that check.
 - **Agreed upstream** — open each dev.xwiki.org or contrib.xwiki.org page in the file's `sources:`: it
   must state the rule, and the rule must not contradict the rest of that page. In this plugin's
   repository, a rule that only appears in `node scripts/kb-sources.mjs --diff <url>` (edited since its

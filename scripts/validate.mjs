@@ -52,13 +52,18 @@
 //      scripts/kb-source-pins.json (the page version the KB reflects). The weekly source sync diffs
 //      each page from its pin; a page pinned only when that routine first meets it gets the version
 //      current then, so any edit made between writing the KB text and that run would never be reviewed.
+//  14. eval/backlog.json, which the weekly source sync writes unattended and the KB batch routine reads,
+//      is well-formed (`backlogErrors`).
 //  15. The skill map (kb/_meta/skills.json) — which files each skill applies to, read by both the KB
 //      pointer hooks and the commit skill gate — names real skills, only the keys applicability.mjs
 //      reads, globs for every entry that gates commits, and regexes that compile: applicability.mjs
 //      ignores a bad one, so the skill would silently stop being advised or gating.
+//  16. A KB rule kept only until an automated check replaces it carries its marker in the one form the
+//      weekly consolidation routine searches for (scripts/check-markers.mjs).
 // Node built-ins only. Run from anywhere: `node scripts/validate.mjs`.
 // Exit 0 = all invariants hold; exit 1 = violations (each printed on its own line).
 
+import { malformedMarkers } from "./check-markers.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -451,6 +456,11 @@ const kbFiles = (git(["ls-files", "--", "xwiki/kb/*.md"]) ?? "").split("\n").fil
 for (const { file, key } of unpinnedSources(kbFiles, pins)) {
   errors.push(`${file}: cites ${key}, which has no pin in ${PINS_FILE} — run ` +
     `\`node scripts/kb-sources.mjs --pin ${key}@<version>\` with the page version the text was written from`);
+}
+
+// ---- 16. Stopgap markers are in the form the consolidation routine finds ------------------------
+for (const { file, markdown } of kbFiles) {
+  for (const m of malformedMarkers(markdown)) errors.push(`${file}: "${m}" is not a \`(check: XCOMMONS-1234)\` marker`);
 }
 
 // ---- 14. The KB batch backlog is usable --------------------------------------------------------

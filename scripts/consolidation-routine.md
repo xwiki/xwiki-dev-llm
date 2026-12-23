@@ -18,6 +18,7 @@ bind every change. Never merge, approve or close a PR, and never push to `master
 
 Steps 1–7 are the consolidation: make **no change to intended behaviour** — every rule, fact,
 trigger and pointer the repo states today is still stated after your change, with the same meaning.
+The one exception is step 3's *Remove a stopgap*: an automated check now holds that rule.
 The steps of a procedure cut to its goal (step 3) are method, not rule: the goal and the fact behind
 it stay.
 
@@ -90,6 +91,12 @@ A fix is one of:
   description would then pass 1,024 characters (the validator fails it) or the skill is EXPLICIT
   INVOCATION ONLY, whose description is kept for its own do-not-use cases: an explicit run reads the
   body.
+- **Remove a stopgap whose check has shipped.** `grep -rn '(check: ' xwiki/kb/` lists the
+  rules waiting for an automated check. For one whose issue is resolved as fixed
+  (`https://jira.xwiki.org/rest/api/2/issue/<key>?fields=resolution,fixVersions`), apply *The KB text* of
+  `xwiki/skills/xwiki-knowledge/references/automated-checks.md`, which says where the check must be in
+  place: for a check in the build of the core repositories, the supported LTS branches are among the fix
+  versions. An issue closed otherwise, or a check you cannot confirm is in place, goes in the PR body.
 - **Lower a size budget** in `scripts/size-budgets.json` to the new size plus about 10%, when that
   is below the current entry. Never raise one. When `scripts/size-budgets.json` is off limits
   (step 1), give the entry and its new value in the PR body instead.
@@ -153,7 +160,7 @@ affected skill, old vs new.
     check each fact of the removed sentence, not the sentence, and that the text left beside the
     pointer keeps the home's qualifiers ("alone", "only", "unless"): `--lossless` finds the old
     sentence at its home even when that text states it more strongly. A fact stated nowhere else is a
-    dropped rule: undo that fix.
+    dropped rule: undo that fix, unless it is a stopgap whose check has shipped: name that check instead.
   - `node scripts/validate.mjs`
   - `claude plugin validate ./xwiki`
   - `node --test` — it asserts retrieval on the live KB and skill descriptions. A fix that turns it
@@ -211,7 +218,8 @@ can apply it without a session. Never apply one in this PR.
   The body, short and stating current facts:
 
   - a table: fix | files | why it changes no behaviour (where the rule's one home is now, and that
-    `--lossless` finds every removed sentence);
+    `--lossless` finds every removed sentence), or for a stopgap, the check that replaces it and the
+    branches it is on;
   - `## Split proposals`, when there are any (step 4);
   - `## Routine notes`, when the critic left any (step 6);
   - the validator results in one line.
@@ -250,7 +258,9 @@ PR and `--lossless` does not apply.
     and at its strength, in the format of `eval/README.md`'s `backlog.json` entry. Place it after the
     last `candidate` with the same `kb_target`, else after the last `candidate`. A rule an entry
     already holds gets none: a `candidate` takes the page's current wording and version, a `done` or
-    `dropped` one is left as it is.
+    `dropped` one is left as it is. A rule a tool can decide, or already enforces (*Not checkable*,
+    `xwiki/skills/xwiki-knowledge/references/automated-checks.md`), is added as `dropped` with the `note`
+    "build check: <tool>", and listed under `## For a committer` with the check it needs.
   - **It removes text a citing file states:** the rule may have moved, not gone. Find where it went —
     the page the diff now links in its place, its parent, a page a backlog fact cites — and add that
     page to the citing file's `sources:`, pinned at the version you read. Not found: `## For a

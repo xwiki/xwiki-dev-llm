@@ -49,6 +49,9 @@ When a session establishes a fact worth keeping, run the **gate checklist** befo
       credentials, or secrets. De-personalise it.
 - [ ] **Needed** — a model would get it wrong without it: not something it reads off the code, the
       docs it is pointed at, or general knowledge. Only a non-obvious fact or trap pays its tokens.
+- [ ] **Not checkable** — a rule a tool can decide without knowing the author's intent becomes an automated
+      check instead of a KB entry: propose that check. Which tool, when it is worth it, and when a line may
+      still enter or stay in the KB: `references/automated-checks.md`.
 - [ ] **Agreed upstream** — a convention or process rule is stated on a dev.xwiki.org page the
       committers agreed, cited in `sources:`. When no page says it, get it agreed and documented there
       first; the KB follows dev.xwiki.org, it never leads it.
@@ -148,10 +151,3 @@ Run it through the gate **before** asking, and **stay silent** when it fails —
 
 Shared XWiki knowledge belongs in the KB (PR-reviewed, ships to the whole team) — never in a
 private/per-machine LLM memory.
-
-## What does NOT belong in the KB
-
-- Step-by-step task procedures → an `xwiki-*` skill.
-- Anything personal, secret, machine-specific, or session-specific.
-- Cached volatile values (versions, dates, current role holders, build/issue status) — store a
-  pointer + verify recipe instead.
