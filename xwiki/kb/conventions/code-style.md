@@ -53,7 +53,9 @@ in `xwiki-commons-tool-verification-resources`.
 ## Comment formatting
 
 **A Javadoc comment is always multi-line, never the one-line `/** text */` form** — even for a single
-sentence on a private constant, and even in a test.
+sentence on a private constant, and even in a test. Only the most recent parent POMs check it: on an
+older branch or contrib extension, convert the one-line comments of the files you touch as part of your
+change.
 
 ## File encoding
 
