@@ -1,0 +1,64 @@
+// The only place that starts `sbx` (Docker Sandboxes): everything else asks for a sandbox operation, so
+// that the stages can move to another kind of machine without touching the rest of the factory.
+import { spawn } from "node:child_process";
+
+/** What `sbx exec` returns when it could not run the command at all, as opposed to the command failing. */
+const SBX_FAILED = 125;
+
+const MAX_OUTPUT = 64 * 1024 * 1024;
+
+/**
+ * Runs a program without a shell and resolves to `{ code, stdout, stderr }`, whatever its exit code.
+ * `stdout` is a Buffer: a patch can hold binary files. Rejects when the program cannot start, writes more
+ * than 64 MiB, or exceeds `timeout` (ms): a cut result must never be read as a complete one.
+ */
+export function run(program, args, { input, timeout = 120_000, cwd, env } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
+    const out = [];
+    const err = [];
+    let size = 0;
+    let failure;
+    const stop = (message) => {
+      failure ??= new Error(`${program} ${args.slice(0, 3).join(" ")}: ${message}`);
+      child.kill("SIGKILL");
+    };
+    const timer = setTimeout(() => stop(`no answer within ${timeout / 1000} s`), timeout);
+    const collect = (list) => (chunk) => {
+      size += chunk.length;
+      if (size > MAX_OUTPUT) stop("too much output");
+      else list.push(chunk);
+    };
+    child.stdout.on("data", collect(out));
+    child.stderr.on("data", collect(err));
+    // A program that exits without reading its input closes the pipe; its exit code tells what happened.
+    child.stdin.on("error", () => {});
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
+      if (failure) reject(failure);
+      else resolve({ code: code ?? 128, signal, stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString() });
+    });
+    child.stdin.end(input);
+  });
+}
+
+/** Runs an `sbx` command that must succeed, and resolves to its standard output as text. */
+export async function sbx(args, options = {}, runner = run) {
+  const { code, stdout, stderr } = await runner("sbx", ["--no-input", ...args], options);
+  if (code !== 0) throw new Error(`sbx ${args.slice(0, 3).join(" ")} failed (${code}): ${stderr.trim() || stdout}`);
+  return stdout.toString();
+}
+
+/**
+ * Runs a Bash script in the sandbox and resolves to `{ code, stdout, stderr }`: the exit code is the
+ * script's own. `args` become `$1`, `$2`…, never part of the script text.
+ */
+export async function execIn(name, script, { args = [], ...options } = {}, runner = run) {
+  const result = await runner("sbx", ["exec", "-i", name, "bash", "-c", script, "factory", ...args], options);
+  if (result.code === SBX_FAILED) throw new Error(`sbx could not run a command in ${name}: ${result.stderr.trim()}`);
+  return result;
+}

@@ -30,6 +30,10 @@ The validator checks consistency, not effect. What a KB, hook or skill change do
 measured by the benchmark in `eval/` (how to run and read it: `eval/README.md`), at the repo root so it
 is never shipped nor indexed by `kb-search`; its runs cost API usage and write outside the repo.
 
+The XWiki software factory, being built in `factory/` (what it does and its isolation rules:
+`factory/README.md`), is not shipped either. After changing what its sandbox may reach, run
+`node factory/factory.mjs check`: the unit tests do not start a sandbox.
+
 Beyond the validator, a weekly Claude routine reviews the whole repo for duplication and conciseness
 and opens at most one `[Misc] Weekly consolidation:` PR: its prompt is `scripts/consolidation-routine.md`,
 its candidate finder `scripts/consolidation-candidates.mjs` (which shares its paragraph and budget
