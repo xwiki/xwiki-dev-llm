@@ -38,14 +38,18 @@ export async function openRecord(key, root = factoryRoot()) {
 }
 
 /** Sets the record of `key` aside, so that the next run starts afresh. Resolves to its new place, if any. */
-export async function archiveRecord(key, root = factoryRoot()) {
-  const target = join(root, "runs", `${checkKey(key)}.${new Date().toISOString().replace(/[:.]/g, "-")}`);
-  try {
-    await rename(join(root, "runs", key), target);
-    return target;
-  } catch (error) {
-    if (error.code === "ENOENT") return undefined;
-    throw error;
+export async function archiveRecord(key, root = factoryRoot(), now = new Date()) {
+  const target = join(root, "runs", `${checkKey(key)}.${now.toISOString().replace(/[:.]/g, "-")}`);
+  for (let i = 1; ; i += 1) {
+    const free = i === 1 ? target : `${target}-${i}`;
+    try {
+      await rename(join(root, "runs", key), free);
+      return free;
+    } catch (error) {
+      if (error.code === "ENOENT") return undefined;
+      // Another one was set aside at the same moment.
+      if (error.code !== "ENOTEMPTY" && error.code !== "EEXIST") throw error;
+    }
   }
 }
 
