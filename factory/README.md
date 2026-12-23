@@ -19,7 +19,7 @@ Claude works on one issue at a time, as a sandbox takes much of the machine. The
 
 `node factory/factory.mjs run BLOG-272` shows that issue alone. With `--terminal`, it asks in the terminal instead, with a letter for each answer.
 
-It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide, with its evidence at hand. You can answer later: the same command asks again. `run <KEY> --restart` starts afresh.
+It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request. The first time an issue is assigned, it asks whether that is you, and remembers your JIRA username. Then a Claude session reads the code in a sandbox, and you decide, with its evidence at hand. You can answer later: the same command asks again. `run <KEY> --restart` starts afresh, as does *Start again* on the page of a refused issue.
 
 Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 

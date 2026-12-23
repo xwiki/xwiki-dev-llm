@@ -185,6 +185,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     state,
     answer,
     activity: () => activity,
+    refused: () => data().outcome?.state === "refused",
     summary: () => summary({ ...data(), key }, { question, ended, phase, offer }),
     file: (name) => record && readFile(record.path(name)).catch(() => ""),
     /** The run goes on after end(). */

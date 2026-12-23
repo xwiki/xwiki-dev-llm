@@ -40,7 +40,7 @@ function keep(key, data) {
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
 async function open() {
   const outside = {
-    now: Date.now, root, operator: async () => "Op",
+    now: Date.now, root, operator: async () => "Op", jiraUser: async () => undefined,
     readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, allowedAccess: [], images: [],
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
@@ -146,6 +146,17 @@ test("a run that stopped goes on, or leaves the board with its files kept", asyn
   assert.equal(existsSync(folder("BLOG-1")), false);
   assert.equal(readdirSync(join(root, "runs")).filter((name) => name.startsWith("BLOG-1.")).length, 1);
   assert.deepEqual(await gone, {});
+});
+
+test("a refused issue can be started again", async () => {
+  keep("BLOG-1", { outcome: { state: "refused" }, stages: { triage: { result: { refusal: "It is assigned." } } } });
+  await open();
+  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "t" });
+  await board("BLOG-1 running");
+  await atWork();
+  sessions.shift()();
+  await board("BLOG-1 stopped");
 });
 
 test("a run open in another window is shown, and left alone", async () => {

@@ -26,6 +26,10 @@ export async function openBoard(options = {}, outside = world) {
   const { repositories } = await outside.readConfig();
   const active = new Set();
 
+  /** One that was refused can be tried again: the issue may have changed. */
+  const offerAgain = async (page) => {
+    if (await page.term.pause(undefined, { t: "start again" }) === "t") go(page.key, { restart: true });
+  };
   /** What the operator can do with a run that stopped. */
   const offerMore = async (page) => {
     const { key } = page;
@@ -45,16 +49,17 @@ export async function openBoard(options = {}, outside = world) {
       : `The factory stopped: ${error.message}`);
     offerMore(page);
   };
-  const go = async (key, { careful = false } = {}) => {
+  const go = async (key, options = {}) => {
     if (active.has(key)) return;
     active.add(key);
     const page = pages.open(key);
     page.begin();
     try {
-      const code = await runIssue(key, page.term, { careful }, outside);
+      const code = await runIssue(key, page.term, options, outside);
       active.delete(key);
       page.end(code === 0 ? "This run is finished." : "It stopped here.");
       if (code !== 0) offerMore(page);
+      else if (page.refused()) offerAgain(page);
     } catch (error) {
       active.delete(key);
       stop(page, error);
@@ -79,8 +84,10 @@ export async function openBoard(options = {}, outside = world) {
     try {
       const record = await openRecord(key, root);
       page.term.follow(record);
-      if (finished(record.data)) page.end("This run is finished.");
-      else go(key, { careful: true });
+      if (finished(record.data)) {
+        page.end("This run is finished.");
+        if (page.refused()) offerAgain(page);
+      } else go(key, { careful: true });
     } catch (error) {
       // One that cannot be read does not hide the others.
       stop(page, error);

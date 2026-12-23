@@ -121,6 +121,11 @@ const operator = async () =>
 /** `action`, while no other run uses the clone behind its checkout. */
 const inClone = (action) => (...args) => withClones(() => action(...args), factoryRoot());
 
+const JIRA_USER = join(factoryRoot(), "jira-user");
+/** The operator's name in JIRA, once they told it. */
+const jiraUser = async () => existsSync(JIRA_USER) ? (await readFile(JIRA_USER, "utf8")).trim() : undefined;
+const keepJiraUser = (name) => writeFile(JIRA_USER, `${name}\n`);
+
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, prepare,
@@ -130,6 +135,7 @@ export const world = {
   showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply, operator,
+  jiraUser, keepJiraUser,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -150,7 +156,18 @@ async function triage({ term, record, config }, outside) {
   const repository = config.repositories[data.key.split("-")[0]];
   const issue = await outside.readIssue(data.key);
   const pullRequests = issue ? await outside.openPullRequests(data.key, repository) : [];
-  const refusal = refusalFromFacts(issue, pullRequests, process.env.XWIKI_FACTORY_JIRA_USER);
+  let me = await outside.jiraUser();
+  // Asked only when nothing else refuses the issue.
+  if (issue?.assignee && !me && !refusalFromFacts(issue, pullRequests, issue.assignee)) {
+    const choice = await term.ask(`${data.key}: it is assigned to ${oneLine(issue.assignee)}. Is that you?`,
+      { y: "yes, remember it", n: "no" });
+    if (choice === undefined) return { stopped: "It waits for your answer about who has the issue." };
+    if (choice === "y") {
+      me = issue.assignee;
+      await outside.keepJiraUser(me);
+    }
+  }
+  const refusal = refusalFromFacts(issue, pullRequests, me);
   if (refusal) return { refusal };
   data.title = issue.title;
   await writeFile(record.path("issue.json"), `${JSON.stringify(issue, null, 2)}\n`);
@@ -504,7 +521,7 @@ async function publish({ term, record, config }, outside) {
     JSON.parse(await readFile(record.path("issue.json"), "utf8"))];
   const pullRequests = await outside.openPullRequests(data.key, repository);
   const mine = data.publish?.commit ? [] : pullRequests;
-  const refusal = refusalFromFacts(issue, mine, process.env.XWIKI_FACTORY_JIRA_USER ?? before.assignee);
+  const refusal = refusalFromFacts(issue, mine, await outside.jiraUser() ?? before.assignee);
   if (refusal) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";

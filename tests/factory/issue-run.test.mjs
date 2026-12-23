@@ -72,7 +72,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"), "utf8"));
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
-function play({ sessions = [], answers = [], issue = {}, pullRequests = [], config = {},
+function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [] } = {}) {
@@ -147,6 +147,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
       return comments.shift() ?? "";
     },
     operator: async () => "Op",
+    jiraUser: async () => seen.me ?? me,
+    keepJiraUser: async (name) => {
+      seen.me = name;
+    },
     editor: () => editor,
     openEditor: async (command, folder) => seen.opened.push(`${command} ${folder}`),
     sendImages: async () => {
@@ -264,7 +268,7 @@ test("facts refuse an issue before any session", async () => {
     [{ issue: null }, /does not exist or is restricted/],
     [{ issue: { restricted: true } }, /restricted/],
     [{ issue: { status: "Closed" } }, /Closed/],
-    [{ issue: { assignee: "someone" } }, /assigned to someone/],
+    [{ issue: { assignee: "someone" }, me: "vmassol" }, /assigned to someone/],
     [{ pullRequests: ["https://github.com/x/y/pull/1"] }, /pull\/1/],
   ]) {
     const { seen, go } = play(options);
@@ -272,6 +276,23 @@ test("facts refuse an issue before any session", async () => {
     assert.match(saved().outcome.reason, reason);
     assert.equal(seen.prepared, 0);
   }
+});
+
+test("an assigned issue is taken once the operator says it is theirs, which is remembered", async () => {
+  const issue = { assignee: "vmassol" };
+  const other = play({ issue, answers: ["n"] });
+  assert.equal(await other.go(), 0);
+  assert.match(saved().outcome.reason, /assigned to vmassol/);
+  assert.equal(other.seen.me, undefined);
+  const mine = play({ issue, sessions: [{ answer: DONE }, { answer: DONE }], answers: ["y", "r", "no", "r", "no"] });
+  await mine.go({ restart: true });
+  assert.equal(mine.seen.me, "vmassol");
+  assert.equal(saved().outcome.by, "operator");
+  await mine.go({ restart: true });
+  assert.equal(mine.seen.questions.filter((title) => /Is that you/.test(title)).length, 1);
+  const later = play({ issue });
+  assert.equal(await later.go({ restart: true }), 3);
+  assert.equal(saved().outcome, undefined);
 });
 
 test("the script refuses what this version does not take, whatever the session concludes", async () => {
