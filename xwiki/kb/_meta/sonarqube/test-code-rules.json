@@ -66,12 +66,15 @@
       "questions": [
         "Sonar says use a static import for mock, so how do I replace Mockito.mock calls cleanly?",
         "How do I switch Mockito.when and Mockito.verify to static imports in my test class?",
-        "Can I delete the import org.mockito.Mockito line after moving to static imports?"
+        "Can I delete the import org.mockito.Mockito line after moving to static imports?",
+        "Where do I put the new import static lines if my test class already has regular imports?"
       ],
       "aliases": [
         "S8924",
         "Mockito static import rule",
-        "Mockito.mock static import"
+        "Mockito.mock static import",
+        "static import block placement",
+        "sort Mockito static imports"
       ]
     },
     "S6068 — remove a useless Mockito `eq()` matcher": {
@@ -135,22 +138,22 @@
   "proposed": {
     "related": [
       "sonarqube/index.md",
+      "sonarqube/verification.md",
       "conventions/code-style.md",
-      "testing/strategy.md",
-      "sonarqube/verification.md"
+      "testing/test-value.md"
     ],
     "applies-to": [
       "**/src/test/**/*.java"
     ]
   },
-  "source_hash": "98e62f61194d7d6b08173c1dfa16230f0315c57d47d7de8f1d90af9a3126dfe4",
+  "source_hash": "c2dd082fefa0576b5d0225366f258bef26c31c3118e381137387516fd4426924",
   "file_hash": "8e8b6f3652a81d1c8d87ab65d553d2e28f891c2dd8576a9509b48656daced86a",
   "section_hashes": {
     "SonarQube test-code rules": "267d1369ef6da32497da6b1118dff3f54f77aa6552cf781cecd732d73d1efec7",
     "S5786 — a JUnit 5 test class or method should be package-private": "af31ab7c83b1566b48cdf388bc0f91b5d751f12199db907cac235f41d09bad67",
     "S5785 — use `assertEquals` instead of `assertTrue(a.equals(b))`": "2369d41fef24bc1fd8a7bfc96c200e431d770d2045d279b11009ed56e4cd0b32",
     "S3415 — swap the expected and actual arguments": "ded8a70b7bc97f0bdc2c1893b77448dce67bd8d69445f6146321a2bdc39b168a",
-    "S8924 — use a static import for a Mockito method": "ef244a82eecb352b7bad478c08289cf3e5f0352c27c33aaa40c99cae7bb95019",
+    "S8924 — use a static import for a Mockito method": "d2a0a524d76d7e9ba766c2e67b1f6515def811de92be6a3a2dc468f539c3d90a",
     "S6068 — remove a useless Mockito `eq()` matcher": "d4b0bd8b17e222a8a1dd14582151336ad447fd8f86cffb83665f0c98c69d59e6",
     "S2133 — an object instantiated only to get its class": "d03458f64651e8c5fa1a0326c4e7bad5ce42c5ff213d3dcfc533ed465b566225",
     "S5778 / S5783 — only one method invocation may throw inside an `assertThrows` lambda": "5e09c7558c9ea2ed6f284e9f2cbe74893e383bb848bd22ac0739430b763b5caa",

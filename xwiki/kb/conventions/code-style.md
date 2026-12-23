@@ -1,20 +1,22 @@
 ---
 title: Code style and structural conventions
 stability: durable
-summary: Line length, license headers, Javadoc form, file encoding, Optional and JSpecify nullability,
-  clone/equals/hashCode/toString, the component system, the javax→jakarta migration, the -legacy module
-  rules, and suppressing Checkstyle or Sonar warnings in XWiki Java code.
+summary: Line length, license headers, import order, Javadoc form, file encoding, Optional and JSpecify
+  nullability, clone/equals/hashCode/toString, the component system, the javax→jakarta migration, the
+  -legacy module rules, and suppressing Checkstyle or Sonar warnings in XWiki Java code.
 sources:
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HAlwayswriteJavadoconseverallines
+  - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle/#HImports
   - https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaScriptCodeStyle
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HCopyrightheaderinsourcefiles
   - https://dev.xwiki.org/xwiki/bin/view/Community/DevelopmentPractices#HFileencoding
 provenance: official
-last-confirmed: 2026-12-01
+last-confirmed: 2026-12-23
 related: [conventions/backward-compatibility.md, architecture/component-system.md, conventions/code-comments.md, sonarqube/index.md]
 applies-to: ["**/*.java", "**/pom.xml"]
 applies-when:
+  - '^import\s+(?:static\s+)?[\w.]+\.\*;'
   - '^import\s+javax\.(?:inject|annotation|servlet|ws\.rs|validation)\.'
   - '@SuppressWarnings\(\s*"java:'
   - '^\s*/\*\*\s*\S.*\*/\s*$'
@@ -40,6 +42,14 @@ authoritative source of truth.
   any other file; `mvn license:format -B -ntp` adds the missing ones it checks. The comment syntax
   depends on the file type: `/* … */` for Java & JavaScript, `<!-- … -->` for XML & Vue, `#` for shell
   scripts, `.properties` and YAML, `REM` for `.bat`, `##` for Velocity.
+
+## Imports: order and grouping
+
+One import per class or interface, never `.*`, in groups separated by a blank line, in this order:
+`java.*`, `javax.*`, `jakarta.*`, `org.*`, `com.*`, any other package, then all `import static` last.
+Checkstyle fails the build on a wrong order, and on a `.*` import in main sources (test sources are
+checked for the order only). The IDE settings that follow it are `codestyle-idea.xml` (IntelliJ) and
+`eclipse.importorder` (Eclipse) in `xwiki-commons-tool-verification-resources`.
 
 ## Comment formatting
 

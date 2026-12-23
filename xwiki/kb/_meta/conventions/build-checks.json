@@ -1,0 +1,61 @@
+{
+  "file": {
+    "questions": [
+      "Why do two builds of the same XWiki sources give different jars or resource files?",
+      "My Maven build filters a properties file and now it contains a timestamp, what should I use instead?",
+      "What must a generated or filtered file in an XWiki module avoid putting in it?",
+      "Maven resource filtering inserted my home directory or username into a file, is that a problem for the build?"
+    ],
+    "aliases": [
+      "reproducible builds",
+      "deterministic build",
+      "maven.build.timestamp",
+      "project.build.outputTimestamp",
+      "resource filtering"
+    ]
+  },
+  "sections": {
+    "What a module's build output must not contain — reproducible builds": {
+      "questions": [
+        "How do I keep a module's build output identical from one build to the next?",
+        "Which values should I avoid writing into a generated file so the build stays reproducible?",
+        "My CI build artifacts change even though no source changed, what is leaking into them?"
+      ],
+      "aliases": [
+        "reproducible build rules",
+        "build output determinism"
+      ]
+    },
+    "Reproducible builds: no build date, user name or local path in an output": {
+      "questions": [
+        "Can I put the current date or build time in a filtered resource file in XWiki?",
+        "My generated manifest or properties file has my username or an absolute path in it, how do I remove it?",
+        "Which Maven timestamp property should I use so my filtered files stay reproducible?",
+        "Why does XWiki's build set outputTimestamp and what does that mean for my plugin's output?"
+      ],
+      "aliases": [
+        "build date in artifact",
+        "absolute path in build output",
+        "maven.build.timestamp",
+        "user.name in generated file"
+      ]
+    }
+  },
+  "proposed": {
+    "related": [
+      "conventions/code-style.md",
+      "conventions/dependencies.md"
+    ],
+    "applies-to": [
+      "**/src/main/resources/**/*.properties",
+      "**/src/main/resources/**/*.xml",
+      "**/pom.xml"
+    ]
+  },
+  "source_hash": "94d313e3d5dbba4a77d4d462cb25247439243653967362c85d819935eee01970",
+  "file_hash": "78ba48dc8d91dc11ea71beb8f4d24fce6b08d6599d9f6f7b8ce18001b91c2c1c",
+  "section_hashes": {
+    "What a module's build output must not contain — reproducible builds": "e194c3c92b2ce63a2092b843e68cc8d6a2039d47cb037952fc335764bccd6c8e",
+    "Reproducible builds: no build date, user name or local path in an output": "d842221d58d6549c182c788237074e459f74bde383159a368a7ead68924b9b33"
+  }
+}
