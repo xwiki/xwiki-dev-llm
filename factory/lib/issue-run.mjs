@@ -1,5 +1,5 @@
 // `factory run <KEY>`: today, Triage, the operator's decision on it, Reproduce, the fix with its checks, its review by
-// another session, then by the operator.
+// another session, then by the operator, and the pull request.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,7 +11,11 @@ import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
-  askedBefore, comparePatches, limitPatch, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
+  askPublish, checkBase, commitMessage, makeCommit, modelName, pullRequestText, sendPullRequest, writeTexts,
+} from "./publish.mjs";
+import {
+  askedBefore, comparePatches, hash, limitPatch, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack,
+  showDiff,
 } from "./review.mjs";
 import {
   REVIEW_ANSWER, addFindings, describeFinding, openFindings, reviewerDetails, reviewerPrompt,
@@ -100,7 +104,7 @@ export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, checkout, prepare,
   takeRefusals, allowAccess, runSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy, readEdits, showDiff, openEditor,
-  editor: () => process.env.XWIKI_FACTORY_EDITOR,
+  editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit, checkBase, sendPullRequest,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -451,7 +455,38 @@ async function reviewAlone({ term, record, config }, outside) {
   return "sent";
 }
 
-/** The Fix stage, its checks and its reviews, as often as it is sent back. Resolves to the exit code. */
+/** Publishes the approved fix, once the operator agrees to the texts. Resolves to "sent", "later" or "back". */
+async function publish({ term, record, config }, outside) {
+  const { data } = record;
+  const repository = config.repositories[data.key.split("-")[0]];
+  const fix = await readFile(record.path("fix.patch"));
+  if (hash(fix) !== data.review.approved.fix) throw new Error("fix.patch is not what you approved: review it again");
+  // Days can pass before the operator answers.
+  const [issue, before] = [await outside.readIssue(data.key),
+    JSON.parse(await readFile(record.path("issue.json"), "utf8"))];
+  const pullRequests = await outside.openPullRequests(data.key, repository);
+  const mine = data.publish?.commit ? [] : pullRequests;
+  const refusal = refusalFromFacts(issue, mine, process.env.XWIKI_FACTORY_JIRA_USER ?? before.assignee);
+  if (refusal) {
+    term.say(`\nIt cannot be published now. ${refusal}`);
+    return "later";
+  }
+  const { fix: { attempts, result: { answer, checked } }, reproduce } = data.stages;
+  const folder = record.path("checkout");
+  const changes = await outside.readChanges(folder, "HEAD", fix);
+  const log = await readFile(record.path(`fix-${attempts}-1.jsonl`), "utf8").catch(() => "");
+  await writeTexts(record, {
+    commit: commitMessage({ key: data.key, title: issue.title, change: answer.change, model: modelName(log) }),
+    body: pullRequestText({ key: data.key, fix: answer, checks: checked.checks, proof: reproduce.result.answer.tests,
+      modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))) }),
+  }, hash(fix));
+  return askPublish({ term, record, repository }, outside);
+}
+
+/**
+ * The Fix stage, its checks and its reviews, as often as it is sent back, then its publication. Resolves to the exit
+ * code.
+ */
 async function repair({ term, record, config }, outside) {
   const { data } = record;
   for (;;) {
@@ -461,11 +496,21 @@ async function repair({ term, record, config }, outside) {
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;
     }
-    await showFix(term, record, data.stages.fix.result);
-    const decision = data.review?.approved ? "approved" : await reviewFix({ term, record }, outside);
-    if (decision === "approved") {
-      term.say("\nYou approved the fix. The next stages are not built yet; nothing was written to JIRA or GitHub.");
+    if (data.publish?.url) {
+      term.say(`\n${data.key} is published: ${data.publish.url}`);
       return 0;
+    }
+    let decision = "approved";
+    if (!data.review?.approved) {
+      await showFix(term, record, data.stages.fix.result);
+      decision = await reviewFix({ term, record }, outside);
+    }
+    if (decision === "approved") {
+      decision = await publish({ term, record, config }, outside);
+      if (decision === "back") {
+        delete data.review.approved;
+        await record.save();
+      }
     }
     if (decision === "later") {
       term.say("\nRun the same command when you want to answer.");
@@ -476,7 +521,7 @@ async function repair({ term, record, config }, outside) {
 
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. Resolves to the exit code:
- * 0 when the issue is refused or its fix approved, 3 when the run stopped or waits for the operator.
+ * 0 when the issue is refused or its fix published, 3 when the run stopped or waits for the operator.
  */
 export async function runIssue(key, term, { restart = false } = {}, outside = world) {
   checkKey(key);

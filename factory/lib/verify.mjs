@@ -139,8 +139,9 @@ export async function checkNewTests(name, { tests, modules, guards }, runner = r
       + "Make them fail without it. If one is there to keep what already works, say so in guards." };
   }
   const red = ran.length - green.length;
-  return { log, check: `Without the fix, ${red} of the ${ran.length} other new tests fail`
-    + `${green.length > 0 ? "; the others keep what already works." : ", as they must."}` };
+  return { log, check: green.length > 0
+    ? `Without the fix, ${red} of the ${ran.length} other new tests fail; the others keep what already works.`
+    : `Without the fix, the other new tests fail too, as they must (${red}).` };
 }
 
 const failed = ({ state }) => state === "failed" || state === "error";

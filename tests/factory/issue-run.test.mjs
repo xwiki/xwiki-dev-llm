@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -74,10 +74,10 @@ const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"),
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
-  editor = "idea", critiques = [], news = [] } = {}) {
+  editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "" } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
-    critiques: [], news: [] };
+    critiques: [], news: [], published: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -104,6 +104,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
     sendPatch: async (name, patch) => {
       assert.match(name, /^factory-blog-272-(check|fix|review)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
+    },
+    makeCommit: async ({ message }) => `commit of ${message.split("\n")[0]}`,
+    checkBase: async () => ({ base: "master", problem: conflict }),
+    sendPullRequest: async ({ bodyFile, checkout, ...sent }) => {
+      seen.published.push({ ...sent, body: readFileSync(bodyFile, "utf8") });
+      return "https://github.com/x/y/pull/1";
     },
     limitPatch: async () => "the new test",
     comparePatches: async () => "what changed",
@@ -168,6 +174,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
     block: (text) => seen.said.push(text),
     line: async (prompt) => (/change\?|to add\?/.test(prompt) ? reviews : answers).shift(),
     ask: async (title) => {
+      if (title.endsWith("publish the fix?")) {
+        const next = publishes.shift();
+        return typeof next === "function" ? next() : next;
+      }
       if (/review the fix|not in the fix|outside a sandbox/.test(title)) {
         seen.reviews.push(title);
         return reviews.shift();
@@ -555,4 +565,53 @@ test("a new test that passes without the fix goes back to the session before the
   assert.match(seen.prompts[3], /passes without the fix/);
   assert.equal(seen.verified.length, 1);
   assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /New tests fail without the fix/);
+});
+
+test("the pull request goes out once, with the texts that were shown", async () => {
+  const { seen, go } = accepted();
+  assert.equal(await go(), 0);
+  const [{ repository, branch, base, title, commit, body }] = seen.published;
+  assert.deepEqual([repository, branch, base, title],
+    ["xwiki-contrib/application-blog", KEY, "master", `${KEY}: A bug`]);
+  assert.equal(commit, "commit of BLOG-272: A bug");
+  assert.match(body, /browse\/BLOG-272[\s\S]*Corrects the parent[\s\S]*a\.B#delete/);
+  const again = play({ reviews: [], publishes: [] });
+  assert.equal(await again.go(), 0);
+  assert.equal(again.seen.published.length, 0);
+  assert.ok(again.seen.said.some((text) => /is published: https/.test(text)));
+});
+
+test("a text edited after it was shown is shown again before it is sent, and never overwritten", async () => {
+  const file = () => join(root, "runs", KEY, "commit-message.txt");
+  const edited = () => {
+    writeFileSync(file(), "BLOG-272: A bug\n\n* Mine\n");
+    return "p";
+  };
+  const { seen, go } = accepted({ publishes: [edited, "q"] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.published.length, 0);
+  assert.ok(seen.said.includes("  │ * Mine"));
+  assert.equal(await play({ reviews: [] }).go(), 0);
+  assert.match(readFileSync(file(), "utf8"), /\* Mine/);
+});
+
+test("nothing is published when the fix is not the approved one, or the issue or the code moved on", async () => {
+  assert.equal(await accepted({ publishes: ["q"] }).go(), 3);
+  const closed = play({ issue: { status: "Closed" } });
+  assert.equal(await closed.go(), 3);
+  const other = play({ pullRequests: ["https://github.com/x/y/pull/9"] });
+  assert.equal(await other.go(), 3);
+  const moved = play({ conflict: "The fix no longer merges into master." });
+  assert.equal(await moved.go(), 3);
+  writeFileSync(join(root, "runs", KEY, "fix.patch"), "something else");
+  const changed = play();
+  await assert.rejects(changed.go(), /not what you approved/);
+  for (const { seen } of [closed, other, moved, changed]) assert.equal(seen.published.length, 0);
+});
+
+test("the operator can go back from the texts to the review", async () => {
+  const { seen, go } = accepted({ publishes: ["b"], reviews: ["a", "q"] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.reviews.length, 2);
+  assert.equal(saved().review.approved, undefined);
 });

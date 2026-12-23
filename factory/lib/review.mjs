@@ -208,7 +208,7 @@ export async function limitPatch(checkout, base, patch, paths, runner = run) {
   }
 }
 
-const hash = (content) => createHash("sha256").update(content).digest("hex");
+export const hash = (content) => createHash("sha256").update(content).digest("hex");
 
 /**
  * Sends a fix back to the Fix stage, which then has no result any more. `patch` is what it starts from, and `sent`

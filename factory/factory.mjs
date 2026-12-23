@@ -12,8 +12,8 @@ const USAGE = `Usage: node factory/factory.mjs run <KEY> [--restart]
        node factory/factory.mjs template [--force]
        node factory/factory.mjs check [--template <name>]
 
-  run     Start the run on a JIRA issue, or go on with it. Today it goes from
-          the Triage to a fix that you review. It writes nothing outside this machine. --restart sets the previous run aside.
+  run     Start the run on a JIRA issue, or go on with it, from the Triage to a pull request, which it opens only
+          once you agreed to its text. --restart sets the previous run aside.
           Exit code: 0 finished, 2 it could not run, 3 it stopped or waits for you.
   template  Build and save what every sandbox starts from, unless it is there already. --force builds it again.
   check   Create a sandbox, check that a stage could reach nothing it must not, and remove it.

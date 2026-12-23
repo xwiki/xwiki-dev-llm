@@ -146,7 +146,8 @@ test("the reviewer's findings are shown on their lines, and only what the operat
     console.log(["Comments from review session:", "=".repeat(50), texts.join("\\n=====\\n"), "=".repeat(50),
       "Total comments: 2"].join("\\n"));`);
   const findings = [1, 2].map((number) => ({ number, severity: "nit", title: "Name", path: "Page.xml", line: number,
-    detail: "First\n=====\nSecond" })).concat({ number: 3, severity: "nit", title: "T", path: "A", line: 0, detail: "" });
+    detail: "First\n=====\nSecond" }))
+    .concat({ number: 3, severity: "nit", title: "T", path: "A", line: 0, detail: "" });
   const comments = await showDiff(folder, { say: () => {}, program, findings });
   assert.doesNotMatch(comments, /nit: T/);
   assert.match(comments, /^Page\.xml:L2\nReviewer, 2\. nit: Name[\s\S]*I disagree$/);
