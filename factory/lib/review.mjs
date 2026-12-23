@@ -96,7 +96,8 @@ async function installViewer(root, say, runner) {
 function note(finding) {
   // What the viewer would read as the end of the comment, or as a suggested change.
   const detail = plain(finding.detail).replace(/^=+$/gm, "").replaceAll("```", "'''").trim();
-  const body = `Reviewer, ${describeFinding(finding)}\n\n${detail}`;
+  const body = [`Reviewer, ${describeFinding(finding)}`, detail,
+    "(Not done. Reply here to ask for it, or ignore it.)"].join("\n\n");
   return {
     argument: JSON.stringify({ type: "thread", filePath: finding.path, position: { side: "new", line: finding.line },
       body }),

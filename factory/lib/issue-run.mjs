@@ -334,7 +334,7 @@ async function showFix(term, record, { answer, checked }) {
   }
   if (reviewer) {
     const open = openFindings(reviewer.findings);
-    term.say(open.length > 0 ? "\n  The reviewer says" : "\n  The reviewer has nothing left to say.");
+    term.say(open.length > 0 ? "\n  The reviewer suggests (not done)" : "\n  The reviewer has nothing left to say.");
     for (const finding of open) term.item(describeFinding(finding));
   }
 }
