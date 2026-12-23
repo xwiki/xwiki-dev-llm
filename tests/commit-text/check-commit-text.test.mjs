@@ -9,11 +9,12 @@ import { checkCommitText, usesJiraIssues } from '../../xwiki/scripts/check-commi
 
 const commit = "git commit -m 'Fix the macro' -m 'Follows #259 and @since'";
 
-// A repo whose root holds `files`, with an optional origin remote.
-function repo(files = {}, remote) {
+// A repo whose root holds `files`, with optional origin and upstream remotes.
+function repo(files = {}, remote, upstream) {
   const dir = mkdtempSync(join(tmpdir(), 'commit-text-'));
   execFileSync('git', ['init', '-q', dir]);
   if (remote) execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', remote]);
+  if (upstream) execFileSync('git', ['-C', dir, 'remote', 'add', 'upstream', upstream]);
   for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
   return dir;
 }
@@ -49,10 +50,14 @@ test('a commit made in another repo (cd, git -C) is judged by that repo, not the
   assert.deepEqual(found(jira, commit.replace('git commit', `git -C ${github} commit`)), ['@since']);
 });
 
-test('without a pom.xml, the origin remote\'s org decides', () => {
+test('without a pom.xml, the origin or upstream remote\'s org decides', () => {
   assert.equal(usesJiraIssues(repo({}, 'git@github.com:xwiki/xwiki-dev-llm.git')), true);
   assert.equal(usesJiraIssues(repo({}, 'https://github.com/xwiki-contrib/some-tool.git')), true);
+  assert.equal(usesJiraIssues(repo({}, 'https://github.com/someone/xwiki-docker.git',
+    'https://github.com/xwiki/xwiki-docker.git')), true);
   assert.equal(usesJiraIssues(repo({}, 'https://github.com/xwikisas/xwikisas-dev-llm.git')), false);
+  assert.equal(usesJiraIssues(repo({}, 'https://github.com/someone/other.git',
+    'https://github.com/other-org/other.git')), false);
 });
 
 test('the repo is found from a subdirectory', () => {

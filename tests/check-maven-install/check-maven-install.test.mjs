@@ -22,11 +22,12 @@ const pom = (version) => `<?xml version="1.0" encoding="UTF-8"?>
 const env = {};
 
 /** A repo on `branch` whose root pom has `version`, with a `core/pom.xml` module. */
-function repo({ branch = 'feature-deploy-foo', version = '19.0.0-SNAPSHOT', remote = 'git@github.com:xwiki/xwiki-platform.git' } = {}) {
+function repo({ branch = 'feature-deploy-foo', version = '19.0.0-SNAPSHOT', remote = 'git@github.com:xwiki/xwiki-platform.git', upstream = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'check-maven-install-'));
   const git = (...a) => execFileSync('git', ['-C', dir, ...a], { stdio: 'ignore' });
   git('init', '-q', '-b', branch);
   if (remote) git('remote', 'add', 'origin', remote);
+  if (upstream) git('remote', 'add', 'upstream', upstream);
   writeFileSync(join(dir, 'pom.xml'), pom(version));
   mkdirSync(join(dir, 'core'));
   writeFileSync(join(dir, 'core', 'pom.xml'), pom(version));
@@ -74,6 +75,8 @@ test('a build that installs nothing, another branch, or the branch version is le
 
 test('repos out of scope and the escape hatch are let through', () => {
   assert.ok(!refused(repo({ remote: 'https://github.com/someone/fork.git' }), 'mvn install'));
+  assert.ok(!refused(repo({ remote: 'https://github.com/someone/other.git', upstream: 'https://github.com/other-org/other.git' }), 'mvn install'));
+  assert.ok(refused(repo({ remote: 'https://github.com/someone/xwiki-platform.git', upstream: 'https://github.com/xwiki/xwiki-platform.git' }), 'mvn install'));
   assert.ok(!refused(repo({ remote: null }), 'mvn install'));
   assert.equal(checkMavenInstall('mvn install', { cwd: repo(), env: { XWIKI_LLM_INSTALL_CHECK: 'off' } }), '');
   // The commit gates' switch is not this check's: turning those off keeps it.

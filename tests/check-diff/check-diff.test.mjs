@@ -56,7 +56,7 @@ const env = {};
 const ORIGIN = 'https://github.com/xwiki/xwiki-platform.git';
 
 /** A repo with an initial commit holding `files`, then `changes` written and staged. */
-function repo(files, changes = {}, { remote = ORIGIN, stage = true } = {}) {
+function repo(files, changes = {}, { remote = ORIGIN, upstream = null, stage = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'check-diff-'));
   const git = (...a) => execFileSync('git', ['-C', dir, ...a], { stdio: 'ignore' });
   git('init', '-q');
@@ -65,6 +65,7 @@ function repo(files, changes = {}, { remote = ORIGIN, stage = true } = {}) {
   // A developer's diff prefix setting must not change what the check reads.
   git('config', 'diff.mnemonicprefix', 'true');
   if (remote) git('remote', 'add', 'origin', remote);
+  if (upstream) git('remote', 'add', 'upstream', upstream);
   const write = (all) => {
     for (const [p, c] of Object.entries(all)) {
       if (c === null) { rmSync(join(dir, p)); continue; }
@@ -354,6 +355,19 @@ test('a commit is checked in the repo it runs in, after cd or with git -C', () =
   const personal = repo(base, withMethod('    public String getBar()\n    {\n        return null;\n    }\n'),
     { remote: 'https://github.com/someone/foo.git' });
   assert.equal(run(bad, `cd ${personal} && ${msg}`).deny, '');
+});
+
+test('a personal fork whose upstream remote is in scope runs the upstream org rules', () => {
+  const msg = "git commit -m 'XWIKI-1: Add foo'";
+  const xwikiFork = repo(base, withMethod('    public String getBar()\n    {\n        return null;\n    }\n'),
+    { remote: 'https://github.com/someone/xwiki-platform.git', upstream: ORIGIN });
+  assert.deepEqual(rules(run(xwikiFork, msg)), ['backward-compatibility']);
+  // Even if XWIKI_LLM_ORGS also names the fork's owner, the built-in upstream `xwiki` org wins.
+  assert.deepEqual(rules(checkCommit(msg, { cwd: xwikiFork, env: { XWIKI_LLM_ORGS: 'someone' } })),
+    ['backward-compatibility']);
+  const otherFork = repo(base, withMethod('    public String getBar()\n    {\n        return null;\n    }\n'),
+    { remote: 'https://github.com/someone/other.git', upstream: 'https://github.com/other-org/other.git' });
+  assert.equal(run(otherFork, msg).deny, '');
 });
 
 test('a git add in the same command brings unstaged and untracked files in', () => {

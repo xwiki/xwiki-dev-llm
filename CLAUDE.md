@@ -101,8 +101,8 @@ Inside `xwiki/`:
   conventions, versioning rules) shared by all XWiki repos. It is **not** auto-loaded by Claude
   Code; it is injected at runtime (see hook below).
 - **`scripts/inject-org-instructions.mjs`** + **`hooks/hooks.json`** — a `SessionStart` hook that
-  injects `xwiki-org.md` as `additionalContext`, **scoped by git remote**: it runs `git remote
-  get-url origin` and only injects when the remote's org is `xwiki`, `xwiki-contrib`, or one the
+  injects `xwiki-org.md` as `additionalContext`, **scoped by git remote**: it checks `origin` and
+  then `upstream` and only injects when the remote's org is `xwiki`, `xwiki-contrib`, or one the
   developer named in `XWIKI_LLM_ORGS` (comma/whitespace-separated, regex-escaped, matched
   case-insensitively). Personal repos and non-git dirs get nothing. Kimi Code discards `SessionStart` output, so
   `kimi.plugin.json` runs the same script as a `UserPromptSubmit` hook in `prompt` mode instead,

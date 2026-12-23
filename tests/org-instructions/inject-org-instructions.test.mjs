@@ -12,10 +12,11 @@ import { fileURLToPath } from 'node:url';
 const HOME = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(HOME, 'xwiki', 'scripts', 'inject-org-instructions.mjs');
 
-function repo(remote) {
+function repo(remote, upstream = null) {
   const dir = mkdtempSync(join(tmpdir(), 'org-inject-'));
   execFileSync('git', ['-C', dir, 'init', '-q']);
   if (remote) execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', remote]);
+  if (upstream) execFileSync('git', ['-C', dir, 'remote', 'add', 'upstream', upstream]);
   return dir;
 }
 
@@ -75,4 +76,15 @@ test('Claude Code: the SessionStart output is unchanged, on every session', () =
   }
   assert.equal(outs[0].out, outs[1].out);
   assert.equal(run([], { cwd: repo('https://github.com/someone/personal.git') }, CLAUDE, state).out, '');
+});
+
+test('a personal fork whose upstream remote is in scope receives the org conventions', () => {
+  const state = mkdtempSync(join(tmpdir(), 'org-inject-state-'));
+  const xwikiFork = repo('https://github.com/someone/xwiki-platform.git', SCOPED);
+  const { status, out } = run([], { hook_event_name: 'SessionStart', session_id: 's1', cwd: xwikiFork }, CLAUDE, state);
+  assert.equal(status, 0);
+  assert.match(JSON.parse(out).hookSpecificOutput.additionalContext, /This machine's work directory:/);
+
+  const otherFork = repo('https://github.com/someone/other.git', 'https://github.com/other-org/other.git');
+  assert.equal(run([], { hook_event_name: 'SessionStart', session_id: 's2', cwd: otherFork }, CLAUDE, state).out, '');
 });
