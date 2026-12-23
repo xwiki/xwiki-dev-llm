@@ -2,7 +2,11 @@
 {
   const $ = (id) => document.getElementById(id);
   const NAMES = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Second opinion",
-    decision: "Your review", publish: "Publish" };
+    decision: "Your review", publish: "Publish", respond: "Pull request" };
+  const capital = (text) => text[0].toUpperCase() + text.slice(1);
+  const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
+    separate: "Real, but for another issue", ignore: "Left alone" };
+  const CHECKS = { pending: "running", green: "passes", red: "is red" };
   const STATES = { done: ["✓", "Done"], running: ["●", "Under way"], waiting: ["●", "Waiting for you"],
     ended: ["■", "Stopped here"], refused: ["✕", "Refused"], todo: ["○", "Not started"] };
   let state;
@@ -69,7 +73,8 @@
     return el("p", [node]);
   }
 
-  function field(id, title, rows) {
+  /** What the operator can edit before it goes out. */
+  const fields = () => state.question.fields.flatMap(({ id, label: title, rows }) => {
     const label = el("label", title);
     label.htmlFor = id;
     const area = el("textarea");
@@ -77,7 +82,15 @@
     area.rows = rows;
     area.value = state.question.texts[id];
     return [label, area];
-  }
+  });
+  const publishing = (title) =>
+    [el("h2", title), el("p", state.question.texts.what), el("div", [], "ask"), ...fields()];
+
+  /** What came up on the pull request: each with what is proposed, or was decided. */
+  const items = () => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply, body }) => [
+    el("h3", `${number}. ${title}`), url && link(url),
+    el("p", decision ? `${DECISIONS[decision]}. ${why ?? ""}` : "Not judged yet."),
+    more("The whole comment", body), more("Evidence", evidence), more("Proposed reply", reply)]);
 
   function findings() {
     const open = state.findings.filter((finding) => finding.state === "open");
@@ -137,10 +150,16 @@
       ];
     },
     publish: () => {
-      if (state.url) return [el("h2", "Published"), link(state.url)];
-      return state.question?.texts && [
-        el("h2", "Publish this fix?"), el("p", state.question.texts.what), el("div", [], "ask"),
-        ...field("commit", "Commit message", 7), ...field("body", "Pull request", 26),
+      if (state.question?.texts && current() === "publish") return publishing("Publish this fix?");
+      return state.url && [el("h2", "Published"), link(state.url)];
+    },
+    respond: () => {
+      if (state.question?.texts) return publishing("Send these replies?");
+      const asked = state.question?.view === "respond";
+      return state.url && [
+        asked && el("h2", "What to do about this?"), link(state.url), asked && el("div", [], "ask"),
+        ...state.pull && !asked ? [list(state.pull.checks.map((check) => `${check.name} ${CHECKS[check.state]}`))] : [],
+        ...items(),
       ];
     },
   };
@@ -153,7 +172,8 @@
 
   async function reply(answer, buttons) {
     for (const button of buttons) button.disabled = true;
-    const values = state.question.texts && { commit: $("commit").value, body: $("body").value };
+    const values = state.question.fields
+      && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(id).value]));
     try {
       const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: state.question.id, values, ...answer }) });
@@ -169,14 +189,14 @@
     const { question } = state;
     const buttons = [];
     const button = (text, answer, main) => {
-      const node = el("button", text[0].toUpperCase() + text.slice(1), main ? "main" : "");
+      const node = el("button", capital(text), main ? "main" : "");
       node.addEventListener("click", () => reply(answer(), buttons));
       buttons.push(node);
       return node;
     };
     const place = question.view && view.querySelector(".ask");
     const box = el("div", [
-      !place && el("h2", question.title.trim().replace(`${state.key}: `, "")), notes(),
+      !place && el("h2", capital(question.title.trim().replace(`${state.key}: `, ""))), notes(),
     ]);
     if (question.choices) {
       const main = question.main ?? Object.keys(question.choices)[0];
@@ -221,15 +241,24 @@
     document.title = `${mark} ${state.key}`;
     drawSteps(shown);
     $("live").hidden = !running;
+    $("log").hidden = !running;
+    $("offer").replaceChildren(...Object.entries(state.offer?.choices ?? {}).map(([choice, text]) => {
+      const node = el("button", capital(text));
+      node.addEventListener("click", () => fetch("answer", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: state.offer?.id, choice }) }));
+      return node;
+    }));
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
-    const { question, results, findings: found, comments, outcome, url, ended } = state;
+    const { question, results, findings: found, comments, outcome, url, ended, pull, items: came } = state;
     const mine = shown === now && [question?.id, state.notes];
-    const key = JSON.stringify([shown, running, mine, results, found, comments, outcome, url, ended]);
+    const key = JSON.stringify([shown, running, mine, results, found, comments, outcome, url, ended, pull, came]);
     if (key === drawn) return;
     drawn = key;
     $("status").textContent = ended?.text ?? "";
     const view = $("view");
-    view.replaceChildren(...(running ? [] : VIEWS[shown](results[shown]) || []).filter(Boolean));
+    // While the pull request is watched, what is there stays in view.
+    const content = running && shown !== "respond" ? [] : VIEWS[shown](results[shown]) || [];
+    view.replaceChildren(...content.filter(Boolean));
     if (shown === now && question) ask(view);
     else if (shown === now && !running && state.notes.length > 0) view.prepend(notes());
     if (!running && view.children.length === 0) view.append(el("p", "Nothing yet."));

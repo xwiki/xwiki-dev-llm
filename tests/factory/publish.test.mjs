@@ -52,7 +52,7 @@ const send = (commit) => sendPullRequest({ checkout, repository: "x/y", commit, 
   title: "BLOG-1: Bug", bodyFile: "body.md" }, runner);
 
 test("the commit holds the fix alone, by the operator, and the checkout is untouched", async () => {
-  const message = commitMessage({ key: "BLOG-1", title: "Bug", change: "Use @Inject, see #12",
+  const message = commitMessage({ key: "BLOG-1", title: "Bug", changes: ["Use @Inject, see #12"],
     model: "Claude Opus 5.6" });
   writeFileSync(join(checkout, "secret.txt"), "not mine to send");
   const commit = await makeCommit({ checkout, fix, message });
@@ -60,6 +60,20 @@ test("the commit holds the fix alone, by the operator, and the checkout is untou
   assert.match(git(checkout, "show", "-s", "--format=%b", commit),
     /\* Use `@Inject`, see `#12`\n\nCo-Authored-By: Claude Opus/);
   assert.equal(git(checkout, "status", "--short"), "?? secret.txt");
+});
+
+test("a next commit goes on top of the last one, fetched when the clone does not have it", async () => {
+  const first = await makeCommit({ checkout, fix, message: "BLOG-1: Bug" });
+  await send(first);
+  const fresh = join(root, "fresh");
+  git(root, "clone", "--quiet", "--single-branch", `file://${server}`, fresh);
+  for (const [name, value] of [["user.name", "Op"], ["user.email", "op@example.org"], ["commit.gpgsign", "false"]]) {
+    git(fresh, "config", name, value);
+  }
+  const better = fix.toString().replace("two", "three");
+  const second = await makeCommit({ checkout: fresh, fix: Buffer.from(better), message: "BLOG-1: Bug", parent: first });
+  assert.equal(git(fresh, "rev-parse", `${second}^`), first);
+  assert.match(git(fresh, "show", "--format=", second), /-two\n\+three/);
 });
 
 test("the branch is created and the pull request opened, once even when the run stopped in between", async () => {

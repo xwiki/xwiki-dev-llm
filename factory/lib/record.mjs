@@ -1,7 +1,7 @@
 // The run record: a folder per run holding `run.json` and what each stage left. It alone is enough to go on
 // after a stop, so `run.json` is always a complete, readable file.
 import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { workRoot } from "../../xwiki/scripts/state-dir.mjs";
 
 const KEY = /^[A-Z][A-Z0-9]*-[1-9]\d*$/;
@@ -58,10 +58,13 @@ const alive = (pid) => {
   }
 };
 
-/** Runs `action` while holding the factory's lock: one run at a time on a machine. */
-export async function withLock(action, root = factoryRoot()) {
-  await mkdir(root, { recursive: true });
-  const file = join(root, "lock");
+/**
+ * Runs `action` while holding the factory's lock: one run works at a time on a machine. `name` is the lock's file; a
+ * run also has its own. Rejects with the code "BUSY" when another process holds it.
+ */
+export async function withLock(action, root = factoryRoot(), name = "lock") {
+  const file = join(root, name);
+  await mkdir(dirname(file), { recursive: true });
   for (let attempt = 0; ; attempt += 1) {
     try {
       const handle = await open(file, "wx");
@@ -71,7 +74,9 @@ export async function withLock(action, root = factoryRoot()) {
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
       const pid = Number(await readFile(file, "utf8").catch(() => ""));
-      if (attempt > 0 || (pid && alive(pid))) throw new Error(`Another factory run is under way (process ${pid})`);
+      if (attempt > 0 || (pid && alive(pid))) {
+        throw Object.assign(new Error(`Another factory run is under way (process ${pid})`), { code: "BUSY" });
+      }
       await rm(file, { force: true });
     }
   }

@@ -27,7 +27,8 @@ export function steps({ stages, outcome, review, publish }, doing) {
     fix: Boolean(stages.fix?.result),
     review: Boolean(stages.review?.result || review?.approved),
     decision: Boolean(review?.approved),
-    publish: Boolean(publish?.url),
+    publish: Boolean(publish?.url) && publish.sent === publish.fix,
+    respond: Boolean(publish?.ended),
   };
   let reached = false;
   return Object.entries(done).map(([id, finished]) => {
@@ -66,6 +67,9 @@ export async function openPage(key, { log = console.log, tell = notify, show = o
   let notes = [];
   let question;
   let answered;
+  // What the operator can do while the run only waits: `{ id, choices }`.
+  let offer;
+  let accept;
   let phase = { text: "Starting…", since: Date.now() };
   let ended;
 
@@ -76,12 +80,12 @@ export async function openPage(key, { log = console.log, tell = notify, show = o
   };
   const state = () => {
     const data = record?.data ?? { stages: {}, costUsd: 0, activeMs: 0 };
-    const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish } = data;
+    const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond } = data;
     return {
       key, title, costUsd, activeMs, steps: steps(data, doing()), notes, question, phase, ended, outcome,
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       findings: reviewer?.findings ?? [], proof: reviewer?.proof, comments: review?.comments, url: publish?.url,
-      now: Date.now(),
+      pull: respond?.pull, items: respond?.items ?? respond?.last, offer, now: Date.now(),
     };
   };
   const changed = () => {
@@ -97,6 +101,11 @@ export async function openPage(key, { log = console.log, tell = notify, show = o
 
   const answer = async (request, response) => {
     const { id, choice, text, values } = await readBody(request);
+    if (offer?.id === id && Object.hasOwn(offer.choices, choice)) {
+      response.writeHead(204, HEADERS).end();
+      accept(choice);
+      return;
+    }
     const fits = question?.choices ? Object.hasOwn(question.choices, choice)
       : typeof text === "string" || (question?.cancel && choice === "cancel");
     // Answered already, perhaps from another tab.
@@ -203,9 +212,24 @@ export async function openPage(key, { log = console.log, tell = notify, show = o
     line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
     /**
      * `view` is the step whose content goes with the question, `main` the answer that stands out, and `texts` what the
-     * operator can edit: `apply` gets it as they left it, before the answer.
+     * operator can edit in `fields`: `apply` gets it as they left it, before the answer.
      */
-    ask: (title, choices, { view, main, texts, apply } = {}) => wait(title, { choices, view, main, texts }, apply),
+    ask: (title, choices, { view, main, texts, fields, apply } = {}) =>
+      wait(title, { choices, view, main, texts, fields }, apply),
+    tell,
+    /** Waits `ms`, or until the operator takes one of the `choices`, which it then resolves to. */
+    pause(ms, choices) {
+      offer = { id: randomUUID(), choices };
+      changed();
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => accept(), ms);
+        accept = (choice) => {
+          clearTimeout(timer);
+          offer = undefined;
+          resolve(choice);
+        };
+      });
+    },
     /** Shows how the run ended, then stops the page. */
     async close(message) {
       ended = { text: plain(message) };

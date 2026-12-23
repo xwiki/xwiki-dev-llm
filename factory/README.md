@@ -2,7 +2,7 @@
 
 A command-line tool that will take an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points. It is being built step by step and is not shipped with the plugin.
 
-**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Publish shows you the commit message and the text of the pull request, then creates the branch and opens the pull request under your name, only once you agree. Nothing else is written outside your machine.
+**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Publish shows you the commit message and the text of the pull request, then creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. Nothing else is written outside your machine, and the factory never merges.
 
 ## Run an issue
 
@@ -36,6 +36,17 @@ The folder `review` of the run then holds the whole code with the fix applied, u
 - **Open it in your editor** (`e`) opens the whole project: set `XWIKI_FACTORY_EDITOR` to its command, such as `idea` or `code`. Comment by writing `REVIEW: your remark` in a comment of the code, or correct the code yourself. The factory warns you first when the fix changes a build file, which an editor may run.
 
 Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. A new Fix session starts from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
+
+## After publishing
+
+The factory reads the pull request every minute, without Claude, until it is merged or closed. While it only watches, you can run another issue. If you stop it, the same command goes on. A Claude session starts only for something new, and proposes one of these for each red check or comment:
+
+- **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then you publish it as one more commit.
+- **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. You see the evidence and the reply first.
+
+A build whose failing tests all fail on the main branch too is reported without a session. The factory cannot restart a build on Jenkins. After two corrections for red checks, or three for comments, it asks you before making another.
+
+Anyone can comment on a public pull request, so you are asked before Claude reads a comment from someone who cannot commit there. If someone else pushes to the branch, the factory stops and leaves it to you.
 
 Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
 
@@ -88,6 +99,9 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
 | `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
 | `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
+| `lib/publish.mjs` | The texts that go out, and the commit |
+| `lib/respond.mjs`, `stages/respond.md` | The Respond stage: what came up on the pull request, and what to do |
+| `lib/pull-request.mjs` | Reading the pull request and its builds, adding a commit, replying |
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
 | `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/template.mjs`, `template/` | The template every sandbox starts from |

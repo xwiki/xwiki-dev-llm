@@ -151,14 +151,18 @@ test("the steps follow the record", () => {
   const accepted = { state: "accepted" };
   const proven = { triage: { result: {} }, reproduce: { result: { answer: { outcome: "done" } } } };
   const fixed = { ...proven, fix: { result: {} }, review: { result: {} } };
-  assert.equal(at({}), "running todo todo todo todo todo");
-  assert.equal(at({ stages: { triage: { result: {} } } }, "waiting"), "waiting todo todo todo todo todo");
+  assert.equal(at({}), "running todo todo todo todo todo todo");
+  assert.equal(at({ stages: { triage: { result: {} } } }, "waiting"), "waiting todo todo todo todo todo todo");
   assert.equal(at({ stages: { triage: { result: {} } }, outcome: { state: "refused" } }, "ended"),
-    "refused todo todo todo todo todo");
-  assert.equal(at({ stages: proven, outcome: accepted }), "done done running todo todo todo");
-  assert.equal(at({ stages: fixed, outcome: accepted }, "waiting"), "done done done done waiting todo");
-  assert.equal(at({ stages: fixed, outcome: accepted, review: { approved: {} }, publish: { url: "u" } }),
-    "done done done done done done");
+    "refused todo todo todo todo todo todo");
+  assert.equal(at({ stages: proven, outcome: accepted }), "done done running todo todo todo todo");
+  assert.equal(at({ stages: fixed, outcome: accepted }, "waiting"), "done done done done waiting todo todo");
+  const published = { stages: fixed, outcome: accepted, review: { approved: {} } };
+  assert.equal(at({ ...published, publish: { url: "u", fix: "1", sent: "1" } }),
+    "done done done done done done running");
+  assert.equal(at({ ...published, publish: { url: "u", fix: "2", sent: "1" } }),
+    "done done done done done running todo");
+  assert.equal(at({ ...published, publish: { url: "u", ended: "merged" } }), "done done done done done done done");
 });
 
 test("a session's log says what it reads, runs and writes", () => {
@@ -197,4 +201,14 @@ test("a build says its module and counts each test once, whatever the way its ou
   assert.deepEqual(seen.map(({ text }) => text), ["Builds Blog - Catégories 9.15.18-SNAPSHOT", "Runs ATest",
     "ATest: 20 tests, all pass", "BTest: 3 tests, 2 failed", "The build fails"]);
   assert.deepEqual(seen.at(-1).progress, { tests: 23, failures: 2, module: 2, modules: 3 });
+});
+
+test("a wait can be ended from the page, and ends by itself", async () => {
+  const next = await connect();
+  const waiting = term.pause(60_000, { q: "stop watching" });
+  const { offer, steps: [first] } = await next("state", (state) => state.offer);
+  assert.equal(first.state, "running");
+  await post({ id: offer.id, choice: "q" });
+  assert.equal(await waiting, "q");
+  assert.equal(await term.pause(5, { q: "stop watching" }), undefined);
 });

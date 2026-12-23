@@ -1,5 +1,5 @@
 // `factory run <KEY>`: today, Triage, the operator's decision on it, Reproduce, the fix with its checks, its review by
-// another session, then by the operator, and the pull request.
+// another session, then by the operator, the pull request, and what comes up there.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,8 +11,13 @@ import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
-  askPublish, checkBase, commitMessage, makeCommit, modelName, pullRequestText, sendPullRequest, writeTexts,
+  askPublish, askReplies, checkBase, commitMessage, makeCommit, modelName, pullRequestText, sendPullRequest,
+  writeReplies, writeTexts,
 } from "./publish.mjs";
+import { explainCheck, pushCommit, readPullRequest, sendReply } from "./pull-request.mjs";
+import {
+  RESPOND_ANSWER, askItems, askStrangers, findNews, keepAnswers, overall, problemWithAnswer, respondPrompt, toItems,
+} from "./respond.mjs";
 import {
   askedBefore, comparePatches, hash, limitPatch, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack,
   showDiff,
@@ -39,6 +44,8 @@ import {
 
 const CONFIG = new URL("../config.json", import.meta.url);
 const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
+/** How often the pull request is read while nothing happens there. */
+const WATCH_MS = 60_000;
 const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
 export const readConfig = async () => JSON.parse(await readFile(CONFIG, "utf8"));
@@ -104,7 +111,8 @@ export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, checkout, prepare,
   takeRefusals, allowAccess, runSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy, readEdits, showDiff, openEditor,
-  editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit, checkBase, sendPullRequest,
+  editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit, checkBase, sendPullRequest, readPullRequest,
+  explainCheck, pushCommit, sendReply,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -190,7 +198,7 @@ async function fix({ term, record, config }, outside) {
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
     previous,
     // The operator's last review is in `sent`, unless the reviewer sent the fix back since.
-  }, sent && { ...sent, before: askedBefore(data.review).slice(0, sent.findings ? undefined : -1) });
+  }, sent && { ...sent, before: askedBefore(data.review).slice(0, sent.findings || sent.items ? undefined : -1) });
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
@@ -462,6 +470,14 @@ async function publish({ term, record, config }, outside) {
   const repository = config.repositories[data.key.split("-")[0]];
   const fix = await readFile(record.path("fix.patch"));
   if (hash(fix) !== data.review.approved.fix) throw new Error("fix.patch is not what you approved: review it again");
+  const { fix: { attempts, result: { answer, checked } }, reproduce } = data.stages;
+  const log = await readFile(record.path(`fix-${attempts}-1.jsonl`), "utf8").catch(() => "");
+  if (data.publish?.url) {
+    await writeReplies(record);
+    await writeTexts(record, { commit: commitMessage({ key: data.key, title: data.title,
+      changes: data.respond?.done ?? [answer.change], model: modelName(log) }) }, hash(fix));
+    return askPublish({ term, record, repository }, outside);
+  }
   term.step("Publish: checking that nothing changed since…");
   // Days can pass before the operator answers.
   const [issue, before] = [await outside.readIssue(data.key),
@@ -473,39 +489,144 @@ async function publish({ term, record, config }, outside) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
   }
-  const { fix: { attempts, result: { answer, checked } }, reproduce } = data.stages;
   const folder = record.path("checkout");
   const changes = await outside.readChanges(folder, "HEAD", fix);
-  const log = await readFile(record.path(`fix-${attempts}-1.jsonl`), "utf8").catch(() => "");
   await writeTexts(record, {
-    commit: commitMessage({ key: data.key, title: issue.title, change: answer.change, model: modelName(log) }),
+    commit: commitMessage({ key: data.key, title: issue.title, changes: [answer.change], model: modelName(log) }),
     body: pullRequestText({ key: data.key, fix: answer, checks: checked.checks, proof: reproduce.result.answer.tests,
       modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))) }),
   }, hash(fix));
   return askPublish({ term, record, repository }, outside);
 }
 
+/** The session that judges what came up on the pull request, with the fix at hand. */
+async function judge({ term, record, config }, outside) {
+  const { data } = record;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const patch = await readFile(record.path("fix.patch"));
+  const { answer: { change, effect, approach } } = data.stages.fix.result;
+  const items = data.respond.items.filter(({ decision }) => !decision);
+  const prompt = await respondPrompt({
+    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), fix: { change, effect, approach },
+    items: items.map(({ id, thread, trusted, ...item }) => item),
+  });
+  term.step(`${data.key}  ${oneLine(data.title)}\nRespond: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-respond`;
+  return inSandbox(name, { record, config, folder, url }, async () => {
+    await outside.sendPatch(name, patch);
+    return stageSession({
+      term, record, config, id: "respond", label: "Respond", name, prompt, schema: RESPOND_ANSWER, tools: READ_TOOLS,
+      check: (answer) => {
+        const problem = answer.outcome === "done" ? problemWithAnswer(answer, items) : undefined;
+        return problem && { problem };
+      },
+    }, outside);
+  }, outside);
+}
+
 /**
- * The Fix stage, its checks and its reviews, as often as it is sent back, then its publication. Resolves to the exit
- * code.
+ * Decides what to do about the items that wait, and does it, up to the Fix stage. Resolves to "fix" when the fix goes
+ * back, to "done", or to "later".
+ */
+async function respond({ term, record, config }, outside) {
+  const { data } = record;
+  const { respond: state, review } = data;
+  const strangers = await askStrangers({ term, key: data.key,
+    comments: state.items.filter(({ kind, allowed }) => kind === "comment" && !allowed) });
+  if (!strangers) return "later";
+  const kept = state.items.filter((item) => item.kind === "check" || item.allowed || strangers.includes(item));
+  const ignored = state.items.filter((item) => !kept.includes(item));
+  state.handled.push(...ignored.map(({ id }) => id));
+  state.items = kept.map((item) => ({ ...item, allowed: true }));
+  await record.save();
+  if (state.items.some(({ decision }) => !decision)) {
+    if (!await finishStage({ term, record, config, id: "respond", label: "Respond", run: judge }, outside)) {
+      return "later";
+    }
+    const { answer } = data.stages.respond.result;
+    state.items = state.items.map((item) => ({ ...item,
+      ...answer.items.find(({ number }) => number === item.number && !item.decision) }));
+    delete data.stages.respond.result;
+    await record.save();
+  }
+  let decided = { items: state.items };
+  if (state.items.length > 0) {
+    const kinds = [...new Set(state.items.filter(({ decision }) => decision === "fix").map(({ kind }) => kind))];
+    const caps = config.stages.respond.rounds;
+    const tooMany = kinds.some((kind) => (state.rounds[kind] ?? 0) >= caps[kind])
+      && "The fix was already corrected as often as the factory does by itself.";
+    // A correction needs no answer now: the operator reviews it before it goes out.
+    if (tooMany || state.items.some(({ decision }) => decision !== "fix")) {
+      decided = await askItems({ term, key: data.key, items: state.items, tooMany });
+    }
+  }
+  if (!decided) return "later";
+  const { items, more } = decided;
+  const toFix = items.filter(({ decision }) => decision === "fix");
+  state.replies = items.filter(({ kind, reply, decision }) => kind === "comment" && (reply || decision === "fix"))
+    .map(({ number, decision, reply, id, author, body, thread }) =>
+      ({ number, fixed: decision === "fix", draft: reply ?? "", comment: { id, author, body, thread } }));
+  state.handled.push(...items.map(({ id }) => id));
+  state.last = items.map(({ number, kind, title, url, decision, why, evidence }) =>
+    ({ number, kind, title, url, decision, why, evidence }));
+  delete state.items;
+  delete state.done;
+  if (toFix.length === 0) {
+    await record.save();
+    return "done";
+  }
+  for (const kind of new Set(toFix.map((item) => item.kind))) state.rounds[kind] = (state.rounds[kind] ?? 0) + 1;
+  state.correcting = true;
+  delete review.approved;
+  if (more) review.asked = [...review.asked ?? [], { comments: "", edits: "", more: `On the pull request: ${more}` }];
+  if (data.reviewer) data.reviewer.rounds = 0;
+  await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more });
+  // The operator's copy holds this fix: nothing in it is unsent.
+  review.operatorPatch = review.sentPatch;
+  await record.save();
+  return "fix";
+}
+
+const isPublished = ({ publish }) => Boolean(publish?.url) && publish.sent === publish.fix;
+
+/**
+ * The Fix stage, its checks and its reviews, as often as it is sent back, then its publication and what comes up on
+ * the pull request. Resolves to the exit code, or to undefined when there is nothing to do but watch it.
  */
 async function repair({ term, record, config }, outside) {
   const { data } = record;
+  const repository = config.repositories[data.key.split("-")[0]];
+  const later = () => {
+    if (!term.page) term.say("\nRun the same command when you want to answer.");
+    return 3;
+  };
   for (;;) {
+    if (data.respond?.items && await respond({ term, record, config }, outside) === "later") return later();
     if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) return 3;
+    keepAnswers(data.respond, data.stages.fix.result.answer);
+    await record.save();
     if (!data.review?.approved) {
       const verdict = await reviewAlone({ term, record, config }, outside);
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;
     }
-    if (data.publish?.url) {
-      if (!term.page) term.say(`\n${data.key} is published: ${data.publish.url}`);
-      return 0;
+    if (data.review?.approved && isPublished(data)) {
+      if (data.respond?.replies?.length > 0) {
+        await writeReplies(record);
+        if (await askReplies({ term, record, repository }, outside) === "later") return later();
+      }
+      return undefined;
     }
     let decision = "approved";
     if (!data.review?.approved) {
       await showFix(term, record, data.stages.fix.result);
       decision = await reviewFix({ term, record }, outside);
+    }
+    // A fix that the comments did not change has nothing to send but its replies.
+    if (decision === "approved" && hash(await readFile(record.path("fix.patch"))) === data.publish?.sent) {
+      data.publish.fix = data.publish.sent;
+      continue;
     }
     if (decision === "approved") {
       decision = await publish({ term, record, config }, outside);
@@ -514,16 +635,90 @@ async function repair({ term, record, config }, outside) {
         await record.save();
       }
     }
-    if (decision === "later") {
-      if (!term.page) term.say("\nRun the same command when you want to answer.");
-      return 3;
+    if (decision === "later") return later();
+  }
+}
+
+const WATCHED = {
+  none: "Watching the pull request: no automated check has started yet…",
+  pending: "Watching the pull request: its automated checks are running…",
+  green: "Watching the pull request: its checks pass. It waits for a review or the merge…",
+  red: "Watching the pull request: a check is red, and you decided what to do about it…",
+};
+
+/**
+ * Watches the pull request until something new happens there. Resolves to undefined when the run has work, or to the
+ * exit code when the pull request is closed or the operator stops watching.
+ */
+async function watch({ term, record, config }, outside) {
+  const { data } = record;
+  const repository = config.repositories[data.key.split("-")[0]];
+  const { publish: published } = data;
+  const number = Number(/\/pull\/(\d+)$/.exec(published.url)[1]);
+  const state = data.respond ??= { handled: [], rounds: {} };
+  let shown;
+  const show = async (text, tell) => {
+    if (text === shown) return;
+    shown = text;
+    term.step(text);
+    if (tell) await term.tell(`${data.key}: ${tell}`);
+  };
+  for (;;) {
+    let pull;
+    try {
+      pull = await outside.readPullRequest({ repository, number });
+    } catch (error) {
+      await show(`Watching the pull request: it could not be read, trying again… (${oneLine(error.message)})`);
     }
+    if (pull) {
+      const { state: at, head, checks, comments, base } = pull;
+      state.pull = { state: at, checks };
+      await record.save();
+      if (at !== "open") {
+        published.ended = at;
+        await record.save();
+        term.say(`\nThe pull request is ${at}: ${published.url}`);
+        if (at === "merged") term.say(`Resolve the issue: https://jira.xwiki.org/browse/${data.key}`);
+        return 0;
+      }
+      if (head !== published.commits.at(-1)) {
+        term.say(`\nSomeone else changed the branch of ${published.url}. The factory leaves it to you from here.`);
+        return 3;
+      }
+      const news = findNews({ checks, comments }, state);
+      if (news.red.length + news.comments.length > 0) {
+        await show("Watching the pull request: reading what is new there…");
+        const red = await Promise.all(news.red.map(async (check) =>
+          ({ ...check, explained: await outside.explainCheck(check, base) })));
+        state.items = toItems({ red, comments: news.comments });
+        await record.save();
+        return undefined;
+      }
+      const now = overall(checks);
+      await show(WATCHED[now], now === "green" && "the checks of the pull request pass");
+    }
+    const choice = await term.pause(WATCH_MS, { r: "check now", q: "stop watching" });
+    if (choice === "q") return 3;
+  }
+}
+
+/** Takes the factory's lock, waiting for another run when `patient`. */
+async function atWork(action, { term, patient }, outside) {
+  for (;;) {
+    try {
+      return await withLock(action, outside.root);
+    } catch (error) {
+      if (error.code !== "BUSY" || !patient) throw error;
+    }
+    term.step("Another run is at work: this one goes on after it…");
+    if (await term.pause(WATCH_MS, { r: "try now", q: "stop here" }) === "q") return 3;
   }
 }
 
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. Resolves to the exit code:
- * 0 when the issue is refused or its fix published, 3 when the run stopped or waits for the operator.
+ * 0 when the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator. While it
+ * only watches the pull request, another run can work.
  */
 export async function runIssue(key, term, { restart = false } = {}, outside = world) {
   checkKey(key);
@@ -534,6 +729,16 @@ export async function runIssue(key, term, { restart = false } = {}, outside = wo
     const record = await openRecord(key, outside.root);
     term.follow?.(record);
     const context = { term, record, config };
-    return await decide(context, outside) ?? await prove(context, outside) ?? repair(context, outside);
-  }, outside.root);
+    const { data } = record;
+    // A run published before the factory watched its pull request.
+    if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
+    for (;;) {
+      const code = await atWork(async () =>
+        await decide(context, outside) ?? await prove(context, outside) ?? repair(context, outside),
+      { term, patient: Boolean(data.publish?.url) }, outside);
+      if (code !== undefined) return code;
+      const end = await watch(context, outside);
+      if (end !== undefined) return end;
+    }
+  }, outside.root, join("runs", `${key}.lock`));
 }

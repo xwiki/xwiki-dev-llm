@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { factoryRoot } from "./record.mjs";
+import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git, readChanges } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
@@ -345,14 +346,16 @@ function showLines(term, text) {
 
 /**
  * What the Fix session is told about a review. The operator's words are instructions; `findings` come from the
- * reviewer, and `open` are those the operator has seen. `before` is what the operator asked in earlier reviews.
+ * reviewer, and `open` are those the operator has seen. `before` is what the operator asked in earlier reviews, and
+ * `items` what came up on the pull request.
  */
-export function reviewPrompt({ comments, edits, more, findings = [], open = [], before = [] }) {
+export function reviewPrompt({ comments, edits, more, findings = [], open = [], before = [], items = [] }) {
   const parts = [];
   if (before.length > 0) {
     parts.push(`The operator asked this earlier, and it is done. Do not undo it:\n\n${before.join("\n\n")}`);
   }
   if (findings.length > 0) parts.push(`The reviewer's findings. Take care of each:\n\n${findingsText(findings)}`);
+  if (items.length > 0) parts.push(itemsPrompt(items));
   if (comments || more || edits) parts.push("The rest is from the operator.");
   if (comments) parts.push(`Comments on lines of the fix, separated by =====:\n\n${comments}`);
   if (more) parts.push(`In general:\n\n${more}`);

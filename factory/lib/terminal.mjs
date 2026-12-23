@@ -65,6 +65,11 @@ export function terminal({ input = process.stdin, output = process.stdout, tell 
     field: (label, text) => say(wrap(oneLine(text, 3000), { label: `  ${label}`, indent: 13, width })),
     item: (text) => say(wrap(oneLine(text, 3000), { label: "    - ", width })),
     block: (text) => say(wrap(oneLine(text, 3000), { label: "  ", width })),
+    tell,
+    /** Waits. Only the page can be told to stop waiting: here, Ctrl+C does it. */
+    pause: (ms) => new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    }),
     close: () => reader?.close(),
     async ask(title, choices) {
       await tell(title);
