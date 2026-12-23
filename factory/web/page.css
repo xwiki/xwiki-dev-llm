@@ -34,7 +34,31 @@ nav .running span { animation: pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { nav .running span { animation: none; } }
 button.main { background: var(--main); color: var(--on); border-color: var(--main); font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
-#offer:empty { display: none; }
+#offer:empty, #lost:empty, #problem:empty { display: none; }
+#lost { margin: 0; padding: 12px 24px; max-width: none; }
+#lost, #problem { color: var(--warn); font-weight: 600; }
+#back { color: #fff; display: inline-block; margin-right: 16px; }
+#board { max-width: none; }
+#start { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 28px; }
+#start label { margin: 0; }
+#start p { margin: 0; width: 100%; }
+input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  min-height: 44px; padding: 8px 12px; width: 12em; }
+.stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 28px 0; }
+.stages section { background: var(--zone); border-radius: 6px; padding: 12px; min-height: 220px; }
+.stages h3 { margin: 0 0 10px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 380px)); gap: 12px; }
+.card { display: grid; gap: 4px; align-content: start; background: var(--bg); color: var(--ink); padding: 12px;
+  text-decoration: none; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+.stages .card { margin: 0 0 10px; }
+.card:hover { border-color: var(--main); }
+.card small { color: var(--soft); font-size: 14px; }
+.card .status { font-weight: 600; }
+.card.waiting { border: 2px solid var(--main); }
+.card.waiting .status { color: var(--main); }
+.card.stopped .status { color: var(--warn); }
+a:focus-visible, input:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+@media (max-width: 900px) { .stages { grid-template-columns: 1fr; } .stages section { min-height: 0; } }
 #live:not([hidden]) + #view:not(:empty) { margin: 24px 0 28px; }
 .notes { background: var(--zone); padding: 14px 18px; border-radius: 6px; margin: 0 0 18px; }
 .notes > :first-child { margin-top: 0; }

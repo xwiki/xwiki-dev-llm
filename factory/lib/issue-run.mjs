@@ -2,11 +2,13 @@
 // another session, then by the operator, the pull request, and what comes up there.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { FIX_ANSWER, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import { hidePullRequest } from "./policy.mjs";
+import { takeTurn, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
@@ -112,13 +114,22 @@ async function prepare(name, { folder, url, plugin = true, pullRequest }) {
   }
 }
 
+/** Who answers for the run: the name their commits have. */
+const operator = async () =>
+  (await run("git", ["config", "user.name"])).stdout.toString().trim() || userInfo().username;
+
+/** `action`, while no other run uses the clone behind its checkout. */
+const inClone = (action) => (...args) => withClones(() => action(...args), factoryRoot());
+
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
-  now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, checkout, prepare,
+  now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, prepare,
+  checkout: inClone(checkout),
   takeRefusals, allowAccess, runSession, removeSandbox, takePatch, readChanges, sendPatch,
-  sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy, readEdits, showDiff, openEditor,
-  editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit, checkBase, sendPullRequest, readPullRequest,
-  explainCheck, pushCommit, sendReply,
+  sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy: inClone(openCopy), readEdits,
+  showDiff, openEditor,
+  editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
+  sendPullRequest, readPullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply, operator,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -370,9 +381,12 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     await record.save();
     if (left.length > 0) return false;
   }
-  state.attempts += 1;
-  await record.save();
-  const result = await stage({ term, record, config }, outside);
+  if (!await outside.mayWork(label)) return false;
+  const result = await atWork(async () => {
+    state.attempts += 1;
+    await record.save();
+    return stage({ term, record, config }, outside);
+  }, { term, label }, outside);
   if (!result.stopped) state.result = result;
   await record.save();
   if (result.stopped) {
@@ -739,43 +753,75 @@ async function watch({ term, record, config }, outside) {
   }
 }
 
-/** Takes the factory's lock, waiting for another run when `patient`. */
-async function atWork(action, { term, patient }, outside) {
-  for (;;) {
+/** Does the work of a stage when its turn comes. */
+async function atWork(action, { term, label }, outside) {
+  let told = false;
+  const { result, left } = await takeTurn(async () => {
+    term.working?.(true);
     try {
-      return await withLock(action, outside.root);
-    } catch (error) {
-      if (error.code !== "BUSY" || !patient) throw error;
+      return await action();
+    } finally {
+      term.working?.(false);
     }
-    term.step("Another run is at work: this one goes on after it…");
-    if (await term.pause(WATCH_MS, { r: "try now", q: "stop here" }) === "q") return 3;
-  }
+  }, { root: outside.root, wait: async (ready) => {
+    if (!told) term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
+    told = true;
+    return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
+  } });
+  return left ? { stopped: "You stopped it before its turn came." } : result;
+}
+
+/** The same `term`, which keeps in the record who answered what, and when. */
+function keepingAnswers(term, record, { onAnswer }) {
+  const keep = async (question, answer) => {
+    if (answer === undefined) return answer;
+    onAnswer();
+    record.data.answers = [...record.data.answers ?? [],
+      { question: oneLine(question), answer: oneLine(answer), by: record.data.operator, at: new Date().toISOString() }];
+    await record.save();
+    return answer;
+  };
+  return { ...term,
+    ask: async (title, choices, ...rest) => {
+      const choice = await term.ask(title, choices, ...rest);
+      await keep(title, choices[choice]);
+      return choice;
+    },
+    line: async (prompt, ...rest) => keep(prompt, await term.line(prompt, ...rest)) };
 }
 
 /**
- * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. Resolves to the exit code:
- * 0 when the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator. While it
- * only watches the pull request, another run can work.
+ * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. With `careful`, it asks before the
+ * first work that costs something, unless the operator has answered it before that. Resolves to the exit code: 0 when
+ * the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator.
  */
-export async function runIssue(key, term, { restart = false } = {}, outside = world) {
+export async function runIssue(key, given, { restart = false, careful = false } = {}, outer = world) {
   checkKey(key);
   return withLock(async () => {
-    const config = await outside.readConfig();
+    const config = await outer.readConfig();
     if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
-    if (restart) await archiveRecord(key, outside.root);
-    const record = await openRecord(key, outside.root);
-    term.follow?.(record);
-    const context = { term, record, config };
+    if (restart) await archiveRecord(key, outer.root);
+    const record = await openRecord(key, outer.root);
     const { data } = record;
+    data.operator ??= await outer.operator();
+    given.follow?.(record);
+    let agreed = !careful;
+    const agree = () => {
+      agreed = true;
+    };
+    const term = keepingAnswers(given, record, { onAnswer: agree });
+    const outside = { ...outer, mayWork: async (label) => agreed
+      || await term.ask(`${key}: go on with ${label}?`, { g: "go on", q: "not now" }) === "g" };
+    const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
     for (;;) {
-      const code = await atWork(async () =>
-        await decide(context, outside) ?? await prove(context, outside) ?? repair(context, outside),
-      { term, patient: Boolean(data.publish?.url) }, outside);
+      const code = await decide(context, outside) ?? await prove(context, outside) ?? await repair(context, outside);
       if (code !== undefined) return code;
+      // What comes up from now on is what the operator lets it watch for.
+      agree();
       const end = await watch(context, outside);
       if (end !== undefined) return end;
     }
-  }, outside.root, join("runs", `${key}.lock`));
+  }, outer.root, join("runs", `${key}.lock`));
 }

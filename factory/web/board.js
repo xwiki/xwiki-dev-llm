@@ -1,0 +1,45 @@
+// The board: every run as a card, in the column of its stage. A card moves when its run does, so none can be dragged.
+const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
+  pull: "Pull request" };
+const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the queue", watching: "Watching",
+  stopped: "Stopped" };
+const ORDER = Object.keys(STATUS);
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const ENDS = { merged: "Merged", closed: "Closed without a merge", "not taken": "Not taken" };
+
+/** Draws `runs` in `root`; `el` makes an element whose content is put there as text. */
+export function drawBoard(root, runs, el) {
+  const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
+  const open = root.querySelector("details")?.open;
+  const card = ({ key, title, status, text, costUsd, column }, named) => {
+    const node = el("a", [
+      el("b", key), el("span", title ?? "Its title is not read yet"),
+      el("small", named ? COLUMNS[column] : STATUS[status], "status"), el("small", capital(text)),
+      !named && el("small", `$${costUsd.toFixed(2)}`),
+    ], `card ${status}`);
+    node.href = `#${key}`;
+    return node;
+  };
+  const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
+  const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
+  const waiting = going.filter(({ status }) => status === "waiting");
+  const done = runs.filter(({ status }) => status === "done");
+  const ended = done.length > 0 && el("details", [el("summary", `Finished (${done.length})`),
+    ...done.map(({ key, title, text }) => {
+      const link = el("a", `${key} ${title ?? ""}`);
+      link.href = `#${key}`;
+      return el("p", [link, ` ${ENDS[text] ?? text}`]);
+    })]);
+  if (ended && open) ended.open = true;
+  root.replaceChildren(...[
+    el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
+    waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),
+    el("div", Object.entries(COLUMNS).map(([id, name]) => {
+      const mine = going.filter(({ column }) => column === id);
+      return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
+        ...mine.map((run) => card(run))]);
+    }), "stages"),
+    ended,
+  ].filter(Boolean));
+  if (focused) root.querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
+}

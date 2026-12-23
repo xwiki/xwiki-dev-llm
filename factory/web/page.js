@@ -1,4 +1,6 @@
-// Shows the state that page.mjs sends. What comes from the run is put in the page as text, never as markup.
+// Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
+import { drawBoard } from "./board.js";
+
 {
   const $ = (id) => document.getElementById(id);
   const NAMES = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Second opinion",
@@ -55,11 +57,12 @@
   function diff(name) {
     const box = el("div", "Loading…");
     const show = (patch) => box.replaceChildren(...patch.split(/^(?=diff --git )/m).filter(Boolean).map(changedFile));
-    fetch(name).then((response) => response.text()).then((patch) => {
-      patches[name] = patch;
+    const file = `${name}?run=${encodeURIComponent(state.key)}`;
+    fetch(file).then((response) => response.text()).then((patch) => {
+      patches[file] = patch;
       show(patch);
     }).catch(() => {
-      if (patches[name]) show(patches[name]);
+      if (patches[file]) show(patches[file]);
       else box.textContent = "It could not be read.";
     });
     return box;
@@ -176,7 +179,7 @@
       && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(id).value]));
     try {
       const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: state.question.id, values, ...answer }) });
+        body: JSON.stringify({ run: state.key, id: state.question.id, values, ...answer }) });
       if (!ok) $("status").textContent = "The factory did not take this answer. Was it already answered?";
     } catch {
       $("status").textContent = "The factory did not get your answer. Is it still running?";
@@ -245,7 +248,8 @@
     $("offer").replaceChildren(...Object.entries(state.offer?.choices ?? {}).map(([choice, text]) => {
       const node = el("button", capital(text));
       node.addEventListener("click", () => fetch("answer", { method: "POST",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: state.offer?.id, choice }) }));
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run: state.key, id: state.offer?.id, choice }) }));
       return node;
     }));
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
@@ -293,30 +297,84 @@
     // A new phase starts from nothing.
     progress = line.kind === "phase" ? undefined : line.progress ?? progress;
   };
-  const events = new EventSource("events");
-  events.addEventListener("start", ({ data }) => {
-    feed = JSON.parse(data);
-    progress = undefined;
-    feed.forEach(add);
-    drawFeed();
+  let events;
+  /** Follows what the address names: a run, or everything without a name (the board, or the only run of the page). */
+  function connect() {
+    events?.close();
+    const key = location.hash.slice(1);
+    state = undefined;
+    chosen = undefined;
     drawn = undefined;
+    $("status").textContent = "";
+    events = new EventSource(key ? `events?run=${encodeURIComponent(key)}` : "events");
+    const on = (name, act) => events.addEventListener(name, ({ data }) => {
+      $("lost").textContent = "";
+      act(JSON.parse(data));
+    });
+    const show = (id) => {
+      for (const one of ["board", "run"]) $(one).hidden = one !== id;
+    };
+    on("start", (activity) => {
+      feed = activity;
+      progress = undefined;
+      feed.forEach(add);
+      drawFeed();
+      drawn = undefined;
+    });
+    on("activity", (line) => {
+      feed = [...feed, line].slice(-300);
+      add(line);
+      drawFeed();
+      tick();
+    });
+    on("state", (now) => {
+      show("run");
+      state = now;
+      clock = Date.now() - state.now;
+      $("back").hidden = !state.board;
+      draw();
+      tick();
+      // The page of a single run stops with it.
+      if (state.ended && !state.board) events.close();
+    });
+    on("board", ({ runs }) => {
+      show("board");
+      $("back").hidden = true;
+      $("key").textContent = "";
+      $("title").textContent = "XWiki software factory";
+      $("spent").textContent = "";
+      const waiting = runs.filter(({ status }) => status === "waiting").length;
+      document.title = waiting > 0 ? `● ${waiting} waiting for you` : "XWiki software factory";
+      const what = JSON.stringify(runs);
+      if (what === drawn) return;
+      drawn = what;
+      drawBoard($("runs"), runs, el);
+    });
+    // The run was taken off the board, or was never there.
+    on("gone", () => {
+      events.close();
+      location.hash = "";
+    });
+    events.addEventListener("error", () => {
+      $("lost").textContent = "The factory no longer answers. If you stopped it, run the same command to go on.";
+    });
+  }
+
+  $("start").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const key = $("new").value.trim().toUpperCase();
+    try {
+      const response = await fetch("start", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key }) });
+      $("problem").textContent = response.ok ? "" : await response.text();
+      if (!response.ok) return;
+      $("new").value = "";
+      location.hash = key;
+    } catch {
+      $("problem").textContent = "The factory did not get it. Is it still running?";
+    }
   });
-  events.addEventListener("activity", ({ data }) => {
-    const line = JSON.parse(data);
-    feed = [...feed, line].slice(-300);
-    add(line);
-    drawFeed();
-    tick();
-  });
-  events.addEventListener("state", ({ data }) => {
-    state = JSON.parse(data);
-    clock = Date.now() - state.now;
-    draw();
-    tick();
-    if (state.ended) events.close();
-  });
-  events.addEventListener("error", () => {
-    $("status").textContent = "The factory no longer answers. If you stopped it, run the same command to go on.";
-  });
+  addEventListener("hashchange", connect);
   setInterval(tick, 1000);
+  connect();
 }

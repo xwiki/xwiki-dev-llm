@@ -146,6 +146,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
       seen.shown.push(findings.map(({ title }) => title));
       return comments.shift() ?? "";
     },
+    operator: async () => "Op",
     editor: () => editor,
     openEditor: async (command, folder) => seen.opened.push(`${command} ${folder}`),
     sendImages: async () => {

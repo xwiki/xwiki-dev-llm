@@ -10,12 +10,16 @@ A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pul
 
 ```
 node factory/factory.mjs template   # once, and when it says the template is out of date
-node factory/factory.mjs run BLOG-272
+node factory/factory.mjs
 ```
 
-A page opens in your browser. It shows each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons; a notification tells you when it needs you. The page is served by the command itself, to this machine only, so it stops with it: run the same command to go on. `--terminal` asks in the terminal instead, with a letter for each answer.
+A board opens in your browser, with every issue in the column of its stage and those that wait for you on top. Type an issue's key to start it. Click a card for its page: each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons. A notification tells you when one needs you.
 
-It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide, with its evidence at hand. You can answer later: the same command asks again. `--restart` starts afresh.
+Claude works on one issue at a time, as a sandbox takes much of the machine. The others wait for their turn, for you or for their pull request. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
+
+`node factory/factory.mjs run BLOG-272` shows that issue alone. With `--terminal`, it asks in the terminal instead, with a letter for each answer.
+
+It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide, with its evidence at hand. You can answer later: the same command asks again. `run <KEY> --restart` starts afresh.
 
 Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 
@@ -111,9 +115,11 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/template.mjs`, `template/` | The template every sandbox starts from |
 | `lib/session.mjs` | A stage's Claude session, and how it ended |
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |
-| `lib/record.mjs` | The run's files, and one run at a time |
+| `lib/record.mjs` | The run's files, and the locks |
+| `lib/queue.mjs` | Whose turn it is to work |
 | `lib/screens.mjs` | How a result is shown, on screen and as a page |
-| `lib/page.mjs`, `web/` | The operator's page: what it shows, and its questions |
+| `lib/board.mjs` | All the runs together: picking them up, starting others |
+| `lib/page.mjs`, `web/` | The operator's pages: what the board and a run show, and the questions |
 | `lib/live.mjs` | What a session or a build is doing, from its output |
 | `lib/terminal.mjs` | The same questions in the terminal |
 

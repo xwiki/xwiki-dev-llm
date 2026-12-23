@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { openBoard } from "../../factory/lib/board.mjs";
+import { live } from "../../factory/lib/live.mjs";
+import { summary } from "../../factory/lib/page.mjs";
+
+const TRIAGED = { attempts: 1, refusals: [], result: { answer: {
+  outcome: "done", problem: "P", fix: "F", proof: "T", watchOut: [],
+  stillApplies: { answer: true, evidence: "" }, agreement: { needed: false, exists: false, why: "", link: "" },
+  failingCheck: { possible: true, how: "", needsUiTest: false }, tier: { level: "low", why: "" }, needsAccess: [],
+} } };
+let root;
+let pages;
+let streams;
+let sessions;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "factory-board-"));
+  streams = [];
+  sessions = [];
+  pages = undefined;
+});
+afterEach(async () => {
+  for (const stream of streams) stream.abort();
+  await pages?.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const folder = (key) => join(root, "runs", key);
+const saved = (key) => JSON.parse(readFileSync(join(folder(key), "run.json"), "utf8"));
+function keep(key, data) {
+  mkdirSync(folder(key), { recursive: true });
+  writeFileSync(join(folder(key), "run.json"), typeof data === "string" ? data
+    : JSON.stringify({ key, title: `Title of ${key}`, costUsd: 1, activeMs: 0, stages: {}, ...data }));
+}
+
+/** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
+async function open() {
+  const outside = {
+    now: Date.now, root, operator: async () => "Op",
+    readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, allowedAccess: [], images: [],
+      run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
+    readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
+    openPullRequests: async () => [],
+    checkout: async () => "url",
+    prepare: async () => "base",
+    takeRefusals: async () => [],
+    removeSandbox: async () => {},
+    runSession: () => new Promise((resolve, reject) => {
+      sessions.push(() => reject(new Error("The session broke in /Users/me")));
+    }),
+  };
+  pages = await openBoard({ log: () => {}, tell: async () => {}, show: async () => {} }, outside);
+}
+
+/** Resolves to the first `event` that passes, of what a browser gets for `run`, or for the board without one. */
+async function first(event, passes = () => true, run = undefined) {
+  const stop = new AbortController();
+  streams.push(stop);
+  const { body } = await fetch(`${pages.url}events${run ? `?run=${run}` : ""}`, { signal: stop.signal });
+  let text = "";
+  let last = "nothing";
+  const timer = setTimeout(() => stop.abort(new Error(`No such ${event}. The last one: ${last}`)), 5000);
+  for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
+    const parts = (text + chunk).split("\n\n");
+    text = parts.pop();
+    for (const part of parts) {
+      const [, name, data] = /^event: (\w+)\ndata: (.*)$/.exec(part);
+      if (name !== event) continue;
+      last = data;
+      if (!passes(JSON.parse(data))) continue;
+      clearTimeout(timer);
+      return JSON.parse(data);
+    }
+  }
+  return undefined;
+}
+const post = (name, body) => fetch(pages.url + name,
+  { method: "POST", headers: { Origin: new URL(pages.url).origin }, body: JSON.stringify(body) });
+async function atWork() {
+  for (let i = 0; sessions.length === 0; i += 1) {
+    assert.ok(i < 500, "No session started");
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
+  }
+}
+const statuses = ({ runs }) => runs.map(({ key, status }) => `${key} ${status}`).join(", ");
+const board = (expected) => first("board", (data) => statuses(data) === expected);
+
+test("the runs that were kept go on where they were, and none works before the operator agrees", async () => {
+  keep("BLOG-1", { stages: { triage: TRIAGED } });
+  keep("BLOG-2", { stages: { triage: TRIAGED }, outcome: { state: "accepted" } });
+  keep("BLOG-3", { outcome: { state: "refused" } });
+  keep("BLOG-4", "{ not JSON");
+  keep("BLOG-1.2026-12-23T18-04-44-003Z", {});
+  await open();
+  const { runs } = await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 done, BLOG-4 stopped");
+  assert.deepEqual(runs.map(({ column }) => column), ["triage", "reproduce", "triage", "triage"]);
+  assert.equal(runs[1].text, "go on with Reproduce?");
+  assert.equal(sessions.length, 0);
+  const { question } = await first("state", (state) => state.question, "BLOG-2");
+  assert.equal((await post("answer", { run: "BLOG-1", id: question.id, choice: "q" })).status, 409);
+  assert.equal((await post("answer", { run: "BLOG-2", id: question.id, choice: "q" })).status, 204);
+  await board("BLOG-1 waiting, BLOG-2 stopped, BLOG-3 done, BLOG-4 stopped");
+  const [{ question: asked, answer, by, at }] = saved("BLOG-2").answers;
+  assert.deepEqual([asked, answer, by, Number.isNaN(Date.parse(at))],
+    ["BLOG-2: go on with Reproduce?", "not now", "Op", false]);
+});
+
+test("issues are started from the page, and work one after the other", async () => {
+  await open();
+  assert.equal(await (await post("start", { key: "nothing" })).text(), "Not an issue key: NOTHING");
+  assert.match(await (await post("start", { key: "XWIKI-1" })).text(), /does not cover XWIKI-1.*BLOG/);
+  assert.equal((await post("start", { key: " blog-1 " })).status, 204);
+  await board("BLOG-1 running");
+  assert.equal((await post("start", { key: "BLOG-2" })).status, 204);
+  await board("BLOG-1 running, BLOG-2 queued");
+  await atWork();
+  live.emit("activity", { kind: "does", text: "Reads A.java" });
+  const read = (activity) => activity.some(({ text }) => text === "Reads A.java");
+  assert.equal(read(await first("start", () => true, "BLOG-1")), true);
+  assert.equal(read(await first("start", () => true, "BLOG-2")), false);
+  sessions.shift()();
+  const { runs } = await board("BLOG-1 stopped, BLOG-2 running");
+  // Why it stopped is in its own page only.
+  assert.doesNotMatch(JSON.stringify(runs), /Users/);
+  assert.match((await first("state", () => true, "BLOG-1")).ended.text, /broke in/);
+  await atWork();
+  sessions.shift()();
+  await board("BLOG-1 stopped, BLOG-2 stopped");
+});
+
+test("a run that stopped goes on, or leaves the board with its files kept", async () => {
+  keep("BLOG-1", "{ not JSON");
+  await open();
+  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "g" });
+  const again = await first("state", (state) => state.offer && state.offer.id !== offer.id, "BLOG-1");
+  const gone = first("gone", () => true, "BLOG-1");
+  await post("answer", { run: "BLOG-1", id: again.offer.id, choice: "x" });
+  await board("");
+  assert.equal(existsSync(folder("BLOG-1")), false);
+  assert.equal(readdirSync(join(root, "runs")).filter((name) => name.startsWith("BLOG-1.")).length, 1);
+  assert.deepEqual(await gone, {});
+});
+
+test("a run open in another window is shown, and left alone", async () => {
+  keep("BLOG-1", { stages: { triage: TRIAGED } });
+  writeFileSync(join(root, "runs", "BLOG-1.lock"), String(process.ppid));
+  await open();
+  await board("BLOG-1 stopped");
+  const { ended, offer } = await first("state", (state) => state.offer, "BLOG-1");
+  assert.match(ended.text, /another window/);
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "x" });
+  await first("state", (state) => state.offer && state.offer.id !== offer.id, "BLOG-1");
+  assert.equal(existsSync(folder("BLOG-1")), true);
+});
+
+test("the board has what others may see, and nothing else", () => {
+  const data = { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", stages: { triage: { result: {} } },
+    outcome: { state: "accepted" }, review: { comments: "private" } };
+  const phase = { text: "Reproduce: Claude is working…", since: 5 };
+  assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
+    column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5 });
+  const published = { ...data, publish: { url: "u", fix: "1", sent: "1" }, review: { approved: {} },
+    stages: { triage: { result: {} }, reproduce: { result: { answer: { outcome: "done" } } }, fix: { result: {} },
+      review: { result: {} } } };
+  assert.deepEqual([summary(published, { phase, offer: {} })].map(({ column, status }) => [column, status]),
+    [["pull", "watching"]]);
+  assert.equal(summary({ ...published, publish: { url: "u", ended: "merged" } }, { phase }).status, "done");
+});

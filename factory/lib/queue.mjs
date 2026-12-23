@@ -1,0 +1,52 @@
+// Whose turn it is to work. A run takes one for each stage, whose sandbox needs most of the machine, and gives it back
+// at the end of the stage: waiting for a review or for a pull request needs nothing.
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { withLock } from "./record.mjs";
+
+const line = [];
+
+/**
+ * Runs `action` when its turn comes: first come, first served in this process, and one at a time with the others of
+ * the machine. While it is not, `wait(ready)` is called again and again: `ready` resolves when the turn may have come,
+ * and is undefined when another process works, which cannot tell. Resolves to `{ result }`, or to `{ left: true }` as
+ * soon as `wait` resolves to true.
+ */
+export async function takeTurn(action, { root, wait }) {
+  const me = {};
+  const ready = new Promise((resolve) => {
+    me.call = resolve;
+  });
+  line.push(me);
+  try {
+    for (;;) {
+      const first = line[0] === me;
+      if (first) {
+        try {
+          return { result: await withLock(action, root) };
+        } catch (error) {
+          if (error.code !== "BUSY") throw error;
+        }
+      }
+      if (await wait(first ? undefined : ready)) return { left: true };
+    }
+  } finally {
+    line.splice(line.indexOf(me), 1);
+    line[0]?.call();
+  }
+}
+
+/**
+ * Runs `action`, which uses the clones that the runs share, once no other run does. It is short, so it only waits:
+ * git fails when two commands fetch in one clone.
+ */
+export async function withClones(action, root) {
+  for (;;) {
+    try {
+      return await withLock(action, root, join("runs", "git.lock"));
+    } catch (error) {
+      if (error.code !== "BUSY") throw error;
+    }
+    await sleep(300);
+  }
+}

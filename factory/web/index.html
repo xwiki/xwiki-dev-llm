@@ -8,10 +8,21 @@
 </head>
 <body>
 <header>
-  <div><span id="key"></span><h1 id="title">XWiki software factory</h1></div>
+  <div><a id="back" href="#" hidden>← All issues</a><span id="key"></span>
+    <h1 id="title">XWiki software factory</h1></div>
   <div id="spent"></div>
 </header>
-<div class="columns">
+<p id="lost" role="status"></p>
+<main id="board" hidden>
+  <form id="start">
+    <label for="new">Work on an issue</label>
+    <input id="new" name="key" placeholder="BLOG-273" autocomplete="off" required>
+    <button class="main">Start</button>
+    <p id="problem" role="alert"></p>
+  </form>
+  <div id="runs"></div>
+</main>
+<div class="columns" id="run" hidden>
   <nav id="steps" aria-label="Steps of the run"></nav>
   <main>
     <p id="status" role="status"></p>
@@ -19,8 +30,8 @@
       <h2 id="phase"></h2>
       <p id="progress"></p>
       <progress id="bar" aria-label="Modules built" hidden></progress>
-      <div id="offer" class="actions"></div>
     </section>
+    <div id="offer" class="actions"></div>
     <section id="view"></section>
     <section id="log" hidden>
       <h3>What it is doing</h3>
@@ -28,6 +39,6 @@
     </section>
   </main>
 </div>
-<script src="page.js"></script>
+<script type="module" src="page.js"></script>
 </body>
 </html>
