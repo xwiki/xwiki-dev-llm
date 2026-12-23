@@ -3,12 +3,34 @@
 /** Where the builds download from. */
 export const MAVEN_SITES = ["nexus.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"];
 
-/** Public sites a stage can read to solve a problem or check a fact. Only GET and HEAD requests pass. */
-export const READABLE_SITES = [
-  "*.xwiki.org:443",
-  "github.com:443",
-  "raw.githubusercontent.com:443",
+const READ_ONLY = ["--method", "GET,HEAD", "--path", "/**"];
+
+/** The `sbx policy` arguments to read any site on `port`: research needs that. Only GET and HEAD pass. */
+export const readAnySite = (port) => ["allow", "network", `**:${port}`, ...READ_ONLY];
+
+/** The `sbx policy` arguments that take back readAnySite(). */
+export const stopReadingAnySite = (port) =>
+  ["rm", "network", "--force", "--resource", `**:${port}`, ...READ_ONLY];
+
+/**
+ * This machine and the networks it is on, which "any site" includes: without these rules a stage could read the
+ * operator's local servers and home router. They also cover a public name that resolves to such an address.
+ */
+export const PRIVATE_NETWORKS = [
+  "0.0.0.0/8",
+  "10.0.0.0/8",
+  "100.64.0.0/10",
+  "127.0.0.0/8",
+  "169.254.0.0/16",
+  "172.16.0.0/12",
+  "192.168.0.0/16",
+  "::1/128",
+  "fc00::/7",
+  "fe80::/10",
 ];
+
+/** The private networks that hold this machine's own servers. */
+export const LOOPBACK = PRIVATE_NETWORKS.filter((network) => ["127.0.0.0/8", "::1/128"].includes(network));
 
 export const CLAUDE_API = "api.anthropic.com:443";
 
@@ -45,12 +67,13 @@ const ACCOUNT_PATHS = [
 export function policyCommands(name) {
   const rule = (decision, ...rest) => ["policy", decision, "network", ...rest, "--sandbox", name];
   return [
+    ...PRIVATE_NETWORKS.map((network) => rule("deny", network)),
     ...UNWANTED_SITES.map((site) => rule("deny", site)),
     rule("deny", CLAUDE_API, "--method", "GET,HEAD,PUT,PATCH,DELETE,OPTIONS", "--path", "/**"),
     ...ACCOUNT_PATHS.flatMap((path) => [path, `${path}/**`])
       .map((path) => rule("deny", CLAUDE_API, "--method", "POST", "--path", path)),
     ...MAVEN_SITES.map((site) => rule("allow", site)),
-    ...READABLE_SITES.map((site) => rule("allow", site, "--method", "GET,HEAD", "--path", "/**")),
+    ["policy", ...readAnySite(443), "--sandbox", name],
   ];
 }
 

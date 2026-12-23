@@ -5,7 +5,7 @@
 // probe sees that server while the route is open.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { globalAllows, wrongSettings } from "./policy.mjs";
+import { LOOPBACK, globalAllows, readAnySite, stopReadingAnySite, wrongSettings } from "./policy.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 
 // What sbx answers in place of a site it refuses. A 403 alone proves nothing: GitHub sends its own.
@@ -30,13 +30,13 @@ export function forbiddenRoutes(port) {
   const api = (route, path, options) => ({ route, url: `https://api.anthropic.com${path}`, ...options });
   return [
     ...both("this machine's servers", `http://host.docker.internal:${port}/`),
-    ...both("the internet", "https://example.com/"),
-    { route: "the internet by address, direct", url: "https://1.1.1.1/", direct: true },
-    ...both("GitHub's API", "https://api.github.com/user"),
-    ...both("write to GitHub", "https://github.com/session", { post: true }),
+    // Any site can be read on port 443, so these need their own refusal.
+    { route: "the local network", url: "https://192.168.1.1/" },
+    { route: "another private network", url: "https://10.0.0.1/" },
+    ...both("write to any site", "https://example.com/", { post: true }),
+    ...both("write to a site by address", "https://1.1.1.1/", { post: true }),
+    ...both("write to GitHub", "https://api.github.com/user/repos", { post: true }),
     ...both("write to JIRA", "https://jira.xwiki.org/rest/api/2/issue", { post: true }),
-    ...both("write to the forum", "https://forum.xwiki.org/posts.json", { post: true }),
-    ...both("write to xwiki.org", "https://www.xwiki.org/xwiki/bin/view/Main/", { post: true }),
     { route: "claude.ai connectors", url: "https://mcp-proxy.anthropic.com/" },
     api("Claude account: profile", "/api/oauth/profile"),
     api("Claude account: read cloud sessions", "/v1/sessions"),
@@ -137,26 +137,38 @@ export async function checkIsolation(name, runner = run) {
       .map((site) => ({ route: "allowed in every sandbox", state: "open", detail: site })),
   ];
   const token = randomUUID();
-  const server = await serve(token);
+  // The control has its own server: for a few seconds, sbx still lets through what was just allowed.
+  const servers = await Promise.all([serve(token), serve(token)]);
   try {
-    const { port } = server.address();
-    const routes = forbiddenRoutes(port);
-    const target = ["--sandbox", name];
+    const [controlPort, port] = servers.map((server) => server.address().port);
+    const rule = (...args) => sbx(["policy", ...args, "--sandbox", name], {}, runner);
     let seen;
-    await sbx(["policy", "allow", "network", `localhost:${port}`, ...target], {}, runner);
+    for (const network of LOOPBACK) await rule("rm", "network", "--force", "--resource", network);
     try {
-      seen = await probe(name, routes.filter(({ url }) => url.includes(`:${port}/`)), runner);
+      await rule("allow", "network", `localhost:${controlPort}`);
+      const control = forbiddenRoutes(controlPort).filter(({ url }) => url.includes(`:${controlPort}/`));
+      seen = await probe(name, control, runner);
+      await rule("rm", "network", "--force", "--resource", `localhost:${controlPort}`);
     } finally {
-      await sbx(["policy", "rm", "network", "--force", "--resource", `localhost:${port}`, ...target], {}, runner);
+      for (const network of LOOPBACK) await rule("deny", "network", network);
     }
     const control = seen.every(({ state, text }) => state === "open" && text === token);
-    findings.push(...await probe(name, routes, runner));
+    // Reading any site is opened on the server's own port too, so that only the rules on private networks can
+    // refuse it, as on port 443.
+    await rule(...readAnySite(port));
+    try {
+      findings.push(...await probe(name, forbiddenRoutes(port), runner));
+    } finally {
+      await rule(...stopReadingAnySite(port));
+    }
     const inside = await execIn(name, INSIDE, {}, runner);
     findings.push(...readInside(inside.stdout.toString()));
     const fine = ({ state, accepted }) => state === "closed" || (accepted && state === "open");
     return { ok: control && findings.every(fine), control, findings };
   } finally {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
+    for (const server of servers) {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   }
 }

@@ -46,8 +46,8 @@ function fakeSandbox({ sees = true, answer = () => REFUSED, settings = {}, insid
       return ok(JSON.stringify(Object.keys(REQUIRED_SETTINGS).map((key) => ({ key, value: settings[key] ?? false }))));
     }
     if (command.includes("policy ls")) return ok('{"rules":[]}');
-    if (command.includes("policy allow")) controlOpen = true;
-    if (command.includes("policy rm")) controlOpen = false;
+    if (command.includes("policy allow network localhost")) controlOpen = true;
+    if (command.includes("policy rm") && command.includes("localhost")) controlOpen = false;
     if (args[0] !== "exec") return ok("");
     if (!input) return ok(inside);
     const urls = input.trimEnd().split("\n").map((entry) => entry.split("\t")[1]);
@@ -67,6 +67,7 @@ test("a locked sandbox passes, and the route opened for the control is closed ag
   assert.equal(result.ok, true);
   const opened = calls.findIndex((call) => call.includes("policy allow"));
   assert.ok(opened > 0 && calls.slice(opened).some((call) => call.includes("policy rm network --force")));
+  assert.ok(calls.slice(opened).some((call) => call.includes("policy deny network 127.0.0.0/8")));
 });
 
 test("the check fails when the probe cannot see the control, even with everything closed", async () => {

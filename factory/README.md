@@ -9,7 +9,7 @@ A command-line tool that will take an XWiki extension's JIRA issue to a reviewed
 An agent working on an issue reads text that anyone can write, so it never runs directly on your machine. Each stage gets a virtual machine of its own, made by [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`):
 
 - **No shared folder.** Commits go in as a git bundle. A patch comes out, and is refused when it touches a symbolic link or a submodule.
-- **Network closed by default.** The Maven repositories, `nexus.xwiki.org` included, and Claude's message calls are open. The other `*.xwiki.org` sites and GitHub can be read but not written to. The rest of your Claude account and your claude.ai connectors are not reachable.
+- **Network closed by default.** The Maven repositories, `nexus.xwiki.org` included, and Claude's message calls are open. Any other site can be read over https but not written to. This machine and its local network are closed. The rest of your Claude account and your claude.ai connectors are not reachable.
 - **No credentials.** The Claude login stays on your machine; the sandbox only holds a placeholder.
 
 The agent is administrator inside its virtual machine, so nothing inside it, the plugin's hooks included, counts as protection.
@@ -17,6 +17,8 @@ The agent is administrator inside its virtual machine, so nothing inside it, the
 ## The web is open to a stage, so keep secrets out
 
 Stages need web research, and Claude can search the web or connect to a tool server from Anthropic's machines, which `sbx` cannot see. So a hijacked stage can send out whatever its sandbox holds. That is acceptable only because it holds nothing secret: public code, a public issue and no credentials. Never put private code or a restricted issue in one.
+
+A program in a sandbox can also learn whether an address of the local network answers on port 443: `sbx` connects before it refuses. It gets no content.
 
 ## Check the isolation
 

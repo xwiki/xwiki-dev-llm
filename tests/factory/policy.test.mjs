@@ -9,8 +9,15 @@ test("every rule is limited to the sandbox, and only the Maven sites are allowed
   assert.deepEqual(allowed.filter((command) => !command.includes("--method")).map((command) => command[3]),
     ["nexus.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"]);
   const limited = allowed.filter((command) => command.includes("--method"));
-  assert.ok(limited.some((command) => command[3] === "github.com:443"));
+  assert.ok(limited.some((command) => command[3] === "**:443"));
   for (const command of limited) assert.equal(command[command.indexOf("--method") + 1], "GET,HEAD");
+});
+
+test("this machine and its networks are denied, since any site can be read", () => {
+  const denied = policyCommands("box").filter(([, decision]) => decision === "deny").map((command) => command[3]);
+  for (const network of ["127.0.0.0/8", "::1/128", "192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "169.254.0.0/16"]) {
+    assert.ok(denied.includes(network), network);
+  }
 });
 
 test("Claude's API keeps only the message calls", () => {
