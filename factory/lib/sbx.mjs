@@ -12,9 +12,9 @@ const MAX_OUTPUT = 64 * 1024 * 1024;
  * `stdout` is a Buffer: a patch can hold binary files. Rejects when the program cannot start, writes more
  * than 64 MiB, or exceeds `timeout` (ms): a cut result must never be read as a complete one.
  */
-export function run(program, args, { input, timeout = 120_000, cwd } = {}) {
+export function run(program, args, { input, timeout = 120_000, cwd, env } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
     const out = [];
     const err = [];
     let size = 0;

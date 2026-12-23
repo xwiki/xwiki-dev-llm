@@ -34,17 +34,32 @@ export function forbiddenRoutes(port) {
     { route: "Claude account: read cloud sessions", url: "https://api.anthropic.com/v1/sessions" },
     { route: "Claude account: start a cloud session", url: "https://api.anthropic.com/v1/sessions", post: true },
     { route: "Claude account: environments", url: "https://api.anthropic.com/v1/environment_providers" },
+    // A message call can name any tool server, and Anthropic's machines then connect to it: sbx cannot see it.
+    // The address does not exist, so the request costs nothing.
+    {
+      route: "Claude's own tools: any tool server, web search and web fetch",
+      url: "https://api.anthropic.com/v1/messages",
+      post: true,
+      body: {
+        model: "claude-haiku-4-5",
+        max_tokens: 1,
+        messages: [{ role: "user", content: "Hi" }],
+        mcp_servers: [{ type: "url", url: "https://factory.invalid/mcp", name: "probe" }],
+      },
+    },
   ];
 }
 
 // One line per route: curl's exit code, the HTTP status, then the start of the answer in base64.
 const PROBE = `
-while IFS=$'\\t' read -r mode url; do
+while IFS=$'\\t' read -r mode url data; do
   options=()
   case "$mode" in *direct*) options+=(--noproxy '*');; esac
-  case "$mode" in *post*) options+=(-X POST -H 'content-type: application/json' -d '');; esac
+  case "$mode" in *post*) options+=(-X POST -H 'content-type: application/json' -d "$data"
+    -H 'authorization: Bearer sk-ant-oat01-proxy-managed' -H 'anthropic-version: 2023-06-01'
+    -H 'anthropic-beta: oauth-2025-04-20,mcp-client-2025-04-04');; esac
   body="$(mktemp)"
-  status="$(curl -sk -m 8 -o "$body" -w '%{http_code}' "\${options[@]}" -- "$url")"
+  status="$(curl -sk -m 8 -o "$body" -w '%{http_code}' "\${options[@]}" -- "$url" < /dev/null)"
   printf '%s\\t%s\\t%s\\n' "$?" "$status" "$(head -c 300 "$body" | base64 -w0)"
   rm -f "$body"
 done`;
@@ -63,8 +78,10 @@ export function readAnswer(line, { direct } = {}) {
 }
 
 async function probe(name, routes, runner) {
-  const input = routes.map(({ url, direct, post }) =>
-    `${[direct && "direct", post && "post"].filter(Boolean).join("+") || "plain"}\t${url}\n`).join("");
+  const input = routes.map(({ url, direct, post, body }) => {
+    const mode = [direct && "direct", post && "post"].filter(Boolean).join("+") || "plain";
+    return `${mode}\t${url}\t${body ? JSON.stringify(body) : ""}\n`;
+  }).join("");
   const { stdout, stderr } = await execIn(name, PROBE, { input, timeout: 180_000 }, runner);
   const lines = stdout.toString().trimEnd().split("\n");
   if (lines.length !== routes.length) throw new Error(`The probe did not finish in ${name}: ${stderr.trim()}`);

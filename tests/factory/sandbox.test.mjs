@@ -46,13 +46,13 @@ test("the patch holds committed, uncommitted, new and binary files, and applies 
   const base = await sendCommits("work", project, URL, local);
   await sendCommits("checks", project, URL, local);
   const work = join(root, "work");
-  assert.equal((await takePatch("work", base, local)).length, 0);
+  assert.equal((await takePatch("work", base, project, local)).length, 0);
   writeFileSync(join(work, "pom.xml"), "<project>1</project>\n");
   git(work, "commit", "--quiet", "--all", "-m", "Work in progress");
   const binary = Buffer.from([0, 255, 13, 10, 0]);
   writeFileSync(join(work, "new.bin"), binary);
   writeFileSync(join(work, "target"), "ignored");
-  const patch = await takePatch("work", base, local);
+  const patch = await takePatch("work", base, project, local);
   await sendPatch("checks", patch, local);
   await applyPatch(project, patch);
   for (const checkout of [join(root, "checks"), project]) {
@@ -67,18 +67,42 @@ test("a patch with a new or changed symbolic link is refused", async () => {
   const base = await sendCommits("links", project, URL, local);
   const links = join(root, "links");
   symlinkSync("/etc/passwd", join(links, "added"));
-  await assert.rejects(takePatch("links", base, local), /symbolic link/);
+  await assert.rejects(takePatch("links", base, project, local), /symbolic link/);
   rmSync(join(links, "added"));
   rmSync(join(links, "link"));
   symlinkSync("/etc/passwd", join(links, "link"));
-  await assert.rejects(takePatch("links", base, local), /symbolic link/);
+  await assert.rejects(takePatch("links", base, project, local), /symbolic link/);
+});
+
+test("every way git accepts to write a link in a patch is refused, and nothing is written", async () => {
+  const id = git(project, "rev-parse", "HEAD:link").trim();
+  const added = (mode) => `diff --git a/l b/l\n${mode}\n--- /dev/null\n+++ b/l\n@@ -0,0 +1 @@\n+/etc/passwd\n`;
+  const hunk = "@@ -1 +1 @@\n-pom.xml\n\\ No newline at end of file\n+/etc/passwd\n\\ No newline at end of file\n";
+  const changed = `--- a/link\n+++ b/link\n${hunk}`;
+  const patches = {
+    plain: added("new file mode 120000"),
+    "trailing space": added("new file mode 120000 "),
+    "leading zero": added("new file mode 0120000"),
+    "two spaces": added("new file mode  120000"),
+    submodule: "diff --git a/s b/s\nnew file mode 160000\n--- /dev/null\n+++ b/s\n@@ -0,0 +1 @@\n"
+      + `+Subproject commit ${"1".repeat(40)}\n`,
+    "changed, no index line": `diff --git a/link b/link\n${changed}`,
+    "changed, trailing space": `diff --git a/link b/link\nindex ${id}..${"1".repeat(40)} 120000 \n${changed}`,
+    copy: `diff --git a/link b/m\ncopy from link\ncopy to m\n--- a/link\n+++ b/m\n${hunk}`,
+    rename: "diff --git a/link b/m\nsimilarity index 100%\nrename from link\nrename to m\n",
+  };
+  for (const [label, patch] of Object.entries(patches)) {
+    await assert.rejects(applyPatch(project, Buffer.from(patch)), /symbolic link|submodule/, label);
+    assert.equal(git(project, "status", "--porcelain"), "?? .env\n", label);
+  }
 });
 
 test("a patch cannot write in .git or outside the checkout", async () => {
-  for (const path of [".git/hooks/post-checkout", "../outside.txt"]) {
+  for (const path of [".git/hooks/post-checkout", ".GIT/hooks/post-checkout", "../outside.txt", "link/x"]) {
     const patch = Buffer.from(`diff --git a/${path} b/${path}\nnew file mode 100755\n--- /dev/null\n+++ b/${path}\n`
       + "@@ -0,0 +1 @@\n+x\n");
-    await assert.rejects(applyPatch(project, patch), /invalid path/);
+    await assert.rejects(applyPatch(project, patch), /git apply failed/, path);
+    assert.equal(git(project, "status", "--porcelain"), "?? .env\n", path);
   }
 });
 

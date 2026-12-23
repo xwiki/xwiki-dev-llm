@@ -1,5 +1,8 @@
 // A stage's sandbox: a virtual machine with no folder shared with this one. Commits go in as a git bundle,
 // and a patch comes out.
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { policyCommands } from "./policy.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 
@@ -70,9 +73,10 @@ export async function sendCommits(name, checkout, originUrl, runner = run) {
 
 /**
  * The difference between the commit `base` and the files now in the sandbox, as a Buffer; empty when nothing
- * changed. It holds new files, except the ignored ones, and what the stage may have committed.
+ * changed. It holds new files, except the ignored ones, and what the stage may have committed. `checkout` is
+ * a checkout on this machine that has `base`: the patch is checked against it.
  */
-export async function takePatch(name, base, runner = run) {
+export async function takePatch(name, base, checkout, runner = run) {
   const patch = await script(name, `
     cd "$1"
     export GIT_INDEX_FILE="$(mktemp -u)"
@@ -81,27 +85,39 @@ export async function takePatch(name, base, runner = run) {
     git diff --cached --binary --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ "$2"
     rm -f "$GIT_INDEX_FILE"`,
   { args: [CHECKOUT, base] }, runner);
-  checkPatch(patch);
+  await checkPatch(checkout, base, patch, runner);
   return patch;
 }
 
 /**
- * Refuses a patch that adds or changes a symbolic link or a submodule. A link can point at any file of this machine,
- * and whatever later reads the checkout here would follow it.
+ * Refuses a patch that adds, changes or removes a symbolic link or a submodule of the tree `base` of
+ * `checkout`. A link can point at any file of this machine, and whatever later reads the checkout here would
+ * follow it. A stage controls the patch's text, and git accepts many ways to write a link in it, so the answer
+ * comes from the file modes git computes, in a temporary index: no file is written.
  */
-export function checkPatch(patch) {
-  const found = /^(?:new file mode|new mode|index \S+) (120000|160000)$/m.exec(patch.toString("latin1"));
-  if (found) throw new Error(`The patch adds or changes a ${found[1] === "120000" ? "symbolic link" : "submodule"}`);
+export async function checkPatch(checkout, base, patch, runner = run) {
+  if (patch.length === 0) return;
+  const folder = await mkdtemp(join(tmpdir(), "factory-index-"));
+  try {
+    const env = { GIT_INDEX_FILE: join(folder, "index") };
+    await git(checkout, ["read-tree", base], { env }, runner);
+    await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
+    const changes = await git(checkout, ["diff-index", "--cached", "--raw", "--no-renames", base], { env }, runner);
+    const found = /^:(?:\d+ )?(120000|160000) /m.exec(changes.toString("latin1"));
+    if (found) throw new Error(`The patch touches a ${found[1] === "120000" ? "symbolic link" : "submodule"}`);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 }
 
-/** Applies a patch to the checkout of another sandbox, such as the one that runs the checks. */
+/** Applies a patch from takePatch() to the checkout of another sandbox, such as the one that runs the checks. */
 export async function sendPatch(name, patch, runner = run) {
-  checkPatch(patch);
   await script(name, 'cd "$1"\ngit apply --index --whitespace=nowarn -', { input: patch, args: [CHECKOUT] }, runner);
 }
 
 /** Applies a patch to a checkout on this machine. git itself refuses paths outside it or in `.git`. */
 export async function applyPatch(checkout, patch, runner = run) {
-  checkPatch(patch);
+  const base = (await git(checkout, ["write-tree"], {}, runner)).toString().trim();
+  await checkPatch(checkout, base, patch, runner);
   await git(checkout, ["apply", "--index", "--whitespace=nowarn", "-"], { input: patch }, runner);
 }
