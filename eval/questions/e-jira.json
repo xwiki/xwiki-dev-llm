@@ -6,8 +6,8 @@
     "kind": "fact",
     "key_points": [
       "Add the 'regression' label to the issue",
-      "Priority is Critical because the breakage was introduced more than two years ago; it would be Blocker if introduced less than two years ago",
-      "Set Fix Version to the next versions of the supported branches",
+      "Priority is Critical (or the default Major if the impact is small) because the breakage was introduced more than two years ago; Blocker is only for one that is both introduced less than two years ago and important",
+      "Leave Fix Version empty unless the fix is planned for a version: only a Blocker is planned by default, for the next versions of the supported branches",
       "Assign a developer to the issue as soon as possible"
     ],
     "avoided_terms": [
@@ -21,10 +21,10 @@
       "supported branches"
     ],
     "gold": {
-      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA@6.1",
-      "section": "Rule: Regression Handling",
+      "source": "https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker@9.1",
+      "section": "Rule: Regression Handling; Rule: Set all the versions in \"Fix Version/s\"",
       "gap": "C06",
-      "reference": "== Rule: Regression Handling ==\n\nRegressions must be indicated in JIRA issues as follows:\n\n* The ##regression## label must be set\n* The \"Priority\" field must be set to ##Blocker## if the regression was first introduced less than two years ago, otherwise it should be set to ##Critical##.\n* The \"Fix Version\" field must be set with target versions being the next versions for the supported branches\n* A developer must be assigned ASAP to the issue.\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker/JIRA , page version 6.1, section \"Rule: Regression Handling\")"
+      "reference": "=== Rule: Regression Handling ===\n\nRegressions must be indicated in issues as follows:\n\n* The ##regression## label must be set\n* The \"Priority\" field must be set to ##Blocker## if the regression is both recent (first introduced less than two years ago) and important (e.g. loss of data, a feature that no longer works, XWiki can't start or be upgraded). Otherwise it must be set to ##Critical##, or left at the default priority when the impact is small (e.g. a misaligned button, a warning in the logs).\n* A developer must be assigned ASAP to the issue.\n* The issue must be linked to the issue that introduced the regression with an \"is caused by\" link (the ##Causality## link type), rather than \"is related to\".\n\n=== Rule: Set all the versions in \"Fix Version/s\" ===\n\nBefore an issue is closed, its \"Fix Version/s\" are the versions it's planned for (e.g. because it's on the roadmap). Leave the field empty on an issue that isn't planned. ##Blocker## issues are planned by default: set it to the next versions of the supported branches as soon as they're reported.\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/IssueTracker , page version 9.1)"
     }
   },
   {

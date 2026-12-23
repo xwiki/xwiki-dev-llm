@@ -82,12 +82,14 @@ below). When filing/curating an issue — Bug, Idea, Improvement, New Feature **
   the project defines a fitting component. Whoever closes the issue derives them from its committed
   files: one component per Maven module changed.
 - **Affects Version/s** — always set, per [[versioning]] (`testneeded` Tasks excepted, below).
-- **Fix Version/s** — none on an issue only reported: it is set when the issue is closed (see
-  *Resolving / closing an issue*). Two exceptions: a regression gets the next versions of the
-  supported branches, and a non-code roadmap Task (design, investigation, decision — `Development
-  Issues only`) gets the version it must be done before.
-- **A regression** — label `regression`; Priority **Blocker** when the regression was introduced
-  less than two years ago, otherwise **Critical**; assign a developer as soon as possible.
+- **Fix Version/s** — before the issue is closed, the version(s) it is planned for; once closed, those
+  the fix is in (see *Resolving / closing an issue*). Leave it empty on an issue you only report,
+  unless it is a **Blocker**: those are planned by default, for the next versions of the supported
+  branches.
+- **A regression** — label `regression`; Priority **Blocker** only when it is both recent (introduced
+  less than two years ago) and important (loss of data, a feature that no longer works, no start or
+  upgrade), otherwise **Critical**, or the default Major when its impact is small; assign a developer
+  as soon as possible.
 - **Labels** — lowercase and without a version: `tomcat` plus "Tomcat 9.x" in the Environment field,
   not `tomcat9`. Also `l10n` on every issue with the Localization component, and `onboarding` on a
   simple issue a newcomer can take. The optional **Difficulty** field rates an issue (Trivial, Easy,
@@ -233,6 +235,7 @@ Component/s against its committed files (*Issue-field conventions*). The distinc
   resolution **Cannot Reproduce**, *not* Fixed (Fixed would falsely imply a dedicated fix and a Fix
   Version). Add a comment saying what now covers it (e.g. `XDOCKER-83`, ARM support that came with
   the image becoming multi-arch).
+- **The reporter gave too little information** → **Invalid**, not Cannot Reproduce (tried, without success).
 - **Won't Fix, Duplicate, Cannot Reproduce, Invalid, Inactive** → **no Fix Version/s**, or the issue shows
   up in that version's release notes.
 
