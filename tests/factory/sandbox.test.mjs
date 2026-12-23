@@ -52,8 +52,12 @@ test("the patch holds committed, uncommitted, new and binary files, and applies 
   const binary = Buffer.from([0, 255, 13, 10, 0]);
   writeFileSync(join(work, "new.bin"), binary);
   writeFileSync(join(work, "target"), "ignored");
-  const { patch, files } = await takePatch("work", base, project, local);
-  assert.deepEqual(files, [{ status: "A", path: "new.bin" }, { status: "M", path: "pom.xml" }]);
+  const { patch, changes } = await takePatch("work", base, project, local);
+  assert.deepEqual(changes.map(({ id, ...change }) => change), [
+    { status: "A", path: "new.bin", added: [], removed: [] },
+    { status: "M", path: "pom.xml", added: ["<project>1</project>"], removed: ["<project/>"] },
+  ]);
+  assert.equal(changes[1].id, git(work, "rev-parse", "HEAD:pom.xml").trim());
   await sendPatch("checks", patch, local);
   await applyPatch(project, patch);
   for (const checkout of [join(root, "checks"), project]) {

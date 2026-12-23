@@ -62,3 +62,22 @@ export async function execIn(name, script, { args = [], ...options } = {}, runne
   if (result.code === SBX_FAILED) throw new Error(`sbx could not run a command in ${name}: ${result.stderr.trim()}`);
   return result;
 }
+
+/** Sends the output of one program to another, for what is too big to hold in memory. Both must succeed. */
+export async function pipe([from, ...fromArgs], [to, ...toArgs], { timeout = 900_000 } = {}) {
+  const source = spawn(from, fromArgs, { stdio: ["ignore", "pipe", "pipe"], timeout });
+  const target = spawn(to, toArgs, { stdio: [source.stdout, "ignore", "pipe"], timeout });
+  source.stdout.destroy();
+  const end = (child, name) => new Promise((resolve, reject) => {
+    let errors = "";
+    child.stderr.on("data", (chunk) => {
+      errors = (errors + chunk).slice(-2000);
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`${name} failed (${code}): ${errors.trim()}`));
+    });
+  });
+  await Promise.all([end(source, from), end(target, to)]);
+}

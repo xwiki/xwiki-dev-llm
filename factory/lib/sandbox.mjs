@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { policyCommands } from "./policy.mjs";
-import { execIn, run, sbx } from "./sbx.mjs";
+import { execIn, pipe, run, sbx } from "./sbx.mjs";
 
 /** Where the checkout is in the sandbox. */
 export const CHECKOUT = "/home/agent/src/project";
@@ -13,9 +13,9 @@ const NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
 /**
  * Creates the sandbox `name` and locks it. A sandbox that could not be locked completely is removed: it
- * must never be mistaken for a safe one.
+ * must never be mistaken for a safe one. Without `web`, it only reaches the Maven sites and Claude.
  */
-export async function createSandbox(name, { template, cpus = 6, memory = "10g" } = {}, runner = run) {
+export async function createSandbox(name, { template, cpus = 6, memory = "10g", web = true } = {}, runner = run) {
   if (!NAME.test(name)) throw new Error(`Not a sandbox name: ${name}`);
   const existing = JSON.parse(await sbx(["ls", "--json"], {}, runner));
   if (existing.some((sandbox) => sandbox.name === name)) throw new Error(`The sandbox ${name} already exists`);
@@ -25,7 +25,7 @@ export async function createSandbox(name, { template, cpus = 6, memory = "10g" }
   if (template) args.push("-t", template, "--pull", "never");
   try {
     await sbx([...args, "claude"], { timeout: 600_000 }, runner);
-    for (const command of policyCommands(name)) await sbx(command, {}, runner);
+    for (const command of policyCommands(name, { web })) await sbx(command, {}, runner);
   } catch (error) {
     await removeSandbox(name, runner).catch(() => {});
     throw error;
@@ -74,7 +74,7 @@ export async function sendCommits(name, checkout, originUrl, runner = run) {
 /**
  * The difference between the commit `base` and the files now in the sandbox, as a Buffer; empty when nothing
  * changed. It holds new files, except the ignored ones, and what the stage may have committed. `checkout` is
- * a checkout on this machine that has `base`: the patch is checked against it. Resolves to `{ patch, files }`.
+ * a checkout on this machine that has `base`: the patch is checked against it. Resolves to `{ patch, changes }`.
  */
 export async function takePatch(name, base, checkout, runner = run) {
   const patch = await script(name, `
@@ -85,36 +85,42 @@ export async function takePatch(name, base, checkout, runner = run) {
     git diff --cached --binary --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ "$2"
     rm -f "$GIT_INDEX_FILE"`,
   { args: [CHECKOUT, base] }, runner);
-  return { patch, files: await checkPatch(checkout, base, patch, runner) };
+  return { patch, changes: await readChanges(checkout, base, patch, runner) };
 }
 
 /**
- * Refuses a patch that adds, changes or removes a symbolic link or a submodule of the tree `base` of
- * `checkout`. A link can point at any file of this machine, and whatever later reads the checkout here would
- * follow it. A stage controls the patch's text, and git accepts many ways to write a link in it, so the answer
- * comes from the file modes git computes, in a temporary index: no file is written.
- * Resolves to the files the patch changes, as `{ status, path }`, a renamed one being deleted and added.
+ * What a patch does to the tree `base` of `checkout`: `{ status, path, id, added, removed }` per file, a renamed one
+ * being deleted and added, `id` its new content's and the last two its lines. A stage controls the patch's text, and
+ * git accepts many ways to write one, so the answer comes from git, in a temporary index: no file is written.
+ *
+ * Refuses a patch that adds, changes or removes a symbolic link or a submodule. A link can point at any file of this
+ * machine, and whatever later reads the checkout here would follow it.
  */
-export async function checkPatch(checkout, base, patch, runner = run) {
+export async function readChanges(checkout, base, patch, runner = run) {
   if (patch.length === 0) return [];
   const folder = await mkdtemp(join(tmpdir(), "factory-index-"));
   try {
     const env = { GIT_INDEX_FILE: join(folder, "index") };
     await git(checkout, ["read-tree", base], { env }, runner);
     await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
-    const changes = await git(checkout,
-      ["diff-index", "--cached", "--raw", "-z", "--no-renames", base], { env }, runner);
-    const files = [...changes.toString().matchAll(/:(\d+) (\d+) \w+ \w+ (\w)\0([^\0]+)\0/gy)]
-      .map(([, before, after, status, path]) => ({ modes: [before, after], status, path }));
+    const diff = async (...format) =>
+      (await git(checkout, ["diff-index", "--cached", "--no-renames", ...format, base], { env }, runner)).toString();
+    const raw = await diff("--raw", "-z");
+    const files = [...raw.matchAll(/:(\d+) (\d+) \w+ (\w+) (\w)\0([^\0]+)\0/gy)]
+      .map(([, before, after, id, status, path]) => ({ modes: [before, after], id, status, path }));
+    const texts = (await diff("--patch", "--unified=0", "--no-ext-diff", "--no-textconv", "--no-color"))
+      .split(/^diff --git /m).slice(1);
     // Every file must have been read: one left out would escape the checks.
-    if (files.length === 0 || files.length * 2 !== changes.toString().split("\0").length - 1) {
+    if (files.length === 0 || files.length * 2 !== raw.split("\0").length - 1 || texts.length !== files.length) {
       throw new Error("The files of the patch could not be read");
     }
-    for (const { modes } of files) {
+    return files.map(({ modes, id, status, path }, i) => {
       if (modes.includes("120000")) throw new Error("The patch touches a symbolic link");
       if (modes.includes("160000")) throw new Error("The patch touches a submodule");
-    }
-    return files.map(({ status, path }) => ({ status, path }));
+      const hunks = texts[i].slice(texts[i].search(/^@@ /m) >>> 0).split("\n");
+      const lines = (sign) => hunks.filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
+      return { status, path, id, added: lines("+"), removed: lines("-") };
+    });
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -128,6 +134,20 @@ export async function sendPatch(name, patch, runner = run) {
 /** Applies a patch to a checkout on this machine. git itself refuses paths outside it or in `.git`. */
 export async function applyPatch(checkout, patch, runner = run) {
   const base = (await git(checkout, ["write-tree"], {}, runner)).toString().trim();
-  await checkPatch(checkout, base, patch, runner);
+  await readChanges(checkout, base, patch, runner);
   await git(checkout, ["apply", "--index", "--whitespace=nowarn", "-"], { input: patch }, runner);
+}
+
+/**
+ * Loads Docker images of this machine in the sandbox, which cannot download any. One that is missing here is
+ * downloaded first.
+ */
+export async function sendImages(name, images, runner = run) {
+  for (const image of images) {
+    const { code } = await runner("docker", ["image", "inspect", image], {});
+    if (code === 0) continue;
+    const pull = await runner("docker", ["pull", "--quiet", image], { timeout: 900_000 });
+    if (pull.code !== 0) throw new Error(`docker could not download ${image}: ${pull.stderr.trim()}`);
+  }
+  await pipe(["docker", "save", ...images], ["sbx", "exec", "-i", name, "docker", "load"]);
 }

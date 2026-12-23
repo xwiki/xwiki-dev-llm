@@ -37,7 +37,27 @@ const REPRODUCED = {
   needsAccess: [],
 };
 const RED = { failures: [{ test: "a.B#delete", message: "expected: <a> but was: <{a}>" }], log: "maven" };
-const NEW_TEST = [{ status: "A", path: "application-blog-ui/src/test/java/a/B.java" }];
+const change = (path, status, more = {}) => ({ path, status, id: path, added: [], removed: [], ...more });
+const NEW_TEST = [change("application-blog-ui/src/test/java/a/B.java", "A")];
+const FIXED = {
+  outcome: "done",
+  problem: "",
+  change: "Corrects the parent",
+  effect: "Subcategories stay visible",
+  watchOut: [],
+  tier: { level: "low", why: "" },
+  approach: "CategoriesCode.xml:499",
+  changedTests: [],
+  functionalTests: [
+    { module: "application-blog-test/application-blog-test-docker", select: "AllIT$NestedBlogCategoriesIT" },
+  ],
+  noFunctionalTest: "",
+  otherDefects: "",
+  design: "Logic in a wiki page",
+  needsAccess: [],
+};
+const FIX = [...NEW_TEST, change("application-blog-ui/src/main/resources/Blog/CategoriesCode.xml", "M")];
+const GREEN = { checks: ["Build passes."], log: "maven" };
 
 let root;
 beforeEach(() => {
@@ -49,9 +69,9 @@ const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"),
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], config = {},
-  files = NEW_TEST, verdicts = [RED, RED] } = {}) {
+  files = NEW_TEST, fixes = [], verdicts = [RED], verified = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
-    checked: 0 };
+    checked: 0, verified: [], images: 0 };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -61,7 +81,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
       repositories: { BLOG: "xwiki-contrib/application-blog" },
       run: { budgetUsd: 25, activeMinutes: 180 },
       stages: { triage: { model: "m", budgetUsd: 3, minutes: 20 },
-        reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 } },
+        reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 },
+        fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 } },
+      images: ["firefox"],
       allowedAccess: [],
       ...config,
     }),
@@ -69,8 +91,18 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
     readIssue: async () => issue && { key: KEY, title: "A bug", status: "Open", ...issue },
     openPullRequests: async () => pullRequests,
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
-    takePatch: async () => ({ patch: "the patch", files }),
-    sendPatch: async (name) => assert.equal(name, "factory-blog-272-check"),
+    takePatch: async (name) => name.endsWith("-fix")
+      ? { patch: "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
+    readChanges: async () => NEW_TEST,
+    sendPatch: async (name) => assert.match(name, /^factory-blog-272-(check|fix)$/),
+    sendImages: async () => {
+      seen.images += 1;
+    },
+    verify: async (name, options) => {
+      assert.equal(name, "factory-blog-272-check");
+      seen.verified.push(options);
+      return verified.shift() ?? GREEN;
+    },
     checkRed: async () => {
       seen.checked += 1;
       return verdicts.shift();
@@ -87,7 +119,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
     runSession: async (name, options) => {
       seen.prompts.push(options.prompt);
       seen.options.push(options);
-      const next = sessions.shift() ?? { answer: REPRODUCED, costUsd: 0, ms: 0 };
+      const next = sessions.shift()
+        ?? { answer: name.endsWith("-fix") ? FIXED : REPRODUCED, costUsd: 0, ms: 0 };
       if (next instanceof Error) throw next;
       refusals = next.refusals ?? [];
       clock += next.ms ?? 60_000;
@@ -114,11 +147,11 @@ test("an accepted issue is asked about once, and its sandbox is removed", async 
   assert.equal(await go(), 0);
   assert.equal(saved().outcome.state, "accepted");
   assert.deepEqual(seen.questions, ["BLOG-272: may the factory take this issue?"]);
-  // Triage, Reproduce and its check.
-  assert.equal(seen.removed, 3);
+  // Triage, Reproduce, the fix, and the check of the last two.
+  assert.equal(seen.removed, 5);
   assert.equal(await go(), 0);
   assert.equal(seen.questions.length, 1);
-  assert.equal(seen.prepared, 3);
+  assert.equal(seen.prepared, 5);
 });
 
 test("with nobody to answer, the run waits, and asks again without a new session", async () => {
@@ -179,12 +212,12 @@ test("a blocked stage goes on in the same session once the site is allowed", asy
     answers: ["o", "a"],
   });
   assert.equal(await go(), 0);
-  // Opened in the Triage, then in the sandbox of the next stage.
-  assert.deepEqual(seen.allowed, [NPM.site, NPM.site]);
+  // Opened in the Triage, then in the sandboxes of the next stages.
+  assert.deepEqual(seen.allowed, [NPM.site, NPM.site, NPM.site]);
   assert.deepEqual(seen.always, []);
   assert.equal(seen.options[1].resume, "s1");
   assert.match(seen.prompts[1], /Now open: registry\.npmjs\.org:443 POST/);
-  assert.equal(seen.prepared, 3);
+  assert.equal(seen.prepared, 5);
   assert.deepEqual(seen.questions,
     ["BLOG-272: allow access to registry.npmjs.org?", "BLOG-272: may the factory take this issue?"]);
   assert.ok(seen.said.includes('It says: "install it"'));
@@ -218,7 +251,7 @@ test("an unanswered site is asked about first at the next start, then opened in 
   assert.equal(first.seen.removed, 1);
   const second = play({ sessions: [{ answer: DONE }], answers: ["o", "a"] });
   assert.equal(await second.go(), 0);
-  assert.deepEqual(second.seen.allowed, [NPM.site, NPM.site]);
+  assert.deepEqual(second.seen.allowed, [NPM.site, NPM.site, NPM.site]);
   assert.equal(saved().stages.triage.attempts, 2);
 });
 
@@ -257,8 +290,8 @@ test("a stage killed in the middle starts again at the next command", async () =
   assert.equal(saved().stages.triage.attempts, 2);
 });
 
-const accepted = (options) => play({ ...options, sessions: [{ answer: DONE }, ...options.sessions ?? []], answers: ["a",
-  ...options.answers ?? []] });
+const accepted = ({ sessions = [], answers = [], ...options } = {}) =>
+  play({ ...options, sessions: [{ answer: DONE }, ...sessions], answers: ["a", ...answers] });
 
 test("a failing test is proven in a sandbox without a session, and kept", async () => {
   const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }] });
@@ -285,7 +318,7 @@ test("a test that does not pass its check goes back to the same session, three a
 });
 
 test("a change outside the tests is refused without running it", async () => {
-  const files = [...NEW_TEST, { status: "M", path: "application-blog-ui/src/main/resources/Blog/C.xml" }];
+  const files = [...NEW_TEST, change("application-blog-ui/src/main/resources/Blog/C.xml", "M")];
   const { seen, go } = accepted({ files });
   assert.equal(await go(), 3);
   assert.equal(seen.checked, 0);
@@ -298,4 +331,40 @@ test("the operator confirms that a bug cannot be reproduced", async () => {
   assert.equal(seen.checked, 0);
   assert.equal(await play({ answers: ["e"] }).go(), 0);
   assert.deepEqual(saved().outcome, { state: "refused", by: "operator", late: true, reason: "Already fixed" });
+});
+
+test("the fix is verified in a clean sandbox, with the proof of the bug and the functional test", async () => {
+  const { seen, go } = accepted();
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[2], /Fix stage[\s\S]*CategoriesCode\.xml:499/);
+  const [{ modules, proofTests, functionalTests }] = seen.verified;
+  assert.deepEqual(proofTests, REPRODUCED.tests);
+  assert.deepEqual(functionalTests, FIXED.functionalTests);
+  // The checkout of the test has no pom.
+  assert.deepEqual(modules, ["."]);
+  assert.equal(seen.images, 1);
+  assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the fix");
+  assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /Logic in a wiki page/);
+});
+
+test("a fix that weakens a test is refused before any build, and a red one goes back to the session", async () => {
+  const touched = [change(NEW_TEST[0].path, "A", { id: "other" }), FIX[1]];
+  const red = { problem: "Tests fail: a.B#delete", checks: [], log: "" };
+  const { seen, go } = accepted({ fixes: [touched, FIX, FIX], verified: [red, GREEN] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /The Reproduce test changed/);
+  assert.match(seen.prompts[4], /Tests fail: a\.B#delete/);
+  assert.equal(seen.verified.length, 2);
+});
+
+test("a change that turns out to be high risk stops the run, and it goes on from the fix", async () => {
+  const high = { ...FIXED, tier: { level: "high", why: "It needs a new API." } };
+  const first = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }] });
+  assert.equal(await first.go(), 3);
+  assert.equal(first.seen.verified.length, 0);
+  assert.ok(first.seen.said.some((text) => /high risk.*new API/.test(text)));
+  const second = play();
+  assert.equal(await second.go(), 0);
+  assert.equal(second.seen.checked, 0);
+  assert.equal(second.seen.verified.length, 1);
 });

@@ -2,8 +2,9 @@
 // whether it counts, by running it in a sandbox where no session ever ran.
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { MODULE, isOf, maven, named } from "./maven.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
-import { execIn, run } from "./sbx.mjs";
+import { run } from "./sbx.mjs";
 
 const text = { type: "string" };
 const brief = { type: "string", maxLength: 160 };
@@ -23,7 +24,6 @@ export const REPRODUCE_ANSWER = object({
   needsAccess: { type: "array", items: object({ site: text, why: text }) },
 });
 
-const MODULE = /^(?!-)[\w.-]+(\/[\w.-]+)*$/;
 const CLASS = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*(\$\w+)*$/;
 const METHOD = /^[A-Za-z_]\w*$/;
 
@@ -44,41 +44,6 @@ export function problemWithFiles(answer, files) {
   if (deleted.length > 0) return `Delete no file: ${deleted.map(({ path }) => path).join(", ")}.`;
   return undefined;
 }
-
-const ENTITIES = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
-const unescape = (value) => value.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, decimal, hex, name) => {
-  if (name) return ENTITIES[name] ?? all;
-  const code = decimal ? Number(decimal) : parseInt(hex, 16);
-  return code <= 0x10ffff ? String.fromCodePoint(code) : all;
-});
-const attribute = (tag, name) => unescape(new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? "");
-
-/**
- * Reads Surefire's XML reports. `state` is `passed`, `failed` (an assertion that does not hold), `error` (anything
- * else that was thrown) or `skipped`.
- */
-export function readReports(xml) {
-  // What a test printed can look like a report.
-  const clean = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
-  const cases = clean.matchAll(/<testcase\b((?:[^>"]|"[^"]*")*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g);
-  return [...cases].map(([, tag, body]) => {
-    const found = /<(failure|error|skipped)\b((?:[^>"]|"[^"]*")*)>/.exec(body ?? "");
-    return {
-      class: attribute(tag, "classname"),
-      method: attribute(tag, "name"),
-      state: { failure: "failed", error: "error", skipped: "skipped" }[found?.[1]] ?? "passed",
-      type: attribute(found?.[2] ?? "", "type"),
-      message: attribute(found?.[2] ?? "", "message"),
-    };
-  });
-}
-
-/** Is `result` of the test method `test`, or of one of its parameter sets? */
-const isOf = (test, result) => result.class === test.class
-  && (result.method === test.method || /^[({[]/.test(result.method.slice(test.method.length)))
-  && result.method.startsWith(test.method);
-
-const named = ({ class: name, method }) => `${name}#${method}`;
 
 /**
  * Judges a build of the unfixed code with the new tests, whose test failures do not stop Maven. Resolves to
@@ -106,33 +71,19 @@ export function judgeRed(tests, { code, reports, output }) {
   return { failures };
 }
 
-/** Runs Maven in the check's sandbox, and reads the exit code and the reports outside it. */
-async function build(name, modules, options, runner) {
-  const { code, stdout } = await execIn(name, `
-    . "$HOME/env.sh"
-    cd "$1"
-    modules="$2"
-    shift 2
-    exec mvn clean verify -B -ntp -Plegacy -Dmaven.test.failure.ignore=true -pl "$modules" -am "$@"`,
-  { args: [CHECKOUT, modules.join(","), ...options], timeout: 1_200_000 }, runner);
-  const reports = await execIn(name, `
-    cd "$1"
-    find . -path '*/target/surefire-reports/TEST-*.xml' -exec cat {} +`, { args: [CHECKOUT] }, runner);
-  if (reports.code !== 0) throw new Error(`The test reports could not be read: ${reports.stderr.trim()}`);
-  return { code, output: stdout.toString(), reports: readReports(reports.stdout.toString()) };
-}
-
 /**
  * Runs the new tests on the unfixed code, in the sandbox `name`: first with all the others of their modules,
  * then alone, since a test that fails only sometimes proves nothing.
  */
 export async function checkRed(name, tests, runner = run) {
-  const modules = [...new Set(tests.map(({ module }) => module))];
-  const all = await build(name, modules, [], runner);
+  const modules = [...new Set(tests.map(({ module }) => module))].join(",");
+  const build = (...options) => maven(name, CHECKOUT,
+    ["-Plegacy", "-Dmaven.test.failure.ignore=true", "-pl", modules, "-am", ...options], "surefire", runner);
+  const all = await build();
   const first = judgeRed(tests, all);
   if (first.problem) return { ...first, log: all.output };
   const only = tests.map(({ class: name_, method }) => `${name_}#${method}`).join(",");
-  const alone = await build(name, modules, [`-Dtest=${only}`, "-Dsurefire.failIfNoSpecifiedTests=false"], runner);
+  const alone = await build(`-Dtest=${only}`, "-Dsurefire.failIfNoSpecifiedTests=false");
   const second = judgeRed(tests, alone);
   const log = `${all.output}\n\n===== Alone =====\n\n${alone.output}`;
   return second.problem ? { problem: `On a second run, alone: ${second.problem}`, log } : { ...second, log };

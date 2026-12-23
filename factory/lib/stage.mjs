@@ -61,7 +61,8 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
 
 /**
  * Runs the session of a stage in the sandbox `name`. It goes on in the same session after each answer about a
- * site, and when `check(answer, attempt)` resolves to a `problem`, up to the stage's number of attempts.
+ * site, and when `check(answer, round)` resolves to a `problem`, up to the stage's number of attempts. A `stop` from
+ * it ends the stage at once.
  * Resolves to `{ answer, checked }` or `{ stopped }`.
  */
 export async function stageSession({ term, record, config, id, label, name, schema, tools, check, ...first }, outside) {
@@ -112,6 +113,7 @@ export async function stageSession({ term, record, config, id, label, name, sche
       const checked = await check?.(answer, `${state.attempts}-${round}`);
       count(outside.now() - checkStart);
       await record.save();
+      if (checked?.stop) return { stopped: checked.stop };
       if (!checked?.problem) return { answer, checked };
       if (attempt >= (limits.attempts ?? 1)) {
         return { stopped: `After ${attempt} attempts, it still does not pass its check. ${checked.problem}` };

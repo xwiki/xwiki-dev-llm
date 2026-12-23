@@ -2,7 +2,7 @@
 
 A command-line tool that will take an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points. It is being built step by step and is not shipped with the plugin.
 
-**What works today:** the first two stages. Triage decides whether the factory may take an issue, then asks you. Reproduce writes a test that fails because of the bug. They write nothing outside your machine. The next stages are not built yet.
+**What works today:** from an issue to a verified fix. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, and Verify builds and tests the result. Nothing is written outside your machine: opening the pull request is not built yet.
 
 ## Run an issue
 
@@ -15,9 +15,17 @@ It reads the issue without logging in, so a restricted issue is refused. It also
 
 Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 
+A third session makes the fix. The factory then checks, in this order, and sends what is wrong back to the session, up to five attempts:
+
+1. **No check got weaker.** It refuses a change to the Reproduce test, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
+2. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
+3. **The functional test** that covers the change, with a browser, when the change shows in the UI. A red one is tried once more.
+
+A change that turns out to be high risk stops the run. At the end, the folder holds `fix.md` and `fix.patch`.
+
 Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
 
-The template is the saved sandbox that all the others start from: Java, Maven, Node, and a Maven repository filled by a build of each covered extension. Its name follows its content (`template/` and the list of repositories), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon.
+The template is the saved sandbox that all the others start from: Java, Maven, Node, and a Maven repository filled by a build of each covered extension, with the XWiki that the functional tests in `templateTests` run on. Its name follows its content (`template/`, the repositories and those tests), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon.
 
 ## When a stage needs a site that is closed
 
@@ -63,10 +71,14 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
+| `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
+| `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
+| `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/template.mjs`, `template/` | The template every sandbox starts from |
 | `lib/session.mjs` | A stage's Claude session, and how it ended |
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |
 | `lib/record.mjs` | The run's files, and one run at a time |
+| `lib/screens.mjs` | How a result is shown, on screen and as a page |
 | `lib/terminal.mjs` | Asking the operator |
 
 Tests are in `tests/factory/` and need no `sbx`. After changing the policy or the check, also run the real check.

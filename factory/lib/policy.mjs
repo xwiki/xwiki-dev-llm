@@ -63,8 +63,11 @@ const ACCOUNT_PATHS = [
   "/v1/messages/batches",
 ];
 
-/** The `sbx policy` arguments that lock the sandbox `name`, in the order to apply them. */
-export function policyCommands(name) {
+/**
+ * The `sbx policy` arguments that lock the sandbox `name`, in the order to apply them. `web` lets it read any site: a
+ * sandbox that runs tests does without, since `sbx` then cuts the direct connections their containers make.
+ */
+export function policyCommands(name, { web = true } = {}) {
   const rule = (decision, ...rest) => ["policy", decision, "network", ...rest, "--sandbox", name];
   return [
     ...PRIVATE_NETWORKS.map((network) => rule("deny", network)),
@@ -73,7 +76,7 @@ export function policyCommands(name) {
     ...ACCOUNT_PATHS.flatMap((path) => [path, `${path}/**`])
       .map((path) => rule("deny", CLAUDE_API, "--method", "POST", "--path", path)),
     ...MAVEN_SITES.map((site) => rule("allow", site)),
-    ["policy", ...readAnySite(443), "--sandbox", name],
+    ...web ? [["policy", ...readAnySite(443), "--sandbox", name]] : [],
   ];
 }
 

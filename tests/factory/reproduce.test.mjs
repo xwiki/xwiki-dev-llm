@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkRed, judgeRed, problemWithFiles, readReports } from "../../factory/lib/reproduce.mjs";
+import { readReports } from "../../factory/lib/maven.mjs";
+import { checkRed, judgeRed, problemWithFiles } from "../../factory/lib/reproduce.mjs";
 import { checkDigest, templateName } from "../../factory/lib/template.mjs";
 
 const CLASS = "org.xwiki.contrib.blog.ManageCategoriesPageTest";
@@ -76,7 +77,7 @@ test("the new test runs twice: with the others, then alone", async () => {
     const builds = [];
     const runner = async (program, args) => {
       const maven = args[5].includes("mvn");
-      if (maven) builds.push(args.slice(8));
+      if (maven) builds.push(args.slice(10));
       return { code: 0, stdout: Buffer.from(maven ? "log" : reports.shift()), stderr: "" };
     };
     return { builds, verdict: await checkRed("box", [TEST], runner) };
@@ -84,8 +85,9 @@ test("the new test runs twice: with the others, then alone", async () => {
   const red = report(testcase("delete", FAILURE));
   const { builds, verdict } = await play(red, red);
   assert.equal(verdict.failures.length, 1);
-  assert.deepEqual(builds, [["application-blog-ui"],
-    ["application-blog-ui", `-Dtest=${TEST.class}#delete`, "-Dsurefire.failIfNoSpecifiedTests=false"]]);
+  const common = ["-pl", "application-blog-ui", "-am"];
+  assert.deepEqual(builds,
+    [common, [...common, `-Dtest=${TEST.class}#delete`, "-Dsurefire.failIfNoSpecifiedTests=false"]]);
   assert.match((await play(red, report(testcase("delete")))).verdict.problem, /second run, alone: .*it passed/);
   assert.equal((await play(report(testcase("delete")))).builds.length, 1);
 });

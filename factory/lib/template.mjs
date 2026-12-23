@@ -1,11 +1,13 @@
 // The saved sandbox that every stage starts from: Java, Maven, Node, and a Maven repository already filled by a
 // build of each covered extension. No Claude session ever runs in it.
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkIsolation } from "./isolation.mjs";
-import { createSandbox, removeSandbox, sendCommits } from "./sandbox.mjs";
-import { execIn, sbx } from "./sbx.mjs";
+import { CHECKOUT, createSandbox, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
+import { execIn, run, sbx } from "./sbx.mjs";
+import { maven } from "./maven.mjs";
+import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
 
 const FILES = ["tools.json", "env.sh", "settings.xml"];
 const read = (file) => readFile(new URL(`../template/${file}`, import.meta.url));
@@ -14,10 +16,10 @@ const read = (file) => readFile(new URL(`../template/${file}`, import.meta.url))
  * The template's name. It changes with what the template is made from, so that a stage cannot start from one
  * made for another configuration.
  */
-export async function templateName({ repositories }) {
+export async function templateName({ repositories, templateTests = {} }) {
   const hash = createHash("sha256");
   for (const file of FILES) hash.update(await read(file)).update("\0");
-  hash.update(JSON.stringify(Object.values(repositories).sort()));
+  hash.update(JSON.stringify([repositories, templateTests]));
   return `xwiki-factory:${hash.digest("hex").slice(0, 12)}`;
 }
 
@@ -57,14 +59,20 @@ async function inside(name, script, options) {
   }
 }
 
-// What the builds leave that a stage must not start from: the extensions' own artifacts, which would hide a
-// stage's changes, and Maven's memory of where each file came from, which breaks an offline build.
+// Maven's memory of where each file came from breaks an offline build.
+const FORGET_ORIGINS = 'find "$HOME/.m2" -name _remote.repositories -delete';
+
+// What the builds leave that a stage must not start from: the extensions' own artifacts, which would hide its changes.
 const CLEAN = `
   rm -rf "$HOME/src"
   find "$HOME/.m2/repository/org/xwiki/contrib" -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} +
-  find "$HOME/.m2" -name _remote.repositories -delete`;
+  ${FORGET_ORIGINS}`;
 
-/** Builds and saves the template. `checkout` puts a repository's main branch in a folder, and gives its URL. */
+/**
+ * Builds and saves the template. The functional test of each repository in `templateTests` runs once: it downloads the
+ * XWiki it tests, which takes minutes. `checkout` puts a repository's main branch in a folder, and
+ * gives its URL.
+ */
 export async function buildTemplate(config, { root, say, checkout }) {
   const template = await templateName(config);
   const downloads = join(root, "downloads");
@@ -76,7 +84,7 @@ export async function buildTemplate(config, { root, say, checkout }) {
   const name = "factory-template";
   const existing = JSON.parse(await sbx(["ls", "--json"]));
   if (existing.some((sandbox) => sandbox.name === name)) await removeSandbox(name);
-  await createSandbox(name);
+  await createSandbox(name, { web: false });
   try {
     if (!(await checkIsolation(name)).ok) throw new Error("The template's sandbox is not isolated");
     for (const [i, [tool]] of tools.entries()) {
@@ -85,17 +93,37 @@ export async function buildTemplate(config, { root, say, checkout }) {
     }
     await inside(name, 'cat > "$HOME/env.sh"', { input: await read("env.sh") });
     await inside(name, 'mkdir -p "$HOME/.m2"; cat > "$HOME/.m2/settings.xml"', { input: await read("settings.xml") });
-    for (const repository of Object.values(config.repositories)) {
+    for (const [project, repository] of Object.entries(config.repositories)) {
       say(`Building ${repository} to fill the Maven repository…`);
       const folder = join(root, "template", repository.split("/")[1]);
       await rm(folder, { recursive: true, force: true });
       const url = await checkout(repository, folder);
       await inside(name, 'rm -rf "$HOME/src"');
       await sendCommits(name, folder, url);
-      await inside(name, `
-        . "$HOME/env.sh"
-        cd "$HOME/src/project"
-        mvn clean install -B -ntp -Plegacy,quality`, { timeout: 1_200_000 });
+      const log = `${folder}.log`;
+      await writeFile(log, "");
+      const logged = async (args, reports) => {
+        const result = await maven(name, CHECKOUT, args, reports, run);
+        await appendFile(log, `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`);
+        return result;
+      };
+      const build = async (args, reports) => {
+        const problem = problemWithBuild(await logged(args, reports), []);
+        if (problem) throw new Error(`The template could not be built from ${repository}. ${problem}\nLog: ${log}`);
+      };
+      await build(["-Plegacy,quality"], "surefire");
+      const functional = config.templateTests?.[project];
+      if (functional) {
+        say(`Running a functional test of ${repository} to download the XWiki it needs…`);
+        await sendImages(name, config.images);
+        // This one downloads XWiki, then always fails on Docker Hub. Anything else is a download that broke.
+        for (let attempt = 1, complete = false; !complete && attempt <= 4; attempt += 1) {
+          const { output } = await logged(functionalTestArgs(functional, { offline: false }), "failsafe");
+          complete = output.includes("registry-1.docker.io");
+        }
+        await inside(name, FORGET_ORIGINS);
+        await build(functionalTestArgs(functional), "failsafe");
+      }
     }
     say("Saving…");
     await inside(name, CLEAN);

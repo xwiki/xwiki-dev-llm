@@ -1,23 +1,28 @@
-// `factory run <KEY>`: today, the Triage stage, the operator's decision on it, and the Reproduce stage.
+// `factory run <KEY>`: today, Triage, the operator's decision on it, Reproduce, and the fix with its checks.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
+import { FIX_ANSWER, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
-import { createSandbox, removeSandbox, sendCommits, sendPatch, takePatch } from "./sandbox.mjs";
+import {
+  createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
+} from "./sandbox.mjs";
+import { showResult, spent, writePage } from "./screens.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { runSession, sendPlugin } from "./session.mjs";
 import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
-import { oneLine, plain } from "./terminal.mjs";
+import { oneLine } from "./terminal.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
   triagePrompt,
 } from "./triage.mjs";
+import { modulesOf, problemWithFix, raisedTier, verify } from "./verify.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
 const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
@@ -57,7 +62,7 @@ export async function checkout(repository, target) {
 
 /**
  * Creates the sandbox of a stage, proves that it is isolated, and only then puts anything in it. Resolves to the
- * commit it has. `plugin` is false for one that runs checks and no session.
+ * commit it has. `plugin` is false for one that runs checks and no session: it cannot read the web either.
  */
 async function prepare(name, { folder, url, plugin = true }) {
   const template = await templateName(await readConfig());
@@ -67,7 +72,7 @@ async function prepare(name, { folder, url, plugin = true }) {
   const existing = JSON.parse(await sbx(["ls", "--json"]));
   // Left by a run of this issue that was stopped: the name is this stage's own, and the lock is held.
   if (existing.some((sandbox) => sandbox.name === name)) await removeSandbox(name);
-  await createSandbox(name, { template, memory: plugin ? "10g" : "8g" });
+  await createSandbox(name, { template, web: plugin });
   try {
     const { ok, findings, control } = await checkIsolation(name);
     const open = findings.filter(({ state, accepted }) => state !== "closed" && !accepted).map(({ route }) => route);
@@ -84,7 +89,8 @@ async function prepare(name, { folder, url, plugin = true }) {
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, checkout, prepare,
-  takeRefusals, allowAccess, runSession, removeSandbox, takePatch, sendPatch, checkRed,
+  takeRefusals, allowAccess, runSession, removeSandbox, takePatch, readChanges, sendPatch,
+  sendImages, checkRed, verify,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -119,15 +125,14 @@ async function triage({ term, record, config }, outside) {
   }, outside), outside);
 }
 
-/** Runs the new tests on the unfixed code, in a sandbox of its own that no session has used. */
-async function proveRed({ term, record, folder, url, answer, patch, round }, outside) {
-  term.say("Reproduce: running the new test in a clean sandbox…");
+/** Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. */
+async function inCleanSandbox({ record, folder, url, patch, logName }, action, outside) {
   const name = `factory-${record.data.key.toLowerCase()}-check`;
   await outside.prepare(name, { folder, url, plugin: false });
   try {
     await outside.sendPatch(name, patch);
-    const { log, ...verdict } = await outside.checkRed(name, answer.tests);
-    await writeFile(record.path(`reproduce-check-${round}.log`), log);
+    const { log, ...verdict } = await action(name);
+    await writeFile(record.path(logName), log);
     return verdict;
   } finally {
     await outside.removeSandbox(name);
@@ -147,36 +152,64 @@ async function reproduce({ term, record, config }, outside) {
     tools: WRITE_TOOLS,
     check: async (answer, round) => {
       if (answer.outcome !== "done") return undefined;
-      const { patch, files } = await outside.takePatch(name, base, folder);
+      const { patch, changes } = await outside.takePatch(name, base, folder);
       await writeFile(record.path("reproduce.patch"), patch);
-      const problem = problemWithFiles(answer, files);
+      const problem = problemWithFiles(answer, changes);
       if (problem) return { problem };
-      const verdict = await proveRed({ term, record, folder, url, answer, patch, round }, outside);
-      return verdict.problem ? verdict : { ...verdict, base, files };
+      term.say("Reproduce: running the new test in a clean sandbox…");
+      return inCleanSandbox({ record, folder, url, patch, logName: `reproduce-check-${round}.log` },
+        (clean) => outside.checkRed(clean, answer.tests), outside);
     },
   }, outside), outside);
 }
 
-const spent = ({ costUsd, activeMs }) =>
-  `$${costUsd.toFixed(2)}, ${Math.max(1, Math.round(activeMs / 60_000))} min`;
-
-function showAnswer(term, { data }, answer) {
-  term.say();
-  term.title(`${data.key}  ${oneLine(data.title)}`);
-  term.say(`The factory can take it. Risk: ${answer.tier.level}. Spent: ${spent(data)}.\n`);
-  term.field("Problem", answer.problem);
-  term.field("Fix", answer.fix);
-  term.field("Proof", answer.proof);
-  if (answer.watchOut.length > 0) {
-    term.say("\n  Watch out");
-    for (const text of answer.watchOut) term.item(text);
-  }
-  term.say();
+async function fix({ term, record, config }, outside) {
+  const { data } = record;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const proof = await readFile(record.path("reproduce.patch"));
+  const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
+  const prompt = await fixPrompt({
+    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
+  });
+  term.say(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-fix`;
+  const check = async (answer, { base, proven, round }) => {
+    if (answer.outcome === "cannot") return { stop: `It could not be fixed: ${answer.problem}` };
+    const { patch, changes } = await outside.takePatch(name, base, folder);
+    await writeFile(record.path("fix.patch"), patch);
+    const raised = raisedTier({ changes, answer });
+    if (raised) return { stop: `The change is high risk, which this version does not take. ${raised}` };
+    const problem = problemWithFix({ changes, proof: proven, answer });
+    if (problem) return { problem };
+    const hasPom = (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
+    const { functionalTests } = answer;
+    return inCleanSandbox({ record, folder, url, patch, logName: `fix-check-${round}.log` }, async (clean) => {
+      if (functionalTests.length > 0) await outside.sendImages(clean, config.images);
+      return outside.verify(clean,
+        { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.say });
+    }, outside);
+  };
+  return inSandbox(name, { record, config, folder, url }, async (base) => {
+    await outside.sendPatch(name, proof);
+    const proven = await outside.readChanges(folder, base, proof);
+    return stageSession({
+      term, record, config, id: "fix", label: "Fix", name, prompt, schema: FIX_ANSWER, tools: WRITE_TOOLS,
+      check: (answer, round) => check(answer, { base, proven, round }),
+    }, outside);
+  }, outside);
 }
+
+const triageScreen = (answer) => ({
+  fields: [["Problem", answer.problem], ["Fix", answer.fix], ["Proof", answer.proof]], watchOut: answer.watchOut,
+});
 
 /** Asks whether the factory may take the issue, showing the evidence as often as asked. */
 async function askTriage(term, record, answer) {
-  showAnswer(term, record, answer);
+  showResult(term, record, {
+    ...triageScreen(answer),
+    headline: `The factory can take it. Risk: ${answer.tier.level}. Spent: ${spent(record.data)}.`,
+  });
   const { key } = record.data;
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
@@ -191,34 +224,28 @@ async function askTriage(term, record, answer) {
   }
 }
 
-/** Keeps the answer as a page the operator can open. */
-async function writeAnswer(record, answer) {
-  const { key, title } = record.data;
-  const parts = [["Problem", answer.problem], ["Fix", answer.fix], ["Proof", answer.proof],
-    ["Watch out", answer.watchOut.map((text) => `- ${oneLine(text)}`).join("\n") || "Nothing."],
-    ...triageDetails(answer)];
-  const body = parts.map(([heading, text]) => `## ${heading}\n\n${plain(text, 5000)}\n`).join("\n");
-  await writeFile(record.path("triage.md"), `# ${key}: ${oneLine(title)}\n\n${body}`);
-}
-
 /** Shows the proven failure. Nothing is asked: the fix can start. */
 async function showReproduce(term, record, { answer, checked }) {
-  const { data } = record;
-  const parts = [["The test", answer.scenario], ["The result", answer.result],
-    ["Watch out", answer.watchOut.map((text) => `- ${oneLine(text)}`).join("\n") || "Nothing."],
-    ...reproduceDetails(answer, checked.failures)];
-  const body = parts.map(([heading, text]) => `## ${heading}\n\n${plain(text, 5000)}\n`).join("\n");
-  await writeFile(record.path("reproduce.md"), `# ${data.key}: ${oneLine(data.title)}\n\n${body}`);
-  term.say();
-  term.title(`${data.key}  ${oneLine(data.title)}`);
-  term.say(`The bug is reproduced: a new test fails because of it. Spent so far: ${spent(data)}.\n`);
-  term.field("Test", answer.scenario);
-  term.field("Result", answer.result);
-  if (answer.watchOut.length > 0) {
-    term.say("\n  Watch out");
-    for (const text of answer.watchOut) term.item(text);
-  }
-  term.say(`\n  Details   ${record.path("reproduce.md")}\n  The test  ${record.path("reproduce.patch")}`);
+  const screen = { fields: [["Test", answer.scenario], ["Result", answer.result]], watchOut: answer.watchOut };
+  await writePage(record, "reproduce.md", { ...screen, details: reproduceDetails(answer, checked.failures) });
+  showResult(term, record, {
+    ...screen,
+    headline: `The bug is reproduced: a new test fails because of it. Spent so far: ${spent(record.data)}.`,
+    files: [["Details", "reproduce.md"], ["The test", "reproduce.patch"]],
+  });
+}
+
+async function showFix(term, record, { answer, checked }) {
+  const screen = {
+    fields: [["Change", answer.change], ["Effect", answer.effect], ["Checked", checked.checks.join(" ")]],
+    watchOut: answer.watchOut,
+  };
+  await writePage(record, "fix.md", { ...screen, details: fixDetails(answer, checked.checks) });
+  showResult(term, record, {
+    ...screen,
+    headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
+    files: [["Details", "fix.md"], ["The fix", "fix.patch"]],
+  });
 }
 
 /** Has the stage run to its end? Resolves to false when it stopped or waits for the operator. */
@@ -252,7 +279,9 @@ async function decide({ term, record, config }, outside) {
   const { data } = record;
   if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)) return 3;
   const { result } = data.stages.triage;
-  if (result.answer) await writeAnswer(record, result.answer);
+  if (result.answer) {
+    await writePage(record, "triage.md", { ...triageScreen(result.answer), details: triageDetails(result.answer) });
+  }
   const refusal = result.refusal ?? refusalFromAnswer(result.answer);
   if (refusal) {
     data.outcome = { state: "refused", by: "factory", reason: refusal };
@@ -279,7 +308,10 @@ async function decide({ term, record, config }, outside) {
   return 0;
 }
 
-/** The Reproduce stage, whose failure to reproduce ends the run once the operator agrees. */
+/**
+ * The Reproduce stage, whose failure to reproduce ends the run once the operator agrees. Resolves to the exit code
+ * when the run goes no further.
+ */
 async function prove({ term, record, config }, outside) {
   const { data } = record;
   if (!await finishStage({ term, record, config, id: "reproduce", label: "Reproduce", run: reproduce }, outside)) {
@@ -287,9 +319,8 @@ async function prove({ term, record, config }, outside) {
   }
   const { result } = data.stages.reproduce;
   if (result.answer.outcome === "done") {
-    await showReproduce(term, record, result);
-    term.say("\nThe next stages are not built yet; nothing was written to JIRA or GitHub.");
-    return 0;
+    if (!data.stages.fix?.result) await showReproduce(term, record, result);
+    return undefined;
   }
   term.say();
   term.title(`${data.key}  ${oneLine(data.title)}`);
@@ -308,9 +339,17 @@ async function prove({ term, record, config }, outside) {
   return choice === "e" ? 0 : 3;
 }
 
+/** The Fix stage and its checks. Resolves to the exit code. */
+async function repair({ term, record, config }, outside) {
+  if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) return 3;
+  await showFix(term, record, record.data.stages.fix.result);
+  term.say("\nThe next stages are not built yet; nothing was written to JIRA or GitHub.");
+  return 0;
+}
+
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. Resolves to the exit code:
- * 0 when the issue is refused or its bug reproduced, 3 when the run stopped or waits for the operator.
+ * 0 when the issue is refused or its bug fixed, 3 when the run stopped or waits for the operator.
  */
 export async function runIssue(key, term, { restart = false } = {}, outside = world) {
   checkKey(key);
@@ -319,6 +358,7 @@ export async function runIssue(key, term, { restart = false } = {}, outside = wo
     if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
     if (restart) await archiveRecord(key, outside.root);
     const record = await openRecord(key, outside.root);
-    return await decide({ term, record, config }, outside) ?? prove({ term, record, config }, outside);
+    const context = { term, record, config };
+    return await decide(context, outside) ?? await prove(context, outside) ?? repair(context, outside);
   }, outside.root);
 }
