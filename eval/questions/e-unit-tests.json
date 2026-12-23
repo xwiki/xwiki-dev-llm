@@ -5,8 +5,8 @@
     "question": "I'm writing a JUnit 5 test that needs a scratch folder to unzip some files into. Is it fine to just use JUnit's built-in temp folder injection or File.createTempFile / java.io.tmpdir, and if not, what should I use instead, and how do I get one folder shared across the whole class versus a fresh one per test method?",
     "kind": "fact",
     "key_points": [
-      "Don't use the system temp directory or JUnit 5's @TempDir, since @TempDir also uses the system temp dir. The reasons: leftover data, shared state that breaks other tests, and Jenkins errors when files are created or removed outside the workspace",
-      "Use the @XWikiTempDir annotation instead. It creates a unique temporary directory inside Maven's target directory",
+      "@XWikiTempDir works on every branch. JUnit 5's @TempDir and File.createTempFile() use the system temp directory, which the XWiki parent POM sets to target/ only since 18.5.0: with an older branch or parent POM don't use them, since files left outside the workspace break other tests and make Jenkins fail",
+      "@XWikiTempDir creates a unique temporary directory inside Maven's target directory",
       "The test class needs @ComponentTest (or @OldcoreTest), or @ExtendWith(XWikiTempDirExtension.class)",
       "On a static File field you get one directory per test class. On an instance field you get a new one per test. On a test method parameter you get one just for that test"
     ],

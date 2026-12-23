@@ -52,28 +52,16 @@ in `xwiki-commons-tool-verification-resources`.
 
 ## Comment formatting
 
-- **A Javadoc comment is always multi-line, never the one-line `/** text */` form** — even for a
-  single sentence on a private constant, and even in a test:
-
-  ```java
-  /**
-   * Characters that might break the layout.
-   */
-  private static final Pattern BAD_CHARACTERS = …;
-  ```
-
-  Checkstyle fails the build on the one-line form (`RegexpSinglelineJava` in `checkstyle.xml` and
-  `checkstyle-test.xml`). Where the parent POM predates that check (an older contrib extension),
-  **convert the one-line comments of the files you touch as part of your change.**
+**A Javadoc comment is always multi-line, never the one-line `/** text */` form** — even for a single
+sentence on a private constant, and even in a test.
 
 ## File encoding
 
 - **Java sources (main, test, AspectJ): UTF-8, non-ASCII allowed** — except invisible or ambiguous
   characters (controls other than tab/LF/CR, U+00A0, U+00AD, zero-width, bidi controls, BOM), which
-  must be written `\uXXXX`: they hide bugs or malicious code from review. Checkstyle enforces it.
+  must be written `\uXXXX`: they hide bugs or malicious code from review.
 - **`.properties` files, translation bundles included: ISO-8859-1**, the encoding they are loaded
-  with; anything outside it is written `\uXXXX`. Checkstyle fails the build on a UTF-8 one. The
-  repos' `.editorconfig` declares both rules, but agents do not honor it.
+  with; anything outside it is written `\uXXXX`.
 - **Wiki document sources: UTF-8.**
 - Other XML files declare their encoding in the `<?xml?>` header, UTF-8 whenever possible; all other
   textual resources are UTF-8 with as few non-ASCII characters as possible.

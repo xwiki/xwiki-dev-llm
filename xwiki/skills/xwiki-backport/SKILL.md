@@ -75,26 +75,10 @@ exactly how a merged batch of backports can leave a green-looking branch that no
 
 ### 3.B — Java-language / API level
 
-A newer source branch targets a newer JDK than an older target branch, so cherry-picked code may use
-APIs the target's Java level does not have. It compiles on the source (green source CI) and fails
-**only** on the older branch. Determine the target's Java level (§1) and scan the cherry-picked code
-for newer-than-target APIs, downgrading them to the branch-supported equivalent.
-
-Classic offender — **Java 21 `SequencedCollection`** methods on a `List`/`Collection`, absent on
-Java 17:
-- `list.getFirst()` → `list.get(0)`
-- `list.getLast()`  → `list.get(list.size() - 1)`
-- `list.reversed()`, `list.addFirst(...)`, `list.removeLast()` → the pre-21 idiom.
-
-```
-git grep -nE "\.(getFirst|getLast|reversed|addFirst|addLast|removeFirst|removeLast)\(" -- '**/*.java'
-```
-
-⚠ Filter by the **receiver's type**: the same method names exist (and are fine) on `Deque`,
-`LinkedList`, `Comparator.reversed()`, and JAX-RS `MultivaluedMap`/headers — those predate Java 21.
-Only `List`/`Collection` receivers are the Java-21 additions to change. A method reference like
-`ping.getDate().getFirst()` on a **domain** type is also fine. When in doubt, the compile in §5 is
-the arbiter.
+Cherry-picked code may use APIs newer than the target's Java level (§1): only the older branch fails to
+compile. Replace them with the older equivalent; the classic case is Java 21's `SequencedCollection` on a
+`List`, absent on Java 17: `list.getFirst()` → `list.get(0)`, `list.getLast()` →
+`list.get(list.size() - 1)`.
 
 ### 3.C — Conflict resolution (when the cherry-pick does conflict)
 

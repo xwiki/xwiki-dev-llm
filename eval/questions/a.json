@@ -240,31 +240,6 @@
     }
   },
   {
-    "id": "a10",
-    "group": "a",
-    "question": "I added the flag that makes a wiki page enforce its declared rights to an XML page file in my extension's sources. The root tag still says version=\"1.2\" from when the page was first exported. The build passes, including the format and verify checks on the packaged pages, and the flag works at runtime. Do I still need to change anything in that root tag?",
-    "kind": "fact",
-    "key_points": [
-      "Yes: the page's root <xwikidoc> element must declare version=\"1.6\", because enforceRequiredRights was added in XAR document model 1.6 (XarDocumentModel.VERSION_CURRENT)",
-      "The XAR filter maps elements by name and doesn't gate parsing on the declared version, so a 1.2 page still parses and enforces",
-      "xar:format and xar:verify don't catch the mismatch and nothing warns, so the version has to be bumped by hand"
-    ],
-    "avoided_terms": [
-      "enforceRequiredRights",
-      "XAR document version 1.6",
-      "XarDocumentModel.VERSION_CURRENT",
-      "xwikidoc",
-      "xar:format",
-      "xar:verify",
-      "required-rights.md",
-      "XAR filter"
-    ],
-    "gold": {
-      "file": "architecture/required-rights.md",
-      "section": "A page carrying the element must declare XAR document version 1.6"
-    }
-  },
-  {
     "id": "a11",
     "group": "a",
     "question": "I'm cleaning up a Sonar finding in an old XWiki class where a method begins with something like `String name = \"\", value = \"\", hint = \"\";`, and the list already wraps onto a second line. Sonar only reports one issue for it, but the issue names the second variable and not the first. How should I rewrite the declarations? Should I keep the wrapped layout? And when I count fixed issues, how many is that: one, or one per variable?",

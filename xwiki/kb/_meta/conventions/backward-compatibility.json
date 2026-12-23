@@ -55,7 +55,6 @@
       "questions": [
         "How long can I keep an @Unstable annotation on a new API method?",
         "When must I remove @Unstable from a newly introduced class or method?",
-        "What does the build check about @Unstable and @since tags?",
         "Do I put @Unstable and @since on each new method I add to an existing class, or only on the class?",
         "Does a new method on a class that is already @Unstable also need its own @Unstable and @since?"
       ],
@@ -101,7 +100,7 @@
         "Should a Revapi ignore go in the parent pom or in the module that changed?",
         "What does combine.children=\"append\" do for my Revapi ignore when I declare it in an extension's module pom?",
         "Which parent pom in xwiki-platform, xwiki-commons or xwiki-rendering should my Revapi ignore go in?",
-        "Which versions do I list in the observedInVersions attachment of a Revapi ignore, and why does the Enforcer reject it?"
+        "Which versions do I list in the observedInVersions attachment of a Revapi ignore?"
       ],
       "aliases": [
         "criticality highlight documented allowed",
@@ -138,16 +137,16 @@
       "**/pom.xml"
     ]
   },
-  "source_hash": "8d07c09cbfe3ade99dbdfd17396d070028cb55213d0945f4e345c1566133be3e",
+  "source_hash": "ea54d0a3901764671bee77d7a525442a612ecaf35f42b0523627295b275664fb",
   "file_hash": "3d2051700906c9f3ea68d34ae59e85e07516b3cf335c250330c0ff5b052faf04",
   "section_hashes": {
     "Backward compatibility policy": "bb7744026eafa23f8e4ba42875c5c43dd5807f0281ee43e3926f5f9a5a98c4ca",
     "Who may use `internal` packages": "725ffc6e4098320855a4cd9db181d55cacfd0fb689c3cc593b69391b06e7b31b",
     "Test code is not API": "da617ebe5a47da2765688581a34fc9134761a1b8d778cbba0e7b9c9db8f4934b",
-    "`@Unstable` annotation": "404e6d1555a970069125e1b1e4e36dc9bd44556035081e1db1b230d6d6bd3ddc",
+    "`@Unstable` annotation": "c7f012301e64625e6d9000d3b9ddd17779bc5617668608456dfa05719af323af",
     "Evolving an interface without breaking it": "40b5a2f6d264c0f5a3ca2656454e6363674294ad4fa3b2597e30ba71ca15c80c",
     "Deprecation": "a79902b33edb38c28de90248fb0c913e0d4af76212730c1bf9d641fd0b836bfd",
-    "Choosing the `<criticality>` of a Revapi ignore": "f8bf435302f132a6a961d55e8dfaff73daf1c411e3ecff7d4bd2d7273cc21149",
+    "Choosing the `<criticality>` of a Revapi ignore": "041e0b61835eed74bdb36491d48e1ccff71923e8d67d009cb6ff2965861d9df9",
     "Where Revapi does and does not look": "3b4a8d84476ff58c7bf013ca3a9bd82eab133a50bf46bf57ff4c8962dda14a28"
   }
 }

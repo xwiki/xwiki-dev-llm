@@ -288,7 +288,8 @@ def lint(mod):
             if cap and re.search(r'\d+\.\d+', cap.group(1)):
                 problems.append(f'{name}: caption used for a version: {cap.group(1)!r}')
 
-        referenced = set(re.findall(r'reference="([^"]+)"', strip_verbatim(p['content'])))
+        # `other-page.WebHome@shot.png` shows an image attached to another page: nothing to declare here.
+        referenced = {r for r in re.findall(r'reference="([^"]+)"', strip_verbatim(p['content'])) if '@' not in r}
         declared = set(p['attachments'])
         if referenced - declared:
             problems.append(f'{name}: referenced but not declared: {sorted(referenced - declared)}')

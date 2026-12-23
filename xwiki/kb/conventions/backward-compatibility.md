@@ -57,9 +57,6 @@ is already `@Unstable`. Lifecycle rules:
 - An API may stay `@Unstable` for at most **one full release cycle**. E.g. an unstable API added in
   N.1 must come out of unstability before N+2 Milestone 1.
 - Removing it earlier, once the API is considered stable, is encouraged; deprecation then applies.
-- The build **enforces** both halves automatically: it fails when an `@Unstable` has outlived its
-  cycle, and it checks that a correctly-formatted `@since` is present (that tag is what dates the
-  annotation).
 
 ## Evolving an interface without breaking it
 
@@ -144,9 +141,7 @@ root pom does), put `combine.children="append"` on `<analysisConfiguration>`, or
 
 **Which releases it targets** — each difference lists the releases first containing the change, one per
 branch it is backported to (`19.0.0-rc-1,18.10.2`), in an `observedInVersions` entry of the `<attachments>` of
-its `<item>` or of its `<revapi.differences>` group (the item's wins). The Enforcer fails the build when one
-lists none, a non-release version, or none above `xwiki.compatibility.previous.version` and up to the project
-version (stale, or missing this branch).
+its `<item>` or of its `<revapi.differences>` group (the item's wins).
 
 ## Where Revapi does and does not look
 
