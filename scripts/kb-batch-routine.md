@@ -55,6 +55,10 @@ first eligible entry's target, plus the next target when the first has fewer tha
   file that shows it, and the page fix listed under `## For a committer`. A page that is partly wrong
   keeps the fact as the code states it, and its gold says so (README, "Gold checked against the code").
   Batch 1 had a stale page as gold: its fact scored 0 against a model that was right.
+- **Against the build.** A fact a tool can decide, or already enforces (*Not checkable*,
+  `xwiki/skills/xwiki-knowledge/references/automated-checks.md`), is `dropped`, "build check: <tool>", and
+  listed under `## For a committer` with the check it needs. Create no issue. One only partly checkable
+  stays, cut to its judgment part.
 - **Against this repo.** A fact a KB topic or skill already states is `dropped`, "already in
   <file>#<section>". A claim that another file here is wrong is checked on `origin/master` before it is
   reported: batch 1 reported one that was already fixed.

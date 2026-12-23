@@ -186,6 +186,10 @@ Inside `xwiki/`:
   3. **It is as short as it can be**, the text around it included.
 
   Then set the entry to the new size plus about 10%, and say in the commit message why the three hold.
+- **A rule a tool can decide is a check, not prose.** For a rule about XWiki code, that is the *Not
+  checkable* item of the `xwiki-knowledge` gate; a rule about this repository goes in
+  `scripts/validate.mjs` or a unit test instead of this file or a routine prompt. A review asks it of
+  every rule a pull request adds.
 - **State the goal, a constraint or a non-obvious fact — not the steps.** The model picks the method
   once it knows what must hold and what it cannot guess (a shared stash, a mangling CLI). Give steps
   only where it would otherwise get them wrong: a fragile or irreversible operation, or a convention
