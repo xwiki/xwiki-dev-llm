@@ -97,6 +97,52 @@ export function modulesOf(changes, exists) {
   return modules.has(".") ? ["."] : [...modules].sort();
 }
 
+/**
+ * The unit tests that a change adds, as `{ class, method }`, without those of `proven`. The names come from the text
+ * of the change, so some may be helpers: only a report tells what is a test.
+ */
+export function addedTests(changes, proven) {
+  return changes.flatMap(({ path, status, added }) => {
+    const name = /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".");
+    if (!name || status === "D" || isFunctional(path)) return [];
+    const methods = added.map((line) => /^\s*(?:(?:public|protected|final)\s+)*void\s+(\w+)\s*\(/.exec(line)?.[1]);
+    return [...new Set(methods.filter(Boolean))].map((method) => ({ class: name, method }));
+  }).filter((test) => !proven.some(({ class: name, method }) => name.split("$")[0] === test.class
+    && method === test.method));
+}
+
+/** The files to put on the unfixed code to run the new tests there. */
+export const testFiles = (changes) => changes.map(({ path }) => path).filter((path) => isTest(path) || isPom(path));
+
+/**
+ * Runs the new tests in the sandbox `name`, on the unfixed code, where a test of the fix must fail. One that passes
+ * says nothing about the fix, so the session must have said in `guards` what it is for. Resolves to
+ * `{ log, check }`, plus `problem` when one was not explained.
+ */
+export async function checkNewTests(name, { tests, modules, guards }, runner = run) {
+  const classes = [...new Set(tests.map((test) => test.class))];
+  const { code, output: log, reports } = await maven(name, CHECKOUT,
+    ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...modules[0] === "." ? [] : ["-pl", modules.join(",")], "-am",
+      `-Dtest=${classes.join(",")}`, "-Dsurefire.failIfNoSpecifiedTests=false"], "surefire", runner);
+  const ran = tests.map((test) => ({ test, results: reports.filter((result) =>
+    isOf({ ...test, class: result.class }, result) && result.class.split("$")[0] === test.class) }))
+    .filter(({ results }) => results.length > 0);
+  if (ran.length === 0) {
+    return { log, check: code === 0 ? "No new test was found to run on the unfixed code."
+      : "The new tests could not be run on the unfixed code: it does not build with them." };
+  }
+  const green = ran.filter(({ results }) => !results.some(failed)).map(({ test }) => test);
+  const silent = green.filter((test) => !guards.some((guard) => guard.why && guard.test.endsWith(`#${test.method}`)));
+  if (silent.length > 0) {
+    return { log, problem: "These new tests pass without the fix, so they do not test it: "
+      + `${silent.map(named).join(", ")}. `
+      + "Make them fail without it. If one is there to keep what already works, say so in guards." };
+  }
+  const red = ran.length - green.length;
+  return { log, check: `Without the fix, ${red} of the ${ran.length} other new tests fail`
+    + `${green.length > 0 ? "; the others keep what already works." : ", as they must."}` };
+}
+
 const failed = ({ state }) => state === "failed" || state === "error";
 const errorsOf = (output) => output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 40).join("\n");
 

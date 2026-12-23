@@ -37,6 +37,12 @@
       "budgetUsd": 10,
       "minutes": 120,
       "attempts": 5
+    },
+    "review": {
+      "model": "opus",
+      "budgetUsd": 4,
+      "minutes": 40,
+      "rounds": 2
     }
   },
   "allowedAccess": []

@@ -1,5 +1,5 @@
-// `factory run <KEY>`: today, Triage, the operator's decision on it, Reproduce, the fix with its checks, and the
-// operator's review of it.
+// `factory run <KEY>`: today, Triage, the operator's decision on it, Reproduce, the fix with its checks, its review by
+// another session, then by the operator.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -10,7 +10,12 @@ import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./re
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
-import { limitPatch, openCopy, openEditor, proofChanged, readEdits, reviewFix, showDiff } from "./review.mjs";
+import {
+  askedBefore, comparePatches, limitPatch, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
+} from "./review.mjs";
+import {
+  REVIEW_ANSWER, addFindings, describeFinding, openFindings, reviewerDetails, reviewerPrompt,
+} from "./reviewer.mjs";
 import {
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
@@ -24,7 +29,9 @@ import {
   TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
   triagePrompt,
 } from "./triage.mjs";
-import { modulesOf, problemWithFix, raisedTier, verify } from "./verify.mjs";
+import {
+  addedTests, checkNewTests, modulesOf, problemWithFix, raisedTier, testFiles, verify,
+} from "./verify.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
 const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
@@ -92,7 +99,7 @@ async function prepare(name, { folder, url, plugin = true }) {
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, checkout, prepare,
   takeRefusals, allowAccess, runSession, removeSandbox, takePatch, readChanges, sendPatch,
-  sendImages, checkRed, verify, limitPatch, openCopy, readEdits, showDiff, openEditor,
+  sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy, readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR,
 };
 
@@ -178,7 +185,8 @@ async function fix({ term, record, config }, outside) {
   const prompt = await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
     previous,
-  }, sent);
+    // The operator's last review is in `sent`, unless the reviewer sent the fix back since.
+  }, sent && { ...sent, before: askedBefore(data.review).slice(0, sent.findings ? undefined : -1) });
   term.say(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
@@ -187,7 +195,7 @@ async function fix({ term, record, config }, outside) {
     const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
     term.say("Fix: the test of the bug changed, running it on the unfixed code…");
     const { problem } = await inCleanSandbox({ record, folder, url, patch: tests, logName: `fix-red-${round}.log` },
-      (clean) => outside.checkRed(clean, reproduced.tests), outside);
+      (clean) => outside.checkRed(clean, reproduced.tests, addedTests(changes, reproduced.tests)), outside);
     if (problem) return `You changed the Reproduce test, and it no longer proves the bug. ${problem}`;
     await writeFile(record.path("reproduce.patch"), tests);
     proven = changes.filter(({ path }) => proven.some((file) => file.path === path));
@@ -203,12 +211,25 @@ async function fix({ term, record, config }, outside) {
       ?? (proofChanged(changes, proven) ? await proveAgain({ base, patch, changes, round }) : undefined);
     if (problem) return { problem };
     const hasPom = (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
+    const tests = addedTests(changes, reproduced.tests);
+    let without = {};
+    if (tests.length > 0) {
+      term.say("Fix: running the other new tests on the unfixed code…");
+      const files = testFiles(changes);
+      const onlyTests = await outside.limitPatch(folder, base, patch, files);
+      const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), hasPom);
+      without = await inCleanSandbox({ record, folder, url, patch: onlyTests, logName: `fix-without-${round}.log` },
+        (clean) => outside.checkNewTests(clean, { tests, modules, guards: answer.guards ?? [] }), outside);
+      if (without.problem) return without;
+    }
     const { functionalTests } = answer;
-    return inCleanSandbox({ record, folder, url, patch, logName: `fix-check-${round}.log` }, async (clean) => {
-      if (functionalTests.length > 0) await outside.sendImages(clean, config.images);
-      return outside.verify(clean,
-        { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.say });
-    }, outside);
+    const result = await inCleanSandbox({ record, folder, url, patch, logName: `fix-check-${round}.log` },
+      async (clean) => {
+        if (functionalTests.length > 0) await outside.sendImages(clean, config.images);
+        return outside.verify(clean,
+          { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.say });
+      }, outside);
+    return without.check ? { ...result, checks: [without.check, ...result.checks] } : result;
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
@@ -217,6 +238,42 @@ async function fix({ term, record, config }, outside) {
       term, record, config, id: "fix", label: "Fix", name, prompt, schema: FIX_ANSWER, tools: WRITE_TOOLS,
       check: (answer, round) => check(answer, { base, round }),
     }, outside);
+  }, outside);
+}
+
+/** The Review stage: a session that did not write the fix, and is not told why it is as it is. */
+async function critique({ term, record, config }, outside) {
+  const { data } = record;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const patch = await readFile(record.path("fix.patch"));
+  const { reproduce: { result: proof }, fix: { result: { answer: fixed, checked } } } = data.stages;
+  const reviewer = data.reviewer ??= { findings: [], rounds: 0 };
+  const before = reviewer.last && await readFile(record.path(reviewer.last));
+  const prompt = await reviewerPrompt({
+    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")),
+    evidence: {
+      testsOfTheBug: proof.answer.tests, failuresBeforeTheFix: proof.checked.failures, checks: checked.checks,
+    },
+    operatorAsked: askedBefore(data.review),
+    ...before ? {
+      earlier: { findings: reviewer.findings, authorSays: fixed.replies ?? [] },
+      changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
+    } : {},
+  });
+  term.say(`${data.key}  ${oneLine(data.title)}\nReview: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-review`;
+  return inSandbox(name, { record, config, folder, url }, async () => {
+    await outside.sendPatch(name, patch);
+    const result = await stageSession({
+      term, record, config, id: "review", label: "Review", name, prompt, schema: REVIEW_ANSWER, tools: READ_TOOLS,
+    }, outside);
+    if (result.stopped) return result;
+    reviewer.rounds += 1;
+    reviewer.proof = result.answer.proof;
+    reviewer.last = `reviewed-${data.stages.review.attempts}.patch`;
+    await writeFile(record.path(reviewer.last), patch);
+    return { ...result, added: addFindings(reviewer.findings, result.answer).map(({ number }) => number) };
   }, outside);
 }
 
@@ -256,19 +313,29 @@ async function showReproduce(term, record, { answer, checked }) {
 }
 
 async function showFix(term, record, { answer, checked }) {
+  const { reviewer } = record.data;
   const screen = {
     fields: [["Change", answer.change], ["Effect", answer.effect], ["Checked", checked.checks.join(" ")]],
-    watchOut: answer.watchOut,
+    watchOut: [
+      ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
+      ...answer.watchOut,
+    ],
   };
-  await writePage(record, "fix.md", { ...screen, details: fixDetails(answer, checked.checks) });
+  await writePage(record, "fix.md",
+    { ...screen, details: [...reviewerDetails(reviewer), ...fixDetails(answer, checked.checks)] });
   showResult(term, record, {
     ...screen,
     headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
     files: [["Details", "fix.md"], ["The fix", "fix.patch"]],
   });
   if (answer.replies?.length > 0) {
-    term.say("\n  Your comments");
+    term.say("\n  What was asked");
     for (const { comment, reply } of answer.replies) term.item(`${comment}: ${reply}`);
+  }
+  if (reviewer) {
+    const open = openFindings(reviewer.findings);
+    term.say(open.length > 0 ? "\n  The reviewer says" : "\n  The reviewer has nothing left to say.");
+    for (const finding of open) term.item(describeFinding(finding));
   }
 }
 
@@ -363,11 +430,37 @@ async function prove({ term, record, config }, outside) {
   return choice === "e" ? 0 : 3;
 }
 
-/** The Fix stage, its checks and the operator's review, as often as they send it back. Resolves to the exit code. */
+/**
+ * Has another session review the fix, and sends it back when it found something important. Resolves to "sent",
+ * "stopped", or "ready" for the operator.
+ */
+async function reviewAlone({ term, record, config }, outside) {
+  const { data } = record;
+  if (!await finishStage({ term, record, config, id: "review", label: "Review", run: critique }, outside)) {
+    return "stopped";
+  }
+  const { added } = data.stages.review.result;
+  const found = openFindings(data.reviewer.findings).filter(({ number }) => added.includes(number));
+  if (data.reviewer.rounds >= config.stages.review.rounds || !found.some(({ severity }) => severity === "important")) {
+    return "ready";
+  }
+  term.say("\nThe reviewer found something important, so the fix goes back:");
+  for (const finding of found) term.item(describeFinding(finding));
+  data.review ??= { round: 1, comments: "" };
+  await sendBack(record, await readFile(record.path("fix.patch")), { findings: found });
+  return "sent";
+}
+
+/** The Fix stage, its checks and its reviews, as often as it is sent back. Resolves to the exit code. */
 async function repair({ term, record, config }, outside) {
   const { data } = record;
   for (;;) {
     if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) return 3;
+    if (!data.review?.approved) {
+      const verdict = await reviewAlone({ term, record, config }, outside);
+      if (verdict === "stopped") return 3;
+      if (verdict === "sent") continue;
+    }
     await showFix(term, record, data.stages.fix.result);
     const decision = data.review?.approved ? "approved" : await reviewFix({ term, record }, outside);
     if (decision === "approved") {

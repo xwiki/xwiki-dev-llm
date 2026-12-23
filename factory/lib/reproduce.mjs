@@ -47,9 +47,10 @@ export function problemWithFiles(answer, files) {
 
 /**
  * Judges a build of the unfixed code with the new tests, whose test failures do not stop Maven. Resolves to
- * `{ failures }` when every named test fails on an assertion and nothing else fails, or to `{ problem }`.
+ * `{ failures }` when every named test fails on an assertion and nothing else fails, or to `{ problem }`. The tests of
+ * `others` may fail too: they are judged elsewhere.
  */
-export function judgeRed(tests, { code, reports, output }) {
+export function judgeRed(tests, { code, reports, output }, others = []) {
   const errors = output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 30).join("\n");
   const failures = [];
   for (const test of tests) {
@@ -64,9 +65,9 @@ export function judgeRed(tests, { code, reports, output }) {
     if (!failed) return { problem: `${named(test)} does not fail on today's code: it ${results[0].state}.` };
     failures.push({ test: named(test), message: failed.message });
   }
-  const others = reports.filter((result) => ["failed", "error"].includes(result.state)
-    && !tests.some((test) => isOf(test, result)));
-  if (others.length > 0) return { problem: `Other tests fail too: ${others.map(named).join(", ")}.` };
+  const unexpected = reports.filter((result) => ["failed", "error"].includes(result.state)
+    && ![...tests, ...others].some((test) => isOf(test, result)));
+  if (unexpected.length > 0) return { problem: `Other tests fail too: ${unexpected.map(named).join(", ")}.` };
   if (code !== 0) return { problem: `The tests fail as they should, but the build has another error.\n${errors}` };
   return { failures };
 }
@@ -75,12 +76,12 @@ export function judgeRed(tests, { code, reports, output }) {
  * Runs the new tests on the unfixed code, in the sandbox `name`: first with all the others of their modules,
  * then alone, since a test that fails only sometimes proves nothing.
  */
-export async function checkRed(name, tests, runner = run) {
+export async function checkRed(name, tests, others = [], runner = run) {
   const modules = [...new Set(tests.map(({ module }) => module))].join(",");
   const build = (...options) => maven(name, CHECKOUT,
     ["-Plegacy", "-Dmaven.test.failure.ignore=true", "-pl", modules, "-am", ...options], "surefire", runner);
   const all = await build();
-  const first = judgeRed(tests, all);
+  const first = judgeRed(tests, all, others);
   if (first.problem) return { ...first, log: all.output };
   const only = tests.map(({ class: name_, method }) => `${name_}#${method}`).join(",");
   const alone = await build(`-Dtest=${only}`, "-Dsurefire.failIfNoSpecifiedTests=false");

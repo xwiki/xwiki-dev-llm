@@ -8,8 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { factoryRoot } from "./record.mjs";
+import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git, readChanges } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
+import { plain } from "./terminal.mjs";
 
 const VIEWER = fileURLToPath(new URL("../review/", import.meta.url));
 
@@ -90,24 +92,44 @@ async function installViewer(root, say, runner) {
   return join(folder, "node_modules", "difit", "dist", "cli", "index.js");
 }
 
-/** The comments in what the viewer prints when it ends; empty when there is none. */
-export function readComments(output) {
+/** A finding as a comment of the viewer: what it takes, and what it prints when nobody answered it. */
+function note(finding) {
+  // What the viewer would read as the end of the comment, or as a suggested change.
+  const detail = plain(finding.detail).replace(/^=+$/gm, "").replaceAll("```", "'''").trim();
+  const body = `Reviewer, ${describeFinding(finding)}\n\n${detail}`;
+  return {
+    argument: JSON.stringify({ type: "thread", filePath: finding.path, position: { side: "new", line: finding.line },
+      body }),
+    printed: `${finding.path}:L${finding.line}\n${body}`,
+  };
+}
+
+/**
+ * The operator's comments in what the viewer prints when it ends; empty when there is none. A finding of the reviewer
+ * is left out, unless they answered it.
+ */
+export function readComments(output, notes = []) {
   const [, comments = ""] = /Comments from review session:\n=+\n([\s\S]*)\n=+\nTotal comments: \d+/.exec(output) ?? [];
-  return comments.trim();
+  return comments.split("\n=====\n").map((comment) => comment.trim())
+    .filter((comment) => !notes.some(({ printed }) => printed.trim() === comment)).join("\n=====\n");
 }
 
 /**
  * Shows the fix in the browser until the operator closes the page, or presses Ctrl+C, and resolves to their
- * comments as text. `fresh` forgets those of an earlier review, which the browser keeps.
+ * comments as text. `fresh` forgets those of an earlier review, which the browser keeps. The reviewer's `findings` are
+ * shown on their lines.
  */
-export async function showDiff(folder, { fresh, say, root = factoryRoot(), options = [], program }) {
+export async function showDiff(folder, { fresh, findings = [], say, root = factoryRoot(), options = [], program }) {
   const viewer = program ?? await installViewer(root, say, run);
+  // The viewer does not start with a line that cannot exist. Such a finding is shown in the terminal only.
+  const notes = findings.filter(({ path, line }) => path && line >= 1).map(note);
   // Ctrl+C reaches the viewer too, which then prints the comments: the run must outlive it to read them.
   const ignore = () => {};
   process.on("SIGINT", ignore);
   try {
     return await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, [viewer, ".", ...fresh ? ["--clean"] : [], ...options],
+      const child = spawn(process.execPath, [viewer, ".", ...fresh ? ["--clean"] : [],
+        ...notes.flatMap(({ argument }) => ["--comment", argument]), ...options],
         { cwd: folder, stdio: ["ignore", "pipe", "pipe"] });
       let output = "";
       let errors = "";
@@ -126,7 +148,7 @@ export async function showDiff(folder, { fresh, say, root = factoryRoot(), optio
       });
       child.on("error", reject);
       child.on("close", (code) => {
-        if (code === 0) resolve(readComments(output));
+        if (code === 0) resolve(readComments(output, notes));
         else reject(new Error(`The diff viewer failed (${code}): ${errors.trim()}`));
       });
     });
@@ -152,6 +174,24 @@ export function openEditor(command, folder) {
 export const proofChanged = (changes, proof) => proof.some(({ path, id }) => /(^|\/)src\/test\//.test(path)
   && changes.find((change) => change.path === path)?.id !== id);
 
+/** What changed between two patches of the commit `base`, as text. */
+export async function comparePatches(checkout, base, before, after, runner = run) {
+  const temporary = await mkdtemp(join(tmpdir(), "factory-index-"));
+  try {
+    const env = { GIT_INDEX_FILE: join(temporary, "index") };
+    const trees = [];
+    for (const patch of [before, after]) {
+      await git(checkout, ["read-tree", base], { env }, runner);
+      await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
+      trees.push((await git(checkout, ["write-tree"], { env }, runner)).toString().trim());
+    }
+    const options = ["-r", "--patch", "--no-ext-diff", "--no-textconv", "--no-color"];
+    return (await git(checkout, ["diff-tree", ...options, ...trees], {}, runner)).toString();
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
 /** The part of `patch` that concerns `paths`. */
 export async function limitPatch(checkout, base, patch, paths, runner = run) {
   const temporary = await mkdtemp(join(tmpdir(), "factory-index-"));
@@ -170,6 +210,26 @@ export async function limitPatch(checkout, base, patch, paths, runner = run) {
 const hash = (content) => createHash("sha256").update(content).digest("hex");
 
 /**
+ * Sends a fix back to the Fix stage, which then has no result any more. `patch` is what it starts from, and `sent`
+ * what is asked.
+ */
+export async function sendBack(record, patch, sent) {
+  const { stages, review } = record.data;
+  review.sentPatch = `review-${review.round}.patch`;
+  await writeFile(record.path(review.sentPatch), patch);
+  review.sent = sent;
+  review.round += 1;
+  review.previous = stages.fix.result.answer;
+  delete stages.fix.result;
+  delete stages.review?.result;
+  await record.save();
+}
+
+/** What the operator asked in the earlier reviews of the run: the next stages must not undo it. */
+export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, more, edits }) =>
+  [comments, more, edits].filter(Boolean).join("\n\n"));
+
+/**
  * Asks the operator about the fix until they decide. Resolves to "approved", "later", or "sent": the Fix
  * stage then has no result any more, and `record.data.review.sent` says what the operator wants.
  */
@@ -180,7 +240,9 @@ export async function reviewFix({ term, record }, outside) {
   const folder = record.path("review");
   if (review.copy !== hash(fix) || !existsSync(folder)) {
     const unsent = record.path(`review-${review.round}-unsent.patch`);
-    const sent = review.sentPatch && await readFile(record.path(review.sentPatch));
+    // The copy is only shown to the operator: it is as they left it when they last answered.
+    const last = review.operatorPatch ?? review.sentPatch;
+    const sent = last && await readFile(record.path(last));
     if (await outside.openCopy({ checkout: record.path("checkout"), folder, fix, sent, unsent })) {
       term.say(`\nYou had changed the code since your last answer. That is kept in\n  ${unsent}`);
     }
@@ -193,7 +255,8 @@ export async function reviewFix({ term, record }, outside) {
 
   const view = async () => {
     try {
-      review.comments = await outside.showDiff(folder, { fresh: !review.shown, say: term.say });
+      review.comments = await outside.showDiff(folder, {
+        fresh: !review.shown, say: term.say, findings: openFindings(data.reviewer?.findings) });
       review.shown = true;
       await record.save();
       term.say(review.comments ? "\nYour comments:" : "\nNo comment.");
@@ -239,14 +302,13 @@ export async function reviewFix({ term, record }, outside) {
   const send = async ({ patch, edits, any }) => {
     const more = await term.line(any ? "\nAnything to add? (Enter for nothing) " : "\nWhat should change? ");
     if (more === undefined || (!any && !more)) return false;
-    review.sentPatch = `review-${review.round}.patch`;
-    await writeFile(record.path(review.sentPatch), patch);
-    review.sent = { comments: review.comments, edits: edits.toString(), more };
-    review.round += 1;
+    const sent = { comments: review.comments, edits: edits.toString(), more };
+    review.asked = [...review.asked ?? [], sent];
+    review.operatorPatch = `review-${review.round}.patch`;
     review.comments = "";
-    review.previous = data.stages.fix.result.answer;
-    delete data.stages.fix.result;
-    await record.save();
+    // The reviewer may send the next fix back as often as the first one.
+    if (data.reviewer) data.reviewer.rounds = 0;
+    await sendBack(record, patch, { ...sent, open: openFindings(data.reviewer?.findings) });
     return true;
   };
 
@@ -276,14 +338,26 @@ function showLines(term, text) {
   for (const line of text.split("\n")) if (line && !/^=+$/.test(line)) term.block(line);
 }
 
-/** What the Fix session is told about a review: these are the operator's words, so they are instructions. */
-export function reviewPrompt({ comments, edits, more }) {
+/**
+ * What the Fix session is told about a review. The operator's words are instructions; `findings` come from the
+ * reviewer, and `open` are those the operator has seen. `before` is what the operator asked in earlier reviews.
+ */
+export function reviewPrompt({ comments, edits, more, findings = [], open = [], before = [] }) {
   const parts = [];
+  if (before.length > 0) {
+    parts.push(`The operator asked this earlier, and it is done. Do not undo it:\n\n${before.join("\n\n")}`);
+  }
+  if (findings.length > 0) parts.push(`The reviewer's findings. Take care of each:\n\n${findingsText(findings)}`);
+  if (comments || more || edits) parts.push("The rest is from the operator.");
   if (comments) parts.push(`Comments on lines of the fix, separated by =====:\n\n${comments}`);
   if (more) parts.push(`In general:\n\n${more}`);
   if (edits) {
     parts.push("What the operator changed in the code. It is already in your files. Each REVIEW: is a comment to act "
       + `on and remove; the rest is a correction to keep:\n\n${edits}`);
+  }
+  if (open.length > 0) {
+    parts.push("The reviewer's open findings, which the operator has read. Only act on those the operator mentions:\n\n"
+      + findingsText(open));
   }
   return parts.join("\n\n");
 }

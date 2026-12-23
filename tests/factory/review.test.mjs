@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  buildFiles, limitPatch, openCopy, openEditor, readComments, readEdits, showDiff,
+  buildFiles, comparePatches, limitPatch, openCopy, openEditor, readComments, readEdits, showDiff,
 } from "../../factory/lib/review.mjs";
 import { readChanges } from "../../factory/lib/sandbox.mjs";
 
@@ -125,4 +125,29 @@ test("the editor's command gets the folder, and one that is missing is told", as
   }
   assert.ok(existsSync(mark) && existsSync(join(root, "folder")));
   await assert.rejects(openEditor("no-such-editor", folder), /could not be started/);
+});
+
+test("what changed between two fixes is only that", async () => {
+  await open();
+  writeFileSync(join(folder, "Page.xml"), "one\n2\n3\n");
+  const { patch } = await readEdits(folder, fix);
+  const text = await comparePatches(checkout, "HEAD", fix, patch);
+  assert.match(text, /^-three\n\+3$/m);
+  assert.doesNotMatch(text, /PageTest/);
+});
+
+test("the reviewer's findings are shown on their lines, and only what the operator answers comes back", async () => {
+  await open();
+  const program = join(root, "viewer.mjs");
+  // Prints its comments as the real viewer does, with an answer to the second one.
+  writeFileSync(program, `const given = process.argv.filter((arg) => arg.startsWith("{")).map((arg) => JSON.parse(arg));
+    const texts = given.map(({ filePath, position, body }) => filePath + ":L" + position.line + "\\n" + body);
+    texts[1] += "\\nReply 1 (User)\\nI disagree";
+    console.log(["Comments from review session:", "=".repeat(50), texts.join("\\n=====\\n"), "=".repeat(50),
+      "Total comments: 2"].join("\\n"));`);
+  const findings = [1, 2].map((number) => ({ number, severity: "nit", title: "Name", path: "Page.xml", line: number,
+    detail: "First\n=====\nSecond" })).concat({ number: 3, severity: "nit", title: "T", path: "A", line: 0, detail: "" });
+  const comments = await showDiff(folder, { say: () => {}, program, findings });
+  assert.doesNotMatch(comments, /nit: T/);
+  assert.match(comments, /^Page\.xml:L2\nReviewer, 2\. nit: Name[\s\S]*I disagree$/);
 });

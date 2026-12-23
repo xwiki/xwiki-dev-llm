@@ -80,7 +80,7 @@ test("the new test runs twice: with the others, then alone", async () => {
       if (maven) builds.push(args.slice(10));
       return { code: 0, stdout: Buffer.from(maven ? "log" : reports.shift()), stderr: "" };
     };
-    return { builds, verdict: await checkRed("box", [TEST], runner) };
+    return { builds, verdict: await checkRed("box", [TEST], [], runner) };
   };
   const red = report(testcase("delete", FAILURE));
   const { builds, verdict } = await play(red, red);
@@ -98,4 +98,11 @@ test("the template's name follows what it is made from, and a wrong download is 
   assert.equal(await templateName(blog), await templateName({ ...blog, run: {} }));
   assert.notEqual(await templateName(blog), await templateName({ repositories: { JIRA: "xwiki-contrib/jira" } }));
   assert.throws(() => checkDigest("java", Buffer.from("x"), "00"), /java has the SHA-256 2d711642b726/);
+});
+
+test("another new test may fail too, but no other one", () => {
+  const report = (name) => ({ class: TEST.class, method: name, state: "failed", type: "x", message: "y" });
+  const result = { code: 0, output: "", reports: [report(TEST.method), report("added")] };
+  assert.match(judgeRed([TEST], result).problem, /Other tests fail too/);
+  assert.equal(judgeRed([TEST], result, [{ class: TEST.class, method: "added" }]).failures.length, 1);
 });

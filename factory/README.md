@@ -2,7 +2,7 @@
 
 A command-line tool that will take an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points. It is being built step by step and is not shipped with the plugin.
 
-**What works today:** from an issue to a verified fix that you review. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, and you review it as often as needed. Nothing is written outside your machine: opening the pull request is not built yet.
+**What works today:** from an issue to a verified fix that you review. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Nothing is written outside your machine: opening the pull request is not built yet.
 
 ## Run an issue
 
@@ -18,12 +18,15 @@ Once you accept, a second session writes the test. The factory runs it on the un
 A third session makes the fix. The factory then checks, in this order, and sends what is wrong back to the session, up to five attempts:
 
 1. **No check got weaker.** It refuses a change to the Reproduce test, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
-2. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
-3. **The functional test** that covers the change, with a browser, when the change shows in the UI. A red one is tried once more.
+2. **Each new unit test fails without the fix.** One that passes there says nothing about the fix. It is refused, unless the session says what existing behaviour it keeps, which you see.
+3. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
+4. **The functional test** that covers the change, with a browser, when the change shows in the UI. A red one is tried once more.
 
 A change that turns out to be high risk stops the run. At the end, the folder holds `fix.md` and `fix.patch`.
 
 ## Review the fix
+
+A session that did not write the fix reads it first. It gets the issue, the code and what the checks measured, but not the author's explanations. An important finding sends the fix back once by itself, with the small ones. The author can also refuse a finding, with a reason. You then see what is still open: in the terminal, in `fix.md` with the details, and on the lines themselves in the browser.
 
 The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's prompt:
 
@@ -81,6 +84,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
 | `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
+| `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
 | `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
 | `lib/maven.mjs` | Maven builds, and reading their reports |

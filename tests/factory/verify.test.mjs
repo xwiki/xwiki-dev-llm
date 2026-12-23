@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
-import { modulesOf, problemWithBuild, problemWithFix, raisedTier, verify } from "../../factory/lib/verify.mjs";
+import {
+  addedTests, checkNewTests, modulesOf, problemWithBuild, problemWithFix, raisedTier, testFiles, verify,
+} from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
 const PROOF = change("ui/src/test/java/a/ManagePageTest.java", { status: "A" });
@@ -131,4 +133,28 @@ test("a fix cannot change what an editor runs when it opens the project", () => 
   for (const path of [".idea/workspace.xml", "ui/.vscode/tasks.json", ".run/Build.run.xml"]) {
     assert.match(problem([change(path, { status: "A" })]), /cannot change in a fix/);
   }
+});
+
+test("the new unit tests are found, without those already proven nor the functional ones", () => {
+  const added = ["    @Test", "    void one() throws Exception", "    public void two()", "    private void help()"];
+  const changes = [change("ui/src/test/java/a/B.java", { added }), change(IT, { added }), PAGE, change("ui/pom.xml")];
+  assert.deepEqual(addedTests(changes, [{ class: "a.B", method: "one" }]), [{ class: "a.B", method: "two" }]);
+  assert.deepEqual(testFiles(changes), ["ui/src/test/java/a/B.java", IT, "ui/pom.xml"]);
+});
+
+test("each new test must fail without the fix, or say what it keeps", async () => {
+  const tests = ["one", "two", "setUp"].map((method) => ({ class: "a.B", method }));
+  const FAILURE = '<failure type="x" message="y"/>';
+  const check = (states, guards = [], code = 0) => {
+    const cases = Object.entries(states).map(([name, state]) =>
+      `<testcase classname="a.B" name="${name}">${state === "red" ? FAILURE : ""}</testcase>`);
+    const runner = async (program, args) => ({ code: args[5].includes("mvn") ? code : 0, stderr: "",
+      stdout: Buffer.from(args[5].includes("mvn") ? "maven" : cases.join("")) });
+    return checkNewTests("sandbox", { tests, modules: ["ui"], guards }, runner);
+  };
+  assert.match((await check({ one: "red", "two(int)[1]": "red" })).check, /2 of the 2 .* fail, as they must/);
+  assert.match((await check({ one: "red", two: "green" })).problem, /do not test it: a\.B#two\./);
+  const guards = [{ test: "a.B#two", why: "Deleting a category with a parent" }];
+  assert.match((await check({ one: "red", two: "green" }, guards)).check, /1 of the 2 .* the others keep/);
+  assert.match((await check({}, [], 1)).check, /could not be run/);
 });

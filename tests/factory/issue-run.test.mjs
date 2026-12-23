@@ -48,6 +48,7 @@ const FIXED = {
   tier: { level: "low", why: "" },
   approach: "CategoriesCode.xml:499",
   changedTests: [],
+  guards: [],
   functionalTests: [
     { module: "application-blog-test/application-blog-test-docker", select: "AllIT$NestedBlogCategoriesIT" },
   ],
@@ -57,6 +58,9 @@ const FIXED = {
   needsAccess: [],
 };
 const FIX = [...NEW_TEST, change("application-blog-ui/src/main/resources/Blog/CategoriesCode.xml", "M")];
+const CLEAN = { outcome: "done", problem: "", proof: { matches: true, why: "Same symptom" }, earlier: [],
+  findings: [], needsAccess: [] };
+const finding = (severity, title) => ({ severity, title, path: "a/C.xml", line: 3, detail: `About ${title}` });
 const GREEN = { checks: ["Build passes."], log: "maven" };
 
 let root;
@@ -70,9 +74,10 @@ const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"),
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
-  editor = "idea" } = {}) {
+  editor = "idea", critiques = [], news = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
-    checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [] };
+    checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
+    critiques: [], news: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -83,7 +88,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
       run: { budgetUsd: 25, activeMinutes: 180 },
       stages: { triage: { model: "m", budgetUsd: 3, minutes: 20 },
         reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 },
-        fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 } },
+        fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
+        review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2 } },
       images: ["firefox"],
       allowedAccess: [],
       ...config,
@@ -96,17 +102,23 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
       ? { patch: "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
     readChanges: async () => NEW_TEST,
     sendPatch: async (name, patch) => {
-      assert.match(name, /^factory-blog-272-(check|fix)$/);
+      assert.match(name, /^factory-blog-272-(check|fix|review)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
     },
     limitPatch: async () => "the new test",
+    comparePatches: async () => "what changed",
+    checkNewTests: async (name, options) => {
+      seen.news.push(options);
+      return { log: "", ...news.shift() ?? { check: "New tests fail without the fix." } };
+    },
     openCopy: async (options) => {
       seen.copies.push(options);
       return false;
     },
     readEdits: async () => ({ patch: Buffer.from(edits ? "the fix, edited" : "the fix"), edits: Buffer.from(edits) }),
-    showDiff: async (folder, { fresh }) => {
+    showDiff: async (folder, { fresh, findings }) => {
       seen.fresh.push(fresh);
+      seen.shown.push(findings.map(({ title }) => title));
       return comments.shift() ?? "";
     },
     editor: () => editor,
@@ -123,16 +135,21 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
       seen.checked += 1;
       return verdicts.shift();
     },
-    prepare: async () => {
-      seen.prepared += 1;
+    // The sandbox of the Review stage is not counted: it comes with every fix.
+    prepare: async (name) => {
+      if (!name.endsWith("-review")) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
     },
     takeRefusals: async () => refusals.splice(0),
-    allowAccess: async (name, { site }) => seen.allowed.push(site),
-    removeSandbox: async () => {
-      seen.removed += 1;
+    allowAccess: async (name, { site }) => name.endsWith("-review") || seen.allowed.push(site),
+    removeSandbox: async (name) => {
+      if (!name.endsWith("-review")) seen.removed += 1;
     },
     runSession: async (name, options) => {
+      if (name.endsWith("-review")) {
+        seen.critiques.push(options);
+        return { id: "r", status: "done", costUsd: 0, log: "", answer: { ...CLEAN, ...critiques.shift() } };
+      }
       seen.prompts.push(options.prompt);
       seen.options.push(options);
       const next = sessions.shift()
@@ -470,4 +487,72 @@ test("an editor opens a fix that changes the build only once the operator agrees
   const none = play({ reviews: ["e", "q"], editor: "" });
   assert.equal(await none.go(), 3);
   assert.equal(none.seen.opened.length, 0);
+});
+
+test("an important finding sends the fix back once by itself, and the operator then sees what is left", async () => {
+  const { seen, go } = accepted({
+    critiques: [
+      { findings: [finding("important", "Wrong for guests"), finding("nit", "Typo"), finding("existing", "Old bug")] },
+      { earlier: [{ number: 1, state: "solved", why: "Rights are checked" }, { number: 2, state: "open", why: "" }],
+        findings: [finding("important", "Slow query")] },
+    ],
+    reviews: ["v", "a"],
+  });
+  assert.equal(await go(), 0);
+  assert.equal(seen.critiques.length, 2);
+  assert.equal(seen.prompts.length, 4);
+  const again = seen.prompts[3];
+  assert.ok(again.includes("About Wrong for guests") && again.includes("About Typo") && !again.includes("Old bug"));
+  // The reviewer is not told why the fix is as it is.
+  assert.ok(!seen.critiques[0].prompt.includes("Logic in a wiki page"));
+  assert.match(seen.critiques[0].prompt, /but was: <\{a\}>/);
+  assert.ok(!seen.critiques[0].prompt.includes('"changedSince"'));
+  assert.match(seen.critiques[1].prompt, /"changedSince": "what changed"/);
+  assert.ok(seen.said.includes("4. important: Slow query"));
+  assert.deepEqual(seen.shown, [["Slow query", "Typo"]]);
+  const page = readFileSync(join(root, "runs", KEY, "fix.md"), "utf8");
+  assert.match(page, /-> solved: Rights are checked/);
+  assert.match(page, /already there\n\n3\. existing: Old bug/);
+});
+
+test("nits alone do not send the fix back, and a doubt about the proof is said first", async () => {
+  const { seen, go } = accepted({
+    critiques: [{ findings: [finding("nit", "Typo")], proof: { matches: false, why: "Another page" } }] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.critiques.length, 1);
+  assert.ok(seen.said.includes("1. nit: Typo"));
+  assert.ok(seen.said.includes("The reviewer doubts the proof of the bug: Another page"));
+});
+
+test("what the operator asked is kept when the reviewer sends the next fix back", async () => {
+  const { seen, go } = accepted({
+    critiques: [{}, { findings: [finding("important", "Breaks imports")] }], reviews: ["s", "Use the helper", "a"] });
+  assert.equal(await go(), 0);
+  assert.match(seen.critiques[1].prompt, /Use the helper/);
+  assert.equal(seen.prompts.length, 5);
+  assert.match(seen.prompts[4], /Do not undo it:\n\nUse the helper[\s\S]*About Breaks imports/);
+  assert.equal(seen.critiques.length, 3);
+});
+
+test("a review that was stopped starts again, without a new fix", async () => {
+  const first = accepted();
+  const session = first.outside.runSession;
+  first.outside.runSession = async (name, options) => name.endsWith("-review")
+    ? { status: "time cap", log: "" } : session(name, options);
+  assert.equal(await first.go(), 3);
+  const { seen, go } = play();
+  assert.equal(await go(), 0);
+  assert.equal(seen.prompts.length, 0);
+  assert.equal(seen.critiques.length, 1);
+});
+
+test("a new test that passes without the fix goes back to the session before the long checks", async () => {
+  const more = change("application-blog-ui/src/test/java/a/More.java", "A", { added: ["    void legacy() throws E"] });
+  const { seen, go } = accepted({
+    fixes: [[...FIX, more], [...FIX, more]], news: [{ problem: "a.More#legacy passes without the fix" }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.news[0].tests, [{ class: "a.More", method: "legacy" }]);
+  assert.match(seen.prompts[3], /passes without the fix/);
+  assert.equal(seen.verified.length, 1);
+  assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /New tests fail without the fix/);
 });
