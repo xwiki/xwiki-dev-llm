@@ -9,7 +9,7 @@ A command-line tool that will take an XWiki extension's JIRA issue to a reviewed
 An agent working on an issue reads text that anyone can write, so it never runs directly on your machine. Each stage gets a virtual machine of its own, made by [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`):
 
 - **No shared folder.** Commits go in as a git bundle. A patch comes out, and is refused when it touches a symbolic link or a submodule.
-- **Network closed by default.** The Maven repositories and Claude's message calls are open. A few public sites (xwiki.org, the forum, JIRA, GitHub) can be read but not written to. The rest of your Claude account and your claude.ai connectors are not reachable.
+- **Network closed by default.** The Maven repositories, `nexus.xwiki.org` included, and Claude's message calls are open. The other `*.xwiki.org` sites and GitHub can be read but not written to. The rest of your Claude account and your claude.ai connectors are not reachable.
 - **No credentials.** The Claude login stays on your machine; the sandbox only holds a placeholder.
 
 The agent is administrator inside its virtual machine, so nothing inside it, the plugin's hooks included, counts as protection.

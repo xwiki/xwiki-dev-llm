@@ -5,12 +5,7 @@ export const MAVEN_SITES = ["nexus.xwiki.org:443", "repo.maven.apache.org:443", 
 
 /** Public sites a stage can read to solve a problem or check a fact. Only GET and HEAD requests pass. */
 export const READABLE_SITES = [
-  "www.xwiki.org:443",
-  "dev.xwiki.org:443",
-  "extensions.xwiki.org:443",
-  "contrib.xwiki.org:443",
-  "forum.xwiki.org:443",
-  "jira.xwiki.org:443",
+  "*.xwiki.org:443",
   "github.com:443",
   "raw.githubusercontent.com:443",
 ];
