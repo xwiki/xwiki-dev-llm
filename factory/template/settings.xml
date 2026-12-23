@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Maven's settings in a sandbox: XWiki's public repositories, and no credentials. -->
+<settings>
+  <!-- sbx refuses a direct connection to a site whose rule depends on the method. Maven ignores Java's own proxy. -->
+  <proxies>
+    <proxy>
+      <id>sbx-https</id>
+      <protocol>https</protocol>
+      <host>gateway.docker.internal</host>
+      <port>3128</port>
+      <nonProxyHosts>localhost|127.*</nonProxyHosts>
+    </proxy>
+    <proxy>
+      <id>sbx-http</id>
+      <protocol>http</protocol>
+      <host>gateway.docker.internal</host>
+      <port>3128</port>
+      <nonProxyHosts>localhost|127.*</nonProxyHosts>
+    </proxy>
+  </proxies>
+  <profiles>
+    <profile>
+      <id>xwiki</id>
+      <repositories>
+        <repository>
+          <id>xwiki-snapshots</id>
+          <url>https://nexus.xwiki.org/nexus/content/groups/public-snapshots</url>
+          <releases><enabled>false</enabled></releases>
+          <snapshots><enabled>true</enabled></snapshots>
+        </repository>
+        <repository>
+          <id>xwiki-releases</id>
+          <url>https://nexus.xwiki.org/nexus/content/groups/public</url>
+          <releases><enabled>true</enabled></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>xwiki-snapshots</id>
+          <url>https://nexus.xwiki.org/nexus/content/groups/public-snapshots</url>
+          <releases><enabled>false</enabled></releases>
+          <snapshots><enabled>true</enabled></snapshots>
+        </pluginRepository>
+        <pluginRepository>
+          <id>xwiki-releases</id>
+          <url>https://nexus.xwiki.org/nexus/content/groups/public</url>
+          <releases><enabled>true</enabled></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles>
+    <activeProfile>xwiki</activeProfile>
+  </activeProfiles>
+</settings>

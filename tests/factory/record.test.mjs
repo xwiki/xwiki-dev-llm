@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { archiveRecord, openRecord, withLock } from "../../factory/lib/record.mjs";
+
+let root;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "factory-record-"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("two runs set aside at the same moment are both kept", async () => {
+  const now = new Date("2026-12-23T22:46:10.163Z");
+  const kept = [];
+  for (let i = 0; i < 3; i += 1) {
+    await (await openRecord("BLOG-1", root)).save();
+    kept.push(await archiveRecord("BLOG-1", root, now));
+  }
+  assert.equal(new Set(kept).size, 3);
+  assert.ok(kept.every((folder) => existsSync(join(folder, "run.json"))));
+  assert.equal(await archiveRecord("BLOG-1", root, now), undefined);
+});
+
+test("a lock is held against others, by name, and released at the end", async () => {
+  await withLock(async () => {
+    await assert.rejects(withLock(() => {}, root), { code: "BUSY" });
+    assert.equal(await withLock(() => "other", root, join("runs", "BLOG-1.lock")), "other");
+  }, root);
+  assert.equal(await withLock(() => "free", root), "free");
+});

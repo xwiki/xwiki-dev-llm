@@ -1,8 +1,66 @@
 # XWiki software factory
 
-A command-line tool that will take an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points. It is being built step by step and is not shipped with the plugin.
+A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points.
 
-**What works today:** creating a locked sandbox, passing commits in and a patch out, and checking the isolation. No stage runs yet.
+> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken one issue to a pull request so far, and covers only the Blog and JIRA extensions. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
+
+**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Publish shows you the commit message and the text of the pull request, then creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. Nothing else is written outside your machine, and the factory never merges.
+
+## Run an issue
+
+```
+node factory/factory.mjs template   # once, and when it says the template is out of date
+node factory/factory.mjs run BLOG-272
+```
+
+A page opens in your browser. It shows each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons; a notification tells you when it needs you. The page is served by the command itself, to this machine only, so it stops with it: run the same command to go on. `--terminal` asks in the terminal instead, with a letter for each answer.
+
+It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide, with its evidence at hand. You can answer later: the same command asks again. `--restart` starts afresh.
+
+Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
+
+A third session makes the fix. The factory then checks, in this order, and sends what is wrong back to the session, up to five attempts:
+
+1. **No check got weaker.** It refuses a change to the Reproduce test, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
+2. **Each new unit test fails without the fix.** One that passes there says nothing about the fix. It is refused, unless the session says what existing behaviour it keeps, which you see.
+3. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
+4. **The functional test** that covers the change, with a browser, when the change shows in the UI. A red one is tried once more.
+
+A change that turns out to be high risk stops the run. At the end, the folder holds `fix.md` and `fix.patch`.
+
+## Review the fix
+
+A session that did not write the fix reads it first. It gets the issue, the code and what the checks measured, but not the author's explanations. An important finding sends the fix back once by itself, with the small ones. The author can also refuse a finding, with a reason. You then see what is still open: on the page, in `fix.md` with the details, and on the lines themselves in the browser.
+
+The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's page:
+
+- **See the full code and comment** (`v` in the terminal) shows the changes with [difit](https://github.com/yoshiko-pg/difit). Comment on lines, then close the page. It is installed on first use, from the versions and checksums in `review/package-lock.json`.
+- **Open it in your editor** (`e`) opens the whole project: set `XWIKI_FACTORY_EDITOR` to its command, such as `idea` or `code`. Comment by writing `REVIEW: your remark` in a comment of the code, or correct the code yourself. The factory warns you first when the fix changes a build file, which an editor may run.
+
+Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. A new Fix session starts from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
+
+## After publishing
+
+The factory reads the pull request every minute, without Claude, until it is merged or closed. While it only watches, you can run another issue. If you stop it, the same command goes on. A Claude session starts only for something new, and proposes one of these for each red check or comment:
+
+- **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then you publish it as one more commit.
+- **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. You see the evidence and the reply first.
+
+A build whose failing tests all fail on the main branch too is reported without a session. The factory cannot restart a build on Jenkins. After two corrections for red checks, or three for comments, it asks you before making another.
+
+Anyone can comment on a public pull request, so Claude reads only the comments of people who can commit there. You get the others as one list, and choose which ones it may read, if any; you can also ignore all of them for good. A committer's comment that quotes or answers one is in that list too, since it carries it. The pages of the pull request are closed to the sandbox, but a web search or another page could still show parts of them, so your review of each commit and reply remains the real protection. After five sessions that read what is new, the factory asks before each other one.
+
+If someone else pushes to the branch, the factory stops and leaves it to you.
+
+Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
+
+The template is the saved sandbox that all the others start from: Java, Maven, Node, and a Maven repository filled by a build of each covered extension, with the XWiki that the functional tests in `templateTests` run on. Its name follows its content (`template/`, the repositories and those tests), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon.
+
+## When a stage needs a site that is closed
+
+`sbx` records each request it refuses, outside the sandbox, so a stage can neither hide nor invent one. At the end of the stage you are asked about each site: allow for this run, always allow, or refuse. Only the methods that were refused are opened. A stage that cannot go on without the site then continues where it was.
+
+*Always allow* adds the site to `allowedAccess` in `config.json`: commit it so that others can review it. Your machine, its network and Claude's own sites are never offered. Requests that Chrome makes by itself are only recorded.
 
 ## The sandbox
 
@@ -38,5 +96,25 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |
 | `lib/sandbox.mjs` | Creating a sandbox, commits in, patch out |
 | `lib/isolation.mjs` | The isolation check |
+| `lib/issue-run.mjs` | A run: its stages in order, and what the operator is asked |
+| `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
+| `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
+| `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
+| `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
+| `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
+| `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
+| `lib/publish.mjs` | The texts that go out, and the commit |
+| `lib/respond.mjs`, `stages/respond.md` | The Respond stage: what came up on the pull request, and what to do |
+| `lib/pull-request.mjs` | Reading the pull request and its builds, adding a commit, replying |
+| `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
+| `lib/maven.mjs` | Maven builds, and reading their reports |
+| `lib/template.mjs`, `template/` | The template every sandbox starts from |
+| `lib/session.mjs` | A stage's Claude session, and how it ended |
+| `lib/access.mjs` | The requests `sbx` refused, and opening a site |
+| `lib/record.mjs` | The run's files, and one run at a time |
+| `lib/screens.mjs` | How a result is shown, on screen and as a page |
+| `lib/page.mjs`, `web/` | The operator's page: what it shows, and its questions |
+| `lib/live.mjs` | What a session or a build is doing, from its output |
+| `lib/terminal.mjs` | The same questions in the terminal |
 
 Tests are in `tests/factory/` and need no `sbx`. After changing the policy or the check, also run the real check.

@@ -1,0 +1,107 @@
+// The Triage stage: what is known about an issue before any session, what the session is asked, and the verdict.
+// Whatever a script can check is decided here, not by the session.
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { run } from "./sbx.mjs";
+
+const JIRA = "https://jira.xwiki.org";
+const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "assignee", "priority", "versions",
+  "components", "labels", "security", "comment", "issuelinks"];
+
+const text = { type: "string" };
+const brief = { type: "string", maxLength: 160 };
+const yesNo = { type: "boolean" };
+const object = (properties) =>
+  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+
+export const TRIAGE_ANSWER = object({
+  outcome: { type: "string", enum: ["done", "blocked"] },
+  // What the operator reads first. The other texts are the evidence, shown on demand.
+  problem: brief,
+  fix: brief,
+  proof: brief,
+  watchOut: { type: "array", items: brief, maxItems: 3 },
+  stillApplies: object({ answer: yesNo, evidence: text }),
+  agreement: object({ needed: yesNo, exists: yesNo, why: text, link: text }),
+  failingCheck: object({ possible: yesNo, how: text, needsUiTest: yesNo }),
+  tier: object({ level: { type: "string", enum: ["low", "high"] }, why: text }),
+  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+});
+
+/** Reads the issue without logging in, so a restricted issue is simply not found. */
+export async function readIssue(key, get = fetch) {
+  const response = await get(`${JIRA}/rest/api/2/issue/${key}?fields=${FIELDS.join(",")}`,
+    { signal: AbortSignal.timeout(30_000) });
+  if ([401, 403, 404].includes(response.status)) return undefined;
+  if (!response.ok) throw new Error(`JIRA answered ${response.status} for ${key}`);
+  const { fields } = await response.json();
+  const names = (list) => (list ?? []).map(({ name }) => name);
+  return {
+    key,
+    title: fields.summary,
+    description: fields.description ?? "",
+    type: fields.issuetype?.name,
+    status: fields.status?.name,
+    resolution: fields.resolution?.name,
+    assignee: fields.assignee?.name,
+    priority: fields.priority?.name,
+    affects: names(fields.versions),
+    components: names(fields.components),
+    labels: fields.labels ?? [],
+    restricted: Boolean(fields.security),
+    comments: (fields.comment?.comments ?? []).map(({ author, created, body }) =>
+      ({ author: author?.displayName, created, body })),
+    links: (fields.issuelinks ?? []).map(({ type, inwardIssue, outwardIssue }) => {
+      const other = outwardIssue ?? inwardIssue;
+      return `${outwardIssue ? type?.outward : type?.inward} ${other?.key}: ${other?.fields?.summary}`;
+    }),
+  };
+}
+
+/** The open pull requests of `repository` that name the issue. */
+export async function openPullRequests(key, repository, runner = run) {
+  const { code, stdout, stderr } = await runner("gh", ["pr", "list", "--repo", repository, "--state", "open",
+    "--limit", "200", "--json", "number,title,body,headRefName,url"]);
+  if (code !== 0) throw new Error(`gh could not list the pull requests of ${repository}: ${stderr.trim()}`);
+  const named = new RegExp(`(?<![A-Z0-9])${key}(?!\\d)`, "i");
+  return JSON.parse(stdout.toString())
+    .filter(({ title, body, headRefName }) => named.test(`${title}\n${body}\n${headRefName}`))
+    .map(({ url }) => url);
+}
+
+/** Why the factory cannot take the issue, from facts alone; undefined when nothing stands in the way. */
+export function refusalFromFacts(issue, pullRequests, operator) {
+  if (!issue) return "The issue does not exist or is restricted.";
+  if (issue.restricted) return "The issue is restricted.";
+  if (issue.resolution || /^(closed|resolved)$/i.test(issue.status ?? "")) return `The issue is ${issue.status}.`;
+  if (issue.assignee && issue.assignee !== operator) return `The issue is assigned to ${issue.assignee}.`;
+  if (pullRequests.length > 0) return `An open pull request names it: ${pullRequests.join(", ")}`;
+  return undefined;
+}
+
+/** Why the factory does not take the issue, from the session's answer; undefined when it can. */
+export function refusalFromAnswer({ stillApplies, agreement, failingCheck, tier }) {
+  if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
+  if (agreement.needed && !(agreement.exists && agreement.link)) return `It needs an agreement first: ${agreement.why}`;
+  if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
+  if (tier.level !== "low") return `It is high risk, which this version does not take: ${tier.why}`;
+  if (failingCheck.needsUiTest) return `It needs a UI test, which this version cannot run: ${failingCheck.how}`;
+  return undefined;
+}
+
+/** The evidence behind an answer, as `[title, text]` pairs. */
+export function triageDetails({ stillApplies, agreement, failingCheck, tier }) {
+  return [
+    ["Why it still applies", stillApplies.evidence],
+    ["Agreement", agreement.needed ? `${agreement.link}: ${agreement.why}` : `None needed. ${agreement.why}`],
+    ["The test that should fail", failingCheck.how],
+    ["Why this risk level", tier.why],
+  ];
+}
+
+export async function triagePrompt(issue) {
+  const rules = await readFile(new URL("../stages/triage.md", import.meta.url), "utf8");
+  // The issue cannot close its own block: it cannot know the marker.
+  const marker = `ISSUE-${randomUUID()}`;
+  return `${rules}\n${marker}\n${JSON.stringify(issue, null, 2)}\n${marker}\n`;
+}

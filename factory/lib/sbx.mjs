@@ -10,9 +10,10 @@ const MAX_OUTPUT = 64 * 1024 * 1024;
 /**
  * Runs a program without a shell and resolves to `{ code, stdout, stderr }`, whatever its exit code.
  * `stdout` is a Buffer: a patch can hold binary files. Rejects when the program cannot start, writes more
- * than 64 MiB, or exceeds `timeout` (ms): a cut result must never be read as a complete one.
+ * than 64 MiB, or exceeds `timeout` (ms): a cut result must never be read as a complete one. `watch` is given the
+ * standard output as it comes.
  */
-export function run(program, args, { input, timeout = 120_000, cwd, env } = {}) {
+export function run(program, args, { input, timeout = 120_000, cwd, env, watch } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
     const out = [];
@@ -30,6 +31,7 @@ export function run(program, args, { input, timeout = 120_000, cwd, env } = {}) 
       else list.push(chunk);
     };
     child.stdout.on("data", collect(out));
+    if (watch) child.stdout.on("data", watch);
     child.stderr.on("data", collect(err));
     // A program that exits without reading its input closes the pipe; its exit code tells what happened.
     child.stdin.on("error", () => {});
@@ -61,4 +63,23 @@ export async function execIn(name, script, { args = [], ...options } = {}, runne
   const result = await runner("sbx", ["exec", "-i", name, "bash", "-c", script, "factory", ...args], options);
   if (result.code === SBX_FAILED) throw new Error(`sbx could not run a command in ${name}: ${result.stderr.trim()}`);
   return result;
+}
+
+/** Sends the output of one program to another, for what is too big to hold in memory. Both must succeed. */
+export async function pipe([from, ...fromArgs], [to, ...toArgs], { timeout = 900_000 } = {}) {
+  const source = spawn(from, fromArgs, { stdio: ["ignore", "pipe", "pipe"], timeout });
+  const target = spawn(to, toArgs, { stdio: [source.stdout, "ignore", "pipe"], timeout });
+  source.stdout.destroy();
+  const end = (child, name) => new Promise((resolve, reject) => {
+    let errors = "";
+    child.stderr.on("data", (chunk) => {
+      errors = (errors + chunk).slice(-2000);
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`${name} failed (${code}): ${errors.trim()}`));
+    });
+  });
+  await Promise.all([end(source, from), end(target, to)]);
 }

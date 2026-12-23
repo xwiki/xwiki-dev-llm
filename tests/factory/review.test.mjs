@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import {
+  buildFiles, comparePatches, limitPatch, openCopy, openEditor, readComments, readEdits, showDiff,
+} from "../../factory/lib/review.mjs";
+import { readChanges } from "../../factory/lib/sandbox.mjs";
+
+let root;
+let checkout;
+let folder;
+let fix;
+
+const git = (cwd, ...args) => execFileSync("git",
+  ["-c", "user.name=a", "-c", "user.email=a@example.org", "-c", "commit.gpgsign=false", ...args], { cwd });
+const open = (more) => openCopy({ checkout, folder, fix, unsent: join(root, "unsent.patch"), ...more });
+const read = (path) => readFileSync(join(folder, path), "utf8");
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "factory-review-test-")));
+  checkout = join(root, "checkout");
+  folder = join(root, "review");
+  execFileSync("git", ["init", "--quiet", checkout]);
+  writeFileSync(join(checkout, "Page.xml"), "one\ntwo\nthree\n");
+  writeFileSync(join(checkout, "Other.java"), "other\n");
+  git(checkout, "add", "--all");
+  git(checkout, "commit", "--quiet", "-m", "Start");
+  writeFileSync(join(checkout, "Page.xml"), "one\n2\nthree\n");
+  writeFileSync(join(checkout, "PageTest.java"), "test\n");
+  git(checkout, "add", "--all");
+  fix = git(checkout, "diff", "--cached", "--binary");
+  git(checkout, "reset", "--quiet", "--hard");
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("the copy has the whole code with the fix, which stays uncommitted", async () => {
+  assert.equal(await open(), false);
+  assert.equal(read("Page.xml"), "one\n2\nthree\n");
+  assert.equal(read("Other.java"), "other\n");
+  assert.match(git(folder, "diff", "HEAD", "--stat").toString(), /2 files changed/);
+  assert.equal(readFileSync(join(checkout, "Page.xml"), "utf8"), "one\ntwo\nthree\n");
+  assert.equal((await readEdits(folder, fix)).edits.length, 0);
+});
+
+test("comments, corrections and new files are seen, whatever is staged; an editor's own files are not", async () => {
+  await open();
+  writeFileSync(join(folder, "Page.xml"), "one\n2 // REVIEW: why?\nthree\n");
+  writeFileSync(join(folder, "New.java"), "new\n");
+  git(folder, "add", "New.java");
+  mkdirSync(join(folder, ".idea"));
+  writeFileSync(join(folder, ".idea", "workspace.xml"), "mine");
+  writeFileSync(join(folder, "x.iml"), "mine");
+  const { patch, edits } = await readEdits(folder, fix);
+  assert.match(edits.toString(), /^-2\n\+2 \/\/ REVIEW: why\?$/m);
+  assert.match(edits.toString(), /^\+new$/m);
+  assert.doesNotMatch(edits.toString(), /PageTest|mine/);
+  const changes = await readChanges(checkout, "HEAD", patch);
+  assert.deepEqual(changes.map(({ path }) => path), ["New.java", "Page.xml", "PageTest.java"]);
+});
+
+test("the next fix replaces the copy in place, and work that was not sent is kept", async () => {
+  await open();
+  writeFileSync(join(folder, "Page.xml"), "sent\n");
+  mkdirSync(join(folder, ".idea"));
+  writeFileSync(join(folder, ".idea", "workspace.xml"), "mine");
+  const { patch: sent } = await readEdits(folder, fix);
+  assert.equal(await open({ sent }), false);
+  assert.equal(read("Page.xml"), "one\n2\nthree\n");
+  assert.equal(read(".idea/workspace.xml"), "mine");
+  assert.equal(existsSync(join(root, "unsent.patch")), false);
+  writeFileSync(join(folder, "Late.java"), "late\n");
+  assert.equal(await open({ sent }), true);
+  assert.equal(existsSync(join(folder, "Late.java")), false);
+  assert.match(readFileSync(join(root, "unsent.patch"), "utf8"), /^\+late$/m);
+});
+
+test("a symbolic link added in the copy is refused before it is sent", async () => {
+  await open();
+  symlinkSync("/etc/hosts", join(folder, "link"));
+  await assert.rejects(readChanges(folder, "HEAD", (await readEdits(folder, fix)).patch), /symbolic link/);
+});
+
+test("a patch can be limited to some files", async () => {
+  const part = await limitPatch(checkout, "HEAD", fix, ["PageTest.java"]);
+  assert.deepEqual((await readChanges(checkout, "HEAD", part)).map(({ path }) => path), ["PageTest.java"]);
+});
+
+test("the files that an editor may run are found", () => {
+  const paths = ["pom.xml", "ui/pom.xml", "a/build.gradle.kts", "a/package.json", "a/Blog/pom.xml.vm", "A.java"];
+  assert.deepEqual(buildFiles(paths.map((path) => ({ path }))), paths.slice(0, 4));
+});
+
+const OUTPUT = (comments, count) => ["difit server started on http://localhost:4966", "",
+  "Comments from review session:", "=".repeat(50), comments, "=".repeat(50), `Total comments: ${count}`, ""].join("\n");
+
+test("the comments are read from what the viewer prints, even when they look like its own lines", () => {
+  const comments = `a/B.java:L3\nWhy?\n=====\na/C.xml:L4-L6\n${"=".repeat(50)}\nTotal comments: none`;
+  assert.equal(readComments(OUTPUT(comments, 2)), comments);
+  assert.equal(readComments("difit server started\nClient disconnected"), "");
+});
+
+test("the viewer runs on the copy, and its failure is told", async () => {
+  await open();
+  const program = join(root, "viewer.mjs");
+  const said = [];
+  writeFileSync(program, `console.log(${JSON.stringify(OUTPUT("X:L1\nHm", 1))}
+    .replace("Hm", process.cwd() + " " + process.argv.slice(2).join(" ")));`);
+  const comments = await showDiff(folder, { fresh: true, say: (text) => said.push(text), program });
+  assert.equal(comments, `X:L1\n${folder} . --clean`);
+  assert.match(said[0], /http:\/\/localhost:4966/);
+  writeFileSync(program, 'console.error("no port"); process.exit(1);');
+  await assert.rejects(showDiff(folder, { say: () => {}, program }), /no port/);
+});
+
+test("the editor's command gets the folder, and one that is missing is told", async () => {
+  const mark = join(root, "opened");
+  await openEditor(`touch ${mark}`, join(root, "folder"));
+  for (let i = 0; i < 50 && !existsSync(join(root, "folder")); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.ok(existsSync(mark) && existsSync(join(root, "folder")));
+  await assert.rejects(openEditor("no-such-editor", folder), /could not be started/);
+});
+
+test("what changed between two fixes is only that", async () => {
+  await open();
+  writeFileSync(join(folder, "Page.xml"), "one\n2\n3\n");
+  const { patch } = await readEdits(folder, fix);
+  const text = await comparePatches(checkout, "HEAD", fix, patch);
+  assert.match(text, /^-three\n\+3$/m);
+  assert.doesNotMatch(text, /PageTest/);
+});
+
+test("the reviewer's findings are shown on their lines, and only what the operator answers comes back", async () => {
+  await open();
+  const program = join(root, "viewer.mjs");
+  // Prints its comments as the real viewer does, with an answer to the second one.
+  writeFileSync(program, `const given = process.argv.filter((arg) => arg.startsWith("{")).map((arg) => JSON.parse(arg));
+    const texts = given.map(({ filePath, position, body }) => filePath + ":L" + position.line + "\\n" + body);
+    texts[1] += "\\nReply 1 (User)\\nI disagree";
+    console.log(["Comments from review session:", "=".repeat(50), texts.join("\\n=====\\n"), "=".repeat(50),
+      "Total comments: 2"].join("\\n"));`);
+  const findings = [1, 2].map((number) => ({ number, severity: "nit", title: "Name", path: "Page.xml", line: number,
+    detail: "First\n=====\nSecond" }))
+    .concat({ number: 3, severity: "nit", title: "T", path: "A", line: 0, detail: "" });
+  const comments = await showDiff(folder, { say: () => {}, program, findings });
+  assert.doesNotMatch(comments, /nit: T/);
+  assert.match(comments, /^Page\.xml:L2\nReviewer, 2\. nit: Name[\s\S]*I disagree$/);
+});

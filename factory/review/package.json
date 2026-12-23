@@ -1,0 +1,11 @@
+{
+  "name": "xwiki-factory-review",
+  "private": true,
+  "description": "What `factory run` starts to show a fix in the browser. Installed from package-lock.json only.",
+  "dependencies": {
+    "difit": "5.0.12"
+  },
+  "overrides": {
+    "simple-git": "4.3.0"
+  }
+}
