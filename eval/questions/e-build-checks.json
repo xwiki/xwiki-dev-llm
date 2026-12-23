@@ -5,7 +5,7 @@
     "question": "I'm adding a unit test to an xwiki-commons module. At the top of the class I need Mockito's `when` and JUnit's `assertEquals` as bare method names, plus types from `jakarta.inject`, `javax.script`, `org.xwiki` and `java.util`. My IDE put the bare-method ones first and collapsed the `java.util` ones into `java.util.*`. Will the build accept that, and if not, how should I lay these lines out?",
     "kind": "fact",
     "key_points": [
-      "No: Checkstyle's import order check fails the build on static imports placed first (in test sources the wildcard is not checked by Checkstyle, but the convention still forbids it)",
+      "No: Checkstyle's import order check fails the build on static imports placed first, and its star import check on the wildcard, in test sources too",
       "Each class/interface must be imported individually, so no java.util.*",
       "Order is java, then javax, then jakarta, then org (then com, then any others), with groups separated by blank lines",
       "Static imports go at the bottom, after all other imports"
@@ -25,7 +25,7 @@
       "source": "https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle@83.1",
       "section": "Imports",
       "gap": "A11",
-      "reference": "= Imports =\n\n* imports should be added individually for each class/interface\n* individual imports should be grouped together and separated by blank lines following this model:(((\n{{code language=\"java\"}}\nimport java.*\n\nimport javax.*\n\nimport jakarta.*\n\nimport org.*\n\nimport com.*\n\nimport <any other imports>\n\nimport static <any static imports>\n{{/code}}\n\n(Checked in the code: xwiki-commons checkstyle.xml enforces it with ImportOrder groups \"java,javax,jakarta,org,com\", separated, static imports at the bottom, in main and test sources (checkstyle.xml, checkstyle-test.xml); AvoidStarImport is in checkstyle.xml only, so a `.*` import fails main sources but not test sources.)\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle , page version 83.1, section \"Imports\")"
+      "reference": "= Imports =\n\n* imports should be added individually for each class/interface\n* individual imports should be grouped together and separated by blank lines following this model:(((\n{{code language=\"java\"}}\nimport java.*\n\nimport javax.*\n\nimport jakarta.*\n\nimport org.*\n\nimport com.*\n\nimport <any other imports>\n\nimport static <any static imports>\n{{/code}}\n\n(Checked in the code: xwiki-commons checkstyle.xml enforces it with ImportOrder groups \"java,javax,jakarta,org,com\", separated, static imports at the bottom, in main and test sources (checkstyle.xml, checkstyle-test.xml); AvoidStarImport is in both files too since 19.0.0RC1, XCOMMONS-3992.)\n\n(Source: https://dev.xwiki.org/xwiki/bin/view/Community/CodeStyle/JavaCodeStyle , page version 83.1, section \"Imports\")"
     }
   },
   {
