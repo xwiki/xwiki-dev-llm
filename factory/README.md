@@ -46,7 +46,9 @@ The factory reads the pull request every minute, without Claude, until it is mer
 
 A build whose failing tests all fail on the main branch too is reported without a session. The factory cannot restart a build on Jenkins. After two corrections for red checks, or three for comments, it asks you before making another.
 
-Anyone can comment on a public pull request, so you are asked before Claude reads a comment from someone who cannot commit there. If someone else pushes to the branch, the factory stops and leaves it to you.
+Anyone can comment on a public pull request, so Claude reads only the comments of people who can commit there. You get the others as one list, and choose which ones it may read, if any; you can also ignore all of them for good. A committer's answer to such a comment is in that list too, since it carries the comment. The pages of the pull request are closed to the sandbox, but a web search could still show parts of them, so your review of each commit and reply remains the real protection. After five sessions that read what is new, the factory asks before each other one.
+
+If someone else pushes to the branch, the factory stops and leaves it to you.
 
 Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
 

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { FIX_ANSWER, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
+import { hidePullRequest } from "./policy.mjs";
 import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
@@ -16,7 +17,8 @@ import {
 } from "./publish.mjs";
 import { explainCheck, pushCommit, readPullRequest, sendReply } from "./pull-request.mjs";
 import {
-  RESPOND_ANSWER, askItems, askStrangers, findNews, keepAnswers, overall, problemWithAnswer, respondPrompt, toItems,
+  RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, overall, problemWithAnswer, respondPrompt,
+  toItems,
 } from "./respond.mjs";
 import {
   askedBefore, comparePatches, hash, limitPatch, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack,
@@ -83,8 +85,9 @@ export async function checkout(repository, target) {
 /**
  * Creates the sandbox of a stage, proves that it is isolated, and only then puts anything in it. Resolves to the
  * commit it has. `plugin` is false for one that runs checks and no session: it cannot read the web either.
+ * `pullRequest` is the address of the one to hide.
  */
-async function prepare(name, { folder, url, plugin = true }) {
+async function prepare(name, { folder, url, plugin = true, pullRequest }) {
   const template = await templateName(await readConfig());
   if (!await hasTemplate(template)) {
     throw new Error("The sandboxes' template is missing or out of date: run `node factory/factory.mjs template`");
@@ -98,6 +101,7 @@ async function prepare(name, { folder, url, plugin = true }) {
     const open = findings.filter(({ state, accepted }) => state !== "closed" && !accepted).map(({ route }) => route);
     if (!control) throw new Error("The isolation check could not see its own server");
     if (!ok) throw new Error(`The sandbox is not isolated: ${open.join(", ")}`);
+    for (const rule of pullRequest ? hidePullRequest(name, pullRequest) : []) await sbx(rule);
     if (plugin) await sendPlugin(name);
     return await sendCommits(name, folder, url);
   } catch (error) {
@@ -117,7 +121,7 @@ export const world = {
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
 async function inSandbox(name, { record, config, folder, url }, action, outside) {
-  const base = await outside.prepare(name, { folder, url });
+  const base = await outside.prepare(name, { folder, url, pullRequest: record.data.publish?.url });
   try {
     for (const entry of [...config.allowedAccess, ...record.data.allowed]) await outside.allowAccess(name, entry);
     // Those of the isolation check, which are not the stage's.
@@ -509,7 +513,7 @@ async function judge({ term, record, config }, outside) {
   const items = data.respond.items.filter(({ decision }) => !decision);
   const prompt = await respondPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), fix: { change, effect, approach },
-    items: items.map(({ id, thread, trusted, ...item }) => item),
+    items: items.map(({ id, thread, allowed, ...item }) => item),
   });
   term.step(`${data.key}  ${oneLine(data.title)}\nRespond: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-respond`;
@@ -532,15 +536,33 @@ async function judge({ term, record, config }, outside) {
 async function respond({ term, record, config }, outside) {
   const { data } = record;
   const { respond: state, review } = data;
-  const strangers = await askStrangers({ term, key: data.key,
-    comments: state.items.filter(({ kind, allowed }) => kind === "comment" && !allowed) });
+  const asked = state.items.filter(({ kind, allowed, outsider }) => kind === "comment" && !allowed && outsider);
+  const strangers = await askStrangers({ term, key: data.key, comments: state.muted ? [] : asked });
   if (!strangers) return "later";
-  const kept = state.items.filter((item) => item.kind === "check" || item.allowed || strangers.includes(item));
+  if (strangers.mute) state.muted = true;
+  const kept = state.items.filter((item) => !asked.includes(item) || strangers.kept.includes(item));
   const ignored = state.items.filter((item) => !kept.includes(item));
   state.handled.push(...ignored.map(({ id }) => id));
   state.items = kept.map((item) => ({ ...item, allowed: true }));
+  if (kept.length === 0) delete state.items;
   await record.save();
+  if (kept.length === 0) return "done";
   if (state.items.some(({ decision }) => !decision)) {
+    // Each reading costs a session, even when it changes nothing.
+    const read = state.rounds.read ?? 0;
+    if (read >= config.stages.respond.rounds.read && state.askedAt !== read) {
+      const choice = await askToRead({ term, key: data.key, items: state.items, read });
+      if (choice === "later") return "later";
+      if (choice === "leave") {
+        state.handled.push(...state.items.map(({ id }) => id));
+        delete state.items;
+        await record.save();
+        return "done";
+      }
+      // A session that stops midway goes on without asking again.
+      state.askedAt = read;
+      await record.save();
+    }
     if (!await finishStage({ term, record, config, id: "respond", label: "Respond", run: judge }, outside)) {
       return "later";
     }
@@ -548,6 +570,7 @@ async function respond({ term, record, config }, outside) {
     state.items = state.items.map((item) => ({ ...item,
       ...answer.items.find(({ number }) => number === item.number && !item.decision) }));
     delete data.stages.respond.result;
+    state.rounds.read = (state.rounds.read ?? 0) + 1;
     await record.save();
   }
   let decided = { items: state.items };

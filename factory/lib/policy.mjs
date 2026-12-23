@@ -80,6 +80,23 @@ export function policyCommands(name, { web = true } = {}) {
   ];
 }
 
+/**
+ * The `sbx policy` arguments that hide the pull request at `url` from the sandbox `name`: anyone can comment there, and
+ * the operator decides which comments a stage gets. The repository's other pull requests stay readable.
+ */
+export function hidePullRequest(name, url) {
+  const [, repository, number] = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/.exec(url) ?? [];
+  if (!repository) throw new Error(`Not a pull request: ${url}`);
+  const api = `/repos/${repository}`;
+  const paths = [
+    ...["pull", "issues"].map((kind) => ["github.com:443", `/${repository}/${kind}/${number}`]),
+    ...["pulls", "issues"].map((kind) => ["api.github.com:443", `${api}/${kind}/${number}`]),
+    ...["pulls", "issues"].map((kind) => ["api.github.com:443", `${api}/${kind}/comments`]),
+  ];
+  return paths.flatMap(([site, path]) => [path, `${path}/**`].map((one) =>
+    ["policy", "deny", "network", site, "--method", "GET,HEAD", "--path", one, "--sandbox", name]));
+}
+
 /** `sbx` settings, common to every sandbox of the machine, that would open a way out if left on. */
 export const REQUIRED_SETTINGS = {
   "ssh.agentForwardingEnabled": "false",

@@ -47,7 +47,8 @@ test("only who may commit is trusted, and an unreadable permission is not one", 
     "repos/x/y/pulls/3": { state: "open", merged_at: null, head: { sha: "abc" }, base: { ref: "master" } },
     "repos/x/y/issues/3/comments": [[{ id: 1, user: { login: "ann" }, body: "a" }],
       [{ id: 2, user: { login: "bob" }, body: "b" }, { id: 3, user: { login: "bot[bot]" }, body: "c" }]],
-    "repos/x/y/pulls/3/comments": [[]], "repos/x/y/pulls/3/reviews": [[]],
+    "repos/x/y/pulls/3/comments": [[{ id: 4, user: { login: "bob" }, body: "d", path: "A" },
+      { id: 5, user: { login: "ann" }, body: "e", path: "A", in_reply_to_id: 4 }]], "repos/x/y/pulls/3/reviews": [[]],
     "repos/x/y/commits/abc/status": { statuses: [] }, "repos/x/y/commits/abc/check-runs": { check_runs: [] },
     "repos/x/y/collaborators/ann/permission": { permission: "write" },
     "repos/x/y/collaborators/bob/permission": { permission: "read" },
@@ -57,7 +58,10 @@ test("only who may commit is trusted, and an unreadable permission is not one", 
     return found ? text(found) : { code: 1, stdout: Buffer.from(""), stderr: "HTTP 404" };
   };
   const { state, head, comments } = await readPullRequest({ repository: "x/y", number: 3 }, runner);
-  assert.deepEqual([state, head, ...comments.map(({ trusted }) => trusted)], ["open", "abc", true, false, false]);
+  assert.deepEqual([state, head], ["open", "abc"]);
+  // The last one is by a committer, but holds the words it answers.
+  assert.deepEqual(comments.map(({ author, outsider }) => [author, outsider]), [["ann", undefined], ["bob", "bob"],
+    ["bot[bot]", "bot[bot]"], ["bob", "bob"], ["ann", "bob"]]);
 });
 
 test("a build is found from its check, with the job of the main branch, and only on our Jenkins", () => {

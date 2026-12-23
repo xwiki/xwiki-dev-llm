@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { REQUIRED_SETTINGS, globalAllows, policyCommands, wrongSettings } from "../../factory/lib/policy.mjs";
+import {
+  REQUIRED_SETTINGS, globalAllows, hidePullRequest, policyCommands, wrongSettings,
+} from "../../factory/lib/policy.mjs";
 
 test("every rule is limited to the sandbox, and only the Maven sites are allowed for any request", () => {
   const commands = policyCommands("box");
@@ -49,4 +51,16 @@ test("only the network rules open to every sandbox are reported", () => {
     rule("sandbox:box", "allow", "network", ["nexus.xwiki.org:443"]),
     rule("global", "allow", "network", ["github.com:443"]),
   ] }), ["github.com:443"]);
+});
+
+test("a pull request is hidden with its comments, and no other one", () => {
+  const rules = hidePullRequest("box", "https://github.com/x/y.z/pull/14");
+  const closed = rules.map((rule) => `${rule[3]} ${rule[rule.indexOf("--path") + 1]}`);
+  for (const path of ["github.com:443 /x/y.z/pull/14", "github.com:443 /x/y.z/pull/14/**",
+    "api.github.com:443 /repos/x/y.z/issues/14/**", "api.github.com:443 /repos/x/y.z/pulls/comments/**"]) {
+    assert.ok(closed.includes(path), path);
+  }
+  assert.ok(rules.every((rule) => rule[1] === "deny" && rule.at(-1) === "box"));
+  assert.ok(!closed.some((path) => path.includes("/14*") || path.endsWith("/pull/**")));
+  assert.throws(() => hidePullRequest("box", "https://github.com/x/y/pull/1/../2"), /Not a pull request/);
 });

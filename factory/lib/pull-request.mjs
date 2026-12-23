@@ -32,21 +32,23 @@ export function readChecks({ statuses = [] }, { check_runs: runs = [] }) {
 export function readComments({ comments, inline, reviews }) {
   const one = (kind, { id, user, body, html_url: url, ...more }) =>
     ({ id: `${kind}-${id}`, author: user?.login ?? "ghost", body, url, ...more });
-  const roots = new Map(inline.map(({ id, body }) => [id, body]));
+  const roots = new Map(inline.map((comment) => [comment.id, comment]));
   return [
     ...comments.map((comment) => one("comment", comment)),
     ...reviews.map((review) => one("review", review)),
     ...inline.map((comment) => ({ ...one("inline", comment), path: comment.path,
       line: comment.line ?? comment.original_line, code: comment.diff_hunk,
-      thread: comment.in_reply_to_id ?? comment.id, answers: roots.get(comment.in_reply_to_id) })),
+      thread: comment.in_reply_to_id ?? comment.id,
+      answers: roots.get(comment.in_reply_to_id)?.body,
+      answered: roots.get(comment.in_reply_to_id)?.user?.login })),
   ].filter(({ body }) => body?.trim())
-    .map(({ id, author, body, url, path, line, code, thread, answers }) =>
-      ({ id, author, body, url, path, line, code, thread, answers }));
+    .map(({ id, author, body, url, path, line, code, thread, answers, answered }) =>
+      ({ id, author, body, url, path, line, code, thread, answers, answered }));
 }
 
 /**
- * The state of a pull request. A comment is `trusted` when its author may commit to the repository: anyone can write
- * one there.
+ * The state of a pull request. Anyone can write there, so a comment has an `outsider` when it holds the words of
+ * someone who may not commit to the repository: its author, or the one it answers.
  */
 export async function readPullRequest({ repository, number }, runner = run) {
   const all = async (path) => (await gh([`repos/${repository}/${path}?per_page=100`, "--paginate", "--slurp"],
@@ -61,14 +63,16 @@ export async function readPullRequest({ repository, number }, runner = run) {
     gh([`repos/${repository}/commits/${head}/check-runs?per_page=100`], {}, runner),
   ]);
   const found = readComments({ comments, inline, reviews });
-  const trusted = new Map(await Promise.all([...new Set(found.map(({ author }) => author))].map(async (author) => {
+  const people = new Set(found.flatMap(({ author, answered }) => [author, answered ?? author]));
+  const trusted = new Map(await Promise.all([...people].map(async (author) => {
     const { permission } = await gh([`repos/${repository}/collaborators/${encodeURIComponent(author)}/permission`],
       {}, runner).catch(() => ({}));
     return [author, ["admin", "write"].includes(permission)];
   })));
   return {
     state: pull.merged_at ? "merged" : pull.state, head, base: pull.base.ref, checks: readChecks(status, runs),
-    comments: found.map((comment) => ({ ...comment, trusted: trusted.get(comment.author) })),
+    comments: found.map((comment) => ({ ...comment,
+      outsider: [comment.author, comment.answered].find((one) => one && !trusted.get(one)) })),
   };
 }
 
