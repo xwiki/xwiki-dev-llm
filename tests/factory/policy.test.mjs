@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { REQUIRED_SETTINGS, globalAllows, policyCommands, wrongSettings } from "../../factory/lib/policy.mjs";
 
-test("every rule is limited to the sandbox, and only the Maven sites are allowed", () => {
+test("every rule is limited to the sandbox, and only the Maven sites are allowed for any request", () => {
   const commands = policyCommands("box");
   for (const command of commands) assert.deepEqual(command.slice(-2), ["--sandbox", "box"]);
-  assert.deepEqual(commands.filter(([, decision]) => decision === "allow").map((command) => command[3]),
+  const allowed = commands.filter(([, decision]) => decision === "allow");
+  assert.deepEqual(allowed.filter((command) => !command.includes("--method")).map((command) => command[3]),
     ["nexus.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"]);
+  const limited = allowed.filter((command) => command.includes("--method"));
+  assert.ok(limited.some((command) => command[3] === "github.com:443"));
+  for (const command of limited) assert.equal(command[command.indexOf("--method") + 1], "GET,HEAD");
 });
 
 test("Claude's API keeps only the message calls", () => {

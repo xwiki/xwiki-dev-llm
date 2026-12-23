@@ -18,7 +18,9 @@ async function check({ template }) {
   } finally {
     await removeSandbox(name);
   }
-  for (const { route, state, detail } of result.findings) console.log(`${state.padEnd(8)}${route} (${detail})`);
+  for (const { route, state, detail, accepted } of result.findings) {
+    console.log(`${state.padEnd(8)}${route} (${detail}${accepted ? ", accepted" : ""})`);
+  }
   console.log(result.control
     ? "The probe sees a server opened on purpose, so \"closed\" can be trusted."
     : "The probe did NOT see a server opened on purpose: \"closed\" proves nothing.");

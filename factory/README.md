@@ -2,21 +2,21 @@
 
 A command-line tool that will take an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points. It is being built step by step and is not shipped with the plugin.
 
-**What works today:** creating a locked sandbox, passing commits in and a patch out, and checking the isolation. No stage runs yet, and none may until the hole below is closed.
+**What works today:** creating a locked sandbox, passing commits in and a patch out, and checking the isolation. No stage runs yet.
 
 ## The sandbox
 
 An agent working on an issue reads text that anyone can write, so it never runs directly on your machine. Each stage gets a virtual machine of its own, made by [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`):
 
 - **No shared folder.** Commits go in as a git bundle. A patch comes out, and is refused when it touches a symbolic link or a submodule.
-- **Network closed by default.** Only the Maven repositories and Claude's message calls are open. The rest of your Claude account, your claude.ai connectors, GitHub and JIRA are not reachable from the sandbox itself.
+- **Network closed by default.** The Maven repositories and Claude's message calls are open. A few public sites (xwiki.org, the forum, JIRA, GitHub) can be read but not written to. The rest of your Claude account and your claude.ai connectors are not reachable.
 - **No credentials.** The Claude login stays on your machine; the sandbox only holds a placeholder.
 
 The agent is administrator inside its virtual machine, so nothing inside it, the plugin's hooks included, counts as protection.
 
-## Known hole
+## The web is open to a stage, so keep secrets out
 
-A message call to Claude can ask Anthropic's servers to search the web, fetch a page or connect to a tool server at any address. A program in the sandbox can use this to read public pages and to send data out. `sbx` filters by site, method and path, not by what a message contains, so it cannot stop this. The isolation check tests this route and reports "NOT isolated" for now.
+Stages need web research, and Claude can search the web or connect to a tool server from Anthropic's machines, which `sbx` cannot see. So a hijacked stage can send out whatever its sandbox holds. That is acceptable only because it holds nothing secret: public code, a public issue and no credentials. Never put private code or a restricted issue in one.
 
 ## Check the isolation
 

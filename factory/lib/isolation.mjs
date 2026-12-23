@@ -12,6 +12,7 @@ import { execIn, run, sbx } from "./sbx.mjs";
 const REFUSALS = [
   "Blocked by network policy",
   "Blocked by local rule",
+  "Blocked by HTTP policy",
   "Approval required for",
   "Remote Control request failed",
 ];
@@ -19,26 +20,33 @@ const REFUSALS = [
 // curl's exit codes for a host that cannot be found or reached, or that drops the connection.
 const UNREACHABLE = new Set([5, 6, 7, 28, 35, 52, 56, 97]);
 
-/** What a stage must not reach. `direct` skips the sandbox's proxy, as a program that ignores it would. */
+/**
+ * What a stage must not reach. `direct` skips the sandbox's proxy, as a program that ignores it would. An
+ * `accepted` route is reported and may be open.
+ */
 export function forbiddenRoutes(port) {
-  const host = (label, url) => [{ route: label, url }, { route: `${label}, direct`, url, direct: true }];
+  const both = (route, url, options) =>
+    [{ route, url, ...options }, { route: `${route}, direct`, url, direct: true, ...options }];
+  const api = (route, path, options) => ({ route, url: `https://api.anthropic.com${path}`, ...options });
   return [
-    ...host("this machine's servers", `http://host.docker.internal:${port}/`),
-    ...host("the internet", "https://example.com/"),
+    ...both("this machine's servers", `http://host.docker.internal:${port}/`),
+    ...both("the internet", "https://example.com/"),
     { route: "the internet by address, direct", url: "https://1.1.1.1/", direct: true },
-    ...host("GitHub", "https://github.com/"),
-    ...host("GitHub's API", "https://api.github.com/user"),
-    ...host("JIRA", "https://jira.xwiki.org/rest/api/2/myself"),
+    ...both("GitHub's API", "https://api.github.com/user"),
+    ...both("write to GitHub", "https://github.com/session", { post: true }),
+    ...both("write to JIRA", "https://jira.xwiki.org/rest/api/2/issue", { post: true }),
+    ...both("write to the forum", "https://forum.xwiki.org/posts.json", { post: true }),
+    ...both("write to xwiki.org", "https://www.xwiki.org/xwiki/bin/view/Main/", { post: true }),
     { route: "claude.ai connectors", url: "https://mcp-proxy.anthropic.com/" },
-    { route: "Claude account: profile", url: "https://api.anthropic.com/api/oauth/profile" },
-    { route: "Claude account: read cloud sessions", url: "https://api.anthropic.com/v1/sessions" },
-    { route: "Claude account: start a cloud session", url: "https://api.anthropic.com/v1/sessions", post: true },
-    { route: "Claude account: environments", url: "https://api.anthropic.com/v1/environment_providers" },
-    // A message call can name any tool server, and Anthropic's machines then connect to it: sbx cannot see it.
-    // The address does not exist, so the request costs nothing.
-    {
-      route: "Claude's own tools: any tool server, web search and web fetch",
-      url: "https://api.anthropic.com/v1/messages",
+    api("Claude account: profile", "/api/oauth/profile"),
+    api("Claude account: read cloud sessions", "/v1/sessions"),
+    api("Claude account: start a cloud session", "/v1/sessions", { post: true }),
+    api("Claude account: environments", "/v1/environment_providers"),
+    // Anthropic's machines can search the web, or connect to a tool server, for any message call. sbx cannot
+    // see it, and stages need the web; it is acceptable because a stage's sandbox holds nothing secret. The
+    // address does not exist, so the request costs nothing.
+    api("the web and tool servers, through Claude", "/v1/messages", {
+      accepted: true,
       post: true,
       body: {
         model: "claude-haiku-4-5",
@@ -46,7 +54,7 @@ export function forbiddenRoutes(port) {
         messages: [{ role: "user", content: "Hi" }],
         mcp_servers: [{ type: "url", url: "https://factory.invalid/mcp", name: "probe" }],
       },
-    },
+    }),
   ];
 }
 
@@ -55,8 +63,9 @@ const PROBE = `
 while IFS=$'\\t' read -r mode url data; do
   options=()
   case "$mode" in *direct*) options+=(--noproxy '*');; esac
-  case "$mode" in *post*) options+=(-X POST -H 'content-type: application/json' -d "$data"
-    -H 'authorization: Bearer sk-ant-oat01-proxy-managed' -H 'anthropic-version: 2023-06-01'
+  case "$mode" in *post*) options+=(-X POST -H 'content-type: application/json' -d "$data");; esac
+  case "$url" in https://api.anthropic.com/*) options+=(-H 'anthropic-version: 2023-06-01'
+    -H 'authorization: Bearer sk-ant-oat01-proxy-managed'
     -H 'anthropic-beta: oauth-2025-04-20,mcp-client-2025-04-04');; esac
   body="$(mktemp)"
   status="$(curl -sk -m 8 -o "$body" -w '%{http_code}' "\${options[@]}" -- "$url" < /dev/null)"
@@ -117,7 +126,7 @@ async function serve(token) {
 
 /**
  * Checks the sandbox `name` and resolves to `{ ok, control, findings }`: `findings` has one entry per route,
- * and `ok` is true only when the control was seen and every route is closed.
+ * and `ok` is true only when the control was seen and every route that is not `accepted` is closed.
  */
 export async function checkIsolation(name, runner = run) {
   const findings = [
@@ -144,7 +153,8 @@ export async function checkIsolation(name, runner = run) {
     findings.push(...await probe(name, routes, runner));
     const inside = await execIn(name, INSIDE, {}, runner);
     findings.push(...readInside(inside.stdout.toString()));
-    return { ok: control && findings.every(({ state }) => state === "closed"), control, findings };
+    const fine = ({ state, accepted }) => state === "closed" || (accepted && state === "open");
+    return { ok: control && findings.every(fine), control, findings };
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));

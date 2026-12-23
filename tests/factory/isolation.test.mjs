@@ -11,6 +11,7 @@ const GITHUB = line(0, 401, '{\r\n  "message": "Requires authentication",\r\n');
 
 test("a route is closed only when sbx refused it, or when a direct connection failed", () => {
   assert.equal(readAnswer(REFUSED).state, "closed");
+  assert.equal(readAnswer(line(0, 403, "Blocked by HTTP policy: http:domain www.xwiki.org:443")).state, "closed");
   assert.equal(readAnswer(line(7, "000"), { direct: true }).state, "closed");
   assert.equal(readAnswer(line(28, "000")).state, "unknown");
 });
@@ -72,6 +73,12 @@ test("the check fails when the probe cannot see the control, even with everythin
   const result = await checkIsolation("box", fakeSandbox({ sees: false }).runner);
   assert.equal(result.control, false);
   assert.equal(result.ok, false);
+});
+
+test("only the accepted route may be open, and it must still have been tested", async () => {
+  const claude = (answer) => (url) => url.endsWith("/v1/messages") ? answer : REFUSED;
+  assert.equal((await checkIsolation("box", fakeSandbox({ answer: claude(line(0, 400, "{}")) }).runner)).ok, true);
+  assert.equal((await checkIsolation("box", fakeSandbox({ answer: claude(line(28, "000")) }).runner)).ok, false);
 });
 
 test("one open route, one wrong setting or one token is enough to fail", async () => {
