@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SessionStart hook for the xwiki plugin.
-// Injects org-wide XWiki conventions as additionalContext, but ONLY when the current repo
-// belongs to the `xwiki` or `xwiki-contrib` GitHub org, or to an org the developer named in
-// XWIKI_LLM_ORGS. Personal repos get nothing.
+// Injects org-wide XWiki conventions as additionalContext, but ONLY when the current repo's
+// `origin` or `upstream` remote belongs to the `xwiki` or `xwiki-contrib` GitHub org, or to an org
+// the developer named in XWIKI_LLM_ORGS. Personal repos get nothing.
 // Written in Node (ships with Claude Code and Kimi Code) so it works on Windows, macOS and Linux.
 //
 // `prompt` mode (first argument) is for Kimi Code, which runs SessionStart hooks but discards their
@@ -52,8 +52,8 @@ try {
 
   const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT || process.env.KIMI_PLUGIN_ROOT;
 
-  // Scope: the repo's origin remote must be in an org repo-scope.mjs accepts; a personal repo or a
-  // non-git directory gets nothing.
+  // Scope: the repo's origin or upstream remote must be in an org repo-scope.mjs accepts; a
+  // personal repo or a non-git directory gets nothing.
   if (!isScopedRepo(projectDir)) {
     process.exit(0);
   }

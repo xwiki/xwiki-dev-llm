@@ -21,7 +21,7 @@ import { dirname, join } from "node:path";
 
 import { pomVersion } from "./check-diff.mjs";
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
-import { isScopedRemote, originRemote } from "./repo-scope.mjs";
+import { isScopedRepo } from "./repo-scope.mjs";
 import { parseLine, resolvePath } from "./shell-commands.mjs";
 
 const HOME = "kb/processes/feature-deploy-branches.md#Building the branches locally";
@@ -77,7 +77,7 @@ function checkDir(dir, env) {
   } catch {
     return "";
   }
-  if (!/^feature-deploy-/.test(branch) || !isScopedRemote(originRemote(root), env)) return "";
+  if (!/^feature-deploy-/.test(branch) || !isScopedRepo(root, env)) return "";
   let version;
   try {
     version = pomVersion(readFileSync(join(root, "pom.xml"), "utf8"));

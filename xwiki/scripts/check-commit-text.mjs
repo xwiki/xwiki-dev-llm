@@ -33,10 +33,10 @@
 // Kimi Code refuses the call on exit 2, as Claude Code does.
 //
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
+import { remoteUrl, scopedRemote } from "./repo-scope.mjs";
 import { HEREDOC, parseLine, resolvePath, subcommand } from "./shell-commands.mjs";
 
 // A code span suppresses the autolink, so blank one out before looking for violations. Markdown
@@ -163,9 +163,9 @@ function findRepoRoot(dir) {
 // Whether the issues of the repo containing `dir` live in JIRA, read locally so the check costs no
 // network call. The root pom.xml says it: an <issueManagement> naming JIRA (xwiki-commons,
 // -rendering, -platform) or the contrib parent's `xwiki.issueManagement.jira.id` property; any other
-// pom.xml means another tracker. Without a pom.xml, the origin remote decides: the xwiki and
-// xwiki-contrib orgs track their issues in JIRA. When none of this can be read, answer true, the
-// safe direction: a blocked command can be rewritten, a pushed message cannot.
+// pom.xml means another tracker. Without a pom.xml, the `origin` or `upstream` remote decides: the
+// xwiki and xwiki-contrib orgs track their issues in JIRA. When none of this can be read, answer
+// true, the safe direction: a blocked command can be rewritten, a pushed message cannot.
 export function usesJiraIssues(dir) {
   const root = dir && findRepoRoot(dir);
   if (!root) return true;
@@ -179,15 +179,8 @@ export function usesJiraIssues(dir) {
     const issueManagement = pom.match(/<issueManagement>([\s\S]*?)<\/issueManagement>/);
     return /<xwiki\.issueManagement\.jira\.id>/.test(pom) || /jira/i.test(issueManagement?.[1] ?? "");
   }
-  try {
-    const remote = execFileSync("git", ["-C", root, "remote", "get-url", "origin"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return /github\.com[:/](?:xwiki|xwiki-contrib)\//i.test(remote);
-  } catch {
-    return true;
-  }
+  if (remoteUrl(root, "origin") === null && remoteUrl(root, "upstream") === null) return true;
+  return scopedRemote(root, {}) !== null;
 }
 
 // Inspect a Bash command and return the autolink violations in the message it would write, or null

@@ -37,7 +37,7 @@ import { join } from "node:path";
 
 import { extractMessages } from "./check-commit-text.mjs";
 import { exitAfterOutput, invokedDirectly } from "./cli-entry.mjs";
-import { isScopedRemote, originRemote } from "./repo-scope.mjs";
+import { scopedRemote } from "./repo-scope.mjs";
 import { parseLine, subcommand } from "./shell-commands.mjs";
 import { skillGate } from "./skill-gate.mjs";
 
@@ -143,7 +143,7 @@ export function previousReleases(next) {
   return z > 1 ? [`${x}.${y}.${z - 1}`] : [`${x}.${y}.0`, `${x}.${y}.0RC1`];
 }
 
-/** The GitHub org of an `origin` URL, lower-cased, or null. */
+/** The GitHub org of a remote URL, lower-cased, or null. */
 export const remoteOrg = (remote) => ((/github\.com[:/]([^/]+)\//i.exec(String(remote || "")) || [])[1] || "").toLowerCase() || null;
 
 // ---- the rules ----------------------------------------------------------------------------------
@@ -539,8 +539,8 @@ export function checkCommit(command, { cwd = process.cwd(), env = process.env, s
     byDir.set(dir, { amend: seen.amend || amend, unstaged: seen.unstaged || unstaged, adds: seen.adds || adds });
   }
   const results = [...byDir].map(([dir, how]) => {
-    const remote = originRemote(dir);
-    if (remote === null || !isScopedRemote(remote, env)) return none;
+    const remote = scopedRemote(dir, env);
+    if (remote === null) return none;
     const commit = readCommit(dir, how);
     if (!commit || !commit.files.length) return none;
     const { findings, advice: tips } = skip ? { findings: [], advice: [] }
