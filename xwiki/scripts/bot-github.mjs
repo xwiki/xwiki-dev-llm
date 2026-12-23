@@ -16,7 +16,8 @@
  *
  * `pr` opens the pull request, or reuses the open one with the same head, labels it `llm-agent`,
  * assigns it and locks its conversation to collaborators, every step idempotent, so that a re-run
- * completes a half-done PR rather than opening a second one. Its body ends with a marker naming the
+ * completes a half-done PR rather than opening a second one. In xwiki-dev-llm it refuses a branch that
+ * changes a file its routine may not (ROUTINE_FILES). Its body ends with a marker naming the
  * routine that opened it (`--routine`), which is how the routine answering a mention of the bot knows
  * whose work the PR is. The head branch is pushed beforehand (by the Claude GitHub App in a routine).
  * `comment` answers on a PR the bot opened, and only there. Nothing is written without `--write`: the
@@ -28,7 +29,7 @@
  * thread, anyone's to write in a public repository, never reaches the model.
  *
  * Exit codes: 0 done (or rehearsed), 1 error, 2 bad arguments or no bot token, 3 the PR is open but
- * not locked, 4 refused (wrong identity, not the bot's PR).
+ * not locked, 4 refused (wrong identity, not the bot's PR, a file the routine may not change).
  *
  * Environment: GH_TOKEN_BOT, and deliberately nothing else: no fallback to GH_TOKEN or GITHUB_TOKEN,
  * which hold a person's own credentials.
@@ -50,6 +51,32 @@ export const routineMarker = routine => `<!-- xwiki-routine: ${routine} -->`;
 export function routineOf(body) {
   const last = (body ?? '').trimEnd().split('\n').pop();
   return /^<!-- xwiki-routine: ([a-z0-9-]+) -->$/.exec(last?.trim() ?? '')?.[1] ?? null;
+}
+
+// Knowledge and the data describing it: never what runs on a developer's machine or decides what does.
+const KNOWLEDGE = [/^xwiki\/(kb|skills)\/.+\.md$/, /^xwiki\/kb\/_meta\/.+\/[^/]+\.json$/,
+  /^eval\/backlog\.json$/, /^scripts\/size-budgets\.json$/, /^scripts\/kb-source-(pins|seen)\.json$/];
+
+/** The files each unattended routine working on this plugin's own repository may change, by routine. */
+const ROUTINE_FILES = {
+  // The weekly consolidation and the KB source sync, which the same routine runs.
+  consolidation: [...KNOWLEDGE, /^xwiki\/instructions\/.+\.md$/, /^docs\/.+\.md$/, /^(README|CLAUDE)\.md$/],
+  'kb-batch': [...KNOWLEDGE, /^eval\/questions\/[^/]+\.json$/]
+};
+
+/**
+ * Why a routine may not open a PR for a branch, or null: the files it changes that are not the routine's to
+ * change. Asked of GitHub, which compares what was really pushed.
+ */
+async function forbiddenFiles({ repo, routine, head, base }) {
+  const allowed = repo === 'xwiki/xwiki-dev-llm' && ROUTINE_FILES[routine];
+  if (!allowed) return null;
+  const { files } = await github(`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`);
+  // GitHub lists at most 300 files: past that, some would go unchecked.
+  if (files.length >= 300) return `${head} changes 300 files or more, too many to check`;
+  const forbidden = [...new Set(files.flatMap(file => [file.filename, file.previous_filename ?? file.filename]))]
+    .filter(path => !allowed.some(pattern => pattern.test(path)));
+  return forbidden.length ? `the ${routine} routine may not change ${forbidden.join(', ')}` : null;
 }
 
 /** A refusal to write: the caller reports it rather than retrying another way. */
@@ -117,6 +144,8 @@ export async function openPullRequest({ repo, routine, head, base, title, body, 
   await checkBot();
   const owner = repo.split('/')[0];
   const steps = [];
+  const forbidden = await forbiddenFiles({ repo, routine, head, base });
+  if (forbidden) return { url: null, steps, refused: forbidden };
   let pr = (await github(`/repos/${repo}/pulls?state=open&head=${owner}:${encodeURIComponent(head)}`))[0];
   if (pr) {
     steps.push(`reused open PR #${pr.number}`);

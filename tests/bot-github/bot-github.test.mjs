@@ -102,6 +102,44 @@ test('the caller\'s brake refuses a new PR before anything is written', async ()
   assert.deepEqual(writes(), []);
 });
 
+/** Opens a PR on this plugin's repository for a branch changing `files`. */
+async function openOwn(routine, files) {
+  const repo = 'xwiki/xwiki-dev-llm';
+  routes['GET /user'] = { login: BOT };
+  routes[`GET /repos/${repo}/compare/master...claude%2Fx`] =
+    { files: files.map(file => typeof file === 'string' ? { filename: file } : file) };
+  routes[`GET /repos/${repo}/pulls?state=open&head=xwiki:claude%2Fx`] = [];
+  routes[`POST /repos/${repo}/pulls`] = PR;
+  return openPullRequest({ ...options, repo, routine, lock: false });
+}
+
+test('a routine opens a PR for the files it may change', async () => {
+  const files = ['xwiki/kb/testing/strategy.md', 'xwiki/kb/_meta/testing/strategy.json', 'eval/backlog.json',
+    'scripts/size-budgets.json', 'scripts/kb-source-pins.json', 'xwiki/skills/xwiki-jira/references/x.md'];
+  assert.equal((await openOwn('kb-batch', [...files, 'eval/questions/e-x.json'])).url, PR.html_url);
+  assert.equal((await openOwn('consolidation', [...files, 'README.md', 'xwiki/instructions/xwiki-org.md'])).url, PR.html_url);
+});
+
+test('a routine is refused a PR changing a script, a hook, a manifest, a test or its own prompt', async () => {
+  for (const file of ['xwiki/scripts/kb-search.mjs', 'xwiki/hooks/hooks.json', 'xwiki/.mcp.json', 'kimi.plugin.json',
+    'xwiki/skills/xwiki-jira/tools/x.mjs', 'xwiki/kb/_meta/skills.json', 'tests/x/x.test.mjs',
+    'scripts/consolidation-routine.md', '.github/workflows/release.yml']) {
+    for (const routine of ['consolidation', 'kb-batch']) {
+      const result = await openOwn(routine, ['xwiki/kb/testing/strategy.md', file]);
+      assert.equal(result.refused, `the ${routine} routine may not change ${file}`);
+      assert.equal(result.url, null);
+    }
+  }
+  assert.deepEqual(writes(), []);
+});
+
+test('a script renamed to an allowed path is refused, and so is a diff too long to be listed whole', async () => {
+  const renamed = { filename: 'xwiki/kb/x.md', previous_filename: 'xwiki/scripts/x.mjs' };
+  assert.match((await openOwn('kb-batch', [renamed])).refused, /xwiki\/scripts\/x\.mjs/);
+  assert.match((await openOwn('kb-batch', Array(300).fill('xwiki/kb/x.md'))).refused, /too many/);
+  assert.deepEqual(writes(), []);
+});
+
 test('a PR that came back under another name is reported, and nothing more is done on it', async () => {
   botGithub();
   routes['POST /repos/o/r/pulls'] = { ...PR, user: { login: 'a-person' } };
