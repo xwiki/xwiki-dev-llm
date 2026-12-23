@@ -2,7 +2,23 @@
 
 A command-line tool that will take an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points. It is being built step by step and is not shipped with the plugin.
 
-**What works today:** creating a locked sandbox, passing commits in and a patch out, and checking the isolation. No stage runs yet.
+**What works today:** the first stage, Triage, which decides whether the factory may take an issue, then asks you. It writes nothing outside your machine. The next stages are not built yet.
+
+## Triage an issue
+
+```
+node factory/factory.mjs run BLOG-272
+```
+
+It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide. You can answer later: the same command asks again. `--restart` starts afresh.
+
+Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`. The sandbox comes from the saved `sbx` template named there, which must hold Node 24 and, in `~/env.sh`, a `PATH` that finds it. There is no script to build that template yet.
+
+## When a stage needs a site that is closed
+
+`sbx` records each request it refuses, outside the sandbox, so a stage can neither hide nor invent one. At the end of the stage you are asked about each site: allow for this run, always allow, or refuse. Only the methods that were refused are opened. A stage that cannot go on without the site then continues where it was.
+
+*Always allow* adds the site to `allowedAccess` in `config.json`: commit it so that others can review it. Your machine, its network and Claude's own sites are never offered. Requests that Chrome makes by itself are only recorded.
 
 ## The sandbox
 
@@ -38,5 +54,11 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |
 | `lib/sandbox.mjs` | Creating a sandbox, commits in, patch out |
 | `lib/isolation.mjs` | The isolation check |
+| `lib/issue-run.mjs` | A run: its stage, its caps, and what the operator is asked |
+| `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
+| `lib/session.mjs` | A stage's Claude session, and how it ended |
+| `lib/access.mjs` | The requests `sbx` refused, and opening a site |
+| `lib/record.mjs` | The run's files, and one run at a time |
+| `lib/terminal.mjs` | Asking the operator |
 
 Tests are in `tests/factory/` and need no `sbx`. After changing the policy or the check, also run the real check.
