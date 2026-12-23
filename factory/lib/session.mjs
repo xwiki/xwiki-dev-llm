@@ -1,5 +1,6 @@
 // A stage's Claude session, run headless in its sandbox with the xwiki plugin.
 import { fileURLToPath } from "node:url";
+import { describeSession, watcher } from "./live.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 
@@ -58,7 +59,8 @@ export async function runSession(name, { prompt, schema, model, budgetUsd, minut
     exec timeout --kill-after=10 "$limit" claude --plugin-dir "$HOME/xwiki" --add-dir "$HOME/xwiki" "$@"`;
   const seconds = Math.ceil(minutes * 60);
   const { code, stdout, stderr } = await execIn(name, script,
-    { args: [CHECKOUT, String(seconds), ...options], input: prompt, timeout: (seconds + 60) * 1000 }, runner);
+    { args: [CHECKOUT, String(seconds), ...options], input: prompt, timeout: (seconds + 60) * 1000,
+      watch: watcher(describeSession) }, runner);
   const log = stdout.toString();
   const session = readSession(log, code);
   if (session.status === "failed" && stderr) session.detail += ` ${stderr.slice(0, 500)}`;

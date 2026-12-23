@@ -141,7 +141,7 @@ export async function showDiff(folder, { fresh, findings = [], say, root = facto
         if (url && !told) {
           told = true;
           say(`The fix is open in your browser: ${url}\n`
-            + "Comment on its lines, then close the page. Ctrl+C here does the same.");
+            + "Comment on its lines, then close the page. Ctrl+C in the terminal does the same.");
         }
       });
       child.stderr.setEncoding("utf8").on("data", (chunk) => {
@@ -257,9 +257,10 @@ export async function reviewFix({ term, record }, outside) {
   const view = async () => {
     try {
       review.comments = await outside.showDiff(folder, {
-        fresh: !review.shown, say: term.say, findings: openFindings(data.reviewer?.findings) });
+        fresh: !review.shown, say: term.step, findings: openFindings(data.reviewer?.findings) });
       review.shown = true;
       await record.save();
+      if (review.comments && term.page) return;
       term.say(review.comments ? "\nYour comments:" : "\nNo comment.");
       showLines(term, review.comments);
     } catch (error) {
@@ -301,7 +302,8 @@ export async function reviewFix({ term, record }, outside) {
     return { patch, edits, any: Boolean(review.comments) || edits.length > 0 };
   };
   const send = async ({ patch, edits, any }) => {
-    const more = await term.line(any ? "\nAnything to add? (Enter for nothing) " : "\nWhat should change? ");
+    const more = await term.line(any ? "\nAnything to add? (Enter for nothing) " : "\nWhat should change? ",
+      { cancel: true });
     if (more === undefined || (!any && !more)) return false;
     const sent = { comments: review.comments, edits: edits.toString(), more };
     review.asked = [...review.asked ?? [], sent];
@@ -315,7 +317,9 @@ export async function reviewFix({ term, record }, outside) {
 
   for (;;) {
     const choice = await term.ask(`${data.key}: review the fix`,
-      { v: "view it in the browser", e: "open it in your editor", a: "approve", s: "send back", q: "decide later" });
+      { v: "see the full code and comment", e: "open it in your editor", a: "approve", s: "send back",
+        q: "decide later" },
+      { view: "decision", main: "a" });
     if (choice === "v") await view();
     else if (choice === "e") await edit();
     else if (choice === "s") {

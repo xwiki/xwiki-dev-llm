@@ -83,7 +83,7 @@ export async function stageSession({ term, record, config, id, label, name, sche
     const budgetUsd = Math.min(limits.budgetUsd, config.run.budgetUsd - data.costUsd + spentUsd);
     const minutes = Math.min(limits.minutes - spentMs / 60_000, config.run.activeMinutes - data.activeMs / 60_000);
     if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap is reached." };
-    term.say(round === 1 ? `${label}: running…` : `${label}: going on…`);
+    term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
     const session = await outside.runSession(name,
       { prompt, schema, model: limits.model, budgetUsd, minutes, tools, resume });

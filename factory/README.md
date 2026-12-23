@@ -11,7 +11,9 @@ node factory/factory.mjs template   # once, and when it says the template is out
 node factory/factory.mjs run BLOG-272
 ```
 
-It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide: `d` shows the evidence. You can answer later: the same command asks again. `--restart` starts afresh.
+A page opens in your browser. It shows each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons; a notification tells you when it needs you. The page is served by the command itself, to this machine only, so it stops with it: run the same command to go on. `--terminal` asks in the terminal instead, with a letter for each answer.
+
+It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide, with its evidence at hand. You can answer later: the same command asks again. `--restart` starts afresh.
 
 Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 
@@ -26,14 +28,14 @@ A change that turns out to be high risk stops the run. At the end, the folder ho
 
 ## Review the fix
 
-A session that did not write the fix reads it first. It gets the issue, the code and what the checks measured, but not the author's explanations. An important finding sends the fix back once by itself, with the small ones. The author can also refuse a finding, with a reason. You then see what is still open: in the terminal, in `fix.md` with the details, and on the lines themselves in the browser.
+A session that did not write the fix reads it first. It gets the issue, the code and what the checks measured, but not the author's explanations. An important finding sends the fix back once by itself, with the small ones. The author can also refuse a finding, with a reason. You then see what is still open: on the page, in `fix.md` with the details, and on the lines themselves in the browser.
 
-The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's prompt:
+The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's page:
 
-- **`v`** shows the changes in your browser with [difit](https://github.com/yoshiko-pg/difit). Comment on lines, then close the page. It is installed on first use, from the versions and checksums in `review/package-lock.json`.
-- **`e`** opens the whole project in your editor: set `XWIKI_FACTORY_EDITOR` to its command, such as `idea` or `code`. Comment by writing `REVIEW: your remark` in a comment of the code, or correct the code yourself. The factory warns you first when the fix changes a build file, which an editor may run.
+- **See the full code and comment** (`v` in the terminal) shows the changes with [difit](https://github.com/yoshiko-pg/difit). Comment on lines, then close the page. It is installed on first use, from the versions and checksums in `review/package-lock.json`.
+- **Open it in your editor** (`e`) opens the whole project: set `XWIKI_FACTORY_EDITOR` to its command, such as `idea` or `code`. Comment by writing `REVIEW: your remark` in a comment of the code, or correct the code yourself. The factory warns you first when the fix changes a build file, which an editor may run.
 
-Then **`a`** approves the fix, and **`s`** sends it back with all you wrote. A new Fix session starts from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
+Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. A new Fix session starts from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
 
 Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
 
@@ -93,6 +95,8 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |
 | `lib/record.mjs` | The run's files, and one run at a time |
 | `lib/screens.mjs` | How a result is shown, on screen and as a page |
-| `lib/terminal.mjs` | Asking the operator |
+| `lib/page.mjs`, `web/` | The operator's page: what it shows, and its questions |
+| `lib/live.mjs` | What a session or a build is doing, from its output |
+| `lib/terminal.mjs` | The same questions in the terminal |
 
 Tests are in `tests/factory/` and need no `sbx`. After changing the policy or the check, also run the real check.

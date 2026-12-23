@@ -32,7 +32,7 @@ export function wrap(text, { label = "", indent = label.length, width = 80 } = {
   return [...lines, line].join("\n");
 }
 
-async function notify(message) {
+export async function notify(message) {
   if (process.platform !== "darwin") return;
   const script = ["on run argv", "display notification (item 1 of argv) with title (item 2 of argv)", "end run"];
   await run("osascript", [...script.flatMap((line) => ["-e", line]), message, "XWiki factory"], { timeout: 10_000 })
@@ -57,6 +57,8 @@ export function terminal({ input = process.stdin, output = process.stdout, tell 
   return {
     say,
     line,
+    /** What the run is doing now. */
+    step: say,
     /** A title that stands out. */
     title: (text) => say(styled ? `\u001b[1m${text}\u001b[0m` : text),
     /** A text from outside, made safe and wrapped to the terminal, after a label. */

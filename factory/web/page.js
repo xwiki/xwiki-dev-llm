@@ -1,0 +1,293 @@
+// Shows the state that page.mjs sends. What comes from the run is put in the page as text, never as markup.
+{
+  const $ = (id) => document.getElementById(id);
+  const NAMES = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Second opinion",
+    decision: "Your review", publish: "Publish" };
+  const STATES = { done: ["✓", "Done"], running: ["●", "Under way"], waiting: ["●", "Waiting for you"],
+    ended: ["■", "Stopped here"], refused: ["✕", "Refused"], todo: ["○", "Not started"] };
+  let state;
+  let feed = [];
+  let progress;
+  // The step that the operator chose to look at; none when they follow the run.
+  let chosen;
+  let drawn;
+  let clock = 0;
+
+  const el = (tag, content, className) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (Array.isArray(content)) node.append(...content.filter(Boolean));
+    else if (content !== undefined) node.textContent = content;
+    return node;
+  };
+  const list = (texts) => el("ul", texts.map((text) => el("li", text)));
+  const more = (title, text) => text && el("details", [el("summary", title), el("p", text)]);
+  const part = (title, ...content) => [el("h3", title), ...content];
+  const watchOut = (texts) => texts?.length > 0 ? part("Watch out", list(texts)) : [];
+  const duration = (ms) => {
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+    return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+  };
+
+  /** A file of a patch, which is drawn once opened. */
+  function changedFile(text) {
+    const lines = text.replace(/\n$/, "").split("\n");
+    const start = lines.findIndex((line) => line.startsWith("@@"));
+    const path = / b\/(.*)$/.exec(lines[0])?.[1] ?? lines[0];
+    const node = el("details", [el("summary", path)]);
+    const drawLines = () => {
+      if (!node.open || node.children.length > 1) return;
+      node.append(start < 0 ? el("p", "Nothing to show as text.") : el("pre", lines.slice(start).map((line) =>
+        el("span", line || " ", { "+": "add", "-": "del", "@": "hunk" }[line[0]]))));
+    };
+    node.addEventListener("toggle", drawLines);
+    node.open = !path.includes("src/test/");
+    return node;
+  }
+
+  /** The patches read so far: they are still shown once the factory has stopped. */
+  const patches = {};
+
+  function diff(name) {
+    const box = el("div", "Loading…");
+    const show = (patch) => box.replaceChildren(...patch.split(/^(?=diff --git )/m).filter(Boolean).map(changedFile));
+    fetch(name).then((response) => response.text()).then((patch) => {
+      patches[name] = patch;
+      show(patch);
+    }).catch(() => {
+      if (patches[name]) show(patches[name]);
+      else box.textContent = "It could not be read.";
+    });
+    return box;
+  }
+
+  function link(url) {
+    const node = el("a", url);
+    if (url.startsWith("https://github.com/")) node.href = url;
+    node.rel = "noreferrer";
+    node.target = "_blank";
+    return el("p", [node]);
+  }
+
+  function field(id, title, rows) {
+    const label = el("label", title);
+    label.htmlFor = id;
+    const area = el("textarea");
+    area.id = id;
+    area.rows = rows;
+    area.value = state.question.texts[id];
+    return [label, area];
+  }
+
+  function findings() {
+    const open = state.findings.filter((finding) => finding.state === "open");
+    const closed = state.findings.filter((finding) => finding.state !== "open");
+    const place = ({ path, line }) => path ? `\n\n${path}:${line}` : "";
+    return [
+      el("p", open.length > 0 ? "It suggests what follows. None of it is done." : "Nothing left to say."),
+      ...open.map((finding) => more(`${finding.severity}: ${finding.title}`, `${finding.detail}${place(finding)}`)),
+      ...closed.map((finding) => more(`${finding.state === "solved" ? "Solved" : "Accepted as it is"}: ${
+        finding.title}`, finding.why || finding.detail)),
+    ];
+  }
+
+  const VIEWS = {
+    triage: ({ answer, refusal } = {}) => {
+      if (!answer) return refusal && [el("h2", "The factory does not take it"), el("p", refusal)];
+      const refused = state.outcome?.state === "refused";
+      return [
+        el("h2", refused ? "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
+        refused && el("p", state.outcome.reason), el("p", answer.problem), el("div", [], "ask"),
+        ...part("Planned fix", el("p", answer.fix)), ...part("Proof", el("p", answer.proof)),
+        ...watchOut(answer.watchOut),
+        ...part("Details", more("Why it still applies", answer.stillApplies.evidence),
+          more("Agreement", answer.agreement.why), more("The test that should fail", answer.failingCheck.how),
+          more("Why this risk level", answer.tier.why)),
+      ];
+    },
+    reproduce: ({ answer } = {}) => {
+      if (!answer) return undefined;
+      if (answer.outcome !== "done") {
+        return [el("h2", "The bug could not be reproduced"), el("p", answer.problem), el("p", answer.why)];
+      }
+      return [el("h2", "The bug is reproduced"), el("p", answer.scenario), el("p", answer.result),
+        ...watchOut(answer.watchOut), ...part("The test", diff("reproduce.patch")),
+        ...part("Details", more("Why it proves the bug", answer.why))];
+    },
+    fix: ({ answer, checked } = {}) => answer && [
+      el("h2", "The fix passes every check"), list(checked.checks),
+      ...part("What it changes", el("p", answer.change), el("p", answer.effect)), ...watchOut(answer.watchOut),
+      ...answer.replies?.length > 0
+        ? part("What was asked", ...answer.replies.map(({ comment, reply: said }) => more(comment, said))) : [],
+      ...part("Details", more("Approach", answer.approach), more("Remark on the design", answer.design),
+        more("Other defects, not fixed", answer.otherDefects)),
+    ],
+    review: (result) => (result || state.findings.length > 0) && [
+      el("h2", "What another session thinks of the fix"), ...findings(),
+      state.proof && el("p",
+        `${state.proof.matches ? "The test shows the reported bug." : "It doubts the test."} ${state.proof.why}`),
+    ],
+    decision: () => {
+      const answer = state.results.fix?.answer;
+      return answer && [
+        el("h2", "Is this fix right?"), el("p", `${answer.change} ${answer.effect}`), el("div", [], "ask"),
+        ...watchOut(answer.watchOut), ...part("The reviewer", ...findings()),
+        ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
+        ...part("The change", diff("fix.patch")),
+      ];
+    },
+    publish: () => {
+      if (state.url) return [el("h2", "Published"), link(state.url)];
+      return state.question?.texts && [
+        el("h2", "Publish this fix?"), el("p", state.question.texts.what), el("div", [], "ask"),
+        ...field("commit", "Commit message", 7), ...field("body", "Pull request", 26),
+      ];
+    },
+  };
+
+  function notes() {
+    const texts = state.notes.map(({ kind, text, label }) => kind === "title" ? el("h3", text)
+      : el("p", `${kind === "item" ? "• " : ""}${label ? `${label}: ` : ""}${text}`));
+    return texts.length > 0 && el("div", texts, "notes");
+  }
+
+  async function reply(answer, buttons) {
+    for (const button of buttons) button.disabled = true;
+    const values = state.question.texts && { commit: $("commit").value, body: $("body").value };
+    try {
+      const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: state.question.id, values, ...answer }) });
+      if (!ok) $("status").textContent = "The factory did not take this answer. Was it already answered?";
+    } catch {
+      $("status").textContent = "The factory did not get your answer. Is it still running?";
+      for (const button of buttons) button.disabled = false;
+    }
+  }
+
+  /** The question, in the place that the step's content keeps for it, or alone at the top. */
+  function ask(view) {
+    const { question } = state;
+    const buttons = [];
+    const button = (text, answer, main) => {
+      const node = el("button", text[0].toUpperCase() + text.slice(1), main ? "main" : "");
+      node.addEventListener("click", () => reply(answer(), buttons));
+      buttons.push(node);
+      return node;
+    };
+    const place = question.view && view.querySelector(".ask");
+    const box = el("div", [
+      !place && el("h2", question.title.trim().replace(`${state.key}: `, "")), notes(),
+    ]);
+    if (question.choices) {
+      const main = question.main ?? Object.keys(question.choices)[0];
+      box.append(el("div", Object.entries(question.choices).map(([choice, text]) =>
+        button(text, () => ({ choice }), choice === main)), "actions"));
+    } else {
+      const words = el("textarea");
+      words.rows = 5;
+      words.setAttribute("aria-label", question.title.trim());
+      box.append(words, el("div", [button("send", () => ({ text: words.value }), true),
+        question.cancel && button("back", () => ({ choice: "cancel" }))], "actions"));
+    }
+    if (place) place.replaceWith(box);
+    else view.replaceChildren(box);
+  }
+
+  const current = () => (state.steps.find(({ state: at }) => !["done", "todo"].includes(at)) ?? state.steps.at(-1)).id;
+
+  function drawSteps(shown) {
+    $("steps").replaceChildren(...state.steps.map(({ id, state: at }) => {
+      const [mark, text] = STATES[at];
+      const node = el("button", [el("span", mark), el("b", NAMES[id]), el("small", text)], at);
+      if (id === shown) node.setAttribute("aria-current", "step");
+      node.addEventListener("click", () => {
+        chosen = id === current() ? undefined : id;
+        draw();
+      });
+      return node;
+    }));
+  }
+
+  function draw() {
+    const now = current();
+    const shown = chosen ?? now;
+    const running = shown === now && state.steps.some(({ state: at }) => at === "running");
+    $("key").textContent = state.key;
+    $("title").textContent = state.title ?? "XWiki software factory";
+    $("spent").textContent = `$${state.costUsd.toFixed(2)} spent, ${Math.round(state.activeMs / 60_000)} min of work`;
+    let mark = "…";
+    if (state.question) mark = "● Your turn:";
+    else if (state.ended) mark = "■";
+    document.title = `${mark} ${state.key}`;
+    drawSteps(shown);
+    $("live").hidden = !running;
+    // Drawn again only when it changed: the operator may be reading it, or writing in it.
+    const { question, results, findings: found, comments, outcome, url, ended } = state;
+    const mine = shown === now && [question?.id, state.notes];
+    const key = JSON.stringify([shown, running, mine, results, found, comments, outcome, url, ended]);
+    if (key === drawn) return;
+    drawn = key;
+    $("status").textContent = ended?.text ?? "";
+    const view = $("view");
+    view.replaceChildren(...(running ? [] : VIEWS[shown](results[shown]) || []).filter(Boolean));
+    if (shown === now && question) ask(view);
+    else if (shown === now && !running && state.notes.length > 0) view.prepend(notes());
+    if (!running && view.children.length === 0) view.append(el("p", "Nothing yet."));
+  }
+
+  function drawFeed() {
+    $("feed").replaceChildren(...feed.slice(-40).reverse().map(({ kind, text, detail, at }) => {
+      const said = el("span", text);
+      // The command itself, under the pointer.
+      if (detail) said.title = detail;
+      return el("li", [el("time", new Date(at).toLocaleTimeString()), said], kind);
+    }));
+  }
+
+  function tick() {
+    if (!state) return;
+    $("phase").textContent = state.phase.text;
+    const parts = [`For ${duration(Date.now() - clock - state.phase.since)}`];
+    if (progress?.modules) parts.push(`module ${progress.module} of ${progress.modules}`);
+    if (progress?.tests) {
+      parts.push(`${progress.tests} tests run${progress.failures > 0 ? `, ${progress.failures} failed` : ""}`);
+    }
+    $("progress").textContent = parts.join(" · ");
+    $("bar").hidden = !progress?.modules;
+    if (progress?.modules) {
+      $("bar").max = progress.modules;
+      $("bar").value = progress.module - 1;
+    }
+  }
+
+  const add = (line) => {
+    // A new phase starts from nothing.
+    progress = line.kind === "phase" ? undefined : line.progress ?? progress;
+  };
+  const events = new EventSource("events");
+  events.addEventListener("start", ({ data }) => {
+    feed = JSON.parse(data);
+    progress = undefined;
+    feed.forEach(add);
+    drawFeed();
+    drawn = undefined;
+  });
+  events.addEventListener("activity", ({ data }) => {
+    const line = JSON.parse(data);
+    feed = [...feed, line].slice(-300);
+    add(line);
+    drawFeed();
+    tick();
+  });
+  events.addEventListener("state", ({ data }) => {
+    state = JSON.parse(data);
+    clock = Date.now() - state.now;
+    draw();
+    tick();
+    if (state.ended) events.close();
+  });
+  events.addEventListener("error", () => {
+    $("status").textContent = "The factory no longer answers. If you stopped it, run the same command to go on.";
+  });
+  setInterval(tick, 1000);
+}

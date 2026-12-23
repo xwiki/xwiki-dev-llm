@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  checkBase, commitMessage, makeCommit, modelName, pullRequestText, quiet, sendPullRequest,
+  askPublish, checkBase, commitMessage, makeCommit, modelName, pullRequestText, quiet, sendPullRequest,
 } from "../../factory/lib/publish.mjs";
 import { run } from "../../factory/lib/sbx.mjs";
 
@@ -116,4 +116,50 @@ test("the pull request says why an existing test changed, and how to run the che
       functionalTests: [{ module: "it", select: "AllIT$X" }] } });
   assert.match(text, /## Clarifications\n\n\* `OldIT\.java` changed: It expected the bug/);
   assert.match(text, /-pl ui -am\nmvn .*-pl it -am '-Dit\.test=AllIT\$X'/);
+});
+
+/** Asks in a page where the operator answers with the next of `replies`: what they left in the page, and a choice. */
+async function publishFromPage(replies) {
+  const path = (name) => join(root, name);
+  writeFileSync(path("fix.patch"), fix);
+  writeFileSync(path("commit-message.txt"), "BLOG-1: Bug\n");
+  writeFileSync(path("pull-request.md"), "Body\n");
+  const shown = [];
+  const sent = [];
+  const quietly = () => {};
+  const term = { page: true, say: (text) => shown.push(text), step: quietly, title: quietly,
+    ask: async (title, choices, { texts, apply }) => {
+      shown.push(texts.commit);
+      const { values = {}, before = quietly, choice = "p" } = replies.shift();
+      before(path);
+      await apply({ commit: texts.commit, body: texts.body, ...values });
+      return choice;
+    } };
+  const record = { data: { key: "BLOG-1", publish: {} }, path, save: async () => {} };
+  const result = await askPublish({ term, record, repository: "x/y" }, {
+    makeCommit: async ({ message }) => message, checkBase: async () => ({ base: "master", problem: "" }),
+    sendPullRequest: async ({ commit, title, bodyFile }) => {
+      sent.push([commit, title, readFileSync(bodyFile, "utf8")]);
+      return "url";
+    } });
+  return { result, shown, sent, saved: readFileSync(path("commit-message.txt"), "utf8") };
+}
+
+test("what is sent is what the operator left in the page", async () => {
+  const { result, sent } = await publishFromPage([
+    { values: { commit: "BLOG-1: Bug\r\n\r\n* Mine\r\n", body: "New" } }]);
+  assert.equal(result, "sent");
+  assert.deepEqual(sent, [["BLOG-1: Bug\n\n* Mine\n", "BLOG-1: Bug", "New"]]);
+});
+
+test("a text changed on the disk meanwhile is shown before it is sent", async () => {
+  const { sent, shown } = await publishFromPage([
+    { before: (path) => writeFileSync(path("commit-message.txt"), "BLOG-1: Other\n") }, { choice: "q" }]);
+  assert.deepEqual(sent, []);
+  assert.equal(shown.at(-1), "BLOG-1: Other\n");
+});
+
+test("a commit message without the issue's key is refused, and an edited text is kept for later", async () => {
+  const { sent, saved, result } = await publishFromPage([{ values: { commit: "Bug" } }, { choice: "q" }]);
+  assert.deepEqual([sent, saved, result], [[], "Bug", "later"]);
 });

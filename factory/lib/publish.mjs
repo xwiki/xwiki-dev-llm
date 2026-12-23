@@ -148,6 +148,8 @@ export async function askPublish({ term, record, repository }, outside) {
   let shown;
   for (;;) {
     const texts = await readTexts(record);
+    const what = `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.`;
+    if (term.page) shown = texts;
     if (texts.commit !== shown?.commit || texts.body !== shown?.body) {
       term.say(shown ? "\nThe texts changed. They are now:" : "");
       if (!shown) term.title(`${key}  Ready to publish`);
@@ -157,20 +159,37 @@ export async function askPublish({ term, record, repository }, outside) {
       showText(term, texts.body);
       shown = texts;
     }
-    term.say(`\n  It would create the branch ${key} in ${repository}, and open the pull request, under your name.`);
-    term.say(`  To change a text, edit it, then answer c:\n  ${record.path("commit-message.txt")}`);
-    term.say(`  ${record.path("pull-request.md")}\n`);
-    const choice = await term.ask(`${key}: publish the fix?`,
-      { p: "publish", c: "check the texts again", b: "back to the review", q: "decide later" });
+    if (!term.page) {
+      term.say(`\n  ${what}`);
+      term.say(`  To change a text, edit it, then answer c:\n  ${record.path("commit-message.txt")}`);
+      term.say(`  ${record.path("pull-request.md")}\n`);
+    }
+    // In the page, the texts can be edited where they are shown: what it sends back is what the operator saw.
+    const apply = async (values) => {
+      const edited = {};
+      for (const [name, file] of Object.entries(FILES)) {
+        const text = typeof values[name] === "string" ? values[name].replace(/\r\n?/g, "\n") : shown[name];
+        if (text !== shown[name]) await writeFile(record.path(file), text);
+        edited[name] = text;
+      }
+      shown = edited;
+    };
+    const choice = await term.ask(`${key}: publish the fix?`, { p: "publish",
+      ...term.page ? {} : { c: "check the texts again" }, b: "back to the review", q: "decide later" },
+      { view: "publish", texts: { ...texts, what }, apply });
     if (choice === "b") return "back";
     if (choice === undefined || choice === "q") return "later";
     if (choice === "c") continue;
     const now = await readTexts(record);
-    if (now.commit !== shown.commit || now.body !== shown.body) continue;
+    if (now.commit !== shown.commit || now.body !== shown.body) {
+      if (term.page) term.say("The texts were changed outside this page. They are now as below.");
+      continue;
+    }
     if (!shown.commit.startsWith(`${key}: `)) {
       term.say(`\nThe commit message must start with "${key}: ".`);
       continue;
     }
+    term.step("Publish: sending the commit and the pull request…");
     // Kept before it is sent, so that a run stopped in between finds the same commit.
     if (data.publish.message !== shown.commit) {
       data.publish.commit = await outside.makeCommit({ checkout, fix, message: shown.commit });
@@ -191,17 +210,18 @@ export async function askPublish({ term, record, repository }, outside) {
   }
 }
 
+const FILES = { commit: "commit-message.txt", body: "pull-request.md" };
+
 /** Writes the texts of the run, unless they are there for this fix already: the operator may have edited them. */
 export async function writeTexts(record, texts, fixId) {
   const { data } = record;
   if (data.publish?.fix === fixId) return;
-  await writeFile(record.path("commit-message.txt"), texts.commit);
-  await writeFile(record.path("pull-request.md"), texts.body);
+  for (const [name, file] of Object.entries(FILES)) await writeFile(record.path(file), texts[name]);
   data.publish = { fix: fixId };
   await record.save();
 }
 
 export const readTexts = async (record) => ({
-  commit: await readFile(record.path("commit-message.txt"), "utf8"),
-  body: await readFile(record.path("pull-request.md"), "utf8"),
+  commit: await readFile(record.path(FILES.commit), "utf8"),
+  body: await readFile(record.path(FILES.body), "utf8"),
 });

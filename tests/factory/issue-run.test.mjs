@@ -168,6 +168,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
   };
   const term = {
     say: (text) => seen.said.push(text),
+    step: (text) => seen.said.push(text),
     title: (text) => seen.said.push(text),
     field: (label, text) => seen.said.push(`${label}: ${text}`),
     item: (text) => seen.said.push(text),

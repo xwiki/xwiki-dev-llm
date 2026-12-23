@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { afterEach, beforeEach, test } from "node:test";
+import { describeSession, live, mavenReader, watcher } from "../../factory/lib/live.mjs";
+import { openPage, steps } from "../../factory/lib/page.mjs";
+
+let term;
+let logged;
+let told;
+let streams;
+
+beforeEach(async () => {
+  logged = [];
+  told = [];
+  streams = [];
+  term = await openPage("BLOG-1", { log: (text) => logged.push(text), tell: async (text) => told.push(text),
+    show: async () => {} });
+});
+afterEach(async () => {
+  for (const stream of streams) stream.abort();
+  await term.close("Finished.");
+});
+
+/** What a browser gets from the page: `next(event, test)` resolves to the first message that passes. */
+async function connect() {
+  const stop = new AbortController();
+  streams.push(stop);
+  const { body } = await fetch(`${term.url}events`, { signal: stop.signal });
+  const messages = [];
+  const waiting = [];
+  const check = () => {
+    for (const one of [...waiting]) {
+      const found = messages.find(({ event, data }) => event === one.event && one.test(data));
+      if (!found) continue;
+      waiting.splice(waiting.indexOf(one), 1);
+      one.resolve(found.data);
+    }
+  };
+  (async () => {
+    let text = "";
+    for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
+      const parts = (text + chunk).split("\n\n");
+      text = parts.pop();
+      for (const part of parts) {
+        const [, event, data] = /^event: (\w+)\ndata: (.*)$/.exec(part);
+        messages.push({ event, data: JSON.parse(data) });
+      }
+      check();
+    }
+  })().catch(() => {});
+  return (event, passes = () => true) => new Promise((resolve) => {
+    waiting.push({ event, test: passes, resolve });
+    check();
+  });
+}
+
+const post = (answer, headers = { Origin: new URL(term.url).origin }) =>
+  fetch(`${term.url}answer`, { method: "POST", headers, body: JSON.stringify(answer) });
+
+test("a question waits in the page, and is answered once", async () => {
+  const next = await connect();
+  term.say("The full code: /tmp/x");
+  const reply = term.ask("BLOG-1: review the fix", { a: "approve", s: "send back" }, { view: "decision", main: "a" });
+  const { question, notes, steps: [first] } = await next("state", (state) => state.question);
+  assert.deepEqual([question.choices, question.main, notes[0].text, first.state],
+    [{ a: "approve", s: "send back" }, "a", "The full code: /tmp/x", "waiting"]);
+  assert.deepEqual(told, ["BLOG-1: review the fix"]);
+  assert.equal((await post({ id: question.id, choice: "toString" })).status, 409);
+  assert.equal((await post({ id: "another", choice: "a" })).status, 409);
+  assert.equal((await post({ id: question.id, choice: "s" })).status, 204);
+  assert.equal(await reply, "s");
+  assert.equal((await post({ id: question.id, choice: "a" })).status, 409);
+});
+
+test("the texts are applied as the operator left them, before the answer", async () => {
+  const next = await connect();
+  const seen = [];
+  const reply = term.ask("Publish?", { p: "publish" },
+    { texts: { commit: "One" }, apply: async (values) => seen.push(values) });
+  const { question } = await next("state", (state) => state.question);
+  await post({ id: question.id, choice: "p", values: { commit: "Two" } });
+  assert.equal(await reply, "p");
+  assert.deepEqual(seen, [{ commit: "Two" }]);
+});
+
+test("a text is asked, and can be left out when there is a way back", async () => {
+  const next = await connect();
+  const why = term.line("Why?");
+  const first = (await next("state", (state) => state.question?.title === "Why?")).question;
+  assert.equal((await post({ id: first.id, choice: "cancel" })).status, 409);
+  await post({ id: first.id, text: " Because " });
+  assert.equal(await why, "Because");
+  const what = term.line("What?", { cancel: true });
+  const second = (await next("state", (state) => state.question?.title === "What?")).question;
+  await post({ id: second.id, choice: "cancel" });
+  assert.equal(await what, undefined);
+});
+
+test("what the session and the build do is shown as it goes, and again to a page opened later", async () => {
+  const next = await connect();
+  term.step("BLOG-1  Title\nFix: running…");
+  live.emit("activity", { kind: "does", text: "Reads A\u001b[2J.java" });
+  assert.equal((await next("activity", ({ kind }) => kind === "does")).text, "Reads A\uFFFD[2J.java");
+  assert.equal(logged.at(-1), "Fix: running…");
+  const late = await connect();
+  assert.deepEqual((await late("start")).map(({ text }) => text), ["Fix: running…", "Reads A\uFFFD[2J.java"]);
+  assert.equal((await late("state")).phase.text, "Fix: running…");
+});
+
+test("the record is shown each time it is saved, and its patches only", async () => {
+  const next = await connect();
+  const record = { data: { title: "One", stages: {}, costUsd: 1, activeMs: 0 }, saved: 0,
+    path: (name) => new URL(`../../factory/${name}`, import.meta.url), async save() { this.saved += 1; } };
+  term.follow(record);
+  record.data.title = "Two";
+  await record.save();
+  assert.equal((await next("state", ({ title }) => title === "Two")).costUsd, 1);
+  assert.equal(record.saved, 1);
+  assert.equal((await fetch(`${term.url}fix.patch`)).status, 200);
+  for (const name of ["config.json", "run.json", "..%2Fconfig.json", "constructor"]) {
+    assert.equal((await fetch(term.url + name)).status, 404, name);
+  }
+});
+
+test("only the page itself can read or answer", async () => {
+  const { origin, port, pathname } = new URL(term.url);
+  assert.equal((await fetch(origin)).status, 404);
+  assert.equal((await fetch(`${origin}/guess/events`)).status, 404);
+  for (const headers of [{}, { Origin: "http://evil.example" }, { Origin: `http://localhost:${port}` }]) {
+    assert.equal((await post({}, headers)).status, 403);
+  }
+  // A site whose name was made to lead to this machine.
+  const status = await new Promise((resolve) => {
+    request({ host: "127.0.0.1", port, path: pathname, headers: { Host: `evil.example:${port}` } },
+      (response) => resolve(response.resume().statusCode)).end();
+  });
+  assert.equal(status, 404);
+  const { headers } = await fetch(term.url);
+  assert.match(headers.get("content-security-policy"), /default-src 'none'; script-src 'self'/);
+});
+
+test("the last state says how the run ended", async () => {
+  const next = await connect();
+  await term.close("It stopped.");
+  const { ended, steps: [first] } = await next("state", (state) => state.ended);
+  assert.deepEqual([ended.text, first.state], ["It stopped.", "ended"]);
+});
+
+test("the steps follow the record", () => {
+  const at = (data, doing = "running") => steps({ stages: {}, ...data }, doing).map(({ state }) => state).join(" ");
+  const accepted = { state: "accepted" };
+  const proven = { triage: { result: {} }, reproduce: { result: { answer: { outcome: "done" } } } };
+  const fixed = { ...proven, fix: { result: {} }, review: { result: {} } };
+  assert.equal(at({}), "running todo todo todo todo todo");
+  assert.equal(at({ stages: { triage: { result: {} } } }, "waiting"), "waiting todo todo todo todo todo");
+  assert.equal(at({ stages: { triage: { result: {} } }, outcome: { state: "refused" } }, "ended"),
+    "refused todo todo todo todo todo");
+  assert.equal(at({ stages: proven, outcome: accepted }), "done done running todo todo todo");
+  assert.equal(at({ stages: fixed, outcome: accepted }, "waiting"), "done done done done waiting todo");
+  assert.equal(at({ stages: fixed, outcome: accepted, review: { approved: {} }, publish: { url: "u" } }),
+    "done done done done done done");
+});
+
+test("a session's log says what it reads, runs and writes", () => {
+  const say = (...content) => describeSession(JSON.stringify({ type: "assistant", message: { content } }))
+    .map(({ text }) => text);
+  assert.deepEqual(say({ type: "text", text: "Now\nthe test" },
+    { type: "tool_use", name: "Read", input: { file_path: "/a/b/C.java" } },
+    { type: "tool_use", name: "Bash", input: { command: "mvn test\nls", description: "Run the tests" } },
+    { type: "tool_use", name: "Bash", input: { command: "cd /a/b; git status\nls" } },
+    { type: "tool_use", name: "Bash", input: { command: "cat x/A.java 2>/dev/null; grep y A.java b.xml" } },
+    { type: "tool_use", name: "Bash", input: { command: "cat > A.java <<'E'\nE" } },
+    { type: "tool_use", name: "Bash", input: { command: "cd ui && mvn test -Dtest='ATest#b' -B" } },
+    { type: "tool_use", name: "StructuredOutput", input: {} }, { type: "tool_use", name: "toString" }),
+  ["Now the test", "Reads C.java", "Run the tests", "Runs git status", "Looks at A.java, b.xml",
+    "Changes or tries A.java", "Runs ATest#b with Maven", "Gives its answer", "toString"]);
+  for (const line of ["", "{", "null", '{"type":"user"}', '{"type":"assistant"}']) {
+    assert.deepEqual(describeSession(line), []);
+  }
+});
+
+test("a build says its module and counts each test once, whatever the way its output is cut", () => {
+  const output = Buffer.from(`[INFO] Building Blog - Catégories 9.15.18-SNAPSHOT        [2/3]
+[INFO] Running Spoon...
+[INFO] Running org.xwiki.contrib.blog.ATest
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.491 s - in org.xwiki.contrib.blog.ATest
+[ERROR] Tests run: 3, Failures: 1, Errors: 1, Skipped: 0, Time elapsed: 1 s <<< FAILURE! - in org.xwiki.BTest
+[ERROR] Tests run: 23, Failures: 1, Errors: 1, Skipped: 0
+[INFO] BUILD FAILURE
+`);
+  const seen = [];
+  const keep = (activity) => seen.push(activity);
+  live.on("activity", keep);
+  const take = watcher(mavenReader());
+  for (let i = 0; i < output.length; i += 7) take(output.subarray(i, i + 7));
+  live.off("activity", keep);
+  assert.deepEqual(seen.map(({ text }) => text), ["Builds Blog - Catégories 9.15.18-SNAPSHOT", "Runs ATest",
+    "ATest: 20 tests, all pass", "BTest: 3 tests, 2 failed", "The build fails"]);
+  assert.deepEqual(seen.at(-1).progress, { tests: 23, failures: 2, module: 2, modules: 3 });
+});

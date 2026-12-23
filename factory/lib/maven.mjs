@@ -1,4 +1,5 @@
 // Maven builds in a sandbox. The exit code and the reports are read outside it, not taken from a session's word.
+import { mavenReader, watcher } from "./live.mjs";
 import { execIn } from "./sbx.mjs";
 
 /** A module's folder, which cannot be read as an option or as several modules. */
@@ -50,7 +51,8 @@ export async function maven(name, folder, args, reports, runner) {
     . "$HOME/env.sh"
     cd "$1"
     shift
-    exec mvn clean install -B -ntp "$@"`, { args: [folder, ...args], timeout: 1_800_000 }, runner);
+    exec mvn clean install -B -ntp "$@"`,
+  { args: [folder, ...args], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
   const found = await execIn(name, `
     cd "$1"
     find . -path "*/target/$2-reports/TEST-*.xml" -exec cat {} +`, { args: [folder, reports] }, runner);

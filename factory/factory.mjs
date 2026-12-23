@@ -3,17 +3,19 @@
 import { parseArgs } from "node:util";
 import { checkIsolation } from "./lib/isolation.mjs";
 import { checkout, readConfig, runIssue } from "./lib/issue-run.mjs";
-import { factoryRoot, withLock } from "./lib/record.mjs";
+import { checkKey, factoryRoot, withLock } from "./lib/record.mjs";
 import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
 import { buildTemplate, hasTemplate, templateName } from "./lib/template.mjs";
+import { openPage } from "./lib/page.mjs";
 import { terminal } from "./lib/terminal.mjs";
 
-const USAGE = `Usage: node factory/factory.mjs run <KEY> [--restart]
+const USAGE = `Usage: node factory/factory.mjs run <KEY> [--restart] [--terminal]
        node factory/factory.mjs template [--force]
        node factory/factory.mjs check [--template <name>]
 
   run     Start the run on a JIRA issue, or go on with it, from the Triage to a pull request, which it opens only
-          once you agreed to its text. --restart sets the previous run aside.
+          once you agreed to its text. It is shown live in your browser, which also asks the questions.
+          --restart sets the previous run aside. --terminal asks in the terminal instead.
           Exit code: 0 finished, 2 it could not run, 3 it stopped or waits for you.
   template  Build and save what every sandbox starts from, unless it is there already. --force builds it again.
   check   Create a sandbox, check that a stage could reach nothing it must not, and remove it.
@@ -51,19 +53,26 @@ async function template({ force }) {
   return 0;
 }
 
-async function start(key, { restart }) {
-  const term = terminal();
+async function start(key, { restart, terminal: inTerminal }) {
+  const term = inTerminal ? terminal() : await openPage(checkKey(key));
+  let end = "";
   try {
-    return await runIssue(key, term, { restart });
+    const code = await runIssue(key, term, { restart });
+    end = code === 0 ? "This run is finished." : "The factory stopped here. Run the same command to go on.";
+    return code;
+  } catch (error) {
+    end = `The factory stopped: ${error.message}`;
+    throw error;
   } finally {
-    term.close();
+    await term.close(end);
   }
 }
 
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { template: { type: "string" }, restart: { type: "boolean" }, force: { type: "boolean" },
+    options: { template: { type: "string" }, restart: { type: "boolean" },
+      terminal: { type: "boolean" }, force: { type: "boolean" },
       help: { type: "boolean", short: "h" } },
   });
   if (values.help) {

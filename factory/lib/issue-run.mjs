@@ -129,7 +129,7 @@ async function triage({ term, record, config }, outside) {
   if (refusal) return { refusal };
   data.title = issue.title;
   await writeFile(record.path("issue.json"), `${JSON.stringify(issue, null, 2)}\n`);
-  term.say(`${data.key}  ${oneLine(issue.title)}\nTriage: preparing the sandbox…`);
+  term.step(`${data.key}  ${oneLine(issue.title)}\nTriage: preparing the sandbox…`);
   const folder = record.path("checkout");
   const url = await outside.checkout(repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
@@ -158,7 +158,7 @@ async function reproduce({ term, record, config }, outside) {
   const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const folder = record.path("checkout");
   const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
-  term.say(`${data.key}  ${oneLine(data.title)}\nReproduce: preparing the sandbox…`);
+  term.step(`${data.key}  ${oneLine(data.title)}\nReproduce: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-reproduce`;
   const prompt = await reproducePrompt(issue, data.stages.triage.result.answer);
   return inSandbox(name, { record, config, folder, url }, (base) => stageSession({
@@ -170,7 +170,7 @@ async function reproduce({ term, record, config }, outside) {
       await writeFile(record.path("reproduce.patch"), patch);
       const problem = problemWithFiles(answer, changes);
       if (problem) return { problem };
-      term.say("Reproduce: running the new test in a clean sandbox…");
+      term.step("Reproduce: checking in a clean sandbox that the new test fails…");
       return inCleanSandbox({ record, folder, url, patch, logName: `reproduce-check-${round}.log` },
         (clean) => outside.checkRed(clean, answer.tests), outside);
     },
@@ -191,13 +191,13 @@ async function fix({ term, record, config }, outside) {
     previous,
     // The operator's last review is in `sent`, unless the reviewer sent the fix back since.
   }, sent && { ...sent, before: askedBefore(data.review).slice(0, sent.findings ? undefined : -1) });
-  term.say(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
+  term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
   /** Proves again, on the unfixed code, a test that the review changed. Resolves to the problem, if any. */
   const proveAgain = async ({ base, patch, changes, round }) => {
     const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
-    term.say("Fix: the test of the bug changed, running it on the unfixed code…");
+    term.step("Fix: checking that the changed test of the bug still fails without the fix…");
     const { problem } = await inCleanSandbox({ record, folder, url, patch: tests, logName: `fix-red-${round}.log` },
       (clean) => outside.checkRed(clean, reproduced.tests, addedTests(changes, reproduced.tests)), outside);
     if (problem) return `You changed the Reproduce test, and it no longer proves the bug. ${problem}`;
@@ -218,7 +218,7 @@ async function fix({ term, record, config }, outside) {
     const tests = addedTests(changes, reproduced.tests);
     let without = {};
     if (tests.length > 0) {
-      term.say("Fix: running the other new tests on the unfixed code…");
+      term.step("Fix: checking that the other new tests fail without the fix…");
       const files = testFiles(changes);
       const onlyTests = await outside.limitPatch(folder, base, patch, files);
       const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), hasPom);
@@ -231,7 +231,7 @@ async function fix({ term, record, config }, outside) {
       async (clean) => {
         if (functionalTests.length > 0) await outside.sendImages(clean, config.images);
         return outside.verify(clean,
-          { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.say });
+          { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.step });
       }, outside);
     return without.check ? { ...result, checks: [without.check, ...result.checks] } : result;
   };
@@ -265,7 +265,7 @@ async function critique({ term, record, config }, outside) {
       changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
     } : {},
   });
-  term.say(`${data.key}  ${oneLine(data.title)}\nReview: preparing the sandbox…`);
+  term.step(`${data.key}  ${oneLine(data.title)}\nReview: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-review`;
   return inSandbox(name, { record, config, folder, url }, async () => {
     await outside.sendPatch(name, patch);
@@ -294,7 +294,7 @@ async function askTriage(term, record, answer) {
   const { key } = record.data;
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
-      { a: "accept", r: "refuse", d: "details", q: "decide later" });
+      { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" }, q: "decide later" }, { view: "triage" });
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer)) {
       term.say();
@@ -332,6 +332,7 @@ async function showFix(term, record, { answer, checked }) {
     headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
     files: [["Details", "fix.md"], ["The fix", "fix.patch"]],
   });
+  if (term.page) return;
   if (answer.replies?.length > 0) {
     term.say("\n  What was asked");
     for (const { comment, reply } of answer.replies) term.item(`${comment}: ${reply}`);
@@ -391,7 +392,7 @@ async function decide({ term, record, config }, outside) {
   if (!data.outcome) {
     const choice = await askTriage(term, record, result.answer);
     if (choice === undefined || choice === "q") {
-      term.say("\nRun the same command when you want to answer.");
+      if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
     }
     data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
@@ -448,7 +449,7 @@ async function reviewAlone({ term, record, config }, outside) {
   if (data.reviewer.rounds >= config.stages.review.rounds || !found.some(({ severity }) => severity === "important")) {
     return "ready";
   }
-  term.say("\nThe reviewer found something important, so the fix goes back:");
+  term.step("Review: it found something important, so the fix goes back…");
   for (const finding of found) term.item(describeFinding(finding));
   data.review ??= { round: 1, comments: "" };
   await sendBack(record, await readFile(record.path("fix.patch")), { findings: found });
@@ -461,6 +462,7 @@ async function publish({ term, record, config }, outside) {
   const repository = config.repositories[data.key.split("-")[0]];
   const fix = await readFile(record.path("fix.patch"));
   if (hash(fix) !== data.review.approved.fix) throw new Error("fix.patch is not what you approved: review it again");
+  term.step("Publish: checking that nothing changed since…");
   // Days can pass before the operator answers.
   const [issue, before] = [await outside.readIssue(data.key),
     JSON.parse(await readFile(record.path("issue.json"), "utf8"))];
@@ -497,7 +499,7 @@ async function repair({ term, record, config }, outside) {
       if (verdict === "sent") continue;
     }
     if (data.publish?.url) {
-      term.say(`\n${data.key} is published: ${data.publish.url}`);
+      if (!term.page) term.say(`\n${data.key} is published: ${data.publish.url}`);
       return 0;
     }
     let decision = "approved";
@@ -513,7 +515,7 @@ async function repair({ term, record, config }, outside) {
       }
     }
     if (decision === "later") {
-      term.say("\nRun the same command when you want to answer.");
+      if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
     }
   }
@@ -530,6 +532,7 @@ export async function runIssue(key, term, { restart = false } = {}, outside = wo
     if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
     if (restart) await archiveRecord(key, outside.root);
     const record = await openRecord(key, outside.root);
+    term.follow?.(record);
     const context = { term, record, config };
     return await decide(context, outside) ?? await prove(context, outside) ?? repair(context, outside);
   }, outside.root);

@@ -10,9 +10,10 @@ const MAX_OUTPUT = 64 * 1024 * 1024;
 /**
  * Runs a program without a shell and resolves to `{ code, stdout, stderr }`, whatever its exit code.
  * `stdout` is a Buffer: a patch can hold binary files. Rejects when the program cannot start, writes more
- * than 64 MiB, or exceeds `timeout` (ms): a cut result must never be read as a complete one.
+ * than 64 MiB, or exceeds `timeout` (ms): a cut result must never be read as a complete one. `watch` is given the
+ * standard output as it comes.
  */
-export function run(program, args, { input, timeout = 120_000, cwd, env } = {}) {
+export function run(program, args, { input, timeout = 120_000, cwd, env, watch } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
     const out = [];
@@ -30,6 +31,7 @@ export function run(program, args, { input, timeout = 120_000, cwd, env } = {}) 
       else list.push(chunk);
     };
     child.stdout.on("data", collect(out));
+    if (watch) child.stdout.on("data", watch);
     child.stderr.on("data", collect(err));
     // A program that exits without reading its input closes the pipe; its exit code tells what happened.
     child.stdin.on("error", () => {});

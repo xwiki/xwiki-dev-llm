@@ -7,6 +7,8 @@ export const spent = ({ costUsd, activeMs }) =>
 
 /** The first screen. `files` are `[label, name]` pairs, in the run's folder. */
 export function showResult(term, record, { headline, fields, watchOut, files = [] }) {
+  // The operator's page shows it from the record.
+  if (term.page) return;
   const { key, title } = record.data;
   term.say();
   term.title(`${key}  ${oneLine(title)}`);
