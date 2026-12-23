@@ -15,6 +15,23 @@ export function plain(text, max = 2000) {
 /** The same, on one line. */
 export const oneLine = (text, max = 300) => plain(text, max).replace(/\s+/g, " ").trim();
 
+/** Breaks `text` into lines of at most `width` characters, the first after `label` and the others under it. */
+export function wrap(text, { label = "", indent = label.length, width = 80 } = {}) {
+  const lines = [];
+  let line = label.padEnd(indent);
+  let empty = true;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (!empty && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = " ".repeat(indent);
+      empty = true;
+    }
+    line += empty ? word : ` ${word}`;
+    empty = false;
+  }
+  return [...lines, line].join("\n");
+}
+
 async function notify(message) {
   if (process.platform !== "darwin") return;
   const script = ["on run argv", "display notification (item 1 of argv) with title (item 2 of argv)", "end run"];
@@ -25,6 +42,8 @@ async function notify(message) {
 /** The operator's terminal. `ask` resolves to the letter chosen, or to undefined when nobody can answer now. */
 export function terminal({ input = process.stdin, output = process.stdout, tell = notify } = {}) {
   const say = (text = "") => output.write(`${text}\n`);
+  const width = Math.min(output.columns ?? 80, 100) - 2;
+  const styled = Boolean(output.isTTY) && !process.env.NO_COLOR;
   // One reader for the whole run: closing one loses the lines typed ahead.
   let reader;
   let lines;
@@ -38,6 +57,12 @@ export function terminal({ input = process.stdin, output = process.stdout, tell 
   return {
     say,
     line,
+    /** A title that stands out. */
+    title: (text) => say(styled ? `\u001b[1m${text}\u001b[0m` : text),
+    /** A text from outside, made safe and wrapped to the terminal, after a label. */
+    field: (label, text) => say(wrap(oneLine(text, 3000), { label: `  ${label}`, indent: 13, width })),
+    item: (text) => say(wrap(oneLine(text, 3000), { label: "    - ", width })),
+    block: (text) => say(wrap(oneLine(text, 3000), { label: "  ", width })),
     close: () => reader?.close(),
     async ask(title, choices) {
       await tell(title);

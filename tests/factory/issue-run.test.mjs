@@ -11,7 +11,10 @@ const CHROME = { site: "www.google.com:443", kind: "noise", methods: ["POST"], p
 const MAC = { site: "localhost:9999", kind: "never", methods: [], paths: [], requests: 1 };
 const DONE = {
   outcome: "done",
-  summary: "Wrong parent",
+  problem: "Wrong parent",
+  fix: "One line",
+  proof: "A page test",
+  watchOut: ["Another test must change"],
   stillApplies: { answer: true, evidence: "CategoriesCode.xml:120" },
   agreement: { needed: false, exists: false, why: "plain bug", link: "" },
   failingCheck: { possible: true, how: "page test", needsUiTest: false },
@@ -71,6 +74,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
   };
   const term = {
     say: (text) => seen.said.push(text),
+    title: (text) => seen.said.push(text),
+    field: (label, text) => seen.said.push(`${label}: ${text}`),
+    item: (text) => seen.said.push(text),
+    block: (text) => seen.said.push(text),
     line: async () => answers.shift(),
     ask: async (title) => {
       seen.questions.push(title);
@@ -98,6 +105,18 @@ test("with nobody to answer, the run waits, and asks again without a new session
   assert.equal(await second.go(), 0);
   assert.equal(second.seen.prepared, 0);
   assert.deepEqual(saved().outcome, { state: "refused", by: "operator", reason: "too vague" });
+});
+
+test("the evidence is shown on demand only, and kept as a page", async () => {
+  const { seen, go } = play({ sessions: [{ answer: DONE }], answers: ["d", "a"] });
+  assert.equal(await go(), 0);
+  const asked = seen.said.indexOf("Another test must change");
+  assert.ok(asked > 0 && seen.said.indexOf("CategoriesCode.xml:120") > asked);
+  assert.equal(seen.questions.length, 2);
+  assert.match(readFileSync(join(root, "runs", KEY, "triage.md"), "utf8"), /CategoriesCode\.xml:120/);
+  const short = play({ sessions: [{ answer: DONE }], answers: ["a"] });
+  await short.go({ restart: true });
+  assert.ok(!short.seen.said.includes("CategoriesCode.xml:120"));
 });
 
 test("facts refuse an issue before any session", async () => {
@@ -143,7 +162,8 @@ test("a blocked stage goes on in the same session once the site is allowed", asy
   assert.equal(seen.prepared, 1);
   assert.deepEqual(seen.questions,
     ["BLOG-272: allow access to registry.npmjs.org?", "BLOG-272: may the factory take this issue?"]);
-  assert.ok(seen.said.some((text) => text.includes('The stage says: "install it"')));
+  assert.ok(seen.said.includes('It says: "install it"'));
+  assert.ok(seen.said.includes("Needed: yes: the stage could not finish"));
   const { allowed, stages, costUsd, activeMs } = saved();
   assert.deepEqual(allowed, [{ site: NPM.site, methods: ["POST"] }]);
   assert.deepEqual(stages.triage.refusals.map(({ kind }) => kind), ["ask", "noise", "never"]);
@@ -156,6 +176,7 @@ test("always allow is kept in the configuration, and a refusal is not asked agai
   const always = play({ sessions: [{ answer: DONE, refusals: [NPM] }], answers: ["a", "a"] });
   await always.go();
   assert.deepEqual(always.seen.always, [NPM.site]);
+  assert.ok(always.seen.said.includes("Needed: no: the stage finished without it"));
   const refused = play({
     sessions: [{ answer: BLOCKED, refusals: [NPM] }, { answer: DONE, refusals: [NPM] }],
     answers: ["n", "a"],

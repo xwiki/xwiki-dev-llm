@@ -9,6 +9,13 @@ Find out, from the code and not from the issue's word:
 3. **Can a check fail today** because of it? Say which kind of test, and where it would go. `needsUiTest` is true when only a test driving a browser could show it.
 4. **Which tier?** `high` for any of: a public API or anything Revapi checks, a move to a legacy module, a data migration, a security problem, more than one repository, a new UI or a change to how the UI is meant to work, a refactoring needed first. Otherwise `low`.
 
-Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
+Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request names this issue. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
 
-Keep every text field short and factual: a person decides from it.
+A person decides from four fields, in ten seconds and without knowing this code: `problem`, `fix`, `proof` and `watchOut`. In each, write one plain sentence of at most 160 characters, with no file name, line number, class, macro or variable:
+
+- `problem`: what goes wrong for a user, and when. If `outcome` is `blocked`, what you need and why.
+- `fix`: what would change, and how big it is.
+- `proof`: how a test would show the bug.
+- `watchOut`: up to three things that could change the decision, such as a fix that is incomplete, a duplicate or an existing test that must change. Leave it empty when there is none.
+
+Put the evidence, with its files and lines, in the other fields. Keep those short too.

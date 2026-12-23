@@ -8,9 +8,10 @@ import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./re
 import { createSandbox, removeSandbox, sendCommits } from "./sandbox.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { runSession, sendPlugin } from "./session.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine, plain } from "./terminal.mjs";
 import {
-  TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triagePrompt,
+  TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
+  triagePrompt,
 } from "./triage.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
@@ -78,7 +79,7 @@ export const world = {
  * Asks the operator about the refused requests that have no answer yet. Resolves to `{ opened, refused, left }`:
  * `left` holds those nobody answered.
  */
-export async function reviewAccess({ term, record, config, refusals, reasons = [], stage }, outside) {
+export async function reviewAccess({ term, record, config, refusals, reasons = [], stage, finished = false }, outside) {
   const { data } = record;
   const result = { opened: [], refused: [], left: [] };
   for (const refusal of refusals.filter(({ kind }) => kind === "ask")) {
@@ -96,11 +97,15 @@ export async function reviewAccess({ term, record, config, refusals, reasons = [
     }
     const host = refusal.site.replace(/:\d+$/, "");
     const why = reasons.find(({ site }) => site.toLowerCase().includes(host))?.why;
-    term.say(`\n${data.key}  ${stage} was refused access to a site`);
-    term.say(`  Site      ${oneLine(refusal.site)}`);
-    term.say(`  Requests  ${refusal.requests}, ${refusal.methods.join(", ") || "not readable as web requests"}`);
-    for (const path of refusal.paths.slice(0, 5)) term.say(`            ${oneLine(path, 150)}`);
-    term.say(`  The stage says: ${why ? `"${oneLine(why)}"` : "nothing about it"}`);
+    term.say();
+    term.title(`${data.key}  ${stage} was refused access to a site`);
+    term.say();
+    term.field("Site", refusal.site);
+    term.field("Requests", `${refusal.requests}, ${refusal.methods.join(", ") || "not readable as web requests"}`);
+    for (const path of refusal.paths.slice(0, 5)) term.item(oneLine(path, 150));
+    term.field("Needed", finished ? "no: the stage finished without it" : "yes: the stage could not finish");
+    term.field("It says", why ? `"${why}"` : "nothing about it");
+    term.say();
     const answer = await term.ask(`${data.key}: allow access to ${host}?`,
       { o: "allow for this run", a: "always allow", n: "refuse", q: "decide later" });
     if (answer === "a") {
@@ -157,14 +162,15 @@ async function triageSession({ term, record, config, issue, name }, outside) {
       return { stopped: `The session ended early (${session.status}). ${session.detail ?? ""}` };
     }
     const { answer } = session;
+    const finished = answer.outcome === "done";
     const review = await reviewAccess(
-      { term, record, config, refusals, reasons: answer.needsAccess, stage: "Triage" }, outside);
+      { term, record, config, refusals, reasons: answer.needsAccess, stage: "Triage", finished }, outside);
     data.pending = review.left;
     await record.save();
     if (answer.outcome === "done") return { answer };
     if (review.left.length > 0) return { stopped: "It waits for your answer about a site." };
     if (round >= MAX_ROUNDS || review.opened.length + review.refused.length === 0) {
-      return { stopped: `It is blocked: ${answer.summary}` };
+      return { stopped: `It is blocked: ${answer.problem}` };
     }
     for (const entry of review.opened) await outside.allowAccess(name, entry);
     prompt = `The operator decided. Now open: ${listed(review.opened)}. Refused: ${listed(review.refused)}. `
@@ -197,18 +203,48 @@ async function triage({ term, record, config }, outside) {
   }
 }
 
-function showAnswer(term, { data, folder }, answer) {
-  term.say(`\n${data.key}  ${oneLine(data.title)}`);
-  const spent = `$${data.costUsd.toFixed(2)} · ${Math.round(data.activeMs / 60_000)} min`;
-  term.say(`Triage: the factory can take it.   ${spent}`);
-  const line = (label, value) => term.say(`  ${label.padEnd(12)}${oneLine(value, 3000)}`);
-  const { needed, link, why } = answer.agreement;
-  line("What", answer.summary);
-  line("Applies", answer.stillApplies.evidence);
-  line("Agreement", needed ? `${link}: ${why}` : `none needed: ${why}`);
-  line("Check", answer.failingCheck.how);
-  line("Risk", `${answer.tier.level}: ${answer.tier.why}`);
-  line("Files", folder);
+const spent = ({ costUsd, activeMs }) =>
+  `$${costUsd.toFixed(2)}, ${Math.max(1, Math.round(activeMs / 60_000))} min`;
+
+function showAnswer(term, { data }, answer) {
+  term.say();
+  term.title(`${data.key}  ${oneLine(data.title)}`);
+  term.say(`The factory can take it. Risk: ${answer.tier.level}. Spent: ${spent(data)}.\n`);
+  term.field("Problem", answer.problem);
+  term.field("Fix", answer.fix);
+  term.field("Proof", answer.proof);
+  if (answer.watchOut.length > 0) {
+    term.say("\n  Watch out");
+    for (const text of answer.watchOut) term.item(text);
+  }
+  term.say();
+}
+
+/** Asks whether the factory may take the issue, showing the evidence as often as asked. */
+async function askTriage(term, record, answer) {
+  showAnswer(term, record, answer);
+  const { key } = record.data;
+  for (;;) {
+    const choice = await term.ask(`${key}: may the factory take this issue?`,
+      { a: "accept", r: "refuse", d: "details", q: "decide later" });
+    if (choice !== "d") return choice;
+    for (const [title, text] of triageDetails(answer)) {
+      term.say();
+      term.title(`  ${title}`);
+      term.block(text);
+    }
+    term.say(`\n  Also in ${record.path("triage.md")}\n`);
+  }
+}
+
+/** Keeps the answer as a page the operator can open. */
+async function writeAnswer(record, answer) {
+  const { key, title } = record.data;
+  const parts = [["Problem", answer.problem], ["Fix", answer.fix], ["Proof", answer.proof],
+    ["Watch out", answer.watchOut.map((text) => `- ${oneLine(text)}`).join("\n") || "Nothing."],
+    ...triageDetails(answer)];
+  const body = parts.map(([heading, text]) => `## ${heading}\n\n${plain(text, 5000)}\n`).join("\n");
+  await writeFile(record.path("triage.md"), `# ${key}: ${oneLine(title)}\n\n${body}`);
 }
 
 /** Has the Triage run to its end? Resolves to false when it stopped or waits for the operator. */
@@ -226,10 +262,13 @@ async function finishTriage({ term, record, config }, outside) {
   await record.save();
   const result = await triage({ term, record, config }, outside);
   if (!result.stopped) state.result = result;
+  if (result.answer) await writeAnswer(record, result.answer);
   await record.save();
   if (result.stopped) {
-    term.say(`\n${data.key}  Triage stopped: ${oneLine(result.stopped, 800)}`);
-    term.say(`  Run the same command to start it again. Its files: ${record.folder}`);
+    term.say();
+    term.title(`${data.key}  Triage stopped`);
+    term.block(result.stopped);
+    term.say(`\n  Run the same command to start it again. Its files:\n  ${record.folder}`);
   }
   return !result.stopped;
 }
@@ -254,14 +293,15 @@ export async function runIssue(key, term, { restart = false } = {}, outside = wo
     if (refusal) {
       data.outcome = { state: "refused", by: "factory", reason: refusal };
       await record.save();
-      term.say(`\n${key}  Triage: the factory does not take it.\n  ${oneLine(refusal, 800)}`);
-      term.say(`  Files: ${record.folder}`);
+      term.say();
+      term.title(`${key}  ${oneLine(data.title)}`.trim());
+      term.say("The factory does not take it.\n");
+      term.block(refusal);
+      if (result.answer) term.say(`\n  Details: ${record.path("triage.md")}`);
       return 0;
     }
     if (!data.outcome) {
-      showAnswer(term, record, result.answer);
-      const choice = await term.ask(`${key}: may the factory take this issue?`,
-        { a: "accept", r: "refuse", q: "decide later" });
+      const choice = await askTriage(term, record, result.answer);
       if (choice === undefined || choice === "q") {
         term.say("\nRun the same command when you want to answer.");
         return 3;

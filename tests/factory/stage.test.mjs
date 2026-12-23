@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import { openRecord, withLock } from "../../factory/lib/record.mjs";
 import { readSession, runSession } from "../../factory/lib/session.mjs";
-import { oneLine, plain, terminal } from "../../factory/lib/terminal.mjs";
+import { oneLine, plain, terminal, wrap } from "../../factory/lib/terminal.mjs";
 import { openPullRequests, readIssue, triagePrompt } from "../../factory/lib/triage.mjs";
 
 const event = (fields) => `{"type":"system","subtype":"init"}\n${JSON.stringify({ type: "result", ...fields })}\n`;
@@ -45,6 +45,13 @@ test("text from outside cannot rewrite what the operator reads", () => {
   assert.equal(plain("a\u202Eb\u200Bc"), "a\uFFFDb\uFFFDc");
   assert.equal(oneLine("a\r\n  [o] allow\tb"), "a [o] allow b");
   assert.equal(plain("été 😀"), "été 😀");
+});
+
+test("a text is wrapped under its label, and a long word is not cut", () => {
+  assert.equal(wrap("one two three four", { label: "  A", indent: 5, width: 13 }),
+    "  A  one two\n     three\n     four");
+  assert.equal(wrap("a https://example.org/long b", { width: 6 }), "a\nhttps://example.org/long\nb");
+  assert.equal(wrap(""), "");
 });
 
 test("the operator is asked until the answer is one of the choices, and an ended input is no answer", async () => {

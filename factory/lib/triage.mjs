@@ -9,13 +9,18 @@ const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "
   "components", "labels", "security", "comment", "issuelinks"];
 
 const text = { type: "string" };
+const brief = { type: "string", maxLength: 160 };
 const yesNo = { type: "boolean" };
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 export const TRIAGE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
-  summary: text,
+  // What the operator reads first. The other texts are the evidence, shown on demand.
+  problem: brief,
+  fix: brief,
+  proof: brief,
+  watchOut: { type: "array", items: brief, maxItems: 3 },
   stillApplies: object({ answer: yesNo, evidence: text }),
   agreement: object({ needed: yesNo, exists: yesNo, why: text, link: text }),
   failingCheck: object({ possible: yesNo, how: text, needsUiTest: yesNo }),
@@ -82,6 +87,16 @@ export function refusalFromAnswer({ stillApplies, agreement, failingCheck, tier 
   if (tier.level !== "low") return `It is high risk, which this version does not take: ${tier.why}`;
   if (failingCheck.needsUiTest) return `It needs a UI test, which this version cannot run: ${failingCheck.how}`;
   return undefined;
+}
+
+/** The evidence behind an answer, as `[title, text]` pairs. */
+export function triageDetails({ stillApplies, agreement, failingCheck, tier }) {
+  return [
+    ["Why it still applies", stillApplies.evidence],
+    ["Agreement", agreement.needed ? `${agreement.link}: ${agreement.why}` : `None needed. ${agreement.why}`],
+    ["The test that should fail", failingCheck.how],
+    ["Why this risk level", tier.why],
+  ];
 }
 
 export async function triagePrompt(issue) {
