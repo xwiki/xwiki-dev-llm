@@ -1,12 +1,24 @@
 {
-  "template": "xwiki-agent:trial-node",
   "repositories": {
     "BLOG": "xwiki-contrib/application-blog",
     "JIRA": "xwiki-contrib/jira"
   },
-  "run": { "budgetUsd": 25, "activeMinutes": 180 },
+  "run": {
+    "budgetUsd": 25,
+    "activeMinutes": 180
+  },
   "stages": {
-    "triage": { "model": "opus", "budgetUsd": 3, "minutes": 20 }
+    "triage": {
+      "model": "opus",
+      "budgetUsd": 3,
+      "minutes": 20
+    },
+    "reproduce": {
+      "model": "opus",
+      "budgetUsd": 6,
+      "minutes": 60,
+      "attempts": 3
+    }
   },
   "allowedAccess": []
 }

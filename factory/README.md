@@ -2,17 +2,22 @@
 
 A command-line tool that will take an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points. It is being built step by step and is not shipped with the plugin.
 
-**What works today:** the first stage, Triage, which decides whether the factory may take an issue, then asks you. It writes nothing outside your machine. The next stages are not built yet.
+**What works today:** the first two stages. Triage decides whether the factory may take an issue, then asks you. Reproduce writes a test that fails because of the bug. They write nothing outside your machine. The next stages are not built yet.
 
-## Triage an issue
+## Run an issue
 
 ```
+node factory/factory.mjs template   # once, and when it says the template is out of date
 node factory/factory.mjs run BLOG-272
 ```
 
-It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide. You can answer later: the same command asks again. `--restart` starts afresh.
+It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide: `d` shows the evidence. You can answer later: the same command asks again. `--restart` starts afresh.
 
-Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`. The sandbox comes from the saved `sbx` template named there, which must hold Node 24 and, in `~/env.sh`, a `PATH` that finds it. There is no script to build that template yet.
+Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
+
+Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
+
+The template is the saved sandbox that all the others start from: Java, Maven, Node, and a Maven repository filled by a build of each covered extension. Its name follows its content (`template/` and the list of repositories), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon.
 
 ## When a stage needs a site that is closed
 
@@ -54,8 +59,11 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |
 | `lib/sandbox.mjs` | Creating a sandbox, commits in, patch out |
 | `lib/isolation.mjs` | The isolation check |
-| `lib/issue-run.mjs` | A run: its stage, its caps, and what the operator is asked |
+| `lib/issue-run.mjs` | A run: its stages in order, and what the operator is asked |
+| `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
+| `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
+| `lib/template.mjs`, `template/` | The template every sandbox starts from |
 | `lib/session.mjs` | A stage's Claude session, and how it ended |
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |
 | `lib/record.mjs` | The run's files, and one run at a time |

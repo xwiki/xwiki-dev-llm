@@ -74,7 +74,7 @@ export async function sendCommits(name, checkout, originUrl, runner = run) {
 /**
  * The difference between the commit `base` and the files now in the sandbox, as a Buffer; empty when nothing
  * changed. It holds new files, except the ignored ones, and what the stage may have committed. `checkout` is
- * a checkout on this machine that has `base`: the patch is checked against it.
+ * a checkout on this machine that has `base`: the patch is checked against it. Resolves to `{ patch, files }`.
  */
 export async function takePatch(name, base, checkout, runner = run) {
   const patch = await script(name, `
@@ -85,8 +85,7 @@ export async function takePatch(name, base, checkout, runner = run) {
     git diff --cached --binary --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ "$2"
     rm -f "$GIT_INDEX_FILE"`,
   { args: [CHECKOUT, base] }, runner);
-  await checkPatch(checkout, base, patch, runner);
-  return patch;
+  return { patch, files: await checkPatch(checkout, base, patch, runner) };
 }
 
 /**
@@ -94,17 +93,28 @@ export async function takePatch(name, base, checkout, runner = run) {
  * `checkout`. A link can point at any file of this machine, and whatever later reads the checkout here would
  * follow it. A stage controls the patch's text, and git accepts many ways to write a link in it, so the answer
  * comes from the file modes git computes, in a temporary index: no file is written.
+ * Resolves to the files the patch changes, as `{ status, path }`, a renamed one being deleted and added.
  */
 export async function checkPatch(checkout, base, patch, runner = run) {
-  if (patch.length === 0) return;
+  if (patch.length === 0) return [];
   const folder = await mkdtemp(join(tmpdir(), "factory-index-"));
   try {
     const env = { GIT_INDEX_FILE: join(folder, "index") };
     await git(checkout, ["read-tree", base], { env }, runner);
     await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
-    const changes = await git(checkout, ["diff-index", "--cached", "--raw", "--no-renames", base], { env }, runner);
-    const found = /^:(?:\d+ )?(120000|160000) /m.exec(changes.toString("latin1"));
-    if (found) throw new Error(`The patch touches a ${found[1] === "120000" ? "symbolic link" : "submodule"}`);
+    const changes = await git(checkout,
+      ["diff-index", "--cached", "--raw", "-z", "--no-renames", base], { env }, runner);
+    const files = [...changes.toString().matchAll(/:(\d+) (\d+) \w+ \w+ (\w)\0([^\0]+)\0/gy)]
+      .map(([, before, after, status, path]) => ({ modes: [before, after], status, path }));
+    // Every file must have been read: one left out would escape the checks.
+    if (files.length === 0 || files.length * 2 !== changes.toString().split("\0").length - 1) {
+      throw new Error("The files of the patch could not be read");
+    }
+    for (const { modes } of files) {
+      if (modes.includes("120000")) throw new Error("The patch touches a symbolic link");
+      if (modes.includes("160000")) throw new Error("The patch touches a submodule");
+    }
+    return files.map(({ status, path }) => ({ status, path }));
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

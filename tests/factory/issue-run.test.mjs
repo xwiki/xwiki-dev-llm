@@ -25,6 +25,20 @@ const BLOCKED = {
   ...DONE, outcome: "blocked", needsAccess: [{ site: "https://registry.npmjs.org", why: "install it" }],
 };
 
+const REPRODUCED = {
+  outcome: "done",
+  problem: "",
+  scenario: "Deletes a category",
+  result: "It gets a wrong parent",
+  watchOut: [],
+  tests: [{ module: "application-blog-ui", class: "a.B", method: "delete" }],
+  why: "CategoriesCode.xml:499",
+  laterChanges: "",
+  needsAccess: [],
+};
+const RED = { failures: [{ test: "a.B#delete", message: "expected: <a> but was: <{a}>" }], log: "maven" };
+const NEW_TEST = [{ status: "A", path: "application-blog-ui/src/test/java/a/B.java" }];
+
 let root;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "factory-run-"));
@@ -34,18 +48,20 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"), "utf8"));
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
-function play({ sessions = [], answers = [], issue = {}, pullRequests = [], config = {} } = {}) {
-  const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [] };
+function play({ sessions = [], answers = [], issue = {}, pullRequests = [], config = {},
+  files = NEW_TEST, verdicts = [RED, RED] } = {}) {
+  const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
+    checked: 0 };
   let refusals = [];
   let clock = 0;
   const outside = {
     root,
     now: () => clock,
     readConfig: async () => ({
-      template: "t",
       repositories: { BLOG: "xwiki-contrib/application-blog" },
       run: { budgetUsd: 25, activeMinutes: 180 },
-      stages: { triage: { model: "m", budgetUsd: 3, minutes: 20 } },
+      stages: { triage: { model: "m", budgetUsd: 3, minutes: 20 },
+        reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 } },
       allowedAccess: [],
       ...config,
     }),
@@ -53,6 +69,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
     readIssue: async () => issue && { key: KEY, title: "A bug", status: "Open", ...issue },
     openPullRequests: async () => pullRequests,
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
+    takePatch: async () => ({ patch: "the patch", files }),
+    sendPatch: async (name) => assert.equal(name, "factory-blog-272-check"),
+    checkRed: async () => {
+      seen.checked += 1;
+      return verdicts.shift();
+    },
     prepare: async () => {
       seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
@@ -65,7 +87,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], conf
     runSession: async (name, options) => {
       seen.prompts.push(options.prompt);
       seen.options.push(options);
-      const next = sessions.shift();
+      const next = sessions.shift() ?? { answer: REPRODUCED, costUsd: 0, ms: 0 };
       if (next instanceof Error) throw next;
       refusals = next.refusals ?? [];
       clock += next.ms ?? 60_000;
@@ -92,9 +114,11 @@ test("an accepted issue is asked about once, and its sandbox is removed", async 
   assert.equal(await go(), 0);
   assert.equal(saved().outcome.state, "accepted");
   assert.deepEqual(seen.questions, ["BLOG-272: may the factory take this issue?"]);
-  assert.equal(seen.removed, 1);
+  // Triage, Reproduce and its check.
+  assert.equal(seen.removed, 3);
   assert.equal(await go(), 0);
   assert.equal(seen.questions.length, 1);
+  assert.equal(seen.prepared, 3);
 });
 
 test("with nobody to answer, the run waits, and asks again without a new session", async () => {
@@ -155,11 +179,12 @@ test("a blocked stage goes on in the same session once the site is allowed", asy
     answers: ["o", "a"],
   });
   assert.equal(await go(), 0);
-  assert.deepEqual(seen.allowed, [NPM.site]);
+  // Opened in the Triage, then in the sandbox of the next stage.
+  assert.deepEqual(seen.allowed, [NPM.site, NPM.site]);
   assert.deepEqual(seen.always, []);
   assert.equal(seen.options[1].resume, "s1");
   assert.match(seen.prompts[1], /Now open: registry\.npmjs\.org:443 POST/);
-  assert.equal(seen.prepared, 1);
+  assert.equal(seen.prepared, 3);
   assert.deepEqual(seen.questions,
     ["BLOG-272: allow access to registry.npmjs.org?", "BLOG-272: may the factory take this issue?"]);
   assert.ok(seen.said.includes('It says: "install it"'));
@@ -193,7 +218,7 @@ test("an unanswered site is asked about first at the next start, then opened in 
   assert.equal(first.seen.removed, 1);
   const second = play({ sessions: [{ answer: DONE }], answers: ["o", "a"] });
   assert.equal(await second.go(), 0);
-  assert.deepEqual(second.seen.allowed, [NPM.site]);
+  assert.deepEqual(second.seen.allowed, [NPM.site, NPM.site]);
   assert.equal(saved().stages.triage.attempts, 2);
 });
 
@@ -230,4 +255,47 @@ test("a stage killed in the middle starts again at the next command", async () =
   const { go } = play({ sessions: [{ answer: DONE }], answers: ["a"] });
   assert.equal(await go(), 0);
   assert.equal(saved().stages.triage.attempts, 2);
+});
+
+const accepted = (options) => play({ ...options, sessions: [{ answer: DONE }, ...options.sessions ?? []], answers: ["a",
+  ...options.answers ?? []] });
+
+test("a failing test is proven in a sandbox without a session, and kept", async () => {
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 1);
+  assert.match(seen.prompts[1], /Reproduce stage[\s\S]*CategoriesCode\.xml:120/);
+  assert.equal(readFileSync(join(root, "runs", KEY, "reproduce.patch"), "utf8"), "the patch");
+  assert.match(readFileSync(join(root, "runs", KEY, "reproduce.md"), "utf8"), /but was: <\{a\}>/);
+  assert.ok(seen.said.some((text) => text?.startsWith("The bug is reproduced")));
+});
+
+test("a test that does not pass its check goes back to the same session, three attempts in all", async () => {
+  const wrong = { problem: "a.B#delete does not fail", log: "" };
+  const fixed = accepted({ sessions: [{ answer: REPRODUCED }, { answer: REPRODUCED }], verdicts: [wrong, RED] });
+  assert.equal(await fixed.go(), 0);
+  assert.equal(fixed.seen.options[2].resume, "s1");
+  assert.match(fixed.seen.prompts[2], /does not pass:\n\na\.B#delete does not fail/);
+  const never = accepted({ sessions: [1, 2, 3].map(() => ({ answer: REPRODUCED })), verdicts: [wrong, wrong, wrong] });
+  assert.equal(await never.go({ restart: true }), 3);
+  assert.equal(never.seen.checked, 3);
+  assert.ok(never.seen.said.some((text) => /After 3 attempts.*does not fail/.test(text)));
+  assert.equal(never.seen.removed, 5);
+  assert.equal(saved().stages.reproduce.result, undefined);
+});
+
+test("a change outside the tests is refused without running it", async () => {
+  const files = [...NEW_TEST, { status: "M", path: "application-blog-ui/src/main/resources/Blog/C.xml" }];
+  const { seen, go } = accepted({ files });
+  assert.equal(await go(), 3);
+  assert.equal(seen.checked, 0);
+});
+
+test("the operator confirms that a bug cannot be reproduced", async () => {
+  const gone = { ...REPRODUCED, outcome: "not reproducible", problem: "Already fixed", tests: [] };
+  const { seen, go } = accepted({ sessions: [{ answer: gone }] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.checked, 0);
+  assert.equal(await play({ answers: ["e"] }).go(), 0);
+  assert.deepEqual(saved().outcome, { state: "refused", by: "operator", late: true, reason: "Already fixed" });
 });

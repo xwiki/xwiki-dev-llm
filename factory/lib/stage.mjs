@@ -1,0 +1,132 @@
+// What every stage does: its Claude session, the caps, the sites it was refused, and the check of its result.
+import { writeFile } from "node:fs/promises";
+import { addAccess, covers } from "./access.mjs";
+import { oneLine } from "./terminal.mjs";
+
+const MAX_ACCESS_ROUNDS = 4;
+
+/**
+ * Asks the operator about the refused requests that have no answer yet. Resolves to `{ opened, refused, left }`:
+ * `left` holds those nobody answered.
+ */
+export async function reviewAccess({ term, record, config, refusals, reasons = [], stage, finished = false }, outside) {
+  const { data } = record;
+  const result = { opened: [], refused: [], left: [] };
+  for (const refusal of refusals.filter(({ kind }) => kind === "ask")) {
+    if (covers(config.allowedAccess, refusal) || covers(data.allowed, refusal)) {
+      result.opened.push(refusal);
+      continue;
+    }
+    if (covers(data.refused, refusal)) {
+      result.refused.push(refusal);
+      continue;
+    }
+    if (result.left.length > 0) {
+      result.left.push(refusal);
+      continue;
+    }
+    const host = refusal.site.replace(/:\d+$/, "");
+    const why = reasons.find(({ site }) => site.toLowerCase().includes(host))?.why;
+    term.say();
+    term.title(`${data.key}  ${stage} was refused access to a site`);
+    term.say();
+    term.field("Site", refusal.site);
+    term.field("Requests", `${refusal.requests}, ${refusal.methods.join(", ") || "not readable as web requests"}`);
+    for (const path of refusal.paths.slice(0, 5)) term.item(oneLine(path, 150));
+    term.field("Needed", finished ? "no: the stage finished without it" : "yes: the stage could not finish");
+    term.field("It says", why ? `"${why}"` : "nothing about it");
+    term.say();
+    const answer = await term.ask(`${data.key}: allow access to ${host}?`,
+      { o: "allow for this run", a: "always allow", n: "refuse", q: "decide later" });
+    if (answer === "a") {
+      await outside.allowAlways(refusal);
+      config.allowedAccess = addAccess(config.allowedAccess, refusal);
+      term.say("Added to factory/config.json, for you to commit.");
+    }
+    if (answer === "o" || answer === "a") {
+      data.allowed = addAccess(data.allowed, refusal);
+      result.opened.push(refusal);
+    } else if (answer === "n") {
+      data.refused = addAccess(data.refused, refusal);
+      result.refused.push(refusal);
+    } else {
+      result.left.push(refusal);
+    }
+    await record.save();
+  }
+  return result;
+}
+
+const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join(",")}`.trim()).join("; ") || "none";
+
+/**
+ * Runs the session of a stage in the sandbox `name`. It goes on in the same session after each answer about a
+ * site, and when `check(answer, attempt)` resolves to a `problem`, up to the stage's number of attempts.
+ * Resolves to `{ answer, checked }` or `{ stopped }`.
+ */
+export async function stageSession({ term, record, config, id, label, name, schema, tools, check, ...first }, outside) {
+  const { data } = record;
+  const state = data.stages[id];
+  const limits = config.stages[id];
+  let { prompt } = first;
+  let resume;
+  let spentUsd = 0;
+  let spentMs = 0;
+  let attempt = 1;
+  let accessRounds = 0;
+  const count = (ms) => {
+    data.activeMs += ms;
+    spentMs += ms;
+  };
+  for (let round = 1; ; round += 1) {
+    const budgetUsd = Math.min(limits.budgetUsd, config.run.budgetUsd - data.costUsd + spentUsd);
+    const minutes = Math.min(limits.minutes - spentMs / 60_000, config.run.activeMinutes - data.activeMs / 60_000);
+    if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap is reached." };
+    term.say(round === 1 ? `${label}: running…` : `${label}: going on…`);
+    const start = outside.now();
+    const session = await outside.runSession(name,
+      { prompt, schema, model: limits.model, budgetUsd, minutes, tools, resume });
+    count(outside.now() - start);
+    // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.
+    const totalUsd = Math.max(session.costUsd ?? budgetUsd, spentUsd);
+    data.costUsd += totalUsd - spentUsd;
+    spentUsd = totalUsd;
+    await writeFile(record.path(`${id}-${state.attempts}-${round}.jsonl`), session.log);
+    const refusals = await outside.takeRefusals(name);
+    state.refusals.push(...refusals);
+    data.pending = refusals.filter(({ kind }) => kind === "ask");
+    await record.save();
+    if (session.status !== "done") {
+      return { stopped: `The session ended early (${session.status}). ${session.detail ?? ""}` };
+    }
+    const { answer } = session;
+    resume = session.id;
+    const finished = answer.outcome !== "blocked";
+    const review = await reviewAccess(
+      { term, record, config, refusals, reasons: answer.needsAccess, stage: label, finished }, outside);
+    data.pending = review.left;
+    await record.save();
+    for (const entry of review.opened) await outside.allowAccess(name, entry);
+    if (finished) {
+      const checkStart = outside.now();
+      const checked = await check?.(answer, `${state.attempts}-${round}`);
+      count(outside.now() - checkStart);
+      await record.save();
+      if (!checked?.problem) return { answer, checked };
+      if (attempt >= (limits.attempts ?? 1)) {
+        return { stopped: `After ${attempt} attempts, it still does not pass its check. ${checked.problem}` };
+      }
+      attempt += 1;
+      prompt = `The factory checked your work, and it does not pass:\n\n${checked.problem}\n\n`
+        + "Correct it, then answer again.";
+      continue;
+    }
+    if (review.left.length > 0) return { stopped: "It waits for your answer about a site." };
+    accessRounds += 1;
+    if (accessRounds >= MAX_ACCESS_ROUNDS || review.opened.length + review.refused.length === 0) {
+      return { stopped: `It is blocked: ${answer.problem}` };
+    }
+    prompt = `The operator decided. Now open: ${listed(review.opened)}. Refused: ${listed(review.refused)}. `
+      + "Go on with your stage. Answer without the refused sites if you can; otherwise stay blocked and say why.";
+  }
+}

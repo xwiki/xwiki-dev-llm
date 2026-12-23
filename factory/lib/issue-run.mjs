@@ -1,13 +1,18 @@
-// `factory run <KEY>`: today, the Triage stage and the operator's decision on it.
+// `factory run <KEY>`: today, the Triage stage, the operator's decision on it, and the Reproduce stage.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { addAccess, allowAccess, covers, takeRefusals } from "./access.mjs";
+import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./record.mjs";
-import { createSandbox, removeSandbox, sendCommits } from "./sandbox.mjs";
+import {
+  REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
+} from "./reproduce.mjs";
+import { createSandbox, removeSandbox, sendCommits, sendPatch, takePatch } from "./sandbox.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { runSession, sendPlugin } from "./session.mjs";
+import { reviewAccess, stageSession } from "./stage.mjs";
+import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
@@ -15,10 +20,10 @@ import {
 } from "./triage.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
-const TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
-const MAX_ROUNDS = 4;
+const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
+const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
-const readConfig = async () => JSON.parse(await readFile(CONFIG, "utf8"));
+export const readConfig = async () => JSON.parse(await readFile(CONFIG, "utf8"));
 
 /** Keeps an "always allow" answer. The file is read again first, in case it was edited during the run. */
 async function allowAlways(entry) {
@@ -34,7 +39,7 @@ async function git(...args) {
 }
 
 /** Puts the tip of `repository`'s main branch in `target`, unless the run already has it, and resolves to its URL. */
-async function checkout(repository, target) {
+export async function checkout(repository, target) {
   const clone = join(factoryRoot(), "repositories", repository.split("/")[1]);
   const url = `https://github.com/${repository}.git`;
   if (!existsSync(target)) {
@@ -50,19 +55,26 @@ async function checkout(repository, target) {
   return url;
 }
 
-/** Creates the sandbox of a stage, proves that it is isolated, and only then puts anything in it. */
-async function prepare(name, { template, folder, url }) {
+/**
+ * Creates the sandbox of a stage, proves that it is isolated, and only then puts anything in it. Resolves to the
+ * commit it has. `plugin` is false for one that runs checks and no session.
+ */
+async function prepare(name, { folder, url, plugin = true }) {
+  const template = await templateName(await readConfig());
+  if (!await hasTemplate(template)) {
+    throw new Error("The sandboxes' template is missing or out of date: run `node factory/factory.mjs template`");
+  }
   const existing = JSON.parse(await sbx(["ls", "--json"]));
   // Left by a run of this issue that was stopped: the name is this stage's own, and the lock is held.
   if (existing.some((sandbox) => sandbox.name === name)) await removeSandbox(name);
-  await createSandbox(name, { template });
+  await createSandbox(name, { template, memory: plugin ? "10g" : "8g" });
   try {
     const { ok, findings, control } = await checkIsolation(name);
     const open = findings.filter(({ state, accepted }) => state !== "closed" && !accepted).map(({ route }) => route);
     if (!control) throw new Error("The isolation check could not see its own server");
     if (!ok) throw new Error(`The sandbox is not isolated: ${open.join(", ")}`);
-    await sendPlugin(name);
-    await sendCommits(name, folder, url);
+    if (plugin) await sendPlugin(name);
+    return await sendCommits(name, folder, url);
   } catch (error) {
     await removeSandbox(name).catch(() => {});
     throw error;
@@ -72,110 +84,19 @@ async function prepare(name, { template, folder, url }) {
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, checkout, prepare,
-  takeRefusals, allowAccess, runSession, removeSandbox,
+  takeRefusals, allowAccess, runSession, removeSandbox, takePatch, sendPatch, checkRed,
 };
 
-/**
- * Asks the operator about the refused requests that have no answer yet. Resolves to `{ opened, refused, left }`:
- * `left` holds those nobody answered.
- */
-export async function reviewAccess({ term, record, config, refusals, reasons = [], stage, finished = false }, outside) {
-  const { data } = record;
-  const result = { opened: [], refused: [], left: [] };
-  for (const refusal of refusals.filter(({ kind }) => kind === "ask")) {
-    if (covers(config.allowedAccess, refusal) || covers(data.allowed, refusal)) {
-      result.opened.push(refusal);
-      continue;
-    }
-    if (covers(data.refused, refusal)) {
-      result.refused.push(refusal);
-      continue;
-    }
-    if (result.left.length > 0) {
-      result.left.push(refusal);
-      continue;
-    }
-    const host = refusal.site.replace(/:\d+$/, "");
-    const why = reasons.find(({ site }) => site.toLowerCase().includes(host))?.why;
-    term.say();
-    term.title(`${data.key}  ${stage} was refused access to a site`);
-    term.say();
-    term.field("Site", refusal.site);
-    term.field("Requests", `${refusal.requests}, ${refusal.methods.join(", ") || "not readable as web requests"}`);
-    for (const path of refusal.paths.slice(0, 5)) term.item(oneLine(path, 150));
-    term.field("Needed", finished ? "no: the stage finished without it" : "yes: the stage could not finish");
-    term.field("It says", why ? `"${why}"` : "nothing about it");
-    term.say();
-    const answer = await term.ask(`${data.key}: allow access to ${host}?`,
-      { o: "allow for this run", a: "always allow", n: "refuse", q: "decide later" });
-    if (answer === "a") {
-      await outside.allowAlways(refusal);
-      config.allowedAccess = addAccess(config.allowedAccess, refusal);
-      term.say("Added to factory/config.json, for you to commit.");
-    }
-    if (answer === "o" || answer === "a") {
-      data.allowed = addAccess(data.allowed, refusal);
-      result.opened.push(refusal);
-    } else if (answer === "n") {
-      data.refused = addAccess(data.refused, refusal);
-      result.refused.push(refusal);
-    } else {
-      result.left.push(refusal);
-    }
-    await record.save();
-  }
-  return result;
-}
-
-const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join(",")}`.trim()).join("; ") || "none";
-
-/** The Triage session, continued after each answer about a site. Resolves to `{ answer }` or `{ stopped }`. */
-async function triageSession({ term, record, config, issue, name }, outside) {
-  const { data } = record;
-  const state = data.stages.triage;
-  const limits = config.stages.triage;
-  let prompt = await triagePrompt(issue);
-  let resume;
-  let spentUsd = 0;
-  let spentMs = 0;
-  for (let round = 1; ; round += 1) {
-    const budgetUsd = Math.min(limits.budgetUsd, config.run.budgetUsd - data.costUsd + spentUsd);
-    const minutes = Math.min(limits.minutes - spentMs / 60_000, config.run.activeMinutes - data.activeMs / 60_000);
-    if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap is reached." };
-    term.say(round === 1 ? "Triage: running…" : "Triage: going on…");
-    const start = outside.now();
-    const session = await outside.runSession(name,
-      { prompt, schema: TRIAGE_ANSWER, model: limits.model, budgetUsd, minutes, tools: TOOLS, resume });
-    const elapsed = outside.now() - start;
-    // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.
-    const totalUsd = Math.max(session.costUsd ?? budgetUsd, spentUsd);
-    data.costUsd += totalUsd - spentUsd;
-    data.activeMs += elapsed;
-    spentUsd = totalUsd;
-    spentMs += elapsed;
-    await writeFile(record.path(`triage-${state.attempts}-${round}.jsonl`), session.log);
-    const refusals = await outside.takeRefusals(name);
-    state.refusals.push(...refusals);
-    data.pending = refusals.filter(({ kind }) => kind === "ask");
-    await record.save();
-    if (session.status !== "done") {
-      return { stopped: `The session ended early (${session.status}). ${session.detail ?? ""}` };
-    }
-    const { answer } = session;
-    const finished = answer.outcome === "done";
-    const review = await reviewAccess(
-      { term, record, config, refusals, reasons: answer.needsAccess, stage: "Triage", finished }, outside);
-    data.pending = review.left;
-    await record.save();
-    if (answer.outcome === "done") return { answer };
-    if (review.left.length > 0) return { stopped: "It waits for your answer about a site." };
-    if (round >= MAX_ROUNDS || review.opened.length + review.refused.length === 0) {
-      return { stopped: `It is blocked: ${answer.problem}` };
-    }
-    for (const entry of review.opened) await outside.allowAccess(name, entry);
-    prompt = `The operator decided. Now open: ${listed(review.opened)}. Refused: ${listed(review.refused)}. `
-      + "Go on with the Triage. Answer without the refused sites if you can; otherwise stay blocked and say why.";
-    resume = session.id;
+/** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
+async function inSandbox(name, { record, config, folder, url }, action, outside) {
+  const base = await outside.prepare(name, { folder, url });
+  try {
+    for (const entry of [...config.allowedAccess, ...record.data.allowed]) await outside.allowAccess(name, entry);
+    // Those of the isolation check, which are not the stage's.
+    await outside.takeRefusals(name);
+    return await action(base);
+  } finally {
+    await outside.removeSandbox(name);
   }
 }
 
@@ -189,18 +110,51 @@ async function triage({ term, record, config }, outside) {
   data.title = issue.title;
   await writeFile(record.path("issue.json"), `${JSON.stringify(issue, null, 2)}\n`);
   term.say(`${data.key}  ${oneLine(issue.title)}\nTriage: preparing the sandbox…`);
-  const name = `factory-${data.key.toLowerCase()}-triage`;
   const folder = record.path("checkout");
   const url = await outside.checkout(repository, folder);
-  await outside.prepare(name, { template: config.template, folder, url });
+  const name = `factory-${data.key.toLowerCase()}-triage`;
+  const prompt = await triagePrompt(issue);
+  return inSandbox(name, { record, config, folder, url }, () => stageSession({
+    term, record, config, id: "triage", label: "Triage", name, prompt, schema: TRIAGE_ANSWER, tools: READ_TOOLS,
+  }, outside), outside);
+}
+
+/** Runs the new tests on the unfixed code, in a sandbox of its own that no session has used. */
+async function proveRed({ term, record, folder, url, answer, patch, round }, outside) {
+  term.say("Reproduce: running the new test in a clean sandbox…");
+  const name = `factory-${record.data.key.toLowerCase()}-check`;
+  await outside.prepare(name, { folder, url, plugin: false });
   try {
-    for (const entry of [...config.allowedAccess, ...data.allowed]) await outside.allowAccess(name, entry);
-    // Those of the isolation check, which are not the stage's.
-    await outside.takeRefusals(name);
-    return await triageSession({ term, record, config, issue, name }, outside);
+    await outside.sendPatch(name, patch);
+    const { log, ...verdict } = await outside.checkRed(name, answer.tests);
+    await writeFile(record.path(`reproduce-check-${round}.log`), log);
+    return verdict;
   } finally {
     await outside.removeSandbox(name);
   }
+}
+
+async function reproduce({ term, record, config }, outside) {
+  const { data } = record;
+  const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
+  const folder = record.path("checkout");
+  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  term.say(`${data.key}  ${oneLine(data.title)}\nReproduce: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-reproduce`;
+  const prompt = await reproducePrompt(issue, data.stages.triage.result.answer);
+  return inSandbox(name, { record, config, folder, url }, (base) => stageSession({
+    term, record, config, id: "reproduce", label: "Reproduce", name, prompt, schema: REPRODUCE_ANSWER,
+    tools: WRITE_TOOLS,
+    check: async (answer, round) => {
+      if (answer.outcome !== "done") return undefined;
+      const { patch, files } = await outside.takePatch(name, base, folder);
+      await writeFile(record.path("reproduce.patch"), patch);
+      const problem = problemWithFiles(answer, files);
+      if (problem) return { problem };
+      const verdict = await proveRed({ term, record, folder, url, answer, patch, round }, outside);
+      return verdict.problem ? verdict : { ...verdict, base, files };
+    },
+  }, outside), outside);
 }
 
 const spent = ({ costUsd, activeMs }) =>
@@ -247,35 +201,116 @@ async function writeAnswer(record, answer) {
   await writeFile(record.path("triage.md"), `# ${key}: ${oneLine(title)}\n\n${body}`);
 }
 
-/** Has the Triage run to its end? Resolves to false when it stopped or waits for the operator. */
-async function finishTriage({ term, record, config }, outside) {
+/** Shows the proven failure. Nothing is asked: the fix can start. */
+async function showReproduce(term, record, { answer, checked }) {
   const { data } = record;
-  const state = data.stages.triage;
+  const parts = [["The test", answer.scenario], ["The result", answer.result],
+    ["Watch out", answer.watchOut.map((text) => `- ${oneLine(text)}`).join("\n") || "Nothing."],
+    ...reproduceDetails(answer, checked.failures)];
+  const body = parts.map(([heading, text]) => `## ${heading}\n\n${plain(text, 5000)}\n`).join("\n");
+  await writeFile(record.path("reproduce.md"), `# ${data.key}: ${oneLine(data.title)}\n\n${body}`);
+  term.say();
+  term.title(`${data.key}  ${oneLine(data.title)}`);
+  term.say(`The bug is reproduced: a new test fails because of it. Spent so far: ${spent(data)}.\n`);
+  term.field("Test", answer.scenario);
+  term.field("Result", answer.result);
+  if (answer.watchOut.length > 0) {
+    term.say("\n  Watch out");
+    for (const text of answer.watchOut) term.item(text);
+  }
+  term.say(`\n  Details   ${record.path("reproduce.md")}\n  The test  ${record.path("reproduce.patch")}`);
+}
+
+/** Has the stage run to its end? Resolves to false when it stopped or waits for the operator. */
+async function finishStage({ term, record, config, id, label, run: stage }, outside) {
+  const { data } = record;
+  data.stages[id] ??= { attempts: 0, refusals: [] };
+  const state = data.stages[id];
   if (state.result) return true;
   if (data.pending?.length > 0) {
-    const { left } = await reviewAccess({ term, record, config, refusals: data.pending, stage: "Triage" }, outside);
+    const { left } = await reviewAccess({ term, record, config, refusals: data.pending, stage: label }, outside);
     data.pending = left;
     await record.save();
     if (left.length > 0) return false;
   }
   state.attempts += 1;
   await record.save();
-  const result = await triage({ term, record, config }, outside);
+  const result = await stage({ term, record, config }, outside);
   if (!result.stopped) state.result = result;
-  if (result.answer) await writeAnswer(record, result.answer);
   await record.save();
   if (result.stopped) {
     term.say();
-    term.title(`${data.key}  Triage stopped`);
+    term.title(`${data.key}  ${label} stopped`);
     term.block(result.stopped);
     term.say(`\n  Run the same command to start it again. Its files:\n  ${record.folder}`);
   }
   return !result.stopped;
 }
 
+/** The Triage and the operator's decision. Resolves to the exit code when the run goes no further. */
+async function decide({ term, record, config }, outside) {
+  const { data } = record;
+  if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)) return 3;
+  const { result } = data.stages.triage;
+  if (result.answer) await writeAnswer(record, result.answer);
+  const refusal = result.refusal ?? refusalFromAnswer(result.answer);
+  if (refusal) {
+    data.outcome = { state: "refused", by: "factory", reason: refusal };
+    await record.save();
+    term.say();
+    term.title(`${data.key}  ${oneLine(data.title)}`.trim());
+    term.say("The factory does not take it.\n");
+    term.block(refusal);
+    if (result.answer) term.say(`\n  Details: ${record.path("triage.md")}`);
+    return 0;
+  }
+  if (!data.outcome) {
+    const choice = await askTriage(term, record, result.answer);
+    if (choice === undefined || choice === "q") {
+      term.say("\nRun the same command when you want to answer.");
+      return 3;
+    }
+    data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
+      : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
+    await record.save();
+  }
+  if (data.outcome.state === "accepted") return undefined;
+  term.say(`\n${data.key} is refused.`);
+  return 0;
+}
+
+/** The Reproduce stage, whose failure to reproduce ends the run once the operator agrees. */
+async function prove({ term, record, config }, outside) {
+  const { data } = record;
+  if (!await finishStage({ term, record, config, id: "reproduce", label: "Reproduce", run: reproduce }, outside)) {
+    return 3;
+  }
+  const { result } = data.stages.reproduce;
+  if (result.answer.outcome === "done") {
+    await showReproduce(term, record, result);
+    term.say("\nThe next stages are not built yet; nothing was written to JIRA or GitHub.");
+    return 0;
+  }
+  term.say();
+  term.title(`${data.key}  ${oneLine(data.title)}`);
+  term.say("The bug could not be reproduced.\n");
+  term.field("Reason", result.answer.problem);
+  term.block(result.answer.why);
+  term.say();
+  const choice = await term.ask(`${data.key}: end the run?`, { e: "end it", t: "try again", q: "decide later" });
+  if (choice === "e") {
+    data.outcome = { state: "refused", by: "operator", late: true, reason: result.answer.problem };
+  } else if (choice === "t") {
+    delete data.stages.reproduce.result;
+    term.say("\nRun the same command to try again.");
+  }
+  await record.save();
+  return choice === "e" ? 0 : 3;
+}
+
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. Resolves to the exit code:
- * 0 when the issue is accepted or refused, 3 when the run stopped or waits for the operator.
+ * 0 when the issue is refused or its bug reproduced, 3 when the run stopped or waits for the operator.
  */
 export async function runIssue(key, term, { restart = false } = {}, outside = world) {
   checkKey(key);
@@ -284,35 +319,6 @@ export async function runIssue(key, term, { restart = false } = {}, outside = wo
     if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
     if (restart) await archiveRecord(key, outside.root);
     const record = await openRecord(key, outside.root);
-    const { data } = record;
-    data.stages.triage ??= { attempts: 0, refusals: [] };
-    if (!await finishTriage({ term, record, config }, outside)) return 3;
-
-    const { result } = data.stages.triage;
-    const refusal = result.refusal ?? refusalFromAnswer(result.answer);
-    if (refusal) {
-      data.outcome = { state: "refused", by: "factory", reason: refusal };
-      await record.save();
-      term.say();
-      term.title(`${key}  ${oneLine(data.title)}`.trim());
-      term.say("The factory does not take it.\n");
-      term.block(refusal);
-      if (result.answer) term.say(`\n  Details: ${record.path("triage.md")}`);
-      return 0;
-    }
-    if (!data.outcome) {
-      const choice = await askTriage(term, record, result.answer);
-      if (choice === undefined || choice === "q") {
-        term.say("\nRun the same command when you want to answer.");
-        return 3;
-      }
-      data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
-        : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
-      await record.save();
-    }
-    term.say(data.outcome.state === "accepted"
-      ? `\n${key} is accepted. The next stages are not built yet; nothing was written to JIRA or GitHub.`
-      : `\n${key} is refused.`);
-    return 0;
+    return await decide({ term, record, config }, outside) ?? prove({ term, record, config }, outside);
   }, outside.root);
 }
