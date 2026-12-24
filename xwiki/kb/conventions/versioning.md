@@ -35,6 +35,12 @@ release, tag, `-SNAPSHOT`, tracker version and `@since` alike, contrib extension
 ([Development Practices](https://contrib.xwiki.org/xwiki/bin/view/Main/WebHome#HDevelopmentPractices)).
 Write `18.3.0RC1`, never `18.3RC1`; `2.31.0`, never `2.31`.
 
+## Bugfix or minor: what the next version is
+
+A bugfix release (`Z`) holds only bug fixes and is 100% backward compatible. An improvement or a new
+feature needs a minor release (`Y`), in contrib extensions too, unless a forum proposal or vote agreed
+to backport it ([[release]]).
+
 ## `@since` version
 
 For `@since` and `@Deprecated(since = "…")` tags, use the **next release of the actual current dev

@@ -31,6 +31,18 @@
         "major.minor.patch version"
       ]
     },
+    "Bugfix or minor: what the next version is": {
+      "questions": [
+        "Can I put a new feature or improvement into a bugfix release on a stable branch?",
+        "Is my fix a patch release or a minor release, and which version number should I bump?",
+        "Does a contrib extension need a minor version bump for a new feature?"
+      ],
+      "aliases": [
+        "patch release",
+        "micro release",
+        "feature release"
+      ]
+    },
     "`@since` version": {
       "questions": [
         "What version string do I write in @since for a method I just added?",
@@ -84,10 +96,11 @@
       "**/pom.xml"
     ]
   },
-  "source_hash": "70c231bcadde3b3cbe2faf8ccb7381d4f510d1bff6f99920c798638a855a0468",
+  "source_hash": "4c44b1c26fa38d7966e2971d183c8b627719324869a618bee139eb34e6a70d47",
   "file_hash": "2917cca42c7253eb0ff6d262d3648d13bcd3b3398e1fe7904a1c5b894fe732a4",
   "section_hashes": {
     "Version format (X.Y.Z)": "d20a989dbbeffdd414b35b4e99aca00bd7e25cd22f30fa2e8c3c913515075d77",
+    "Bugfix or minor: what the next version is": "9f5719ee5e867d7c139c4ec634292f314d985547e1123fe92315a74c222009f8",
     "`@since` version": "85fd9817611512e6037be4e295861f08c8a5a08025409af3c4bb8e1c85235454",
     "`@Deprecated` — the annotation carries the version, the Javadoc tag carries the reason": "31f74cb909aaf6a71d6b9d41417bdfb4f7be5c7737ac7e5754b02d6b67aa0c34",
     "Affected version of an issue": "b378f6370bb5c31b05d6bdd2174bc0b92cc6759b5a71555955bd1fe1cf99bc81"
