@@ -27,7 +27,7 @@ export const TRIAGE_ANSWER = object({
   proof: brief,
   watchOut: { type: "array", items: brief, maxItems: 3 },
   stillApplies: object({ answer: yesNo, evidence: text }),
-  agreement: object({ needed: yesNo, exists: yesNo, why: text, link: text }),
+  agreement: object({ recommended: yesNo, why: brief, link: text }),
   failingCheck: object({ possible: yesNo, how: text, needsUiTest: yesNo }),
   tier: TIER,
   issueFields: ISSUE_FIELDS,
@@ -86,9 +86,8 @@ export function refusalFromFacts(issue, pullRequests, operator) {
 }
 
 /** Why the factory does not take the issue, from the session's answer; undefined when it can. */
-export function refusalFromAnswer({ stillApplies, agreement, failingCheck, tier }) {
+export function refusalFromAnswer({ stillApplies, failingCheck, tier }) {
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
-  if (agreement.needed && !(agreement.exists && agreement.link)) return `It needs an agreement first: ${agreement.why}`;
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
   const cannot = isHigh(tier) && notTaken(tier.kinds);
   if (cannot) return `${cannot} ${tier.why}`;
@@ -96,12 +95,16 @@ export function refusalFromAnswer({ stillApplies, agreement, failingCheck, tier 
   return undefined;
 }
 
+/** What to know of the forum before accepting; undefined when no proposal is recommended. The operator judges. */
+export const proposalAdvice = ({ recommended, why, link }) => recommended
+  ? `A proposal on the forum is recommended before this change. ${why} ${link}`.trim() : undefined;
+
 /** The evidence behind an answer, as `[title, text]` pairs. */
 export function triageDetails({ stillApplies, agreement, failingCheck, tier }, fields) {
   const wrong = [...fields?.changes.map(({ text: said }) => said) ?? [], ...fields?.notes ?? []];
   return [
     ["Why it still applies", stillApplies.evidence],
-    ["Agreement", agreement.needed ? `${agreement.link}: ${agreement.why}` : `None needed. ${agreement.why}`],
+    ["Proposal on the forum", proposalAdvice(agreement) ?? `Not needed. ${agreement.why}`],
     ["The test that should fail", failingCheck.how],
     ["Why this risk level", tier.why],
     ...wrong.length > 0 ? [["To correct in JIRA", wrong.join("\n\n")]] : [],

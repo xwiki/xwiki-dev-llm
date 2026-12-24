@@ -9,7 +9,7 @@ import { summary } from "../../factory/lib/page.mjs";
 
 const TRIAGED = { attempts: 1, refusals: [], result: { answer: {
   outcome: "done", problem: "P", fix: "F", proof: "T", watchOut: [],
-  stillApplies: { answer: true, evidence: "" }, agreement: { needed: false, exists: false, why: "", link: "" },
+  stillApplies: { answer: true, evidence: "" }, agreement: { recommended: false, why: "", link: "" },
   failingCheck: { possible: true, how: "", needsUiTest: false }, tier: { level: "low", why: "" }, needsAccess: [],
 } } };
 let root;

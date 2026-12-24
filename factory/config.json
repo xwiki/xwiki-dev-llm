@@ -60,6 +60,12 @@
         "read": 5
       }
     },
+    "publish": {
+      "model": "sonnet",
+      "budgetUsd": 1.5,
+      "minutes": 15,
+      "attempts": 3
+    },
     "close": {
       "model": "sonnet",
       "budgetUsd": 1.5,

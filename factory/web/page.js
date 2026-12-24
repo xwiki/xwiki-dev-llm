@@ -165,12 +165,14 @@ import { drawBoard, toJira } from "./board.js";
         ...explain("Background", answer.background), ...explain("The bug", answer.problem), picture(answer.picture),
         ...explain("Why it happens", answer.cause), ...explain("Who is affected", answer.affected),
         ...explain("The planned fix", answer.fix),
+        ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
+          el("p", answer.agreement.why), el("p", answer.agreement.link)) : [],
         ...watchOut(answer.watchOut),
         !refused && state.risk.why.length > 0
           && el("p", "Before any code is written, you will see a plan and approve it."),
         el("div", [], "ask"), ...inJira(jira),
         ...part("Details", more("Why it still applies", answer.stillApplies.evidence),
-          more("Agreement", answer.agreement.why),
+          more("Proposal on the forum", !answer.agreement.recommended && answer.agreement.why),
           more("The test that will prove it", [answer.proof, answer.failingCheck.how].join("\n\n")),
           more("Why this risk level", answer.tier.why)),
       ];

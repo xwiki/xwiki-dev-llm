@@ -26,7 +26,7 @@ test("a row with too many or too few cells is still drawn, and no text can rewri
 });
 
 test("every stage gets the rules for what the operator reads", async () => {
-  for (const stage of ["triage", "reproduce", "plan", "fix", "review", "respond", "close"]) {
+  for (const stage of ["triage", "reproduce", "plan", "fix", "review", "respond", "publish", "close"]) {
     const rules = await stageRules(stage);
     assert.match(rules, new RegExp(`^You are the ${stage} stage`, "i"));
     assert.match(rules, /\n## How to write for the operator\n/);
