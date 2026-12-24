@@ -15,7 +15,7 @@ node factory/factory.mjs
 
 A board opens in your browser, with every issue in the column of its stage and those that wait for you on top. Type an issue's key to start it. Click a card for its page: each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons. A notification tells you when one needs you.
 
-Claude works on one issue at a time, as a sandbox takes much of the machine. The others wait for their turn, for you or for their pull request. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
+Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a [discussion](#review-the-fix) come at once. The others wait for their turn, for you or for their pull request. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
 
 `node factory/factory.mjs run BLOG-272` shows that issue alone. With `--terminal`, it asks in the terminal instead, with a letter for each answer.
 
@@ -54,14 +54,18 @@ The page and the board also count your time and your answers on each issue. The 
 
 ## Review the fix
 
-A session that did not write the fix reads it first. It gets the issue, the code and what the checks measured, but not the author's explanations. An important finding sends the fix back once by itself, with the small ones. The author can also refuse a finding, with a reason. You then see what is still open: on the page, in `fix.md` with the details, and on the lines themselves in the browser.
+A session that did not write the fix reads it first. It gets the issue, the code and what the checks measured, but not the author's explanations. What it finds, small remarks included, sends the fix back once by itself. The author can also refuse a finding, with a reason. You then see what is still open and why: on the page, in `fix.md` with the details, and on the lines themselves in the browser.
+
+The page also has a table of **what the reviewer checked**: behaviour, tests, security, performance, compatibility, accessibility, layout, translations, design and XWiki conventions. For each one, it says whether that was checked by running something or by reading the code, and what it showed, or why it was not checked. The reviewer fills it in, so it tells you what it claims to have done. The builds and tests that the factory ran itself are listed apart.
 
 The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's page:
 
 - **See the full code and comment** (`v` in the terminal) shows the changes with [difit](https://github.com/yoshiko-pg/difit). Comment on lines, then close the page. It is installed on first use, from the versions and checksums in `review/package-lock.json`.
 - **Open it in your editor** (`e`) opens the whole project: set `XWIKI_FACTORY_EDITOR` to its command, such as `idea` or `code`. Comment by writing `REVIEW: your remark` in a comment of the code, or correct the code yourself. The factory warns you first when the fix changes a build file, which an editor may run.
 
-Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. A new Fix session starts from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
+**Discuss** (`d`) lets you talk about the fix before you decide: ask why it is done that way, or suggest something else. The session that wrote the fix answers, with all it knows, in as many messages as you want. It changes nothing meanwhile. The page lists what you agreed on, and **Apply what we agreed** (`y`) sends the fix back with that. The reviewer is told too. An answer is cheap within an hour of the previous one. After that, Claude reads the whole session again, which costs more.
+
+Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. The session of the fix goes on from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
 
 ## After publishing
 

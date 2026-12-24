@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import { openRecord, withLock } from "../../factory/lib/record.mjs";
-import { readSession, runSession } from "../../factory/lib/session.mjs";
+import { coverage } from "../../factory/lib/reviewer.mjs";
+import { readSession, restoreSession, runSession, saveSession } from "../../factory/lib/session.mjs";
 import { oneLine, plain, terminal, wrap } from "../../factory/lib/terminal.mjs";
 import { openPullRequests, readIssue, triagePrompt } from "../../factory/lib/triage.mjs";
 
@@ -110,4 +111,29 @@ test("an issue cannot end its own block in the prompt", async () => {
   assert.equal(one.split(marker).length, 3);
   assert.match(await triagePrompt({ title: "a" }, { versions: ["9.4"] }), /"versions": \[\s+"9\.4"/);
   assert.ok(!two.includes(marker));
+});
+
+test("a session is saved and restored as an archive that is not opened here", async () => {
+  const calls = [];
+  const runner = (code) => async (program, args, { input }) => {
+    calls.push([program, input?.toString()]);
+    return { code, stdout: Buffer.from("tar"), stderr: "no space" };
+  };
+  await restoreSession("box", await saveSession("box", "id", runner(0)), runner(0));
+  assert.deepEqual(calls, [["sbx", undefined], ["sbx", "tar"]]);
+  await assert.rejects(saveSession("box", "id", runner(1)), /no space/);
+  await assert.rejects(restoreSession("box", Buffer.from(""), runner(1)), /no space/);
+});
+
+test("what was not checked comes first, with the number of findings still open", () => {
+  const read = { how: "read", why: "Read it all." };
+  const covered = Object.fromEntries(["behaviour", "tests", "security", "performance", "compatibility",
+    "accessibility", "layout", "translations", "design", "conventions"].map((domain) => [domain, read]));
+  const list = coverage({ covered: { ...covered, performance: { how: "notChecked", why: "Small query." } },
+    findings: [{ severity: "nit", state: "open", domain: "tests" }, { severity: "nit", state: "solved",
+      domain: "tests" }] });
+  assert.deepEqual(list[0], { name: "Performance", how: "Not checked", why: "Small query.", open: 0 });
+  assert.equal(list.length, 10);
+  assert.equal(list.find(({ name }) => name === "Tests").open, 1);
+  assert.deepEqual(coverage({ findings: [] }), []);
 });

@@ -8,7 +8,8 @@ import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
-import { FIX_ANSWER, fixDetails, fixPrompt } from "./fix.mjs";
+import { FIX_SESSION, discussPrompt } from "./discuss.mjs";
+import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import {
   PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
@@ -36,14 +37,15 @@ import {
   showDiff,
 } from "./review.mjs";
 import {
-  REVIEW_ANSWER, addFindings, describeFinding, openFindings, reviewerDetails, reviewerPrompt,
+  REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerDetails,
+  reviewerPrompt,
 } from "./reviewer.mjs";
 import {
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import { run, sbx } from "./sbx.mjs";
-import { runSession, sendPlugin } from "./session.mjs";
+import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -106,9 +108,9 @@ export async function checkout(repository, target) {
 /**
  * Creates the sandbox of a stage, proves that it is isolated, and only then puts anything in it. Resolves to the
  * commit it has. `plugin` is false for one that runs checks and no session: it cannot read the web either.
- * `pullRequest` is the address of the one to hide.
+ * `pullRequest` is the address of the one to hide. A `small` one leaves room for another that works.
  */
-async function prepare(name, { folder, url, plugin = true, pullRequest }) {
+async function prepare(name, { folder, url, plugin = true, pullRequest, small = false }) {
   const template = await templateName(await readConfig());
   if (!await hasTemplate(template)) {
     throw new Error("The sandboxes' template is missing or out of date: run `node factory/factory.mjs template`");
@@ -116,7 +118,7 @@ async function prepare(name, { folder, url, plugin = true, pullRequest }) {
   const existing = JSON.parse(await sbx(["ls", "--json"]));
   // Left by a run of this issue that was stopped: the name is this stage's own, and the lock is held.
   if (existing.some((sandbox) => sandbox.name === name)) await removeSandbox(name);
-  await createSandbox(name, { template, web: plugin });
+  await createSandbox(name, { template, web: plugin, ...small ? { cpus: 2, memory: "4g" } : {} });
   try {
     const { ok, findings, control } = await checkIsolation(name);
     const open = findings.filter(({ state, accepted }) => state !== "closed" && !accepted).map(({ route }) => route);
@@ -147,7 +149,7 @@ const keepJiraUser = (name) => writeFile(JIRA_USER, `${name}\n`);
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, prepare,
   checkout: inClone(checkout),
-  takeRefusals, allowAccess, runSession, removeSandbox, takePatch, readChanges, sendPatch,
+  takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy: inClone(openCopy), readEdits,
   showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
@@ -158,8 +160,8 @@ export const world = {
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
-async function inSandbox(name, { record, config, folder, url }, action, outside) {
-  const base = await outside.prepare(name, { folder, url, pullRequest: record.data.publish?.url });
+async function inSandbox(name, { record, config, folder, url, small }, action, outside) {
+  const base = await outside.prepare(name, { folder, url, small, pullRequest: record.data.publish?.url });
   try {
     for (const entry of [...config.allowedAccess, ...record.data.allowed]) await outside.allowAccess(name, entry);
     // Those of the isolation check, which are not the stage's.
@@ -269,6 +271,26 @@ async function plan({ term, record, config }, outside) {
   }, outside);
 }
 
+const SESSION = "fix-session.tar";
+
+/** The session that wrote the fix, when it can go on: after a new plan, one that knows only that plan is better. */
+const fixSession = ({ data, path }) => data.fixSession && existsSync(path(SESSION))
+  && data.fixSession.plan === data.plan?.approved?.at ? data.fixSession : undefined;
+
+/**
+ * Keeps the session of the sandbox `name` for what comes next. Without it, that only costs more. `wrote` is false for
+ * one that only discussed the fix: it was never told the rules of the Fix stage.
+ */
+const keepSession = ({ record, name, wrote }, outside) => async ({ id, costUsd }) => {
+  const { data } = record;
+  try {
+    await writeFile(record.path(SESSION), await outside.saveSession(name, id));
+    data.fixSession = { id, costUsd, wrote, plan: data.plan?.approved?.at };
+  } catch {
+    delete data.fixSession;
+  }
+};
+
 async function fix({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
@@ -278,11 +300,16 @@ async function fix({ term, record, config }, outside) {
   const { sent, sentPatch, previous } = data.review ?? {};
   const start = sent ? await readFile(record.path(sentPatch)) : proof;
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
-  const prompt = await fixPrompt({
+  const from = sent && fixSession(record);
+  // One that stops midway is not used again.
+  delete data.fixSession;
+  const asked = sent
+    && { ...sent, before: askedBefore(data.review).slice(0, sent.findings || sent.items ? undefined : -1) };
+  const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
     plan: approvedPlan(data), previous,
     // The operator's last review is in `sent`, unless the reviewer sent the fix back since.
-  }, sent && { ...sent, before: askedBefore(data.review).slice(0, sent.findings || sent.items ? undefined : -1) });
+  }, asked);
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
@@ -344,11 +371,67 @@ async function fix({ term, record, config }, outside) {
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
     proven = await outside.readChanges(folder, base, proof);
+    if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
     return stageSession({
-      term, record, config, id: "fix", label: "Fix", name, prompt, schema: FIX_ANSWER, tools: WRITE_TOOLS,
+      term, record, config, id: "fix", label: "Fix", name, prompt, schema: FIX_SESSION, field: "fix",
+      tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: true }, outside),
       check: (answer, round) => check(answer, { base, round }),
     }, outside);
   }, outside);
+}
+
+/**
+ * Has the session that wrote the fix answer a message of the operator, who has not decided yet. It does not wait for
+ * its turn, as it builds nothing.
+ */
+async function discuss({ term, record, config }, { message, comments, edits }, outside) {
+  const { data } = record;
+  const talk = data.talk ??= { said: [], toApply: [] };
+  const { round } = data.review;
+  const said = [...talk.said];
+  const from = fixSession(record);
+  talk.said.push({ by: "operator", text: message, round });
+  data.stages.discuss ??= { attempts: 0, refusals: [] };
+  data.stages.discuss.attempts += 1;
+  await record.save();
+  term.step("Discussion: Claude is answering…");
+  const { result: { answer: author, checked } } = data.stages.fix;
+  const known = from ? undefined : { issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), author };
+  const prompt = await discussPrompt({ message, comments, edits, known, said,
+    since: from && said.at(-1)?.round === round ? undefined : { reviewer: data.reviewer, checks: checked.checks } });
+  const name = `factory-${data.key.toLowerCase()}-discuss`;
+  let result;
+  try {
+    const folder = record.path("checkout");
+    const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+    result = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
+      await outside.sendPatch(name, await readFile(record.path("fix.patch")));
+      if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
+      return stageSession({
+        term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: FIX_SESSION, field: "talk",
+        tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: Boolean(from?.wrote) }, outside),
+        quiet: true,
+      }, outside);
+    }, outside);
+  } catch (error) {
+    result = { stopped: error.message };
+  }
+  if (result.stopped) {
+    talk.said.pop();
+    // The next message goes on with it once more, then without it.
+    if (from?.failed) delete data.fixSession;
+    else if (from) from.failed = true;
+    await record.save();
+    term.say(`Claude could not answer. ${oneLine(result.stopped)}`);
+    term.say(`Your message was: ${message}`);
+    return;
+  }
+  talk.said.push({ by: "claude", text: result.answer.reply, round });
+  talk.toApply = result.answer.toApply;
+  await record.save();
+  if (term.page) return;
+  term.say();
+  term.block(result.answer.reply);
 }
 
 /** The Review stage: a session that did not write the fix, and is not told why it is as it is. */
@@ -367,7 +450,7 @@ async function critique({ term, record, config }, outside) {
     },
     operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     ...before ? {
-      earlier: { findings: reviewer.findings, authorSays: fixed.replies ?? [] },
+      earlier: { findings: reviewer.findings, covered: reviewer.covered, authorSays: fixed.replies ?? [] },
       changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
     } : {},
   });
@@ -377,10 +460,15 @@ async function critique({ term, record, config }, outside) {
     await outside.sendPatch(name, patch);
     const result = await stageSession({
       term, record, config, id: "review", label: "Review", name, prompt, schema: REVIEW_ANSWER, tools: READ_TOOLS,
+      check: (answer) => {
+        const problem = answer.outcome === "done" ? problemWithReview(answer) : undefined;
+        return problem && { problem };
+      },
     }, outside);
     if (result.stopped) return result;
     reviewer.rounds += 1;
     reviewer.proof = result.answer.proof;
+    reviewer.covered = result.answer.covered;
     reviewer.last = `reviewed-${data.stages.review.attempts}.patch`;
     await writeFile(record.path(reviewer.last), patch);
     return { ...result, added: addFindings(reviewer.findings, result.answer).map(({ number }) => number) };
@@ -457,7 +545,10 @@ async function showFix(term, record, { answer, checked }) {
   if (reviewer) {
     const open = openFindings(reviewer.findings);
     term.say(open.length > 0 ? "\n  The reviewer suggests (not done)" : "\n  The reviewer has nothing left to say.");
-    for (const finding of open) term.item(describeFinding(finding));
+    for (const finding of open) term.item(`${describeFinding(finding)} ${finding.why ?? ""}`.trim());
+    const covered = coverage(reviewer);
+    if (covered.length > 0) term.say("\n  What was checked");
+    for (const { name, how, why } of covered) term.item(`${name}: ${how}. ${why}`);
   }
 }
 
@@ -629,7 +720,8 @@ async function agreeOnPlan({ term, record, config }, outside) {
 }
 
 /**
- * Has another session review the fix, and sends it back when it found something important. Resolves to "sent",
+ * Has another session review the fix, and sends it back with what it found, the nits too: the operator should not have
+ * to ask for them. The last review the factory does by itself leaves what it finds to them. Resolves to "sent",
  * "stopped", or "ready" for the operator.
  */
 async function reviewAlone({ term, record, config }, outside) {
@@ -639,10 +731,13 @@ async function reviewAlone({ term, record, config }, outside) {
   }
   const { added } = data.stages.review.result;
   const found = openFindings(data.reviewer.findings).filter(({ number }) => added.includes(number));
-  if (data.reviewer.rounds >= config.stages.review.rounds || !found.some(({ severity }) => severity === "important")) {
+  if (found.length === 0) return "ready";
+  if (data.reviewer.rounds >= config.stages.review.rounds) {
+    for (const finding of found) finding.why = "Found in the last review before yours, so it was not sent back.";
+    await record.save();
     return "ready";
   }
-  term.step("Review: it found something important, so the fix goes back…");
+  term.step("Review: it found something to correct, so the fix goes back…");
   for (const finding of found) term.item(describeFinding(finding));
   data.review ??= { round: 1, comments: "" };
   await sendBack(record, await readFile(record.path("fix.patch")), { findings: found });
@@ -891,7 +986,8 @@ async function repair({ term, record, config }, outside) {
       const texts = data.look?.length === 0;
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, data.stages.fix.result);
-      decision = await reviewFix({ term, record, texts: texts && await readTexts(record) }, outside);
+      decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
+        discuss: (said) => discuss({ term, record, config }, said, outside) }, outside);
     }
     // A fix that the comments did not change has nothing to send but its replies.
     if (decision === "approved" && hash(await readFile(record.path("fix.patch"))) === data.publish?.sent) {

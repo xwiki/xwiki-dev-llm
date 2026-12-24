@@ -47,11 +47,18 @@
       "minutes": 120,
       "attempts": 5
     },
+    "discuss": {
+      "model": "opus",
+      "budgetUsd": 2,
+      "minutes": 15,
+      "attempts": 2
+    },
     "review": {
       "model": "opus",
       "budgetUsd": 4,
       "minutes": 40,
-      "rounds": 2
+      "rounds": 2,
+      "attempts": 2
     },
     "respond": {
       "model": "opus",

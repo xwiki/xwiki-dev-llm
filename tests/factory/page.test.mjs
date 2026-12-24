@@ -72,6 +72,20 @@ test("a question waits in the page, and is answered once", async () => {
   assert.equal((await post({ id: question.id, choice: "a" })).status, 409);
 });
 
+test("an answer that comes with a message is refused without one", async () => {
+  const next = await connect();
+  let message;
+  const reply = term.ask("BLOG-1: review the fix", { a: "approve", d: "discuss" }, { write: { choice: "d",
+    take: (text) => {
+      message = text;
+    } } });
+  const { question } = await next("state", (state) => state.question);
+  assert.equal(question.write, "d");
+  assert.equal((await post({ id: question.id, choice: "d", text: "  " })).status, 409);
+  assert.equal((await post({ id: question.id, choice: "d", text: " Is it slow? " })).status, 204);
+  assert.deepEqual([await reply, message], ["d", "Is it slow?"]);
+});
+
 test("the texts are applied as the operator left them, before the answer", async () => {
   const next = await connect();
   const seen = [];

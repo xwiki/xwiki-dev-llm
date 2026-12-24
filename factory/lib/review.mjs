@@ -236,9 +236,10 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
 /**
  * Asks the operator about the fix until they decide. Resolves to "approved", "later", or "sent": the Fix
  * stage then has no result any more, and `record.data.review.sent` says what the operator wants. With the `texts` of
- * the pull request, they can also let the factory do all that follows, up to the merge.
+ * the pull request, they can also let the factory do all that follows, up to the merge. `discuss` has what they say
+ * answered, and keeps in `record.data.talk` what they agree on.
  */
-export async function reviewFix({ term, record, texts }, outside) {
+export async function reviewFix({ term, record, texts, discuss }, outside) {
   const { data } = record;
   const review = data.review ??= { round: 1, comments: "" };
   const fix = await readFile(record.path("fix.patch"));
@@ -305,13 +306,20 @@ export async function reviewFix({ term, record, texts }, outside) {
       term.say("\nWhat you wrote in the code:");
       showLines(term, edits.toString().split("\n").filter((line) => /^[+-]/.test(line)).slice(0, 40).join("\n"));
     }
-    return { patch, edits, any: Boolean(review.comments) || edits.length > 0 };
+    const agreed = data.talk?.toApply ?? [];
+    if (agreed.length > 0) {
+      term.say("\nWhat you agreed on in the discussion:");
+      for (const one of agreed) term.item(one);
+    }
+    return { patch, edits, agreed, any: Boolean(review.comments) || edits.length > 0 || agreed.length > 0 };
   };
-  const send = async ({ patch, edits, any }) => {
-    const more = await term.line(any ? "\nAnything to add? (Enter for nothing) " : "\nWhat should change? ",
-      { cancel: true });
-    if (more === undefined || (!any && !more)) return false;
+  const send = async ({ patch, edits, agreed, any }, { asking = true } = {}) => {
+    const added = asking ? await term.line(any ? "\nAnything to add? (Enter for nothing) " : "\nWhat should change? ",
+      { cancel: true }) : "";
+    if (added === undefined || (!any && !added)) return false;
+    const more = [...agreed.map((one) => `- ${one}`), added].filter(Boolean).join("\n");
     const sent = { comments: review.comments, edits: edits.toString(), more };
+    if (data.talk) data.talk.toApply = [];
     review.asked = [...review.asked ?? [], sent];
     review.operatorPatch = `review-${review.round}.patch`;
     review.comments = "";
@@ -326,14 +334,23 @@ export async function reviewFix({ term, record, texts }, outside) {
     for (const text of Object.values(texts)) term.block(text);
   }
   for (;;) {
+    let message;
     const choice = await term.ask(`${data.key}: review the fix`,
       { ...texts ? { m: "merge it once its checks pass" } : {}, v: "see the full code and comment",
         e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
-        q: "decide later" },
-      { view: "decision", main: texts ? "m" : "a", texts });
+        d: "discuss", ...data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {}, q: "decide later" },
+      { view: "decision", main: texts ? "m" : "a", texts, write: { choice: "d", take: (text) => {
+        message = text;
+      } } });
     if (choice === "v") await view();
     else if (choice === "e") await edit();
-    else if (choice === "s") {
+    else if (choice === "d") {
+      message ??= await term.line("\nWhat do you want to ask or suggest? ", { cancel: true });
+      const { edits } = await outside.readEdits(folder, fix);
+      if (message) await discuss({ message, comments: review.comments, edits: edits.toString() });
+    } else if (choice === "y") {
+      if (await send(await wishes(), { asking: false })) return "sent";
+    } else if (choice === "s") {
       if (await send(await wishes())) return "sent";
     } else if (choice === "a" || choice === "m") {
       const wanted = await wishes();

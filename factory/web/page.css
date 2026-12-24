@@ -80,6 +80,10 @@ ul + p { margin-top: 10px; }
 .chain { list-style: none; margin: 6px 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 32px; }
 .chain li { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; position: relative; }
 .chain li + li::before { content: "→"; position: absolute; left: -24px; }
+.picture tbody th { white-space: nowrap; font-weight: 600; }
+.said { border-left: 3px solid var(--line); padding-left: 14px; margin: 14px 0; }
+.said.claude { border-color: var(--main); }
+.said h3 { margin: 0 0 4px; font-size: 15px; }
 .notes { background: var(--zone); padding: 14px 18px; border-radius: 6px; margin: 0 0 18px; }
 .notes > :first-child { margin-top: 0; }
 .notes > :last-child { margin-bottom: 0; }
