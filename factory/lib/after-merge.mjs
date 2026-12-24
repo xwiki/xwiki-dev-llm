@@ -1,5 +1,6 @@
 // After the merge: where the fix landed, how it does on CI there, what is left to fill in JIRA, and what had to be
-// corrected on the way. No Claude session takes part.
+// corrected on the way.
+import { randomUUID } from "node:crypto";
 import { diagnose } from "../../xwiki/skills/xwiki-ci-check/tools/lib/logs.mjs";
 import {
   MAIN_FOLDER, buildRevision, buildSummaries, jobUrl, outcomes, testResults,
@@ -7,6 +8,7 @@ import {
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
+import { stageRules } from "./writing.mjs";
 
 const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
 const MAX_TESTS = 20;
@@ -23,8 +25,9 @@ export function versionOf(pom) {
 }
 
 /**
- * Where a merged pull request is now: the files it changed, and the branches that have it, each with its commit and
- * the version it will be released in. A backport is recognized by its title, which starts with the issue's key.
+ * Where a merged pull request is now: the files it changed, and the branches that have it, each with its commit, the
+ * version of its pom.xml and the issues fixed there since the last release, `unreleased`. A backport is recognized by
+ * its title, which starts with the issue's key.
  */
 export async function readLanding({ repository, number, key, merge }, runner = run) {
   const get = (path, ...more) => gh([`repos/${repository}/${path}`, ...more], {}, runner);
@@ -41,8 +44,14 @@ export async function readLanding({ repository, number, key, merge }, runner = r
   return {
     files: files.map(({ filename }) => filename),
     branches: await Promise.all(landed.map(async ({ name, commit }) => {
-      const { content } = await get(`contents/pom.xml?ref=${commit}`);
-      return { name, commit, version: versionOf(Buffer.from(content, "base64").toString()) };
+      const [{ content }, log] = await Promise.all([get(`contents/pom.xml?ref=${commit}`),
+        get(`commits?sha=${commit}&per_page=100`)]);
+      const titles = log.map((one) => one.commit.message);
+      const release = titles.findIndex((title) => title.startsWith("[maven-release-plugin]"));
+      const keys = titles.slice(0, release < 0 ? undefined : release)
+        .flatMap((title) => /^([A-Z][A-Z0-9]*-\d+):/.exec(title)?.[1] ?? []);
+      return { name, commit, version: versionOf(Buffer.from(content, "base64").toString()),
+        unreleased: [...new Set(keys)] };
     })),
   };
 }
@@ -138,6 +147,12 @@ export function lessonsOf({ plan, review, reviewer, respond, after }) {
     ...after?.others ? said("Someone else changed the branch of the pull request", [after.others]) : [],
     ...(after?.failures ?? []).map(({ url, text }) => ({ source: "CI was red after the merge", text, url })),
   ];
+}
+
+/** What the session of the Close stage is asked. */
+export async function closePrompt(facts) {
+  const marker = `DATA-${randomUUID()}`;
+  return `${await stageRules("close")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
 }
 
 export const lessonsPage = (key, lessons) => `# ${key}: what had to be corrected\n\n${lessons.length === 0

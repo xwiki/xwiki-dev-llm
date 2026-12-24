@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  correctIssue, createVersion, fieldsToClose, fieldsToCorrect, readClosing, readProject,
+  correctIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing, readClosing, readProject,
 } from "../../factory/lib/issue-fields.mjs";
 
 const ISSUE = { key: "BLOG-1", type: "Bug", priority: "Major", affects: ["2.0"], components: [], labels: ["a"],
@@ -89,66 +89,77 @@ test("a field that someone changed meanwhile is left alone, and a change that JI
 
 const NOW = { fix: [], tests: [], documentation: [], releaseNotes: [], assignee: [], resolution: [], affects: ["2.0"],
   type: ["Bug"] };
-const LANDING = { files: ["a/src/test/java/BTest.java", "a/src/main/java/C.java"],
-  branches: [{ name: "master", version: "3.0" }] };
-const toClose = ({ now, landing, versions = ["1.9", "3.0"], ...more } = {}) =>
-  fieldsToClose({ now: { ...NOW, ...now }, versions, released: ["1.0", "2.0"] },
-    { landing: { ...LANDING, ...landing }, kinds: [], me: "op", ...more });
+const LANDING = { branches: [{ name: "master", release: "3.0" }] };
+const fill = (field, ...values) => ({ field, values, why: "Because." });
+const FIELDS = [fill("tests", "Unit"), fill("documentation", "N/A"), fill("releaseNotes", "N/A"),
+  fill("assignee", "op")];
+const toClose = ({ now, ...more } = {}) => fieldsToClose({ now: { ...NOW, ...now } },
+  { landing: LANDING, fields: FIELDS, resolution: { value: "Fixed", why: "" }, notes: [], ...more });
 const said = ({ changes }) => changes.map(({ field, to }) => `${field} ${to}`);
 
-test("what the merge tells is proposed, and the issue is closed last", () => {
-  const all = toClose();
+test("the fields that the session gives are proposed, and the issue is closed last", () => {
+  const all = toClose({ notes: ["Write\nthe page"] });
   assert.deepEqual(said(all), ["fix 3.0", "tests Unit", "documentation N/A", "releaseNotes N/A", "assignee op",
     "resolution Fixed"]);
-  assert.match(all.changes[0].text, /^Fix version: none → 3\.0\. The fix is in master\.$/);
-  const files = ["x/FooIT.java", "y/foo.test.ts"];
-  assert.ok(said(toClose({ landing: { files } })).includes("tests Unit,Integration"));
-  assert.ok(!said(toClose({ landing: { files: [] } })).some((one) => one.startsWith("tests")));
+  assert.equal(all.changes[0].text, "Fix version: none → 3.0. The fix is in master.");
+  assert.equal(all.changes[1].text, "Tests: none → Unit. Because.");
+  assert.deepEqual(all.notes, ["Write the page"]);
+  assert.ok(!said(toClose({ resolution: { value: "", why: "" } })).includes("resolution Fixed"));
 });
 
-test("a version is found as JIRA names it, and the issue stays open without one", () => {
-  const two = { branches: [{ name: "master", version: "3.0" }, { name: "stable-1.x", version: "1.9" }] };
-  assert.equal(said(toClose({ landing: two }))[0], "fix 3.0,1.9");
-  assert.equal(said(toClose({ versions: ["3.0-rc-1"] }))[0], "fix 3.0-rc-1");
-  const without = toClose({ versions: [] });
-  assert.deepEqual([without.missing, without.toCreate], [["3.0, for the branch master"], ["3.0"]]);
-  const oneUnknown = { branches: [{ name: "master" }, { name: "b", version: "4.0" }] };
-  assert.deepEqual(toClose({ landing: oneUnknown }).toCreate, []);
-  assert.ok(!said(without).some((one) => /^(fix|resolution)/.test(one)));
-  assert.match(toClose({ landing: { branches: [{ name: "master" }] } }).missing[0], /does not tell it/);
+test("the issue gets the version of each branch, and stays open when one has none", () => {
+  const [master, stable] = [{ name: "master", release: "3.0" }, { name: "stable-1.x", release: "1.9" }];
+  assert.equal(said(toClose({ landing: { branches: [master, stable] } }))[0], "fix 3.0,1.9");
+  assert.equal(said(toClose({ landing: { branches: [master, { ...stable, release: "3.0" }] } }))[0], "fix 3.0");
+  const without = said(toClose({ landing: { branches: [master, { ...stable, release: null }] } }));
+  assert.equal(without[0], "fix 3.0");
+  assert.ok(!without.some((one) => one.startsWith("resolution")));
 });
 
-test("the documentation of a change that users may read about is left to the operator", () => {
-  for (const one of [toClose({ kinds: ["ui"] }), toClose({ now: { type: ["Improvement"] } })]) {
-    assert.ok(!said(one).some((text) => /N\/A/.test(text)));
-    assert.match(one.notes[0], /Documentation, Documentation in Release Notes/);
-  }
-  assert.ok(said(toClose({ kinds: ["legacy"] })).includes("documentation N/A"));
+test("what is right already is not proposed, and a version that a person set stays", () => {
+  const now = { fix: ["2.5"], tests: ["Unit"], documentation: ["N/A"], releaseNotes: ["N/A"], assignee: ["op"],
+    resolution: ["Duplicate"] };
+  assert.deepEqual(said(toClose({ now })), ["fix 2.5,3.0"]);
+  assert.deepEqual(said(toClose({ now: { ...now, fix: ["3.0"] } })), []);
 });
 
-test("what a person already filled in stays", () => {
-  const now = { fix: ["2.5"], tests: ["Integration"], documentation: ["https://x"], releaseNotes: ["https://y"],
-    assignee: ["ann"], resolution: ["Fixed"] };
-  assert.deepEqual(said(toClose({ now })), ["fix 2.5,3.0", "tests Integration,Unit"]);
-  assert.match(toClose({ now: { resolution: ["Duplicate"] } }).notes[0], /closed, as Duplicate/);
-  assert.deepEqual(said(toClose({ now: { ...now, fix: ["3.0"], tests: ["Unit"] } })), []);
-});
-
-test("an older cause found by the fix corrects the affects version, when it is a release", () => {
-  assert.ok(said(toClose({ affects: "1.0" })).includes("affects 1.0"));
-  for (const affects of ["", undefined, "3.0", "nonsense"]) {
-    assert.ok(!said(toClose({ affects })).some((one) => one.startsWith("affects")));
+test("an answer that JIRA cannot take is refused", () => {
+  const issue = { versions: ["1.0", "2.0", "3.0-beta"], released: ["1.0", "2.0"], components: ["UI"], me: "op" };
+  const check = ({ version = "3.0.0", other = "", name = "master" } = {}, ...fields) =>
+    problemWithClosing({ branches: [{ name, version, other }], fields }, issue, LANDING);
+  assert.equal(check({}, ...FIELDS, fill("affects", "1.0"), fill("components", "UI"),
+    fill("documentation", "https://a.b/c https://a.b/d")), undefined);
+  for (const version of ["", "3.0-beta", "18.0.0-rc-1"]) assert.equal(check({ version }), undefined);
+  assert.match(check({ name: "main" }), /one entry for each of: master/);
+  assert.match(check({ version: "the next one" }), /not a version/);
+  assert.match(check({ other: "3.0" }), /not a version/);
+  for (const wrong of [fill("affects", "3.0"), fill("affects"), fill("components", "Other"), fill("tests", "Manual"),
+    fill("documentation", "later"), fill("documentation"), fill("releaseNotes", "N/A", "N/A"),
+    fill("documentation", `https://${"a".repeat(255)}`), fill("assignee", "ann")]) {
+    assert.match(check({}, wrong), /cannot take this value/, JSON.stringify(wrong));
   }
 });
 
 test("the fields are read whatever their form", async () => {
   const fields = { fixVersions: [{ name: "3.0" }], customfield_10031: [{ value: "Unit" }], customfield_10270: "N/A",
     customfield_10273: null, assignee: { name: "op" }, resolution: null, versions: [], issuetype: { name: "Bug" } };
-  const get = async (url) => Response.json(url.includes("/project/")
-    ? { versions: [{ name: "3.0", released: false }, { name: "2.0", released: true }] } : { fields });
-  assert.deepEqual(await readClosing("BLOG-1", get), { versions: ["3.0", "2.0"], released: ["2.0"],
+  const types = { "BLOG-2": "Bug", "BLOG-3": "Improvement" };
+  const get = async (url) => {
+    if (url.includes("/search?")) {
+      assert.match(decodeURIComponent(url), /jql=key in \(BLOG-2,BLOG-3\)$/);
+      return Response.json({ issues: Object.entries(types).map(([key, name]) =>
+        ({ key, fields: { issuetype: { name }, summary: "A title" } })) });
+    }
+    return Response.json(url.includes("/project/")
+      ? { versions: [{ name: "3.0", released: false }, { name: "2.0", released: true }],
+        components: [{ name: "UI" }] } : { fields });
+  };
+  assert.deepEqual((await readClosing("BLOG-1", [], get)).others, {});
+  assert.deepEqual(await readClosing("BLOG-1", ["BLOG-2", "BLOG-3"], get), { versions: ["3.0", "2.0"],
+    released: ["2.0"], components: ["UI"],
+    others: { "BLOG-2": { type: "Bug", title: "A title" }, "BLOG-3": { type: "Improvement", title: "A title" } },
     now: { fix: ["3.0"], tests: ["Unit"], documentation: ["N/A"], releaseNotes: [], assignee: ["op"], resolution: [],
-      affects: [], type: ["Bug"] } });
+      affects: [], components: [], type: ["Bug"] } });
 });
 
 test("an issue is closed once its fields are right, by the way JIRA offers", async () => {

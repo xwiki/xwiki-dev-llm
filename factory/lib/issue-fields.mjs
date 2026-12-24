@@ -20,8 +20,8 @@ const CLOSING = {
   resolution: { label: "Resolution", id: "resolution", single: true },
 };
 const ALL = { ...FIELDS, ...CLOSING };
-/** The kinds of change that users or extension developers may have to read about. */
-const TO_DOCUMENT = ["api", "migration", "ui"];
+/** The values of the field Tests. */
+const TESTS = ["Unit", "Integration"];
 const TYPES = ["Bug", "Improvement", "New Feature", "Task", "Idea"];
 const PRIORITIES = ["Blocker", "Critical", "Major", "Minor", "Trivial"];
 /** JIRA reads a link as "<inward issue> <outward phrase> <outward issue>". */
@@ -89,70 +89,92 @@ export function fieldsToCorrect(issue, project, { corrections, links, descriptio
 
 const valuesOf = (field) => [field ?? []].flat().map((value) => value.name ?? value.value ?? value);
 
-/** The fields of an issue as they are now, and the versions of its project, read without logging in. */
-export async function readClosing(key, get = fetch) {
+/**
+ * What a closing issue has and can have: its fields `now`, the `versions` of its project and those `released`, and the
+ * type of each of the issues `others`. Read without logging in.
+ */
+export async function readClosing(key, others = [], get = fetch) {
   const read = async (path) => {
     const response = await get(`${JIRA}/rest/api/2/${path}`, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`JIRA answered ${response.status} for ${key}`);
     return response.json();
   };
-  const ids = [...Object.values(CLOSING), FIELDS.affects, FIELDS.type].map(({ id }) => id);
-  const [{ fields }, { versions = [] }] = await Promise.all([read(`issue/${key}?fields=${ids.join(",")}`),
-    read(`project/${key.split("-")[0]}`)]);
+  const ids = [...Object.values(CLOSING), FIELDS.affects, FIELDS.components, FIELDS.type].map(({ id }) => id);
+  // Without its validation, JIRA leaves out a key that does not exist instead of failing.
+  const search = `search?validateQuery=false&maxResults=100&fields=issuetype,summary&jql=${
+    encodeURIComponent(`key in (${others.join(",")})`)}`;
+  const [{ fields }, { versions = [], components = [] }, { issues }] = await Promise.all([
+    read(`issue/${key}?fields=${ids.join(",")}`), read(`project/${key.split("-")[0]}`),
+    others.length > 0 ? read(search) : { issues: [] }]);
   return {
-    now: Object.fromEntries([...Object.keys(CLOSING), "affects", "type"].map((field) =>
+    now: Object.fromEntries([...Object.keys(CLOSING), "affects", "components", "type"].map((field) =>
       [field, valuesOf(fields[ALL[field].id])])),
     versions: versions.map(({ name }) => name),
     released: versions.filter(({ released }) => released).map(({ name }) => name),
+    components: components.map(({ name }) => name),
+    others: Object.fromEntries(issues.map((one) =>
+      [one.key, { type: one.fields.issuetype.name, title: one.fields.summary }])),
   };
 }
 
+const ADDRESS = /^https:\/\/\S+$/;
+/** Whether JIRA can take `values` in a field that the Close stage may fill in. */
+const takes = {
+  affects: (values, { released }) => values.length > 0 && values.every((one) => released.includes(one)),
+  components: (values, { components }) => values.every((one) => components.includes(one)),
+  tests: (values) => values.every((one) => TESTS.includes(one)),
+  documentation: ([value], _, count) => count === 1 && isAddress(value),
+  releaseNotes: ([value], _, count) => count === 1 && isAddress(value),
+  assignee: ([value], { me }, count) => count === 1 && value === me,
+};
+const isAddress = (value) => value.length <= 255
+  && (value === "N/A" || value.split(" ").every((one) => ADDRESS.test(one)));
+
+export const CLOSE_ANSWER = object({
+  outcome: { type: "string", enum: ["done", "blocked"] },
+  problem: brief,
+  branches: list(object({ name: text, version: text, other: text, why: brief })),
+  fields: list(object({ field: { type: "string", enum: Object.keys(takes) }, values: list(text), why: brief })),
+  resolution: object({ value: { type: "string", enum: ["Fixed", ""] }, why: brief }),
+  notes: list(brief),
+  needsAccess: list(object({ site: text, why: text })),
+});
+
+/** What is wrong with the answer of the Close stage, which JIRA could not take; undefined when nothing is. */
+export function problemWithClosing({ branches, fields }, issue, landing) {
+  const names = landing.branches.map(({ name }) => name);
+  if (!same(branches.map(({ name }) => name), names)) {
+    return `\`branches\` must have one entry for each of: ${names.join(", ")}.`;
+  }
+  const odd = branches.flatMap(({ version, other }) => [version, other])
+    .find((one) => one && !issue.versions.includes(one) && !/^\d+\.\d+\.\d+(?:-[a-z]+-\d+)?$/.test(one));
+  if (odd) return `${oneLine(odd)} is not a version.`;
+  const wrong = fields.find(({ field, values }) => !takes[field](values, issue, values.length));
+  return wrong
+    && `JIRA or the factory cannot take this value of \`${wrong.field}\`: ${oneLine(wrong.values.join(", "))}.`;
+}
+
 /**
- * What is left to do on an issue whose fix is merged. `landing` is where, `affects` the oldest affected release that
- * the Fix stage found, if any, `kinds` why the change is high risk, and `me` the operator in JIRA. `missing` are the
- * fix versions that JIRA does not have, as texts, and `toCreate` their names when all are known: the issue cannot be
- * closed without them.
+ * The changes that the Close stage's answer makes to the issue as it is `now`. Each branch has its fix version as
+ * `release`: the issue is not closed when one has none.
  */
-export function fieldsToClose({ now, versions, released }, { landing, affects, kinds, me }) {
-  const wanted = landing.branches.map(({ name, version }) =>
-    ({ name, version, known: [version, `${version}-rc-1`].find((one) => versions.includes(one)) }));
-  const absent = wanted.filter(({ known }) => !known);
-  const toCreate = absent.every(({ version }) => version) ? [...new Set(absent.map(({ version }) => version))] : [];
-  const missing = absent.map(({ name, version }) =>
-    version ? `${version}, for the branch ${name}` : `the one of the branch ${name}, whose pom.xml does not tell it`);
-  const tests = [["Unit", /Test\.java$|\.(?:test|spec)\.[cm]?[jt]sx?$/], ["Integration", /IT\.java$/]]
-    .filter(([, pattern]) => landing.files.some((path) => pattern.test(path))).map(([name]) => name);
-  const documented = now.type[0] !== "Bug" || kinds.some((kind) => TO_DOCUMENT.includes(kind));
+export function fieldsToClose({ now }, { landing, fields, resolution, notes }) {
   const changes = [];
   const propose = (field, to, why) => {
-    if (to.length === 0 || same(now[field], to)) return;
+    if (same(now[field], to) || changes.some((change) => change.field === field)) return;
     changes.push({ field, from: now[field], to,
-      text: `${ALL[field].label}: ${names(now[field])} → ${names(to)}. ${why}` });
+      text: `${ALL[field].label}: ${names(now[field])} → ${names(to)}. ${oneLine(why)}` });
   };
-  const fix = [...new Set(wanted.flatMap(({ known }) => known ?? []))];
-  // One that someone set for a branch that the factory does not see is kept.
-  propose("fix", [...now.fix, ...fix.filter((version) => !now.fix.includes(version))],
+  const releases = landing.branches.map(({ release }) => release);
+  // One that a person set for a branch that the factory does not see is kept.
+  propose("fix", [...new Set([...now.fix, ...releases.filter(Boolean)])],
     `The fix is in ${landing.branches.map(({ name }) => name).join(" and ")}.`);
-  propose("tests", [...now.tests, ...tests.filter((name) => !now.tests.includes(name))],
-    "The kinds of tests that the pull request adds or changes.");
-  if (affects && released.includes(affects)) {
-    propose("affects", [affects], "The fix showed that the faulty code is older than was thought.");
+  for (const { field, values, why } of fields) propose(field, values, why);
+  if (resolution.value && now.resolution.length === 0 && releases.every(Boolean)) {
+    changes.push({ field: "resolution", from: [], to: [resolution.value],
+      text: `Close the issue, as ${resolution.value}. ${oneLine(resolution.why)}`.trim() });
   }
-  const notes = [];
-  const empty = ["documentation", "releaseNotes"].filter((field) => now[field].length === 0);
-  if (!documented) {
-    for (const field of empty) propose(field, ["N/A"], "It is a bug fix that restores what was meant to work.");
-  } else if (empty.length > 0) {
-    notes.push(`Fill it yourself, once you know where the change is documented: ${
-      empty.map((field) => ALL[field].label).join(", ")}.`);
-  }
-  if (now.assignee.length === 0 && me) propose("assignee", [me], "You fixed it.");
-  if (now.resolution.length > 0) {
-    if (now.resolution[0] !== "Fixed") notes.push(`It is already closed, as ${now.resolution[0]}.`);
-  } else if (missing.length === 0) {
-    changes.push({ field: "resolution", from: [], to: ["Fixed"], text: "Close the issue, as Fixed." });
-  }
-  return { changes, notes, missing, toCreate };
+  return { changes, notes: notes.map((note) => oneLine(note)) };
 }
 
 /** Adds the version `name`, not released, to a project as the owner of `token`, unless it is there. */

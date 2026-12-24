@@ -21,6 +21,10 @@ test("a fix is found on the branch of its pull request, and on those that got a 
     "commits?sha=stable-1.x": [{ sha: "s2", commit: { message: "BLOG-1: Bug" } },
       { sha: "s1", commit: { message: "BLOG-1: Bug" } }],
     "commits?sha=stable-2.x": [{ sha: "s3", commit: { message: "BLOG-11: Other, after BLOG-1: Bug" } }],
+    "commits?sha=m1": ["BLOG-1: Bug", "[Misc] Clean", "BLOG-4: New", "BLOG-4: Again",
+      "[maven-release-plugin] prepare for next development iteration", "BLOG-3: Out"]
+      .map((message) => ({ commit: { message } })),
+    "commits?sha=s2": [{ commit: { message: "BLOG-1: Bug" } }],
     "contents/pom.xml?ref=m1": { content: Buffer.from(pom("3.0-SNAPSHOT")).toString("base64") },
     "contents/pom.xml?ref=s2": { content: Buffer.from(pom("1.9-SNAPSHOT")).toString("base64") },
   };
@@ -32,8 +36,9 @@ test("a fix is found on the branch of its pull request, and on those that got a 
   };
   assert.deepEqual(await readLanding({ repository: "x/y", number: 3, key: "BLOG-1",
     merge: { base: "master", commit: "m1", at } }, runner), { files: ["A.java", "B.java"], branches: [
-    { name: "master", commit: "m1", version: "3.0" }, { name: "stable-1.x", commit: "s2", version: "1.9" }] });
-  assert.ok(asked.filter((path) => path.includes("commits?")).every((path) => path.includes(`since=${at}`)));
+    { name: "master", commit: "m1", version: "3.0", unreleased: ["BLOG-1", "BLOG-4"] },
+    { name: "stable-1.x", commit: "s2", version: "1.9", unreleased: ["BLOG-1"] }] });
+  assert.ok(asked.filter((path) => path.includes("commits?sha=stable")).every((path) => path.includes(`since=${at}`)));
 });
 
 const JOB = "https://ci.xwiki.org/job/XWiki%20Contrib/job/y/job/master";
