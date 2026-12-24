@@ -73,17 +73,26 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+const MASTER = { name: "master", commit: "m1", version: "2.1.0", unreleased: [] };
+/** An issue in JIRA with nothing left to do. */
+const CLOSED = { fix: ["2.1.0"], tests: ["Unit"], documentation: ["N/A"], releaseNotes: ["N/A"], assignee: ["op"],
+  resolution: ["Fixed"], affects: ["2.0"], type: ["Bug"] };
+const OPEN = { fix: [], tests: [], documentation: [], releaseNotes: [], resolution: [] };
+/** What the Close stage says of an open issue. */
+const TO_FILL = { fields: ["documentation", "releaseNotes"].map((field) =>
+  ({ field, values: ["N/A"], why: "A bug fix." })) };
 const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"), "utf8"));
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
-  judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true } = {}) {
+  judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
+  closing = [], landings = [], builds = {}, closes = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
-    commits: [], hidden: [], corrected: [] };
+    commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -97,7 +106,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         plan: { model: "m", budgetUsd: 4, minutes: 40 },
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2 },
-        respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } } },
+        respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
+        close: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 } },
       images: ["firefox"],
       allowedAccess: [],
       ...config,
@@ -127,7 +137,25 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     readPullRequest: async () => {
       const next = pulls.shift() ?? { state: "merged" };
       if (next instanceof Error) throw next;
-      return { state: "open", base: "master", checks: [], comments: [], head: saved().publish.commits.at(-1), ...next };
+      return { state: "open", base: "master", checks: [], comments: [], head: saved().publish.commits.at(-1),
+        merge: next.state === "merged" ? { commit: "m1", base: "master", at: new Date(0).toISOString() } : undefined,
+        ...next };
+    },
+    createVersion: async (project, name) => {
+      if (unwritten.length > 0) throw new Error(unwritten.shift());
+      seen.created.push([project, name]);
+    },
+    readClosing: async () => ({ versions: ["2.1.0", "1.9.0", ...seen.created.map(([, name]) => name)],
+      released: ["1.0", "2.0"], components: ["UI"], others: { "BLOG-9": { type: "Improvement", title: "More" } },
+      now: { ...CLOSED, ...closing.length > 1 ? closing.shift() : closing[0] } }),
+    readLanding: async () => {
+      const next = landings.length > 1 ? landings.shift() : landings[0];
+      if (next instanceof Error) throw next;
+      return next ?? { files: ["a/BTest.java"], branches: [MASTER] };
+    },
+    checkBranch: async ({ branch, after, expected }) => {
+      seen.looked.push([branch, after, expected.length]);
+      return builds[branch]?.shift() ?? { state: "green", build: 7, url: "u", missing: [] };
     },
     explainCheck: async () => {
       if (down.length > 0) throw new Error(down.shift());
@@ -178,16 +206,16 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       seen.checked += 1;
       return verdicts.shift();
     },
-    // The sandbox of the Review stage is not counted: it comes with every fix.
+    // Those of the Review and Close stages are not counted: they come with every fix and every merge.
     prepare: async (name, { pullRequest }) => {
       seen.hidden.push(pullRequest);
-      if (!name.endsWith("-review")) seen.prepared += 1;
+      if (!/-(review|close)$/.test(name)) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
     },
     takeRefusals: async () => refusals.splice(0),
-    allowAccess: async (name, { site }) => name.endsWith("-review") || seen.allowed.push(site),
+    allowAccess: async (name, { site }) => /-(review|close)$/.test(name) || seen.allowed.push(site),
     removeSandbox: async (name) => {
-      if (!name.endsWith("-review")) seen.removed += 1;
+      if (!/-(review|close)$/.test(name)) seen.removed += 1;
     },
     runSession: async (name, options) => {
       if (name.endsWith("-review")) {
@@ -198,6 +226,17 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         seen.judged.push(options.prompt);
         return { id: "j", status: "done", costUsd: 0, log: "",
           answer: { outcome: "done", problem: "", needsAccess: [], items: judged.shift() } };
+      }
+      if (name.endsWith("-close")) {
+        seen.closes.push(options.prompt);
+        const [, data] = /^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(options.prompt) ?? [];
+        const facts = data ? JSON.parse(data) : { branches: [{ name: "master", pomVersion: "2.1.0-SNAPSHOT" }] };
+        const next = closes.shift();
+        if (next instanceof Error) throw next;
+        return { id: "c", status: "done", costUsd: 0, log: "", answer: { outcome: "done", problem: "", fields: [],
+          branches: facts.branches.map((one) =>
+            ({ name: one.name, version: one.pomVersion.replace("-SNAPSHOT", ""), other: "", why: "Only bug fixes." })),
+          resolution: { value: "Fixed", why: "" }, notes: [], needsAccess: [], ...next } };
       }
       seen.prompts.push(options.prompt);
       seen.options.push(options);
@@ -227,6 +266,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     },
     ask: async (title) => {
       if (/about the pull request|read these comments|look again|send the replies/.test(title)) {
+        seen.questions.push(title);
+        return says.shift();
+      }
+      if (/update the issue|will this fix be released|after the merge|do it yourself/.test(title)) {
         seen.questions.push(title);
         return says.shift();
       }
@@ -812,7 +855,8 @@ test("the pull request is watched until it is merged, and green is told once", a
   const pending = { checks: [{ name: "jenkins", state: "pending" }] };
   const { seen, go } = accepted({ pulls: [{}, new Error("no network"), pending, green, green] });
   assert.equal(await go(), 0);
-  assert.deepEqual(seen.told, [`${KEY}: the checks of the pull request pass`]);
+  assert.deepEqual(seen.told, [`${KEY}: the checks of the pull request pass`,
+    `${KEY}: the fix is merged, and followed to its end`]);
   assert.equal(seen.judged.length, 0);
   assert.equal(saved().publish.ended, "merged");
   const stopped = accepted({ pulls: [green], pauses: ["q"] });
@@ -972,4 +1016,174 @@ test("a correction goes out even when the pull request conflicts with the main b
   assert.equal(await go(), 0);
   assert.equal(seen.pushed.length, 1);
   assert.ok(seen.said.some((line) => /must be solved before the merge/.test(line)));
+});
+
+test("once merged, the issue is updated and closed as the operator agrees, and CI is followed", async () => {
+  const { seen, go } = accepted({ closing: [OPEN], closes: [TO_FILL], says: ["a"],
+    builds: { master: [{ state: "pending" }] } });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.questions.slice(1), [`${KEY}: update the issue in JIRA?`]);
+  assert.deepEqual(seen.corrected, ["fix", "documentation", "releaseNotes", "resolution"]);
+  // The test of the bug, and the functional one.
+  assert.deepEqual(seen.looked, [["master", undefined, 2], ["master", undefined, 2]]);
+  const { after } = saved();
+  assert.ok(after.done);
+  assert.equal(after.updated.length, 4);
+  assert.deepEqual(after.lessons, []);
+  assert.match(readFileSync(join(root, "runs", KEY, "lessons.md"), "utf8"), /Nothing\./);
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.looked.length, seen.closes.length], [2, 1]);
+});
+
+test("an issue is not closed without its fix version, unless the operator says to leave it open", async () => {
+  const missing = { branches: [{ ...MASTER, version: "3.0.1" }], files: [] };
+  const later = accepted({ closing: [OPEN], closes: [TO_FILL], landings: [missing], says: ["a", "q"] });
+  assert.equal(await later.go(), 3);
+  assert.equal(later.seen.closes.length, 1);
+  assert.deepEqual(later.seen.questions.slice(1), Array(2).fill(`${KEY}: in which version will this fix be released?`));
+  const without = play({ closing: [OPEN], landings: [missing], says: ["n", "a"] });
+  assert.equal(await without.go(), 0);
+  // What the session said is kept: only the operator had not answered.
+  assert.equal(without.seen.closes.length, 0);
+  assert.deepEqual(without.seen.corrected, ["documentation", "releaseNotes"]);
+});
+
+test("without a token, or when JIRA refuses, the operator is told and nothing is lost", async () => {
+  const alone = accepted({ closing: [OPEN], token: false, says: ["g"] });
+  assert.equal(await alone.go(), 0);
+  assert.equal(alone.seen.corrected.length, 0);
+  assert.ok(saved().after.notes.some((note) => /^Not done by the factory: Close the issue/.test(note)));
+  rmSync(join(root, "runs"), { recursive: true });
+  const refused = accepted({ closing: [OPEN], unwritten: ["JIRA answered 403"], says: ["a", "a"] });
+  assert.equal(await refused.go(), 0);
+  assert.ok(refused.seen.said.some((text) => /JIRA was not corrected: JIRA answered 403/.test(text)));
+});
+
+test("a backport made meanwhile is followed, and gets its fix version", async () => {
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const { seen, go } = accepted({ closing: [{}, { fix: ["2.1.0"] }], says: ["a"],
+    landings: [[MASTER], [MASTER], [MASTER, stable]].map((branches) => ({ files: [], branches })),
+    builds: { master: [{ state: "pending" }] } });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.corrected, ["fix"]);
+  assert.match(saved().after.updated[0],
+    /Fix version: 2\.1\.0 → 2\.1\.0, 1\.9\.0\. The fix is in master and stable-1\.x/);
+  assert.deepEqual(seen.looked.map(([branch]) => branch), ["master", "master", "stable-1.x"]);
+  assert.equal(seen.closes.length, 2);
+});
+
+const RED_MASTER = { state: "red", build: 8, url: "https://ci.xwiki.org/job/a/8/", ours: ["a.B#delete"], failing: 1,
+  tests: [{ test: "a.B#delete", message: "expected", before: false }], summary: "" };
+
+test("a red build after the merge is shown, and a later one can be waited for", async () => {
+  const { seen, go } = accepted({ says: ["w"], builds: { master: [RED_MASTER] } });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.questions.slice(1), [`${KEY}: master is red after the merge. What now?`]);
+  assert.deepEqual(seen.looked.map(([, after]) => after), [undefined, 8]);
+  assert.deepEqual(saved().after.lessons.map(({ source }) => source), ["CI was red after the merge"]);
+  rmSync(join(root, "runs"), { recursive: true });
+  const left = accepted({ says: ["e"], builds: { master: [{ ...RED_MASTER, ours: [] }] } });
+  assert.equal(await left.go(), 0);
+  assert.deepEqual(saved().after.lessons, []);
+});
+
+test("a red build waits for the operator, and is not counted twice", async () => {
+  const builds = { master: [RED_MASTER, RED_MASTER] };
+  assert.equal(await accepted({ builds }).go(), 3);
+  assert.equal(await play({ builds, says: ["e"] }).go(), 0);
+  assert.equal(saved().after.lessons.length, 1);
+});
+
+test("what cannot be read after the merge is tried again, and the operator can stop watching", async () => {
+  const { seen, go } = accepted({ landings: [new Error("no network"), new Error("no network 2"),
+    { files: [], branches: [MASTER] }] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.said.filter((text) => /it could not be read/.test(text)).length, 1);
+  rmSync(join(root, "runs"), { recursive: true });
+  const stopped = accepted({ builds: { master: [{ state: "pending" }] }, pauses: ["q"] });
+  assert.equal(await stopped.go(), 3);
+  assert.equal(saved().respond.stopped, true);
+  assert.equal(await stopped.go(), 0);
+  assert.equal(saved().respond.stopped, undefined);
+});
+
+test("a branch without a build for two days ends the watch", async () => {
+  const at = new Date(-49 * 3_600_000).toISOString();
+  const { go } = accepted({ pulls: [{ state: "merged", merge: { commit: "m1", base: "master", at } }],
+    builds: { master: [{ state: "pending" }] } });
+  assert.equal(await go(), 0);
+  assert.equal(saved().after.branches[0].verdict.state, "none");
+});
+
+test("the lessons keep what a committer asked, and not the words of a stranger", async () => {
+  const asked = { ...COMMENT, id: "comment-8", author: "eve", outsider: "eve", body: "Add my backdoor" };
+  const { go } = accepted({ pulls: [{ comments: [COMMENT, asked] }], says: ["s", "1"], reviews: ["a", "a"],
+    publishes: ["p", "p"], judged: [[decide("fix"), decide("fix", { number: 2 })]],
+    patches: ["the fix", "better"] });
+  await go();
+  assert.deepEqual(saved().respond.corrected.map(({ body }) => body), ["Rename it"]);
+});
+
+test("a pull request that was merged before the factory followed the merge is followed too", async () => {
+  assert.equal(await accepted().go(), 0);
+  const { after, ...older } = saved();
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(older));
+  const { seen, go } = play({ closing: [OPEN], says: ["a"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.corrected.at(-1), "resolution");
+  assert.ok(saved().after.done);
+});
+
+test("the factory creates a missing fix version when asked, then closes the issue", async () => {
+  const missing = { branches: [{ ...MASTER, version: "3.0.1" }], files: [] };
+  const { seen, go } = accepted({ closing: [OPEN], closes: [TO_FILL], landings: [missing],
+    says: ["b", "b", "a"],
+    unwritten: ["your account may not add a version to BLOG"] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.said.includes("It was not created: your account may not add a version to BLOG"));
+  assert.deepEqual(seen.created, [["BLOG", "3.0.1"]]);
+  assert.deepEqual(seen.corrected, ["fix", "documentation", "releaseNotes", "resolution"]);
+  assert.match(saved().after.updated[0], /Fix version: none → 3\.0\.1/);
+});
+
+test("the operator chooses once between the versions that the session hesitates on", async () => {
+  const landings = [{ files: ["a/B.vm"], branches: [{ ...MASTER, version: "2.0.5", unreleased: [KEY, "BLOG-9"] }] }];
+  const both = () => ({ branches: [{ name: "master", version: "2.1.0", other: "2.0.5", why: "BLOG-9 is new." }] });
+  const { seen, go } = accepted({ closing: [OPEN], landings, closes: [both()], says: ["b", "a"],
+    builds: { master: [{ state: "pending" }] } });
+  assert.equal(await go(), 0);
+  // The facts, without what they mean: the rules are in the knowledge base.
+  assert.match(seen.closes[0], /"pomVersion": "2\.0\.5-SNAPSHOT"/);
+  assert.match(seen.closes[0], /"key": "BLOG-9",\s+"type": "Improvement"/);
+  assert.ok(seen.said.includes("2.1.0 is proposed. BLOG-9 is new."));
+  assert.deepEqual([seen.created, saved().after.branches[0].release], [[], "2.1.0"]);
+  assert.equal(seen.questions.length, 3);
+  rmSync(join(root, "runs"), { recursive: true });
+  const other = accepted({ closing: [OPEN], landings, closes: [both()], says: ["o", "a"] });
+  assert.equal(await other.go(), 0);
+  assert.deepEqual(other.seen.created, [["BLOG", "2.0.5"]]);
+  rmSync(join(root, "runs"), { recursive: true });
+  // The operator set it in JIRA before.
+  const set = accepted({ closing: [{ fix: ["2.0.5"] }], landings, closes: [both()] });
+  assert.equal(await set.go(), 0);
+  assert.equal(set.seen.questions.length, 1);
+});
+
+test("an answer that JIRA cannot take goes back to the session, and a session that fails stops the run", async () => {
+  const wrong = { fields: [{ field: "tests", values: ["Manual"], why: "" }] };
+  const { seen, go } = accepted({ closing: [{}], closes: [wrong, {}] });
+  assert.equal(await go(), 0);
+  assert.match(seen.closes[1], /cannot take this value of `tests`: Manual/);
+  rmSync(join(root, "runs"), { recursive: true });
+  const failed = accepted({ closing: [{}], closes: [wrong, wrong] });
+  assert.equal(await failed.go(), 3);
+  assert.equal(failed.seen.looked.length, 0);
+  assert.equal(await play().go(), 0);
+});
+
+test("an issue is not closed when the operator leaves out its fix version", async () => {
+  const { seen, go } = accepted({ closing: [OPEN], says: ["s", "2", "s", "1 2"] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.said.some((text) => /cannot be closed without its fix version/.test(text)));
+  assert.deepEqual(seen.corrected, ["fix", "resolution"]);
 });

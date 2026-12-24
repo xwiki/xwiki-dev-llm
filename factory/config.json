@@ -59,6 +59,12 @@
         "comment": 3,
         "read": 5
       }
+    },
+    "close": {
+      "model": "sonnet",
+      "budgetUsd": 1.5,
+      "minutes": 15,
+      "attempts": 2
     }
   },
   "allowedAccess": []

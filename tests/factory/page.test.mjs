@@ -151,23 +151,26 @@ test("the steps follow the record", () => {
   const accepted = { state: "accepted" };
   const proven = { triage: { result: {} }, reproduce: { result: { answer: { outcome: "done" } } } };
   const fixed = { ...proven, fix: { result: {} }, review: { result: {} } };
-  assert.equal(at({}), "running todo todo todo todo todo todo");
-  assert.equal(at({ stages: { triage: { result: {} } } }, "waiting"), "waiting todo todo todo todo todo todo");
+  assert.equal(at({}), "running todo todo todo todo todo todo todo");
+  assert.equal(at({ stages: { triage: { result: {} } } }, "waiting"), "waiting todo todo todo todo todo todo todo");
   assert.equal(at({ stages: { triage: { result: {} } }, outcome: { state: "refused" } }, "ended"),
-    "refused todo todo todo todo todo todo");
-  assert.equal(at({ stages: proven, outcome: accepted }), "done done running todo todo todo todo");
-  assert.equal(at({ stages: fixed, outcome: accepted }, "waiting"), "done done done done waiting todo todo");
+    "refused todo todo todo todo todo todo todo");
+  assert.equal(at({ stages: proven, outcome: accepted }), "done done running todo todo todo todo todo");
+  assert.equal(at({ stages: fixed, outcome: accepted }, "waiting"), "done done done done waiting todo todo todo");
   const high = { triage: { result: { answer: { tier: { level: "high", kinds: ["api"], why: "" } } } },
     reproduce: proven.reproduce };
-  assert.equal(at({ stages: high, outcome: accepted }, "waiting"), "done done waiting todo todo todo todo todo");
+  assert.equal(at({ stages: high, outcome: accepted }, "waiting"), "done done waiting todo todo todo todo todo todo");
   assert.equal(at({ stages: high, outcome: accepted, plan: { approved: {} } }),
-    "done done done running todo todo todo todo");
+    "done done done running todo todo todo todo todo");
   const published = { stages: fixed, outcome: accepted, review: { approved: {} } };
   assert.equal(at({ ...published, publish: { url: "u", fix: "1", sent: "1" } }),
-    "done done done done done done running");
+    "done done done done done done running todo");
   assert.equal(at({ ...published, publish: { url: "u", fix: "2", sent: "1" } }),
-    "done done done done done running todo");
-  assert.equal(at({ ...published, publish: { url: "u", ended: "merged" } }), "done done done done done done done");
+    "done done done done done running todo todo");
+  assert.equal(at({ ...published, publish: { url: "u", ended: "closed" } }), "done done done done done done done");
+  const merged = { ...published, publish: { url: "u", fix: "1", sent: "1", ended: "merged" } };
+  assert.equal(at({ ...merged, after: {} }), "done done done done done done done running");
+  assert.equal(at({ ...merged, after: { done: "now" } }), "done done done done done done done done");
 });
 
 test("a session's log says what it reads, runs and writes", () => {

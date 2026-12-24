@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -29,4 +29,31 @@ test("a lock is held against others, by name, and released at the end", async ()
     assert.equal(await withLock(() => "other", root, join("runs", "BLOG-1.lock")), "other");
   }, root);
   assert.equal(await withLock(() => "free", root), "free");
+});
+
+test("the lock is held by one at a time, even when many ask at the same moment", async () => {
+  // What a run that was killed left.
+  writeFileSync(join(root, "lock"), "999999999");
+  let inside = 0;
+  let most = 0;
+  let turns = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let i = 0; i < 100; i += 1) {
+      try {
+        await withLock(async () => {
+          inside += 1;
+          turns += 1;
+          most = Math.max(most, inside);
+          await new Promise((resolve) => { setTimeout(resolve, 1); });
+          inside -= 1;
+        }, root);
+      } catch (error) {
+        assert.equal(error.code, "BUSY");
+        await new Promise((resolve) => { setTimeout(resolve, Math.random() * 3); });
+      }
+    }
+  }));
+  assert.ok(turns > 0);
+  assert.equal(most, 1);
+  assert.deepEqual(readdirSync(root).filter((name) => name.startsWith("lock")), []);
 });

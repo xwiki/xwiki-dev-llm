@@ -5,6 +5,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
+import {
+  BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
+} from "./after-merge.mjs";
 import { FIX_ANSWER, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import {
@@ -41,7 +44,10 @@ import { runSession, sendPlugin } from "./session.mjs";
 import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
-import { askFields, correctIssue, fieldsToCorrect, readProject } from "./issue-fields.mjs";
+import {
+  CLOSE_ANSWER, askFields, correctIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing, readClosing,
+  readProject,
+} from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
   triagePrompt,
@@ -144,6 +150,7 @@ export const world = {
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply, operator,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
+  readClosing, createVersion, readLanding, checkBranch,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -747,6 +754,9 @@ async function respond({ term, record, config }, outside) {
   state.replies = items.filter(({ kind, reply, decision }) => kind === "comment" && (reply || decision === "fix"))
     .map(({ number, decision, reply, id, author, body, thread }) =>
       ({ number, fixed: decision === "fix", draft: reply ?? "", comment: { id, author, body, thread } }));
+  // Kept for the lessons, without the words of anyone who cannot commit, nor of a session that read them.
+  state.corrected = [...state.corrected ?? [], ...toFix.filter(({ outsider }) => !outsider)
+    .map(({ kind, title, body, url }) => ({ kind, title, body, url }))];
   state.handled.push(...items.map(({ id }) => id));
   state.last = items.map(({ number, kind, title, url, decision, why, evidence }) =>
     ({ number, kind, title, url, decision, why, evidence }));
@@ -872,10 +882,14 @@ async function watch({ term, record, config }, outside) {
       await record.save();
       if (at !== "open") {
         published.ended = at;
+        if (at === "merged") {
+          const mine = published.commits.at(-1);
+          data.after = { merge: pull.merge, branches: [], failures: [],
+            others: head === mine ? undefined : `${published.url}/files/${mine}..${head}` };
+        }
         await record.save();
         term.say(`\nThe pull request is ${at}: ${published.url}`);
-        if (at === "merged") term.say(`Resolve the issue: https://jira.xwiki.org/browse/${data.key}`);
-        return 0;
+        return at === "merged" ? closeOut({ term, record, config }, outside) : 0;
       }
       if (head !== published.commits.at(-1)) {
         term.say(`\nSomeone else changed the branch of ${published.url}. The factory leaves it to you from here.`);
@@ -913,6 +927,232 @@ async function watch({ term, record, config }, outside) {
       return 3;
     }
   }
+}
+
+/** The Close stage: a session that applies the rules of the knowledge base to facts read by a script. */
+async function closing({ term, record, config }, outside) {
+  const { data } = record;
+  const { after, stages } = data;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const others = after.branches.flatMap(({ unreleased }) => unreleased);
+  const { others: types, ...issue } = await outside.readClosing(data.key, others);
+  const me = await outside.jiraUser();
+  const { change, effect, affects } = stages.fix.result.answer;
+  const prompt = await closePrompt({ key: data.key, title: data.title, issue: issue.now, operator: me,
+    project: { versions: issue.versions.slice(-30), released: issue.released.slice(-30), components: issue.components },
+    branches: after.branches.map(({ name, version, unreleased }) => ({ name,
+      pomVersion: version && `${version}-SNAPSHOT`,
+      unreleased: unreleased.map((key) => ({ key, ...types[key] })) })),
+    changedFiles: after.files, fix: { change, effect, oldestAffectedRelease: affects }, risk: riskOf(data).what });
+  term.step(`${data.key}  ${oneLine(data.title)}\nClose: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-close`;
+  return inSandbox(name, { record, config, folder, url }, () => stageSession({
+    term, record, config, id: "close", label: "Close", name, prompt, schema: CLOSE_ANSWER, tools: READ_TOOLS,
+    check: (answer) => {
+      const problem = problemWithClosing(answer, { ...issue, me }, after);
+      return problem && { problem };
+    },
+  }, outside), outside);
+}
+
+/**
+ * Settles the release that the fix goes in on `branch`, from what the Close stage `proposed`: asks when there is a
+ * choice, or when JIRA does not have it. Resolves to its name in JIRA, to null when the issue stays open without it, or
+ * to undefined when the operator decides later.
+ */
+async function askVersion({ term, data, branch, proposed }, outside) {
+  const [project] = data.key.split("-");
+  const { version, other, why } = proposed;
+  let problem;
+  for (;;) {
+    const issue = await outside.readClosing(data.key);
+    const known = (one) => issue.versions.includes(one);
+    // The operator set it in JIRA already.
+    const chosen = [version, other].find((one) => one && issue.now.fix.includes(one));
+    if (chosen) return chosen;
+    if (known(version) && !other) return version;
+    term.title(`The next release of ${branch.name}`);
+    term.block(version ? `${version} is proposed. ${why}` : `It could not be found. ${why}`);
+    if (problem) term.block(`It was not created: ${problem}`);
+    problem = undefined;
+    const canCreate = outside.canCorrect();
+    const offered = [["b", version], ["o", other]].filter(([, one]) => one && (known(one) || canCreate));
+    if (!version || !canCreate) {
+      term.block(`Create the version, then check again: https://jira.xwiki.org/projects/${project}`);
+    }
+    const answer = await term.ask(`${data.key}: in which version will this fix be released?`, {
+      ...Object.fromEntries(offered.map(([letter, one]) =>
+        [letter, known(one) ? one : `${one}, and create it in JIRA`])),
+      x: "another one", a: "check again", n: "go on without it, and leave the issue open", q: "decide later",
+    }, { view: "after" });
+    if (answer === "n") return null;
+    if (answer === undefined || answer === "q") return undefined;
+    if (answer === "a") continue;
+    if (answer === "x") {
+      const typed = await term.line("\nIts name, as it is in JIRA: ", { cancel: true });
+      if (typed && known(typed)) return typed;
+      if (typed) problem = `JIRA has no version ${typed}`;
+      continue;
+    }
+    const picked = answer === "b" ? version : other;
+    if (known(picked)) return picked;
+    try {
+      term.step(`After the merge: creating the version ${picked} in JIRA…`);
+      await outside.createVersion(project, picked);
+      return picked;
+    } catch (error) {
+      problem = oneLine(error.message);
+    }
+  }
+}
+
+/**
+ * Fills in JIRA what is known once the fix is merged, and closes the issue, as the operator decides. Resolves to false
+ * when they decide later, or when the session could not say what to do.
+ */
+async function closeIssue({ term, record, config }, outside) {
+  const { data } = record;
+  const { after } = data;
+  if (!await finishStage({ term, record, config, id: "close", label: "Close", run: closing }, outside)) return false;
+  const { answer } = data.stages.close.result;
+  for (const branch of after.branches.filter(({ release }) => release === undefined)) {
+    branch.release = await askVersion({ term, data, branch,
+      proposed: answer.branches.find(({ name }) => name === branch.name) }, outside);
+    if (branch.release === undefined) return false;
+    await record.save();
+  }
+  let problem;
+  for (;;) {
+    const { changes, notes } = fieldsToClose(await outside.readClosing(data.key), { landing: after, ...answer });
+    if (changes.length === 0) {
+      after.notes = notes;
+      return true;
+    }
+    const chosen = await askFields({ term, key: data.key, changes, notes, canWrite: outside.canCorrect(), problem,
+      merged: true });
+    if (!chosen) return false;
+    try {
+      if (chosen.length > 0) {
+        term.step("After the merge: updating the issue in JIRA…");
+        await outside.correctIssue(data.key, chosen);
+      }
+      after.updated = [...after.updated ?? [], ...chosen.map(({ text }) => text)];
+      after.notes = [...notes, ...changes.filter((change) => !chosen.includes(change))
+        .map(({ text }) => `Not done by the factory: ${text}`)];
+      return true;
+    } catch (error) {
+      problem = oneLine(error.message);
+    }
+  }
+}
+
+/** Shows a red build, and resolves to whether to wait for a later one; undefined when the operator decides later. */
+async function askRed({ term, key, branch }) {
+  // The operator's page shows it from the record.
+  if (!term.page) {
+    term.say();
+    term.title(describeBranch(branch));
+    term.say(branch.verdict.url);
+    for (const { test, message, before } of branch.verdict.tests) {
+      term.item(`${test}${before ? " (it already failed before the merge)" : ""}: ${message}`);
+    }
+  }
+  const choice = await term.ask(`${key}: ${branch.name} is red after the merge. What now?`,
+    { w: "wait for a later build", e: "leave it to me", q: "decide later" }, { view: "after" });
+  return { w: true, e: false }[choice];
+}
+
+/**
+ * What is left once the pull request is merged: the issue in JIRA, and CI on each branch that has the fix. A backport
+ * made meanwhile is followed too. Resolves to the exit code.
+ */
+async function closeOut({ term, record, config }, outside) {
+  const { data } = record;
+  const { after } = data;
+  const repository = config.repositories[data.key.split("-")[0]];
+  const number = Number(/\/pull\/(\d+)$/.exec(data.publish.url)[1]);
+  const since = Date.parse(after.merge.at);
+  const expected = expectedTests(data.stages);
+  const final = ({ verdict }) => ["green", "none"].includes(verdict?.state) || verdict?.left;
+  const keepLessons = async () => {
+    after.lessons = lessonsOf(data);
+    await writeFile(record.path("lessons.md"), lessonsPage(data.key, after.lessons));
+    await record.save();
+  };
+  delete data.respond?.stopped;
+  let shown;
+  const show = (text, topic = text) => {
+    if (topic !== shown) term.step(text);
+    shown = topic;
+  };
+  await keepLessons();
+  for (;;) {
+    // What stops the Close stage stops the run: trying it again costs a session.
+    const where = after.branches.map(({ name }) => name).join(" ");
+    if (after.asked !== where && where) {
+      if (!await closeIssue({ term, record, config }, outside)) return 3;
+      after.asked = where;
+      await record.save();
+      shown = undefined;
+    }
+    try {
+      const landing = await outside.readLanding({ repository, number, key: data.key, merge: after.merge });
+      after.files = landing.files;
+      after.branches = landing.branches.map((branch) => {
+        const known = after.branches.find(({ name, commit }) => name === branch.name && commit === branch.commit);
+        return { ...known, ...branch };
+      });
+      await record.save();
+      if (after.asked !== after.branches.map(({ name }) => name).join(" ")) {
+        // The facts are others than those of an earlier answer.
+        delete data.stages.close?.result;
+        continue;
+      }
+      for (const branch of after.branches.filter((one) => !final(one))) {
+        branch.verdict = await outside.checkBranch({ repository, branch: branch.name, commit: branch.commit, since,
+          expected, after: branch.skipped });
+        if (branch.verdict.state === "pending" && outside.now() - since > BUILD_WAIT_MS) branch.verdict.state = "none";
+        await record.save();
+        if (branch.verdict.state !== "red") continue;
+        const { build, url } = branch.verdict;
+        if (branch.failed !== build) {
+          branch.failed = build;
+          if (branch.verdict.ours.length > 0) after.failures.push({ url, text: describeBranch(branch) });
+          await keepLessons();
+        }
+        const wait = await askRed({ term, key: data.key, branch });
+        if (wait === undefined) return 3;
+        if (wait) {
+          branch.skipped = build;
+          branch.verdict = { state: "pending" };
+        } else branch.verdict.left = true;
+        await record.save();
+        shown = undefined;
+      }
+      if (after.branches.every(final)) break;
+      show(`After the merge: waiting for the next build of ${
+        after.branches.filter((one) => !final(one)).map(({ name }) => name).join(" and ")} on ci.xwiki.org…`);
+    } catch (error) {
+      show(`After the merge: it could not be read, trying again… (${oneLine(error.message)})`, "unread");
+    }
+    if (await term.pause(QUIET_MS, { r: "check now", q: "stop watching" }) === "q") {
+      data.respond = { ...data.respond, stopped: true };
+      await record.save();
+      return 3;
+    }
+  }
+  after.done = new Date(outside.now()).toISOString();
+  await keepLessons();
+  if (!term.page) {
+    term.say();
+    term.title(`${data.key}  The fix is merged, and followed to its end.`);
+    for (const branch of after.branches) term.item(describeBranch(branch));
+    for (const note of after.notes ?? []) term.item(note);
+    if (after.lessons.length > 0) term.say(`\n  What had to be corrected on the way: ${record.path("lessons.md")}`);
+  }
+  await term.tell(`${data.key}: the fix is merged, and followed to its end`);
+  return 0;
 }
 
 /** Does the work of a stage when its turn comes. */
@@ -978,6 +1218,11 @@ export async function runIssue(key, given, { restart = false, careful = false } 
     // A run published before the factory watched its pull request.
     if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
     for (;;) {
+      if (data.after?.done) {
+        term.say(`\nThe pull request is merged: ${data.publish.url}`);
+        return 0;
+      }
+      if (data.after) return closeOut(context, outside);
       const code = await decide(context, outside) ?? await prove(context, outside) ?? await repair(context, outside);
       if (code !== undefined) return code;
       // What comes up from now on is what the operator lets it watch for.

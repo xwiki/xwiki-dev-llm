@@ -28,6 +28,10 @@ function work(name, seen) {
 const settle = () => new Promise((resolve) => {
   setTimeout(resolve, 30);
 });
+/** Waits for what must happen, however slow the machine is. */
+const until = async (condition) => {
+  while (!condition()) await settle();
+};
 const patient = { wait: (ready) => ready ?? settle() };
 
 test("one works at a time, in the order they came", async () => {
@@ -36,6 +40,7 @@ test("one works at a time, in the order they came", async () => {
   const all = [a, b, c].map(({ action }) => takeTurn(action, { root, ...patient }));
   c.end();
   b.end();
+  await until(() => seen.length > 0);
   await settle();
   assert.deepEqual(seen, ["a starts"]);
   a.end();
@@ -75,7 +80,7 @@ test("the shared clones are used by one at a time", async () => {
   const seen = [];
   const a = work("a", seen);
   const first = withClones(a.action, root);
-  await settle();
+  await until(() => seen.length > 0);
   const second = withClones(() => seen.push("b"), root);
   await settle();
   assert.deepEqual(seen, ["a starts"]);

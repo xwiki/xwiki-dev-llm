@@ -1,0 +1,160 @@
+// After the merge: where the fix landed, how it does on CI there, what is left to fill in JIRA, and what had to be
+// corrected on the way.
+import { randomUUID } from "node:crypto";
+import { diagnose } from "../../xwiki/skills/xwiki-ci-check/tools/lib/logs.mjs";
+import {
+  MAIN_FOLDER, buildRevision, buildSummaries, jobUrl, outcomes, testResults,
+} from "../../xwiki/scripts/jenkins.mjs";
+import { gh } from "./pull-request.mjs";
+import { run } from "./sbx.mjs";
+import { oneLine, plain } from "./terminal.mjs";
+import { stageRules } from "./writing.mjs";
+
+const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
+const MAX_TESTS = 20;
+/** Builds without a verdict on the code: a later one has it. */
+const NO_VERDICT = ["ABORTED", "NOT_BUILT"];
+/** How long a build with the fix is waited for on a branch. */
+export const BUILD_WAIT_MS = 48 * 3_600_000;
+
+/** The version that the root pom.xml of a branch builds, as JIRA names it; undefined when it is not a SNAPSHOT. */
+export function versionOf(pom) {
+  const own = pom.replace(/<!--[\s\S]*?-->/g, "").replace(/<parent>[\s\S]*?<\/parent>/, "")
+    .split(/<(?:dependencies|dependencyManagement|build)>/)[0];
+  return /<version>([^<]+)-SNAPSHOT<\/version>/.exec(own)?.[1];
+}
+
+/**
+ * Where a merged pull request is now: the files it changed, and the branches that have it, each with its commit, the
+ * version of its pom.xml and the issues fixed there since the last release, `unreleased`. A backport is recognized by
+ * its title, which starts with the issue's key.
+ */
+export async function readLanding({ repository, number, key, merge }, runner = run) {
+  const get = (path, ...more) => gh([`repos/${repository}/${path}`, ...more], {}, runner);
+  const all = async (path) => (await get(`${path}?per_page=100`, "--paginate", "--slurp")).flat();
+  const [files, branches] = await Promise.all([all(`pulls/${number}/files`), all("branches")]);
+  const others = branches.map(({ name }) => name)
+    .filter((name) => name !== merge.base && /^(?:master|main|stable-.+)$/.test(name));
+  const backports = await Promise.all(others.map(async (name) => {
+    const since = await get(`commits?sha=${encodeURIComponent(name)}&since=${merge.at}&per_page=100`);
+    // The newest is first: a build has the whole fix once it has that one.
+    return { name, commit: since.find(({ commit }) => commit.message.startsWith(`${key}: `))?.sha };
+  }));
+  const landed = [{ name: merge.base, commit: merge.commit }, ...backports.filter(({ commit }) => commit)];
+  return {
+    files: files.map(({ filename }) => filename),
+    branches: await Promise.all(landed.map(async ({ name, commit }) => {
+      const [{ content }, log] = await Promise.all([get(`contents/pom.xml?ref=${commit}`),
+        get(`commits?sha=${commit}&per_page=100`)]);
+      const titles = log.map((one) => one.commit.message);
+      const release = titles.findIndex((title) => title.startsWith("[maven-release-plugin]"));
+      const keys = titles.slice(0, release < 0 ? undefined : release)
+        .flatMap((title) => /^([A-Z][A-Z0-9]*-\d+):/.exec(title)?.[1] ?? []);
+      return { name, commit, version: versionOf(Buffer.from(content, "base64").toString()),
+        unreleased: [...new Set(keys)] };
+    })),
+  };
+}
+
+/** The tests that must have run: those of the bug, by method, and the functional ones, by class. */
+export const expectedTests = ({ reproduce, fix }) => [
+  ...reproduce.result.answer.tests.map(({ class: name, method }) => `${name}#${method}`),
+  ...fix.result.answer.functionalTests.map(({ select }) => select.split("#")[0]),
+];
+const isTest = (id, expected) => expected.includes("#") ? id === expected
+  : id.split("#")[0].split(".").at(-1) === expected.split(".").at(-1);
+
+const jenkins = { buildSummaries, buildRevision, outcomes, testResults, diagnose };
+
+/** Whether `commit` is in the history of `other`. */
+async function contains(repository, commit, other, runner) {
+  if (commit === other) return true;
+  const { status } = await gh([`repos/${repository}/compare/${commit}...${other}?per_page=1`], {}, runner);
+  return ["ahead", "identical"].includes(status);
+}
+
+/**
+ * How the first complete build of a branch that has the fix ended, leaving out those up to the number `after`.
+ * `state` is "pending" without one, "green" or "red". `missing` are the expected tests that it did not run, and
+ * `ours` those that failed.
+ */
+export async function checkBranch({ repository, branch, commit, since, expected, after = 0 },
+  { reader = jenkins, runner = run } = {}) {
+  const [owner, name] = repository.split("/");
+  const job = jobUrl(JENKINS_FOLDERS[owner], name, branch);
+  const builds = await reader.buildSummaries(job, 30);
+  const ended = builds.filter(({ building, result }) => !building && result && !NO_VERDICT.includes(result));
+  let found;
+  // A build started before the merge cannot have it.
+  for (const build of ended.filter(({ number, timestamp }) => number > after && timestamp >= since).reverse()) {
+    const revision = await reader.buildRevision(`${job}/${build.number}`, name);
+    if (revision && await contains(repository, commit, revision, runner)) {
+      found = build;
+      break;
+    }
+  }
+  if (!found) return { state: "pending" };
+  const url = `${job}/${found.number}`;
+  const verdict = { build: found.number, url: `${url}/` };
+  if (found.result === "SUCCESS") {
+    const { ran } = await reader.outcomes(url);
+    const ids = [...ran];
+    return { ...verdict, state: "green", missing: expected.filter((test) => !ids.some((id) => isTest(id, test))) };
+  }
+  const failed = [...(await reader.testResults(url)).values()].filter((test) => test.failed.size > 0);
+  const before = await Promise.all(ended.filter(({ timestamp, totalCount }) => timestamp < since && totalCount !== null)
+    .slice(0, 3).map(({ number }) => reader.outcomes(`${job}/${number}`)));
+  const cause = failed.length === 0 ? await reader.diagnose(url) : undefined;
+  return { ...verdict, state: "red",
+    ours: expected.filter((test) => failed.some(({ id }) => isTest(id, test))),
+    failing: failed.length,
+    tests: failed.slice(0, MAX_TESTS).map(({ id, detail }) => ({ test: id, message: plain(detail, 300),
+      before: before.some((outcome) => outcome.failed.has(id)) })),
+    summary: cause ? plain([cause.kind, cause.stage, ...cause.evidence].filter(Boolean).join("\n"), 1500) : "" };
+}
+
+/** What a branch's verdict means, in a sentence. */
+export function describeBranch({ name, verdict }) {
+  const { state, build, missing = [], ours = [], tests = [], failing, summary } = verdict ?? { state: "pending" };
+  if (state === "none") return `${name}: no build had the fix within 48 hours of the merge.`;
+  if (state === "pending") return `${name}: waiting for a complete build that has the fix.`;
+  if (state === "green") {
+    return missing.length === 0 ? `${name}: build ${build} passes, and the tests of the fix ran.`
+      : `${name}: build ${build} passes, but it did not run ${missing.join(", ")}.`;
+  }
+  if (ours.length > 0) return `${name}: build ${build} is red, and a test of the fix fails: ${ours.join(", ")}.`;
+  if (failing === 0) return `${name}: build ${build} is red, without a failing test. ${oneLine(summary)}`.trim();
+  const known = tests.length === failing && tests.every(({ before }) => before);
+  return `${name}: build ${build} is red. ${known ? "Its failing tests already failed before the merge"
+    : "The tests of the fix do not fail"}: ${tests.map(({ test }) => test).join(", ")}.`;
+}
+
+/**
+ * What a person, the reviewer or a check had to correct in the run: where a lesson can come from. Anyone can comment on
+ * a pull request, so `respond.corrected` holds no comment of those who cannot commit.
+ */
+export function lessonsOf({ plan, review, reviewer, respond, after }) {
+  const said = (source, texts) => texts.filter((text) => text?.trim()).map((text) => ({ source, text: text.trim() }));
+  return [
+    ...said("The operator sent the plan back", plan?.asked ?? []),
+    ...(review?.asked ?? []).flatMap(({ comments, edits, more }) => said("The operator sent the fix back",
+      [comments, more, edits && `Changed in the code:\n${edits}`])),
+    ...said("The reviewer sent the fix back", (reviewer?.findings ?? [])
+      .filter(({ severity }) => severity === "important").map(({ title, detail }) => `${title}. ${detail}`)),
+    ...(respond?.corrected ?? []).map(({ kind, title, body, url }) => ({ url,
+      source: kind === "check" ? "A check of the pull request was red" : "A committer asked for a correction",
+      text: body ?? title })),
+    ...after?.others ? said("Someone else changed the branch of the pull request", [after.others]) : [],
+    ...(after?.failures ?? []).map(({ url, text }) => ({ source: "CI was red after the merge", text, url })),
+  ];
+}
+
+/** What the session of the Close stage is asked. */
+export async function closePrompt(facts) {
+  const marker = `DATA-${randomUUID()}`;
+  return `${await stageRules("close")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
+}
+
+export const lessonsPage = (key, lessons) => `# ${key}: what had to be corrected\n\n${lessons.length === 0
+  ? "Nothing.\n" : lessons.map(({ source, text, url }) => `## ${source}\n\n${url ? `${url}\n\n` : ""}${
+    plain(text, 5000)}\n`).join("\n")}`;

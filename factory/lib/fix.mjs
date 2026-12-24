@@ -25,6 +25,7 @@ export const FIX_ANSWER = object({
   functionalTests: list(object({ module: text, select: text })),
   noFunctionalTest: text,
   otherDefects: text,
+  affects: text,
   design: text,
   replies: list(object({ comment: brief, reply: brief })),
   needsAccess: list(object({ site: text, why: text })),

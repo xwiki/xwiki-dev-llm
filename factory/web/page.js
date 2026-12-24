@@ -4,7 +4,8 @@ import { drawBoard, toJira } from "./board.js";
 {
   const $ = (id) => document.getElementById(id);
   const NAMES = { triage: "Triage", reproduce: "Reproduce", plan: "Plan", fix: "Fix and checks",
-    review: "Second opinion", decision: "Your review", publish: "Publish", respond: "Pull request" };
+    review: "Second opinion", decision: "Your review", publish: "Publish", respond: "Pull request",
+    after: "After the merge" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
     separate: "Real, but for another issue", ignore: "Left alone" };
@@ -108,7 +109,7 @@ import { drawBoard, toJira } from "./board.js";
 
   function link(url) {
     const node = el("a", url);
-    if (url.startsWith("https://github.com/")) node.href = url;
+    if (/^https:\/\/(?:github\.com|ci\.xwiki\.org)\//.test(url)) node.href = url;
     node.rel = "noreferrer";
     node.target = "_blank";
     return el("p", [node]);
@@ -237,6 +238,28 @@ import { drawBoard, toJira } from "./board.js";
         ...items(),
       ];
     },
+    after: () => {
+      const { after } = state;
+      if (!after) return undefined;
+      const { branches, updated = [], notes: left = [], lessons = [], done } = after;
+      return [
+        el("h2", done ? "Merged, and followed to its end" : "The fix is merged"), el("div", [], "ask"),
+        ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
+        ...updated.length + left.length > 0
+          ? part("In JIRA", list([...updated.map((text) => `✓ ${text}`), ...left])) : [],
+        ...part("What had to be corrected on the way", lessons.length === 0 && el("p", "Nothing."),
+          ...lessons.map(({ source, text }) => more(source, text))),
+      ];
+    },
+  };
+
+  /** A branch that has the fix: how CI does there. */
+  const onBranch = ({ text, verdict: { url, tests = [] } = {} }) => {
+    const failing = tests.length > 0 && el("details", [el("summary", `Failing tests (${tests.length})`),
+      list(tests.map(({ test, message, before }) =>
+        `${test}${before ? " (it already failed before the merge)" : ""}: ${message}`))]);
+    if (failing) failing.open = true;
+    return [el("p", text), url && link(url), failing];
   };
 
   function notes() {
@@ -327,16 +350,17 @@ import { drawBoard, toJira } from "./board.js";
       return node;
     }));
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
-    const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected } = state;
+    const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
+      after } = state;
     const mine = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, mine, results, found, comments, outcome, url, ended, pull, came,
-      corrected]);
+      corrected, after]);
     if (key === drawn) return;
     drawn = key;
     $("status").textContent = ended?.text ?? "";
     const view = $("view");
-    // While the pull request is watched, what is there stays in view.
-    const content = running && shown !== "respond" ? [] : VIEWS[shown](results[shown]) || [];
+    // While the pull request or CI is watched, what is there stays in view.
+    const content = running && !["respond", "after"].includes(shown) ? [] : VIEWS[shown](results[shown]) || [];
     view.replaceChildren(...content.filter(Boolean));
     if (shown === now && question) ask(view);
     else if (shown === now && !running && state.notes.length > 0) view.prepend(notes());
