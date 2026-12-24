@@ -8,7 +8,7 @@ import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
-import { FIX_SESSION, discussPrompt } from "./discuss.mjs";
+import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
 import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import {
@@ -50,8 +50,8 @@ import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  CLOSE_ANSWER, askFields, correctIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing, readClosing,
-  readProject,
+  CLOSE_ANSWER, askFields, correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing,
+  problemWithNewIssues, readClosing, readProject,
 } from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, proposalAdvice, refusalFromAnswer, refusalFromFacts,
@@ -156,7 +156,7 @@ export const world = {
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
-  readClosing, createVersion, readLanding, checkBranch,
+  readClosing, createIssue, createVersion, readLanding, checkBranch,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -386,7 +386,7 @@ async function fix({ term, record, config }, outside) {
  */
 async function discuss({ term, record, config }, { message, comments, edits }, outside) {
   const { data } = record;
-  const talk = data.talk ??= { said: [], toApply: [] };
+  const talk = data.talk ??= { said: [], toApply: [], issues: [] };
   const { round } = data.review;
   const said = [...talk.said];
   const from = fixSession(record);
@@ -397,8 +397,12 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   term.step("Discussion: Claude is answering…");
   const { result: { answer: author, checked } } = data.stages.fix;
   const known = from ? undefined : { issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), author };
+  // Without it, JIRA itself refuses what is wrong in an issue to create.
+  const project = await outside.readProject(data.key.split("-")[0]).catch(() => undefined);
   const prompt = await discussPrompt({ message, comments, edits, known, said,
-    since: from && said.at(-1)?.round === round ? undefined : { reviewer: data.reviewer, checks: checked.checks } });
+    created: talk.created?.filter(({ told }) => !told), edited: talk.edited ? talk.issues : undefined,
+    since: from && said.at(-1)?.round === round ? undefined
+      : { reviewer: data.reviewer, checks: checked.checks, project } });
   const name = `factory-${data.key.toLowerCase()}-discuss`;
   let result;
   try {
@@ -411,6 +415,10 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
         term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: FIX_SESSION, field: "talk",
         tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: Boolean(from?.wrote) }, outside),
         quiet: true,
+        check: ({ issues }) => {
+          const problem = project && problemWithNewIssues(issues, project);
+          return problem && { problem: `${problem} Give your whole answer again, in \`talk\`.` };
+        },
       }, outside);
     }, outside);
   } catch (error) {
@@ -428,6 +436,9 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   }
   talk.said.push({ by: "claude", text: result.answer.reply, round });
   talk.toApply = result.answer.toApply;
+  talk.issues = result.answer.issues;
+  delete talk.edited;
+  for (const one of talk.created ?? []) one.told = true;
   await record.save();
   if (term.page) return;
   term.say();
@@ -987,7 +998,8 @@ async function repair({ term, record, config }, outside) {
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, data.stages.fix.result);
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
-        discuss: (said) => discuss({ term, record, config }, said, outside) }, outside);
+        discuss: (said) => discuss({ term, record, config }, said, outside),
+        create: () => createProposed({ term, record }, outside) }, outside);
     }
     // A fix that the comments did not change has nothing to send but its replies.
     if (decision === "approved" && hash(await readFile(record.path("fix.patch"))) === data.publish?.sent) {

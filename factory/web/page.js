@@ -180,7 +180,7 @@ import { drawBoard, mine, toJira } from "./board.js";
 
   /** The discussion of the fix, and where to go on with it. */
   function discussion() {
-    const { said = [], toApply = [] } = state.talk ?? {};
+    const { said = [], toApply = [], issues = [], created = [] } = state.talk ?? {};
     const open = Boolean(state.question?.write);
     if (!open && said.length === 0) return [];
     const words = el("textarea");
@@ -200,6 +200,13 @@ import { drawBoard, mine, toJira } from "./board.js";
       ...said.map(({ by, text }) => el("div", explain(by === "claude" ? "Claude" : "You", text), `said ${by}`)),
       answering() && el("p", "Claude is answering. It can take a minute or two…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
+      ...issues.length > 0 ? [el("p", "To create in JIRA, once you have read it:"),
+        ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
+      ...created.length > 0 ? [el("p", "Created in JIRA:"), ...created.map(({ key, title }) => {
+        const node = el("a", key);
+        toJira(node, key);
+        return el("p", [node, `: ${title}`]);
+      })] : [],
       ...open ? [el("p", "Ask anything about the fix, or suggest something. The session that wrote it answers, and "
         + "changes nothing until you apply what you agreed on."), words, el("div", [send], "actions")] : []);
   }
@@ -280,6 +287,7 @@ import { drawBoard, mine, toJira } from "./board.js";
         `${state.proof.matches ? "The test shows the reported bug." : "It doubts the test."} ${state.proof.why}`),
     ],
     decision: () => {
+      if (state.question?.fields) return publishing("Create this issue in JIRA?");
       const { answer, checked } = state.results.fix ?? {};
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
