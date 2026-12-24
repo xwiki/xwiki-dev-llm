@@ -18,6 +18,25 @@ export async function sendPlugin(name, runner = run) {
   if (code !== 0) throw new Error(`The plugin could not be unpacked in ${name}: ${stderr}`);
 }
 
+/** What the session `id` said and did, as an archive: it can then go on in another sandbox. Never unpacked here. */
+export async function saveSession(name, id, runner = run) {
+  const { code, stdout, stderr } = await execIn(name, `
+    set -euo pipefail
+    cd "$HOME/.claude/projects"
+    find . -name "$1*" -prune -print0 | tar cf - --null --files-from=-`, { args: [id] }, runner);
+  if (code !== 0) throw new Error(`The session could not be saved: ${stderr.trim()}`);
+  return stdout;
+}
+
+/** Puts a session from saveSession() in the sandbox. */
+export async function restoreSession(name, archive, runner = run) {
+  const { code, stderr } = await execIn(name, `
+    set -euo pipefail
+    mkdir -p "$HOME/.claude/projects"
+    tar xf - -C "$HOME/.claude/projects"`, { input: archive }, runner);
+  if (code !== 0) throw new Error(`The session could not be restored: ${stderr.trim()}`);
+}
+
 /**
  * Reads what a session ended with, from its event log. The session's own words are data: only `status` and the
  * costs come from Claude Code itself. A capped session exits with code 0, so the exit code is not enough.
@@ -44,9 +63,10 @@ export function readSession(log, code) {
 
 /**
  * Runs a session and resolves to readSession()'s result plus its `log`. `resume` continues that session, whose
- * cost and `budgetUsd` then count from its beginning.
+ * cost and `budgetUsd` then count from its beginning. What a `quiet` one does is not shown.
  */
-export async function runSession(name, { prompt, schema, model, budgetUsd, minutes, tools, resume }, runner = run) {
+export async function runSession(name, asked, runner = run) {
+  const { prompt, schema, model, budgetUsd, minutes, tools, resume, quiet } = asked;
   const options = ["-p", "--model", model, "--max-budget-usd", String(budgetUsd), "--json-schema",
     JSON.stringify(schema), "--tools", tools.join(","), "--output-format", "stream-json", "--verbose",
     "--strict-mcp-config", "--setting-sources", "", "--permission-mode", "bypassPermissions"];
@@ -60,7 +80,7 @@ export async function runSession(name, { prompt, schema, model, budgetUsd, minut
   const seconds = Math.ceil(minutes * 60);
   const { code, stdout, stderr } = await execIn(name, script,
     { args: [CHECKOUT, String(seconds), ...options], input: prompt, timeout: (seconds + 60) * 1000,
-      watch: watcher(describeSession) }, runner);
+      watch: quiet ? undefined : watcher(describeSession) }, runner);
   const log = stdout.toString();
   const session = readSession(log, code);
   if (session.status === "failed" && stderr) session.detail += ` ${stderr.slice(0, 500)}`;

@@ -8,6 +8,7 @@ import { describeBranch } from "./after-merge.mjs";
 import { live } from "./live.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime } from "./record.mjs";
+import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
 import { notify, plain } from "./terminal.mjs";
 
@@ -117,12 +118,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   const state = () => {
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
-      after, operatorMs = 0, answers = [], look } = data();
+      after, operatorMs = 0, answers = [], look, talk } = data();
     return {
       key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, steps: steps(data(), doing()), notes,
       question, phase, ended, outcome,
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
+      covered: coverage(reviewer), talk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       after: after && { ...after, branches: after.branches.map((branch) =>
         ({ ...branch, text: describeBranch(branch) })) },
@@ -156,7 +158,12 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       : typeof text === "string" || (question?.cancel && choice === "cancel");
     // Answered already, perhaps from another tab.
     if (!question || question.id !== id || !fits) return false;
-    const { resolve, reject, apply } = answered;
+    const { resolve, reject, apply, take } = answered;
+    // This choice comes with what the operator wrote.
+    if (choice !== undefined && choice === question.write) {
+      if (typeof text !== "string" || !text.trim()) return false;
+      take(text.trim());
+    }
     question = undefined;
     answered = undefined;
     notes = [];
@@ -175,10 +182,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     notes.push({ kind, text: plain(text, 3000).trim(), label });
     changed();
   };
-  const wait = async (title, asked, apply) => {
+  const wait = async (title, asked, { apply, take } = {}) => {
     question = { id: randomUUID(), title, ...asked };
     const reply = new Promise((resolve, reject) => {
-      answered = { resolve, reject, apply };
+      answered = { resolve, reject, apply, take };
     });
     changed();
     log(`Waiting for you in the browser: ${title.trim()}`);
@@ -257,10 +264,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
       /**
        * `view` is the step whose content goes with the question, `main` the answer that stands out, `texts` what the
-       * operator can edit in `fields`: `apply` gets it as they left it, before the answer.
+       * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `write.choice` is the answer
+       * that comes with a message, which `write.take` gets.
        */
-      ask: (title, choices, { view, main, texts, fields, apply } = {}) =>
-        wait(title, { choices, view, main, texts, fields }, apply),
+      ask: (title, choices, { view, main, texts, fields, apply, write } = {}) =>
+        wait(title, { choices, view, main, texts, fields, write: write?.choice }, { apply, take: write?.take }),
       tell,
       pause,
     },

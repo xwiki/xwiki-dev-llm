@@ -94,15 +94,17 @@ import { drawBoard, mine, toJira } from "./board.js";
   const patches = {};
 
   function diff(name) {
-    const box = el("div", "Loading…");
+    const box = el("div");
     const show = (patch) => box.replaceChildren(...patch.split(/^(?=diff --git )/m).filter(Boolean).map(changedFile));
     const file = `${name}?run=${encodeURIComponent(state.key)}`;
+    // What was read before is there at once: the page keeps its place.
+    if (patches[file]) show(patches[file]);
+    else box.textContent = "Loading…";
     fetch(file).then((response) => response.text()).then((patch) => {
+      if (patch !== patches[file]) show(patch);
       patches[file] = patch;
-      show(patch);
     }).catch(() => {
-      if (patches[file]) show(patches[file]);
-      else box.textContent = "It could not be read.";
+      if (!patches[file]) box.textContent = "It could not be read.";
     });
     return box;
   }
@@ -135,12 +137,17 @@ import { drawBoard, mine, toJira } from "./board.js";
     more("The whole comment", body), more("Evidence", evidence), more("Proposed reply", reply)]);
 
   function findings() {
-    const open = state.findings.filter((finding) => finding.state === "open");
+    const old = ({ severity }) => severity === "existing";
+    const open = state.findings.filter((finding) => finding.state === "open" && !old(finding));
+    const before = state.findings.filter((finding) => finding.state === "open" && old(finding));
     const closed = state.findings.filter((finding) => finding.state !== "open");
     const place = ({ path, line }) => path ? `\n\n${path}:${line}` : "";
     return [
       el("p", open.length > 0 ? "It suggests what follows. None of it is done." : "Nothing left to say."),
-      ...open.map((finding) => more(`${finding.severity}: ${finding.title}`, `${finding.detail}${place(finding)}`)),
+      ...open.map((finding) => more(`${finding.severity}: ${finding.title}`,
+        `${finding.why ? `${finding.why}\n\n` : ""}${finding.detail}${place(finding)}`)),
+      ...before.map((finding) => more(`Already wrong before this fix, for another issue: ${finding.title}`,
+        `${finding.detail}${place(finding)}`)),
       ...closed.map((finding) => more(`${finding.state === "solved" ? "Solved" : "Accepted as it is"}: ${
         finding.title}`, finding.why || finding.detail)),
     ];
@@ -153,6 +160,48 @@ import { drawBoard, mine, toJira } from "./board.js";
       return `${state.corrected.includes(text) ? "✓ Corrected" : "Left as it is"}. ${text}`;
     };
     return changes.length + wrong.length > 0 ? part("To correct in JIRA", list([...changes.map(said), ...wrong])) : [];
+  }
+
+  /** What was checked in the fix, and why something was not. */
+  function covered() {
+    if (state.covered.length === 0) return [];
+    const row = ({ name, how, why, open }) => {
+      const title = el("th", name);
+      title.scope = "row";
+      return el("tr", [title, el("td", how, how === "Not checked" ? "wrong" : ""),
+        el("td", `${why}${open > 0 ? ` (${open} finding${open > 1 ? "s" : ""} still open)` : ""}`)]);
+    };
+    return part("What the reviewer checked", el("div", [el("table", state.covered.map(row))], "picture"));
+  }
+
+  /** What the operator wrote and did not send, by run. */
+  const drafts = {};
+  const answering = () => !state.question && state.talk?.said.at(-1)?.by === "operator";
+
+  /** The discussion of the fix, and where to go on with it. */
+  function discussion() {
+    const { said = [], toApply = [] } = state.talk ?? {};
+    const open = Boolean(state.question?.write);
+    if (!open && said.length === 0) return [];
+    const words = el("textarea");
+    words.id = "message";
+    words.rows = 3;
+    words.value = drafts[state.key] ?? "";
+    words.setAttribute("aria-label", "Your message to Claude");
+    words.addEventListener("input", () => {
+      drafts[state.key] = words.value;
+    });
+    const send = el("button", "Send");
+    send.addEventListener("click", async () => {
+      if (!words.value.trim()) return;
+      if (await reply({ choice: state.question.write, text: words.value }, [send])) delete drafts[state.key];
+    });
+    return part("Discuss this fix",
+      ...said.map(({ by, text }) => el("div", explain(by === "claude" ? "Claude" : "You", text), `said ${by}`)),
+      answering() && el("p", "Claude is answering. It can take a minute or two…"),
+      ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
+      ...open ? [el("p", "Ask anything about the fix, or suggest something. The session that wrote it answers, and "
+        + "changes nothing until you apply what you agreed on."), words, el("div", [send], "actions")] : []);
   }
 
   /** The tests that show the bug: they were run on the code without the fix. */
@@ -232,16 +281,16 @@ import { drawBoard, mine, toJira } from "./board.js";
     ],
     decision: () => {
       const { answer, checked } = state.results.fix ?? {};
-      const { texts, choices } = state.question ?? {};
-      const once = Boolean(choices?.m);
+      const { texts } = state.question ?? {};
+      const once = state.look?.length === 0;
       return answer && [
         el("h2", once ? "Merge this fix once its checks pass?" : "Is this fix right?"),
         ...state.look?.length > 0 ? part("Why it needs your full review", list(state.look)) : [],
         ...explain("Background", answer.background),
         ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
-        picture(answer.picture),
+        picture(answer.picture), ...covered(),
         ...watchOut(answer.watchOut), ...once ? part("What proves it", list([...proofs(), ...checked.checks])) : [],
-        ...part("The reviewer", ...findings()), el("div", [], "ask"), ...once ? next(texts) : [],
+        ...part("The reviewer", ...findings()), ...discussion(), el("div", [], "ask"), ...texts ? next(texts) : [],
         ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
         ...part("The change", diff("fix.patch")),
       ];
@@ -297,6 +346,7 @@ import { drawBoard, mine, toJira } from "./board.js";
       const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run: state.key, id: state.question.id, values, attention: taken(), ...answer }) });
       if (!ok) $("status").textContent = "The factory did not take this answer. Was it already answered?";
+      return ok;
     } catch {
       $("status").textContent = "The factory did not get your answer. Is it still running?";
       for (const button of buttons) button.disabled = false;
@@ -309,7 +359,11 @@ import { drawBoard, mine, toJira } from "./board.js";
     const buttons = [];
     const button = (text, answer, main) => {
       const node = el("button", capital(text), main ? "main" : "");
-      node.addEventListener("click", () => reply(answer(), buttons));
+      node.addEventListener("click", () => {
+        // This one comes with a message.
+        if (question.write && answer().choice === question.write) $("message").focus();
+        else reply(answer(), buttons);
+      });
       buttons.push(node);
       return node;
     };
@@ -373,16 +427,17 @@ import { drawBoard, mine, toJira } from "./board.js";
     }));
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
-      after } = state;
+      after, talk } = state;
     const asked = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      corrected, after]);
+      corrected, after, talk]);
     if (key === drawn) return;
     drawn = key;
     $("status").textContent = ended?.text ?? "";
     const view = $("view");
     // While the pull request or CI is watched, what is there stays in view.
-    const content = running && !["respond", "after"].includes(shown) ? [] : VIEWS[shown](results[shown]) || [];
+    const kept = ["respond", "after"].includes(shown) || (shown === "decision" && answering());
+    const content = running && !kept ? [] : VIEWS[shown](results[shown]) || [];
     view.replaceChildren(...content.filter(Boolean));
     if (shown === now && question) ask(view);
     else if (shown === now && !running && state.notes.length > 0) view.prepend(notes());

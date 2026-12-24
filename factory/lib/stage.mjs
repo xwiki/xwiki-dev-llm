@@ -63,15 +63,20 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
  * Runs the session of a stage in the sandbox `name`. It goes on in the same session after each answer about a
  * site, and when `check(answer, round)` resolves to a `problem`, up to the stage's number of attempts. A `stop` from
  * it ends the stage at once.
+ * `from` is the session `{ id, costUsd }` to go on with, already in the sandbox, and `keep` gets this one once it is
+ * done. `field` is the one of the answer to read, when the session can be asked for several things.
  * Resolves to `{ answer, checked }` or `{ stopped }`.
  */
-export async function stageSession({ term, record, config, id, label, name, schema, tools, check, ...first }, outside) {
+export async function stageSession(
+  { term, record, config, id, label, name, schema, tools, check, field, from, keep, quiet, ...first }, outside) {
   const { data } = record;
   const state = data.stages[id];
   const limits = config.stages[id];
   let { prompt } = first;
-  let resume;
-  let spentUsd = 0;
+  let resume = from?.id;
+  // A session that goes on counts its cost from its beginning.
+  const alreadyUsd = from?.costUsd ?? 0;
+  let spentUsd = alreadyUsd;
   let spentMs = 0;
   let attempt = 1;
   let accessRounds = 0;
@@ -80,13 +85,13 @@ export async function stageSession({ term, record, config, id, label, name, sche
     spentMs += ms;
   };
   for (let round = 1; ; round += 1) {
-    const budgetUsd = Math.min(limits.budgetUsd, config.run.budgetUsd - data.costUsd + spentUsd);
+    const budgetUsd = Math.min(limits.budgetUsd + alreadyUsd, config.run.budgetUsd - data.costUsd + spentUsd);
     const minutes = Math.min(limits.minutes - spentMs / 60_000, config.run.activeMinutes - data.activeMs / 60_000);
     if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap is reached." };
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
     const session = await outside.runSession(name,
-      { prompt, schema, model: limits.model, budgetUsd, minutes, tools, resume });
+      { prompt, schema, model: limits.model, budgetUsd, minutes, tools, resume, quiet });
     count(outside.now() - start);
     // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.
     const totalUsd = Math.max(session.costUsd ?? budgetUsd, spentUsd);
@@ -100,8 +105,14 @@ export async function stageSession({ term, record, config, id, label, name, sche
     if (session.status !== "done") {
       return { stopped: `The session ended early (${session.status}). ${session.detail ?? ""}` };
     }
-    const { answer } = session;
+    const answer = field ? session.answer[field] : session.answer;
     resume = session.id;
+    if (!answer) {
+      if (attempt >= (limits.attempts ?? 1)) return { stopped: `The session gave no answer in \`${field}\`.` };
+      attempt += 1;
+      prompt = `Your answer has no \`${field}\`. Answer again, in \`${field}\` only.`;
+      continue;
+    }
     const finished = answer.outcome !== "blocked";
     const review = await reviewAccess(
       { term, record, config, refusals, reasons: answer.needsAccess, stage: label, finished }, outside);
@@ -114,7 +125,10 @@ export async function stageSession({ term, record, config, id, label, name, sche
       count(outside.now() - checkStart);
       await record.save();
       if (checked?.stop) return { stopped: checked.stop };
-      if (!checked?.problem) return { answer, checked };
+      if (!checked?.problem) {
+        await keep?.({ id: session.id, costUsd: spentUsd });
+        return { answer, checked };
+      }
       if (attempt >= (limits.attempts ?? 1)) {
         return { stopped: `After ${attempt} attempts, it still does not pass its check. ${checked.problem}` };
       }
