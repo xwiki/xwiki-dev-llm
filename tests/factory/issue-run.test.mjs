@@ -966,14 +966,18 @@ test("what was agreed is not lost when the operator approves", async () => {
 
 test("a discussion that fails keeps the fix and the message, and then starts afresh", async () => {
   const down = () => new Error("no sandbox");
-  const { seen, go } = accepted({ reviews: ["d", "One?", "d", "Two?", "d", "Three?", "a"],
-    talks: [down(), down(), { reply: "Yes", toApply: [] }] });
+  const { seen, go } = accepted({ reviews: ["d", "One?", "d", "Two?", "d", "Three?", "d", "Four?", "y", "a"],
+    talks: [down(), down(), { reply: "Yes", toApply: [] }, { reply: "Done", toApply: ["Rename it"] }] });
   assert.equal(await go(), 0);
   assert.ok(seen.said.includes("Your message was: One?"));
-  assert.deepEqual(seen.talks.map(({ resume }) => resume), ["s1", "s1", undefined]);
+  assert.deepEqual(seen.talks.map(({ resume }) => resume), ["s1", "s1", undefined, "s1"]);
   // A session that did not write the fix is told all about it.
   assert.match(seen.talks[2].prompt, /You did not write this fix[\s\S]*Three\?/);
-  assert.deepEqual(saved().talk.said.map(({ text }) => text), ["Three?", "Yes"]);
+  assert.deepEqual(saved().talk.said.map(({ text }) => text), ["Three?", "Yes", "Four?", "Done"]);
+  // It goes on to write the fix, but gets the rules of that stage first, and all that it needs.
+  assert.equal(seen.options[3].resume, "s1");
+  assert.match(seen.prompts[3], /^You are the Fix stage[\s\S]*- Rename it[\s\S]*"triage"/);
+  assert.equal(saved().fixSession.wrote, true);
 });
 
 test("a review that was stopped starts again, without a new fix", async () => {

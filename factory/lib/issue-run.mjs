@@ -277,12 +277,15 @@ const SESSION = "fix-session.tar";
 const fixSession = ({ data, path }) => data.fixSession && existsSync(path(SESSION))
   && data.fixSession.plan === data.plan?.approved?.at ? data.fixSession : undefined;
 
-/** Keeps the session of the sandbox `name` for what comes next. Without it, that only costs more. */
-const keepSession = ({ record, name }, outside) => async ({ id, costUsd }) => {
+/**
+ * Keeps the session of the sandbox `name` for what comes next. Without it, that only costs more. `wrote` is false for
+ * one that only discussed the fix: it was never told the rules of the Fix stage.
+ */
+const keepSession = ({ record, name, wrote }, outside) => async ({ id, costUsd }) => {
   const { data } = record;
   try {
     await writeFile(record.path(SESSION), await outside.saveSession(name, id));
-    data.fixSession = { id, costUsd, plan: data.plan?.approved?.at };
+    data.fixSession = { id, costUsd, wrote, plan: data.plan?.approved?.at };
   } catch {
     delete data.fixSession;
   }
@@ -302,7 +305,7 @@ async function fix({ term, record, config }, outside) {
   delete data.fixSession;
   const asked = sent
     && { ...sent, before: askedBefore(data.review).slice(0, sent.findings || sent.items ? undefined : -1) };
-  const prompt = from ? correctPrompt(asked) : await fixPrompt({
+  const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
     plan: approvedPlan(data), previous,
     // The operator's last review is in `sent`, unless the reviewer sent the fix back since.
@@ -371,7 +374,7 @@ async function fix({ term, record, config }, outside) {
     if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
     return stageSession({
       term, record, config, id: "fix", label: "Fix", name, prompt, schema: FIX_SESSION, field: "fix",
-      tools: WRITE_TOOLS, from, keep: keepSession({ record, name }, outside),
+      tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: true }, outside),
       check: (answer, round) => check(answer, { base, round }),
     }, outside);
   }, outside);
@@ -406,7 +409,8 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
       if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
       return stageSession({
         term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: FIX_SESSION, field: "talk",
-        tools: WRITE_TOOLS, from, keep: keepSession({ record, name }, outside), quiet: true,
+        tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: Boolean(from?.wrote) }, outside),
+        quiet: true,
       }, outside);
     }, outside);
   } catch (error) {
