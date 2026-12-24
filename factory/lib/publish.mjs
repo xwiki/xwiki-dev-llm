@@ -48,9 +48,17 @@ export async function publishPrompt({ key, title, type, url, fix, commitDoes, ch
 }
 
 /** Why the texts cannot go out as they are; undefined when they can. The rest is for the operator to judge. */
-export function problemWithTexts({ commit, body }, { key, url }) {
-  if (!commit.startsWith(`${key}: `)) return `The commit message must start with "${key}: ".`;
+export function problemWithTexts({ commit, body }, { key, title, model, url }) {
+  const summary = `${key}: ${title.replace(/\s+/g, " ").trim()}`;
+  if (commit.split("\n")[0].trim() !== summary) return `The first line of the commit message must be "${summary}".`;
+  const trailer = `Co-Authored-By: ${model} <noreply@anthropic.com>`;
+  if (!commit.trimEnd().split("\n").slice(1).includes(trailer)) {
+    return `The commit message must end with the AI attribution "${trailer}".`;
+  }
   if (!url && !body.trim()) return "The text of the pull request is missing.";
+  if (!url && !/Generated with \[?Claude Code/.test(body)) {
+    return "The text of the pull request must have the AI attribution that the `xwiki-pull-request` skill asks for.";
+  }
   // Its first line is never read as a mention, and a block of code neither.
   const read = [commit.split("\n").slice(1).join("\n"), body].join("\n").replace(/^```[^]*?^```/gm, "");
   return quiet(read) === read ? undefined

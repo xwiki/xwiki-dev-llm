@@ -645,9 +645,10 @@ async function compose({ term, record, config }, outside) {
   const changes = await outside.readChanges(folder, "HEAD", patch);
   const url = data.publish?.url;
   const { type } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
+  const model = modelName(log);
   const prompt = await publishPrompt({ key, title, type, url, fix: answer, checks: checked.checks,
     commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,
-    modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))), model: modelName(log) });
+    modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))), model });
   term.step(`${key}  ${oneLine(title)}\nPublish: preparing the sandbox…`);
   const name = `factory-${key.toLowerCase()}-publish`;
   return inSandbox(name, { record, config, folder, url: source }, async () => {
@@ -655,7 +656,7 @@ async function compose({ term, record, config }, outside) {
     const result = await stageSession({
       term, record, config, id: "publish", label: "Publish", name, prompt, schema: PUBLISH_ANSWER, tools: READ_TOOLS,
       check: (texts) => {
-        const problem = problemWithTexts(texts, { key, url });
+        const problem = problemWithTexts(texts, { key, title, model, url });
         return problem && { problem };
       },
     }, outside);

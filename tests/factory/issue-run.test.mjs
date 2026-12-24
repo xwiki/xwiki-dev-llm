@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { runIssue } from "../../factory/lib/issue-run.mjs";
 
+const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
 const KEY = "BLOG-272";
 const NPM = { site: "registry.npmjs.org:443", kind: "ask", methods: ["POST"], paths: ["/x"], requests: 1 };
 const CHROME = { site: "www.google.com:443", kind: "noise", methods: ["POST"], paths: ["/"], requests: 9 };
@@ -232,9 +233,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       if (name.endsWith("-publish")) {
         seen.composed.push(options.prompt);
         const [, data] = /^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(options.prompt) ?? [];
-        const { commitDoes = [], pullRequest } = data ? JSON.parse(data) : {};
+        const { commitDoes = [], pullRequest, writtenBy = "Claude" } = data ? JSON.parse(data) : {};
         return { id: "p", status: "done", costUsd: 0, log: "", answer: { outcome: "done", problem: "",
-          commit: `${KEY}: A bug\n\n* ${commitDoes.join("\n* ")}`, body: pullRequest ? "" : `Fixes ${KEY}.`,
+          commit: `${KEY}: A bug\n\n* ${commitDoes.join("\n* ")}\n\n`
+            + `Co-Authored-By: ${writtenBy} <noreply@anthropic.com>`,
+          body: pullRequest ? "" : `Fixes ${KEY}.\n\n${CREDIT}`,
           needsAccess: [], ...composed.shift() } };
       }
       if (name.endsWith("-close")) {
@@ -812,7 +815,7 @@ test("the pull request goes out once, with the texts that were shown", async () 
   assert.deepEqual([repository, branch, base, title],
     ["xwiki-contrib/application-blog", KEY, "master", `${KEY}: A bug`]);
   assert.equal(commit, "commit of BLOG-272: A bug");
-  assert.equal(body, "Fixes BLOG-272.\n");
+  assert.equal(body, `Fixes BLOG-272.\n\n${CREDIT}\n`);
   // What the texts may say, and nothing of how to write them.
   assert.match(seen.composed[0], /"commitDoes": \[\s+"Corrects the parent"\s+\][\s\S]*"provenBy": \[\s+"a\.B#delete/);
   assert.equal(seen.composed.length, 1);
@@ -851,11 +854,11 @@ test("nothing is published when the fix is not the approved one, or the issue or
 });
 
 test("texts that would notify someone go back to the session, and one that fails publishes nothing", async () => {
-  const wrong = { body: "Thanks @ann" };
-  const { seen, go } = accepted({ composed: [wrong, { body: "Thanks `@ann`" }] });
+  const wrong = { body: `Thanks @ann\n\n${CREDIT}` };
+  const { seen, go } = accepted({ composed: [wrong, { body: `Thanks \`@ann\`\n\n${CREDIT}` }] });
   assert.equal(await go(), 0);
   assert.match(seen.composed[1], /in backticks/);
-  assert.equal(seen.published[0].body, "Thanks `@ann`\n");
+  assert.equal(seen.published[0].body, `Thanks \`@ann\`\n\n${CREDIT}\n`);
   rmSync(join(root, "runs"), { recursive: true });
   const failed = accepted({ composed: [wrong, wrong] });
   assert.equal(await failed.go(), 3);

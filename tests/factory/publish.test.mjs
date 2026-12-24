@@ -143,14 +143,21 @@ test("the session gets what was run and measured", async () => {
   assert.match(commands[1], /-pl it -am '-Dit\.test=AllIT\$X'$/);
 });
 
-test("texts without the issue's key, without a body, or that would notify someone do not go out", () => {
-  const check = (commit, body = "Text", url = undefined) => problemWithTexts({ commit, body }, { key: "BLOG-1", url });
-  assert.equal(check("BLOG-1: Use @since\n\n* Uses `@since`", "See `#12`\n\n```\n@Test #13\n```\n"), undefined);
-  assert.equal(check("BLOG-1: Bug", "", "https://x"), undefined);
-  assert.match(check("BLOG-12: Bug"), /must start with "BLOG-1: "/);
-  assert.match(check("BLOG-1: Bug", " "), /missing/);
-  assert.match(check("BLOG-1: Bug\n\n* See @ann"), /backticks/);
-  assert.match(check("BLOG-1: Bug", "Like #12"), /backticks/);
+test("texts without the title, the AI attribution or a body, or that notify someone, do not go out", () => {
+  const trailer = "\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>";
+  const credit = "\n\nGenerated with [Claude Code](https://claude.com/claude-code)";
+  const check = (commit, body = `Text${credit}`, url = undefined) => problemWithTexts({ commit, body },
+    { key: "BLOG-1", title: "Use  @since ", model: "Claude Opus 5.6", url });
+  const good = `BLOG-1: Use @since${trailer}`;
+  assert.equal(check(`BLOG-1: Use @since\n\n* Uses \`@since\`${trailer}\n`,
+    `See \`#12\`\n\n\`\`\`\n@Test #13\n\`\`\`${credit}`), undefined);
+  assert.equal(check(good, "", "https://x"), undefined);
+  assert.match(check(`BLOG-1: Something else${trailer}`), /must be "BLOG-1: Use @since"/);
+  assert.match(check("BLOG-1: Use @since\n\n* Fix"), /AI attribution "Co-Authored-By: Claude Opus 5\.6/);
+  assert.match(check(good, " "), /missing/);
+  assert.match(check(good, "Text"), /AI attribution/);
+  assert.match(check(`BLOG-1: Use @since\n\n* See @ann${trailer}`), /backticks/);
+  assert.match(check(good, `Like #12${credit}`), /backticks/);
 });
 
 /** Asks in a page where the operator answers with the next of `replies`: what they left in the page, and a choice. */
