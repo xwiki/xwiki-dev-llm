@@ -65,7 +65,7 @@ export function summary(data, { question, ended, phase, offer }) {
   } else if (ended) {
     status = "stopped";
     // Why may name a file of this machine.
-    text = "Open it to see why";
+    text = data.respond?.stopped ? "not watched" : "Open it to see why";
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
   return { key, title, costUsd, operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,

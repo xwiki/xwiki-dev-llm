@@ -148,6 +148,16 @@ test("a run that stopped goes on, or leaves the board with its files kept", asyn
   assert.deepEqual(await gone, {});
 });
 
+test("a pull request that the operator stopped watching is left alone when the board is started again", async () => {
+  keep("BLOG-1", { publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] }, respond: { stopped: true } });
+  await open();
+  const { runs } = await board("BLOG-1 stopped");
+  assert.equal(runs[0].text, "not watched");
+  const { ended, offer } = await first("state", (state) => state.offer, "BLOG-1");
+  assert.match(ended.text, /You stopped watching/);
+  assert.deepEqual(Object.keys(offer.choices), ["g", "x"]);
+});
+
 test("a refused issue can be started again", async () => {
   keep("BLOG-1", { outcome: { state: "refused" }, stages: { triage: { result: { refusal: "It is assigned." } } } });
   await open();

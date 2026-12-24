@@ -87,6 +87,9 @@ export async function openBoard(options = {}, outside = world) {
       if (finished(record.data)) {
         page.end("This run is finished.");
         if (page.refused()) offerAgain(page);
+      } else if (record.data.respond?.stopped) {
+        page.end("You stopped watching the pull request.");
+        offerMore(page);
       } else go(key, { careful: true });
     } catch (error) {
       // One that cannot be read does not hide the others.

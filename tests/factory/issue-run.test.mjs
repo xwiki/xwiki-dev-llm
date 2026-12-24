@@ -770,6 +770,9 @@ test("the pull request is watched until it is merged, and green is told once", a
   const stopped = accepted({ pulls: [green], pauses: ["q"] });
   rmSync(join(root, "runs"), { recursive: true });
   assert.equal(await stopped.go(), 3);
+  assert.equal(saved().respond.stopped, true);
+  assert.equal(await stopped.go(), 0);
+  assert.equal(saved().respond.stopped, undefined);
 });
 
 test("a pull request that GitHub does not let read is told once, and read less often", async () => {

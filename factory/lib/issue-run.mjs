@@ -806,6 +806,7 @@ async function watch({ term, record, config }, outside) {
   const { publish: published } = data;
   const number = Number(/\/pull\/(\d+)$/.exec(published.url)[1]);
   const state = data.respond ??= { handled: [], rounds: {} };
+  delete state.stopped;
   let shown;
   let unread = 0;
   // A text that differs each time, such as an error with the number of its request, needs a `topic` to be shown once.
@@ -870,7 +871,12 @@ async function watch({ term, record, config }, outside) {
       }
     }
     const choice = await term.pause(wait, { r: "check now", q: "stop watching" });
-    if (choice === "q") return 3;
+    if (choice === "q") {
+      // The board does not watch it again by itself when it is started again.
+      state.stopped = true;
+      await record.save();
+      return 3;
+    }
   }
 }
 

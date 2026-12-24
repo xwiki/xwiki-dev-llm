@@ -47,7 +47,7 @@ Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. A new Fix ses
 
 ## After publishing
 
-The factory reads the pull request, without Claude, until it is merged or closed: every minute while its checks run, then every five minutes. While it only watches, you can run another issue. If you stop it, the same command goes on. A Claude session starts only for something new, and proposes one of these for each red check or comment:
+The factory reads the pull request, without Claude, until it is merged or closed: every minute while its checks run, then every five minutes. While it only watches, you can run another issue. If you click **stop watching**, it stays so when the board is started again, until you click **go on**. A Claude session starts only for something new, and proposes one of these for each red check or comment:
 
 - **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then you publish it as one more commit.
 - **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. You see the evidence and the reply first.
