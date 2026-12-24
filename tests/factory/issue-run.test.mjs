@@ -78,7 +78,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
-    critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], commits: [], hidden: [] };
+    critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
+    commits: [], hidden: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -201,7 +202,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     say: (text) => seen.said.push(text),
     step: (text) => seen.said.push(text),
     tell: async (text) => seen.told.push(text),
-    pause: async () => pauses.shift(),
+    pause: async (ms) => {
+      seen.waits.push(ms);
+      return pauses.shift();
+    },
     title: (text) => seen.said.push(text),
     field: (label, text) => seen.said.push(`${label}: ${text}`),
     item: (text) => seen.said.push(text),
@@ -766,6 +770,17 @@ test("the pull request is watched until it is merged, and green is told once", a
   const stopped = accepted({ pulls: [green], pauses: ["q"] });
   rmSync(join(root, "runs"), { recursive: true });
   assert.equal(await stopped.go(), 3);
+});
+
+test("a pull request that GitHub does not let read is told once, and read less often", async () => {
+  const limited = (id) => new Error(`gh api x failed: API rate limit exceeded for user ID 1, request ID ${id}`);
+  const lost = (id) => new Error(`gh api x failed: 502, request ID ${id}`);
+  const green = { checks: [{ name: "jenkins", state: "green" }] };
+  const { seen, go } = accepted({ pulls: [limited(1), limited(2), lost(3), lost(4), green, {}] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.said.filter((line) => /too many requests, trying again every 10 minutes/.test(line)).length, 1);
+  assert.equal(seen.said.filter((line) => /could not be read/.test(line)).length, 1);
+  assert.deepEqual(seen.waits.map((ms) => ms / 60_000), [10, 10, 1, 1, 5, 1]);
 });
 
 test("a red build caused by the fix goes back by itself, and its correction waits for the operator", async () => {

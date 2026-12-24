@@ -51,8 +51,12 @@ import {
 
 const CONFIG = new URL("../config.json", import.meta.url);
 const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
-/** How often the pull request is read while nothing happens there. */
+/** How often the pull request is read while its checks run. */
 const WATCH_MS = 60_000;
+/** How often it is read once they ended: each read takes some of the requests GitHub allows the operator in an hour. */
+const QUIET_MS = 300_000;
+/** How long to leave GitHub alone when it refuses more requests. */
+const LIMITED_MS = 600_000;
 /** How often a red build is read before Claude looks at it without its log: half an hour, for a server that is off. */
 const MAX_UNREAD = 30;
 const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
@@ -804,18 +808,27 @@ async function watch({ term, record, config }, outside) {
   const state = data.respond ??= { handled: [], rounds: {} };
   let shown;
   let unread = 0;
-  const show = async (text, tell) => {
-    if (text === shown) return;
-    shown = text;
+  // A text that differs each time, such as an error with the number of its request, needs a `topic` to be shown once.
+  const show = async (text, tell, topic = text) => {
+    if (topic === shown) return;
+    shown = topic;
     term.step(text);
     if (tell) await term.tell(`${data.key}: ${tell}`);
   };
   for (;;) {
     let pull;
+    let wait = WATCH_MS;
     try {
       pull = await outside.readPullRequest({ repository, number });
     } catch (error) {
-      await show(`Watching the pull request: it could not be read, trying again… (${oneLine(error.message)})`);
+      if (/rate limit/i.test(error.message)) {
+        wait = LIMITED_MS;
+        await show("Watching the pull request: your GitHub account made too many requests, trying again every "
+          + `${LIMITED_MS / 60_000} minutes…`);
+      } else {
+        await show(`Watching the pull request: it could not be read, trying again… (${oneLine(error.message)})`,
+          undefined, "unread");
+      }
     }
     if (pull) {
       const { state: at, head, checks, comments, base } = pull;
@@ -852,10 +865,11 @@ async function watch({ term, record, config }, outside) {
         }
       } else {
         const now = overall(checks);
+        if (["green", "red"].includes(now)) wait = QUIET_MS;
         await show(WATCHED[now], now === "green" && "the checks of the pull request pass");
       }
     }
-    const choice = await term.pause(WATCH_MS, { r: "check now", q: "stop watching" });
+    const choice = await term.pause(wait, { r: "check now", q: "stop watching" });
     if (choice === "q") return 3;
   }
 }
