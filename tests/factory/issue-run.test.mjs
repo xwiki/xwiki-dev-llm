@@ -1180,3 +1180,10 @@ test("an answer that JIRA cannot take goes back to the session, and a session th
   assert.equal(failed.seen.looked.length, 0);
   assert.equal(await play().go(), 0);
 });
+
+test("an issue is not closed when the operator leaves out its fix version", async () => {
+  const { seen, go } = accepted({ closing: [OPEN], says: ["s", "2", "s", "1 2"] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.said.some((text) => /cannot be closed without its fix version/.test(text)));
+  assert.deepEqual(seen.corrected, ["fix", "resolution"]);
+});

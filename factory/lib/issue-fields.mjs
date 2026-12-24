@@ -215,7 +215,10 @@ export async function askFields({ term, key, changes, notes = [], canWrite, prob
     const chosen = (numbers?.match(/\d+/g) ?? []).map(Number);
     // A number that is not shown is a mistake: ask again rather than guess.
     if (chosen.length > 0 && chosen.every((number) => number >= 1 && number <= changes.length)) {
-      return changes.filter((_, i) => chosen.includes(i + 1));
+      const kept = changes.filter((_, i) => chosen.includes(i + 1));
+      const lacks = (field) => !kept.some((change) => change.field === field);
+      if (lacks("resolution") || !lacks("fix") || !changes.some(({ field }) => field === "fix")) return kept;
+      problem = "the issue cannot be closed without its fix version. Choose both, or leave it open.";
     }
   }
 }
