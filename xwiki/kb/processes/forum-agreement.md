@@ -22,6 +22,6 @@ related: [processes/release.md, processes/contrib-projects.md, conventions/backw
   breaks an existing behavior.
 - **Otherwise lazy consensus applies**: no proposal when the author judges that everyone would agree, but
   they must be ready to revert if someone objects.
-- **A vote** is for big changes, and is mandatory to add or remove a committer.
+- **A vote** is for big changes.
 
 What may go to a stable branch has its own rule: [[release]]. Writing the topic: the `xwiki-forum` skill.
