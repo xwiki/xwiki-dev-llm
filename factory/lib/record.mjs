@@ -1,6 +1,7 @@
 // The run record: a folder per run holding `run.json` and what each stage left. It alone is enough to go on
 // after a stop, so `run.json` is always a complete, readable file.
-import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { workRoot } from "../../xwiki/scripts/state-dir.mjs";
 
@@ -54,6 +55,8 @@ export async function archiveRecord(key, root = factoryRoot(), now = new Date())
 }
 
 const alive = (pid) => {
+  // 0 is an unreadable one: for kill, it means this process and its group.
+  if (!pid) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -62,6 +65,35 @@ const alive = (pid) => {
   }
 };
 
+/** The process in a lock; undefined when the lock is gone. */
+const holderOf = (file) => readFile(file, "utf8").then(Number, () => undefined);
+
+/** Puts the lock `mine` in place as `file`. Resolves to false when there is one already. */
+const put = (mine, file) => link(mine, file).then(() => true, (error) => {
+  if (error.code === "EEXIST") return false;
+  throw error;
+});
+
+/**
+ * Removes the lock of a process that is dead. One at a time does it, and looks again first: the lock that it read may
+ * have been replaced by one in use.
+ */
+async function clearDead(file, mine) {
+  const clearing = `${file}.clearing`;
+  if (!await put(mine, clearing)) {
+    const holder = await holderOf(clearing);
+    // Killed right there.
+    if (holder !== undefined && !alive(holder)) await rm(clearing, { force: true });
+    return;
+  }
+  try {
+    const holder = await holderOf(file);
+    if (holder !== undefined && !alive(holder)) await rm(file, { force: true });
+  } finally {
+    await rm(clearing, { force: true });
+  }
+}
+
 /**
  * Runs `action` while holding the factory's lock: one run works at a time on a machine. `name` is the lock's file; a
  * run also has its own. Rejects with the code "BUSY" when another process holds it.
@@ -69,20 +101,20 @@ const alive = (pid) => {
 export async function withLock(action, root = factoryRoot(), name = "lock") {
   const file = join(root, name);
   await mkdir(dirname(file), { recursive: true });
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      const handle = await open(file, "wx");
-      await handle.writeFile(String(process.pid));
-      await handle.close();
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      const pid = Number(await readFile(file, "utf8").catch(() => ""));
-      if (attempt > 0 || (pid && alive(pid))) {
-        throw Object.assign(new Error(`Another factory run is under way (process ${pid})`), { code: "BUSY" });
+  // The lock appears with its process in it: an empty one would pass for one that a killed run left.
+  const mine = `${file}.${randomUUID()}`;
+  await writeFile(mine, String(process.pid));
+  try {
+    for (let attempt = 0; !await put(mine, file); attempt += 1) {
+      const holder = await holderOf(file);
+      if (attempt > 0 || (holder !== undefined && alive(holder))) {
+        throw Object.assign(new Error(`Another factory run is under way (process ${holder ?? "unknown"})`),
+          { code: "BUSY" });
       }
-      await rm(file, { force: true });
+      if (holder !== undefined) await clearDead(file, mine);
     }
+  } finally {
+    await rm(mine, { force: true });
   }
   try {
     return await action();
