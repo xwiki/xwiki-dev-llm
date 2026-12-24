@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  askPublish, checkBase, commitMessage, makeCommit, modelName, pullRequestText, quiet, sendPullRequest,
+  askPublish, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt, quiet, sendPullRequest,
 } from "../../factory/lib/publish.mjs";
 import { run } from "../../factory/lib/sbx.mjs";
 
@@ -52,8 +52,7 @@ const send = (commit, more = {}) => sendPullRequest({ checkout, repository: "x/y
   base: "master", title: "BLOG-1: Bug", bodyFile: "body.md", ...more }, runner);
 
 test("the commit holds the fix alone, by the operator, and the checkout is untouched", async () => {
-  const message = commitMessage({ key: "BLOG-1", title: "Bug", changes: ["Use @Inject, see #12"],
-    model: "Claude Opus 5.6" });
+  const message = "BLOG-1: Bug\n\n* Use `@Inject`, see `#12`\n\nCo-Authored-By: Claude Opus 5.6 <a@b.c>\n";
   writeFileSync(join(checkout, "secret.txt"), "not mine to send");
   const commit = await makeCommit({ checkout, fix, message });
   assert.equal(git(checkout, "show", "--format=%an|%s", "--name-only", commit), "Op|BLOG-1: Bug\n\na.txt");
@@ -132,13 +131,26 @@ test("the model is named as in the log of its session", () => {
   assert.equal(modelName(""), "Claude");
 });
 
-test("the pull request says why an existing test changed, and how to run the checks", () => {
-  const text = pullRequestText({ key: "BLOG-1", modules: ["ui"], checks: ["Build passes."],
-    proof: [{ class: "a.B", method: "c" }], fix: { change: "Changes", effect: "Works", watchOut: [],
-      changedTests: [{ path: "x/src/test/java/OldIT.java", why: "It expected the bug" }],
+test("the session gets what was run and measured", async () => {
+  const text = await publishPrompt({ key: "BLOG-1", title: "Bug", type: "Bug", modules: ["ui"],
+    checks: ["Build passes."], commitDoes: ["Changes"], model: "Claude Opus 5.6",
+    proof: [{ class: "a.B", method: "c" }],
+    fix: { change: "Changes", effect: "Works", watchOut: [], changedTests: [],
       functionalTests: [{ module: "it", select: "AllIT$X" }] } });
-  assert.match(text, /## Clarifications\n\n\* `OldIT\.java` changed: It expected the bug/);
-  assert.match(text, /-pl ui -am\nmvn .*-pl it -am '-Dit\.test=AllIT\$X'/);
+  const { commands, provenBy, pullRequest, writtenBy } = JSON.parse(/^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(text)[1]);
+  assert.deepEqual([provenBy, pullRequest, writtenBy], [["a.B#c"], "", "Claude Opus 5.6"]);
+  assert.match(commands[0], /-pl ui -am$/);
+  assert.match(commands[1], /-pl it -am '-Dit\.test=AllIT\$X'$/);
+});
+
+test("texts without the issue's key, without a body, or that would notify someone do not go out", () => {
+  const check = (commit, body = "Text", url = undefined) => problemWithTexts({ commit, body }, { key: "BLOG-1", url });
+  assert.equal(check("BLOG-1: Use @since\n\n* Uses `@since`", "See `#12`\n\n```\n@Test #13\n```\n"), undefined);
+  assert.equal(check("BLOG-1: Bug", "", "https://x"), undefined);
+  assert.match(check("BLOG-12: Bug"), /must start with "BLOG-1: "/);
+  assert.match(check("BLOG-1: Bug", " "), /missing/);
+  assert.match(check("BLOG-1: Bug\n\n* See @ann"), /backticks/);
+  assert.match(check("BLOG-1: Bug", "Like #12"), /backticks/);
 });
 
 /** Asks in a page where the operator answers with the next of `replies`: what they left in the page, and a choice. */

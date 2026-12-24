@@ -19,7 +19,7 @@ const DONE = {
   proof: "A page test",
   watchOut: ["Another test must change"],
   stillApplies: { answer: true, evidence: "CategoriesCode.xml:120" },
-  agreement: { needed: false, exists: false, why: "plain bug", link: "" },
+  agreement: { recommended: false, why: "plain bug", link: "" },
   failingCheck: { possible: true, how: "page test", needsUiTest: false },
   tier: { level: "low", why: "one page" },
   issueFields: { corrections: [], links: [], description: "" },
@@ -88,11 +88,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
-  closing = [], landings = [], builds = {}, closes = [] } = {}) {
+  closing = [], landings = [], builds = {}, closes = [], composed = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
-    commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [] };
+    commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
+    composed: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -107,6 +108,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2 },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
+        publish: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 },
         close: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 } },
       images: ["firefox"],
       allowedAccess: [],
@@ -127,7 +129,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
     readChanges: async () => NEW_TEST,
     sendPatch: async (name, patch) => {
-      assert.match(name, /^factory-blog-272-(check|plan|fix|review|respond)$/);
+      assert.match(name, /^factory-blog-272-(check|plan|fix|review|publish|respond)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
     },
     makeCommit: async ({ message, parent }) => {
@@ -206,16 +208,16 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       seen.checked += 1;
       return verdicts.shift();
     },
-    // Those of the Review and Close stages are not counted: they come with every fix and every merge.
+    // Those of the Review, Publish and Close stages are not counted: they come with every fix and every merge.
     prepare: async (name, { pullRequest }) => {
       seen.hidden.push(pullRequest);
-      if (!/-(review|close)$/.test(name)) seen.prepared += 1;
+      if (!/-(review|publish|close)$/.test(name)) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
     },
     takeRefusals: async () => refusals.splice(0),
-    allowAccess: async (name, { site }) => /-(review|close)$/.test(name) || seen.allowed.push(site),
+    allowAccess: async (name, { site }) => /-(review|publish|close)$/.test(name) || seen.allowed.push(site),
     removeSandbox: async (name) => {
-      if (!/-(review|close)$/.test(name)) seen.removed += 1;
+      if (!/-(review|publish|close)$/.test(name)) seen.removed += 1;
     },
     runSession: async (name, options) => {
       if (name.endsWith("-review")) {
@@ -226,6 +228,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         seen.judged.push(options.prompt);
         return { id: "j", status: "done", costUsd: 0, log: "",
           answer: { outcome: "done", problem: "", needsAccess: [], items: judged.shift() } };
+      }
+      if (name.endsWith("-publish")) {
+        seen.composed.push(options.prompt);
+        const [, data] = /^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(options.prompt) ?? [];
+        const { commitDoes = [], pullRequest } = data ? JSON.parse(data) : {};
+        return { id: "p", status: "done", costUsd: 0, log: "", answer: { outcome: "done", problem: "",
+          commit: `${KEY}: A bug\n\n* ${commitDoes.join("\n* ")}`, body: pullRequest ? "" : `Fixes ${KEY}.`,
+          needsAccess: [], ...composed.shift() } };
       }
       if (name.endsWith("-close")) {
         seen.closes.push(options.prompt);
@@ -398,7 +408,6 @@ test("the script refuses what this version does not take, whatever the session c
     [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /UI test/],
     [{ failingCheck: { possible: false, how: "none", needsUiTest: false } }, /No check/],
     [{ stillApplies: { answer: false, evidence: "fixed" } }, /no longer applies/],
-    [{ agreement: { needed: true, exists: true, why: "API", link: "" } }, /agreement first/],
   ]) {
     const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }] });
     assert.equal(await go({ restart: true }), 0);
@@ -803,7 +812,10 @@ test("the pull request goes out once, with the texts that were shown", async () 
   assert.deepEqual([repository, branch, base, title],
     ["xwiki-contrib/application-blog", KEY, "master", `${KEY}: A bug`]);
   assert.equal(commit, "commit of BLOG-272: A bug");
-  assert.match(body, /browse\/BLOG-272[\s\S]*Corrects the parent[\s\S]*a\.B#delete/);
+  assert.equal(body, "Fixes BLOG-272.\n");
+  // What the texts may say, and nothing of how to write them.
+  assert.match(seen.composed[0], /"commitDoes": \[\s+"Corrects the parent"\s+\][\s\S]*"provenBy": \[\s+"a\.B#delete/);
+  assert.equal(seen.composed.length, 1);
   const again = play({ reviews: [], publishes: [] });
   assert.equal(await again.go(), 0);
   assert.equal(again.seen.published.length, 0);
@@ -836,6 +848,31 @@ test("nothing is published when the fix is not the approved one, or the issue or
   const changed = play();
   await assert.rejects(changed.go(), /not what you approved/);
   for (const { seen } of [closed, other, moved, changed]) assert.equal(seen.published.length, 0);
+});
+
+test("texts that would notify someone go back to the session, and one that fails publishes nothing", async () => {
+  const wrong = { body: "Thanks @ann" };
+  const { seen, go } = accepted({ composed: [wrong, { body: "Thanks `@ann`" }] });
+  assert.equal(await go(), 0);
+  assert.match(seen.composed[1], /in backticks/);
+  assert.equal(seen.published[0].body, "Thanks `@ann`\n");
+  rmSync(join(root, "runs"), { recursive: true });
+  const failed = accepted({ composed: [wrong, wrong] });
+  assert.equal(await failed.go(), 3);
+  assert.equal(failed.seen.published.length, 0);
+  const again = play({ reviews: [] });
+  assert.equal(await again.go(), 0);
+  assert.equal(again.seen.published.length, 1);
+});
+
+test("a recommended proposal is shown to the operator, who may go on without", async () => {
+  const { seen, go } = play({ answers: ["a"], reviews: ["q"],
+    sessions: [{ answer: { ...DONE,
+      agreement: { recommended: true, why: "It adds an API. None found.", link: "" } } }] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.said.includes("Forum: A proposal on the forum is recommended before this change. It adds an API. "
+    + "None found."));
+  assert.equal(saved().outcome.state, "accepted");
 });
 
 test("the operator can go back from the texts to the review", async () => {

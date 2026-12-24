@@ -4,7 +4,7 @@ A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pul
 
 > **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken one issue to a pull request so far, and covers only the Blog and JIRA extensions. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
-**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Publish shows you the commit message and the text of the pull request, then creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory never merges.
+**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory never merges.
 
 ## Run an issue
 
@@ -21,7 +21,7 @@ Claude works on one issue at a time, as a sandbox takes much of the machine. The
 
 It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request. The first time an issue is assigned, it asks whether that is you, and remembers your JIRA username. Then a Claude session reads the code in a sandbox, and explains the bug to a developer who does not know the extension: the background, what goes wrong, an example drawn as a table or as steps, the cause, who is affected and the planned fix. You decide, with its evidence at hand. The plan and the fix are explained the same way, by the rules of `stages/writing.md`. You can answer later: the same command asks again. `run <KEY> --restart` starts afresh, as does *Start again* on the page of a refused issue.
 
-Triage also checks the fields of the issue: type, priority, affects version, component, labels, links, and whether the description is enough to reproduce the bug. It looks for the oldest release with the faulty code, instead of trusting the version in the issue. Once you accept the issue, it shows each correction with its reason, and you choose which ones to make in JIRA. That needs `JIRA_API_TOKEN` in the terminal where you start the factory: it makes them under your name, and the token never enters a sandbox. Without it, you get the list to correct yourself.
+Triage also checks the fields of the issue: type, priority, affects version, component, labels, links, and whether the description is enough to reproduce the bug. It also says when a proposal on the forum is recommended before the change, and whether it found one: you decide whether to go on without. Once you accept the issue, it shows each correction with its reason, and you choose which ones to make in JIRA. That needs `JIRA_API_TOKEN` in the terminal where you start the factory: it makes them under your name, and the token never enters a sandbox. Without it, you get the list to correct yourself.
 
 Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 
@@ -105,6 +105,8 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 
 ## Code
 
+**No XWiki rule here.** A rule that holds beyond the factory, such as which version comes next or how a commit message is written, belongs in the plugin's knowledge base or skills, so that every developer gets it. A stage's prompt says to look it up there. The code holds the facts it measures, what the factory itself requires, and what the operator decides.
+
 | File | Holds |
 |---|---|
 | `lib/sbx.mjs` | The only code that starts `sbx` |
@@ -119,7 +121,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
 | `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
 | `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
-| `lib/publish.mjs` | The texts that go out, and the commit |
+| `lib/publish.mjs`, `stages/publish.md` | The texts that go out, and the commit |
 | `lib/respond.mjs`, `stages/respond.md` | The Respond stage: what came up on the pull request, and what to do |
 | `lib/pull-request.mjs` | Reading the pull request and its builds, adding a commit, replying |
 | `lib/after-merge.mjs` | Where the fix landed, CI on those branches, and the lessons of the run |

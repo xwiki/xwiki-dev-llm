@@ -20,8 +20,8 @@ import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
-  askPublish, askReplies, checkBase, commitMessage, makeCommit, modelName, pullRequestText, sendPullRequest,
-  writeReplies, writeTexts,
+  PUBLISH_ANSWER, askPublish, askReplies, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt,
+  sendPullRequest, writeReplies, writeTexts,
 } from "./publish.mjs";
 import { explainCheck, pushCommit, readPullRequest, sendReply } from "./pull-request.mjs";
 import {
@@ -49,8 +49,8 @@ import {
   readProject,
 } from "./issue-fields.mjs";
 import {
-  TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
-  triagePrompt,
+  TRIAGE_ANSWER, openPullRequests, readIssue, proposalAdvice, refusalFromAnswer, refusalFromFacts,
+  triageDetails, triagePrompt,
 } from "./triage.mjs";
 import {
   addedTests, checkNewTests, modulesOf, olderClasses, problemWithFix, raisedRisk, testFiles, verify,
@@ -386,7 +386,8 @@ async function critique({ term, record, config }, outside) {
 const triageScreen = (answer) => ({
   picture: answer.picture, watchOut: answer.watchOut,
   fields: [["Background", answer.background], ["Problem", answer.problem], ["Cause", answer.cause],
-    ["Affected", answer.affected], ["Fix", answer.fix], ["Proof", answer.proof]],
+    ["Affected", answer.affected], ["Fix", answer.fix], ["Proof", answer.proof],
+    ["Forum", proposalAdvice(answer.agreement)]],
 });
 
 /** Asks whether the factory may take the issue, showing the evidence as often as asked. */
@@ -632,18 +633,61 @@ async function reviewAlone({ term, record, config }, outside) {
   return "sent";
 }
 
+/** The session that writes the texts of the commit and of the pull request, with the fix at hand. */
+async function compose({ term, record, config }, outside) {
+  const { data } = record;
+  const { key, title } = data;
+  const folder = record.path("checkout");
+  const source = await outside.checkout(config.repositories[key.split("-")[0]], folder);
+  const patch = await readFile(record.path("fix.patch"));
+  const { fix: { attempts, result: { answer, checked } }, reproduce } = data.stages;
+  const log = await readFile(record.path(`fix-${attempts}-1.jsonl`), "utf8").catch(() => "");
+  const changes = await outside.readChanges(folder, "HEAD", patch);
+  const url = data.publish?.url;
+  const { type } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
+  const prompt = await publishPrompt({ key, title, type, url, fix: answer, checks: checked.checks,
+    commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,
+    modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))), model: modelName(log) });
+  term.step(`${key}  ${oneLine(title)}\nPublish: preparing the sandbox…`);
+  const name = `factory-${key.toLowerCase()}-publish`;
+  return inSandbox(name, { record, config, folder, url: source }, async () => {
+    await outside.sendPatch(name, patch);
+    const result = await stageSession({
+      term, record, config, id: "publish", label: "Publish", name, prompt, schema: PUBLISH_ANSWER, tools: READ_TOOLS,
+      check: (texts) => {
+        const problem = problemWithTexts(texts, { key, url });
+        return problem && { problem };
+      },
+    }, outside);
+    return result.stopped ? result : { ...result, of: hash(patch) };
+  }, outside);
+}
+
+/**
+ * Writes the texts, unless they are there for this fix already: the operator may have edited them. Resolves to false
+ * when the session did not finish.
+ */
+async function writeUp({ term, record, config }, outside) {
+  const { data } = record;
+  const fixId = hash(await readFile(record.path("fix.patch")));
+  if (data.publish?.fix === fixId) return true;
+  if (data.stages.publish?.result?.of !== fixId) delete data.stages.publish?.result;
+  if (!await finishStage({ term, record, config, id: "publish", label: "Publish", run: compose }, outside)) {
+    return false;
+  }
+  await writeTexts(record, data.stages.publish.result.answer, fixId);
+  return true;
+}
+
 /** Publishes the approved fix, once the operator agrees to the texts. Resolves to "sent", "later" or "back". */
 async function publish({ term, record, config }, outside) {
   const { data } = record;
   const repository = config.repositories[data.key.split("-")[0]];
   const fix = await readFile(record.path("fix.patch"));
   if (hash(fix) !== data.review.approved.fix) throw new Error("fix.patch is not what you approved: review it again");
-  const { fix: { attempts, result: { answer, checked } }, reproduce } = data.stages;
-  const log = await readFile(record.path(`fix-${attempts}-1.jsonl`), "utf8").catch(() => "");
   if (data.publish?.url) {
     await writeReplies(record);
-    await writeTexts(record, { commit: commitMessage({ key: data.key, title: data.title,
-      changes: data.respond?.done ?? [answer.change], model: modelName(log) }) }, hash(fix));
+    if (!await writeUp({ term, record, config }, outside)) return "later";
     return askPublish({ term, record, repository }, outside);
   }
   term.step("Publish: checking that nothing changed since…");
@@ -657,13 +701,8 @@ async function publish({ term, record, config }, outside) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
   }
-  const folder = record.path("checkout");
-  const changes = await outside.readChanges(folder, "HEAD", fix);
-  await writeTexts(record, {
-    commit: commitMessage({ key: data.key, title: issue.title, changes: [answer.change], model: modelName(log) }),
-    body: pullRequestText({ key: data.key, fix: answer, checks: checked.checks, proof: reproduce.result.answer.tests,
-      modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))) }),
-  }, hash(fix));
+  data.title = issue.title;
+  if (!await writeUp({ term, record, config }, outside)) return "later";
   return askPublish({ term, record, repository }, outside);
 }
 

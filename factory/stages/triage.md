@@ -5,13 +5,13 @@ The issue is between the two marker lines at the end, with what the fields of it
 Find out, from the code and not from the issue's word:
 
 1. **Does it still apply** to this code? Name the file and line that show it.
-2. **Is agreement needed, and does it exist?** A plain bug needs none. A change to an API or to how a feature is meant to work needs an agreement, usually a forum.xwiki.org topic: read it whole, since the issue may say less than was agreed.
+2. **Is a proposal on the forum recommended, and is there one?** Search the knowledge base for when a change deserves one. This is advice: the operator judges, and may go on without. Say in `why` what recommends it and whether you found one, in one or two sentences. When there is one, give its address in `link`, and read it whole, since the issue may say less than was agreed.
 3. **Can a check fail today** because of it? Say which kind of test, and where it would go. `needsUiTest` is true when only a test driving a browser could show it.
 4. **Which tier?** `high` for any of these, named in `kinds`: a public API or anything Revapi checks (`api`), a move to a legacy module (`legacy`), a data migration, or what an existing one writes (`migration`), a new UI or a change to how the UI is meant to work (`ui`), a security problem (`security`), more than one repository (`repositories`), a refactoring needed first (`refactoring`). Otherwise `low`, with no kind. The operator approves a plan before a high-risk change is written.
 
 5. **Are its fields in JIRA right?** Follow `kb/servers/jira.md#Issue-field conventions` and `kb/conventions/versioning.md#Affected version of an issue` of the plugin's knowledge base. In `issueFields`:
    - `corrections`: each field that is empty and should not be, or is wrong. `values` replaces the whole field, so repeat what must stay. Take versions, components, types and priorities only from `project`, as written there. Leave out a field that is right, or that you are not sure of.
-   - The affects version of a bug: look for the faulty code itself in the tags of the releases, which the checkout has, and give the oldest release with it. The version in the issue is often only the one its reporter ran.
+   - For the affects version, the checkout has the tags of the releases.
    - `links`: each issue that its text names, or that caused it, and that `links` lacks.
    - `description`: what a developer would miss to reproduce the bug; empty when nothing is missing.
 

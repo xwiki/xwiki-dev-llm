@@ -1,5 +1,6 @@
-// The Publish stage: the commit and the pull request, made from the run record, and sent only as the operator
-// approved them. No session runs here: what goes out is what the earlier stages said and the checks measured.
+// The Publish stage: the commit and the pull request, sent only as the operator approved them. A session writes their
+// texts by the rules of the plugin, from what the earlier stages said and the checks measured.
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,16 +8,23 @@ import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
+import { brief, stageRules } from "./writing.mjs";
 
-const CREDIT = "🤖 Generated with [Claude Code](https://claude.com/claude-code), "
-  + "in a run of the XWiki software factory.";
+const text = { type: "string" };
+const object = (properties) =>
+  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+
+export const PUBLISH_ANSWER = object({
+  outcome: { type: "string", enum: ["done", "blocked"] },
+  problem: brief,
+  commit: text,
+  body: text,
+  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+});
 
 /** GitHub notifies the owner of any `@name`, and links any `#123` to an unrelated pull request, unless in backticks. */
 export const quiet = (text) => text.split(/(`[^`\n]*`)/).map((part, i) => i % 2 === 1 ? part
   : part.replace(/(?<![\w/`])(@[A-Za-z][\w-]*|#\d+\b)/g, "`$1`")).join("");
-
-const line = (text) => quiet(oneLine(text, 1000));
-const bullets = (texts) => texts.map((text) => `* ${line(text)}`).join("\n");
 
 /** The name of the model that wrote the fix, such as "Claude Opus 5.6", from the log of its session. */
 export function modelName(log) {
@@ -26,51 +34,27 @@ export function modelName(log) {
   return `Claude ${name[0].toUpperCase()}${name.slice(1)} ${[major, minor].filter(Boolean).join(".")}`;
 }
 
-/** `changes` are what this commit does: the title is the issue's, so all the commits of a fix have the same. */
-export const commitMessage = ({ key, title, changes, model }) =>
-  `${key}: ${oneLine(title)}\n\n${bullets(changes)}\n\nCo-Authored-By: ${model} <noreply@anthropic.com>\n`;
+/** What the session is asked, from what the stages said of the fix and what the factory measured. */
+export async function publishPrompt({ key, title, type, url, fix, commitDoes, checks, proof, modules, model }) {
+  const { change, effect, watchOut, changedTests, functionalTests } = fix;
+  const marker = `DATA-${randomUUID()}`;
+  const facts = { issue: { key, title, type }, pullRequest: url ?? "", commitDoes,
+    fix: { change, effect, watchOut, changedTests }, provenBy: proof.map((test) => named(test)), checks,
+    commands: [`mvn clean install -Plegacy,quality${modules[0] === "." ? "" : ` -pl ${modules.join(",")} -am`}`,
+      ...functionalTests.map(({ module, select }) =>
+        `mvn clean install -Plegacy,docker,integration-tests -pl ${module} -am '-Dit.test=${select}'`)],
+    writtenBy: model, how: "in a run of the XWiki software factory, reviewed by its operator" };
+  return `${await stageRules("publish")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
+}
 
-/** The text of the pull request, with the headings of the template that xwiki-contrib's repositories share. */
-export function pullRequestText({ key, fix, checks, proof, modules }) {
-  const tests = [...fix.changedTests].map(({ path, why }) => `\`${path.split("/").at(-1)}\` changed: ${why}`);
-  const clarifications = [...tests, ...fix.watchOut];
-  const builds = [`mvn clean install -Plegacy,quality${modules[0] === "." ? "" : ` -pl ${modules.join(",")} -am`}`,
-    ...fix.functionalTests.map(({ module, select }) =>
-      `mvn clean install -Plegacy,docker,integration-tests -pl ${module} -am '-Dit.test=${select}'`)];
-  return `# Jira URL
-
-https://jira.xwiki.org/browse/${key}
-
-# Changes
-
-## Description
-
-${bullets([fix.change, fix.effect])}
-
-## Clarifications
-
-${clarifications.length > 0 ? bullets(clarifications) : "None."}
-
-# Screenshots & Video
-
-None.
-
-# Executed Tests
-
-${bullets([`These tests fail without the change, on the assertion that shows the bug: ${
-    proof.map((test) => `\`${named(test)}\``).join(", ")}`, ...checks])}
-
-\`\`\`
-${builds.join("\n")}
-\`\`\`
-
-# Expected merging strategy
-
-* Prefers squash: Yes
-* Backport on branches: None
-
-${CREDIT}
-`;
+/** Why the texts cannot go out as they are; undefined when they can. The rest is for the operator to judge. */
+export function problemWithTexts({ commit, body }, { key, url }) {
+  if (!commit.startsWith(`${key}: `)) return `The commit message must start with "${key}: ".`;
+  if (!url && !body.trim()) return "The text of the pull request is missing.";
+  // Its first line is never read as a mention, and a block of code neither.
+  const read = [commit.split("\n").slice(1).join("\n"), body].join("\n").replace(/^```[^]*?^```/gm, "");
+  return quiet(read) === read ? undefined
+    : "GitHub would notify someone or link an unrelated pull request: put each `@name` and `#123` in backticks.";
 }
 
 /**
@@ -291,12 +275,11 @@ export async function writeReplies(record) {
   await record.save();
 }
 
-/** Writes the texts of the run, unless they are there for this fix already: the operator may have edited them. */
+/** Writes the texts of the run for the fix `fixId`. An empty `body` is that of a pull request already open. */
 export async function writeTexts(record, { commit, body }, fixId) {
   const { data } = record;
-  if (data.publish?.fix === fixId) return;
-  await writeFile(record.path(COMMIT.file), commit);
-  if (body !== undefined) await writeFile(record.path(BODY.file), body);
+  await writeFile(record.path(COMMIT.file), `${commit.trimEnd()}\n`);
+  if (body) await writeFile(record.path(BODY.file), `${body.trimEnd()}\n`);
   data.publish = { ...data.publish, fix: fixId };
   await record.save();
 }
