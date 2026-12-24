@@ -1,0 +1,32 @@
+// When a single decision of the operator is enough: they see the finished fix with its proof, and the factory then
+// publishes it, merges it once its checks pass, and closes the issue. What is not usual still gets a full review.
+import { hasPlan, isHigh } from "./plan.mjs";
+import { buildFiles } from "./review.mjs";
+import { openFindings } from "./reviewer.mjs";
+
+const isTest = (path) => path.includes("src/test/");
+
+/** Whether the work can start without asking, from what the Triage says. */
+export const startsAlone = ({ oneDecision }, { tier, agreement }) =>
+  Boolean(oneDecision) && !isHigh(tier) && !agreement.recommended;
+
+/** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
+export function whyLook({ oneDecision }, data, changes) {
+  const { answer } = data.stages.fix.result;
+  const lines = changes.filter(({ path }) => !isTest(path))
+    .reduce((sum, { added, removed }) => sum + added.length + removed.length, 0);
+  return [
+    [hasPlan(data), "It is a high-risk change."],
+    [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
+    [data.reviewer?.proof?.matches === false, "The reviewer doubts that the test shows the reported bug."],
+    [openFindings(data.reviewer?.findings ?? []).some(({ severity }) => severity === "important"),
+      "The reviewer found something important that is not corrected."],
+    [answer.changedTests.length > 0, "It changes an existing test."],
+    [buildFiles(changes).length > 0, "It changes how the project is built."],
+    [lines > oneDecision.codeLines, `It changes ${lines} lines outside the tests.`],
+    [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
+  ].filter(([applies]) => applies).map(([, why]) => why);
+}
+
+/** Whether the operator let the factory merge the fix that is approved now. */
+export const mayMerge = ({ review }) => Boolean(review?.approved?.merge);

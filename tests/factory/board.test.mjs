@@ -41,7 +41,8 @@ function keep(key, data) {
 async function open() {
   const outside = {
     now: Date.now, root, operator: async () => "Op", jiraUser: async () => undefined,
-    readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, allowedAccess: [], images: [],
+    readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
+      allowedAccess: [], images: [],
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
     openPullRequests: async () => [],
@@ -187,6 +188,7 @@ test("the board has what others may see, and nothing else", () => {
     outcome: { state: "accepted" }, review: { comments: "private" } };
   const phase = { text: "Reproduce: Claude is working…", since: 5 };
   assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
+    operatorMs: 0, answers: 0,
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5 });
   const published = { ...data, publish: { url: "u", fix: "1", sent: "1" }, review: { approved: {} },
     stages: { triage: { result: {} }, reproduce: { result: { answer: { outcome: "done" } } }, fix: { result: {} },
@@ -198,4 +200,35 @@ test("the board has what others may see, and nothing else", () => {
   assert.equal(ended("closed").status, "done");
   assert.deepEqual([ended("merged", {}).column, ended("merged", {}).status], ["after", "watching"]);
   assert.equal(ended("merged", { done: "now" }).status, "done");
+});
+
+test("no other issue starts while as many as allowed are under way", async () => {
+  const stopped = { respond: { stopped: true }, publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] } };
+  for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) keep(key, stopped);
+  keep("BLOG-4", { outcome: { state: "refused" } });
+  keep("BLOG-5", { publish: { ended: "merged" }, after: { done: "now" } });
+  await open();
+  const refused = await post("start", { key: "BLOG-6" });
+  assert.equal(refused.status, 400);
+  assert.match(await refused.text(), /3 issues are under way \(BLOG-1, BLOG-2, BLOG-3\)/);
+  assert.equal(existsSync(folder("BLOG-6")), false);
+  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "x" });
+  await board("BLOG-2 stopped, BLOG-3 stopped, BLOG-4 done, BLOG-5 done");
+  assert.equal((await post("start", { key: "BLOG-6" })).status, 204);
+  await atWork();
+  sessions.shift()();
+  await first("board", (data) => statuses(data).includes("BLOG-6 stopped"));
+});
+
+test("the time that the operator spends on a run is counted, and never more than they can have", async () => {
+  keep("BLOG-1", { stages: { triage: TRIAGED } });
+  await open();
+  const { question } = await first("state", (state) => state.question, "BLOG-1");
+  assert.equal((await post("attention", { run: "BLOG-1", ms: 12_000 })).status, 204);
+  for (const ms of [9e9, -5, "x"]) await post("attention", { run: "BLOG-1", ms });
+  await post("answer", { run: "BLOG-1", id: question.id, choice: "q", attention: 3000 });
+  const { runs } = await board("BLOG-1 stopped");
+  assert.deepEqual([runs[0].operatorMs, runs[0].answers], [45_000, 1]);
+  assert.equal(saved("BLOG-1").operatorMs, 45_000);
 });

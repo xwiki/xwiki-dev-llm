@@ -13,17 +13,20 @@ import { checkIsolation } from "./isolation.mjs";
 import {
   PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
 } from "./plan.mjs";
+import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
 import { takeTurn, withClones } from "./queue.mjs";
-import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./record.mjs";
+import { archiveRecord, checkKey, factoryRoot, openRecord, tooMany, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
   PUBLISH_ANSWER, askPublish, askReplies, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt,
-  sendPullRequest, writeReplies, writeTexts,
+  readTexts, sendPullRequest, writeReplies, writeTexts,
 } from "./publish.mjs";
-import { explainCheck, pushCommit, readPullRequest, sendReply } from "./pull-request.mjs";
+import {
+  explainCheck, jenkinsBuild, mergePullRequest, pushCommit, readPullRequest, sendReply,
+} from "./pull-request.mjs";
 import {
   RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, overall, problemWithAnswer, respondPrompt,
   toItems,
@@ -148,7 +151,8 @@ export const world = {
   sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy: inClone(openCopy), readEdits,
   showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
-  sendPullRequest, readPullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply, operator,
+  sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
+  operator,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
   readClosing, createVersion, readLanding, checkBranch,
 };
@@ -441,6 +445,11 @@ async function showFix(term, record, { answer, checked }) {
     files: [["Details", "fix.md"], ["The fix", "fix.patch"]],
   });
   if (term.page) return;
+  const { look } = record.data;
+  if (look?.length > 0) {
+    term.say("\n  Why it needs your full review");
+    for (const why of look) term.item(why);
+  }
   if (answer.replies?.length > 0) {
     term.say("\n  What was asked");
     for (const { comment, reply } of answer.replies) term.item(`${comment}: ${reply}`);
@@ -486,13 +495,14 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
  * Corrects the issue in JIRA as the operator decides. Resolves to the exit code when they decide later: a wrong field
  * never stops a run by itself.
  */
-async function correctFields({ term, record }, outside) {
+async function correctFields({ term, record, agreed = false }, outside) {
   const { data } = record;
   const { changes = [] } = data.stages.triage.result.fields ?? {};
   if (changes.length === 0 || data.corrected) return undefined;
   let problem;
   for (;;) {
-    const chosen = await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem });
+    const chosen = agreed && !problem && outside.canCorrect() ? changes
+      : await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem });
     if (!chosen) return 3;
     try {
       if (chosen.length > 0) {
@@ -528,6 +538,10 @@ async function decide({ term, record, config }, outside) {
     if (result.answer) term.say(`\n  Details: ${record.path("triage.md")}`);
     return 0;
   }
+  if (!data.outcome && startsAlone(config, result.answer)) {
+    data.outcome = { state: "accepted", by: "factory" };
+    await record.save();
+  }
   if (!data.outcome) {
     const choice = await askTriage(term, record, result);
     if (choice === undefined || choice === "q") {
@@ -538,6 +552,8 @@ async function decide({ term, record, config }, outside) {
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
     await record.save();
   }
+  // What the operator has not seen yet is shown to them with the fix.
+  if (data.outcome.by === "factory") return undefined;
   if (data.outcome.state === "accepted") return correctFields({ term, record }, outside);
   term.say(`\n${data.key} is refused.`);
   return 0;
@@ -689,7 +705,7 @@ async function publish({ term, record, config }, outside) {
   if (data.publish?.url) {
     await writeReplies(record);
     if (!await writeUp({ term, record, config }, outside)) return "later";
-    return askPublish({ term, record, repository }, outside);
+    return askPublish({ term, record, repository, agreed: mayMerge(data) }, outside);
   }
   term.step("Publish: checking that nothing changed since…");
   // Days can pass before the operator answers.
@@ -702,9 +718,20 @@ async function publish({ term, record, config }, outside) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
   }
-  data.title = issue.title;
+  if (data.title !== issue.title) {
+    data.title = issue.title;
+    if (mayMerge(data)) {
+      // The operator agreed to texts with another title.
+      delete data.review.approved.merge;
+      delete data.publish.fix;
+      delete data.stages.publish.result;
+      await record.save();
+    }
+  }
+  const agreed = mayMerge(data);
+  if (await correctFields({ term, record, agreed }, outside) === 3) return "later";
   if (!await writeUp({ term, record, config }, outside)) return "later";
-  return askPublish({ term, record, repository }, outside);
+  return askPublish({ term, record, repository, agreed }, outside);
 }
 
 /** The session that judges what came up on the pull request, with the fix at hand. */
@@ -855,8 +882,16 @@ async function repair({ term, record, config }, outside) {
     }
     let decision = "approved";
     if (!data.review?.approved) {
+      if (config.oneDecision) {
+        const changes = await outside.readChanges(record.path("checkout"), "HEAD",
+          await readFile(record.path("fix.patch")));
+        data.look = whyLook(config, data, changes);
+        await record.save();
+      }
+      const texts = data.look?.length === 0;
+      if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, data.stages.fix.result);
-      decision = await reviewFix({ term, record }, outside);
+      decision = await reviewFix({ term, record, texts: texts && await readTexts(record) }, outside);
     }
     // A fix that the comments did not change has nothing to send but its replies.
     if (decision === "approved" && hash(await readFile(record.path("fix.patch"))) === data.publish?.sent) {
@@ -880,6 +915,36 @@ const WATCHED = {
   green: "Watching the pull request: its checks pass. It waits for a review or the merge…",
   red: "Watching the pull request: a check is red, and you decided what to do about it…",
 };
+const TO_MERGE = {
+  ...WATCHED,
+  pending: "Watching the pull request: its automated checks are running. It is merged once they pass…",
+  green: "Watching the pull request: it is merged once ci.xwiki.org has built it…",
+};
+
+/** Merges what the operator approved. Resolves to "merged", or to "again" or "later", as they want, when it fails. */
+async function merge({ term, record, repository, number, commit }, outside) {
+  const { data } = record;
+  const { url } = data.publish;
+  term.step("Merging the pull request: its checks pass…");
+  let problem;
+  try {
+    await outside.mergePullRequest({ repository, number, commit });
+    return "merged";
+  } catch (error) {
+    problem = error.message;
+  }
+  // The merge itself can have worked, or someone else did it.
+  const now = await outside.readPullRequest({ repository, number }).catch(() => undefined);
+  if (now && now.state !== "open") return "merged";
+  term.say(`\nIt could not be merged: ${oneLine(problem)}\n${url}`);
+  const choice = await term.ask(`${data.key}: what about the merge?`,
+    { t: "try again", y: "leave the merge to me", q: "decide later" }, { view: "respond" });
+  if (choice === "y") {
+    delete data.review.approved.merge;
+    await record.save();
+  }
+  return choice === "y" || choice === "t" ? "again" : "later";
+}
 
 /**
  * Watches the pull request until something new happens there. Resolves to undefined when the run has work, or to the
@@ -893,6 +958,7 @@ async function watch({ term, record, config }, outside) {
   const state = data.respond ??= { handled: [], rounds: {} };
   delete state.stopped;
   let shown;
+  let merged;
   let unread = 0;
   // A text that differs each time, such as an error with the number of its request, needs a `topic` to be shown once.
   const show = async (text, tell, topic = text) => {
@@ -937,6 +1003,12 @@ async function watch({ term, record, config }, outside) {
       }
       const news = findNews({ checks, comments }, state);
       if (news.red.length + news.comments.length > 0) {
+        if (mayMerge(data)) {
+          // They agreed to the merge without knowing this.
+          delete data.review.approved.merge;
+          await record.save();
+          await term.tell(`${data.key}: something new came up on the pull request, so it is not merged by itself`);
+        }
         await show("Watching the pull request: reading what is new there…");
         const red = await Promise.all(news.red.map(async (check) =>
           ({ ...check, explained: await outside.explainCheck(check, base) }))).catch(async ({ message }) => {
@@ -955,11 +1027,29 @@ async function watch({ term, record, config }, outside) {
         }
       } else {
         const now = overall(checks);
-        if (["green", "red"].includes(now)) wait = QUIET_MS;
-        await show(WATCHED[now], now === "green" && "the checks of the pull request pass");
+        const mine = mayMerge(data);
+        // A quick check can pass before the build has even started.
+        if (mine && now === "green" && checks.some(({ url }) => jenkinsBuild(url, base)) && merged !== head) {
+          const done = await merge({ term, record, repository, number, commit: head }, outside);
+          if (done === "later") return 3;
+          // GitHub can take a moment to show it.
+          if (done === "merged") merged = head;
+          continue;
+        }
+        if (["green", "red"].includes(now) && !mine) wait = QUIET_MS;
+        await show((mine ? TO_MERGE : WATCHED)[now],
+          now === "green" && !mine && "the checks of the pull request pass");
       }
     }
-    const choice = await term.pause(wait, { r: "check now", q: "stop watching" });
+    const choice = await term.pause(wait,
+      { r: "check now", ...mayMerge(data) ? { y: "leave the merge to me" } : {},
+        ...!mayMerge(data) && data.look?.length === 0 ? { m: "merge it once its checks pass" } : {},
+        q: "stop watching" });
+    if (choice === "y" || choice === "m") {
+      if (choice === "m") data.review.approved.merge = true;
+      else delete data.review.approved.merge;
+      await record.save();
+    }
     if (choice === "q") {
       // The board does not watch it again by itself when it is started again.
       state.stopped = true;
@@ -1069,8 +1159,11 @@ async function closeIssue({ term, record, config }, outside) {
       after.notes = notes;
       return true;
     }
-    const chosen = await askFields({ term, key: data.key, changes, notes, canWrite: outside.canCorrect(), problem,
-      merged: true });
+    // The operator agreed to it with the fix, as long as it replaces nothing that a person wrote.
+    const agreed = mayMerge(data) && !after.others && !problem && outside.canCorrect()
+      && changes.every(({ field, from }) => field === "fix" || from.length === 0);
+    const chosen = agreed ? changes : await askFields({ term, key: data.key, changes, notes,
+      canWrite: outside.canCorrect(), problem, merged: true });
     if (!chosen) return false;
     try {
       if (chosen.length > 0) {
@@ -1242,6 +1335,8 @@ export async function runIssue(key, given, { restart = false, careful = false } 
   return withLock(async () => {
     const config = await outer.readConfig();
     if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
+    const problem = await tooMany(key, config.maxUnderWay, outer.root);
+    if (problem) throw new Error(problem);
     if (restart) await archiveRecord(key, outer.root);
     const record = await openRecord(key, outer.root);
     const { data } = record;

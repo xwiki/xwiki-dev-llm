@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, toJira } from "./board.js";
+import { drawBoard, mine, toJira } from "./board.js";
 
 {
   const $ = (id) => document.getElementById(id);
@@ -155,6 +155,20 @@ import { drawBoard, toJira } from "./board.js";
     return changes.length + wrong.length > 0 ? part("To correct in JIRA", list([...changes.map(said), ...wrong])) : [];
   }
 
+  /** The tests that show the bug: they were run on the code without the fix. */
+  const proofs = () => (state.results.reproduce?.answer?.tests ?? []).map(({ class: name, method }) =>
+    `Fails without the fix, and passes with it: \`${name.split(".").at(-1)}#${method}\``);
+
+  /** What the factory does by itself once the operator agrees. */
+  const next = ({ commit, body }) => [
+    ...part("What the factory then does", list([
+      "It opens the pull request under your name, with the texts below.",
+      "It merges it once ci.xwiki.org has built it and every check passes. A red check, a comment or a change by "
+        + "someone else cancels that.",
+      "It fills in the fix version, the tests and the documentation fields in JIRA, then closes the issue. It asks you "
+        + "when there is a choice."]), more("Commit message", commit), more("Text of the pull request", body)),
+    ...state.corrected ? [] : inJira(state.results.triage?.fields)];
+
   const VIEWS = {
     triage: ({ answer, refusal, fields: jira } = {}) => {
       if (!answer) return refusal && [el("h2", "The factory does not take it"), el("p", refusal)];
@@ -217,22 +231,27 @@ import { drawBoard, toJira } from "./board.js";
         `${state.proof.matches ? "The test shows the reported bug." : "It doubts the test."} ${state.proof.why}`),
     ],
     decision: () => {
-      const answer = state.results.fix?.answer;
+      const { answer, checked } = state.results.fix ?? {};
+      const { texts, choices } = state.question ?? {};
+      const once = Boolean(choices?.m);
       return answer && [
-        el("h2", "Is this fix right?"), ...explain("Background", answer.background),
+        el("h2", once ? "Merge this fix once its checks pass?" : "Is this fix right?"),
+        ...state.look?.length > 0 ? part("Why it needs your full review", list(state.look)) : [],
+        ...explain("Background", answer.background),
         ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
         picture(answer.picture),
-        ...watchOut(answer.watchOut), ...part("The reviewer", ...findings()), el("div", [], "ask"),
+        ...watchOut(answer.watchOut), ...once ? part("What proves it", list([...proofs(), ...checked.checks])) : [],
+        ...part("The reviewer", ...findings()), el("div", [], "ask"), ...once ? next(texts) : [],
         ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
         ...part("The change", diff("fix.patch")),
       ];
     },
     publish: () => {
-      if (state.question?.texts && current() === "publish") return publishing("Publish this fix?");
+      if (state.question?.fields && current() === "publish") return publishing("Publish this fix?");
       return state.url && [el("h2", "Published"), link(state.url)];
     },
     respond: () => {
-      if (state.question?.texts) return publishing("Send these replies?");
+      if (state.question?.fields) return publishing("Send these replies?");
       const asked = state.question?.view === "respond";
       return state.url && [
         asked && el("h2", "What to do about this?"), link(state.url), asked && el("div", [], "ask"),
@@ -276,7 +295,7 @@ import { drawBoard, toJira } from "./board.js";
       && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(id).value]));
     try {
       const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run: state.key, id: state.question.id, values, ...answer }) });
+        body: JSON.stringify({ run: state.key, id: state.question.id, values, attention: taken(), ...answer }) });
       if (!ok) $("status").textContent = "The factory did not take this answer. Was it already answered?";
     } catch {
       $("status").textContent = "The factory did not get your answer. Is it still running?";
@@ -336,7 +355,8 @@ import { drawBoard, toJira } from "./board.js";
     const running = shown === now && state.steps.some(({ state: at }) => at === "running");
     toJira($("key"), state.key);
     $("title").textContent = state.title ?? "XWiki software factory";
-    $("spent").textContent = `$${state.costUsd.toFixed(2)} spent, ${Math.round(state.activeMs / 60_000)} min of work`;
+    $("spent").textContent = `$${state.costUsd.toFixed(2)} spent, ${Math.round(state.activeMs / 60_000)} min of work, ${
+      mine(state)}`;
     let mark = "…";
     if (state.question) mark = "● Your turn:";
     else if (state.ended) mark = "■";
@@ -354,8 +374,8 @@ import { drawBoard, toJira } from "./board.js";
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
       after } = state;
-    const mine = shown === now && [question?.id, state.notes];
-    const key = JSON.stringify([shown, running, mine, results, found, comments, outcome, url, ended, pull, came,
+    const asked = shown === now && [question?.id, state.notes];
+    const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
       corrected, after]);
     if (key === drawn) return;
     drawn = key;
@@ -394,6 +414,28 @@ import { drawBoard, toJira } from "./board.js";
     }
   }
 
+  // The time the operator spends on the question of this page: it counts while the page has the focus, until they have
+  // not touched anything for a minute.
+  let attention = 0;
+  let touched = Date.now();
+  for (const type of ["pointermove", "pointerdown", "keydown", "wheel", "scroll"]) {
+    addEventListener(type, () => {
+      touched = Date.now();
+    }, { passive: true, capture: true });
+  }
+  function taken() {
+    const ms = attention;
+    attention = 0;
+    return ms;
+  }
+  function attend() {
+    if (state?.question && document.hasFocus() && Date.now() - touched < 60_000) attention += 1000;
+    if (attention >= 10_000) {
+      fetch("attention", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run: state.key, ms: taken() }) }).catch(() => {});
+    }
+  }
+
   const add = (line) => {
     // A new phase starts from nothing.
     progress = line.kind === "phase" ? undefined : line.progress ?? progress;
@@ -403,6 +445,7 @@ import { drawBoard, toJira } from "./board.js";
   function connect() {
     events?.close();
     const key = location.hash.slice(1);
+    taken();
     state = undefined;
     chosen = undefined;
     drawn = undefined;
@@ -477,5 +520,6 @@ import { drawBoard, toJira } from "./board.js";
   });
   addEventListener("hashchange", connect);
   setInterval(tick, 1000);
+  setInterval(attend, 1000);
   connect();
 }

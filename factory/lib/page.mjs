@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { live } from "./live.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
+import { countTime } from "./record.mjs";
 import { run } from "./sbx.mjs";
 import { notify, plain } from "./terminal.mjs";
 
@@ -21,6 +22,8 @@ const HEADERS = {
 };
 const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
+/** The browser says it more often than that. */
+const MAX_ATTENTION_MS = 30_000;
 
 /** The steps of a run and where it is, from its record. `doing` is "running", "waiting" or "ended". */
 export function steps(data, doing) {
@@ -71,7 +74,8 @@ export function summary(data, { question, ended, phase, offer }) {
     text = data.respond?.stopped ? "not watched" : "Open it to see why";
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
-  return { key, title, costUsd, operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,
+  return { key, title, costUsd, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
+    operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,
     since: phase.since };
 }
 
@@ -113,9 +117,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   const state = () => {
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
-      after } = data();
+      after, operatorMs = 0, answers = [], look } = data();
     return {
-      key, title, costUsd, activeMs, steps: steps(data(), doing()), notes, question, phase, ended, outcome,
+      key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, steps: steps(data(), doing()), notes,
+      question, phase, ended, outcome,
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
@@ -135,8 +140,14 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   live.on("activity", hear);
 
+  /** The operator read this page, or used it, during `ms`. It is saved with what comes next. */
+  const attend = (ms) => {
+    if (record && Number.isFinite(ms)) countTime(record.data, ms, MAX_ATTENTION_MS);
+  };
+
   /** Takes an answer from the browser. Resolves to whether it was one to what is asked now. */
-  const answer = async ({ id, choice, text, values }) => {
+  const answer = async ({ id, choice, text, values, attention }) => {
+    attend(attention);
     if (offer?.id === id && Object.hasOwn(offer.choices, choice)) {
       accept(choice);
       return true;
@@ -194,6 +205,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     key,
     state,
     answer,
+    attend,
     activity: () => activity,
     refused: () => data().outcome?.state === "refused",
     summary: () => summary({ ...data(), key }, { question, ended, phase, offer }),
@@ -292,6 +304,10 @@ export async function openPages({ single, start, log = console.log, tell = notif
       const problem = await start(String(body.key ?? "").trim().toUpperCase());
       return response.writeHead(problem ? 400 : 204, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" })
         .end(problem);
+    }
+    if (name === "attention") {
+      runs.get(body.run ?? single)?.attend(body.ms);
+      return response.writeHead(204, HEADERS).end();
     }
     const taken = name === "answer" && await runs.get(body.run ?? single)?.answer(body);
     return response.writeHead(taken ? 204 : 409, HEADERS).end();

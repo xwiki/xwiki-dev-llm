@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  explainCheck, jenkinsBuild, pushCommit, readChecks, readComments, readPullRequest, sendReply,
+  explainCheck, jenkinsBuild, mergePullRequest, pushCommit, readChecks, readComments, readPullRequest, sendReply,
 } from "../../factory/lib/pull-request.mjs";
 import {
   findNews, itemsPrompt, keepAnswers, overall, problemWithAnswer, replyAbout, toItems,
@@ -180,4 +180,16 @@ test("a reply goes in its thread, or quotes what it answers, and says it is co-w
   const credit = "PS: This post was co-written with Claude Code.";
   assert.deepEqual(calls, [["repos/x/y/pulls/3/comments/4/replies", `Done.\n\n${credit}`],
     ["repos/x/y/issues/3/comments", `> Rename it\n\nDone.\n\n${credit}`]]);
+});
+
+test("the merge is of the commit that was approved, and says why it failed", async () => {
+  const asked = [];
+  const merge = (code) => mergePullRequest({ repository: "x/y", number: 7, commit: "abc" }, async (...call) => {
+    asked.push(call.slice(0, 2));
+    return { code, stdout: "", stderr: "Head branch was modified\n" };
+  });
+  await merge(0);
+  assert.deepEqual(asked, [["gh", ["pr", "merge", "7", "--repo", "x/y", "--squash", "--delete-branch",
+    "--match-head-commit", "abc"]]]);
+  await assert.rejects(merge(1), /Head branch was modified/);
 });

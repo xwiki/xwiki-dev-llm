@@ -20,6 +20,10 @@
     "budgetUsd": 25,
     "activeMinutes": 180
   },
+  "maxUnderWay": 5,
+  "oneDecision": {
+    "codeLines": 40
+  },
   "stages": {
     "triage": {
       "model": "opus",

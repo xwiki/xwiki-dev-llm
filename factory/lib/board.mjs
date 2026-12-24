@@ -1,30 +1,16 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
-import { readdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { runIssue, world } from "./issue-run.mjs";
 import { openPages } from "./page.mjs";
-import { archiveRecord, checkKey, openRecord, withLock } from "./record.mjs";
+import { archiveRecord, checkKey, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
 
 const finished = ({ outcome, publish, after }) =>
   outcome?.state === "refused" || publish?.ended === "closed" || Boolean(after?.done);
 
-/** The keys of the runs kept in `root`, without those that were set aside. */
-async function keptRuns(root) {
-  const names = await readdir(join(root, "runs")).catch(() => []);
-  return names.filter((name) => {
-    try {
-      return existsSync(join(root, "runs", checkKey(name), "run.json"));
-    } catch {
-      return false;
-    }
-  }).sort();
-}
-
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
   const { root } = outside;
-  const { repositories } = await outside.readConfig();
+  const { repositories, maxUnderWay } = await outside.readConfig();
   const active = new Set();
 
   /** One that was refused can be tried again: the issue may have changed. */
@@ -75,6 +61,8 @@ export async function openBoard(options = {}, outside = world) {
     if (!repositories[key.split("-")[0]]) {
       return `The factory does not cover ${key}, only the projects ${Object.keys(repositories).join(", ")}.`;
     }
+    const problem = await tooMany(key, maxUnderWay, root);
+    if (problem) return problem;
     go(key);
     return undefined;
   };

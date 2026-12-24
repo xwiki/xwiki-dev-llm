@@ -1,7 +1,8 @@
 // The run record: a folder per run holding `run.json` and what each stage left. It alone is enough to go on
 // after a stop, so `run.json` is always a complete, readable file.
 import { randomUUID } from "node:crypto";
-import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { link, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { workRoot } from "../../xwiki/scripts/state-dir.mjs";
 
@@ -121,4 +122,38 @@ export async function withLock(action, root = factoryRoot(), name = "lock") {
   } finally {
     await rm(file, { force: true });
   }
+}
+
+/** The keys of the runs kept in `root`, without those that were set aside. */
+export async function keptRuns(root) {
+  const names = await readdir(join(root, "runs")).catch(() => []);
+  return names.filter((name) => {
+    try {
+      return existsSync(join(root, "runs", checkKey(name), "run.json"));
+    } catch {
+      return false;
+    }
+  }).sort();
+}
+
+/**
+ * Why no run can start on `key`: as many issues as `most` are under way, and each one takes the operator's attention
+ * until it is merged. Undefined when it can, or when it is under way itself.
+ */
+export async function tooMany(key, most, root = factoryRoot()) {
+  if (!most) return undefined;
+  const states = await Promise.all((await keptRuns(root)).map(async (name) => {
+    const { outcome, publish } = await readFile(join(root, "runs", name, "run.json"), "utf8").then(JSON.parse)
+      .catch(() => ({}));
+    return { name, over: outcome?.state === "refused" || Boolean(publish?.ended) };
+  }));
+  const going = states.filter(({ over }) => !over).map(({ name }) => name);
+  return going.length < most || going.includes(key) ? undefined
+    : `${going.length} issues are under way (${going.join(", ")}), the most that the factory takes at once. Get one `
+      + "merged, or take it off the board, before you start another.";
+}
+
+/** Adds to the time that the operator spent on the run: at most `most` at once, as they may have left the screen. */
+export function countTime(data, ms, most) {
+  if (ms > 0) data.operatorMs = (data.operatorMs ?? 0) + Math.min(ms, most);
 }

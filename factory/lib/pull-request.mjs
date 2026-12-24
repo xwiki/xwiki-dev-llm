@@ -134,6 +134,13 @@ export async function pushCommit({ checkout, branch, commit, previous }, runner 
     `${commit}:refs/heads/${branch}`], { timeout: 300_000 }, runner);
 }
 
+/** Merges the pull request as one commit, only if its last commit is still `commit`, and deletes its branch. */
+export async function mergePullRequest({ repository, number, commit }, runner = run) {
+  const { code, stderr } = await runner("gh", ["pr", "merge", String(number), "--repo", repository, "--squash",
+    "--delete-branch", "--match-head-commit", commit], {});
+  if (code !== 0) throw new Error(`gh pr merge failed: ${stderr.toString().trim()}`);
+}
+
 /** Answers a comment, in its thread when it is on a line. Resolves to the reply's id, as readComments gives it. */
 export async function sendReply({ repository, number, comment, text }, runner = run) {
   const inline = comment.thread !== undefined;
