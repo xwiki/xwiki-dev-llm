@@ -5,6 +5,7 @@ description: Draft, post or edit a topic or reply on forum.xwiki.org — brainst
 
 The forum is reached through the plugin's `discourse` MCP. Its write tools exist only when a forum
 credential is set (see `kb/servers/index.md`); without one, give the developer the draft to paste.
+Whether a change needs a topic at all: `kb/processes/forum-agreement.md`.
 
 ## Category, tag and title
 

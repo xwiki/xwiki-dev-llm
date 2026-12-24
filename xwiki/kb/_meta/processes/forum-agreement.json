@@ -1,0 +1,49 @@
+{
+  "file": {
+    "questions": [
+      "Do I need to post on the forum before starting this change, or can I just open a PR?",
+      "Does adding a new public API or a new module need a community proposal first?",
+      "When is a committer vote required, and when is it enough to just go ahead?",
+      "What is lazy consensus, and what do I owe if someone objects after I merge?",
+      "Will my change that breaks existing behavior need the other committers' sign-off?"
+    ],
+    "aliases": [
+      "lazy consensus",
+      "RFC",
+      "forum proposal",
+      "committer vote",
+      "consensus before merging"
+    ]
+  },
+  "sections": {
+    "When to ask for the other committers' agreement (proposal, vote, lazy consensus)": {
+      "questions": [
+        "Before I start a big change, should I ask the other committers on the forum or just do it?",
+        "Is a forum proposal needed for a new feature, a new UI design, or a behavior change?",
+        "When does a change need a formal vote, and when is lazy consensus enough?",
+        "If I merge without asking and someone objects, what am I expected to do?",
+        "When is a formal committer vote required for a change, as opposed to a forum proposal?"
+      ],
+      "aliases": [
+        "lazy consensus",
+        "forum proposal",
+        "committer vote",
+        "formal vote",
+        "committer voting"
+      ]
+    }
+  },
+  "proposed": {
+    "related": [
+      "processes/release.md",
+      "conventions/backward-compatibility.md",
+      "processes/contrib-projects.md"
+    ],
+    "applies-to": []
+  },
+  "source_hash": "41cb4311549b8038694cf1c2e3c790804b25b176911b7688b1b74629ac5b54a7",
+  "file_hash": "63482afbcec41ddd70292c7d31ab6fe14d4064222d8d2a65e0399ef84906f28a",
+  "section_hashes": {
+    "When to ask for the other committers' agreement (proposal, vote, lazy consensus)": "c7f2c687f2323aeac32754d400969cc185a07d7f324bc0ef6a6c71b3f438524b"
+  }
+}
