@@ -98,7 +98,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
-  merges = [], shows = [], broken = [], unattached = [] } = {}) {
+  merges = [], shows = [], broken = [], unattached = [], unloaded } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -194,7 +194,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     sendPullRequest: async ({ bodyFile, checkout, pictures, ...sent }) => {
       seen.uploaded.push(...pictures.map((path) => path.replace(join(root, "runs", KEY), "")));
       seen.published.push({ ...sent, body: readFileSync(bodyFile, "utf8") });
-      return "https://github.com/x/y/pull/1";
+      return { url: "https://github.com/x/y/pull/1", problem: unloaded };
     },
     limitPatch: async () => "the new test",
     comparePatches: async () => "what changed",
@@ -533,6 +533,14 @@ test("the pictures are taken again for a corrected fix, and not for one that use
     answers: ["a"], reviews: ["q"], fixes: [[...NEW_TEST, change("a/src/main/java/A.java", "M")]] });
   assert.equal(hidden.seen.shows.length, 0);
   assert.equal(saved().stages.show, undefined);
+});
+
+test("the operator is told when the pull request lacks a picture", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["a"], publishes: ["p"],
+    unloaded: "after.png: HTTP 502" });
+  assert.match(saved().publish.notUploaded, /does not show every screenshot \(after\.png: HTTP 502\)\. Add them/);
+  assert.ok(seen.said.some((text) => text?.includes("HTTP 502")));
+  assert.deepEqual(saved().publish.pictures, { attached: 2 });
 });
 
 test("the fix is published even when JIRA refuses the pictures", async () => {

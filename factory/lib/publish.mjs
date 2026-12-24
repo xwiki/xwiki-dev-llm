@@ -118,7 +118,7 @@ export async function checkBase({ checkout, commit }, runner = run) {
  * Pushes the commit to the new branch `branch`, and opens the pull request. Each half is skipped when it was already
  * done, so that a run stopped in between can go on. `earlier` holds the commits it made before this one, which the
  * branch can have when only its pull request failed. `pictures` are the files that its text shows. Resolves to the pull
- * request's URL.
+ * request's `url`, with the `problem` when some of them could not be uploaded.
  */
 export async function sendPullRequest({ checkout, repository, commit, branch, base, title, bodyFile, earlier = [],
   pictures = [] },
@@ -138,16 +138,18 @@ export async function sendPullRequest({ checkout, repository, commit, branch, ba
     if (stderr.includes("unknown flag: --attach")) {
       throw new Error("Publishing the screenshots needs version 2.99 or later of gh: update it, then try again");
     }
+    const text = stdout.toString().trim();
     // It exists even when a picture could not be uploaded.
-    if (args[0] === "create" && PULL_REQUEST.test(stdout)) return stdout.toString().trim();
-    if (code !== 0) throw new Error(`gh pr ${args[0]} failed: ${stderr.trim()}`);
-    return stdout.toString().trim();
+    const made = args[0] === "create" && PULL_REQUEST.test(text);
+    if (code !== 0 && !made) throw new Error(`gh pr ${args[0]} failed: ${stderr.trim()}`);
+    return { text, problem: code === 0 ? undefined : oneLine(stderr, 300) };
   };
-  const [open] = JSON.parse(await gh("list", "--head", branch, "--state", "open", "--json", "url"));
-  if (open) return open.url;
-  const created = await gh("create", "--head", branch, "--base", base, "--title", title, "--body-file", bodyFile,
-    ...pictures.flatMap((picture) => ["--attach", picture]));
-  return created.split("\n").at(-1);
+  const [open] = JSON.parse(
+    (await gh("list", "--head", branch, "--state", "open", "--json", "url")).text);
+  if (open) return { url: open.url };
+  const { text, problem } = await gh("create", "--head", branch, "--base", base, "--title", title,
+    "--body-file", bodyFile, ...pictures.flatMap((picture) => ["--attach", picture]));
+  return { url: PULL_REQUEST.exec(text)?.[0].trim() ?? text.split("\n").at(-1), problem };
 }
 
 const PULL_REQUEST = /^https:\/\/github\.com\/\S+\/pull\/\d+\s*$/m;
@@ -264,12 +266,18 @@ export async function askPublish({ term, record, repository, agreed = false }, o
   if (problem) term.say(`\n${problem} The commit goes out, but the conflict must be solved before the merge.`);
   if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous });
   else {
-    publish.url = await outside.sendPullRequest({ checkout, repository, commit: publish.commit, branch: key, base,
-      earlier: publish.earlier,
+    const { url, problem: failed } = await outside.sendPullRequest({
+      checkout, repository, commit: publish.commit, branch: key, base, earlier: publish.earlier,
       title: texts.commit.split("\n")[0], bodyFile: record.path(BODY.file),
       // The operator may have taken one out of the text.
       pictures: pictures.filter((picture) => texts.body.includes(`](${inBody(picture)})`))
         .map((picture) => record.path(inBody(picture))) });
+    publish.url = url;
+    if (failed) {
+      publish.notUploaded = `The pull request does not show every screenshot (${failed}). Add them yourself, from ${
+        record.path("shots")}`;
+      term.say(`\n${publish.notUploaded}`);
+    }
   }
   publish.commits = [...publish.commits ?? [], publish.commit];
   publish.sent = publish.fix;

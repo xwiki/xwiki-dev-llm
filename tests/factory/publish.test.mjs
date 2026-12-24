@@ -77,11 +77,11 @@ test("a next commit goes on top of the last one, fetched when the clone does not
 
 test("the branch is created and the pull request opened, once even when the run stopped in between", async () => {
   const commit = await makeCommit({ checkout, fix, message: "BLOG-1: Bug" });
-  assert.equal(await send(commit), "https://github.com/x/y/pull/1");
+  assert.equal((await send(commit)).url, "https://github.com/x/y/pull/1");
   assert.equal(git(server, "rev-parse", "BLOG-1"), commit);
   assert.equal(git(server, "log", "--format=%s", "master"), "Start");
   open = ["https://github.com/x/y/pull/1"];
-  assert.equal(await send(commit), open[0]);
+  assert.equal((await send(commit)).url, open[0]);
   assert.equal(calls.filter((args) => args[1] === "create").length, 1);
 });
 
@@ -103,8 +103,8 @@ test("the pictures go with the pull request, which counts as open even when one 
   await sendPullRequest(asked, runner);
   assert.deepEqual(calls.at(-1).slice(-6),
     ["--attach", "/run/shots/a.png", "--attach", "/run/shots/b.png", "--repo", "x/y"]);
-  assert.equal(await sendPullRequest(asked, failing("https://github.com/x/y/pull/2\n", "upload failed")),
-    "https://github.com/x/y/pull/2");
+  assert.deepEqual(await sendPullRequest(asked, failing("https://github.com/x/y/pull/2\n", "upload failed")),
+    { url: "https://github.com/x/y/pull/2", problem: "upload failed" });
   await assert.rejects(sendPullRequest(asked, failing("", "unknown flag: --attach\n\nUsage:")), /2\.99 or later/);
   await assert.rejects(sendPullRequest(asked, failing("", "no rights")), /gh pr create failed: no rights/);
 });
@@ -201,7 +201,7 @@ async function publishFromPage(replies) {
     makeCommit: async ({ message }) => message, checkBase: async () => ({ base: "master", problem: "" }),
     sendPullRequest: async ({ commit, title, bodyFile }) => {
       sent.push([commit, title, readFileSync(bodyFile, "utf8")]);
-      return "url";
+      return { url: "url" };
     } });
   return { result, shown, sent, saved: readFileSync(path("commit-message.txt"), "utf8") };
 }

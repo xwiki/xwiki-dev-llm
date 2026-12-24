@@ -86,7 +86,8 @@ import { drawBoard, mine, toJira } from "./board.js";
       ...views.flatMap(({ title, look, before, after }) => [el("p", look),
         el("div", [shot(before, title, "without the fix"), shot(after, title, "with the fix")], "shots")]),
       ...seen.length > 0 ? [el("p", "Seen in XWiki on the way:"), list(seen)] : [],
-      state.url && views.length > 0 && el("p", "The pull request keeps the screenshots it was opened with."));
+      state.url && views.length > 0
+        && el("p", state.notUploaded ?? "The pull request keeps the screenshots it was opened with."));
   }
   const watchOut = (texts) => texts?.length > 0 ? part("Watch out", list(texts)) : [];
   const duration = (ms) => {
@@ -329,7 +330,8 @@ import { drawBoard, mine, toJira } from "./board.js";
     },
     publish: () => {
       if (state.question?.fields && current() === "publish") return publishing("Publish this fix?");
-      return state.url && [el("h2", "Published"), link(state.url), state.pictures && el("p",
+      return state.url && [el("h2", "Published"), link(state.url),
+        state.notUploaded && el("p", state.notUploaded), state.pictures && el("p",
         state.pictures.problem ?? `Its ${state.pictures.attached} screenshots are on the issue in JIRA too.`)];
     },
     respond: () => {

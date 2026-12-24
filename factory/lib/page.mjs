@@ -129,7 +129,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer), talk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
-      pictures: publish?.pictures, shown: shown(data()),
+      pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>
         ({ ...branch, text: describeBranch(branch) })) },
       items: respond?.items ?? respond?.last, offer, now: Date.now(),
