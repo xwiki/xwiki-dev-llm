@@ -2,11 +2,16 @@
 // another session, then by the operator, the pull request, and what comes up there.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { FIX_ANSWER, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
+import {
+  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
+} from "./plan.mjs";
 import { hidePullRequest } from "./policy.mjs";
+import { takeTurn, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
@@ -36,18 +41,23 @@ import { runSession, sendPlugin } from "./session.mjs";
 import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
+import { askFields, correctIssue, fieldsToCorrect, readProject } from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
   triagePrompt,
 } from "./triage.mjs";
 import {
-  addedTests, checkNewTests, modulesOf, problemWithFix, raisedTier, testFiles, verify,
+  addedTests, checkNewTests, modulesOf, olderClasses, problemWithFix, raisedRisk, testFiles, verify,
 } from "./verify.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
 const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
-/** How often the pull request is read while nothing happens there. */
+/** How often the pull request is read while its checks run. */
 const WATCH_MS = 60_000;
+/** How often it is read once they ended: each read takes some of the requests GitHub allows the operator in an hour. */
+const QUIET_MS = 300_000;
+/** How long to leave GitHub alone when it refuses more requests. */
+const LIMITED_MS = 600_000;
 /** How often a red build is read before Claude looks at it without its log: half an hour, for a server that is off. */
 const MAX_UNREAD = 30;
 const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
@@ -112,13 +122,28 @@ async function prepare(name, { folder, url, plugin = true, pullRequest }) {
   }
 }
 
+/** Who answers for the run: the name their commits have. */
+const operator = async () =>
+  (await run("git", ["config", "user.name"])).stdout.toString().trim() || userInfo().username;
+
+/** `action`, while no other run uses the clone behind its checkout. */
+const inClone = (action) => (...args) => withClones(() => action(...args), factoryRoot());
+
+const JIRA_USER = join(factoryRoot(), "jira-user");
+/** The operator's name in JIRA, once they told it. */
+const jiraUser = async () => existsSync(JIRA_USER) ? (await readFile(JIRA_USER, "utf8")).trim() : undefined;
+const keepJiraUser = (name) => writeFile(JIRA_USER, `${name}\n`);
+
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
-  now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, checkout, prepare,
+  now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, prepare,
+  checkout: inClone(checkout),
   takeRefusals, allowAccess, runSession, removeSandbox, takePatch, readChanges, sendPatch,
-  sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy, readEdits, showDiff, openEditor,
-  editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit, checkBase, sendPullRequest, readPullRequest,
-  explainCheck, pushCommit, sendReply,
+  sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy: inClone(openCopy), readEdits,
+  showDiff, openEditor,
+  editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
+  sendPullRequest, readPullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply, operator,
+  jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -139,7 +164,18 @@ async function triage({ term, record, config }, outside) {
   const repository = config.repositories[data.key.split("-")[0]];
   const issue = await outside.readIssue(data.key);
   const pullRequests = issue ? await outside.openPullRequests(data.key, repository) : [];
-  const refusal = refusalFromFacts(issue, pullRequests, process.env.XWIKI_FACTORY_JIRA_USER);
+  let me = await outside.jiraUser();
+  // Asked only when nothing else refuses the issue.
+  if (issue?.assignee && !me && !refusalFromFacts(issue, pullRequests, issue.assignee)) {
+    const choice = await term.ask(`${data.key}: it is assigned to ${oneLine(issue.assignee)}. Is that you?`,
+      { y: "yes, remember it", n: "no" });
+    if (choice === undefined) return { stopped: "It waits for your answer about who has the issue." };
+    if (choice === "y") {
+      me = issue.assignee;
+      await outside.keepJiraUser(me);
+    }
+  }
+  const refusal = refusalFromFacts(issue, pullRequests, me);
   if (refusal) return { refusal };
   data.title = issue.title;
   await writeFile(record.path("issue.json"), `${JSON.stringify(issue, null, 2)}\n`);
@@ -147,10 +183,13 @@ async function triage({ term, record, config }, outside) {
   const folder = record.path("checkout");
   const url = await outside.checkout(repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
-  const prompt = await triagePrompt(issue);
-  return inSandbox(name, { record, config, folder, url }, () => stageSession({
+  const project = await outside.readProject(data.key.split("-")[0]);
+  const prompt = await triagePrompt(issue, project);
+  const result = await inSandbox(name, { record, config, folder, url }, () => stageSession({
     term, record, config, id: "triage", label: "Triage", name, prompt, schema: TRIAGE_ANSWER, tools: READ_TOOLS,
   }, outside), outside);
+  if (result.stopped) return result;
+  return { ...result, fields: fieldsToCorrect(issue, project, result.answer.issueFields) };
 }
 
 /** Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. */
@@ -191,6 +230,34 @@ async function reproduce({ term, record, config }, outside) {
   }, outside), outside);
 }
 
+/** The approved plan, as the stages that follow it get it; undefined when the change needs none. */
+const approvedPlan = ({ plan, stages }) => {
+  if (!plan?.approved) return undefined;
+  const { outcome, needsAccess, tier, ...answer } = stages.plan.result.answer;
+  return { ...answer, kinds: plan.approved.kinds, operatorAsked: plan.asked };
+};
+
+/** The Plan stage of a high-risk change. Nothing it writes is kept. */
+async function plan({ term, record, config }, outside) {
+  const { data } = record;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
+  const prompt = await planPrompt({
+    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
+    risk: riskOf(data), previous: data.plan?.previous,
+  }, data.plan?.asked);
+  const patch = await readFile(record.path(data.review?.sentPatch ?? "reproduce.patch"));
+  term.step(`${data.key}  ${oneLine(data.title)}\nPlan: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-plan`;
+  return inSandbox(name, { record, config, folder, url }, async () => {
+    if (patch.length > 0) await outside.sendPatch(name, patch);
+    return stageSession({
+      term, record, config, id: "plan", label: "Plan", name, prompt, schema: PLAN_ANSWER, tools: READ_TOOLS,
+    }, outside);
+  }, outside);
+}
+
 async function fix({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
@@ -202,30 +269,44 @@ async function fix({ term, record, config }, outside) {
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const prompt = await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
-    previous,
+    plan: approvedPlan(data), previous,
     // The operator's last review is in `sent`, unless the reviewer sent the fix back since.
   }, sent && { ...sent, before: askedBefore(data.review).slice(0, sent.findings || sent.items ? undefined : -1) });
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
-  /** Proves again, on the unfixed code, a test that the review changed. Resolves to the problem, if any. */
+  /** Proves the bug again, on the unfixed code, when the file of its test changed. Resolves to the problem, if any. */
   const proveAgain = async ({ base, patch, changes, round }) => {
     const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
     term.step("Fix: checking that the changed test of the bug still fails without the fix…");
     const { problem } = await inCleanSandbox({ record, folder, url, patch: tests, logName: `fix-red-${round}.log` },
-      (clean) => outside.checkRed(clean, reproduced.tests, addedTests(changes, reproduced.tests)), outside);
-    if (problem) return `You changed the Reproduce test, and it no longer proves the bug. ${problem}`;
+      (clean) => outside.checkRed(clean, reproduced.tests,
+        [...addedTests(changes, reproduced.tests), ...olderClasses(proven)]), outside);
+    if (problem) return `You changed the file of the Reproduce test, and it no longer proves the bug. ${problem}`;
     await writeFile(record.path("reproduce.patch"), tests);
     proven = changes.filter(({ path }) => proven.some((file) => file.path === path));
     return undefined;
   };
   const check = async (answer, { base, round }) => {
-    if (answer.outcome === "cannot") return { stop: `It could not be fixed: ${answer.problem}` };
+    const allowed = data.plan?.approved?.kinds;
+    const replan = (risk) => {
+      reopenPlan(data, risk);
+      return { stop: `It needs a plan that you approve. ${risk.why}` };
+    };
+    if (answer.outcome === "cannot" && !allowed && !isHigh(answer.tier)) {
+      return { stop: `It could not be fixed: ${answer.problem}` };
+    }
     const { patch, changes } = await outside.takePatch(name, base, folder);
     await writeFile(record.path("fix.patch"), patch);
-    const raised = raisedTier({ changes, answer });
-    if (raised) return { stop: `The change is high risk, which this version does not take. ${raised}` };
-    const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent) })
+    const raised = raisedRisk({ changes, answer, allowed });
+    if (raised) {
+      const cannot = notTaken(raised.kinds);
+      return cannot ? { stop: `${cannot} ${raised.why}` } : replan(raised);
+    }
+    if (answer.outcome === "cannot") {
+      return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
+    }
+    const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data) })
       ?? (proofChanged(changes, proven) ? await proveAgain({ base, patch, changes, round }) : undefined);
     if (problem) return { problem };
     const hasPom = (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
@@ -273,7 +354,7 @@ async function critique({ term, record, config }, outside) {
     evidence: {
       testsOfTheBug: proof.answer.tests, failuresBeforeTheFix: proof.checked.failures, checks: checked.checks,
     },
-    operatorAsked: askedBefore(data.review),
+    operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     ...before ? {
       earlier: { findings: reviewer.findings, authorSays: fixed.replies ?? [] },
       changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
@@ -296,21 +377,24 @@ async function critique({ term, record, config }, outside) {
 }
 
 const triageScreen = (answer) => ({
-  fields: [["Problem", answer.problem], ["Fix", answer.fix], ["Proof", answer.proof]], watchOut: answer.watchOut,
+  picture: answer.picture, watchOut: answer.watchOut,
+  fields: [["Background", answer.background], ["Problem", answer.problem], ["Cause", answer.cause],
+    ["Affected", answer.affected], ["Fix", answer.fix], ["Proof", answer.proof]],
 });
 
 /** Asks whether the factory may take the issue, showing the evidence as often as asked. */
-async function askTriage(term, record, answer) {
+async function askTriage(term, record, { answer, fields }) {
   showResult(term, record, {
     ...triageScreen(answer),
-    headline: `The factory can take it. Risk: ${answer.tier.level}. Spent: ${spent(record.data)}.`,
+    headline: `The factory can take it. Risk: ${answer.tier.level}${
+      isHigh(answer.tier) ? ", so you approve a plan before any code" : ""}. Spent: ${spent(record.data)}.`,
   });
   const { key } = record.data;
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
       { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" }, q: "decide later" }, { view: "triage" });
     if (choice !== "d") return choice;
-    for (const [title, text] of triageDetails(answer)) {
+    for (const [title, text] of triageDetails(answer, fields)) {
       term.say();
       term.title(`  ${title}`);
       term.block(text);
@@ -333,7 +417,9 @@ async function showReproduce(term, record, { answer, checked }) {
 async function showFix(term, record, { answer, checked }) {
   const { reviewer } = record.data;
   const screen = {
-    fields: [["Change", answer.change], ["Effect", answer.effect], ["Checked", checked.checks.join(" ")]],
+    picture: answer.picture,
+    fields: [["Background", answer.background], ["Change", answer.change], ["Effect", answer.effect],
+      ["Checked", checked.checks.join(" ")]],
     watchOut: [
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
       ...answer.watchOut,
@@ -370,12 +456,16 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     await record.save();
     if (left.length > 0) return false;
   }
-  state.attempts += 1;
-  await record.save();
-  const result = await stage({ term, record, config }, outside);
+  if (!await outside.mayWork(label)) return false;
+  const result = await atWork(async () => {
+    state.attempts += 1;
+    await record.save();
+    return stage({ term, record, config }, outside);
+  }, { term, label }, outside);
   if (!result.stopped) state.result = result;
   await record.save();
-  if (result.stopped) {
+  if (result.stopped && id === "fix" && mustPlan(data)) term.step(`Fix: ${result.stopped}`);
+  else if (result.stopped) {
     term.say();
     term.title(`${data.key}  ${label} stopped`);
     term.block(result.stopped);
@@ -384,13 +474,40 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
   return !result.stopped;
 }
 
+/**
+ * Corrects the issue in JIRA as the operator decides. Resolves to the exit code when they decide later: a wrong field
+ * never stops a run by itself.
+ */
+async function correctFields({ term, record }, outside) {
+  const { data } = record;
+  const { changes = [] } = data.stages.triage.result.fields ?? {};
+  if (changes.length === 0 || data.corrected) return undefined;
+  let problem;
+  for (;;) {
+    const chosen = await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem });
+    if (!chosen) return 3;
+    try {
+      if (chosen.length > 0) {
+        term.step("Triage: correcting the issue in JIRA…");
+        await outside.correctIssue(data.key, chosen);
+      }
+      data.corrected = chosen.map(({ text }) => text);
+      await record.save();
+      return undefined;
+    } catch (error) {
+      problem = oneLine(error.message);
+    }
+  }
+}
+
 /** The Triage and the operator's decision. Resolves to the exit code when the run goes no further. */
 async function decide({ term, record, config }, outside) {
   const { data } = record;
   if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)) return 3;
   const { result } = data.stages.triage;
   if (result.answer) {
-    await writePage(record, "triage.md", { ...triageScreen(result.answer), details: triageDetails(result.answer) });
+    await writePage(record, "triage.md", { ...triageScreen(result.answer),
+      details: triageDetails(result.answer, result.fields) });
   }
   const refusal = result.refusal ?? refusalFromAnswer(result.answer);
   if (refusal) {
@@ -404,7 +521,7 @@ async function decide({ term, record, config }, outside) {
     return 0;
   }
   if (!data.outcome) {
-    const choice = await askTriage(term, record, result.answer);
+    const choice = await askTriage(term, record, result);
     if (choice === undefined || choice === "q") {
       if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
@@ -413,7 +530,7 @@ async function decide({ term, record, config }, outside) {
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
     await record.save();
   }
-  if (data.outcome.state === "accepted") return undefined;
+  if (data.outcome.state === "accepted") return correctFields({ term, record }, outside);
   term.say(`\n${data.key} is refused.`);
   return 0;
 }
@@ -447,6 +564,44 @@ async function prove({ term, record, config }, outside) {
   }
   await record.save();
   return choice === "e" ? 0 : 3;
+}
+
+/**
+ * Has a high-risk change planned, as often as the operator sends the plan back. Resolves to the exit code when the run
+ * goes no further, and to undefined once the fix can be written.
+ */
+async function agreeOnPlan({ term, record, config }, outside) {
+  const { data } = record;
+  while (mustPlan(data)) {
+    if (!await finishStage({ term, record, config, id: "plan", label: "Plan", run: plan }, outside)) return 3;
+    const { answer } = data.stages.plan.result;
+    const risk = riskOf(data);
+    const cannot = answer.outcome === "cannot" ? "No plan was found." : notTaken(risk.kinds);
+    const screen = { ...planScreen(answer), details: planDetails(answer, risk) };
+    await writePage(record, "plan.md", screen);
+    showResult(term, record, { ...screen, files: [["Details", "plan.md"]],
+      headline: cannot ?? `High risk: ${risk.what.join(", and ") || risk.why.at(-1)}. Spent: ${spent(data)}.` });
+    const choice = await term.ask(`${data.key}: ${cannot ? "what to do without a plan" : "approve this plan"}?`, {
+      ...cannot ? {} : { a: "approve" }, s: "send back",
+      // One that is published is ended on its pull request.
+      ...data.publish?.url ? {} : { r: "stop here for good" }, q: "decide later" }, { view: "plan" });
+    if (choice === "a") {
+      data.plan = { ...data.plan, approved: { kinds: risk.kinds, by: data.operator, at: new Date().toISOString() } };
+    } else if (choice === "s") {
+      const wrong = await term.line("What is wrong with the plan? ", { cancel: true });
+      if (!wrong) continue;
+      data.plan = { ...data.plan, previous: answer, asked: [...data.plan?.asked ?? [], wrong] };
+      delete data.stages.plan.result;
+    } else if (choice === "r") {
+      data.outcome = { state: "refused", by: "operator", late: true, reason: await term.line("Why? ") ?? "" };
+    } else {
+      if (!term.page) term.say("\nRun the same command when you want to answer.");
+      return 3;
+    }
+    await record.save();
+    if (choice === "r") return 0;
+  }
+  return undefined;
 }
 
 /**
@@ -490,7 +645,7 @@ async function publish({ term, record, config }, outside) {
     JSON.parse(await readFile(record.path("issue.json"), "utf8"))];
   const pullRequests = await outside.openPullRequests(data.key, repository);
   const mine = data.publish?.commit ? [] : pullRequests;
-  const refusal = refusalFromFacts(issue, mine, process.env.XWIKI_FACTORY_JIRA_USER ?? before.assignee);
+  const refusal = refusalFromFacts(issue, mine, await outside.jiraUser() ?? before.assignee);
   if (refusal) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
@@ -628,7 +783,12 @@ async function repair({ term, record, config }, outside) {
   };
   for (;;) {
     if (data.respond?.items && await respond({ term, record, config }, outside) === "later") return later();
-    if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) return 3;
+    const stopped = await agreeOnPlan({ term, record, config }, outside);
+    if (stopped !== undefined) return stopped;
+    if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) {
+      if (mustPlan(data)) continue;
+      return 3;
+    }
     keepAnswers(data.respond, data.stages.fix.result.answer);
     await record.save();
     if (!data.review?.approved) {
@@ -681,20 +841,30 @@ async function watch({ term, record, config }, outside) {
   const { publish: published } = data;
   const number = Number(/\/pull\/(\d+)$/.exec(published.url)[1]);
   const state = data.respond ??= { handled: [], rounds: {} };
+  delete state.stopped;
   let shown;
   let unread = 0;
-  const show = async (text, tell) => {
-    if (text === shown) return;
-    shown = text;
+  // A text that differs each time, such as an error with the number of its request, needs a `topic` to be shown once.
+  const show = async (text, tell, topic = text) => {
+    if (topic === shown) return;
+    shown = topic;
     term.step(text);
     if (tell) await term.tell(`${data.key}: ${tell}`);
   };
   for (;;) {
     let pull;
+    let wait = WATCH_MS;
     try {
       pull = await outside.readPullRequest({ repository, number });
     } catch (error) {
-      await show(`Watching the pull request: it could not be read, trying again… (${oneLine(error.message)})`);
+      if (/rate limit/i.test(error.message)) {
+        wait = LIMITED_MS;
+        await show("Watching the pull request: your GitHub account made too many requests, trying again every "
+          + `${LIMITED_MS / 60_000} minutes…`);
+      } else {
+        await show(`Watching the pull request: it could not be read, trying again… (${oneLine(error.message)})`,
+          undefined, "unread");
+      }
     }
     if (pull) {
       const { state: at, head, checks, comments, base } = pull;
@@ -731,51 +901,89 @@ async function watch({ term, record, config }, outside) {
         }
       } else {
         const now = overall(checks);
+        if (["green", "red"].includes(now)) wait = QUIET_MS;
         await show(WATCHED[now], now === "green" && "the checks of the pull request pass");
       }
     }
-    const choice = await term.pause(WATCH_MS, { r: "check now", q: "stop watching" });
-    if (choice === "q") return 3;
+    const choice = await term.pause(wait, { r: "check now", q: "stop watching" });
+    if (choice === "q") {
+      // The board does not watch it again by itself when it is started again.
+      state.stopped = true;
+      await record.save();
+      return 3;
+    }
   }
 }
 
-/** Takes the factory's lock, waiting for another run when `patient`. */
-async function atWork(action, { term, patient }, outside) {
-  for (;;) {
+/** Does the work of a stage when its turn comes. */
+async function atWork(action, { term, label }, outside) {
+  let told = false;
+  const { result, left } = await takeTurn(async () => {
+    term.working?.(true);
     try {
-      return await withLock(action, outside.root);
-    } catch (error) {
-      if (error.code !== "BUSY" || !patient) throw error;
+      return await action();
+    } finally {
+      term.working?.(false);
     }
-    term.step("Another run is at work: this one goes on after it…");
-    if (await term.pause(WATCH_MS, { r: "try now", q: "stop here" }) === "q") return 3;
-  }
+  }, { root: outside.root, wait: async (ready) => {
+    if (!told) term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
+    told = true;
+    return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
+  } });
+  return left ? { stopped: "You stopped it before its turn came." } : result;
+}
+
+/** The same `term`, which keeps in the record who answered what, and when. */
+function keepingAnswers(term, record, { onAnswer }) {
+  const keep = async (question, answer) => {
+    if (answer === undefined) return answer;
+    onAnswer();
+    record.data.answers = [...record.data.answers ?? [],
+      { question: oneLine(question), answer: oneLine(answer), by: record.data.operator, at: new Date().toISOString() }];
+    await record.save();
+    return answer;
+  };
+  return { ...term,
+    ask: async (title, choices, ...rest) => {
+      const choice = await term.ask(title, choices, ...rest);
+      await keep(title, choices[choice]);
+      return choice;
+    },
+    line: async (prompt, ...rest) => keep(prompt, await term.line(prompt, ...rest)) };
 }
 
 /**
- * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. Resolves to the exit code:
- * 0 when the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator. While it
- * only watches the pull request, another run can work.
+ * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. With `careful`, it asks before the
+ * first work that costs something, unless the operator has answered it before that. Resolves to the exit code: 0 when
+ * the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator.
  */
-export async function runIssue(key, term, { restart = false } = {}, outside = world) {
+export async function runIssue(key, given, { restart = false, careful = false } = {}, outer = world) {
   checkKey(key);
   return withLock(async () => {
-    const config = await outside.readConfig();
+    const config = await outer.readConfig();
     if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
-    if (restart) await archiveRecord(key, outside.root);
-    const record = await openRecord(key, outside.root);
-    term.follow?.(record);
-    const context = { term, record, config };
+    if (restart) await archiveRecord(key, outer.root);
+    const record = await openRecord(key, outer.root);
     const { data } = record;
+    data.operator ??= await outer.operator();
+    given.follow?.(record);
+    let agreed = !careful;
+    const agree = () => {
+      agreed = true;
+    };
+    const term = keepingAnswers(given, record, { onAnswer: agree });
+    const outside = { ...outer, mayWork: async (label) => agreed
+      || await term.ask(`${key}: go on with ${label}?`, { g: "go on", q: "not now" }) === "g" };
+    const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
     for (;;) {
-      const code = await atWork(async () =>
-        await decide(context, outside) ?? await prove(context, outside) ?? repair(context, outside),
-      { term, patient: Boolean(data.publish?.url) }, outside);
+      const code = await decide(context, outside) ?? await prove(context, outside) ?? await repair(context, outside);
       if (code !== undefined) return code;
+      // What comes up from now on is what the operator lets it watch for.
+      agree();
       const end = await watch(context, outside);
       if (end !== undefined) return end;
     }
-  }, outside.root, join("runs", `${key}.lock`));
+  }, outer.root, join("runs", `${key}.lock`));
 }

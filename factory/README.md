@@ -4,29 +4,37 @@ A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pul
 
 > **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken one issue to a pull request so far, and covers only the Blog and JIRA extensions. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
-**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Publish shows you the commit message and the text of the pull request, then creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. Nothing else is written outside your machine, and the factory never merges.
+**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Publish shows you the commit message and the text of the pull request, then creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. It can also correct the fields of the issue in JIRA, as you decide. Nothing else is written outside your machine, and the factory never merges.
 
 ## Run an issue
 
 ```
 node factory/factory.mjs template   # once, and when it says the template is out of date
-node factory/factory.mjs run BLOG-272
+node factory/factory.mjs
 ```
 
-A page opens in your browser. It shows each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons; a notification tells you when it needs you. The page is served by the command itself, to this machine only, so it stops with it: run the same command to go on. `--terminal` asks in the terminal instead, with a letter for each answer.
+A board opens in your browser, with every issue in the column of its stage and those that wait for you on top. Type an issue's key to start it. Click a card for its page: each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons. A notification tells you when one needs you.
 
-It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request; set `XWIKI_FACTORY_JIRA_USER` to your JIRA username so that your own issues pass. Then a Claude session reads the code in a sandbox, and you decide, with its evidence at hand. You can answer later: the same command asks again. `--restart` starts afresh.
+Claude works on one issue at a time, as a sandbox takes much of the machine. The others wait for their turn, for you or for their pull request. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
+
+`node factory/factory.mjs run BLOG-272` shows that issue alone. With `--terminal`, it asks in the terminal instead, with a letter for each answer.
+
+It reads the issue without logging in, so a restricted issue is refused. It also refuses one that is closed, assigned to someone else or named by an open pull request. The first time an issue is assigned, it asks whether that is you, and remembers your JIRA username. Then a Claude session reads the code in a sandbox, and explains the bug to a developer who does not know the extension: the background, what goes wrong, an example drawn as a table or as steps, the cause, who is affected and the planned fix. You decide, with its evidence at hand. The plan and the fix are explained the same way, by the rules of `stages/writing.md`. You can answer later: the same command asks again. `run <KEY> --restart` starts afresh, as does *Start again* on the page of a refused issue.
+
+Triage also checks the fields of the issue: type, priority, affects version, component, labels, links, and whether the description is enough to reproduce the bug. It looks for the oldest release with the faulty code, instead of trusting the version in the issue. Once you accept the issue, it shows each correction with its reason, and you choose which ones to make in JIRA. That needs `JIRA_API_TOKEN` in the terminal where you start the factory: it makes them under your name, and the token never enters a sandbox. Without it, you get the list to correct yourself.
 
 Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 
-A third session makes the fix. The factory then checks, in this order, and sends what is wrong back to the session, up to five attempts:
+A high-risk change then gets a plan, which you approve, send back or refuse before any code is written: one to a public API, a legacy module, a data migration, or how the UI is meant to work. The plan says what could go wrong and what protects from it, and is kept as `plan.md`. A security problem, or a change that needs several repositories or a refactoring first, is refused.
 
-1. **No check got weaker.** It refuses a change to the Reproduce test, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
+The next session makes the fix, following the plan if there is one. The factory then checks, in this order, and sends what is wrong back to the session, up to five attempts:
+
+1. **No check got weaker.** It refuses a change to the test that proves the bug, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
 2. **Each new unit test fails without the fix.** One that passes there says nothing about the fix. It is refused, unless the session says what existing behaviour it keeps, which you see.
 3. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
-4. **The functional test** that covers the change, with a browser, when the change shows in the UI. A red one is tried once more.
+4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more.
 
-A change that turns out to be high risk stops the run. At the end, the folder holds `fix.md` and `fix.patch`.
+A change that only now turns out to be high risk goes back to a plan, and so does one whose approved plan did not work. At the end, the folder holds `fix.md` and `fix.patch`.
 
 ## Review the fix
 
@@ -41,7 +49,7 @@ Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. A new Fix ses
 
 ## After publishing
 
-The factory reads the pull request every minute, without Claude, until it is merged or closed. While it only watches, you can run another issue. If you stop it, the same command goes on. A Claude session starts only for something new, and proposes one of these for each red check or comment:
+The factory reads the pull request, without Claude, until it is merged or closed: every minute while its checks run, then every five minutes. While it only watches, you can run another issue. If you click **stop watching**, it stays so when the board is started again, until you click **go on**. A Claude session starts only for something new, and proposes one of these for each red check or comment:
 
 - **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then you publish it as one more commit.
 - **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. You see the evidence and the reply first.
@@ -100,6 +108,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
+| `lib/plan.mjs`, `stages/plan.md` | What is high risk, and the plan of such a change |
 | `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
 | `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
 | `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
@@ -111,9 +120,11 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/template.mjs`, `template/` | The template every sandbox starts from |
 | `lib/session.mjs` | A stage's Claude session, and how it ended |
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |
-| `lib/record.mjs` | The run's files, and one run at a time |
+| `lib/record.mjs` | The run's files, and the locks |
+| `lib/queue.mjs` | Whose turn it is to work |
 | `lib/screens.mjs` | How a result is shown, on screen and as a page |
-| `lib/page.mjs`, `web/` | The operator's page: what it shows, and its questions |
+| `lib/board.mjs` | All the runs together: picking them up, starting others |
+| `lib/page.mjs`, `web/` | The operator's pages: what the board and a run show, and the questions |
 | `lib/live.mjs` | What a session or a build is doing, from its output |
 | `lib/terminal.mjs` | The same questions in the terminal |
 

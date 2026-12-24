@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 // The XWiki software factory's command line. See README.md.
 import { parseArgs } from "node:util";
+import { openBoard } from "./lib/board.mjs";
 import { checkIsolation } from "./lib/isolation.mjs";
-import { checkout, readConfig, runIssue } from "./lib/issue-run.mjs";
+import { readConfig, runIssue, world } from "./lib/issue-run.mjs";
 import { checkKey, factoryRoot, withLock } from "./lib/record.mjs";
 import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
 import { buildTemplate, hasTemplate, templateName } from "./lib/template.mjs";
 import { openPage } from "./lib/page.mjs";
 import { terminal } from "./lib/terminal.mjs";
 
-const USAGE = `Usage: node factory/factory.mjs run <KEY> [--restart] [--terminal]
+const USAGE = `Usage: node factory/factory.mjs
+       node factory/factory.mjs run <KEY> [--restart] [--terminal]
        node factory/factory.mjs template [--force]
        node factory/factory.mjs check [--template <name>]
+
+  Without a command, open the board in your browser: every issue the factory works on, and where to start others. It
+  picks up each run where it was, and asks before any work that costs something. Ctrl+C stops it.
 
   run     Start the run on a JIRA issue, or go on with it, from the Triage to a pull request, which it opens only
           once you agreed to its text. It is shown live in your browser, which also asks the questions.
@@ -48,7 +53,7 @@ async function template({ force }) {
     return 0;
   }
   const root = factoryRoot();
-  await withLock(() => buildTemplate(config, { root, say: console.log, checkout }), root);
+  await withLock(() => buildTemplate(config, { root, say: console.log, checkout: world.checkout }), root);
   console.log(`Saved ${name}.`);
   return 0;
 }
@@ -77,6 +82,8 @@ try {
   });
   if (values.help) {
     console.log(USAGE);
+  } else if (positionals.length === 0) {
+    await openBoard();
   } else if (positionals.length === 1 && positionals[0] === "check") {
     process.exitCode = await check(values);
   } else if (positionals.length === 1 && positionals[0] === "template") {

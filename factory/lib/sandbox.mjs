@@ -52,13 +52,14 @@ async function script(name, text, options, runner) {
 }
 
 /**
- * Puts the commit checked out in `checkout` in the sandbox, with its history, and resolves to its id.
+ * Puts the commit checked out in `checkout` in the sandbox, with its history and the tags of the releases, and
+ * resolves to its id.
  * Only commits go: untracked files, which can hold secrets, stay. `origin` becomes the project's URL, which
  * the xwiki plugin reads to know that its rules apply.
  */
 export async function sendCommits(name, checkout, originUrl, runner = run) {
   const head = (await git(checkout, ["rev-parse", "HEAD"], {}, runner)).toString().trim();
-  const bundle = await git(checkout, ["bundle", "create", "--quiet", "-", "HEAD"], {}, runner);
+  const bundle = await git(checkout, ["bundle", "create", "--quiet", "-", "HEAD", "--tags"], {}, runner);
   await script(name, `
     bundle="$(mktemp)"
     cat > "$bundle"

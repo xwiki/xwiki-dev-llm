@@ -58,7 +58,7 @@ export function terminal({ input = process.stdin, output = process.stdout, tell 
     say,
     line,
     /** What the run is doing now. */
-    step: say,
+    step: (text) => say(text),
     /** A title that stands out. */
     title: (text) => say(styled ? `\u001b[1m${text}\u001b[0m` : text),
     /** A text from outside, made safe and wrapped to the terminal, after a label. */
@@ -66,9 +66,13 @@ export function terminal({ input = process.stdin, output = process.stdout, tell 
     item: (text) => say(wrap(oneLine(text, 3000), { label: "    - ", width })),
     block: (text) => say(wrap(oneLine(text, 3000), { label: "  ", width })),
     tell,
-    /** Waits. Only the page can be told to stop waiting: here, Ctrl+C does it. */
-    pause: (ms) => new Promise((resolve) => {
-      setTimeout(resolve, ms);
+    /** Waits `ms`, or until `ready` resolves. Only the page can be told to stop waiting: here, Ctrl+C does it. */
+    pause: (ms, choices, ready) => new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      ready?.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
     }),
     close: () => reader?.close(),
     async ask(title, choices) {

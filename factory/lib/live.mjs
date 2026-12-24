@@ -2,7 +2,7 @@
 import { EventEmitter } from "node:events";
 import { oneLine } from "./terminal.mjs";
 
-/** Emits "activity" with `{ kind, text, detail, progress }`. There is one run in a process. */
+/** Emits "activity" with `{ kind, text, detail, progress }`. One run at a time works in a process. */
 export const live = new EventEmitter();
 
 const file = (path) => String(path ?? "").split("/").at(-1);

@@ -1,5 +1,6 @@
 // The checks of a fix: what its files may not do, then the builds and tests, in a sandbox where no session ran.
 import { CHECKOUT } from "./sandbox.mjs";
+import { isHigh } from "./plan.mjs";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
 import { run } from "./sbx.mjs";
 
@@ -43,19 +44,35 @@ export function weakened({ path, status, added, removed }) {
   return undefined;
 }
 
+/** Whether all of `before` is still in `after`. git can place the same added lines differently, so order is ignored. */
+function keepsLines(before, after) {
+  const left = [...after];
+  return before.filter((line) => line.trim()).every((line) => {
+    const at = left.indexOf(line);
+    if (at < 0) return false;
+    left.splice(at, 1);
+    return true;
+  });
+}
+
 /**
  * Why the files of a fix cannot be accepted; undefined when they can. `changes` comes from readChanges(), and
- * `proof` holds those of the Reproduce stage: its tests must come back untouched, since they prove the fix. After a
- * review (`reviewed`) they can change, and the caller proves them again.
+ * `proof` holds those of the Reproduce stage: its tests must come back whole, since they prove the fix. Beside them,
+ * tests can be added, and older ones corrected. After a review (`reviewed`), all can change. In both cases, the
+ * caller proves the bug again. A high-risk change (`high`) needs a functional test even when it does not show in the
+ * UI.
  */
-export function problemWithFix({ changes, proof, answer, reviewed = false }) {
+export function problemWithFix({ changes, proof, answer, reviewed = false, high = false }) {
   const now = new Map(changes.map((change) => [change.path, change]));
   const left = changes.find(({ added }) => added.some((line) => /\bREVIEW:/.test(line)));
   if (left) return `A REVIEW: comment is still in ${left.path}. Act on it, then remove it.`;
-  for (const { path, id } of proof) {
+  for (const { path, id, added } of proof) {
     if (!isTest(path)) continue;
     if (!now.has(path)) return `The Reproduce test is gone: ${path}. Restore it.`;
-    if (!reviewed && now.get(path).id !== id) return `The Reproduce test changed: ${path}. Restore it.`;
+    if (reviewed || now.get(path).id === id) continue;
+    if (!keepsLines(added, now.get(path).added)) {
+      return `The Reproduce test changed: ${path}. Restore its lines: you can only add tests, or correct an older one.`;
+    }
   }
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
   if (!mine.some(({ path }) => !isTest(path) && !isPom(path))) return "Nothing but tests changed.";
@@ -79,19 +96,31 @@ export function problemWithFix({ changes, proof, answer, reviewed = false }) {
   };
   const missing = mine.find(({ path }) => /IT\.java$/.test(path) && !/AllIT\.java$/.test(path) && !selected(path));
   if (missing) return `You changed ${missing.path}: name it in functionalTests.`;
-  if (answer.functionalTests.length === 0 && !answer.noFunctionalTest && mine.some(({ path }) => isUi(path))) {
-    return "The change shows in the UI: name in functionalTests the test that covers it, or say in noFunctionalTest "
-      + "why there is none.";
+  const shows = mine.some(({ path }) => isUi(path));
+  if (answer.functionalTests.length === 0 && !answer.noFunctionalTest && (high || shows)) {
+    return `The change ${shows ? "shows in the UI" : "is high risk"}: name in functionalTests the test that covers it, `
+      + "or say in noFunctionalTest why there is none.";
   }
   return undefined;
 }
 
-/** What makes the change high risk whatever the session says; undefined when nothing does. */
-export function raisedTier({ changes, answer }) {
-  if (answer.tier.level !== "low") return answer.tier.why;
-  const found = changes.find(({ path, added }) => /-legacy[\w-]*\//.test(path)
-    || (/\.java$/.test(path) && !isTest(path) && added.some((line) => /DataMigration\b/.test(line))));
-  return found && `It touches ${found.path}, a legacy module or a data migration.`;
+/**
+ * What makes the change high risk, as `{ kinds, why }`, from its files whatever the session says; undefined when
+ * nothing does beyond `allowed`, the kinds that an approved plan has.
+ */
+export function raisedRisk({ changes, answer: { tier }, allowed }) {
+  const isNew = (kind) => !allowed?.includes(kind);
+  if (isHigh(tier) && (allowed === undefined || (tier.kinds ?? []).some(isNew))) {
+    return { kinds: tier.kinds ?? [], why: tier.why };
+  }
+  const migrates = ({ path, added }) => /\.java$/.test(path) && !isTest(path)
+    && (/Migration\w*\.java$/.test(path) || added.some((line) => /DataMigration\b/.test(line)));
+  for (const [kind, matches, what] of [["legacy", ({ path }) => /-legacy[\w-]*\//.test(path), "a legacy module"],
+    ["migration", migrates, "a data migration"]]) {
+    const found = isNew(kind) && changes.find(matches);
+    if (found) return { kinds: [kind], why: `It touches ${found.path}, ${what}.` };
+  }
+  return undefined;
 }
 
 /** The modules to build for these files: the closest folder with a pom, `exists` telling where one is. */
@@ -121,6 +150,11 @@ export function addedTests(changes, proven) {
   }).filter((test) => !proven.some(({ class: name, method }) => name.split("$")[0] === test.class
     && method === test.method));
 }
+
+/** The classes of `proof` that hold older tests. Once corrected, these fail on the unfixed code too. */
+export const olderClasses = (proof) => proof.filter(({ status }) => status === "M")
+  .map(({ path }) => /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".")).filter(Boolean)
+  .map((name) => ({ class: name }));
 
 /** The files to put on the unfixed code to run the new tests there. */
 export const testFiles = (changes) => changes.map(({ path }) => path).filter((path) => isTest(path) || isPom(path));

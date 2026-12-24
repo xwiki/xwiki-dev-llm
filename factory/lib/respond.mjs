@@ -1,10 +1,9 @@
 // The Respond stage: what came up on the pull request, what to do about it, and the operator's say.
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { oneLine } from "./terminal.mjs";
+import { brief, stageRules } from "./writing.mjs";
 
 const text = { type: "string" };
-const brief = { type: "string", maxLength: 160 };
 const list = (items) => ({ type: "array", items });
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -23,7 +22,7 @@ export const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the
   separate: "Real, but for another issue" };
 
 export async function respondPrompt(data) {
-  const rules = await readFile(new URL("../stages/respond.md", import.meta.url), "utf8");
+  const rules = await stageRules("respond");
   // A comment cannot close its own block: it cannot know the marker.
   const marker = `DATA-${randomUUID()}`;
   return `${rules}\n${marker}\n${JSON.stringify(data, null, 2)}\n${marker}\n`;

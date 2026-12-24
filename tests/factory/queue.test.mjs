@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { takeTurn, withClones } from "../../factory/lib/queue.mjs";
+
+let root;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "factory-queue-"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+/** Work that lasts until `end()`. */
+function work(name, seen) {
+  let end;
+  const over = new Promise((resolve) => {
+    end = resolve;
+  });
+  const action = async () => {
+    seen.push(`${name} starts`);
+    await over;
+    seen.push(`${name} ends`);
+    return name;
+  };
+  return { action, end };
+}
+const settle = () => new Promise((resolve) => {
+  setTimeout(resolve, 30);
+});
+const patient = { wait: (ready) => ready ?? settle() };
+
+test("one works at a time, in the order they came", async () => {
+  const seen = [];
+  const [a, b, c] = ["a", "b", "c"].map((name) => work(name, seen));
+  const all = [a, b, c].map(({ action }) => takeTurn(action, { root, ...patient }));
+  c.end();
+  b.end();
+  await settle();
+  assert.deepEqual(seen, ["a starts"]);
+  a.end();
+  assert.deepEqual(await Promise.all(all), [{ result: "a" }, { result: "b" }, { result: "c" }]);
+  assert.deepEqual(seen, ["a starts", "a ends", "b starts", "b ends", "c starts", "c ends"]);
+});
+
+test("one that leaves or fails does not hold the others up", async () => {
+  const seen = [];
+  const a = work("a", seen);
+  const first = takeTurn(a.action, { root, ...patient });
+  assert.deepEqual(await takeTurn(() => seen.push("never"), { root, wait: async () => true }), { left: true });
+  const failing = takeTurn(() => {
+    throw new Error("broken");
+  }, { root, ...patient });
+  const last = takeTurn(() => "last", { root, ...patient });
+  a.end();
+  await first;
+  await assert.rejects(failing, /broken/);
+  assert.deepEqual(await last, { result: "last" });
+  assert.deepEqual(seen, ["a starts", "a ends"]);
+});
+
+test("another process that works is waited for, without a signal from it", async () => {
+  // The parent of this process is another one, and alive.
+  writeFileSync(join(root, "lock"), String(process.ppid));
+  const signals = [];
+  const { result } = await takeTurn(() => "done", { root, wait: async (ready) => {
+    signals.push(ready);
+    if (signals.length === 2) rmSync(join(root, "lock"));
+  } });
+  assert.equal(result, "done");
+  assert.deepEqual(signals, [undefined, undefined]);
+});
+
+test("the shared clones are used by one at a time", async () => {
+  const seen = [];
+  const a = work("a", seen);
+  const first = withClones(a.action, root);
+  await settle();
+  const second = withClones(() => seen.push("b"), root);
+  await settle();
+  assert.deepEqual(seen, ["a starts"]);
+  a.end();
+  await Promise.all([first, second]);
+  assert.deepEqual(seen, ["a starts", "a ends", "b"]);
+});

@@ -1,15 +1,17 @@
-// The operator's screen: a page of this machine that shows the run as it goes and asks the questions. It offers what
-// the terminal does, so that the run does not know which one it talks to.
+// The operator's screen: pages of this machine that show the runs as they go and ask the questions. A run's page offers
+// what the terminal does, so that the run does not know which one it talks to. The browser gets everything from here,
+// and nothing from the files of a run.
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { live } from "./live.mjs";
+import { hasPlan, riskOf } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { notify, plain } from "./terminal.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
-  "page.css": ["page.css", "text/css"] };
+  "board.js": ["board.js", "text/javascript"], "page.css": ["page.css", "text/css"] };
 const PATCHES = ["fix.patch", "reproduce.patch"];
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
@@ -20,10 +22,12 @@ const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 
 /** The steps of a run and where it is, from its record. `doing` is "running", "waiting" or "ended". */
-export function steps({ stages, outcome, review, publish }, doing) {
+export function steps(data, doing) {
+  const { stages, outcome, review, publish, plan } = data;
   const done = {
     triage: Boolean(stages.triage?.result) && outcome?.state === "accepted",
     reproduce: stages.reproduce?.result?.answer?.outcome === "done",
+    ...hasPlan(data) ? { plan: Boolean(plan?.approved) } : {},
     fix: Boolean(stages.fix?.result),
     review: Boolean(stages.review?.result || review?.approved),
     decision: Boolean(review?.approved),
@@ -37,6 +41,35 @@ export function steps({ stages, outcome, review, publish }, doing) {
     reached = true;
     return { id, state: outcome?.state === "refused" ? "refused" : doing };
   });
+}
+
+const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
+  decision: "review", publish: "pull", respond: "pull" };
+
+/**
+ * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
+ * "done", "waiting" (for the operator), "stopped", "queued", "watching" (its pull request) or "running".
+ */
+export function summary(data, { question, ended, phase, offer }) {
+  const { key, title, costUsd, outcome, publish, operator } = data;
+  const at = steps(data, "running")
+    .find(({ state }) => !["done", "todo"].includes(state));
+  let status = "running";
+  let text = phase.text.replace("Watching the pull request: ", "");
+  if (outcome?.state === "refused" || publish?.ended) {
+    status = "done";
+    text = publish?.ended ?? "not taken";
+  } else if (question) {
+    status = "waiting";
+    text = question.title.trim().replace(`${key}: `, "");
+  } else if (ended) {
+    status = "stopped";
+    // Why may name a file of this machine.
+    text = data.respond?.stopped ? "not watched" : "Open it to see why";
+  } else if (phase.queued) status = "queued";
+  else if (offer) status = "watching";
+  return { key, title, costUsd, operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,
+    since: phase.since };
 }
 
 async function readBody(request) {
@@ -55,118 +88,70 @@ async function openBrowser(url) {
   await run(program, [url], { timeout: 10_000 }).catch(() => {});
 }
 
-/**
- * Starts the page of the run on `key`. Only this machine can reach it, and only with the secret in its address, which
- * other pages of the browser do not know. `log` prints in the terminal.
- */
-export async function openPage(key, { log = console.log, tell = notify, show = openBrowser } = {}) {
-  const secret = randomUUID();
-  const clients = new Set();
+/** The page of one run: `term` is what the run talks to, and `changed` is called when what it shows is not the same. */
+function createRun(key, { log, tell, changed, activityAdded, working = false }) {
   const activity = [];
   let record;
   let notes = [];
   let question;
   let answered;
-  // What the operator can do while the run only waits: `{ id, choices }`.
+  // What the operator can do while nothing is asked: `{ id, choices }`.
   let offer;
   let accept;
   let phase = { text: "Starting…", since: Date.now() };
   let ended;
+  // Only one run works at a time: what a session or a build does is of that one.
+  let atWork = working;
 
-  const send = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const data = () => record?.data ?? { key, stages: {}, costUsd: 0, activeMs: 0 };
   const doing = () => {
     if (ended) return "ended";
     return question ? "waiting" : "running";
   };
   const state = () => {
-    const data = record?.data ?? { stages: {}, costUsd: 0, activeMs: 0 };
-    const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond } = data;
+    const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected } = data();
     return {
-      key, title, costUsd, activeMs, steps: steps(data, doing()), notes, question, phase, ended, outcome,
+      key, title, costUsd, activeMs, steps: steps(data(), doing()), notes, question, phase, ended, outcome,
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
-      findings: reviewer?.findings ?? [], proof: reviewer?.proof, comments: review?.comments, url: publish?.url,
-      pull: respond?.pull, items: respond?.items ?? respond?.last, offer, now: Date.now(),
+      corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
+      comments: review?.comments, url: publish?.url, pull: respond?.pull,
+      items: respond?.items ?? respond?.last, offer, now: Date.now(),
     };
-  };
-  const changed = () => {
-    for (const client of clients) send(client, "state", state());
   };
   const add = ({ kind, text, detail, progress }) => {
     const line = { kind, text: plain(text, 1000), detail: detail && plain(detail, 1000), progress, at: Date.now() };
     activity.push(line);
     if (activity.length > MAX_ACTIVITY) activity.shift();
-    for (const client of clients) send(client, "activity", line);
+    activityAdded(line);
   };
-  live.on("activity", add);
+  const hear = (line) => {
+    if (atWork) add(line);
+  };
+  live.on("activity", hear);
 
-  const answer = async (request, response) => {
-    const { id, choice, text, values } = await readBody(request);
+  /** Takes an answer from the browser. Resolves to whether it was one to what is asked now. */
+  const answer = async ({ id, choice, text, values }) => {
     if (offer?.id === id && Object.hasOwn(offer.choices, choice)) {
-      response.writeHead(204, HEADERS).end();
       accept(choice);
-      return;
+      return true;
     }
     const fits = question?.choices ? Object.hasOwn(question.choices, choice)
       : typeof text === "string" || (question?.cancel && choice === "cancel");
     // Answered already, perhaps from another tab.
-    if (!question || question.id !== id || !fits) {
-      response.writeHead(409, HEADERS).end();
-      return;
-    }
+    if (!question || question.id !== id || !fits) return false;
     const { resolve, reject, apply } = answered;
     question = undefined;
     answered = undefined;
     notes = [];
     phase = { text: "Going on…", since: Date.now() };
-    response.writeHead(204, HEADERS).end();
-    try {
+    // The browser needs no wait for what follows.
+    (async () => {
       if (values && apply) await apply(values);
-    } catch (error) {
-      reject(error);
-      return;
-    }
-    changed();
-    resolve(choice === "cancel" ? undefined : choice ?? text.trim());
+      changed();
+      resolve(choice === "cancel" ? undefined : choice ?? text.trim());
+    })().catch(reject);
+    return true;
   };
-
-  const serve = async (request, response) => {
-    const { port } = server.address();
-    const refuse = (code) => response.writeHead(code, HEADERS).end();
-    const [, given, name = ""] = request.url.split("/");
-    if (request.headers.host !== `127.0.0.1:${port}` || given !== secret) return refuse(404);
-    if (request.method === "POST" && name === "answer") {
-      return request.headers.origin === `http://127.0.0.1:${port}` ? answer(request, response) : refuse(403);
-    }
-    if (request.method !== "GET") return refuse(405);
-    if (name === "events") {
-      response.writeHead(200, { ...HEADERS, "Content-Type": "text/event-stream" });
-      clients.add(response);
-      request.on("close", () => clients.delete(response));
-      send(response, "start", activity);
-      return send(response, "state", state());
-    }
-    const reply = (type, content) =>
-      response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
-    if (PATCHES.includes(name) && record) {
-      return reply("text/plain", await readFile(record.path(name)).catch(() => ""));
-    }
-    if (!Object.hasOwn(ASSETS, name)) return refuse(404);
-    const [file, type] = ASSETS[name];
-    return reply(type, await readFile(new URL(file, WEB)));
-  };
-  const server = createServer((request, response) => {
-    serve(request, response).catch(() => {
-      if (!response.headersSent) response.writeHead(400, HEADERS);
-      response.end();
-    });
-  });
-  await new Promise((resolve, reject) => {
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const url = `http://127.0.0.1:${server.address().port}/${secret}/`;
-  log(`The run is in your browser: ${url}`);
-  await show(url);
 
   const note = (kind, text, label) => {
     if (!String(text ?? "").trim()) return;
@@ -183,60 +168,186 @@ export async function openPage(key, { log = console.log, tell = notify, show = o
     await tell(title.trim());
     return reply;
   };
-  return {
-    page: true,
-    url,
-    /** Shows the run of this record, each time it is saved. */
-    follow(opened) {
-      record = opened;
-      const save = record.save.bind(record);
-      record.save = async () => {
-        await save();
-        changed();
+  /** Shows `choices` until one is taken, `ms` have passed or `ready` resolves. */
+  const pause = (ms, choices, ready) => {
+    offer = { id: randomUUID(), choices };
+    changed();
+    return new Promise((resolve) => {
+      const mine = offer;
+      const timer = ms === undefined ? undefined : setTimeout(() => accept(), ms);
+      accept = (choice) => {
+        if (offer !== mine) return;
+        clearTimeout(timer);
+        offer = undefined;
+        resolve(choice);
       };
-      changed();
-    },
-    say: (text) => note("text", text),
-    title: (text) => note("title", text),
-    field: (label, text) => note("field", text, label),
-    item: (text) => note("item", text),
-    block: (text) => note("text", text),
-    step(text) {
-      const last = text.split("\n").at(-1);
-      phase = { text: plain(last), since: Date.now() };
+      ready?.then(accept);
+    });
+  };
+  return {
+    key,
+    state,
+    answer,
+    activity: () => activity,
+    refused: () => data().outcome?.state === "refused",
+    summary: () => summary({ ...data(), key }, { question, ended, phase, offer }),
+    file: (name) => record && readFile(record.path(name)).catch(() => ""),
+    /** The run goes on after end(). */
+    begin() {
+      // What was offered while it was stopped.
+      if (offer) accept();
+      ended = undefined;
       notes = [];
-      log(last);
-      add({ kind: "phase", text: last });
+      phase = { text: "Starting…", since: Date.now() };
       changed();
     },
-    line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
-    /**
-     * `view` is the step whose content goes with the question, `main` the answer that stands out, and `texts` what the
-     * operator can edit in `fields`: `apply` gets it as they left it, before the answer.
-     */
-    ask: (title, choices, { view, main, texts, fields, apply } = {}) =>
-      wait(title, { choices, view, main, texts, fields }, apply),
-    tell,
-    /** Waits `ms`, or until the operator takes one of the `choices`, which it then resolves to. */
-    pause(ms, choices) {
-      offer = { id: randomUUID(), choices };
-      changed();
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => accept(), ms);
-        accept = (choice) => {
-          clearTimeout(timer);
-          offer = undefined;
-          resolve(choice);
-        };
-      });
-    },
-    /** Shows how the run ended, then stops the page. */
-    async close(message) {
-      ended = { text: plain(message) };
+    /** Shows how the run ended. */
+    end(text) {
+      ended = { text: plain(text) };
       question = undefined;
       changed();
-      live.off("activity", add);
-      for (const client of clients) client.end();
+    },
+    dispose: () => live.off("activity", hear),
+    term: {
+      page: true,
+      /** Shows the run of this record, each time it is saved. */
+      follow(opened) {
+        record = opened;
+        const save = record.save.bind(record);
+        record.save = async () => {
+          await save();
+          changed();
+        };
+        changed();
+      },
+      working(value) {
+        atWork = value;
+      },
+      say: (text) => note("text", text),
+      title: (text) => note("title", text),
+      field: (label, text) => note("field", text, label),
+      item: (text) => note("item", text),
+      block: (text) => note("text", text),
+      step(text, { queued = false } = {}) {
+        const last = text.split("\n").at(-1);
+        phase = { text: plain(last), since: Date.now(), queued };
+        notes = [];
+        log(last);
+        add({ kind: "phase", text: last });
+        changed();
+      },
+      line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
+      /**
+       * `view` is the step whose content goes with the question, `main` the answer that stands out, `texts` what the
+       * operator can edit in `fields`: `apply` gets it as they left it, before the answer.
+       */
+      ask: (title, choices, { view, main, texts, fields, apply } = {}) =>
+        wait(title, { choices, view, main, texts, fields }, apply),
+      tell,
+      pause,
+    },
+  };
+}
+
+/**
+ * Starts the pages, which only this machine can reach, and only with the secret in their address, which other pages of
+ * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
+ * operator types, and resolves to what is wrong with one. `log` prints in the terminal.
+ */
+export async function openPages({ single, start, log = console.log, tell = notify, show = openBrowser } = {}) {
+  const secret = randomUUID();
+  const runs = new Map();
+  // Each browser tab, with the run it shows; none for the board.
+  const clients = new Map();
+
+  const send = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
+  const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now() });
+  const stateOf = (key) => ({ ...runs.get(key).state(), board: !single });
+  const changed = (key) => {
+    if (runs.has(key)) for (const client of showing(key)) send(client, "state", stateOf(key));
+    for (const client of showing(undefined)) send(client, "board", board());
+  };
+  const open = (key) => {
+    if (!runs.has(key)) {
+      runs.set(key, createRun(key, { tell, working: Boolean(single), changed: () => changed(key),
+        log: single ? log : (text) => log(`${key}  ${text}`),
+        activityAdded: (line) => {
+          for (const client of showing(key)) send(client, "activity", line);
+        } }));
+      changed(key);
+    }
+    return runs.get(key);
+  };
+
+  const post = async (name, request, response) => {
+    const body = await readBody(request);
+    if (name === "start" && start) {
+      const problem = await start(String(body.key ?? "").trim().toUpperCase());
+      return response.writeHead(problem ? 400 : 204, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" })
+        .end(problem);
+    }
+    const taken = name === "answer" && await runs.get(body.run ?? single)?.answer(body);
+    return response.writeHead(taken ? 204 : 409, HEADERS).end();
+  };
+
+  const serve = async (request, response) => {
+    const { port } = server.address();
+    const refuse = (code) => response.writeHead(code, HEADERS).end();
+    const { pathname, searchParams } = new URL(request.url, "http://127.0.0.1");
+    const [, given, name = "", ...more] = pathname.split("/");
+    if (request.headers.host !== `127.0.0.1:${port}` || given !== secret || more.length > 0) return refuse(404);
+    if (request.method === "POST") {
+      return request.headers.origin === `http://127.0.0.1:${port}` ? post(name, request, response) : refuse(403);
+    }
+    if (request.method !== "GET") return refuse(405);
+    const key = searchParams.get("run") ?? single;
+    if (name === "events") {
+      response.writeHead(200, { ...HEADERS, "Content-Type": "text/event-stream" });
+      if (key !== undefined && !runs.has(key)) return send(response, "gone", {});
+      clients.set(response, key);
+      request.on("close", () => clients.delete(response));
+      if (key === undefined) return send(response, "board", board());
+      send(response, "start", runs.get(key).activity());
+      return send(response, "state", stateOf(key));
+    }
+    const reply = (type, content) =>
+      response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
+    if (PATCHES.includes(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
+    if (!Object.hasOwn(ASSETS, name)) return refuse(404);
+    const [file, type] = ASSETS[name];
+    return reply(type, await readFile(new URL(file, WEB)));
+  };
+  const server = createServer((request, response) => {
+    serve(request, response).catch(() => {
+      if (!response.headersSent) response.writeHead(400, HEADERS);
+      response.end();
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  if (single) open(single);
+  const url = `http://127.0.0.1:${server.address().port}/${secret}/`;
+  log(`The ${single ? "run is" : "factory is"} in your browser: ${url}`);
+  await show(url);
+  return {
+    url,
+    open,
+    /** Takes a run off the board. */
+    drop(key) {
+      for (const client of showing(key)) {
+        send(client, "gone", {});
+        clients.delete(client);
+      }
+      runs.get(key)?.dispose();
+      runs.delete(key);
+      changed(key);
+    },
+    async close() {
+      for (const one of runs.values()) one.dispose();
+      for (const client of clients.keys()) client.end();
       const force = setTimeout(() => server.closeAllConnections(), 500);
       await new Promise((resolve) => {
         server.close(resolve);
@@ -245,4 +356,16 @@ export async function openPage(key, { log = console.log, tell = notify, show = o
       clearTimeout(force);
     },
   };
+}
+
+/** The page of the run on `key` alone, as what the run talks to. */
+export async function openPage(key, options) {
+  const pages = await openPages({ ...options, single: key });
+  const { term, end } = pages.open(key);
+  return { ...term, url: pages.url,
+    /** Shows how the run ended, then stops the page. */
+    async close(message) {
+      end(message);
+      await pages.close();
+    } };
 }

@@ -1,15 +1,16 @@
 // The Triage stage: what is known about an issue before any session, what the session is asked, and the verdict.
 // Whatever a script can check is decided here, not by the session.
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { ISSUE_FIELDS } from "./issue-fields.mjs";
+import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
+import { BACKGROUND, PICTURE, brief, stageRules } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "assignee", "priority", "versions",
   "components", "labels", "security", "comment", "issuelinks"];
 
 const text = { type: "string" };
-const brief = { type: "string", maxLength: 160 };
 const yesNo = { type: "boolean" };
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -17,14 +18,19 @@ const object = (properties) =>
 export const TRIAGE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.
+  background: BACKGROUND,
   problem: brief,
+  picture: PICTURE,
+  cause: brief,
+  affected: brief,
   fix: brief,
   proof: brief,
   watchOut: { type: "array", items: brief, maxItems: 3 },
   stillApplies: object({ answer: yesNo, evidence: text }),
   agreement: object({ needed: yesNo, exists: yesNo, why: text, link: text }),
   failingCheck: object({ possible: yesNo, how: text, needsUiTest: yesNo }),
-  tier: object({ level: { type: "string", enum: ["low", "high"] }, why: text }),
+  tier: TIER,
+  issueFields: ISSUE_FIELDS,
   needsAccess: { type: "array", items: object({ site: text, why: text }) },
 });
 
@@ -84,24 +90,28 @@ export function refusalFromAnswer({ stillApplies, agreement, failingCheck, tier 
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
   if (agreement.needed && !(agreement.exists && agreement.link)) return `It needs an agreement first: ${agreement.why}`;
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
-  if (tier.level !== "low") return `It is high risk, which this version does not take: ${tier.why}`;
+  const cannot = isHigh(tier) && notTaken(tier.kinds);
+  if (cannot) return `${cannot} ${tier.why}`;
   if (failingCheck.needsUiTest) return `It needs a UI test, which this version cannot run: ${failingCheck.how}`;
   return undefined;
 }
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
-export function triageDetails({ stillApplies, agreement, failingCheck, tier }) {
+export function triageDetails({ stillApplies, agreement, failingCheck, tier }, fields) {
+  const wrong = [...fields?.changes.map(({ text: said }) => said) ?? [], ...fields?.notes ?? []];
   return [
     ["Why it still applies", stillApplies.evidence],
     ["Agreement", agreement.needed ? `${agreement.link}: ${agreement.why}` : `None needed. ${agreement.why}`],
     ["The test that should fail", failingCheck.how],
     ["Why this risk level", tier.why],
+    ...wrong.length > 0 ? [["To correct in JIRA", wrong.join("\n\n")]] : [],
   ];
 }
 
-export async function triagePrompt(issue) {
-  const rules = await readFile(new URL("../stages/triage.md", import.meta.url), "utf8");
+/** `project` is what the fields of the issue can hold. */
+export async function triagePrompt(issue, project) {
+  const rules = await stageRules("triage");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `ISSUE-${randomUUID()}`;
-  return `${rules}\n${marker}\n${JSON.stringify(issue, null, 2)}\n${marker}\n`;
+  return `${rules}\n${marker}\n${JSON.stringify({ issue, project }, null, 2)}\n${marker}\n`;
 }

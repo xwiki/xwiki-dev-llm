@@ -1,0 +1,38 @@
+// How the stages write for the operator: the rules they get, and the background and picture that go with a decision.
+import { readFile } from "node:fs/promises";
+import { oneLine } from "./terminal.mjs";
+
+/** A text that the operator reads before deciding. */
+export const brief = { type: "string", maxLength: 300 };
+export const BACKGROUND = { type: "string", maxLength: 600 };
+
+const cell = { type: "string", maxLength: 80 };
+const object = (properties) =>
+  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+/** Only what to draw: the page draws it, as a session reads texts that anyone can write. */
+export const PICTURE = object({
+  kind: { type: "string", enum: ["none", "table", "steps"] },
+  columns: { type: "array", items: cell, maxItems: 4 },
+  rows: { type: "array", maxItems: 6, items: object({
+    label: cell, mark: { type: "string", enum: ["plain", "wrong", "right"] },
+    cells: { type: "array", items: cell, maxItems: 6 } }) },
+});
+
+const read = (name) => readFile(new URL(`../stages/${name}.md`, import.meta.url), "utf8");
+
+/** What the session of a stage is told, before its data. */
+export const stageRules = async (stage) => (await Promise.all([read(stage), read("writing")])).join("");
+
+/** The picture as lines of text; none when there is nothing to draw. */
+export function pictureLines({ kind, columns, rows } = { kind: "none" }) {
+  if (kind === "none") return [];
+  if (kind === "steps") {
+    return rows.flatMap(({ label, cells }) =>
+      [`${oneLine(label)}:`, `  ${cells.map((one) => oneLine(one)).join(" → ")}`]);
+  }
+  const table = [["", ...columns], ...rows.map(({ label, cells }) => [label, ...cells])]
+    .map((line) => line.map((one) => oneLine(one)));
+  const widths = [];
+  for (const line of table) line.forEach((one, i) => { widths[i] = Math.max(one.length, widths[i] ?? 0); });
+  return table.map((line) => line.map((one, i) => one.padEnd(widths[i])).join("   ").trimEnd());
+}

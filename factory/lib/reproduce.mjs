@@ -1,14 +1,13 @@
 // The Reproduce stage: a test that fails today because of the bug. The session writes it; this script decides
 // whether it counts, by running it in a sandbox where no session ever ran.
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { weakened } from "./verify.mjs";
+import { brief, stageRules } from "./writing.mjs";
 
 const text = { type: "string" };
-const brief = { type: "string", maxLength: 160 };
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
@@ -49,7 +48,7 @@ export function problemWithFiles(answer, files) {
 /**
  * Judges a build of the unfixed code with the new tests, whose test failures do not stop Maven. Resolves to
  * `{ failures }` when every named test fails on an assertion and nothing else fails, or to `{ problem }`. The tests of
- * `others` may fail too: they are judged elsewhere.
+ * `others`, whole classes when they have no method, may fail too: they are judged elsewhere.
  */
 export function judgeRed(tests, { code, reports, output }, others = []) {
   const errors = output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 30).join("\n");
@@ -67,7 +66,7 @@ export function judgeRed(tests, { code, reports, output }, others = []) {
     failures.push({ test: named(test), message: failed.message });
   }
   const unexpected = reports.filter((result) => ["failed", "error"].includes(result.state)
-    && ![...tests, ...others].some((test) => isOf(test, result)));
+    && ![...tests, ...others].some((test) => test.method ? isOf(test, result) : test.class === result.class));
   if (unexpected.length > 0) return { problem: `Other tests fail too: ${unexpected.map(named).join(", ")}.` };
   if (code !== 0) return { problem: `The tests fail as they should, but the build has another error.\n${errors}` };
   return { failures };
@@ -102,7 +101,7 @@ export function reproduceDetails({ why, laterChanges, tests }, failures) {
 }
 
 export async function reproducePrompt(issue, triage) {
-  const rules = await readFile(new URL("../stages/reproduce.md", import.meta.url), "utf8");
+  const rules = await stageRules("reproduce");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `DATA-${randomUUID()}`;
   return `${rules}\n${marker}\n${JSON.stringify({ issue, triage }, null, 2)}\n${marker}\n`;

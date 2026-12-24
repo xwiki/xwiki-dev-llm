@@ -15,6 +15,6 @@ Read the code, and run the failing test when that settles it: source `~/env.sh` 
 
 For each item:
 
-- `why`: read in ten seconds by someone who does not know this code. One plain sentence of at most 160 characters, with no file name, line number, class, macro or variable.
+- `why`: what the operator reads first: one or two sentences, written as the last section says.
 - `evidence`: for a developer, what proves it, with files and lines. Short.
 - `reply`: for a comment, what to answer in public: polite, direct, two or three sentences, in the first person as the author of the pull request, without thanks or praise. For `fix`, what will be changed. Empty for a red check.

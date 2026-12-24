@@ -1,10 +1,9 @@
 // The Review stage: a session that did not write the fix looks for what is wrong with it.
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { oneLine, plain } from "./terminal.mjs";
+import { brief, stageRules } from "./writing.mjs";
 
 const text = { type: "string" };
-const brief = { type: "string", maxLength: 160 };
 const list = (items) => ({ type: "array", items });
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -23,7 +22,7 @@ export const REVIEW_ANSWER = object({
 });
 
 export async function reviewerPrompt(data) {
-  const rules = await readFile(new URL("../stages/review.md", import.meta.url), "utf8");
+  const rules = await stageRules("review");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `DATA-${randomUUID()}`;
   return `${rules}\n${marker}\n${JSON.stringify(data, null, 2)}\n${marker}\n`;

@@ -43,6 +43,15 @@ test("a test that proves nothing is refused, with the reason", () => {
   }
 });
 
+test("tests judged elsewhere may fail too, one by one or as a class", () => {
+  const reports = readReports(report(testcase("delete", FAILURE), testcase("older", FAILURE)));
+  const problem = (others) => judgeRed([TEST], { code: 0, output: "", reports }, others).problem;
+  assert.match(problem([]), /#older/);
+  assert.match(problem([{ class: "a.Other" }]), /#older/);
+  assert.equal(problem([{ class: CLASS, method: "older" }]), undefined);
+  assert.equal(problem([{ class: CLASS }]), undefined);
+});
+
 test("a parameterized test counts when one of its parameter sets fails", () => {
   const cases = [testcase("delete(String)[1]"), testcase("delete(String)[2]", FAILURE), testcase("delete{String}[3]")];
   assert.equal(judge(report(...cases)).failures.length, 1);
