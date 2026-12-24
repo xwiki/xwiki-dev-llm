@@ -20,6 +20,9 @@ test("a row with too many or too few cells is still drawn, and no text can rewri
   const odd = [{ label: "A\u001b[2K", cells: [] }, { label: "B", cells: ["1", "2\n3"] }];
   assert.deepEqual(pictureLines({ kind: "table", columns: ["x"], rows: odd }).map((line) => line.trim()),
     ["x", "A\uFFFD[2K", "B       1   2 3"]);
+  const short = [{ label: "r1", cells: ["longvalue1", "longvalue2", "z"] }, { label: "r2", cells: ["x"] }];
+  assert.equal(pictureLines({ kind: "table", columns: ["Before", "After", "Why"], rows: short })[0],
+    "     Before       After        Why");
 });
 
 test("every stage gets the rules for what the operator reads", async () => {

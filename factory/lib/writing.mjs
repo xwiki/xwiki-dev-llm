@@ -32,6 +32,7 @@ export function pictureLines({ kind, columns, rows } = { kind: "none" }) {
   }
   const table = [["", ...columns], ...rows.map(({ label, cells }) => [label, ...cells])]
     .map((line) => line.map((one) => oneLine(one)));
-  const widths = table.reduce((all, line) => line.map((one, i) => Math.max(one.length, all[i] ?? 0)), []);
-  return table.map((line) => line.map((one, i) => one.padEnd(widths[i] ?? 0)).join("   ").trimEnd());
+  const widths = [];
+  for (const line of table) line.forEach((one, i) => { widths[i] = Math.max(one.length, widths[i] ?? 0); });
+  return table.map((line) => line.map((one, i) => one.padEnd(widths[i])).join("   ").trimEnd());
 }
