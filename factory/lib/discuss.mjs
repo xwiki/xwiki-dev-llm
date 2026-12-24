@@ -28,7 +28,7 @@ export const FIX_SESSION = {
  * What the session is told with the operator's `message`. `comments` and `edits` are what they wrote on the code and
  * did not send. The first message about a fix comes with what happened `since` it was written, and, for a session that
  * did not write it, with what is known of it, in `known`, and with what was `said` before. `created` are the issues
- * that the operator created since the last message, and `edited` those to create, when they changed their text.
+ * that the operator created since the last message, and `edited` the first one to create, when they changed its text.
  */
 export async function discussPrompt({ message, comments, edits, since, known, said = [], created = [], edited }) {
   const parts = [];
@@ -51,7 +51,7 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
       created.map(({ key, title }) => `${key} "${title}"`).join(", ")}.`);
   }
   if (edited) {
-    parts.push(`The operator edited the issues to create. Keep their text:\n\n${JSON.stringify(edited, null, 2)}`);
+    parts.push(`The operator edited the first issue to create. Keep its text:\n\n${JSON.stringify(edited, null, 2)}`);
   }
   if (comments) parts.push(`The operator's comments on lines of the fix, separated by =====:\n\n${comments}`);
   if (edits) parts.push(`What the operator tried in the code, which is not in your files:\n\n${edits}`);
@@ -86,7 +86,7 @@ export async function createProposed({ term, record }, outside) {
   const title = oneLine(await readFile(record.path(TITLE.file), "utf8"));
   const description = (await readFile(record.path(DESCRIPTION.file), "utf8")).trim();
   if (title !== oneLine(issue.title) || description !== issue.description.trim()) {
-    Object.assign(issue, { title, description });
+    talk.issues[0] = { ...issue, title, description };
     talk.edited = true;
   }
   await record.save();
@@ -94,13 +94,14 @@ export async function createProposed({ term, record }, outside) {
   term.step("Discussion: creating the issue in JIRA…");
   let created;
   try {
-    created = await outside.createIssue(project, issue);
+    created = await outside.createIssue(project, talk.issues[0]);
   } catch (error) {
     term.say(`The issue was not created. ${oneLine(error.message)}`);
     return undefined;
   }
   // Kept at once: it must not be created again if the link fails.
   talk.issues.shift();
+  delete talk.edited;
   talk.created = [...talk.created ?? [], { key: created, title }];
   await record.save();
   try {

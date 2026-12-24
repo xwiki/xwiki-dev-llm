@@ -400,7 +400,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   // Without it, JIRA itself refuses what is wrong in an issue to create.
   const project = await outside.readProject(data.key.split("-")[0]).catch(() => undefined);
   const prompt = await discussPrompt({ message, comments, edits, known, said,
-    created: talk.created?.filter(({ told }) => !told), edited: talk.edited ? talk.issues : undefined,
+    created: talk.created?.filter(({ told }) => !told), edited: talk.edited ? talk.issues[0] : undefined,
     since: from && said.at(-1)?.round === round ? undefined
       : { reviewer: data.reviewer, checks: checked.checks, project } });
   const name = `factory-${data.key.toLowerCase()}-discuss`;

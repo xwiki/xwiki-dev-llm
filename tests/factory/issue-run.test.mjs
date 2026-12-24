@@ -966,18 +966,30 @@ test("the operator discusses the fix with its session, then has it do what they 
 const PROPOSED = { type: "Improvement", title: "Skip empty months", description: "h2. Problem", affects: ["2.0"],
   components: [] };
 
+const editTitle = (choice) => () => {
+  writeFileSync(join(root, "runs", KEY, "new-issue-title.txt"), "Skip the empty months\n");
+  return choice;
+};
+
 test("an issue that comes out of the discussion is created as the operator edited it, once, and linked", async () => {
-  const edit = () => {
-    writeFileSync(join(root, "runs", KEY, "new-issue-title.txt"), "Skip the empty months\n");
-    return "p";
-  };
+  const edit = editTitle("p");
   const { seen, go } = accepted({ talks: [{ reply: "Here", toApply: [], issues: [PROPOSED] },
     { reply: "Fine", toApply: [] }], reviews: ["d", "Prepare it", "i", edit, "p", "d", "And now?", "a"] });
   assert.equal(await go(), 0);
   assert.deepEqual(seen.created, [["BLOG", { ...PROPOSED, title: "Skip the empty months" }]]);
   assert.deepEqual(seen.corrected, ["link"]);
   assert.match(seen.talks[1].prompt, /Created in JIRA since[^\n]*BLOG-300 "Skip the empty months"/);
+  assert.doesNotMatch(seen.talks[1].prompt, /The operator edited/);
   assert.deepEqual([saved().talk.issues, saved().talk.created.map(({ key }) => key)], [[], ["BLOG-300"]]);
+});
+
+test("only the issue that the operator edited is given back as theirs", async () => {
+  const { seen, go } = accepted({ reviews: ["d", "Prepare them", "i", editTitle("b"), "d", "And now?", "a"],
+    talks: [{ reply: "Here", toApply: [], issues: [PROPOSED, { ...PROPOSED, title: "Fix the week" }] },
+      { reply: "Fine", toApply: [] }] });
+  assert.equal(await go(), 0);
+  assert.match(seen.talks[1].prompt, /The operator edited the first issue[\s\S]*Skip the empty months/);
+  assert.doesNotMatch(seen.talks[1].prompt, /Fix the week/);
 });
 
 test("an issue that is not created stays proposed, and one that JIRA cannot take goes back", async () => {
