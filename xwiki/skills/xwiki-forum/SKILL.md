@@ -18,8 +18,8 @@ credential is set (see `kb/servers/index.md`); without one, give the developer t
     read them there before drafting a vote rather than recalling them.
 - **`documentation`** — add it *alongside* the type tag whenever the topic is about writing or
   changing documentation: a page of xwiki.org's documentation, the Documentation Guide, the
-  Documentation application, or a fix that consists in editing any of them. When the draft is the
-  developer's, don't add it silently — tell them the topic looks like one and let them decide.
+  Documentation application, or a fix that consists in editing any of them. On the developer's own
+  draft, suggest it and let them decide.
 - **Title**: the subject alone. **Never a type prefix** (`[Brainstorming]`, `Proposal:`, `[VOTE]`):
   the tag already says it. Pass the tags in the tool's `tags` parameter.
 
@@ -40,8 +40,8 @@ It posts under the developer's account. Before any create or edit call, show the
 
 ```
 Category: Development
-Tags:     brainstorming, documentation
-Title:    Committing an AGENTS.md in our repos
+Tags:     proposal, documentation
+Title:    Only list non-redundant versions in the {{version since}} macro
 Body:     <the full text>
 ```
 
