@@ -89,12 +89,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
-  closing = [], landings = [], builds = {}, closes = [], composed = [] } = {}) {
+  closing = [], landings = [], builds = {}, closes = [], composed = [], merges = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
-    composed: [] };
+    composed: [], merged: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -159,6 +159,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     checkBranch: async ({ branch, after, expected }) => {
       seen.looked.push([branch, after, expected.length]);
       return builds[branch]?.shift() ?? { state: "green", build: 7, url: "u", missing: [] };
+    },
+    mergePullRequest: async (asked) => {
+      seen.merged.push(asked);
+      if (merges.length > 0) throw new Error(merges.shift());
     },
     explainCheck: async () => {
       if (down.length > 0) throw new Error(down.shift());
@@ -277,12 +281,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       if (/Their numbers/.test(prompt)) return says.shift();
       return (/change\?|to add\?/.test(prompt) ? reviews : answers).shift();
     },
-    ask: async (title) => {
+    ask: async (title, choices) => {
       if (/about the pull request|read these comments|look again|send the replies/.test(title)) {
         seen.questions.push(title);
         return says.shift();
       }
-      if (/update the issue|will this fix be released|after the merge|do it yourself/.test(title)) {
+      if (/update the issue|will this fix be released|after the merge|do it yourself|about the merge/.test(title)) {
         seen.questions.push(title);
         return says.shift();
       }
@@ -292,6 +296,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       }
       if (/review the fix|not in the fix|outside a sandbox/.test(title)) {
         seen.reviews.push(title);
+        seen.choices = Object.keys(choices);
         return reviews.shift();
       }
       seen.questions.push(title);
@@ -321,6 +326,104 @@ test("with nobody to answer, the run waits, and asks again without a new session
   assert.equal(await second.go(), 0);
   assert.equal(second.seen.prepared, 0);
   assert.deepEqual(saved().outcome, { state: "refused", by: "operator", reason: "too vague" });
+});
+
+const ONCE = { config: { oneDecision: { codeLines: 40 } } };
+const BUILT = { name: "jenkins", state: "green",
+  url: "https://ci.xwiki.org/job/XWiki%20Contrib/job/application-blog/job/BLOG-272/1/display/redirect" };
+/** A run where the operator only decides on the finished fix. */
+const once = ({ triage = DONE, ...more } = {}) =>
+  play({ ...ONCE, sessions: [{ answer: triage }], reviews: ["m"], publishes: [], ...more });
+
+test("one decision takes a usual fix from the issue to its merge, and closes the issue", async () => {
+  const { seen, go } = once({ triage: TO_CORRECT, closing: [OPEN], closes: [TO_FILL],
+    pulls: [{ checks: [{ ...BUILT, state: "pending" }] }, { checks: [BUILT] }, { state: "merged" }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.questions, seen.reviews], [[], ["BLOG-272: review the fix"]]);
+  assert.equal(saved().outcome.by, "factory");
+  assert.equal(seen.published.length, 1);
+  assert.deepEqual(seen.merged, [{ repository: "xwiki-contrib/application-blog", number: 1, commit: FIRST }]);
+  // What the Triage corrects is written once the operator agreed, and the rest after the merge.
+  assert.deepEqual(seen.corrected, ["affects", "link", "fix", "documentation", "releaseNotes", "resolution"]);
+  // What they agree to was in front of them.
+  assert.ok(seen.said.some((line) => line?.startsWith("BLOG-272: A bug")));
+  assert.equal(saved().answers.length, 1);
+});
+
+test("what is not usual is asked at the start, or needs a full review", async () => {
+  const agreement = { recommended: true, why: "API", link: "" };
+  const proposal = once({ triage: { ...DONE, agreement }, answers: ["q"] });
+  assert.equal(await proposal.go(), 3);
+  assert.deepEqual(proposal.seen.questions, ["BLOG-272: may the factory take this issue?"]);
+  for (const [why, more] of [
+    [/existing test/, { sessions: [{ answer: DONE }, { answer: REPRODUCED },
+      { answer: { ...FIXED, changedTests: [{ path: "a/OldTest.java", why: "It expected the bug" }] } }] }],
+    [/doubts/, { critiques: [{ proof: { matches: false, why: "Another symptom" } }] }],
+    [/important/, { critiques: ["one", "two"].map((title) => ({ findings: [finding("important", title)] })) }],
+  ]) {
+    const { seen, go } = once({ ...more, reviews: ["q"] });
+    assert.equal(await go({ restart: true }), 3);
+    assert.match(saved().look.join(" "), why);
+    assert.ok(!seen.choices.includes("m"));
+    assert.equal(seen.composed.length, 0);
+  }
+});
+
+test("the operator can still approve the fix alone, and decide on each next step", async () => {
+  const { seen, go } = once({ triage: TO_CORRECT, reviews: ["a"], answers: ["n"], publishes: ["p"],
+    pulls: [{ checks: [BUILT] }, { state: "merged" }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.merged, seen.corrected], [[], []]);
+  assert.deepEqual(seen.questions, ["BLOG-272: correct the issue in JIRA?"]);
+});
+
+test("it merges neither before ci.xwiki.org has built it, nor what someone comments or changes", async () => {
+  const quick = { name: "quick", state: "green", url: "https://github.com/x" };
+  for (const pull of [
+    { checks: [] }, { checks: [quick] }, { checks: [BUILT, { ...quick, state: "pending" }] },
+    { checks: [BUILT], head: "theirs" },
+    { checks: [BUILT], comments: [{ id: "comment-1", author: "ann", body: "Wait", url: "u" }] },
+  ]) {
+    const { seen, go } = once({ pulls: [pull], pauses: ["q"], judged: [] });
+    await go({ restart: true }).catch(() => {});
+    assert.equal(seen.published.length, 1);
+    assert.equal(seen.merged.length, 0);
+  }
+});
+
+test("the merge can be taken back, and tried again when GitHub refuses it", async () => {
+  const back = once({ pulls: [{ checks: [] }, { checks: [BUILT] }], pauses: ["y", "q"] });
+  assert.equal(await back.go(), 3);
+  assert.equal(back.seen.merged.length, 0);
+  const again = once({ merges: ["not mergeable"], says: ["t"], pulls: [{ checks: [BUILT] }, {}, { checks: [BUILT] },
+    { state: "merged" }] });
+  assert.equal(await again.go({ restart: true }), 0);
+  assert.equal(again.seen.merged.length, 2);
+  // Its branch could not be deleted, for example.
+  const done = once({ merges: ["no branch"], pulls: [{ checks: [BUILT] }, { state: "merged" }, { state: "merged" }] });
+  assert.equal(await done.go({ restart: true }), 0);
+  assert.deepEqual([done.seen.merged.length, done.seen.questions], [1, []]);
+});
+
+test("after the merge, it asks about a choice of version, and before it replaces what a person wrote", async () => {
+  const pulls = () => [{ checks: [BUILT] }, { state: "merged" }];
+  const choice = once({ pulls: pulls(), closing: [OPEN], says: ["b"],
+    closes: [{ branches: [{ name: "master", version: "2.1.0", other: "1.9.0", why: "" }] }] });
+  assert.equal(await choice.go(), 0);
+  assert.deepEqual(choice.seen.questions, ["BLOG-272: in which version will this fix be released?"]);
+  const theirs = once({ pulls: pulls(), closing: [{ ...OPEN, documentation: ["https://x"] }], closes: [TO_FILL],
+    says: ["n"] });
+  assert.equal(await theirs.go({ restart: true }), 0);
+  assert.deepEqual([theirs.seen.questions, theirs.seen.corrected], [["BLOG-272: update the issue in JIRA?"], []]);
+});
+
+test("texts the operator agreed to are asked about again when the issue got another title", async () => {
+  assert.equal(await once({ reviews: ["q"] }).go(), 3);
+  const then = play({ ...ONCE, issue: { title: "Another title" }, reviews: ["m"], publishes: ["q"], composed: [{
+    commit: "BLOG-272: Another title\n\nCo-Authored-By: Claude <noreply@anthropic.com>" }] });
+  assert.equal(await then.go(), 3);
+  assert.equal(then.seen.published.length, 0);
+  assert.equal(saved().review.approved.merge, undefined);
 });
 
 test("the evidence is shown on demand only, and kept as a page", async () => {

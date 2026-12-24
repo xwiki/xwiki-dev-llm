@@ -7,13 +7,15 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/pro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { factoryRoot } from "./record.mjs";
+import { countTime, factoryRoot } from "./record.mjs";
 import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git, readChanges } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { plain } from "./terminal.mjs";
 
+/** The most that counts as reading when the viewer is left open. */
+const MAX_VIEW_MS = 15 * 60_000;
 const VIEWER = fileURLToPath(new URL("../review/", import.meta.url));
 
 /** What editors and builds write in a project, which is not part of a review. */
@@ -233,9 +235,10 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
 
 /**
  * Asks the operator about the fix until they decide. Resolves to "approved", "later", or "sent": the Fix
- * stage then has no result any more, and `record.data.review.sent` says what the operator wants.
+ * stage then has no result any more, and `record.data.review.sent` says what the operator wants. With the `texts` of
+ * the pull request, they can also let the factory do all that follows, up to the merge.
  */
-export async function reviewFix({ term, record }, outside) {
+export async function reviewFix({ term, record, texts }, outside) {
   const { data } = record;
   const review = data.review ??= { round: 1, comments: "" };
   const fix = await readFile(record.path("fix.patch"));
@@ -256,10 +259,12 @@ export async function reviewFix({ term, record }, outside) {
   term.say(`\n  The full code, with the fix: ${folder}\n`);
 
   const view = async () => {
+    const since = outside.now();
     try {
       review.comments = await outside.showDiff(folder, {
         fresh: !review.shown, say: term.step, findings: openFindings(data.reviewer?.findings) });
       review.shown = true;
+      countTime(data, outside.now() - since, MAX_VIEW_MS);
       await record.save();
       if (review.comments && term.page) return;
       term.say(review.comments ? "\nYour comments:" : "\nNo comment.");
@@ -316,22 +321,28 @@ export async function reviewFix({ term, record }, outside) {
     return true;
   };
 
+  if (texts && !term.page) {
+    term.say("\n  What goes out with it\n");
+    for (const text of Object.values(texts)) term.block(text);
+  }
   for (;;) {
     const choice = await term.ask(`${data.key}: review the fix`,
-      { v: "see the full code and comment", e: "open it in your editor", a: "approve", s: "send back",
+      { ...texts ? { m: "merge it once its checks pass" } : {}, v: "see the full code and comment",
+        e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
         q: "decide later" },
-      { view: "decision", main: "a" });
+      { view: "decision", main: texts ? "m" : "a", texts });
     if (choice === "v") await view();
     else if (choice === "e") await edit();
     else if (choice === "s") {
       if (await send(await wishes())) return "sent";
-    } else if (choice === "a") {
+    } else if (choice === "a" || choice === "m") {
       const wanted = await wishes();
       const answer = wanted.any ? await term.ask("Your comments and changes are not in the fix. What now?",
         { s: "send them back", a: "approve the fix without them", b: "back" }) : "a";
       if (answer === "s" && await send(wanted)) return "sent";
       if (answer === "a") {
-        review.approved = { at: new Date(outside.now()).toISOString(), fix: hash(fix) };
+        review.approved = { at: new Date(outside.now()).toISOString(), fix: hash(fix),
+          ...choice === "m" ? { merge: true } : {} };
         await record.save();
         return "approved";
       }

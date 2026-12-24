@@ -17,6 +17,10 @@ export function toJira(node, key) {
   return node;
 }
 
+/** What a run took from the operator. */
+export const mine = ({ operatorMs, answers }) =>
+  `${Math.ceil(operatorMs / 60_000)} min of yours, ${answers} ${answers === 1 ? "answer" : "answers"}`;
+
 /** Draws `runs` in `root`; `el` makes an element whose content is put there as text. */
 export function drawBoard(root, runs, el) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
@@ -36,10 +40,11 @@ export function drawBoard(root, runs, el) {
   const waiting = going.filter(({ status }) => status === "waiting");
   const done = runs.filter(({ status }) => status === "done");
   const ended = done.length > 0 && el("details", [el("summary", `Finished (${done.length})`),
-    ...done.map(({ key, title, text }) => {
+    ...done.map((run) => {
+      const { key, title, text } = run;
       const link = el("a", title ?? "No title");
       link.href = `#${key}`;
-      return el("p", [toJira(el("a"), key), " ", link, ` ${ENDS[text] ?? text}`]);
+      return el("p", [toJira(el("a"), key), " ", link, ` ${ENDS[text] ?? text}, ${mine(run)}`]);
     })]);
   if (ended && open) ended.open = true;
   root.replaceChildren(...[

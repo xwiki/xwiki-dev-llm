@@ -194,6 +194,10 @@ async function askTexts({ term, record, title, what, fields, back, check = () =>
 const COMMIT = { id: "commit", label: "Commit message", file: "commit-message.txt", rows: 7 };
 const BODY = { id: "body", label: "Pull request", file: "pull-request.md", rows: 26 };
 
+/** The texts of the commit and of the pull request, as they are now. */
+export const readTexts = async (record) => ({ commit: await readFile(record.path(COMMIT.file), "utf8"),
+  body: await readFile(record.path(BODY.file), "utf8") });
+
 /** The replies that wait to be sent, as texts to show. An emptied one is not sent. */
 const replyFields = (data) => (data.respond?.replies ?? []).map(({ number, comment }) => ({
   id: `reply-${number}`, file: `reply-${number}.md`, rows: 5,
@@ -201,9 +205,10 @@ const replyFields = (data) => (data.respond?.replies ?? []).map(({ number, comme
 
 /**
  * Publishes the fix, or its next commit when the pull request is open, and the replies that go with it, once the
- * operator says so. Resolves to "sent", "later", or "back" to the review.
+ * operator says so, or at once when they `agreed` to the texts already. Resolves to "sent", "later", or "back" to the
+ * review.
  */
-export async function askPublish({ term, record, repository }, outside) {
+export async function askPublish({ term, record, repository, agreed = false }, outside) {
   const { data } = record;
   const { key, publish } = data;
   const checkout = record.path("checkout");
@@ -213,7 +218,8 @@ export async function askPublish({ term, record, repository }, outside) {
   const what = previous
     ? `It adds a commit to ${publish.url}${replies.length > 0 ? ", and sends the replies" : ""}, under your name.`
     : `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.`;
-  const { choice, texts } = await askTexts({ term, record, title: "publish the fix?", what, back: "back to the review",
+  const { choice, texts } = agreed ? { choice: "go", texts: await readTexts(record) } : await askTexts({
+    term, record, title: "publish the fix?", what, back: "back to the review",
     fields: [COMMIT, ...previous ? replies : [BODY]],
     check: ({ commit }) => commit.startsWith(`${key}: `) ? undefined
       : `The commit message must start with "${key}: ".` });

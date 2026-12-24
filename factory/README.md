@@ -2,9 +2,9 @@
 
 A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points.
 
-> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken one issue to a pull request so far, and covers only the Blog and JIRA extensions. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
+> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, and covers only the Blog and JIRA extensions. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
-**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory never merges.
+**What works today:** from an issue to its merged fix. For a usual fix you decide once, on the finished result: see [One decision for a usual fix](#one-decision-for-a-usual-fix). The rest of this paragraph is about the others. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory merges only a fix that you told it to merge.
 
 ## Run an issue
 
@@ -35,6 +35,22 @@ The next session makes the fix, following the plan if there is one. The factory 
 4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more.
 
 A change that only now turns out to be high risk goes back to a plan, and so does one whose approved plan did not work. At the end, the folder holds `fix.md` and `fix.patch`.
+
+## One decision for a usual fix
+
+Your time is what limits how many issues get fixed, so a usual fix asks for it once. The factory starts a low-risk issue without asking, unless a proposal on the forum is recommended first, and goes on up to a fix that passes every check and the reviewer. Then its page shows what the fix changes, what proves it, the code, and the texts that would go out. **Merge it once its checks pass** lets the factory do all the rest:
+
+1. It corrects the issue in JIRA as shown, and opens the pull request under your name.
+2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A red check, a comment or a commit by someone else stops this, and you decide again. Until then, *Leave the merge to me* takes it back.
+3. It fills in the issue in JIRA and closes it. It still asks when there is a choice of version, when JIRA lacks the version, or before replacing what a person wrote.
+
+**Approve, and ask me before each next step** keeps the steps described below. You also get those, with the reasons, for a fix that is not usual: high risk, more than `codeLines` lines outside the tests, a changed existing test or build file, an important finding that is still open, or replies to people. Remove `oneDecision` from `config.json` to be asked every time.
+
+You remain the one who reviews and merges, as the project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) asks: read what the page shows before you answer.
+
+The page and the board also count your time and your answers on each issue. The time is what you spend on a page that asks you something, and in the diff viewer, but not on GitHub or in your editor. It shows whether the factory really saves you work.
+
+**At most `maxUnderWay` issues at once**, five by default. An issue counts from its start until it is merged, refused or taken off the board. Beyond that, the factory starts nothing new: more pull requests than you can look at help nobody.
 
 ## Review the fix
 
@@ -115,6 +131,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/isolation.mjs` | The isolation check |
 | `lib/issue-run.mjs` | A run: its stages in order, and what the operator is asked |
 | `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
+| `lib/one-decision.mjs` | When a fix is usual enough for a single decision |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
 | `lib/plan.mjs`, `stages/plan.md` | What is high risk, and the plan of such a change |

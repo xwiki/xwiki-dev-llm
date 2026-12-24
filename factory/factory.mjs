@@ -18,8 +18,8 @@ const USAGE = `Usage: node factory/factory.mjs
   Without a command, open the board in your browser: every issue the factory works on, and where to start others. It
   picks up each run where it was, and asks before any work that costs something. Ctrl+C stops it.
 
-  run     Start the run on a JIRA issue, or go on with it, from the Triage to a pull request, which it opens only
-          once you agreed to its text. It is shown live in your browser, which also asks the questions.
+  run     Start the run on a JIRA issue, or go on with it, from the Triage to its merged pull request, which it opens
+          and merges only as you agreed. It is shown live in your browser, which also asks the questions.
           --restart sets the previous run aside. --terminal asks in the terminal instead.
           Exit code: 0 finished, 2 it could not run, 3 it stopped or waits for you.
   template  Build and save what every sandbox starts from, unless it is there already. --force builds it again.

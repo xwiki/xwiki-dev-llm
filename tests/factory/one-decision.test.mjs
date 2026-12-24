@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { startsAlone, whyLook } from "../../factory/lib/one-decision.mjs";
+
+const config = { oneDecision: { codeLines: 3 } };
+const TRIAGE = { tier: { level: "low", kinds: [] }, agreement: { recommended: false } };
+const data = (more = {}) => ({ stages: { triage: { result: { answer: TRIAGE } },
+  fix: { result: { answer: { changedTests: [] } } } }, ...more });
+const change = (path, lines) => ({ path, added: Array(lines).fill("x"), removed: [] });
+
+test("only a low-risk issue without a proposal to make starts alone, and only when the configuration says so", () => {
+  assert.equal(startsAlone(config, TRIAGE), true);
+  assert.equal(startsAlone({}, TRIAGE), false);
+  assert.equal(startsAlone(config, { ...TRIAGE, tier: { level: "high" } }), false);
+  assert.equal(startsAlone(config, { ...TRIAGE, agreement: { recommended: true } }), false);
+});
+
+test("a fix needs a full review for its size, its risk, the build or the people it answers", () => {
+  const why = (changes, more) => whyLook(config, data(more), changes);
+  assert.deepEqual(why([change("a/src/main/A.java", 3), change("a/src/test/java/ATest.java", 500)]), []);
+  assert.deepEqual(why([change("a/src/main/A.java", 2), change("a/src/main/B.java", 2)]),
+    ["It changes 4 lines outside the tests."]);
+  assert.match(why([change("a/pom.xml", 1)]).join(), /how the project is built/);
+  assert.match(why([], { raised: [{ kinds: ["api"], why: "New method" }] }).join(), /high-risk/);
+  assert.match(why([], { respond: { replies: [{}] } }).join(), /replies/);
+});
