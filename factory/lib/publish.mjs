@@ -140,9 +140,10 @@ const showText = (term, text) => {
 /**
  * Shows the texts that would go out, each in its file, until the operator decides. What is sent is what was shown: a
  * text edited since is shown again first. `check(texts)` says what is wrong with them. Resolves to `{ choice, texts }`,
- * where the choice is "go", "back" or "later".
+ * where the choice is "go", "back" or "later". `go` names the first one, and `view` the step it is shown in.
  */
-async function askTexts({ term, record, title, what, fields, back, check = () => undefined }) {
+export async function askTexts(
+  { term, record, title, what, fields, back, go = "publish", view = "publish", check = () => undefined }) {
   const read = async () => Object.fromEntries(await Promise.all(fields.map(async ({ id, file }) =>
     [id, await readFile(record.path(file), "utf8")])));
   const same = (one, other) => fields.every(({ id }) => one[id] === other?.[id]);
@@ -174,9 +175,9 @@ async function askTexts({ term, record, title, what, fields, back, check = () =>
       }
       shown = edited;
     };
-    const choice = await term.ask(`${record.data.key}: ${title}`, { p: "publish",
+    const choice = await term.ask(`${record.data.key}: ${title}`, { p: go,
       ...term.page ? {} : { c: "check the texts again" }, b: back, q: "decide later" },
-      { view: "publish", texts: { ...texts, what }, fields: fields.map(({ id, label, rows }) => ({ id, label, rows })),
+      { view, texts: { ...texts, what }, fields: fields.map(({ id, label, rows }) => ({ id, label, rows })),
         apply });
     if (choice === "b") return { choice: "back" };
     if (choice === undefined || choice === "q") return { choice: "later" };

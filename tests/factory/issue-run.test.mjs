@@ -92,7 +92,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
-  talks = [], closing = [], landings = [], builds = {}, closes = [], composed = [], merges = [] } = {}) {
+  talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
+  merges = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -147,6 +148,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       return { state: "open", base: "master", checks: [], comments: [], head: saved().publish.commits.at(-1),
         merge: next.state === "merged" ? { commit: "m1", base: "master", at: new Date(0).toISOString() } : undefined,
         ...next };
+    },
+    createIssue: async (project, issue) => {
+      if (uncreated.length > 0) throw new Error(uncreated.shift());
+      seen.created.push([project, issue]);
+      return "BLOG-300";
     },
     createVersion: async (project, name) => {
       if (unwritten.length > 0) throw new Error(unwritten.shift());
@@ -235,7 +241,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         seen.talks.push(options);
         const next = talks.shift();
         if (next instanceof Error) throw next;
-        return { id: "s1", status: "done", costUsd: 1.2, log: "", answer: { talk: next } };
+        return { id: "s1", status: "done", costUsd: 1.2, log: "", answer: { talk: { issues: [], ...next } } };
       }
       if (name.endsWith("-review")) {
         seen.critiques.push(options);
@@ -308,10 +314,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         const next = publishes.shift();
         return typeof next === "function" ? next() : next;
       }
-      if (/review the fix|not in the fix|outside a sandbox/.test(title)) {
+      if (/review the fix|not in the fix|outside a sandbox|create this issue/.test(title)) {
         seen.reviews.push(title);
         seen.choices = Object.keys(choices);
-        return reviews.shift();
+        const next = reviews.shift();
+        return typeof next === "function" ? next() : next;
       }
       seen.questions.push(title);
       return answers.shift();
@@ -954,6 +961,47 @@ test("the operator discusses the fix with its session, then has it do what they 
   assert.deepEqual(talk.toApply, []);
   // A session that goes on is counted once: 1 for each of Triage, Reproduce and the fix, then 0.2.
   assert.ok(Math.abs(costUsd - 3.2) < 0.001, String(costUsd));
+});
+
+const PROPOSED = { type: "Improvement", title: "Skip empty months", description: "h2. Problem", affects: ["2.0"],
+  components: [] };
+
+const editTitle = (choice) => () => {
+  writeFileSync(join(root, "runs", KEY, "new-issue-title.txt"), "Skip the empty months\n");
+  return choice;
+};
+
+test("an issue that comes out of the discussion is created as the operator edited it, once, and linked", async () => {
+  const edit = editTitle("p");
+  const { seen, go } = accepted({ talks: [{ reply: "Here", toApply: [], issues: [PROPOSED] },
+    { reply: "Fine", toApply: [] }], reviews: ["d", "Prepare it", "i", edit, "p", "d", "And now?", "a"] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.created, [["BLOG", { ...PROPOSED, title: "Skip the empty months" }]]);
+  assert.deepEqual(seen.corrected, ["link"]);
+  assert.match(seen.talks[1].prompt, /Created in JIRA since[^\n]*BLOG-300 "Skip the empty months"/);
+  assert.doesNotMatch(seen.talks[1].prompt, /The operator edited/);
+  assert.deepEqual([saved().talk.issues, saved().talk.created.map(({ key }) => key)], [[], ["BLOG-300"]]);
+});
+
+test("only the issue that the operator edited is given back as theirs", async () => {
+  const { seen, go } = accepted({ reviews: ["d", "Prepare them", "i", editTitle("b"), "d", "And now?", "a"],
+    talks: [{ reply: "Here", toApply: [], issues: [PROPOSED, { ...PROPOSED, title: "Fix the week" }] },
+      { reply: "Fine", toApply: [] }] });
+  assert.equal(await go(), 0);
+  assert.match(seen.talks[1].prompt, /The operator edited the first issue[\s\S]*Skip the empty months/);
+  assert.doesNotMatch(seen.talks[1].prompt, /Fix the week/);
+});
+
+test("an issue that is not created stays proposed, and one that JIRA cannot take goes back", async () => {
+  const { seen, go } = accepted({ uncreated: ["JIRA answered 400."],
+    reviews: ["d", "Prepare it", "i", "p", "i", "b", "a"],
+    talks: [{ reply: "Here", toApply: [], issues: [{ ...PROPOSED, affects: ["9.9"] }] },
+      { reply: "Here", toApply: [], issues: [PROPOSED] }] });
+  assert.equal(await go(), 0);
+  assert.match(seen.talks[1].prompt, /no such released version or component: 9\.9/);
+  assert.ok(seen.said.includes("The issue was not created. JIRA answered 400."));
+  assert.equal(seen.created.length, 0);
+  assert.equal(saved().talk.issues.length, 1);
 });
 
 test("what was agreed is not lost when the operator approves", async () => {

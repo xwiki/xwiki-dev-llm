@@ -37,6 +37,10 @@ const list = (items) => ({ type: "array", items });
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
+/** An issue to create: its description is in JIRA's own syntax. */
+export const NEW_ISSUE = object({ type: { type: "string", enum: TYPES }, title: { type: "string", maxLength: 250 },
+  description: { type: "string", maxLength: 6000 }, affects: list(text), components: list(text) });
+
 export const ISSUE_FIELDS = object({
   corrections: list(object({ field: { type: "string", enum: Object.keys(FIELDS) }, values: list(text), why: brief })),
   links: list(object({ relation: { type: "string", enum: Object.keys(RELATIONS) }, key: text, why: brief })),
@@ -115,6 +119,37 @@ export async function readClosing(key, others = [], get = fetch) {
     others: Object.fromEntries(issues.map((one) =>
       [one.key, { type: one.fields.issuetype.name, title: one.fields.summary }])),
   };
+}
+
+/** What JIRA could not take in the issues to create in a project; undefined when nothing is wrong. */
+export function problemWithNewIssues(issues, { versions, components }) {
+  for (const { title, affects, components: chosen } of issues) {
+    const wrong = [...affects.filter((one) => !versions.includes(one)),
+      ...chosen.filter((one) => !components.includes(one))];
+    if (!title.trim()) return "An issue in `issues` has no title.";
+    if (wrong.length > 0) return `JIRA has no such released version or component: ${oneLine(wrong.join(", "))}.`;
+  }
+  return undefined;
+}
+
+/** Creates an issue in a project as the owner of `token`. Resolves to its key. */
+export async function createIssue(project, { type, title, description, affects, components },
+  { token = process.env.JIRA_API_TOKEN, request = fetch } = {}) {
+  const named = (values) => values.map((name) => ({ name }));
+  const fields = { project: { key: project }, issuetype: { name: type }, summary: oneLine(title), description,
+    ...affects.length > 0 ? { versions: named(affects) } : {},
+    ...components.length > 0 ? { components: named(components) } : {} };
+  let response;
+  try {
+    response = await request(`${JIRA}/rest/api/2/issue`, { method: "POST", signal: AbortSignal.timeout(30_000),
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields }) });
+  } catch (error) {
+    // It may be there all the same: a second try would then make another one.
+    throw new Error(`JIRA did not answer (${error.message}). Look there for the issue before you try again.`);
+  }
+  if (!response.ok) throw new Error(`JIRA answered ${response.status}. ${oneLine(await response.text())}`.trim());
+  return (await response.json()).key;
 }
 
 const ADDRESS = /^https:\/\/\S+$/;

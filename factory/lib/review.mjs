@@ -237,9 +237,9 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
  * Asks the operator about the fix until they decide. Resolves to "approved", "later", or "sent": the Fix
  * stage then has no result any more, and `record.data.review.sent` says what the operator wants. With the `texts` of
  * the pull request, they can also let the factory do all that follows, up to the merge. `discuss` has what they say
- * answered, and keeps in `record.data.talk` what they agree on.
+ * answered, and keeps in `record.data.talk` what they agree on. `create` creates an issue that came out of it.
  */
-export async function reviewFix({ term, record, texts, discuss }, outside) {
+export async function reviewFix({ term, record, texts, discuss, create }, outside) {
   const { data } = record;
   const review = data.review ??= { round: 1, comments: "" };
   const fix = await readFile(record.path("fix.patch"));
@@ -338,7 +338,8 @@ export async function reviewFix({ term, record, texts, discuss }, outside) {
     const choice = await term.ask(`${data.key}: review the fix`,
       { ...texts ? { m: "merge it once its checks pass" } : {}, v: "see the full code and comment",
         e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
-        d: "discuss", ...data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {}, q: "decide later" },
+        d: "discuss", ...data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
+        ...data.talk?.issues?.length > 0 ? { i: "read the new issue and create it" } : {}, q: "decide later" },
       { view: "decision", main: texts ? "m" : "a", texts, write: { choice: "d", take: (text) => {
         message = text;
       } } });
@@ -348,6 +349,8 @@ export async function reviewFix({ term, record, texts, discuss }, outside) {
       message ??= await term.line("\nWhat do you want to ask or suggest? ", { cancel: true });
       const { edits } = await outside.readEdits(folder, fix);
       if (message) await discuss({ message, comments: review.comments, edits: edits.toString() });
+    } else if (choice === "i") {
+      if (await create() === "later") return "later";
     } else if (choice === "y") {
       if (await send(await wishes(), { asking: false })) return "sent";
     } else if (choice === "s") {

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  correctIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing, readClosing, readProject,
+  correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing, readClosing,
+  readProject,
 } from "../../factory/lib/issue-fields.mjs";
 
 const ISSUE = { key: "BLOG-1", type: "Bug", priority: "Major", affects: ["2.0"], components: [], labels: ["a"],
@@ -202,4 +203,24 @@ test("a version is created once, and a refusal is told plainly", async () => {
   assert.deepEqual(sent, [["version", { name: "3.0", project: "BLOG" }]]);
   await assert.rejects(createVersion("BLOG", "4.0", { token: "secret",
     request: async () => new Response("", { status: 403 }) }), /may not add a version to BLOG/);
+});
+
+test("an issue is created with what JIRA has, and an answer that never came asks to look first", async () => {
+  const issue = { type: "Improvement", title: "Skip\nmonths", description: "h2. Why", affects: ["2.0"],
+    components: [] };
+  let sent;
+  const key = await createIssue("BLOG", issue, { token: "secret", request: async (url, { method, body, headers }) => {
+    assert.deepEqual([url, method, headers.Authorization],
+      ["https://jira.xwiki.org/rest/api/2/issue", "POST", "Bearer secret"]);
+    sent = JSON.parse(body).fields;
+    return Response.json({ key: "BLOG-9" }, { status: 201 });
+  } });
+  assert.equal(key, "BLOG-9");
+  assert.deepEqual(sent, { project: { key: "BLOG" }, issuetype: { name: "Improvement" }, summary: "Skip months",
+    description: "h2. Why", versions: [{ name: "2.0" }] });
+  const failing = (request) => createIssue("BLOG", issue, { token: "secret", request });
+  await assert.rejects(failing(async () => new Response("no", { status: 400 })), /JIRA answered 400\. no/);
+  await assert.rejects(failing(async () => {
+    throw new Error("timeout");
+  }), /Look there for the issue before you try again/);
 });
