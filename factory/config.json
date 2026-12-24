@@ -32,6 +32,11 @@
       "minutes": 60,
       "attempts": 3
     },
+    "plan": {
+      "model": "opus",
+      "budgetUsd": 4,
+      "minutes": 40
+    },
     "fix": {
       "model": "opus",
       "budgetUsd": 10,

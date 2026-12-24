@@ -3,8 +3,8 @@ import { drawBoard, toJira } from "./board.js";
 
 {
   const $ = (id) => document.getElementById(id);
-  const NAMES = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Second opinion",
-    decision: "Your review", publish: "Publish", respond: "Pull request" };
+  const NAMES = { triage: "Triage", reproduce: "Reproduce", plan: "Plan", fix: "Fix and checks",
+    review: "Second opinion", decision: "Your review", publish: "Publish", respond: "Pull request" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
     separate: "Real, but for another issue", ignore: "Left alone" };
@@ -114,6 +114,8 @@ import { drawBoard, toJira } from "./board.js";
       return [
         el("h2", refused ? "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
         refused && el("p", state.outcome.reason), el("p", answer.problem), el("div", [], "ask"),
+        !refused && state.risk.why.length > 0
+          && el("p", "Before any code is written, you will see a plan and approve it."),
         ...part("Planned fix", el("p", answer.fix)), ...part("Proof", el("p", answer.proof)),
         ...watchOut(answer.watchOut),
         ...part("Details", more("Why it still applies", answer.stillApplies.evidence),
@@ -129,6 +131,22 @@ import { drawBoard, toJira } from "./board.js";
       return [el("h2", "The bug is reproduced"), el("p", answer.scenario), el("p", answer.result),
         ...watchOut(answer.watchOut), ...part("The test", diff("reproduce.patch")),
         ...part("Details", more("Why it proves the bug", answer.why))];
+    },
+    plan: ({ answer } = {}) => {
+      if (!answer) return undefined;
+      const risks = part("Why it is high risk", state.risk.what.length > 0 && list(state.risk.what.map(capital)),
+        more("What the stages say of it", state.risk.why.join("\n\n")));
+      if (answer.outcome !== "done") {
+        return [el("h2", "No plan was found"), el("p", answer.problem), el("div", [], "ask"), ...risks];
+      }
+      return [
+        el("h2", "The plan"), el("p", answer.change), el("div", [], "ask"),
+        ...part("What could go wrong", el("p", answer.risk)), ...part("What protects from it", el("p", answer.safety)),
+        ...watchOut(answer.watchOut), ...risks,
+        ...part("Details", more("What would change, file by file", answer.steps.join("\n\n")),
+          more("Tests", answer.tests), more("Compatibility and existing data", answer.compatibility),
+          more("Other ways, not chosen", answer.alternatives)),
+      ];
     },
     fix: ({ answer, checked } = {}) => answer && [
       el("h2", "The fix passes every check"), list(checked.checks),

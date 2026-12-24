@@ -7,6 +7,9 @@ import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { FIX_ANSWER, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
+import {
+  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
+} from "./plan.mjs";
 import { hidePullRequest } from "./policy.mjs";
 import { takeTurn, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, openRecord, withLock } from "./record.mjs";
@@ -43,7 +46,7 @@ import {
   triagePrompt,
 } from "./triage.mjs";
 import {
-  addedTests, checkNewTests, modulesOf, problemWithFix, raisedTier, testFiles, verify,
+  addedTests, checkNewTests, modulesOf, olderClasses, problemWithFix, raisedRisk, testFiles, verify,
 } from "./verify.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
@@ -219,6 +222,34 @@ async function reproduce({ term, record, config }, outside) {
   }, outside), outside);
 }
 
+/** The approved plan, as the stages that follow it get it; undefined when the change needs none. */
+const approvedPlan = ({ plan, stages }) => {
+  if (!plan?.approved) return undefined;
+  const { outcome, needsAccess, tier, ...answer } = stages.plan.result.answer;
+  return { ...answer, kinds: plan.approved.kinds, operatorAsked: plan.asked };
+};
+
+/** The Plan stage of a high-risk change. Nothing it writes is kept. */
+async function plan({ term, record, config }, outside) {
+  const { data } = record;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
+  const prompt = await planPrompt({
+    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
+    risk: riskOf(data), previous: data.plan?.previous,
+  }, data.plan?.asked);
+  const patch = await readFile(record.path(data.review?.sentPatch ?? "reproduce.patch"));
+  term.step(`${data.key}  ${oneLine(data.title)}\nPlan: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-plan`;
+  return inSandbox(name, { record, config, folder, url }, async () => {
+    if (patch.length > 0) await outside.sendPatch(name, patch);
+    return stageSession({
+      term, record, config, id: "plan", label: "Plan", name, prompt, schema: PLAN_ANSWER, tools: READ_TOOLS,
+    }, outside);
+  }, outside);
+}
+
 async function fix({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
@@ -230,30 +261,44 @@ async function fix({ term, record, config }, outside) {
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const prompt = await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
-    previous,
+    plan: approvedPlan(data), previous,
     // The operator's last review is in `sent`, unless the reviewer sent the fix back since.
   }, sent && { ...sent, before: askedBefore(data.review).slice(0, sent.findings || sent.items ? undefined : -1) });
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
-  /** Proves again, on the unfixed code, a test that the review changed. Resolves to the problem, if any. */
+  /** Proves the bug again, on the unfixed code, when the file of its test changed. Resolves to the problem, if any. */
   const proveAgain = async ({ base, patch, changes, round }) => {
     const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
     term.step("Fix: checking that the changed test of the bug still fails without the fix…");
     const { problem } = await inCleanSandbox({ record, folder, url, patch: tests, logName: `fix-red-${round}.log` },
-      (clean) => outside.checkRed(clean, reproduced.tests, addedTests(changes, reproduced.tests)), outside);
-    if (problem) return `You changed the Reproduce test, and it no longer proves the bug. ${problem}`;
+      (clean) => outside.checkRed(clean, reproduced.tests,
+        [...addedTests(changes, reproduced.tests), ...olderClasses(proven)]), outside);
+    if (problem) return `You changed the file of the Reproduce test, and it no longer proves the bug. ${problem}`;
     await writeFile(record.path("reproduce.patch"), tests);
     proven = changes.filter(({ path }) => proven.some((file) => file.path === path));
     return undefined;
   };
   const check = async (answer, { base, round }) => {
-    if (answer.outcome === "cannot") return { stop: `It could not be fixed: ${answer.problem}` };
+    const allowed = data.plan?.approved?.kinds;
+    const replan = (risk) => {
+      reopenPlan(data, risk);
+      return { stop: `It needs a plan that you approve. ${risk.why}` };
+    };
+    if (answer.outcome === "cannot" && !allowed && !isHigh(answer.tier)) {
+      return { stop: `It could not be fixed: ${answer.problem}` };
+    }
     const { patch, changes } = await outside.takePatch(name, base, folder);
     await writeFile(record.path("fix.patch"), patch);
-    const raised = raisedTier({ changes, answer });
-    if (raised) return { stop: `The change is high risk, which this version does not take. ${raised}` };
-    const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent) })
+    const raised = raisedRisk({ changes, answer, allowed });
+    if (raised) {
+      const cannot = notTaken(raised.kinds);
+      return cannot ? { stop: `${cannot} ${raised.why}` } : replan(raised);
+    }
+    if (answer.outcome === "cannot") {
+      return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
+    }
+    const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data) })
       ?? (proofChanged(changes, proven) ? await proveAgain({ base, patch, changes, round }) : undefined);
     if (problem) return { problem };
     const hasPom = (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
@@ -301,7 +346,7 @@ async function critique({ term, record, config }, outside) {
     evidence: {
       testsOfTheBug: proof.answer.tests, failuresBeforeTheFix: proof.checked.failures, checks: checked.checks,
     },
-    operatorAsked: askedBefore(data.review),
+    operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     ...before ? {
       earlier: { findings: reviewer.findings, authorSays: fixed.replies ?? [] },
       changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
@@ -331,7 +376,8 @@ const triageScreen = (answer) => ({
 async function askTriage(term, record, answer) {
   showResult(term, record, {
     ...triageScreen(answer),
-    headline: `The factory can take it. Risk: ${answer.tier.level}. Spent: ${spent(record.data)}.`,
+    headline: `The factory can take it. Risk: ${answer.tier.level}${
+      isHigh(answer.tier) ? ", so you approve a plan before any code" : ""}. Spent: ${spent(record.data)}.`,
   });
   const { key } = record.data;
   for (;;) {
@@ -406,7 +452,8 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
   }, { term, label }, outside);
   if (!result.stopped) state.result = result;
   await record.save();
-  if (result.stopped) {
+  if (result.stopped && id === "fix" && mustPlan(data)) term.step(`Fix: ${result.stopped}`);
+  else if (result.stopped) {
     term.say();
     term.title(`${data.key}  ${label} stopped`);
     term.block(result.stopped);
@@ -478,6 +525,44 @@ async function prove({ term, record, config }, outside) {
   }
   await record.save();
   return choice === "e" ? 0 : 3;
+}
+
+/**
+ * Has a high-risk change planned, as often as the operator sends the plan back. Resolves to the exit code when the run
+ * goes no further, and to undefined once the fix can be written.
+ */
+async function agreeOnPlan({ term, record, config }, outside) {
+  const { data } = record;
+  while (mustPlan(data)) {
+    if (!await finishStage({ term, record, config, id: "plan", label: "Plan", run: plan }, outside)) return 3;
+    const { answer } = data.stages.plan.result;
+    const risk = riskOf(data);
+    const cannot = answer.outcome === "cannot" ? "No plan was found." : notTaken(risk.kinds);
+    const screen = { ...planScreen(answer), details: planDetails(answer, risk) };
+    await writePage(record, "plan.md", screen);
+    showResult(term, record, { ...screen, files: [["Details", "plan.md"]],
+      headline: cannot ?? `High risk: ${risk.what.join(", and ") || risk.why.at(-1)}. Spent: ${spent(data)}.` });
+    const choice = await term.ask(`${data.key}: ${cannot ? "what to do without a plan" : "approve this plan"}?`, {
+      ...cannot ? {} : { a: "approve" }, s: "send back",
+      // One that is published is ended on its pull request.
+      ...data.publish?.url ? {} : { r: "stop here for good" }, q: "decide later" }, { view: "plan" });
+    if (choice === "a") {
+      data.plan = { ...data.plan, approved: { kinds: risk.kinds, by: data.operator, at: new Date().toISOString() } };
+    } else if (choice === "s") {
+      const wrong = await term.line("What is wrong with the plan? ", { cancel: true });
+      if (!wrong) continue;
+      data.plan = { ...data.plan, previous: answer, asked: [...data.plan?.asked ?? [], wrong] };
+      delete data.stages.plan.result;
+    } else if (choice === "r") {
+      data.outcome = { state: "refused", by: "operator", late: true, reason: await term.line("Why? ") ?? "" };
+    } else {
+      if (!term.page) term.say("\nRun the same command when you want to answer.");
+      return 3;
+    }
+    await record.save();
+    if (choice === "r") return 0;
+  }
+  return undefined;
 }
 
 /**
@@ -659,7 +744,12 @@ async function repair({ term, record, config }, outside) {
   };
   for (;;) {
     if (data.respond?.items && await respond({ term, record, config }, outside) === "later") return later();
-    if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) return 3;
+    const stopped = await agreeOnPlan({ term, record, config }, outside);
+    if (stopped !== undefined) return stopped;
+    if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) {
+      if (mustPlan(data)) continue;
+      return 3;
+    }
     keepAnswers(data.respond, data.stages.fix.result.answer);
     await record.save();
     if (!data.review?.approved) {

@@ -157,6 +157,11 @@ test("the steps follow the record", () => {
     "refused todo todo todo todo todo todo");
   assert.equal(at({ stages: proven, outcome: accepted }), "done done running todo todo todo todo");
   assert.equal(at({ stages: fixed, outcome: accepted }, "waiting"), "done done done done waiting todo todo");
+  const high = { triage: { result: { answer: { tier: { level: "high", kinds: ["api"], why: "" } } } },
+    reproduce: proven.reproduce };
+  assert.equal(at({ stages: high, outcome: accepted }, "waiting"), "done done waiting todo todo todo todo todo");
+  assert.equal(at({ stages: high, outcome: accepted, plan: { approved: {} } }),
+    "done done done running todo todo todo todo");
   const published = { stages: fixed, outcome: accepted, review: { approved: {} } };
   assert.equal(at({ ...published, publish: { url: "u", fix: "1", sent: "1" } }),
     "done done done done done done running");

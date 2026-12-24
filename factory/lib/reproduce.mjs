@@ -49,7 +49,7 @@ export function problemWithFiles(answer, files) {
 /**
  * Judges a build of the unfixed code with the new tests, whose test failures do not stop Maven. Resolves to
  * `{ failures }` when every named test fails on an assertion and nothing else fails, or to `{ problem }`. The tests of
- * `others` may fail too: they are judged elsewhere.
+ * `others`, whole classes when they have no method, may fail too: they are judged elsewhere.
  */
 export function judgeRed(tests, { code, reports, output }, others = []) {
   const errors = output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 30).join("\n");
@@ -67,7 +67,7 @@ export function judgeRed(tests, { code, reports, output }, others = []) {
     failures.push({ test: named(test), message: failed.message });
   }
   const unexpected = reports.filter((result) => ["failed", "error"].includes(result.state)
-    && ![...tests, ...others].some((test) => isOf(test, result)));
+    && ![...tests, ...others].some((test) => test.method ? isOf(test, result) : test.class === result.class));
   if (unexpected.length > 0) return { problem: `Other tests fail too: ${unexpected.map(named).join(", ")}.` };
   if (code !== 0) return { problem: `The tests fail as they should, but the build has another error.\n${errors}` };
   return { failures };

@@ -89,6 +89,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       run: { budgetUsd: 25, activeMinutes: 180 },
       stages: { triage: { model: "m", budgetUsd: 3, minutes: 20 },
         reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 },
+        plan: { model: "m", budgetUsd: 4, minutes: 40 },
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2 },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } } },
@@ -104,7 +105,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
     readChanges: async () => NEW_TEST,
     sendPatch: async (name, patch) => {
-      assert.match(name, /^factory-blog-272-(check|fix|review|respond)$/);
+      assert.match(name, /^factory-blog-272-(check|plan|fix|review|respond)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
     },
     makeCommit: async ({ message, parent }) => {
@@ -297,7 +298,8 @@ test("an assigned issue is taken once the operator says it is theirs, which is r
 
 test("the script refuses what this version does not take, whatever the session concludes", async () => {
   for (const [change, reason] of [
-    [{ tier: { level: "high", why: "API" } }, /high risk/],
+    [{ tier: { level: "high", kinds: ["migration", "security"], why: "XSS" } }, /cannot do it: it is about a security/],
+    [{ tier: { level: "high", kinds: ["repositories"], why: "" } }, /more than one repository/],
     [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /UI test/],
     [{ failingCheck: { possible: false, how: "none", needsUiTest: false } }, /No check/],
     [{ stillApplies: { answer: false, evidence: "fixed" } }, /no longer applies/],
@@ -454,23 +456,85 @@ test("the fix is verified in a clean sandbox, with the proof of the bug and the 
 test("a fix that weakens a test is refused before any build, and a red one goes back to the session", async () => {
   const touched = [change(NEW_TEST[0].path, "A", { id: "other" }), FIX[1]];
   const red = { problem: "Tests fail: a.B#delete", checks: [], log: "" };
-  const { seen, go } = accepted({ fixes: [touched, FIX, FIX], verified: [red, GREEN] });
+  const { seen, outside, go } = accepted({ fixes: [touched, FIX, FIX], verified: [red, GREEN] });
+  outside.readChanges = async () => [{ ...NEW_TEST[0], added: ["  void delete()"] }];
   assert.equal(await go(), 0);
   assert.match(seen.prompts[3], /The Reproduce test changed/);
   assert.match(seen.prompts[4], /Tests fail: a\.B#delete/);
   assert.equal(seen.verified.length, 2);
 });
 
-test("a change that turns out to be high risk stops the run, and it goes on from the fix", async () => {
-  const high = { ...FIXED, tier: { level: "high", why: "It needs a new API." } };
-  const first = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }] });
+const PLANNED = { outcome: "done", problem: "", change: "Keeps the order", risk: "Posts lose a category",
+  safety: "A test migrates twice", watchOut: [], tier: { level: "high", kinds: ["migration"], why: "It migrates." },
+  steps: ["CategoryLocationMigration.java: replaces in place"], tests: "", compatibility: "", alternatives: "",
+  needsAccess: [] };
+const RISKY = { ...DONE, tier: { level: "high", kinds: ["migration"], why: "It rewrites posts." } };
+const FIXED_AS_PLANNED = { ...FIXED, tier: PLANNED.tier };
+
+test("a high-risk change is written only once its plan is approved", async () => {
+  const sessions = [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
+  const first = play({ sessions, answers: ["a", "q"] });
   assert.equal(await first.go(), 3);
-  assert.equal(first.seen.verified.length, 0);
-  assert.ok(first.seen.said.some((text) => /high risk.*new API/.test(text)));
-  const second = play();
+  assert.deepEqual(first.seen.questions.at(-1), "BLOG-272: approve this plan?");
+  assert.equal(first.seen.prompts.length, 3);
+  assert.match(first.seen.prompts[2], /It rewrites posts/);
+  assert.match(readFileSync(join(root, "runs", KEY, "plan.md"), "utf8"), /replaces in place/);
+  const second = play({ sessions: [{ answer: FIXED_AS_PLANNED }], answers: ["a"] });
   assert.equal(await second.go(), 0);
-  assert.equal(second.seen.checked, 0);
-  assert.equal(second.seen.verified.length, 1);
+  assert.deepEqual([saved().plan.approved.kinds, saved().plan.approved.by], [["migration"], "Op"]);
+  assert.match(second.seen.prompts[0], /"change": "Keeps the order"/);
+  assert.match(second.seen.critiques[0].prompt, /"approvedPlan"/);
+});
+
+test("a plan that is sent back is made again with what the operator said, and one that is refused ends the run",
+  async () => {
+    const { seen, go } = play({ answers: ["a", "s", "Keep old posts", "r", "Too risky"],
+      sessions: [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }, { answer: PLANNED }] });
+    assert.equal(await go(), 0);
+    assert.match(seen.prompts[3], /to act on:\n\n- Keep old posts\n/);
+    assert.match(seen.prompts[3], /"previous"/);
+    assert.equal(seen.prompts.length, 4);
+    assert.deepEqual(saved().outcome, { state: "refused", by: "operator", late: true, reason: "Too risky" });
+  });
+
+test("a plan that finds what the factory cannot do has nothing to approve", async () => {
+  const wide = { ...PLANNED, tier: { level: "high", kinds: ["repositories"], why: "Commons too" } };
+  const { seen, go } = play({ sessions: [{ answer: RISKY }, { answer: REPRODUCED }, { answer: wide }],
+    answers: ["a", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.questions.at(-1), /what to do without a plan/);
+});
+
+test("a change that turns out to be high risk gets a plan first, and is then written", async () => {
+  const high = { ...FIXED, tier: { level: "high", kinds: ["api"], why: "It needs a new API." } };
+  const planned = { ...PLANNED, tier: { ...high.tier } };
+  const { seen, go } = play({ answers: ["a", "a"],
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: high }, { answer: planned }, { answer: high }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.questions.slice(1), ["BLOG-272: approve this plan?"]);
+  assert.match(seen.prompts[3], /It needs a new API/);
+  assert.equal(seen.checked, 1);
+  assert.equal(seen.verified.length, 1);
+});
+
+test("an approved plan covers no other risk, and is made again when it does not work", async () => {
+  const more = { ...FIXED, tier: { level: "high", kinds: ["migration", "api"], why: "It also needs a new API." } };
+  const wrong = { ...FIXED_AS_PLANNED, outcome: "cannot", problem: "The order is lost earlier" };
+  const { seen, go } = play({ answers: ["a", "a", "a", "a"], sessions: [{ answer: RISKY }, { answer: REPRODUCED },
+    { answer: PLANNED }, { answer: more }, { answer: PLANNED }, { answer: wrong }, { answer: PLANNED },
+    { answer: more }] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.questions.filter((title) => /approve this plan/.test(title)).length, 3);
+  assert.match(seen.prompts[6], /did not work: The order is lost earlier/);
+  assert.deepEqual(saved().plan.approved.kinds, ["migration", "api"]);
+});
+
+test("a fix that turns out to be about a security problem stops", async () => {
+  const high = { ...FIXED, tier: { level: "high", kinds: ["security"], why: "It hides an XSS." } };
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.said.some((text) => /security problem.*XSS/.test(text)));
+  assert.equal(seen.verified.length, 0);
 });
 
 const NOTE = "a/C.xml:L3\nUse the helper";
@@ -543,6 +607,19 @@ test("a test of the bug changed by a review must be red again on the unfixed cod
   assert.match(seen.prompts[4], /no longer proves the bug\. a\.B#delete does not fail/);
   assert.equal(readFileSync(join(root, "runs", KEY, "reproduce.patch"), "utf8"), "the new test");
   assert.equal(seen.verified.length, 2);
+});
+
+test("an older test beside the test of the bug is corrected at once, and the bug is proven again", async () => {
+  const proof = [change(NEW_TEST[0].path, "M", { added: ["  void delete()"] })];
+  const added = ["  void delete()", "  corrected"];
+  const corrected = [{ ...proof[0], id: "new", added, removed: ["  wrong"] }, FIX[1]];
+  const answer = { ...FIXED, changedTests: [{ path: proof[0].path, why: "It expected the bug" }] };
+  const { seen, outside, go } = accepted({ files: proof, fixes: [corrected], verdicts: [RED, RED],
+    sessions: [{ answer: REPRODUCED }, { answer }] });
+  outside.readChanges = async () => proof;
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 2);
+  assert.equal(seen.verified.length, 1);
 });
 
 test("an editor opens a fix that changes the build only once the operator agrees", async () => {

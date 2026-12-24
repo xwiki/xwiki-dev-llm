@@ -1,6 +1,7 @@
 // The Fix stage: what its session is asked, and how its answer is shown.
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { TIER } from "./plan.mjs";
 import { reviewPrompt } from "./review.mjs";
 
 const text = { type: "string" };
@@ -16,7 +17,7 @@ export const FIX_ANSWER = object({
   change: brief,
   effect: brief,
   watchOut: { ...list(brief), maxItems: 3 },
-  tier: object({ level: { type: "string", enum: ["low", "high"] }, why: text }),
+  tier: TIER,
   approach: text,
   changedTests: list(object({ path: text, why: text })),
   guards: list(object({ test: text, why: text })),

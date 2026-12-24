@@ -16,7 +16,7 @@ Each finding is one of:
 
 Report only what you would defend in front of the author. No praise, no summary of the change, no doubt that you did not check, and nothing that the build, the tests or Checkstyle already verified. No finding is a normal result.
 
-When `earlier` holds findings, a first review was done, and `changedSince` is what changed since. Say in `earlier` what became of each open one: `solved`, `accepted` when the author's answer convinces you, or `open`. Then look for new problems only in what changed since. Never report a finding twice. What the operator asked for, in `operatorAsked`, is decided: report it only when it creates an important problem.
+When `earlier` holds findings, a first review was done, and `changedSince` is what changed since. Say in `earlier` what became of each open one: `solved`, `accepted` when the author's answer convinces you, or `open`. Then look for new problems only in what changed since. Never report a finding twice. What the operator asked for, in `operatorAsked`, or approved before the code was written, in `approvedPlan`, is decided: report it only when it creates an important problem.
 
 Change nothing: your files are thrown away. Load the skills and knowledge base sections that apply. Source `~/env.sh` before running Maven, and build with `-am`. You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked`, say why in `problem`, and list the site in `needsAccess`.
 

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { live } from "./live.mjs";
+import { hasPlan, riskOf } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { notify, plain } from "./terminal.mjs";
 
@@ -21,10 +22,12 @@ const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 
 /** The steps of a run and where it is, from its record. `doing` is "running", "waiting" or "ended". */
-export function steps({ stages, outcome, review, publish }, doing) {
+export function steps(data, doing) {
+  const { stages, outcome, review, publish, plan } = data;
   const done = {
     triage: Boolean(stages.triage?.result) && outcome?.state === "accepted",
     reproduce: stages.reproduce?.result?.answer?.outcome === "done",
+    ...hasPlan(data) ? { plan: Boolean(plan?.approved) } : {},
     fix: Boolean(stages.fix?.result),
     review: Boolean(stages.review?.result || review?.approved),
     decision: Boolean(review?.approved),
@@ -40,16 +43,16 @@ export function steps({ stages, outcome, review, publish }, doing) {
   });
 }
 
-const COLUMNS = { triage: "triage", reproduce: "reproduce", fix: "fix", review: "review", decision: "review",
-  publish: "pull", respond: "pull" };
+const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
+  decision: "review", publish: "pull", respond: "pull" };
 
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
  * "done", "waiting" (for the operator), "stopped", "queued", "watching" (its pull request) or "running".
  */
 export function summary(data, { question, ended, phase, offer }) {
-  const { key, title, costUsd, stages, outcome, publish, operator } = data;
-  const at = steps({ stages, outcome, review: data.review, publish }, "running")
+  const { key, title, costUsd, outcome, publish, operator } = data;
+  const at = steps(data, "running")
     .find(({ state }) => !["done", "todo"].includes(state));
   let status = "running";
   let text = phase.text.replace("Watching the pull request: ", "");
@@ -110,8 +113,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     return {
       key, title, costUsd, activeMs, steps: steps(data(), doing()), notes, question, phase, ended, outcome,
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
-      findings: reviewer?.findings ?? [], proof: reviewer?.proof, comments: review?.comments, url: publish?.url,
-      pull: respond?.pull, items: respond?.items ?? respond?.last, offer, now: Date.now(),
+      risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof, comments: review?.comments,
+      url: publish?.url, pull: respond?.pull, items: respond?.items ?? respond?.last, offer, now: Date.now(),
     };
   };
   const add = ({ kind, text, detail, progress }) => {

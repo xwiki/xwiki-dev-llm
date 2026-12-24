@@ -2,6 +2,7 @@
 // Whatever a script can check is decided here, not by the session.
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 
 const JIRA = "https://jira.xwiki.org";
@@ -24,7 +25,7 @@ export const TRIAGE_ANSWER = object({
   stillApplies: object({ answer: yesNo, evidence: text }),
   agreement: object({ needed: yesNo, exists: yesNo, why: text, link: text }),
   failingCheck: object({ possible: yesNo, how: text, needsUiTest: yesNo }),
-  tier: object({ level: { type: "string", enum: ["low", "high"] }, why: text }),
+  tier: TIER,
   needsAccess: { type: "array", items: object({ site: text, why: text }) },
 });
 
@@ -84,7 +85,8 @@ export function refusalFromAnswer({ stillApplies, agreement, failingCheck, tier 
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
   if (agreement.needed && !(agreement.exists && agreement.link)) return `It needs an agreement first: ${agreement.why}`;
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
-  if (tier.level !== "low") return `It is high risk, which this version does not take: ${tier.why}`;
+  const cannot = isHigh(tier) && notTaken(tier.kinds);
+  if (cannot) return `${cannot} ${tier.why}`;
   if (failingCheck.needsUiTest) return `It needs a UI test, which this version cannot run: ${failingCheck.how}`;
   return undefined;
 }

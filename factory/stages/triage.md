@@ -7,7 +7,7 @@ Find out, from the code and not from the issue's word:
 1. **Does it still apply** to this code? Name the file and line that show it.
 2. **Is agreement needed, and does it exist?** A plain bug needs none. A change to an API or to how a feature is meant to work needs an agreement, usually a forum.xwiki.org topic: read it whole, since the issue may say less than was agreed.
 3. **Can a check fail today** because of it? Say which kind of test, and where it would go. `needsUiTest` is true when only a test driving a browser could show it.
-4. **Which tier?** `high` for any of: a public API or anything Revapi checks, a move to a legacy module, a data migration, a security problem, more than one repository, a new UI or a change to how the UI is meant to work, a refactoring needed first. Otherwise `low`.
+4. **Which tier?** `high` for any of these, named in `kinds`: a public API or anything Revapi checks (`api`), a move to a legacy module (`legacy`), a data migration, or what an existing one writes (`migration`), a new UI or a change to how the UI is meant to work (`ui`), a security problem (`security`), more than one repository (`repositories`), a refactoring needed first (`refactoring`). Otherwise `low`, with no kind. The operator approves a plan before a high-risk change is written.
 
 Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request names this issue. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
 

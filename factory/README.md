@@ -23,14 +23,16 @@ It reads the issue without logging in, so a restricted issue is refused. It also
 
 Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 
-A third session makes the fix. The factory then checks, in this order, and sends what is wrong back to the session, up to five attempts:
+A high-risk change then gets a plan, which you approve, send back or refuse before any code is written: one to a public API, a legacy module, a data migration, or how the UI is meant to work. The plan says what could go wrong and what protects from it, and is kept as `plan.md`. A security problem, or a change that needs several repositories or a refactoring first, is refused.
 
-1. **No check got weaker.** It refuses a change to the Reproduce test, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
+The next session makes the fix, following the plan if there is one. The factory then checks, in this order, and sends what is wrong back to the session, up to five attempts:
+
+1. **No check got weaker.** It refuses a change to the test that proves the bug, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
 2. **Each new unit test fails without the fix.** One that passes there says nothing about the fix. It is refused, unless the session says what existing behaviour it keeps, which you see.
 3. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
-4. **The functional test** that covers the change, with a browser, when the change shows in the UI. A red one is tried once more.
+4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more.
 
-A change that turns out to be high risk stops the run. At the end, the folder holds `fix.md` and `fix.patch`.
+A change that only now turns out to be high risk goes back to a plan, and so does one whose approved plan did not work. At the end, the folder holds `fix.md` and `fix.patch`.
 
 ## Review the fix
 
@@ -104,6 +106,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
+| `lib/plan.mjs`, `stages/plan.md` | What is high risk, and the plan of such a change |
 | `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
 | `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
 | `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |

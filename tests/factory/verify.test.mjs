@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
-  addedTests, checkNewTests, modulesOf, problemWithBuild, problemWithFix, raisedTier, testFiles, verify,
+  addedTests, checkNewTests, modulesOf, olderClasses, problemWithBuild, problemWithFix, raisedRisk, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -53,21 +53,55 @@ test("every way to weaken a check is refused", () => {
     assert.match(problem(changes, answer) ?? "accepted", reason);
   }
   assert.equal(problem([], { functionalTests: [], noFunctionalTest: "No test opens this page" }), undefined);
+  const api = { changes: [PROOF, change("api/src/main/java/A.java")], proof: [PROOF],
+    answer: { ...ANSWER, functionalTests: [] } };
+  assert.equal(problemWithFix(api), undefined);
+  assert.match(problemWithFix({ ...api, high: true }), /is high risk: name in functionalTests/);
 });
 
 test("the Reproduce test must come back untouched, and a fix must fix something", () => {
   const fix = (...changes) => problemWithFix({ changes, proof: [PROOF], answer: ANSWER });
   assert.match(fix(PAGE), /The Reproduce test is gone/);
-  assert.match(fix({ ...PROOF, id: "other" }, PAGE), /The Reproduce test changed/);
+  const lines = change(PROOF.path, { status: "A", added: ["  a();"] });
+  assert.match(problemWithFix({ changes: [{ ...lines, id: "other", added: ["  b();"] }, PAGE], proof: [lines],
+    answer: ANSWER }), /The Reproduce test changed/);
   assert.match(fix(PROOF), /Nothing but tests/);
 });
 
+test("an older test beside the Reproduce test can be corrected, and the Reproduce test stays whole", () => {
+  const path = "api/src/test/java/a/MigrationTest.java";
+  const added = ["    @Test", "    void keeps()", "    {", '        assertEquals("A,B", order());', "    }", ""];
+  const proof = change(path, { added });
+  const fix = (more, answer = { changedTests: [{ path, why: "It expected the bug" }] }, now = proof) => problemWithFix(
+    { changes: [{ ...now, id: "new", ...more }, PAGE], proof: [now], answer: { ...ANSWER, ...answer } });
+  const corrected = { removed: ['        assertEquals("B,A", old());'],
+    added: [...added.slice(1), "    @Test", '        assertEquals("A,B", old());'] };
+  assert.equal(fix(corrected), undefined);
+  assert.match(fix(corrected, { changedTests: [] }), /without saying why/);
+  assert.match(fix({ added: corrected.added.filter((line) => !/A,B", order/.test(line)) }), /Restore its lines/);
+  // The same line written once does not count for two.
+  assert.match(fix({ added }, undefined, { ...proof, added: [...added, added[3]] }), /Restore its lines/);
+  // In a class that Reproduce created, a test can be added.
+  assert.equal(fix({ added: [...added, "    @Test"] }, { changedTests: [] }, { ...proof, status: "A" }), undefined);
+  assert.deepEqual(olderClasses([proof, PROOF, PAGE]), [{ class: "a.MigrationTest" }]);
+});
+
 test("the files can raise the tier, whatever the session says", () => {
-  assert.equal(raisedTier({ changes: [PAGE], answer: ANSWER }), undefined);
-  assert.match(raisedTier({ changes: [change("x/blog-legacy/src/main/java/A.java")], answer: ANSWER }), /legacy/);
+  const risk = (changes, tier = ANSWER.tier, allowed = undefined) =>
+    raisedRisk({ changes, answer: { tier }, allowed })?.kinds.join();
+  assert.equal(risk([PAGE]), undefined);
+  assert.equal(risk([change("x/blog-legacy/src/main/java/A.java")]), "legacy");
   const migration = change("api/src/main/java/A.java", { added: ["class A extends AbstractHibernateDataMigration"] });
-  assert.match(raisedTier({ changes: [migration], answer: ANSWER }), /data migration/);
-  assert.equal(raisedTier({ changes: [], answer: { tier: { level: "high", why: "API" } } }), "API");
+  const known = change("api/src/main/java/CategoryLocationMigration.java");
+  assert.equal(risk([migration]), "migration");
+  assert.equal(risk([known]), "migration");
+  assert.equal(risk([change("api/src/test/java/CategoryLocationMigrationTest.java")]), undefined);
+  assert.equal(risk([], { level: "high", kinds: ["api"], why: "" }), "api");
+  assert.equal(risk([], { level: "high", kinds: [], why: "" }), "");
+  // An approved plan covers its own kinds only.
+  assert.equal(risk([known], { level: "high", kinds: ["migration"], why: "" }, ["migration"]), undefined);
+  assert.equal(risk([known], { level: "high", kinds: ["migration", "api"], why: "" }, ["migration"]), "migration,api");
+  assert.equal(risk([known], ANSWER.tier, ["api"]), "migration");
 });
 
 test("the modules built are the closest ones with a pom, without those of the functional tests", () => {
@@ -129,12 +163,13 @@ test("a pipe fails when either side does", async () => {
 
 test("after a review, the test of the bug can change but not go, and no review comment is left", () => {
   const answer = { ...ANSWER, changedTests: [] };
-  const check = (changes, reviewed) => problemWithFix({ changes, proof: [PROOF], answer, reviewed });
-  const changed = { ...PROOF, id: "other" };
+  const check = (changes, reviewed) => problemWithFix({ changes, proof: [proof], answer, reviewed });
+  const proof = { ...PROOF, added: ["  a();"] };
+  const changed = { ...proof, id: "other", added: ["  b();"] };
   assert.match(check([changed, PAGE], false), /Reproduce test changed/);
   assert.equal(check([changed, PAGE], true), undefined);
   assert.match(check([PAGE], true), /Reproduce test is gone/);
-  assert.match(check([PROOF, { ...PAGE, added: ["## REVIEW: why?"] }], true), /REVIEW: comment is still in/);
+  assert.match(check([proof, { ...PAGE, added: ["## REVIEW: why?"] }], true), /REVIEW: comment is still in/);
 });
 
 test("a fix cannot change what an editor runs when it opens the project", () => {
