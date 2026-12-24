@@ -24,10 +24,11 @@ Load the skills that apply before you edit, such as `xwiki-xar-pages`, `xwiki-bu
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If you cannot fix it, set `outcome` to `cannot`.
 
-A person reads four fields in ten seconds, without knowing this code: `problem`, `change`, `effect` and `watchOut`. In each, write one plain sentence of at most 160 characters, with no file name, line number, class, macro or variable:
+The operator reads these fields first, written as the last section says, in one or two sentences each:
 
+- `background` and `picture`, for the fix as it is now.
 - `problem`: empty, unless `outcome` is not `done`: then what stops you.
-- `change`: what you changed.
+- `change`: what you changed. It is also the first point of the commit message, so it must make sense without `background`.
 - `effect`: what users get now, and what stays as it was.
 - `watchOut`: up to three things a reviewer should know. Leave it empty when there is none. Do not say what you could not run: the factory runs it and reports it.
 

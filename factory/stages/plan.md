@@ -14,8 +14,9 @@ When `previous` is there, it is your earlier plan. Do what the operator asks of 
 
 Load the skills and knowledge base sections that apply, such as those on backward compatibility and versioning. Source `~/env.sh` before running Maven, and build with `-am`. You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If no plan can work, set `outcome` to `cannot`.
 
-A person decides from five fields, in ten seconds and without knowing this code: `problem`, `change`, `risk`, `safety` and `watchOut`. In each, write one plain sentence of at most 160 characters, with no file name, line number, class, macro or variable:
+The operator reads these fields first, written as the last section says, in one or two sentences each:
 
+- `background` and `picture`: what the plan changes for users, or in what is stored.
 - `problem`: empty, unless `outcome` is not `done`: then what stops you.
 - `change`: what would change.
 - `risk`: the worst that could happen, and to whom.

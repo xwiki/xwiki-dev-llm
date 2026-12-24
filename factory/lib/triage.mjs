@@ -1,17 +1,16 @@
 // The Triage stage: what is known about an issue before any session, what the session is asked, and the verdict.
 // Whatever a script can check is decided here, not by the session.
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { ISSUE_FIELDS } from "./issue-fields.mjs";
 import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
+import { BACKGROUND, PICTURE, brief, stageRules } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "assignee", "priority", "versions",
   "components", "labels", "security", "comment", "issuelinks"];
 
 const text = { type: "string" };
-const brief = { type: "string", maxLength: 160 };
 const yesNo = { type: "boolean" };
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -19,7 +18,11 @@ const object = (properties) =>
 export const TRIAGE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.
+  background: BACKGROUND,
   problem: brief,
+  picture: PICTURE,
+  cause: brief,
+  affected: brief,
   fix: brief,
   proof: brief,
   watchOut: { type: "array", items: brief, maxItems: 3 },
@@ -107,7 +110,7 @@ export function triageDetails({ stillApplies, agreement, failingCheck, tier }, f
 
 /** `project` is what the fields of the issue can hold. */
 export async function triagePrompt(issue, project) {
-  const rules = await readFile(new URL("../stages/triage.md", import.meta.url), "utf8");
+  const rules = await stageRules("triage");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `ISSUE-${randomUUID()}`;
   return `${rules}\n${marker}\n${JSON.stringify({ issue, project }, null, 2)}\n${marker}\n`;

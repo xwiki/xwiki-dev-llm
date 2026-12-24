@@ -1,14 +1,13 @@
 // The Reproduce stage: a test that fails today because of the bug. The session writes it; this script decides
 // whether it counts, by running it in a sandbox where no session ever ran.
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { weakened } from "./verify.mjs";
+import { brief, stageRules } from "./writing.mjs";
 
 const text = { type: "string" };
-const brief = { type: "string", maxLength: 160 };
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
@@ -102,7 +101,7 @@ export function reproduceDetails({ why, laterChanges, tests }, failures) {
 }
 
 export async function reproducePrompt(issue, triage) {
-  const rules = await readFile(new URL("../stages/reproduce.md", import.meta.url), "utf8");
+  const rules = await stageRules("reproduce");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `DATA-${randomUUID()}`;
   return `${rules}\n${marker}\n${JSON.stringify({ issue, triage }, null, 2)}\n${marker}\n`;

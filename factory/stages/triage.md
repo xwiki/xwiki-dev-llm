@@ -19,11 +19,14 @@ Find out, from the code and not from the issue's word:
 
 Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request names this issue. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
 
-A person decides from four fields, in ten seconds and without knowing this code: `problem`, `fix`, `proof` and `watchOut`. In each, write one plain sentence of at most 160 characters, with no file name, line number, class, macro or variable:
+The operator decides from these fields, written as the last section says:
 
-- `problem`: what goes wrong for a user, and when. If `outcome` is `blocked`, what you need and why.
+- `background` and `picture`.
+- `problem`: what goes wrong, for whom, and when. If `outcome` is `blocked`, what you need and why.
+- `cause`: why it goes wrong.
+- `affected`: who meets it: which pages, users or wikis. Say it when nothing that ships with the extension does.
 - `fix`: what would change, and how big it is.
 - `proof`: how a test would show the bug.
-- `watchOut`: up to three things that could change the decision, such as a fix that is incomplete, a duplicate or an existing test that must change. Leave it empty when there is none.
+- `watchOut`: up to three things that could change the decision, one or two short sentences each, such as a fix that is incomplete, a duplicate or an existing test that must change. Leave it empty when there is none.
 
 Put the evidence, with its files and lines, in the other fields. Keep those short too.

@@ -1,9 +1,8 @@
 // What makes a change high risk, and the plan that the operator approves before any code of such a change is written.
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { BACKGROUND, PICTURE, brief, stageRules } from "./writing.mjs";
 
 const text = { type: "string" };
-const brief = { type: "string", maxLength: 160 };
 const list = (items) => ({ type: "array", items });
 const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -64,6 +63,8 @@ export const PLAN_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked", "cannot"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.
   problem: brief,
+  background: BACKGROUND,
+  picture: PICTURE,
   change: brief,
   risk: brief,
   safety: brief,
@@ -77,8 +78,10 @@ export const PLAN_ANSWER = object({
 });
 
 export const planScreen = (answer) => ({
+  picture: answer.picture,
   fields: answer.outcome === "done"
-    ? [["Change", answer.change], ["Risk", answer.risk], ["Safety", answer.safety]] : [["Problem", answer.problem]],
+    ? [["Background", answer.background], ["Change", answer.change], ["Risk", answer.risk],
+      ["Safety", answer.safety]] : [["Problem", answer.problem]],
   watchOut: answer.watchOut,
 });
 
@@ -93,7 +96,7 @@ export const planDetails = (answer, risk) => [
 
 /** `asked` is what the operator said of the earlier plans, the last one at the end. */
 export async function planPrompt(data, asked = []) {
-  const rules = await readFile(new URL("../stages/plan.md", import.meta.url), "utf8");
+  const rules = await stageRules("plan");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `DATA-${randomUUID()}`;
   const said = asked.map((one) => `- ${one}`).join("\n");

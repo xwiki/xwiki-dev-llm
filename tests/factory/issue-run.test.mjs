@@ -11,7 +11,10 @@ const CHROME = { site: "www.google.com:443", kind: "noise", methods: ["POST"], p
 const MAC = { site: "localhost:9999", kind: "never", methods: [], paths: [], requests: 1 };
 const DONE = {
   outcome: "done",
+  background: "A category has a parent.",
+  picture: { kind: "table", columns: ["Parent"], rows: [{ label: "Today", mark: "wrong", cells: ["none"] }] },
   problem: "Wrong parent",
+  cause: "",
   fix: "One line",
   proof: "A page test",
   watchOut: ["Another test must change"],
@@ -270,7 +273,11 @@ test("the evidence is shown on demand only, and kept as a page", async () => {
   const asked = seen.said.indexOf("Another test must change");
   assert.ok(asked > 0 && seen.said.indexOf("CategoriesCode.xml:120") > asked);
   assert.equal(seen.questions.length, 2);
-  assert.match(readFileSync(join(root, "runs", KEY, "triage.md"), "utf8"), /CategoriesCode\.xml:120/);
+  const kept = readFileSync(join(root, "runs", KEY, "triage.md"), "utf8");
+  assert.match(kept, /CategoriesCode\.xml:120/);
+  assert.match(kept, /## Background\n\nA category has a parent\.[^]*## Example\n\n```\n +Parent\nToday +none\n```/);
+  assert.doesNotMatch(kept, /## Cause/);
+  assert.ok(seen.said.includes("Background: A category has a parent."));
   const short = play({ sessions: [{ answer: DONE }], answers: ["a"] });
   await short.go({ restart: true });
   assert.ok(!short.seen.said.includes("CategoriesCode.xml:120"));

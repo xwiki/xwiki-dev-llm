@@ -14,7 +14,7 @@ Load the `xwiki-test-guidelines` and `xwiki-build` skills first. Source `~/env.s
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If the bug no longer happens or no test can show it, set `outcome` to `not reproducible`, and undo your changes.
 
-A person reads four fields in ten seconds, without knowing this code: `problem`, `scenario`, `result` and `watchOut`. In each, write one plain sentence of at most 160 characters, with no file name, line number, class, macro or variable:
+The operator reads these fields first, written as the last section says, in one or two sentences each:
 
 - `problem`: empty, unless `outcome` is not `done`: then what stops you, or why the bug cannot be reproduced.
 - `scenario`: what the test does.

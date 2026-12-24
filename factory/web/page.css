@@ -64,6 +64,22 @@ input { font: inherit; color: var(--ink); background: var(--bg); border: 1px sol
 a:focus-visible, input:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
 @media (max-width: 900px) { .stages { grid-template-columns: 1fr; } .stages section { min-height: 0; } }
 #live:not([hidden]) + #view:not(:empty) { margin: 24px 0 28px; }
+code { font: .92em ui-monospace, Menlo, monospace; background: var(--zone); padding: 1px 5px; border-radius: 4px; }
+ul + p { margin-top: 10px; }
+/* The answers stay in view while the operator reads. */
+.decide { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); margin-top: 20px;
+  padding-bottom: 8px; }
+.decide .actions { margin: 12px 0; }
+.picture { margin: 14px 0; overflow-x: auto; }
+.picture table { border-collapse: collapse; }
+.picture th, .picture td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; font-weight: 400; }
+.picture thead td { border: 0; }
+.picture thead th { background: var(--zone); }
+.picture td.wrong, .picture .wrong li { background: var(--del); }
+.picture td.right, .picture .right li { background: var(--add); }
+.chain { list-style: none; margin: 6px 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 32px; }
+.chain li { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; position: relative; }
+.chain li + li::before { content: "→"; position: absolute; left: -24px; }
 .notes { background: var(--zone); padding: 14px 18px; border-radius: 6px; margin: 0 0 18px; }
 .notes > :first-child { margin-top: 0; }
 .notes > :last-child { margin-bottom: 0; }

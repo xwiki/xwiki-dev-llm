@@ -377,7 +377,9 @@ async function critique({ term, record, config }, outside) {
 }
 
 const triageScreen = (answer) => ({
-  fields: [["Problem", answer.problem], ["Fix", answer.fix], ["Proof", answer.proof]], watchOut: answer.watchOut,
+  picture: answer.picture, watchOut: answer.watchOut,
+  fields: [["Background", answer.background], ["Problem", answer.problem], ["Cause", answer.cause],
+    ["Affected", answer.affected], ["Fix", answer.fix], ["Proof", answer.proof]],
 });
 
 /** Asks whether the factory may take the issue, showing the evidence as often as asked. */
@@ -415,7 +417,9 @@ async function showReproduce(term, record, { answer, checked }) {
 async function showFix(term, record, { answer, checked }) {
   const { reviewer } = record.data;
   const screen = {
-    fields: [["Change", answer.change], ["Effect", answer.effect], ["Checked", checked.checks.join(" ")]],
+    picture: answer.picture,
+    fields: [["Background", answer.background], ["Change", answer.change], ["Effect", answer.effect],
+      ["Checked", checked.checks.join(" ")]],
     watchOut: [
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
       ...answer.watchOut,

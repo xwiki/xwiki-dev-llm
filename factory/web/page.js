@@ -23,12 +23,50 @@ import { drawBoard, toJira } from "./board.js";
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (Array.isArray(content)) node.append(...content.filter(Boolean));
+    // What is between backticks is a name or a value.
+    else if (["p", "li", "td", "th"].includes(tag) && /`[^`\n]+`/.test(content ?? "")) {
+      node.append(...content.split(/`([^`\n]+)`/).map((text, i) => i % 2 === 1 ? el("code", text) : text));
+    }
     else if (content !== undefined) node.textContent = content;
     return node;
   };
   const list = (texts) => el("ul", texts.map((text) => el("li", text)));
   const more = (title, text) => text && el("details", [el("summary", title), el("p", text)]);
   const part = (title, ...content) => [el("h3", title), ...content];
+  /** A part whose lines can start with "- "; nothing without a text, as in the runs of earlier versions. */
+  function explain(title, text) {
+    if (!text) return [];
+    const blocks = [];
+    for (const line of text.split("\n").filter((one) => one.trim())) {
+      if (!line.startsWith("- ")) blocks.push(el("p", line));
+      else {
+        if (blocks.at(-1)?.tagName !== "UL") blocks.push(el("ul", []));
+        blocks.at(-1).append(el("li", line.slice(2)));
+      }
+    }
+    return part(title, ...blocks);
+  }
+  /** A table, or chains of steps. The session gives only its texts. */
+  function picture({ kind, columns = [], rows = [] } = { kind: "none" }) {
+    if (kind === "none" || rows.length === 0) return undefined;
+    if (kind === "steps") {
+      return el("div", rows.map(({ label, mark, cells }) => el("div", [el("b", label),
+        el("ol", cells.map((text) => el("li", text)), "chain")], mark)), "picture");
+    }
+    // In a row that is wrong or right, only what the fix changes stands out.
+    const marked = rows.filter((row) => row.mark !== "plain");
+    const changes = (i) => marked.length < 2 || marked.some(({ cells }) => cells[i] !== marked[0].cells[i]);
+    const header = (text, scope) => {
+      const node = el("th", text);
+      node.scope = scope;
+      return node;
+    };
+    return el("div", [el("table", [
+      el("thead", [el("tr", [el("td", ""), ...columns.map((text) => header(text, "col"))])]),
+      el("tbody", rows.map(({ label, mark, cells }) =>
+        el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, changes(i) ? mark : ""))]))),
+    ])], "picture");
+  }
   const watchOut = (texts) => texts?.length > 0 ? part("Watch out", list(texts)) : [];
   const duration = (ms) => {
     const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -122,13 +160,17 @@ import { drawBoard, toJira } from "./board.js";
       const refused = state.outcome?.state === "refused";
       return [
         el("h2", refused ? "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
-        refused && el("p", state.outcome.reason), el("p", answer.problem), el("div", [], "ask"),
+        refused && el("p", state.outcome.reason),
+        ...explain("Background", answer.background), ...explain("The bug", answer.problem), picture(answer.picture),
+        ...explain("Why it happens", answer.cause), ...explain("Who is affected", answer.affected),
+        ...explain("The planned fix", answer.fix),
+        ...watchOut(answer.watchOut),
         !refused && state.risk.why.length > 0
           && el("p", "Before any code is written, you will see a plan and approve it."),
-        ...part("Planned fix", el("p", answer.fix)), ...part("Proof", el("p", answer.proof)),
-        ...watchOut(answer.watchOut), ...inJira(jira),
+        el("div", [], "ask"), ...inJira(jira),
         ...part("Details", more("Why it still applies", answer.stillApplies.evidence),
-          more("Agreement", answer.agreement.why), more("The test that should fail", answer.failingCheck.how),
+          more("Agreement", answer.agreement.why),
+          more("The test that will prove it", [answer.proof, answer.failingCheck.how].join("\n\n")),
           more("Why this risk level", answer.tier.why)),
       ];
     },
@@ -149,9 +191,10 @@ import { drawBoard, toJira } from "./board.js";
         return [el("h2", "No plan was found"), el("p", answer.problem), el("div", [], "ask"), ...risks];
       }
       return [
-        el("h2", "The plan"), el("p", answer.change), el("div", [], "ask"),
-        ...part("What could go wrong", el("p", answer.risk)), ...part("What protects from it", el("p", answer.safety)),
-        ...watchOut(answer.watchOut), ...risks,
+        el("h2", "The plan"), ...explain("Background", answer.background),
+        ...explain("What would change", answer.change), picture(answer.picture),
+        ...explain("What could go wrong", answer.risk), ...explain("What protects from it", answer.safety),
+        ...watchOut(answer.watchOut), el("div", [], "ask"), ...risks,
         ...part("Details", more("What would change, file by file", answer.steps.join("\n\n")),
           more("Tests", answer.tests), more("Compatibility and existing data", answer.compatibility),
           more("Other ways, not chosen", answer.alternatives)),
@@ -173,8 +216,10 @@ import { drawBoard, toJira } from "./board.js";
     decision: () => {
       const answer = state.results.fix?.answer;
       return answer && [
-        el("h2", "Is this fix right?"), el("p", `${answer.change} ${answer.effect}`), el("div", [], "ask"),
-        ...watchOut(answer.watchOut), ...part("The reviewer", ...findings()),
+        el("h2", "Is this fix right?"), ...explain("Background", answer.background),
+        ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
+        picture(answer.picture),
+        ...watchOut(answer.watchOut), ...part("The reviewer", ...findings()), el("div", [], "ask"),
         ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
         ...part("The change", diff("fix.patch")),
       ];
@@ -239,8 +284,10 @@ import { drawBoard, toJira } from "./board.js";
       box.append(words, el("div", [button("send", () => ({ text: words.value }), true),
         question.cancel && button("back", () => ({ choice: "cancel" }))], "actions"));
     }
-    if (place) place.replaceWith(box);
-    else view.replaceChildren(box);
+    if (place) {
+      box.className = "decide";
+      place.replaceWith(box);
+    } else view.replaceChildren(box);
   }
 
   const current = () => (state.steps.find(({ state: at }) => !["done", "todo"].includes(at)) ?? state.steps.at(-1)).id;
