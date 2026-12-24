@@ -200,10 +200,10 @@ only complete record of what the legacy page said — comparing legacy → new, 
 - **Nothing useful lost** — every still-relevant concept, prerequisite, warning, limitation,
   configuration detail, example and troubleshooting note from the legacy page is present somewhere in
   the new pages. Walk the **inventory** item by item: each one is either on a new page or marked
-  obsolete in the target map — an item that is neither is the finding. A link to a still-open issue
-  documenting a limitation is not obsolete, and the inventory is too coarse to catch one: **diff the
-  link targets of `conversion/source/` against the new pages'**, since a reworded sentence keeps the
-  claim and silently drops the link it carried. (Ignore genuinely
+  obsolete in the target map — an item that is neither is the finding. A **link or issue reference
+  counts as present only when a new page links the same target** or its repointed replacement: a
+  rewrite keeps the claim and drops the link. A link to a still-open issue documenting a limitation
+  is not obsolete. (Ignore genuinely
   obsolete or unsupported content — that is meant to be dropped. Deprecated content still bundled in
   XWiki Standard is kept, marked with `{{deprecated}}`.)
 - **Meaning preserved, or corrected with evidence** — every difference in what the feature does, needs or
