@@ -1,6 +1,6 @@
 // The board: every run as a card, in the column of its stage. A card moves when its run does, so none can be dragged.
 const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
-  pull: "Pull request" };
+  pull: "Pull request", after: "After the merge" };
 const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the queue", watching: "Watching",
   stopped: "Stopped" };
 const ORDER = Object.keys(STATUS);

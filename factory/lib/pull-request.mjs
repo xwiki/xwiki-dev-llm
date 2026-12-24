@@ -8,7 +8,8 @@ import { plain } from "./terminal.mjs";
 const CREDIT = "PS: This post was co-written with Claude Code.";
 const MAX_TESTS = 20;
 
-async function gh(args, options, runner) {
+/** What the GitHub API answers. */
+export async function gh(args, options, runner) {
   const { code, stdout, stderr } = await runner("gh", ["api", ...args], options ?? {});
   if (code !== 0) throw new Error(`gh api ${args[0]} failed: ${stderr.trim()}`);
   return JSON.parse(stdout.toString());
@@ -82,7 +83,9 @@ export async function readPullRequest({ repository, number }, runner = run) {
   })));
   const outsiders = found.filter(({ author }) => !trusted.get(author));
   return {
-    state: pull.merged_at ? "merged" : pull.state, head, base: pull.base.ref, checks: readChecks(status, runs),
+    state: pull.merged_at ? "merged" : pull.state, head,
+    merge: pull.merged_at ? { commit: pull.merge_commit_sha, base: pull.base.ref, at: pull.merged_at } : undefined,
+    base: pull.base.ref, checks: readChecks(status, runs),
     comments: found.map(({ answered, ...comment }) => ({ ...comment,
       outsider: [comment.author, ...answered].find((one) => !trusted.get(one)) ?? quoted(comment.body, outsiders) })),
   };

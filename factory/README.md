@@ -4,7 +4,7 @@ A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pul
 
 > **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken one issue to a pull request so far, and covers only the Blog and JIRA extensions. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
-**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Publish shows you the commit message and the text of the pull request, then creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. It can also correct the fields of the issue in JIRA, as you decide. Nothing else is written outside your machine, and the factory never merges.
+**What works today:** from an issue to a pull request. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. Publish shows you the commit message and the text of the pull request, then creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory never merges.
 
 ## Run an issue
 
@@ -64,6 +64,15 @@ Everything about the run is kept in its own folder of the plugin's work director
 
 The template is the saved sandbox that all the others start from: Java, Maven, Node, and a Maven repository filled by a build of each covered extension, with the XWiki that the functional tests in `templateTests` run on. Its name follows its content (`template/`, the repositories and those tests), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon.
 
+## After the merge
+
+No Claude session takes part, so it costs nothing.
+
+- **In JIRA**, you see what is left to do and choose what the factory does, as after Triage: the fix version, the kinds of tests, the two documentation fields, the assignee, then closing the issue as Fixed. The fix version is read from the `pom.xml` of each branch. If JIRA does not have it yet, the issue is not closed: create it, then click **check again**. The documentation fields get `N/A` for a bug fix; they are left to you when the change is not a bug fix, or touches a public API, a migration or how the UI is meant to work.
+- **On ci.xwiki.org**, the factory waits for the first complete build that has the fix, on each branch, for at most 48 hours. It tells you whether the tests of the fix ran there, since a build can pass without running them. When the build is red, you see the failing tests and which ones already failed before the merge, then wait for a later build or take over. The factory does not correct a red build after the merge yet.
+- **Backports** are yours to make. The factory follows one made before it stops watching, from its commit title, which starts with the issue's key, on `master`, `main` or a `stable-` branch.
+- **Lessons**: `lessons.md` lists what had to be corrected during the run, by you, the reviewer, a check or someone who can commit. Comments of anyone else are left out. Nothing reads this file yet.
+
 ## When a stage needs a site that is closed
 
 `sbx` records each request it refuses, outside the sandbox, so a stage can neither hide nor invent one. At the end of the stage you are asked about each site: allow for this run, always allow, or refuse. Only the methods that were refused are opened. A stage that cannot go on without the site then continues where it was.
@@ -115,6 +124,8 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/publish.mjs` | The texts that go out, and the commit |
 | `lib/respond.mjs`, `stages/respond.md` | The Respond stage: what came up on the pull request, and what to do |
 | `lib/pull-request.mjs` | Reading the pull request and its builds, adding a commit, replying |
+| `lib/after-merge.mjs` | Where the fix landed, CI on those branches, and the lessons of the run |
+| `lib/issue-fields.mjs` | The fields of the issue in JIRA: what to correct, and closing it |
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
 | `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/template.mjs`, `template/` | The template every sandbox starts from |

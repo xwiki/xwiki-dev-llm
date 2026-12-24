@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { describeBranch } from "./after-merge.mjs";
 import { live } from "./live.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
 import { run } from "./sbx.mjs";
@@ -23,7 +24,7 @@ const MAX_ANSWER = 1024 * 1024;
 
 /** The steps of a run and where it is, from its record. `doing` is "running", "waiting" or "ended". */
 export function steps(data, doing) {
-  const { stages, outcome, review, publish, plan } = data;
+  const { stages, outcome, review, publish, plan, after } = data;
   const done = {
     triage: Boolean(stages.triage?.result) && outcome?.state === "accepted",
     reproduce: stages.reproduce?.result?.answer?.outcome === "done",
@@ -33,6 +34,8 @@ export function steps(data, doing) {
     decision: Boolean(review?.approved),
     publish: Boolean(publish?.url) && publish.sent === publish.fix,
     respond: Boolean(publish?.ended),
+    // One that is closed without a merge ends there.
+    ...publish?.ended === "closed" ? {} : { after: Boolean(after?.done) },
   };
   let reached = false;
   return Object.entries(done).map(([id, finished]) => {
@@ -44,19 +47,19 @@ export function steps(data, doing) {
 }
 
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
-  decision: "review", publish: "pull", respond: "pull" };
+  decision: "review", publish: "pull", respond: "pull", after: "after" };
 
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
- * "done", "waiting" (for the operator), "stopped", "queued", "watching" (its pull request) or "running".
+ * "done", "waiting" (for the operator), "stopped", "queued", "watching" (its pull request, or CI) or "running".
  */
 export function summary(data, { question, ended, phase, offer }) {
-  const { key, title, costUsd, outcome, publish, operator } = data;
+  const { key, title, costUsd, outcome, publish, operator, after } = data;
   const at = steps(data, "running")
     .find(({ state }) => !["done", "todo"].includes(state));
   let status = "running";
-  let text = phase.text.replace("Watching the pull request: ", "");
-  if (outcome?.state === "refused" || publish?.ended) {
+  let text = phase.text.replace(/^(?:Watching the pull request|After the merge): /, "");
+  if (outcome?.state === "refused" || publish?.ended === "closed" || after?.done) {
     status = "done";
     text = publish?.ended ?? "not taken";
   } else if (question) {
@@ -109,12 +112,15 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     return question ? "waiting" : "running";
   };
   const state = () => {
-    const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected } = data();
+    const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
+      after } = data();
     return {
       key, title, costUsd, activeMs, steps: steps(data(), doing()), notes, question, phase, ended, outcome,
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
+      after: after && { ...after, branches: after.branches.map((branch) =>
+        ({ ...branch, text: describeBranch(branch) })) },
       items: respond?.items ?? respond?.last, offer, now: Date.now(),
     };
   };

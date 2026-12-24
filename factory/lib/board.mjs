@@ -6,7 +6,8 @@ import { runIssue, world } from "./issue-run.mjs";
 import { openPages } from "./page.mjs";
 import { archiveRecord, checkKey, openRecord, withLock } from "./record.mjs";
 
-const finished = ({ outcome, publish }) => outcome?.state === "refused" || Boolean(publish?.ended);
+const finished = ({ outcome, publish, after }) =>
+  outcome?.state === "refused" || publish?.ended === "closed" || Boolean(after?.done);
 
 /** The keys of the runs kept in `root`, without those that were set aside. */
 async function keptRuns(root) {

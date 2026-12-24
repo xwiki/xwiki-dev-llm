@@ -193,5 +193,9 @@ test("the board has what others may see, and nothing else", () => {
       review: { result: {} } } };
   assert.deepEqual([summary(published, { phase, offer: {} })].map(({ column, status }) => [column, status]),
     [["pull", "watching"]]);
-  assert.equal(summary({ ...published, publish: { url: "u", ended: "merged" } }, { phase }).status, "done");
+  const ended = (how, after) => summary({ ...published, publish: { url: "u", fix: "1", sent: "1", ended: how }, after },
+    { phase, offer: {} });
+  assert.equal(ended("closed").status, "done");
+  assert.deepEqual([ended("merged", {}).column, ended("merged", {}).status], ["after", "watching"]);
+  assert.equal(ended("merged", { done: "now" }).status, "done");
 });
