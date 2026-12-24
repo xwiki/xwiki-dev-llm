@@ -110,12 +110,15 @@ export async function readClosing(key, get = fetch) {
 /**
  * What is left to do on an issue whose fix is merged. `landing` is where, `affects` the oldest affected release that
  * the Fix stage found, if any, `kinds` why the change is high risk, and `me` the operator in JIRA. `missing` are the
- * fix versions that JIRA does not have: the issue cannot be closed without them.
+ * fix versions that JIRA does not have, as texts, and `toCreate` their names when all are known: the issue cannot be
+ * closed without them.
  */
 export function fieldsToClose({ now, versions, released }, { landing, affects, kinds, me }) {
   const wanted = landing.branches.map(({ name, version }) =>
     ({ name, version, known: [version, `${version}-rc-1`].find((one) => versions.includes(one)) }));
-  const missing = wanted.filter(({ known }) => !known).map(({ name, version }) =>
+  const absent = wanted.filter(({ known }) => !known);
+  const toCreate = absent.every(({ version }) => version) ? [...new Set(absent.map(({ version }) => version))] : [];
+  const missing = absent.map(({ name, version }) =>
     version ? `${version}, for the branch ${name}` : `the one of the branch ${name}, whose pom.xml does not tell it`);
   const tests = [["Unit", /Test\.java$|\.(?:test|spec)\.[cm]?[jt]sx?$/], ["Integration", /IT\.java$/]]
     .filter(([, pattern]) => landing.files.some((path) => pattern.test(path))).map(([name]) => name);
@@ -149,7 +152,20 @@ export function fieldsToClose({ now, versions, released }, { landing, affects, k
   } else if (missing.length === 0) {
     changes.push({ field: "resolution", from: [], to: ["Fixed"], text: "Close the issue, as Fixed." });
   }
-  return { changes, notes, missing };
+  return { changes, notes, missing, toCreate };
+}
+
+/** Adds the version `name`, not released, to a project as the owner of `token`, unless it is there. */
+export async function createVersion(project, name, { token = process.env.JIRA_API_TOKEN, request = fetch } = {}) {
+  const call = async (path, options) => {
+    const response = await request(`${JIRA}/rest/api/2/${path}`, { ...options, signal: AbortSignal.timeout(30_000),
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
+    if ([401, 403].includes(response.status)) throw new Error(`your account may not add a version to ${project}`);
+    if (!response.ok) throw new Error(`JIRA answered ${response.status}. ${oneLine(await response.text())}`.trim());
+    return response.json();
+  };
+  if ((await call(`project/${project}/versions`, { method: "GET" })).some((version) => version.name === name)) return;
+  await call("version", { method: "POST", body: JSON.stringify({ name, project }) });
 }
 
 /** Resolves to the changes to make, or to undefined when the operator decides later. */

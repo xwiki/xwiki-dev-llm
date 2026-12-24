@@ -89,7 +89,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
-    commits: [], hidden: [], corrected: [], looked: [] };
+    commits: [], hidden: [], corrected: [], looked: [], created: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -137,7 +137,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         merge: next.state === "merged" ? { commit: "m1", base: "master", at: new Date(0).toISOString() } : undefined,
         ...next };
     },
-    readClosing: async () => ({ versions: ["2.1", "1.9"], released: ["1.0", "2.0"],
+    createVersion: async (project, name) => {
+      if (unwritten.length > 0) throw new Error(unwritten.shift());
+      seen.created.push([project, name]);
+    },
+    readClosing: async () => ({ versions: ["2.1", "1.9", ...seen.created.map(([, name]) => name)],
+      released: ["1.0", "2.0"],
       now: { ...CLOSED, ...closing.length > 1 ? closing.shift() : closing[0] } }),
     readLanding: async () => {
       const next = landings.length > 1 ? landings.shift() : landings[0];
@@ -249,7 +254,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         seen.questions.push(title);
         return says.shift();
       }
-      if (/update the issue|fix version there|after the merge|do it yourself/.test(title)) {
+      if (/update the issue|missing fix version|after the merge|do it yourself/.test(title)) {
         seen.questions.push(title);
         return says.shift();
       }
@@ -1018,7 +1023,7 @@ test("an issue is not closed without its fix version, unless the operator says t
   const missing = { branches: [{ ...MASTER, version: "3.0" }], files: [] };
   const later = accepted({ closing: [OPEN], landings: [missing], says: ["a", "q"] });
   assert.equal(await later.go(), 3);
-  assert.deepEqual(later.seen.questions.slice(1), Array(2).fill(`${KEY}: is the fix version there?`));
+  assert.deepEqual(later.seen.questions.slice(1), Array(2).fill(`${KEY}: create the missing fix version?`));
   const without = play({ closing: [OPEN], landings: [missing], says: ["n", "a"] });
   assert.equal(await without.go(), 0);
   assert.deepEqual(without.seen.corrected, ["documentation", "releaseNotes"]);
@@ -1106,4 +1111,15 @@ test("a pull request that was merged before the factory followed the merge is fo
   assert.equal(await go(), 0);
   assert.equal(seen.corrected.at(-1), "resolution");
   assert.ok(saved().after.done);
+});
+
+test("the factory creates a missing fix version when asked, then closes the issue", async () => {
+  const missing = { branches: [{ ...MASTER, version: "3.0" }], files: [] };
+  const { seen, go } = accepted({ closing: [OPEN], landings: [missing], says: ["c", "c", "a"],
+    unwritten: ["your account may not add a version to BLOG"] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.said.includes("It was not created: your account may not add a version to BLOG"));
+  assert.deepEqual(seen.created, [["BLOG", "3.0"]]);
+  assert.deepEqual(seen.corrected, ["fix", "documentation", "releaseNotes", "resolution"]);
+  assert.match(saved().after.updated[0], /Fix version: none → 3\.0/);
 });

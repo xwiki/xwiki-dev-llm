@@ -45,7 +45,7 @@ import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  askFields, correctIssue, fieldsToClose, fieldsToCorrect, readClosing, readProject,
+  askFields, correctIssue, createVersion, fieldsToClose, fieldsToCorrect, readClosing, readProject,
 } from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
@@ -149,7 +149,7 @@ export const world = {
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply, operator,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
-  readClosing, readLanding, checkBranch,
+  readClosing, createVersion, readLanding, checkBranch,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -939,15 +939,27 @@ async function closeIssue({ term, record }, outside) {
   for (;;) {
     term.step("After the merge: reading the issue in JIRA…");
     const issue = await outside.readClosing(data.key);
-    const { changes, notes, missing } = fieldsToClose(issue, { landing: after, kinds: riskOf(data).kinds,
+    const { changes, notes, missing, toCreate } = fieldsToClose(issue, { landing: after, kinds: riskOf(data).kinds,
       affects: stages.fix.result.answer.affects, me: await outside.jiraUser() });
     if (missing.length > 0 && !after.withoutVersion) {
       term.title("JIRA does not have the fix version yet:");
       for (const one of missing) term.item(one);
-      term.block(`Create it, then check again: https://jira.xwiki.org/projects/${data.key.split("-")[0]}`);
-      const choice = await term.ask(`${data.key}: is the fix version there?`,
-        { a: "check again", n: "go on without it, and leave the issue open", q: "decide later" }, { view: "after" });
-      if (choice === "a") continue;
+      if (problem) term.block(`It was not created: ${problem}`);
+      problem = undefined;
+      const [project] = data.key.split("-");
+      const canCreate = outside.canCorrect() && toCreate.length > 0;
+      if (!canCreate) term.block(`Create it, then check again: https://jira.xwiki.org/projects/${project}`);
+      const choice = await term.ask(`${data.key}: create the missing fix version?`, {
+        ...canCreate ? { c: `create ${toCreate.join(" and ")} in JIRA` } : {}, a: "check again",
+        n: "go on without it, and leave the issue open", q: "decide later" }, { view: "after" });
+      if (choice === "c") {
+        try {
+          for (const name of toCreate) await outside.createVersion(project, name);
+        } catch (error) {
+          problem = oneLine(error.message);
+        }
+      }
+      if (choice === "a" || choice === "c") continue;
       if (choice !== "n") return false;
       after.withoutVersion = true;
     }

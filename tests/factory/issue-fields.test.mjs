@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  correctIssue, fieldsToClose, fieldsToCorrect, readClosing, readProject,
+  correctIssue, createVersion, fieldsToClose, fieldsToCorrect, readClosing, readProject,
 } from "../../factory/lib/issue-fields.mjs";
 
 const ISSUE = { key: "BLOG-1", type: "Bug", priority: "Major", affects: ["2.0"], components: [], labels: ["a"],
@@ -111,7 +111,9 @@ test("a version is found as JIRA names it, and the issue stays open without one"
   assert.equal(said(toClose({ landing: two }))[0], "fix 3.0,1.9");
   assert.equal(said(toClose({ versions: ["3.0-rc-1"] }))[0], "fix 3.0-rc-1");
   const without = toClose({ versions: [] });
-  assert.deepEqual(without.missing, ["3.0, for the branch master"]);
+  assert.deepEqual([without.missing, without.toCreate], [["3.0, for the branch master"], ["3.0"]]);
+  const oneUnknown = { branches: [{ name: "master" }, { name: "b", version: "4.0" }] };
+  assert.deepEqual(toClose({ landing: oneUnknown }).toCreate, []);
   assert.ok(!said(without).some((one) => /^(fix|resolution)/.test(one)));
   assert.match(toClose({ landing: { branches: [{ name: "master" }] } }).missing[0], /does not tell it/);
 });
@@ -172,4 +174,21 @@ test("an issue is closed once its fields are right, by the way JIRA offers", asy
   fields.resolution = null;
   transitions = [];
   await assert.rejects(correctIssue("BLOG-1", changes, { token: "secret", request }), /does not let you close/);
+});
+
+test("a version is created once, and a refusal is told plainly", async () => {
+  const versions = [{ name: "2.0" }];
+  const sent = [];
+  const request = async (url, { method, body, headers }) => {
+    assert.equal(headers.Authorization, "Bearer secret");
+    if (method === "GET") return Response.json(versions);
+    sent.push([url.replace(/.*\/2\//, ""), JSON.parse(body)]);
+    versions.push(JSON.parse(body));
+    return Response.json({}, { status: 201 });
+  };
+  await createVersion("BLOG", "3.0", { token: "secret", request });
+  await createVersion("BLOG", "3.0", { token: "secret", request });
+  assert.deepEqual(sent, [["version", { name: "3.0", project: "BLOG" }]]);
+  await assert.rejects(createVersion("BLOG", "4.0", { token: "secret",
+    request: async () => new Response("", { status: 403 }) }), /may not add a version to BLOG/);
 });
