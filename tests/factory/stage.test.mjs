@@ -108,5 +108,6 @@ test("an issue cannot end its own block in the prompt", async () => {
   const [one, two] = [await triagePrompt({ title: "a" }), await triagePrompt({ title: "a" })];
   const marker = /ISSUE-[0-9a-f-]{36}/.exec(one)[0];
   assert.equal(one.split(marker).length, 3);
+  assert.match(await triagePrompt({ title: "a" }, { versions: ["9.4"] }), /"versions": \[\s+"9\.4"/);
   assert.ok(!two.includes(marker));
 });

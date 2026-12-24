@@ -109,12 +109,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     return question ? "waiting" : "running";
   };
   const state = () => {
-    const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond } = data();
+    const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected } = data();
     return {
       key, title, costUsd, activeMs, steps: steps(data(), doing()), notes, question, phase, ended, outcome,
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
-      risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof, comments: review?.comments,
-      url: publish?.url, pull: respond?.pull, items: respond?.items ?? respond?.last, offer, now: Date.now(),
+      corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
+      comments: review?.comments, url: publish?.url, pull: respond?.pull,
+      items: respond?.items ?? respond?.last, offer, now: Date.now(),
     };
   };
   const add = ({ kind, text, detail, progress }) => {

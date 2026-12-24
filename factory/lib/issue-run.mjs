@@ -41,6 +41,7 @@ import { runSession, sendPlugin } from "./session.mjs";
 import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
+import { askFields, correctIssue, fieldsToCorrect, readProject } from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, refusalFromAnswer, refusalFromFacts, triageDetails,
   triagePrompt,
@@ -142,7 +143,7 @@ export const world = {
   showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply, operator,
-  jiraUser, keepJiraUser,
+  jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
@@ -182,10 +183,13 @@ async function triage({ term, record, config }, outside) {
   const folder = record.path("checkout");
   const url = await outside.checkout(repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
-  const prompt = await triagePrompt(issue);
-  return inSandbox(name, { record, config, folder, url }, () => stageSession({
+  const project = await outside.readProject(data.key.split("-")[0]);
+  const prompt = await triagePrompt(issue, project);
+  const result = await inSandbox(name, { record, config, folder, url }, () => stageSession({
     term, record, config, id: "triage", label: "Triage", name, prompt, schema: TRIAGE_ANSWER, tools: READ_TOOLS,
   }, outside), outside);
+  if (result.stopped) return result;
+  return { ...result, fields: fieldsToCorrect(issue, project, result.answer.issueFields) };
 }
 
 /** Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. */
@@ -377,7 +381,7 @@ const triageScreen = (answer) => ({
 });
 
 /** Asks whether the factory may take the issue, showing the evidence as often as asked. */
-async function askTriage(term, record, answer) {
+async function askTriage(term, record, { answer, fields }) {
   showResult(term, record, {
     ...triageScreen(answer),
     headline: `The factory can take it. Risk: ${answer.tier.level}${
@@ -388,7 +392,7 @@ async function askTriage(term, record, answer) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
       { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" }, q: "decide later" }, { view: "triage" });
     if (choice !== "d") return choice;
-    for (const [title, text] of triageDetails(answer)) {
+    for (const [title, text] of triageDetails(answer, fields)) {
       term.say();
       term.title(`  ${title}`);
       term.block(text);
@@ -466,13 +470,40 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
   return !result.stopped;
 }
 
+/**
+ * Corrects the issue in JIRA as the operator decides. Resolves to the exit code when they decide later: a wrong field
+ * never stops a run by itself.
+ */
+async function correctFields({ term, record }, outside) {
+  const { data } = record;
+  const { changes = [] } = data.stages.triage.result.fields ?? {};
+  if (changes.length === 0 || data.corrected) return undefined;
+  let problem;
+  for (;;) {
+    const chosen = await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem });
+    if (!chosen) return 3;
+    try {
+      if (chosen.length > 0) {
+        term.step("Triage: correcting the issue in JIRA…");
+        await outside.correctIssue(data.key, chosen);
+      }
+      data.corrected = chosen.map(({ text }) => text);
+      await record.save();
+      return undefined;
+    } catch (error) {
+      problem = oneLine(error.message);
+    }
+  }
+}
+
 /** The Triage and the operator's decision. Resolves to the exit code when the run goes no further. */
 async function decide({ term, record, config }, outside) {
   const { data } = record;
   if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)) return 3;
   const { result } = data.stages.triage;
   if (result.answer) {
-    await writePage(record, "triage.md", { ...triageScreen(result.answer), details: triageDetails(result.answer) });
+    await writePage(record, "triage.md", { ...triageScreen(result.answer),
+      details: triageDetails(result.answer, result.fields) });
   }
   const refusal = result.refusal ?? refusalFromAnswer(result.answer);
   if (refusal) {
@@ -486,7 +517,7 @@ async function decide({ term, record, config }, outside) {
     return 0;
   }
   if (!data.outcome) {
-    const choice = await askTriage(term, record, result.answer);
+    const choice = await askTriage(term, record, result);
     if (choice === undefined || choice === "q") {
       if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
@@ -495,7 +526,7 @@ async function decide({ term, record, config }, outside) {
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
     await record.save();
   }
-  if (data.outcome.state === "accepted") return undefined;
+  if (data.outcome.state === "accepted") return correctFields({ term, record }, outside);
   term.say(`\n${data.key} is refused.`);
   return 0;
 }

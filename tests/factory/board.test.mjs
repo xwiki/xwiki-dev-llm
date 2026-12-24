@@ -45,6 +45,7 @@ async function open() {
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
     openPullRequests: async () => [],
+    readProject: async () => ({ versions: [], components: [], types: [], priorities: [] }),
     checkout: async () => "url",
     prepare: async () => "base",
     takeRefusals: async () => [],

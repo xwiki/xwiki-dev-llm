@@ -30,6 +30,10 @@ before(async () => {
   symlinkSync("pom.xml", join(project, "link"));
   git(project, "add", "--all");
   git(project, "commit", "--quiet", "-m", "Start");
+  git(project, "checkout", "--quiet", "-b", "stable");
+  git(project, "commit", "--quiet", "--allow-empty", "-m", "Release");
+  git(project, "tag", "app-1.0");
+  git(project, "checkout", "--quiet", "-");
   writeFileSync(join(project, ".env"), "SECRET");
 });
 
@@ -40,6 +44,8 @@ test("commits go in without the untracked files", async () => {
   assert.equal(git(join(root, "in"), "rev-parse", "HEAD").trim(), head);
   assert.equal(git(join(root, "in"), "remote", "get-url", "origin").trim(), URL);
   assert.equal(existsSync(join(root, "in", ".env")), false);
+  // A release made from another branch comes too.
+  assert.equal(git(join(root, "in"), "show", "--no-patch", "--format=%s", "app-1.0").trim(), "Release");
 });
 
 test("the patch holds committed, uncommitted, new and binary files, and applies elsewhere", async () => {

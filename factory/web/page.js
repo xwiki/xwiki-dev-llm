@@ -107,8 +107,17 @@ import { drawBoard, toJira } from "./board.js";
     ];
   }
 
+  /** What is wrong in the fields of the issue, and what was done about it. */
+  function inJira({ changes = [], notes: wrong = [] } = {}) {
+    const said = ({ text }) => {
+      if (!state.corrected) return text;
+      return `${state.corrected.includes(text) ? "✓ Corrected" : "Left as it is"}. ${text}`;
+    };
+    return changes.length + wrong.length > 0 ? part("To correct in JIRA", list([...changes.map(said), ...wrong])) : [];
+  }
+
   const VIEWS = {
-    triage: ({ answer, refusal } = {}) => {
+    triage: ({ answer, refusal, fields: jira } = {}) => {
       if (!answer) return refusal && [el("h2", "The factory does not take it"), el("p", refusal)];
       const refused = state.outcome?.state === "refused";
       return [
@@ -117,7 +126,7 @@ import { drawBoard, toJira } from "./board.js";
         !refused && state.risk.why.length > 0
           && el("p", "Before any code is written, you will see a plan and approve it."),
         ...part("Planned fix", el("p", answer.fix)), ...part("Proof", el("p", answer.proof)),
-        ...watchOut(answer.watchOut),
+        ...watchOut(answer.watchOut), ...inJira(jira),
         ...part("Details", more("Why it still applies", answer.stillApplies.evidence),
           more("Agreement", answer.agreement.why), more("The test that should fail", answer.failingCheck.how),
           more("Why this risk level", answer.tier.why)),
@@ -271,9 +280,10 @@ import { drawBoard, toJira } from "./board.js";
       return node;
     }));
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
-    const { question, results, findings: found, comments, outcome, url, ended, pull, items: came } = state;
+    const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected } = state;
     const mine = shown === now && [question?.id, state.notes];
-    const key = JSON.stringify([shown, running, mine, results, found, comments, outcome, url, ended, pull, came]);
+    const key = JSON.stringify([shown, running, mine, results, found, comments, outcome, url, ended, pull, came,
+      corrected]);
     if (key === drawn) return;
     drawn = key;
     $("status").textContent = ended?.text ?? "";

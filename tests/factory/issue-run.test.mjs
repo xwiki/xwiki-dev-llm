@@ -19,6 +19,7 @@ const DONE = {
   agreement: { needed: false, exists: false, why: "plain bug", link: "" },
   failingCheck: { possible: true, how: "page test", needsUiTest: false },
   tier: { level: "low", why: "one page" },
+  issueFields: { corrections: [], links: [], description: "" },
   needsAccess: [],
 };
 const BLOCKED = {
@@ -75,11 +76,11 @@ const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"),
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
-  judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [] } = {}) {
+  judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
-    commits: [], hidden: [] };
+    commits: [], hidden: [], corrected: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -99,7 +100,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       ...config,
     }),
     allowAlways: async (entry) => seen.always.push(entry.site),
-    readIssue: async () => issue && { key: KEY, title: "A bug", status: "Open", ...issue },
+    readIssue: async () => issue && { key: KEY, title: "A bug", status: "Open", type: "Bug",
+      priority: "Major", affects: ["2.0"], components: [], labels: [], links: [], ...issue },
+    readProject: async () => ({ versions: ["1.0", "2.0"], components: [], types: ["Bug"], priorities: ["Major"] }),
+    canCorrect: () => token,
+    correctIssue: async (key, changes) => {
+      if (unwritten.length > 0) throw new Error(unwritten.shift());
+      seen.corrected.push(...changes.map(({ field }) => field));
+    },
     openPullRequests: async () => pullRequests,
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
     takePatch: async (name) => name.endsWith("-fix")
@@ -266,6 +274,39 @@ test("the evidence is shown on demand only, and kept as a page", async () => {
   const short = play({ sessions: [{ answer: DONE }], answers: ["a"] });
   await short.go({ restart: true });
   assert.ok(!short.seen.said.includes("CategoriesCode.xml:120"));
+});
+
+const TO_CORRECT = { ...DONE, issueFields: { description: "",
+  links: [{ relation: "relates to", key: "BLOG-9", why: "" }],
+  corrections: [{ field: "affects", values: ["1.0"], why: "The code is there since 1.0." }] } };
+
+test("the fields of an accepted issue are corrected as the operator chooses, and asked about once", async () => {
+  const { seen, go } = play({ sessions: [{ answer: TO_CORRECT }], answers: ["a", "s", "s"], says: ["7", "1"] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.corrected, ["affects"]);
+  assert.ok(seen.said.includes("1. Affects version: 2.0 → 1.0. The code is there since 1.0."));
+  assert.deepEqual(saved().corrected, ["Affects version: 2.0 → 1.0. The code is there since 1.0."]);
+  assert.match(readFileSync(join(root, "runs", KEY, "triage.md"), "utf8"), /2\.0 → 1\.0/);
+  const asked = seen.questions.length;
+  assert.equal(await go(), 0);
+  assert.equal(seen.questions.length, asked);
+});
+
+test("the run goes on without the corrections, when the operator or JIRA does not want them", async () => {
+  for (const [options, corrected] of [
+    [{ answers: ["a", "n"] }, []],
+    [{ answers: ["a", "a", "n"], unwritten: ["JIRA answered 403"] }, []],
+    [{ answers: ["a", "a", "a"], unwritten: ["JIRA answered 503"] }, ["affects", "link"]],
+    [{ answers: ["a", "g"], token: false }, []],
+  ]) {
+    const { seen, go } = play({ sessions: [{ answer: TO_CORRECT }], ...options });
+    assert.equal(await go({ restart: true }), 0);
+    assert.deepEqual(seen.corrected, corrected);
+    if (options.unwritten) assert.ok(seen.said.some((line) => /not corrected: JIRA answered/.test(line)));
+  }
+  const later = play({ sessions: [{ answer: TO_CORRECT }], answers: ["a", "q"] });
+  assert.equal(await later.go({ restart: true }), 3);
+  assert.equal(saved().corrected, undefined);
 });
 
 test("facts refuse an issue before any session", async () => {
