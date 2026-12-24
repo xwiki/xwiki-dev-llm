@@ -164,7 +164,7 @@ import { drawBoard, mine, toJira } from "./board.js";
     ...part("What the factory then does", list([
       "It opens the pull request under your name, with the texts below.",
       "It merges it once ci.xwiki.org has built it and every check passes. A red check, a comment or a change by "
-        + "someone else stops that.",
+        + "someone else cancels that.",
       "It fills in the fix version, the tests and the documentation fields in JIRA, then closes the issue. It asks you "
         + "when there is a choice."]), more("Commit message", commit), more("Text of the pull request", body)),
     ...state.corrected ? [] : inJira(state.results.triage?.fields)];

@@ -391,6 +391,20 @@ test("it merges neither before ci.xwiki.org has built it, nor what someone comme
   }
 });
 
+test("a comment cancels the merge even when it changes nothing, until the operator asks for it again", async () => {
+  const comments = [{ id: "comment-1", author: "ann", body: "Nice", url: "u" }];
+  const pulls = () => [{ checks: [BUILT], comments }, { checks: [BUILT], comments }, { checks: [BUILT], comments },
+    { state: "merged" }];
+  const decided = () => ({ judged: [[decide("ignore")]], says: ["g"] });
+  const { seen, go } = once({ ...decided(), pulls: pulls(), pauses: ["q"] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.merged.length, 0);
+  assert.ok(seen.told.some((text) => /not merged by itself/.test(text)));
+  const again = once({ ...decided(), pulls: pulls(), pauses: ["m"] });
+  assert.equal(await again.go({ restart: true }), 0);
+  assert.equal(again.seen.merged.length, 1);
+});
+
 test("the merge can be taken back, and tried again when GitHub refuses it", async () => {
   const back = once({ pulls: [{ checks: [] }, { checks: [BUILT] }], pauses: ["y", "q"] });
   assert.equal(await back.go(), 3);

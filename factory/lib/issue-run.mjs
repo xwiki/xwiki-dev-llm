@@ -1003,6 +1003,12 @@ async function watch({ term, record, config }, outside) {
       }
       const news = findNews({ checks, comments }, state);
       if (news.red.length + news.comments.length > 0) {
+        if (mayMerge(data)) {
+          // They agreed to the merge without knowing this.
+          delete data.review.approved.merge;
+          await record.save();
+          await term.tell(`${data.key}: something new came up on the pull request, so it is not merged by itself`);
+        }
         await show("Watching the pull request: reading what is new there…");
         const red = await Promise.all(news.red.map(async (check) =>
           ({ ...check, explained: await outside.explainCheck(check, base) }))).catch(async ({ message }) => {
@@ -1036,9 +1042,12 @@ async function watch({ term, record, config }, outside) {
       }
     }
     const choice = await term.pause(wait,
-      { r: "check now", ...mayMerge(data) ? { y: "leave the merge to me" } : {}, q: "stop watching" });
-    if (choice === "y") {
-      delete data.review.approved.merge;
+      { r: "check now", ...mayMerge(data) ? { y: "leave the merge to me" } : {},
+        ...!mayMerge(data) && data.look?.length === 0 ? { m: "merge it once its checks pass" } : {},
+        q: "stop watching" });
+    if (choice === "y" || choice === "m") {
+      if (choice === "m") data.review.approved.merge = true;
+      else delete data.review.approved.merge;
       await record.save();
     }
     if (choice === "q") {

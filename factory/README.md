@@ -41,12 +41,12 @@ A change that only now turns out to be high risk goes back to a plan, and so doe
 Your time is what limits how many issues get fixed, so a usual fix asks for it once. The factory starts a low-risk issue without asking, unless a proposal on the forum is recommended first, and goes on up to a fix that passes every check and the reviewer. Then its page shows what the fix changes, what proves it, the code, and the texts that would go out. **Merge it once its checks pass** lets the factory do all the rest:
 
 1. It corrects the issue in JIRA as shown, and opens the pull request under your name.
-2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A red check, a comment or a commit by someone else stops this, and you decide again. Until then, *Leave the merge to me* takes it back.
+2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A red check, a comment or a commit by someone else cancels this. Once that is dealt with, you merge it yourself or click *Merge it once its checks pass* again. *Leave the merge to me* cancels it too.
 3. It fills in the issue in JIRA and closes it. It still asks when there is a choice of version, when JIRA lacks the version, or before replacing what a person wrote.
 
 **Approve, and ask me before each next step** keeps the steps described below. You also get those, with the reasons, for a fix that is not usual: high risk, more than `codeLines` lines outside the tests, a changed existing test or build file, an important finding that is still open, or replies to people. Remove `oneDecision` from `config.json` to be asked every time.
 
-You remain the one who reviews and merges, as the project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) asks: read what the page shows before you answer.
+The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) wants a human to review and merge what an automated agent proposes. This button is your decision to merge one commit that you have reviewed, carried out later under your account, so read what the page shows before you click. The policy does not say whether such a delayed merge is enough: if you doubt it, use *Approve, and ask me before each next step* and merge on GitHub.
 
 The page and the board also count your time and your answers on each issue. The time is what you spend on a page that asks you something, and in the diff viewer, but not on GitHub or in your editor. It shows whether the factory really saves you work.
 
