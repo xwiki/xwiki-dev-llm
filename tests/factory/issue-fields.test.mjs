@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing, readClosing,
-  readProject,
+  attachToIssue, correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing,
+  readClosing, readProject,
 } from "../../factory/lib/issue-fields.mjs";
 
 const ISSUE = { key: "BLOG-1", type: "Bug", priority: "Major", affects: ["2.0"], components: [], labels: ["a"],
@@ -223,4 +223,17 @@ test("an issue is created with what JIRA has, and an answer that never came asks
   await assert.rejects(failing(async () => {
     throw new Error("timeout");
   }), /Look there for the issue before you try again/);
+});
+
+test("a picture is attached to the issue under its name", async () => {
+  const attach = (response) => attachToIssue("BLOG-1", "BLOG-1-after.png", Buffer.from("png"), { token: "secret",
+    request: async (url, { method, body, headers }) => {
+      assert.deepEqual([url, method, headers], ["https://jira.xwiki.org/rest/api/2/issue/BLOG-1/attachments", "POST",
+        { Authorization: "Bearer secret", "X-Atlassian-Token": "no-check" }]);
+      const file = body.get("file");
+      assert.deepEqual([file.name, file.type, await file.text()], ["BLOG-1-after.png", "image/png", "png"]);
+      return response;
+    } });
+  await attach(Response.json([{}]));
+  await assert.rejects(attach(new Response("no", { status: 403 })), /JIRA answered 403\. no/);
 });

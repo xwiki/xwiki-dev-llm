@@ -71,6 +71,11 @@ const CLEAN = { outcome: "done", problem: "", proof: { matches: true, why: "Same
 const finding = (severity, title) => ({ severity, title, path: "a/C.xml", line: 3, detail: `About ${title}` });
 const GREEN = { checks: ["Build passes."], log: "maven" };
 
+const VIEW = { title: "The home page", look: "The button is gone.", before: "before.png", after: "after.png",
+  foundBefore: "A button", foundAfter: "None" };
+const SHOWN = "The button is gone. ![before](shots/before.png) ![after](shots/after.png)";
+const VIEWED = { outcome: "done", problem: "", watchOut: [], needsAccess: [], views: [VIEW] };
+
 let root;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "factory-run-"));
@@ -93,12 +98,13 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
-  merges = [] } = {}) {
+  merges = [], shows = [], broken = [], unattached = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
-    composed: [], merged: [], talks: [], restored: [] };
+    composed: [], merged: [], talks: [], restored: [],
+    shows: [], sites: [], attached: [], uploaded: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -113,6 +119,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
         discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2 },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2, attempts: 2 },
+        show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2 },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
         publish: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 },
         close: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 } },
@@ -184,7 +191,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       return `comment-reply-${seen.replies.length}`;
     },
     checkBase: async () => ({ base: "master", problem: conflicts.shift() ?? conflict }),
-    sendPullRequest: async ({ bodyFile, checkout, ...sent }) => {
+    sendPullRequest: async ({ bodyFile, checkout, pictures, ...sent }) => {
+      seen.uploaded.push(...pictures.map((path) => path.replace(join(root, "runs", KEY), "")));
       seen.published.push({ ...sent, body: readFileSync(bodyFile, "utf8") });
       return "https://github.com/x/y/pull/1";
     },
@@ -219,6 +227,18 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       seen.verified.push(options);
       return verified.shift() ?? GREEN;
     },
+    startSites: async (name, patch) => {
+      assert.equal(name, "factory-blog-272-show");
+      seen.sites.push(patch.toString());
+      if (broken.length > 0) throw new Error(broken.shift());
+      return "14.10.20";
+    },
+    takePictures: async (name, views) => Object.fromEntries(views.flatMap(({ before, after }) =>
+      [[before, Buffer.from("without")], [after, Buffer.from("with")]])),
+    attachToIssue: async (key, name, content) => {
+      if (unattached.length > 0) throw new Error(unattached.shift());
+      seen.attached.push([key, name, content.toString()]);
+    },
     checkRed: async () => {
       seen.checked += 1;
       return verdicts.shift();
@@ -226,13 +246,13 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     // Those of the Review, Publish and Close stages are not counted: they come with every fix and every merge.
     prepare: async (name, { pullRequest }) => {
       seen.hidden.push(pullRequest);
-      if (!/-(review|publish|close)$/.test(name)) seen.prepared += 1;
+      if (!/-(review|show|publish|close)$/.test(name)) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
     },
     takeRefusals: async () => refusals.splice(0),
-    allowAccess: async (name, { site }) => /-(review|publish|close)$/.test(name) || seen.allowed.push(site),
+    allowAccess: async (name, { site }) => /-(review|show|publish|close)$/.test(name) || seen.allowed.push(site),
     removeSandbox: async (name) => {
-      if (!/-(review|publish|close)$/.test(name)) seen.removed += 1;
+      if (!/-(review|show|publish|close)$/.test(name)) seen.removed += 1;
     },
     saveSession: async (name, id) => Buffer.from(`session ${id} of ${name}`),
     restoreSession: async (name, archive) => seen.restored.push(`${name}: ${archive}`),
@@ -247,6 +267,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         seen.critiques.push(options);
         return { id: "r", status: "done", costUsd: 0, log: "", answer: { ...CLEAN, ...critiques.shift() } };
       }
+      if (name.endsWith("-show")) {
+        seen.shows.push(options);
+        const next = shows.shift() ?? {};
+        if (next.refusals) refusals = next.refusals;
+        return { id: "w", status: "done", costUsd: 0, log: "", ...next.session, answer: { ...VIEWED, ...next.answer } };
+      }
       if (name.endsWith("-respond")) {
         seen.judged.push(options.prompt);
         return { id: "j", status: "done", costUsd: 0, log: "",
@@ -255,11 +281,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       if (name.endsWith("-publish")) {
         seen.composed.push(options.prompt);
         const [, data] = /^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(options.prompt) ?? [];
-        const { commitDoes = [], pullRequest, writtenBy = "Claude" } = data ? JSON.parse(data) : {};
+        const { commitDoes = [], pullRequest, writtenBy = "Claude", screenshots = [] } = data ? JSON.parse(data) : {};
         return { id: "p", status: "done", costUsd: 0, log: "", answer: { outcome: "done", problem: "",
           commit: `${KEY}: A bug\n\n* ${commitDoes.join("\n* ")}\n\n`
             + `Co-Authored-By: ${writtenBy} <noreply@anthropic.com>`,
-          body: pullRequest ? "" : `Fixes ${KEY}.\n\n${CREDIT}`,
+          body: pullRequest ? "" : `Fixes ${KEY}.\n\n${screenshots.map(({ look, before, after }) =>
+            `${look} ![before](${before}) ![after](${after})\n\n`).join("")}${CREDIT}`,
           needsAccess: [], ...composed.shift() } };
       }
       if (name.endsWith("-close")) {
@@ -438,6 +465,81 @@ test("the merge can be taken back, and tried again when GitHub refuses it", asyn
   const done = once({ merges: ["no branch"], pulls: [{ checks: [BUILT] }, { state: "merged" }, { state: "merged" }] });
   assert.equal(await done.go({ restart: true }), 0);
   assert.deepEqual([done.seen.merged.length, done.seen.questions], [1, []]);
+});
+
+/** Plays a run to its end. */
+const started = async (given) => {
+  const { seen, go } = play(given);
+  return { code: await go(), seen };
+};
+
+test("a fix that users see is shown without it and with it, before the operator decides", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["a"], publishes: ["p"] });
+  assert.deepEqual(seen.sites, ["the fix"]);
+  assert.match(seen.shows[0].prompt, /in version 14\.10\.20:[^]*`before`: http:\/\/localhost:8080\/xwiki\//);
+  const shots = join(root, "runs", KEY, "shots");
+  assert.deepEqual([readFileSync(join(shots, "before.png"), "utf8"), readFileSync(join(shots, "after.png"), "utf8")],
+    ["without", "with"]);
+  assert.match(seen.said.join("\n"), /The home page, before/);
+  assert.deepEqual(seen.uploaded, ["/shots/before.png", "/shots/after.png"]);
+  assert.match(seen.published[0].body, /!\[before\]\(shots\/before\.png\)/);
+  assert.deepEqual(seen.attached, [[KEY, `${KEY}-before.png`, "without"], [KEY, `${KEY}-after.png`, "with"]]);
+  assert.deepEqual(saved().publish.pictures, { attached: 2 });
+});
+
+test("pictures that do not show the fix are sent back to the session", async () => {
+  const same = { views: [{ ...VIEW, foundAfter: "A button" }] };
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["q"],
+    shows: [{ answer: same }] });
+  assert.equal(seen.shows.length, 2);
+  assert.match(seen.shows[1].prompt, /You read the same thing in both XWikis/);
+  assert.equal(seen.shows[1].resume, "w");
+});
+
+test("without a picture, the operator is told why and reviews the fix in full", async () => {
+  for (const [given, why] of [
+    [{ broken: ["The build without the fix failed."] }, /The build without the fix failed/],
+    [{ shows: [{ session: { status: "time cap" } }] }, /The session ended early \(time cap\)/],
+  ]) {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { code, seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["q"],
+      ...ONCE, ...given });
+    assert.equal(code, 3);
+    assert.deepEqual(saved().look, ["Users may see the change, and no screenshot of it could be taken."]);
+    assert.match(seen.said.join("\n"), why);
+    // The next start does not try again: the operator may have decided without them.
+    assert.equal((await started({ reviews: ["a"] })).seen.shows.length, 0);
+  }
+});
+
+test("what looks wrong in XWiki needs a full review, and nothing to see does not", async () => {
+  const run = (answer) => started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["q"], ...ONCE,
+    shows: [{ answer }] });
+  await run({ watchOut: ["The title is cut."] });
+  assert.deepEqual(saved().look, ["Something looked wrong in XWiki when the screenshots were taken."]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const { seen } = await run({ outcome: "nothing", problem: "It is only in the logs.", views: [] });
+  assert.deepEqual(saved().look, []);
+  assert.match(seen.said.join("\n"), /None: It is only in the logs/);
+});
+
+test("the pictures are taken again for a corrected fix, and not for one that users cannot see", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["s", "Rename it", "q"],
+    patches: ["the fix", "the corrected fix"] });
+  assert.deepEqual(seen.sites, ["the fix", "the corrected fix"]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const hidden = await started({ sessions: [{ answer: DONE }, { answer: REPRODUCED },
+    { answer: { ...FIXED, functionalTests: [] } }],
+    answers: ["a"], reviews: ["q"], fixes: [[...NEW_TEST, change("a/src/main/java/A.java", "M")]] });
+  assert.equal(hidden.seen.shows.length, 0);
+  assert.equal(saved().stages.show, undefined);
+});
+
+test("the fix is published even when JIRA refuses the pictures", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["a"], publishes: ["p"],
+    unattached: ["JIRA answered 403."] });
+  assert.equal(seen.published.length, 1);
+  assert.match(saved().publish.pictures.problem, /not all on the issue in JIRA \(JIRA answered 403\.\)\. Add them/);
 });
 
 test("after the merge, it asks about a choice of version, and before it replaces what a person wrote", async () => {
@@ -1058,7 +1160,7 @@ test("the pull request goes out once, with the texts that were shown", async () 
   assert.deepEqual([repository, branch, base, title],
     ["xwiki-contrib/application-blog", KEY, "master", `${KEY}: A bug`]);
   assert.equal(commit, "commit of BLOG-272: A bug");
-  assert.equal(body, `Fixes BLOG-272.\n\n${CREDIT}\n`);
+  assert.equal(body, `Fixes BLOG-272.\n\n${SHOWN}\n\n${CREDIT}\n`);
   // What the texts may say, and nothing of how to write them.
   assert.match(seen.composed[0], /"commitDoes": \[\s+"Corrects the parent"\s+\][\s\S]*"provenBy": \[\s+"a\.B#delete/);
   assert.equal(seen.composed.length, 1);
@@ -1097,11 +1199,12 @@ test("nothing is published when the fix is not the approved one, or the issue or
 });
 
 test("texts that would notify someone go back to the session, and one that fails publishes nothing", async () => {
-  const wrong = { body: `Thanks @ann\n\n${CREDIT}` };
-  const { seen, go } = accepted({ composed: [wrong, { body: `Thanks \`@ann\`\n\n${CREDIT}` }] });
+  const right = `Thanks \`@ann\`\n\n${SHOWN}\n\n${CREDIT}`;
+  const wrong = { body: `Thanks @ann\n\n${SHOWN}\n\n${CREDIT}` };
+  const { seen, go } = accepted({ composed: [wrong, { body: right }] });
   assert.equal(await go(), 0);
   assert.match(seen.composed[1], /in backticks/);
-  assert.equal(seen.published[0].body, `Thanks \`@ann\`\n\n${CREDIT}\n`);
+  assert.equal(seen.published[0].body, `${right}\n`);
   rmSync(join(root, "runs"), { recursive: true });
   const failed = accepted({ composed: [wrong, wrong] });
   assert.equal(await failed.go(), 3);

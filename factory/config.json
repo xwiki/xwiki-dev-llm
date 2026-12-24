@@ -60,6 +60,12 @@
       "rounds": 2,
       "attempts": 2
     },
+    "show": {
+      "model": "sonnet",
+      "budgetUsd": 2,
+      "minutes": 20,
+      "attempts": 2
+    },
     "respond": {
       "model": "opus",
       "budgetUsd": 4,

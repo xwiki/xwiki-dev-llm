@@ -4,7 +4,7 @@ import { drawBoard, mine, toJira } from "./board.js";
 {
   const $ = (id) => document.getElementById(id);
   const NAMES = { triage: "Triage", reproduce: "Reproduce", plan: "Plan", fix: "Fix and checks",
-    review: "Second opinion", decision: "Your review", publish: "Publish", respond: "Pull request",
+    review: "Second opinion", show: "Screenshots", decision: "Your review", publish: "Publish", respond: "Pull request",
     after: "After the merge" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
@@ -67,6 +67,26 @@ import { drawBoard, mine, toJira } from "./board.js";
       el("tbody", rows.map(({ label, mark, cells }) =>
         el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, changes(i) ? mark : ""))]))),
     ])], "picture");
+  }
+  /** XWiki without the fix, and with it. */
+  function pictures() {
+    const { views = [], watchOut: seen = [], nothing, failed } = state.shown ?? {};
+    if (!state.shown) return [];
+    const shot = (name, title, text) => {
+      const image = el("img");
+      image.src = `${name}?run=${encodeURIComponent(state.key)}&of=${encodeURIComponent(state.results.show.of)}`;
+      image.alt = `${title}, ${text}`;
+      const full = el("a", [image]);
+      full.href = image.src;
+      full.target = "_blank";
+      return el("figure", [el("figcaption", capital(text)), full]);
+    };
+    return part("What users see",
+      failed && el("p", `No screenshot could be taken. ${failed}`), nothing && el("p", `No screenshot. ${nothing}`),
+      ...views.flatMap(({ title, look, before, after }) => [el("p", look),
+        el("div", [shot(before, title, "without the fix"), shot(after, title, "with the fix")], "shots")]),
+      ...seen.length > 0 ? [el("p", "Seen in XWiki on the way:"), list(seen)] : [],
+      state.url && views.length > 0 && el("p", "The pull request keeps the screenshots it was opened with."));
   }
   const watchOut = (texts) => texts?.length > 0 ? part("Watch out", list(texts)) : [];
   const duration = (ms) => {
@@ -218,7 +238,8 @@ import { drawBoard, mine, toJira } from "./board.js";
   /** What the factory does by itself once the operator agrees. */
   const next = ({ commit, body }) => [
     ...part("What the factory then does", list([
-      "It opens the pull request under your name, with the texts below.",
+      `It opens the pull request under your name, with the texts below${state.shown?.views.length > 0
+        ? ", and adds the screenshots to it and to the issue in JIRA" : ""}.`,
       "It merges it once ci.xwiki.org has built it and every check passes. A red check, a comment or a change by "
         + "someone else cancels that.",
       "It fills in the fix version, the tests and the documentation fields in JIRA, then closes the issue. It asks you "
@@ -286,6 +307,9 @@ import { drawBoard, mine, toJira } from "./board.js";
       state.proof && el("p",
         `${state.proof.matches ? "The test shows the reported bug." : "It doubts the test."} ${state.proof.why}`),
     ],
+    show: (result) => result && [el("h2", "The fix in XWiki"), ...pictures(),
+      ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
+        more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     decision: () => {
       if (state.question?.fields) return publishing("Create this issue in JIRA?");
       const { answer, checked } = state.results.fix ?? {};
@@ -296,7 +320,7 @@ import { drawBoard, mine, toJira } from "./board.js";
         ...state.look?.length > 0 ? part("Why it needs your full review", list(state.look)) : [],
         ...explain("Background", answer.background),
         ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
-        picture(answer.picture), ...covered(),
+        picture(answer.picture), ...pictures(), ...covered(),
         ...watchOut(answer.watchOut), ...once ? part("What proves it", list([...proofs(), ...checked.checks])) : [],
         ...part("The reviewer", ...findings()), ...discussion(), el("div", [], "ask"), ...texts ? next(texts) : [],
         ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
@@ -305,7 +329,8 @@ import { drawBoard, mine, toJira } from "./board.js";
     },
     publish: () => {
       if (state.question?.fields && current() === "publish") return publishing("Publish this fix?");
-      return state.url && [el("h2", "Published"), link(state.url)];
+      return state.url && [el("h2", "Published"), link(state.url), state.pictures && el("p",
+        state.pictures.problem ?? `Its ${state.pictures.attached} screenshots are on the issue in JIRA too.`)];
     },
     respond: () => {
       if (state.question?.fields) return publishing("Send these replies?");

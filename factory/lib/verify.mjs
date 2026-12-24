@@ -9,7 +9,7 @@ const isPom = (path) => /(^|\/)pom\.xml$/.test(path);
 /** Modules that only exist with the profiles of the functional tests. */
 const isFunctional = (path) => /(^|\/)[\w.-]+-test(s|-docker|-pageobjects)?\//.test(path);
 /** What users see: wiki pages, templates and skin files. */
-const isUi = (path) => /(^|\/)src\/main\/(resources|webapp|webjar)\/.*\.(xml|vm|js|css|less|html)$/.test(path)
+export const isUi = (path) => /(^|\/)src\/main\/(resources|webapp|webjar)\/.*\.(xml|vm|js|css|less|html)$/.test(path)
   && !/(^|\/)META-INF\//.test(path);
 
 /** What runs by itself: in CI, in any Maven build, or when an editor opens the project. */

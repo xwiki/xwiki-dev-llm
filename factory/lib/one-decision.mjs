@@ -3,6 +3,7 @@
 import { hasPlan, isHigh } from "./plan.mjs";
 import { buildFiles } from "./review.mjs";
 import { openFindings } from "./reviewer.mjs";
+import { shown } from "./show.mjs";
 
 const isTest = (path) => path.includes("src/test/");
 
@@ -15,6 +16,7 @@ export function whyLook({ oneDecision }, data, changes) {
   const { answer } = data.stages.fix.result;
   const lines = changes.filter(({ path }) => !isTest(path))
     .reduce((sum, { added, removed }) => sum + added.length + removed.length, 0);
+  const show = shown(data);
   return [
     [hasPlan(data), "It is a high-risk change."],
     [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
@@ -24,6 +26,8 @@ export function whyLook({ oneDecision }, data, changes) {
     [answer.changedTests.length > 0, "It changes an existing test."],
     [buildFiles(changes).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines outside the tests.`],
+    [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
+    [show?.watchOut.length > 0, "Something looked wrong in XWiki when the screenshots were taken."],
     [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
   ].filter(([applies]) => applies).map(([, why]) => why);
 }

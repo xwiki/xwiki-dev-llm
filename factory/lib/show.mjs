@@ -1,0 +1,128 @@
+// The Screenshots stage: the same page of XWiki without the fix and with it, for the operator, the pull request and
+// the issue.
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { CHECKOUT, sendPatch } from "./sandbox.mjs";
+import { execIn } from "./sbx.mjs";
+import { oneLine } from "./terminal.mjs";
+import { isUi } from "./verify.mjs";
+import { brief, stageRules } from "./writing.mjs";
+
+const text = { type: "string" };
+const short = { type: "string", maxLength: 80 };
+const object = (properties) =>
+  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+/** A file's name alone, which can be neither a path nor an option. */
+export const PICTURE = /^[a-z0-9][a-z0-9-]{0,40}\.png$/;
+const picture = { type: "string", pattern: PICTURE.source };
+
+export const SHOW_ANSWER = object({
+  outcome: { type: "string", enum: ["done", "nothing", "blocked"] },
+  problem: brief,
+  views: { type: "array", maxItems: 3, items: object({
+    title: short, look: brief, before: picture, after: picture, foundBefore: brief, foundAfter: brief }) },
+  watchOut: { type: "array", items: brief, maxItems: 3 },
+  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+});
+
+const PORTS = { before: 8080, after: 8081 };
+
+/** What the session is asked, from the issue and what the Fix stage said. */
+export async function showPrompt({ issue, fix, version }) {
+  const { background, change, effect, watchOut } = fix;
+  const marker = `DATA-${randomUUID()}`;
+  const sites = Object.entries(PORTS).map(([state, port]) => `- \`${state}\`: http://localhost:${port}/xwiki/`);
+  return `${await stageRules("show")}\nThe two XWikis, in version ${version}:\n\n${sites.join("\n")}\n\n${marker}\n${
+    JSON.stringify({ issue, fix: { background, change, effect, watchOut } }, null, 2)}\n${marker}\n`;
+}
+
+/** Whether users may see the fix: it changes a page or a style, or needs a test in a browser. */
+export const mayShow = (changes, { functionalTests }) =>
+  functionalTests.length > 0 || changes.some(({ path }) => isUi(path));
+
+const SITES = new URL("../show/sites.sh", import.meta.url);
+
+/**
+ * Starts the two XWikis in the sandbox `name`, which has the code without the fix, and leaves the fix in it. Resolves
+ * to their version. They run until the sandbox is removed.
+ */
+export async function startSites(name, patch, runner) {
+  const input = await readFile(SITES);
+  const step = async (what, ...args) => {
+    const { code, stdout, stderr } = await execIn(name, 'exec bash -s "$@"',
+      { args, input, timeout: 1_200_000 }, runner);
+    if (code === 0) return stdout.toString().trim();
+    const errors = stdout.toString().split("\n").filter((line) => line.startsWith("[ERROR]"));
+    throw new Error(`${what} failed. ${oneLine([...errors, stderr.trim()].join(" "), 300)}`);
+  };
+  const version = await step("Reading the version of XWiki", "version", CHECKOUT);
+  if (!/^\d+(\.\d+)+[\w.-]*$/.test(version)) throw new Error(`Not a version of XWiki: ${oneLine(version, 80)}`);
+  const builds = async () => {
+    await step("The build without the fix", "build", CHECKOUT, "before");
+    await sendPatch(name, patch, runner);
+    await step("The build with the fix", "build", CHECKOUT, "after");
+  };
+  await Promise.all([builds(), step("Installing the browser", "browser"), step("Getting XWiki", "xwiki", version)]);
+  // It ends with the sandbox, so how it ends says nothing.
+  execIn(name, 'exec bash -s "$@"', { args: ["serve", ...Object.values(PORTS).map(String)], input,
+    timeout: 14_400_000 }, runner).catch(() => {});
+  await Promise.all(Object.entries(PORTS).map(([state, port]) =>
+    step(`Installing the extension ${state === "before" ? "without" : "with"} the fix`, "install", state,
+      String(port))));
+  return version;
+}
+
+const MAX_PICTURE = 3 * 1024 * 1024;
+const PNG = Buffer.from("89504e470d0a1a0a", "hex");
+
+/** Whether it is a PNG image: a session made it, and it is shown to the operator, then published. */
+const isPng = (content) => content.length > 24 && content.subarray(0, 8).equals(PNG)
+  && content.toString("latin1", 12, 16) === "IHDR";
+
+/** The names of the pictures of the views, each once. */
+export const picturesOf = (views) => [...new Set(views.flatMap(({ before, after }) => [before, after]))];
+
+/** The pictures of the views, by name, from the sandbox `name`. One that is missing or is no picture is left out. */
+export async function takePictures(name, views, runner) {
+  const found = {};
+  for (const file of picturesOf(views)) {
+    const { code, stdout } = await execIn(name, `
+      cd "$HOME/shots"
+      [ -f "$1" ] && [ ! -L "$1" ] && head -c "$2" "$1"`, { args: [file, String(MAX_PICTURE + 1)] }, runner);
+    if (code === 0 && stdout.length <= MAX_PICTURE && isPng(stdout)) found[file] = stdout;
+  }
+  return found;
+}
+
+/** What is wrong with the views, as said and as taken; undefined when they show the fix. */
+export function problemWithViews({ outcome, problem, views }, pictures) {
+  if (outcome === "nothing") return problem.trim() ? undefined : "Say in `problem` why there is nothing to show.";
+  if (views.length === 0) return "There is no view.";
+  if (picturesOf(views).length !== views.length * 2) return "Each picture needs its own file name.";
+  for (const { title, before, after, foundBefore, foundAfter } of views) {
+    const missing = [before, after].find((file) => !pictures[file]);
+    if (missing) return `There is no PNG picture of less than 3 MB in \`~/shots/${missing}\`.`;
+    if (pictures[before].equals(pictures[after])) return `The two pictures of "${oneLine(title)}" are the same.`;
+    if (foundBefore.trim() === foundAfter.trim()) {
+      return `You read the same thing in both XWikis for "${oneLine(title)}", so they do not show the fix.`;
+    }
+  }
+  return undefined;
+}
+
+/** Keeps the pictures in `folder`, instead of those of an earlier fix. */
+export async function keepPictures(folder, pictures) {
+  await rm(folder, { recursive: true, force: true });
+  await mkdir(folder, { recursive: true });
+  for (const [file, content] of Object.entries(pictures)) await writeFile(join(folder, file), content);
+}
+
+/** What was shown of the fix that `data` has, as `{ views, watchOut, nothing, failed }`; undefined when not tried. */
+export function shown({ stages }) {
+  const { answer, failed } = stages?.show?.result ?? {};
+  if (failed) return { views: [], watchOut: [], failed };
+  if (!answer) return undefined;
+  const { outcome, problem, views, watchOut } = answer;
+  return { views: outcome === "done" ? views : [], watchOut, nothing: outcome === "nothing" ? problem : undefined };
+}

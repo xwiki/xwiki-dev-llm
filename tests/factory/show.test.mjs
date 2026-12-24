@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mayShow, problemWithViews, startSites, takePictures } from "../../factory/lib/show.mjs";
+
+const HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+const png = (text) => Buffer.concat([HEADER, Buffer.from(text.padEnd(9))]);
+const VIEW = { title: "Home", look: "The button", before: "before.png", after: "after.png", foundBefore: "A button",
+  foundAfter: "None" };
+const DONE = { outcome: "done", problem: "", views: [VIEW] };
+const PICTURES = { "before.png": png("one"), "after.png": png("two") };
+const change = (path) => ({ path });
+
+test("pictures are for a fix that touches a page or a style, or that a browser tests", () => {
+  const no = { functionalTests: [] };
+  assert.equal(mayShow([change("ui/src/main/resources/Blog/A.xml")], no), true);
+  assert.equal(mayShow([change("ui/src/main/java/A.java"), change("ui/src/test/resources/A.xml")], no), false);
+  assert.equal(mayShow([change("ui/src/main/java/A.java")], { functionalTests: [{}] }), true);
+});
+
+test("views that do not show the fix are refused", () => {
+  const check = (more, pictures = PICTURES) => problemWithViews({ ...DONE, ...more }, pictures);
+  assert.equal(check({}), undefined);
+  assert.match(check({ views: [] }), /no view/);
+  assert.match(check({ views: [VIEW, VIEW] }), /its own file name/);
+  assert.match(check({}, { "before.png": png("one") }), /no PNG picture .*after\.png/);
+  assert.match(check({}, { "before.png": png("one"), "after.png": png("one") }), /are the same/);
+  assert.match(check({ views: [{ ...VIEW, foundAfter: "A button " }] }), /the same thing in both/);
+  assert.match(check({ outcome: "nothing", views: [] }), /Say in `problem`/);
+  assert.equal(check({ outcome: "nothing", problem: "Only in the logs.", views: [] }), undefined);
+});
+
+test("only PNG pictures of a reasonable size leave the sandbox", async () => {
+  const files = { "before.png": png("one"), "after.png": Buffer.from("<svg onload=alert(1)></svg>, and more text") };
+  const runner = async (program, args) => {
+    const file = args.at(-2);
+    return { code: files[file] ? 0 : 1, stdout: files[file] ?? Buffer.alloc(0), stderr: "" };
+  };
+  assert.deepEqual(Object.keys(await takePictures("box", [VIEW], runner)), ["before.png"]);
+  files["before.png"] = Buffer.concat([png("one"), Buffer.alloc(3 * 1024 * 1024)]);
+  assert.deepEqual(await takePictures("box", [VIEW], runner), {});
+  assert.deepEqual(await takePictures("box", [{ ...VIEW, before: "none.png" }], runner), {});
+});
+
+/** Plays the steps of the set-up: `results` holds what each one gives, by its first argument. */
+function sites(results = {}) {
+  const steps = [];
+  const runner = async (program, args) => {
+    const [step, ...rest] = args.slice(args.indexOf("factory") + 1);
+    steps.push([step, ...rest].join(" "));
+    const stdout = step === "version" ? "14.10.20\n" : "";
+    return { code: 0, stderr: "", ...results[step], stdout: Buffer.from(results[step]?.stdout ?? stdout) };
+  };
+  return { steps, start: () => startSites("box", Buffer.from("fix"), runner) };
+}
+
+test("the fix is put on the code between the two builds, and each XWiki gets its own", async () => {
+  const { steps, start } = sites();
+  assert.equal(await start(), "14.10.20");
+  const at = (step) => steps.findIndex((one) => one.startsWith(step));
+  const project = "/home/agent/src/project";
+  assert.ok(at(`build ${project} before`) < at(project) && at(project) < at(`build ${project} after`));
+  assert.ok(at("xwiki 14.10.20") > 0 && at("browser") > 0);
+  assert.deepEqual(steps.slice(-3), ["serve 8080 8081", "install before 8080", "install after 8081"]);
+});
+
+test("a step that fails says which one, and why", async () => {
+  const broken = { code: 1, stdout: "[INFO] a\n[ERROR] No such module\n", stderr: "" };
+  await assert.rejects(sites({ build: broken }).start(),
+    { message: "The build without the fix failed. [ERROR] No such module" });
+  await assert.rejects(sites({ install: { code: 1, stderr: "ui.xar could not be installed\n" } }).start(),
+    /Installing the extension without the fix failed\. ui\.xar could not be installed/);
+  await assert.rejects(sites({ version: { stdout: "null object\n" } }).start(), /Not a version of XWiki/);
+});

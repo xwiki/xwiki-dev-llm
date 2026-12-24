@@ -152,6 +152,17 @@ export async function createIssue(project, { type, title, description, affects, 
   return (await response.json()).key;
 }
 
+/** Attaches the PNG picture `content` to an issue, as the owner of `token`. */
+export async function attachToIssue(key, name, content,
+  { token = process.env.JIRA_API_TOKEN, request = fetch } = {}) {
+  const body = new FormData();
+  body.append("file", new Blob([content], { type: "image/png" }), name);
+  const response = await request(`${JIRA}/rest/api/2/issue/${key}/attachments`, { method: "POST", body,
+    signal: AbortSignal.timeout(60_000),
+    headers: { Authorization: `Bearer ${token}`, "X-Atlassian-Token": "no-check" } });
+  if (!response.ok) throw new Error(`JIRA answered ${response.status}. ${oneLine(await response.text())}`.trim());
+}
+
 const ADDRESS = /^https:\/\/\S+$/;
 /** Whether JIRA can take `values` in a field that the Close stage may fill in. */
 const takes = {
