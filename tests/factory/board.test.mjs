@@ -211,14 +211,17 @@ test("the board has what others may see, and nothing else", () => {
 test("an issue that ended is told until the operator has seen it, and its earlier runs are listed", async () => {
   // From a version that did not say when it ended.
   keep("BLOG-1", { outcome: { state: "refused", reason: "Old" } });
-  keep("BLOG-2", { outcome: { state: "refused", reason: "New" }, endedAt: "2026-12-25T10:00:00Z" });
+  keep("BLOG-2", { outcome: { state: "refused", reason: "New" }, endedAt: "2026-12-25T10:00:00Z",
+    trouble: [{ stage: "triage", text: "No answer" }] });
   keep("BLOG-2.2026-12-24T10-00-00-000Z", { started: "2026-12-24T09:00:00Z" });
   await open();
   const unseen = ({ runs }) => runs.filter((one) => one.unseen).map(({ key }) => key).join();
   await first("board", (data) => unseen(data) === "BLOG-2");
   const url = (name) => new URL(name, pages.url);
-  assert.deepEqual((await (await fetch(url("earlier?run=BLOG-2"))).json()).map(({ state }) => state), ["set aside"]);
-  assert.equal((await fetch(url("earlier?run=BLOG-9"))).status, 404);
+  const past = await (await fetch(url("past?run=BLOG-2"))).json();
+  assert.deepEqual([past.earlier.map(({ state }) => state), past.notes.map(({ text }) => text)],
+    [["set aside"], ["No answer"]]);
+  assert.equal((await fetch(url("past?run=BLOG-9"))).status, 404);
   const { issues } = await (await fetch(url("report"))).json();
   assert.deepEqual(issues.map(({ key }) => key).sort(), ["BLOG-1", "BLOG-2"]);
   assert.equal((await post("seen", { run: "BLOG-2" })).status, 204);

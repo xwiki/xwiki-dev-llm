@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, drawEarlier, drawPast, mine, toJira } from "./board.js";
+import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
 
 {
   const $ = (id) => document.getElementById(id);
@@ -556,7 +556,7 @@ import { drawBoard, drawEarlier, drawPast, mine, toJira } from "./board.js";
       if (location.hash === at) failed?.();
     }
   }
-  function drawHistory() {
+  function showPast() {
     $("reading").textContent = "Reading the runs, and what became of the merged fixes…";
     read("#past", "report", (data) => {
       $("reading").textContent = "";
@@ -578,8 +578,8 @@ import { drawBoard, drawEarlier, drawPast, mine, toJira } from "./board.js";
     drawn = undefined;
     $("status").textContent = "";
     $("earlier").replaceChildren();
-    if (key) read(`#${key}`, `earlier?run=${encodeURIComponent(key)}`,
-      (runs) => $("earlier").replaceChildren(...drawEarlier(runs, el)));
+    if (key) read(`#${key}`, `past?run=${encodeURIComponent(key)}`,
+      (found) => $("earlier").replaceChildren(...drawHistory(found, el)));
     events = new EventSource(key ? `events?run=${encodeURIComponent(key)}` : "events");
     const on = (name, act) => events.addEventListener(name, ({ data }) => {
       $("lost").textContent = "";
@@ -623,7 +623,7 @@ import { drawBoard, drawEarlier, drawPast, mine, toJira } from "./board.js";
       const what = JSON.stringify(past ? ended.map(({ key: one, text }) => [one, text]) : runs);
       if (what === drawn) return;
       drawn = what;
-      if (past) drawHistory();
+      if (past) showPast();
       else drawBoard($("runs"), runs, el, see);
     });
     // The run was taken off the board, or was never there.

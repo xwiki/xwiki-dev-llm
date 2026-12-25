@@ -228,6 +228,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     attend,
     activity: () => activity,
     refused: () => data().outcome?.state === "refused",
+    over: () => finished(data()),
     /** The operator knows how the run ended. */
     async see() {
       if (!isUnseen(data())) return;
@@ -301,9 +302,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * Starts the pages, which only this machine can reach, and only with the secret in their address, which other pages of
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
  * operator types, and resolves to what is wrong with one; `report()` resolves to the past issues with their
- * numbers, and `earlier(key)` to the runs on an issue that were set aside. `log` prints in the terminal.
+ * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
+ * in the last one when it is `over`. `log` prints in the terminal.
  */
-export async function openPages({ single, start, report, earlier, log = console.log, tell = notify,
+export async function openPages({ single, start, report, past, log = console.log, tell = notify,
   show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
@@ -372,8 +374,8 @@ export async function openPages({ single, start, report, earlier, log = console.
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
     if (name === "report" && report) return reply("application/json", JSON.stringify(await report()));
-    if (name === "earlier" && earlier && runs.has(key)) {
-      return reply("application/json", JSON.stringify(await earlier(key)));
+    if (name === "past" && past && runs.has(key)) {
+      return reply("application/json", JSON.stringify(await past(key, runs.get(key).over())));
     }
     if (PATCHES.includes(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
     if (PICTURE.test(name) && runs.has(key)) {
