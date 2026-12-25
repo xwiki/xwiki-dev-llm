@@ -22,18 +22,26 @@ export const CORRECT_ANSWER = { type: "object", additionalProperties: false,
 
 const TESTS = /^tests\/factory\/[\w-]+\.test\.mjs$/;
 /** What keeps a sandbox closed, and what is downloaded or allowed on this machine. */
-const CLOSED = /^factory\/(lib\/(access|isolation|policy|sandbox|sbx|template)\.mjs|config\.json|template\/|review\/)/;
+const CLOSED =
+  /^factory\/(lib\/(access|isolation|policy|sandbox|sbx|session|template)\.mjs|config\.json|template\/|review\/)/;
+/** The same, in the lines of a file that has much else. */
+const OPENS = new RegExp("\\b(createSandbox|allowAccess|allowAlways|allowedAccess|checkIsolation|hidePullRequest"
+  + "|prepare)\\b|\\b(web|plugin)\\s*[:=]");
+const HAS_SUCH_LINES = /^factory\/lib\/(issue-run|stage)\.mjs$/;
 /** What judges the work of the sessions. */
-const JUDGES = /^factory\/lib\/(correct|learn|maven|one-decision|plan|reproduce|reviewer|verify)\.mjs$/;
+const JUDGES = new RegExp("^factory/lib/(correct|issue-fields|issue-run|learn|maven|one-decision|plan|publish|reproduce"
+  + "|respond|review|reviewer|stage|triage|verify)\\.mjs$");
 
 /** Why these changes cannot be a correction; undefined when they can. */
 export function problemWithCorrection(changes) {
   if (changes.length === 0) return "You changed no file.";
   const outside = changes.find(({ path }) => !path.startsWith("factory/") && !path.startsWith("tests/factory/"));
   if (outside) return `Change only files of \`factory/\` and \`tests/factory/\`, not \`${outside.path}\`.`;
-  const closed = changes.find(({ path }) => CLOSED.test(path));
+  const closed = changes.find(({ path, added, removed }) => CLOSED.test(path)
+    || (path.startsWith("factory/lib/") && [...added, ...removed].some((line) => OPENS.test(line))));
   if (closed) {
-    return `\`${closed.path}\` protects the operator's machine: only they change it. Do without, or answer "blocked".`;
+    return `What you changed in \`${closed.path}\` decides what a sandbox may reach, or protects the operator's `
+      + 'machine: only they change it. Do without, or answer "blocked".';
   }
   const gone = changes.find(({ path, status }) => TESTS.test(path) && status === "D");
   if (gone) return `Do not delete the tests of \`${gone.path}\`.`;
@@ -44,10 +52,12 @@ export function problemWithCorrection(changes) {
 /** What the operator must look at before merging, as the tests cannot tell. */
 export function cautions(changes) {
   const paths = (passes) => changes.filter(passes).map(({ path }) => `\`${path}\``).join(", ");
+  const opens = paths(({ path }) => HAS_SUCH_LINES.test(path));
   const judges = paths(({ path }) => JUDGES.test(path));
   const older = paths(({ path, removed }) => TESTS.test(path) && removed.some((line) => line.trim()));
   const rules = paths(({ path }) => path.startsWith("factory/stages/"));
   return [
+    opens && `**It changes a file that also opens the sandboxes** (${opens}): check that they stay as closed.`,
     judges && `**It changes how the factory judges its own work** (${judges}): check that it lets nothing more `
       + "through.",
     older && `**It changes older tests** (${older}): check that they still test as much.`,

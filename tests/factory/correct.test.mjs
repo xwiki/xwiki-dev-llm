@@ -34,6 +34,10 @@ test("a correction stays in the factory, away from what protects this machine, a
   for (const path of ["factory/lib/policy.mjs", "factory/config.json", "factory/template/env.sh"]) {
     assert.match(problemWithCorrection([...CHANGES, change(path)]), /protects the operator's machine/);
   }
+  for (const line of ["  await createSandbox(name, { template });", "  open({ web: true });"]) {
+    const opening = change("factory/lib/issue-run.mjs", { added: [line] });
+    assert.match(problemWithCorrection([...CHANGES, opening]), /what a sandbox may reach/);
+  }
   assert.match(problemWithCorrection([...CHANGES, change("tests/factory/a.test.mjs", { status: "D" })]), /not delete/);
   assert.match(problemWithCorrection([CHANGES[0], change(TEST, { added: ["  assert.ok(true);"] })]), /Add a test/);
 });
@@ -43,6 +47,7 @@ test("the pull request says what was run, and what the tests cannot tell", () =>
     change(TEST, { added: ['test("new"'], removed: ["  assert.equal(count(), 5);"] })];
   assert.deepEqual(cautions(CHANGES), []);
   assert.equal(cautions(changes).length, 3);
+  assert.match(cautions([change("factory/lib/issue-run.mjs")])[0], /opens the sandboxes/);
   const { title, commit, body } = correctionTexts({ finding: FINDING, answer: ANSWER, changes,
     proof: { passed: 881, fail: ["it counts #3"] }, model: "Claude Opus 5.6" });
   assert.equal(title, "[Misc] Software factory: count the tests right");
