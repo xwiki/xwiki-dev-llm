@@ -70,7 +70,7 @@ import { drawBoard, mine, toJira } from "./board.js";
   }
   /** XWiki without the fix, and with it. */
   function pictures() {
-    const { views = [], watchOut: seen = [], nothing, failed } = state.shown ?? {};
+    const { views = [], wrong = [], old = [], nothing, failed } = state.shown ?? {};
     if (!state.shown) return [];
     const shot = (name, title, text) => {
       const image = el("img");
@@ -85,7 +85,10 @@ import { drawBoard, mine, toJira } from "./board.js";
       failed && el("p", `No screenshot could be taken. ${failed}`), nothing && el("p", `No screenshot. ${nothing}`),
       ...views.flatMap(({ title, look, before, after }) => [el("p", look),
         el("div", [shot(before, title, "without the fix"), shot(after, title, "with the fix")], "shots")]),
-      ...seen.length > 0 ? [el("p", "Seen in XWiki on the way:"), list(seen)] : [],
+      ...wrong.length > 0 ? [el("p", "Still looks wrong with the fix:"), list(wrong)] : [],
+      ...old.length > 0
+        ? [el("p", "Looks wrong without the fix too, so not corrected. Discuss it to create an issue:"),
+          list(old)] : [],
       state.url && views.length > 0
         && el("p", state.notUploaded ?? "The pull request keeps the screenshots it was opened with."));
   }

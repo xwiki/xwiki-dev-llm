@@ -36,10 +36,12 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
     parts.push(await stageRules("discuss"));
     // What it holds cannot close the block: it cannot know the marker.
     const marker = `DATA-${randomUUID()}`;
-    const { reviewer, checks, project } = since;
+    const { reviewer, checks, project, seen } = since;
     const old = (reviewer?.findings ?? []).filter(({ severity }) => severity === "existing");
     const facts = { checks, reviewerFindings: findingsText(openFindings(reviewer?.findings)),
-      wrongBeforeTheFix: findingsText(old), reviewerChecked: reviewer?.covered, project, ...known };
+      wrongBeforeTheFix: findingsText(old),
+      inXWiki: seen && { wrongWithTheFix: seen.wrong, wrongBeforeTheFix: seen.old },
+      reviewerChecked: reviewer?.covered, project, ...known };
     parts.push(`${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}`);
     if (known) parts.push("You did not write this fix yourself: what its author said of it is in the data.");
     if (known && said.length > 0) {

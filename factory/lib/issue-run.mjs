@@ -45,7 +45,8 @@ import {
 } from "./sandbox.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import {
-  SHOW_ANSWER, keepPictures, mayShow, picturesOf, problemWithViews, showPrompt, shown, startSites, takePictures,
+  SHOW_ANSWER, keepPictures, mayShow, picturesOf, problemWithViews, sendPictures, showPrompt, shown, startSites,
+  takePictures,
 } from "./show.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
@@ -158,7 +159,7 @@ export const world = {
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
-  startSites, takePictures, attachToIssue,
+  startSites, takePictures, sendPictures, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
   readClosing, createIssue, createVersion, readLanding, checkBranch,
 };
@@ -307,12 +308,13 @@ async function fix({ term, record, config }, outside) {
   const from = sent && fixSession(record);
   // One that stops midway is not used again.
   delete data.fixSession;
+  const byFactory = sent?.findings || sent?.items || sent?.seen;
   const asked = sent
-    && { ...sent, before: askedBefore(data.review).slice(0, sent.findings || sent.items ? undefined : -1) };
+    && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
   const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
     plan: approvedPlan(data), previous,
-    // The operator's last review is in `sent`, unless the reviewer sent the fix back since.
+    // The operator's last review is in `sent`, unless the factory sent the fix back since.
   }, asked);
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
@@ -374,6 +376,7 @@ async function fix({ term, record, config }, outside) {
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
+    if (sent?.seen) await outside.sendPictures(name, record.path("shots"), shown(data)?.views ?? []);
     proven = await outside.readChanges(folder, base, proof);
     if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
     return stageSession({
@@ -406,7 +409,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   const prompt = await discussPrompt({ message, comments, edits, known, said,
     created: talk.created?.filter(({ told }) => !told), edited: talk.edited ? talk.issues[0] : undefined,
     since: from && said.at(-1)?.round === round ? undefined
-      : { reviewer: data.reviewer, checks: checked.checks, project } });
+      : { reviewer: data.reviewer, checks: checked.checks, project, seen: shown(data) } });
   const name = `factory-${data.key.toLowerCase()}-discuss`;
   let result;
   try {
@@ -531,16 +534,17 @@ async function showReproduce(term, record, { answer, checked }) {
 
 async function showFix(term, record, { answer, checked }) {
   const { reviewer } = record.data;
-  const { views = [], watchOut: seen = [], nothing, failed } = shown(record.data) ?? {};
+  const { views = [], wrong = [], old = [], nothing, failed } = shown(record.data) ?? {};
   const screen = {
     picture: answer.picture,
     fields: [["Background", answer.background], ["Change", answer.change], ["Effect", answer.effect],
       ["Checked", checked.checks.join(" ")],
       ["Screenshots", failed ? `None could be taken: ${failed}` : nothing && `None: ${nothing}`]],
     watchOut: [
-      ...seen.map((text) => `In XWiki: ${text}`),
+      ...wrong.map((text) => `In XWiki: ${text}`),
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
       ...answer.watchOut,
+      ...old.map((text) => `In XWiki, without the fix too: ${text}`),
     ],
   };
   await writePage(record, "fix.md",
@@ -786,7 +790,7 @@ async function show({ term, record, config }, outside) {
       await outside.takeRefusals(name);
       return stageSession({
         term, record, config, id: "show", label: "Screenshots", name, schema: SHOW_ANSWER, tools: READ_TOOLS,
-        prompt: await showPrompt({ issue, fix: fixed, version }),
+        prompt: await showPrompt({ issue, fix: fixed, version, told: data.seen?.told }),
         check: async (answer) => {
           if (answer.outcome === "blocked") return undefined;
           const pictures = answer.outcome === "done" ? await outside.takePictures(name, answer.views) : {};
@@ -806,11 +810,35 @@ async function show({ term, record, config }, outside) {
   return { failed: oneLine(result.stopped, 500), of: hash(patch) };
 }
 
+/**
+ * Takes the pictures of the fix, when users may see it and there are none yet, and sends the fix back with what looks
+ * wrong in them because of it. Resolves as reviewAlone() does.
+ */
+async function showAlone({ term, record, config }, outside) {
+  const { data } = record;
+  if (!await takeShots({ term, record, config }, outside)) return "stopped";
+  const { wrong } = shown(data) ?? { wrong: [] };
+  const { result } = data.stages.show ?? {};
+  const seen = data.seen ??= { rounds: 0, told: [] };
+  // One that is `sent` already is for a fix that did not change since: its author says why.
+  if (wrong.length === 0 || result.sent || seen.rounds >= config.stages.show.rounds) return "ready";
+  term.step("Screenshots: something looks wrong with the fix, so it goes back…");
+  for (const one of wrong) term.item(one);
+  seen.rounds += 1;
+  seen.told = wrong;
+  result.sent = true;
+  data.review ??= { round: 1, comments: "" };
+  await sendBack(record, await readFile(record.path("fix.patch")), { seen: wrong });
+  return "sent";
+}
+
 /** Takes the pictures of the fix, when users may see it and there are none yet. Resolves to false to go on later. */
 async function takeShots({ term, record, config }, outside) {
   const { data } = record;
   const patch = await readFile(record.path("fix.patch"));
-  if (data.stages.show?.result?.of === hash(patch)) return true;
+  const { of, failed, answer } = data.stages.show?.result ?? {};
+  // An answer without `wrong` comes from an older version of the factory.
+  if (of === hash(patch) && (failed || answer.wrong)) return true;
   if (data.stages.show) delete data.stages.show.result;
   const changes = await outside.readChanges(record.path("checkout"), "HEAD", patch);
   if (!mayShow(changes, data.stages.fix.result.answer)) {
@@ -1011,6 +1039,7 @@ async function respond({ term, record, config }, outside) {
   delete review.approved;
   if (more) review.asked = [...review.asked ?? [], { comments: "", edits: "", more: `On the pull request: ${more}` }];
   if (data.reviewer) data.reviewer.rounds = 0;
+  delete data.seen;
   await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more });
   // The operator's copy holds this fix: nothing in it is unsent.
   review.operatorPatch = review.sentPatch;
@@ -1042,10 +1071,10 @@ async function repair({ term, record, config }, outside) {
     keepAnswers(data.respond, data.stages.fix.result.answer);
     await record.save();
     if (!data.review?.approved) {
-      const verdict = await reviewAlone({ term, record, config }, outside);
+      let verdict = await reviewAlone({ term, record, config }, outside);
+      if (verdict === "ready") verdict = await showAlone({ term, record, config }, outside);
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;
-      if (!await takeShots({ term, record, config }, outside)) return 3;
     }
     if (data.review?.approved && isPublished(data)) {
       if (data.respond?.replies?.length > 0) {

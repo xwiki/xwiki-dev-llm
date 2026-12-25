@@ -27,7 +27,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [buildFiles(changes).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines outside the tests.`],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
-    [show?.watchOut.length > 0, "Something looked wrong in XWiki when the screenshots were taken."],
+    [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
   ].filter(([applies]) => applies).map(([, why]) => why);
 }

@@ -64,6 +64,7 @@
       "model": "sonnet",
       "budgetUsd": 2,
       "minutes": 20,
+      "rounds": 2,
       "attempts": 2
     },
     "respond": {
