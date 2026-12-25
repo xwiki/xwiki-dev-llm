@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { describeSession, live, mavenReader, watcher } from "../../factory/lib/live.mjs";
 import { openPage, steps } from "../../factory/lib/page.mjs";
+import { mentions } from "../../factory/web/board.js";
 
 let term;
 let logged;
@@ -258,4 +259,12 @@ test("a wait can be ended from the page, and ends by itself", async () => {
   await post({ id: offer.id, choice: "q" });
   assert.equal(await waiting, "q");
   assert.equal(await term.pause(5, { q: "stop watching" }), undefined);
+});
+
+test("the issues that a text mentions are found, and not what only looks like one", () => {
+  const keys = (text) => mentions(text).filter((part, i) => i % 2 === 1);
+  assert.deepEqual(mentions("Already fixed by JIRA-117, released."), ["Already fixed by ", "JIRA-117", ", released."]);
+  assert.deepEqual(keys("(XWIKI-12345) BLOG-1: see BLOG-2."), ["XWIKI-12345", "BLOG-1", "BLOG-2"]);
+  assert.deepEqual(keys("UTF-8, SHA-256, CVE-2026-1, https://x.org/browse/JIRA-1, factory-BLOG-1, BLOG-1-fix"), []);
+  assert.deepEqual(keys("LGPL-2.1, TLS-1.3, AES-256, ES-2015, JDK-17, XWIKI-1.0"), []);
 });

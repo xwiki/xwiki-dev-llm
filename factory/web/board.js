@@ -18,6 +18,12 @@ export function toJira(node, key) {
   return node;
 }
 
+// Not one in an address or in a longer name, nor a standard or an advisory, which are written alike.
+const STANDARDS = "AES|[AL]?GPL|CVE|ES|HTTP|ISO|JAVA|JDK|MD|RFC|RSA|SHA|SSL|TLS|UTF|WCAG";
+const MENTION = new RegExp(`(?<![\\w/.=-])(?!(?:${STANDARDS})-)([A-Z][A-Z0-9]+-[1-9]\\d*)(?![\\w/-]|\\.\\d)`);
+/** Splits a text at the issues it mentions: their keys are at the odd places. */
+export const mentions = (text) => text.split(MENTION);
+
 /** What a run took from the operator. */
 export const mine = ({ operatorMs, answers }) =>
   `${Math.ceil(operatorMs / 60_000)} min of yours, ${answers} ${answers === 1 ? "answer" : "answers"}`;
