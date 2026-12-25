@@ -93,6 +93,12 @@
       "rounds": 2,
       "attempts": 2
     },
+    "try": {
+      "model": "opus",
+      "budgetUsd": 4,
+      "minutes": 40,
+      "attempts": 2
+    },
     "respond": {
       "model": "opus",
       "budgetUsd": 4,

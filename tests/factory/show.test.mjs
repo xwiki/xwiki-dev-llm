@@ -40,10 +40,10 @@ test("only PNG pictures of a reasonable size leave the sandbox", async () => {
     const file = args.at(-2);
     return { code: files[file] ? 0 : 1, stdout: files[file] ?? Buffer.alloc(0), stderr: "" };
   };
-  assert.deepEqual(Object.keys(await takePictures("box", [VIEW], runner)), ["before.png"]);
+  assert.deepEqual(Object.keys(await takePictures("box", ["before.png", "after.png"], runner)), ["before.png"]);
   files["before.png"] = Buffer.concat([png("one"), Buffer.alloc(3 * 1024 * 1024)]);
-  assert.deepEqual(await takePictures("box", [VIEW], runner), {});
-  assert.deepEqual(await takePictures("box", [{ ...VIEW, before: "none.png" }], runner), {});
+  assert.deepEqual(await takePictures("box", ["before.png", "after.png"], runner), {});
+  assert.deepEqual(await takePictures("box", ["none.png"], runner), {});
 });
 
 test("the pictures go in the sandbox that corrects the fix", async () => {
@@ -55,7 +55,7 @@ test("the pictures go in the sandbox that corrects the fix", async () => {
       sent.push([args.at(-1), input.equals(PICTURES[args.at(-1)])]);
       return { code: 0, stdout: Buffer.alloc(0), stderr: "" };
     };
-    await sendPictures("box", folder, [VIEW], runner);
+    await sendPictures("box", folder, ["before.png", "after.png"], runner);
     assert.deepEqual(sent, [["before.png", true], ["after.png", true]]);
   } finally {
     rmSync(folder, { recursive: true, force: true });

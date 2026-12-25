@@ -76,6 +76,8 @@ const GREEN = { checks: ["Build passes."], log: "maven" };
 const VIEW = { title: "The home page", look: "The button is gone.", before: "before.png", after: "after.png",
   foundBefore: "A button", foundAfter: "None" };
 const SHOWN = "The button is gone. ![before](shots/before.png) ![after](shots/after.png)";
+const TRIED = { outcome: "done", problem: "", needsAccess: [], wrong: [], notTried: [],
+  checks: [{ what: "On the home page, the button is gone.", result: "right" }] };
 const VIEWED = { outcome: "done", problem: "", wrong: [], needsAccess: [], views: [VIEW] };
 
 let root;
@@ -101,13 +103,13 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
-  merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded } = {}) {
+  merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
-    shows: [], sites: [], pictures: [], attached: [], uploaded: [] };
+    shows: [], sites: [], pictures: [], tries: [], attached: [], uploaded: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -123,6 +125,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2 },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2, attempts: 2 },
         show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2, rounds: 2 },
+        ...tries && { try: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2 } },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
         publish: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 },
         close: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 } },
@@ -241,9 +244,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (broken.length > 0) throw new Error(broken.shift());
       return "14.10.20";
     },
-    takePictures: async (name, views) => Object.fromEntries(views.flatMap(({ before, after }) =>
-      [[before, Buffer.from("without")], [after, Buffer.from("with")]])),
-    sendPictures: async (name, folder, views) => seen.pictures.push([name, folder, views.length]),
+    takePictures: async (name, files) => Object.fromEntries(files.map((file) =>
+      [file, Buffer.from(file.startsWith("before") ? "without" : "with")])),
+    sendPictures: async (name, folder, files) => seen.pictures.push([name, folder, files.length]),
+    hideCode: async (name) => assert.match(name, /-show$/),
     attachToIssue: async (key, name, content) => {
       if (unattached.length > 0) throw new Error(unattached.shift());
       seen.attached.push([key, name, content.toString()]);
@@ -275,6 +279,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (name.endsWith("-review")) {
         seen.critiques.push(options);
         return { id: "r", status: "done", costUsd: 0, log: "", answer: { ...CLEAN, ...critiques.shift() } };
+      }
+      if (options.prompt.includes("You are the Manual test stage") || options.resume === "t") {
+        seen.tries.push(options);
+        const next = tries.shift();
+        if (next instanceof Error) throw next;
+        return { id: "t", status: "done", costUsd: 0, log: "", answer: { ...TRIED, ...next } };
       }
       if (name.endsWith("-show")) {
         seen.shows.push(options);
@@ -525,6 +535,8 @@ test("without a picture, the operator is told why and reviews the fix in full", 
 
 const CUT = { cause: "fix", what: "The title is cut." };
 const OLD = { cause: "before", what: "The menu has no icon." };
+const LOST = { cause: "fix", title: "The filter is lost.", what: "It shows all.", steps: "Open the page twice.",
+  picture: "tried-lost.png" };
 /** A run whose fixes are `patches`, and what each look at them in XWiki says. */
 const looked = (patches, answers, more) => started({ sessions: [{ answer: DONE }], reviews: ["q"], ...ONCE, patches,
   shows: answers.map((answer) => ({ answer })), ...more });
@@ -534,12 +546,37 @@ test("what looks wrong because of the fix is corrected, with the pictures, befor
   assert.deepEqual(seen.sites, ["one", "two"]);
   assert.match(seen.prompts.at(-1), /took the screenshots[^]*- The title is cut\./);
   assert.doesNotMatch(seen.prompts.at(-1), /no icon/);
-  assert.deepEqual(seen.pictures, [["factory-blog-272-fix", join(root, "runs", KEY, "shots"), 1]]);
+  assert.deepEqual(seen.pictures, [["factory-blog-272-fix", join(root, "runs", KEY, "shots"), 2]]);
   assert.equal(seen.critiques.length, 2);
   assert.match(seen.shows[1].prompt, /"sawWrong": \[\s*"The title is cut\."/);
   // What was there before the fix is told, and is no reason to look at the code.
   assert.deepEqual(saved().look, []);
   assert.match(seen.said.join("\n"), /In XWiki, without the fix too: The menu has no icon\./);
+});
+
+test("a session that has not seen the code tries the fix, and what it breaks is corrected", async () => {
+  const leak = { what: "The menu leaks a page.", result: "wrong" };
+  const { seen } = await looked(["one", "two"], [{}, {}], { publishes: ["p"], tries: [{ wrong: [LOST] },
+    { checks: [...TRIED.checks, leak] }] });
+  assert.doesNotMatch(seen.tries[0].prompt, /otherDefects|"change"|"sawWrong"/);
+  assert.match(seen.prompts.at(-1), /- The filter is lost\. It shows all\. To see it: Open the page twice\./);
+  assert.deepEqual(seen.pictures.map(([, folder, count]) => [folder.split("/").at(-1), count]),
+    [["shots", 2], ["tried", 1]]);
+  assert.match(seen.tries[1].prompt, /"tried": \[[^]*"sawWrong": \[\s*"The filter is lost\.[^]*"authorSays"/);
+  assert.deepEqual(saved().look, []);
+  assert.match(seen.said.join("\n"), /right: On the home page, the button is gone\./);
+  assert.match(seen.composed[0], /"triedByHand": \[\s*"On the home page, the button is gone\."\s*\]/);
+});
+
+test("a fix that goes back for its pictures is not tried yet, and a test that fails stops nothing", async () => {
+  const back = await looked(["one", "two"], [{ wrong: [CUT] }, {}], { tries: [new Error("No browser")] });
+  assert.deepEqual([back.code, back.seen.tries.length, saved().stages.try.result.failed], [3, 1, "No browser"]);
+  assert.deepEqual(saved().look, []);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // An answer that says nothing is asked again.
+  const asked = await looked(["one"], [{}], { tries: [{ checks: [] }, { wrong: [{ ...LOST, cause: "before" }] }] });
+  assert.match(asked.seen.tries[1].prompt, /does not say what you tried/);
+  assert.match(asked.seen.said.join("\n"), /without the fix too: The filter is lost/);
 });
 
 test("the operator gets what still looks wrong after two corrections, or what the author refuses", async () => {
