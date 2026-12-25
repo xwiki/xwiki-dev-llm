@@ -253,22 +253,27 @@ import { drawBoard, mine, toJira } from "./board.js";
   const VIEWS = {
     triage: ({ answer, refusal, fields: jira } = {}) => {
       if (!answer) return refusal && [el("h2", "The factory does not take it"), el("p", refusal)];
-      const refused = state.outcome?.state === "refused";
+      const refused = Boolean(state.refusal);
+      const closed = answer.closing?.resolution;
       return [
-        el("h2", refused ? "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
-        refused && el("p", state.outcome.reason),
+        el("h2", refused ? (closed && "Nothing to fix") || "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
+        refused && el("p", state.refusal), refused && el("div", [], "ask"),
         ...explain("Background", answer.background), ...explain("The bug", answer.problem), picture(answer.picture),
         ...explain("Why it happens", answer.cause), ...explain("Who is affected", answer.affected),
-        ...explain("The planned fix", answer.fix),
+        ...explain(refused ? "What to do" : "The planned fix", answer.fix),
         ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
           el("p", answer.agreement.why), el("p", answer.agreement.link)) : [],
         ...watchOut(answer.watchOut),
         !refused && state.risk.why.length > 0
           && el("p", "Before any code is written, you will see a plan and approve it."),
-        el("div", [], "ask"), ...inJira(jira),
-        ...part("Details", more("Why it still applies", answer.stillApplies.evidence),
+        !refused && el("div", [], "ask"),
+        // The question lists them already.
+        ...refused && state.question ? [] : inJira(jira),
+        ...part("Details",
+          more(`Why it ${answer.stillApplies.answer ? "still" : "no longer"} applies`, answer.stillApplies.evidence),
           more("Proposal on the forum", !answer.agreement.recommended && answer.agreement.why),
-          more("The test that will prove it", [answer.proof, answer.failingCheck.how].join("\n\n")),
+          more(refused ? "The test that could show it" : "The test that will prove it",
+            [answer.proof, answer.failingCheck.how].join("\n\n")),
           more("Why this risk level", answer.tier.why)),
       ];
     },

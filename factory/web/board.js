@@ -5,7 +5,7 @@ const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the
   stopped: "Stopped" };
 const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const ENDS = { merged: "Merged", closed: "Closed without a merge", "not taken": "Not taken" };
+const ENDS = { merged: "Merged", closed: "Closed without a merge" };
 
 /** Makes `node` lead to the issue in JIRA, in another tab. */
 export function toJira(node, key) {
@@ -39,13 +39,16 @@ export function drawBoard(root, runs, el) {
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
   const waiting = going.filter(({ status }) => status === "waiting");
   const done = runs.filter(({ status }) => status === "done");
-  const ended = done.length > 0 && el("details", [el("summary", `Finished (${done.length})`),
-    ...done.map((run) => {
-      const { key, title, text } = run;
-      const link = el("a", title ?? "No title");
-      link.href = `#${key}`;
-      return el("p", [toJira(el("a"), key), " ", link, ` ${ENDS[text] ?? text}, ${mine(run)}`]);
-    })]);
+  const row = (run, said) => {
+    const link = el("a", run.title ?? "Its title was not read");
+    link.href = `#${run.key}`;
+    return el("p", [toJira(el("a"), run.key), " ", link, said]);
+  };
+  // Why matters more than the rest for an issue that was not taken, so it is there without a click.
+  const refused = done.filter(({ text }) => text === "not taken");
+  const taken = done.filter((run) => !refused.includes(run));
+  const ended = taken.length > 0 && el("details", [el("summary", `Finished (${taken.length})`),
+    ...taken.map((run) => row(run, ` ${ENDS[run.text] ?? run.text}, ${mine(run)}`))]);
   if (ended && open) ended.open = true;
   root.replaceChildren(...[
     el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
@@ -55,6 +58,9 @@ export function drawBoard(root, runs, el) {
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
         ...mine.map((run) => card(run))]);
     }), "stages"),
+    refused.length > 0 && el("section", [el("h2", "Not taken"), ...refused.map((run) => el("div", [
+      row(run, run.closed ? ` Closed in JIRA as ${run.closed}` : ""), el("p", run.reason || "No reason was given.")],
+    "refused"))]),
     ended,
   ].filter(Boolean));
   if (focused) root.querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();

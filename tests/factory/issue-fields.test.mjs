@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  attachToIssue, correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing,
-  readClosing, readProject,
+  attachToIssue, changesToResolve, correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect,
+  problemWithClosing, problemWithResolving, readClosing, readProject,
 } from "../../factory/lib/issue-fields.mjs";
 
 const ISSUE = { key: "BLOG-1", type: "Bug", priority: "Major", affects: ["2.0"], components: [], labels: ["a"],
@@ -42,7 +42,7 @@ test("a missing affects version is told, except in a project without versions", 
 test("only released versions can be affected", async () => {
   const versions = [{ name: "1.0", released: true }, { name: "2.0", released: false }];
   const project = await readProject("BLOG", async () => Response.json({ versions, components: [{ name: "UI" }] }));
-  assert.deepEqual([project.versions, project.components], [["1.0"], ["UI"]]);
+  assert.deepEqual([project.versions, project.unreleased, project.components], [["1.0"], ["2.0"], ["UI"]]);
 });
 
 /** A JIRA with one issue. */
@@ -186,6 +186,36 @@ test("an issue is closed once its fields are right, by the way JIRA offers", asy
   fields.resolution = null;
   transitions = [];
   await assert.rejects(correctIssue("BLOG-1", changes, { token: "secret", request }), /does not let you close/);
+});
+
+test("an issue that needs no fix is closed after its comment, which is not sent twice", async () => {
+  const issue = { fixVersions: [], assignee: undefined };
+  const closing = { resolution: "Solved By", why: "See BLOG-2.", versions: ["3.0"], assignee: "op",
+    comment: "Solved by BLOG-2,\nin 3.0." };
+  const project = { versions: ["2.0"], unreleased: ["3.0"] };
+  assert.equal(problemWithResolving(closing, project, "op"), undefined);
+  assert.match(problemWithResolving(closing, project, "other"), /`assignee`/);
+  assert.match(problemWithResolving({ ...closing, versions: ["4.0"] }, project, "op"), /no version 4\.0/);
+  assert.deepEqual(changesToResolve(issue, { ...closing, resolution: "" }), []);
+  const changes = changesToResolve(issue, closing);
+  const fields = { comment: { comments: [] }, issuelinks: [] };
+  const sent = [];
+  const request = async (url, { method, body }) => {
+    if (method === "GET") {
+      return Response.json(url.endsWith("/transitions") ? { transitions: [{ id: "2", to: { name: "Closed" } }] }
+        : { fields });
+    }
+    sent.push(url.split("BLOG-1")[1]);
+    const data = JSON.parse(body);
+    if (url.endsWith("/comment")) fields.comment.comments.push({ body: data.body.replaceAll("\n", "\r\n") });
+    Object.assign(fields, data.fields);
+    return new Response(null, { status: 204 });
+  };
+  await correctIssue("BLOG-1", changes, { token: "secret", request });
+  assert.deepEqual(sent, ["", "/comment", "/transitions"]);
+  assert.match(fields.comment.comments[0].body, /^Solved by BLOG-2[^]*co-written with Claude Code\.$/);
+  await correctIssue("BLOG-1", changes, { token: "secret", request });
+  assert.equal(sent.length, 3);
 });
 
 test("a version is created once, and a refusal is told plainly", async () => {

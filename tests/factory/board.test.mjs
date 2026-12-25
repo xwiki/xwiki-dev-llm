@@ -189,7 +189,12 @@ test("the board has what others may see, and nothing else", () => {
   const phase = { text: "Reproduce: Claude is working…", since: 5 };
   assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
     operatorMs: 0, answers: 0,
-    column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5 });
+    column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5,
+    reason: undefined, closed: undefined });
+  const outcome = { state: "refused", reason: "Already fixed by BLOG-2.", closed: "Solved By" };
+  const refused = summary({ ...data, outcome }, { phase });
+  assert.deepEqual([refused.status, refused.text, refused.reason, refused.closed],
+    ["done", "not taken", "Already fixed by BLOG-2.", "Solved By"]);
   const published = { ...data, publish: { url: "u", fix: "1", sent: "1" }, review: { approved: {} },
     stages: { triage: { result: {} }, reproduce: { result: { answer: { outcome: "done" } } }, fix: { result: {} },
       review: { result: {} } } };
