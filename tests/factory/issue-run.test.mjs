@@ -101,13 +101,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
-  merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded } = {}) {
+  merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded,
+  shown = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
-    shows: [], sites: [], pictures: [], attached: [], uploaded: [] };
+    shows: [], sites: [], pictures: [], files: [], attached: [], uploaded: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -243,6 +244,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     },
     takePictures: async (name, views) => Object.fromEntries(views.flatMap(({ before, after }) =>
       [[before, Buffer.from("without")], [after, Buffer.from("with")]])),
+    sendFiles: async (name, files) => seen.files.push(Object.keys(files)),
+    takeFiles: async () => {
+      const next = shown.shift() ?? { files: {}, left: [] };
+      if (next instanceof Error) throw next;
+      return next;
+    },
     sendPictures: async (name, folder, views) => seen.pictures.push([name, folder, views.length]),
     attachToIssue: async (key, name, content) => {
       if (unattached.length > 0) throw new Error(unattached.shift());
@@ -749,6 +756,23 @@ test("the operator discusses the Triage, whose session then corrects its answer"
   const { outcome, triageTalk, costUsd } = saved();
   assert.deepEqual([outcome.closed, outcome.reason, costUsd], ["Duplicate", "Same as BLOG-9.", 1.5]);
   assert.deepEqual(triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
+});
+
+test("what a session shows in a discussion is kept with its reply, and given to the next session", async () => {
+  const answer = { ...DUPLICATE, reply: "See `a.png`." };
+  const { seen, go } = play({ me: "vmassol", sessions: [SOLVED, answer, answer, answer].map((one) => ({ answer: one })),
+    answers: ["t", "Show me", "t", "Another one", "t", "And now?", "q"],
+    shown: [{ files: { "a.png": Buffer.from("one") }, left: [] },
+      { files: { "a.png": Buffer.from("two") }, left: ["b.mov: it is too large"] }, new Error("No sandbox")] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /`~\/files`/);
+  assert.deepEqual(seen.files, [[], ["a.png"], ["a.png"]]);
+  const { said } = saved().triageTalk;
+  // The reply is there, whatever happens to its files.
+  assert.deepEqual(said.filter(({ by }) => by === "claude").map(({ files, left }) => [files, left]),
+    [[["a.png"], []], [["a.png"], ["b.mov: it is too large"]], [[], ["No sandbox"]]]);
+  const kept = (at) => readFileSync(join(root, "runs", KEY, `made-triage-${at}`, "a.png"), "utf8");
+  assert.deepEqual([kept(1), kept(3)], ["one", "two"]);
 });
 
 test("without the session of the Triage, another one gets its answer and the discussion", async () => {

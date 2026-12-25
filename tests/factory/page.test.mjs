@@ -162,6 +162,25 @@ test("only the pictures of the fix as it is now are served", async () => {
   }
 });
 
+test("what a session shows in a discussion is served apart from the page", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "factory-page-"));
+  try {
+    mkdirSync(join(folder, "made-triage-1"));
+    writeFileSync(join(folder, "made-triage-1", "a.html"), "<p>Hello</p>");
+    const triageTalk = { said: [{ by: "operator" }, { by: "claude", files: ["a.html"] }] };
+    term.follow({ data: { stages: {}, triageTalk }, path: (...names) => join(folder, ...names), save: async () => {} });
+    const get = (asked) => fetch(`${term.url}made?${new URLSearchParams(asked)}`);
+    const response = await get({ of: "triage", at: 1, name: "a.html" });
+    assert.deepEqual([response.status, await response.text(), response.headers.get("x-content-type-options")],
+      [200, "<p>Hello</p>", "nosniff"]);
+    assert.match(response.headers.get("content-security-policy"), /^sandbox;/);
+    assert.equal((await get({ of: "triage", at: 0, name: "a.html" })).status, 404);
+    assert.equal((await get({})).status, 404);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("only the page itself can read or answer", async () => {
   const { origin, port, pathname } = new URL(term.url);
   assert.equal((await fetch(origin)).status, 404);

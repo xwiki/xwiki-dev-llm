@@ -1,15 +1,18 @@
-// The saved sandbox that every stage starts from: Java, Maven, Node, and a Maven repository already filled by a
-// build of each covered extension. No Claude session ever runs in it.
+// The saved sandbox that every stage starts from: Java, Maven, Node, a browser, and a Maven repository already filled
+// by a build of each covered extension. No Claude session ever runs in it.
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { allowAccess } from "./access.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import { CHECKOUT, createSandbox, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 import { maven } from "./maven.mjs";
 import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
 
-const FILES = ["tools.json", "env.sh", "settings.xml"];
+const FILES = ["tools.json", "env.sh", "settings.xml", "browser.sh"];
+/** Where the packages of the browser come from. */
+const BROWSER_SITES = ["deb.debian.org", "dhi.io", "registry.npmjs.org"];
 const read = (file) => readFile(new URL(`../template/${file}`, import.meta.url));
 
 /**
@@ -93,6 +96,9 @@ export async function buildTemplate(config, { root, say, checkout }) {
     }
     await inside(name, 'cat > "$HOME/env.sh"', { input: await read("env.sh") });
     await inside(name, 'mkdir -p "$HOME/.m2"; cat > "$HOME/.m2/settings.xml"', { input: await read("settings.xml") });
+    say("Installing the browser…");
+    for (const site of BROWSER_SITES) await allowAccess(name, { site: `${site}:443`, methods: ["GET", "HEAD"] });
+    await inside(name, "exec bash -s", { input: await read("browser.sh"), timeout: 600_000 });
     for (const [project, repository] of Object.entries(config.repositories)) {
       say(`Building ${repository} to fill the Maven repository…`);
       const folder = join(root, "template", repository.split("/")[1]);

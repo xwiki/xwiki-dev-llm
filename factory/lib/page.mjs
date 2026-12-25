@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { live } from "./live.mjs";
+import { madeFile } from "./made.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime, finished } from "./record.mjs";
 import { coverage } from "./reviewer.mjs";
@@ -16,12 +17,13 @@ import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
-  "board.js": ["board.js", "text/javascript"], "page.css": ["page.css", "text/css"] };
+  "board.js": ["board.js", "text/javascript"], "markdown.js": ["markdown.js", "text/javascript"],
+  "page.css": ["page.css", "text/css"] };
 const PATCHES = ["fix.patch", "reproduce.patch"];
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-    + "img-src 'self'; "
+    + "img-src 'self'; frame-src 'self'; "
     + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 const MAX_ACTIVITY = 300;
@@ -244,6 +246,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     /** A picture of the fix as it is now; undefined for any other name. */
     picture: (name) => record && picturesOf(shown(record.data)?.views ?? []).includes(name)
       ? readFile(record.path(`shots/${name}`)).catch(() => undefined) : undefined,
+    /** What a session showed in a discussion. */
+    made: (asked) => record && madeFile(record, asked),
     file: (name) => record && readFile(record.path(name)).catch(() => ""),
     /** The run goes on after end(). */
     begin() {
@@ -397,6 +401,10 @@ export async function openPages({ single, start, report, past, learn, correct, l
     if (PICTURE.test(name) && runs.has(key)) {
       const content = await runs.get(key).picture(name);
       return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
+    }
+    if (name === "made" && runs.has(key)) {
+      const made = await runs.get(key).made(Object.fromEntries(searchParams));
+      return made ? response.writeHead(200, { ...HEADERS, ...made.headers }).end(made.content) : refuse(404);
     }
     if (!Object.hasOwn(ASSETS, name)) return refuse(404);
     const [file, type] = ASSETS[name];

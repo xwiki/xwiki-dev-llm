@@ -12,15 +12,6 @@ case "$1" in
     mvn -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=platform.version
     ;;
 
-  browser)
-    # The sandbox reads its sites over https alone.
-    sudo sed -i 's#http://#https://#g' $(find /etc/apt -name '*.list' -o -name '*.sources')
-    { sudo -E apt-get update && sudo -E apt-get install -y --no-install-recommends chromium fonts-liberation; } >&2
-    npm install --global agent-browser@0.45.1 >&2
-    printf 'export AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium AGENT_BROWSER_ARGS=--no-sandbox\n' \
-      >> "$HOME/env.sh"
-    ;;
-
   xwiki)
     mkdir -p "$HOME/show" "$HOME/shots"
     cd "$HOME/show"

@@ -1,5 +1,6 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira } from "./board.js";
+import { markdown } from "./markdown.js";
 
 {
   const $ = (id) => document.getElementById(id);
@@ -212,6 +213,45 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       + "answers, and changes nothing until you apply what you agreed on."],
   };
 
+  /** The Markdown of a session, made of nodes whose texts are only texts. */
+  const render = ([tag, children, attributes = {}]) => {
+    const node = document.createElement(tag);
+    for (const child of children) {
+      if (Array.isArray(child)) node.append(render(child));
+      else if (["code", "pre", "a"].includes(tag)) node.append(child);
+      else node.append(...mentions(child).map((part, i) => i % 2 === 1 ? toJira(el("a"), part) : part));
+    }
+    Object.assign(node, attributes);
+    if (tag === "a") Object.assign(node, { target: "_blank", rel: "noreferrer" });
+    return tag === "table" ? el("div", [node], "picture") : node;
+  };
+  /** The files that came with the reply `at` of the discussion of a step. */
+  function made(step, at, { files = [], left = [] }) {
+    const shows = files.map((name) => {
+      const address = `made?${new URLSearchParams({ run: state.key, of: step, at, name })}`;
+      const open = el("a", name);
+      open.href = address;
+      open.target = "_blank";
+      open.rel = "noreferrer";
+      const caption = el("figcaption", [open]);
+      if (/\.(?:png|jpe?g|gif|webp|svg)$/i.test(name)) {
+        const image = el("img");
+        image.src = address;
+        image.alt = name;
+        const full = open.cloneNode();
+        full.replaceChildren(image);
+        return el("figure", [caption, full]);
+      }
+      if (!/\.html?$/i.test(name)) return el("figure", [caption]);
+      const frame = el("iframe");
+      frame.setAttribute("sandbox", "");
+      frame.title = name;
+      frame.src = address;
+      return el("figure", [caption, frame]);
+    });
+    return [...shows, left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`)];
+  }
+
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
     const { said = [], toApply = [], issues = [], created = [] } = talkOf(step);
@@ -232,7 +272,9 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       if (await reply({ choice: state.question.write, text: words.value }, [send])) delete drafts[state.key];
     });
     return part(title,
-      ...said.map(({ by, text }) => el("div", explain(by === "claude" ? "Claude" : "You", text), `said ${by}`)),
+      ...said.map((one, at) => el("div", one.by === "claude"
+        ? [el("h3", "Claude"), ...markdown(one.text).map(render), ...made(step, at, one)]
+        : explain("You", one.text), `said ${one.by}`)),
       answering(step) && el("p", "Claude is answering. It can take a minute or two…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
       ...issues.length > 0 ? [el("p", "To create in JIRA, once you have read it:"),

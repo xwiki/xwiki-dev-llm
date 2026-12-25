@@ -61,6 +61,7 @@ import {
   fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving,
   readClosing, readProject,
 } from "./issue-fields.mjs";
+import { earlierFiles, folderOf, keepFiles, sendFiles, takeFiles } from "./made.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, proposalAdvice, refusalFromAnswer, refusalFromFacts,
   triageDetails, triagePrompt, triageTalkPrompt,
@@ -162,7 +163,7 @@ export const world = {
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
-  startSites, takePictures, sendPictures, attachToIssue,
+  startSites, takePictures, sendPictures, sendFiles, takeFiles, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
   readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
   isOpen, proveCorrection, replay, writeRules,
@@ -179,6 +180,33 @@ async function inSandbox(name, { record, config, folder, url, small }, action, o
   } finally {
     await outside.removeSandbox(name);
   }
+}
+
+/**
+ * Runs `answer`, which has a session reply in the discussion `of`, with the files it `said` something with before.
+ * What it shows with its reply is kept beside it: `files`, and why others are `left` out. A file that cannot be read
+ * never costs the reply.
+ */
+async function withFiles({ record, name, of, said }, answer, outside) {
+  const earlier = await earlierFiles(record, of, said);
+  await outside.sendFiles(name, earlier);
+  const result = await answer();
+  if (result.stopped) return { result };
+  try {
+    const { files, left } = await outside.takeFiles(name, earlier);
+    // After the message of the operator.
+    return { result, shown: { files: await keepFiles(record, of, said.length + 1, files), left } };
+  } catch (error) {
+    return { result, shown: { files: [], left: [oneLine(error.message)] } };
+  }
+}
+
+/** Shows a reply where there is no page. */
+function printReply({ term, record }, of, { text, files }, at) {
+  if (term.page) return;
+  term.say();
+  term.block(text);
+  for (const file of files) term.item(record.path(folderOf(of, at), file));
 }
 
 async function triage({ term, record, config }, outside) {
@@ -260,6 +288,7 @@ async function discussTriage({ term, record, config }, message, outside) {
   const from = existsSync(record.path(TRIAGE_SESSION)) ? data.triageSession : undefined;
   const name = `factory-${data.key.toLowerCase()}-triage`;
   let result;
+  let shown;
   try {
     const before = await readFile(record.path("issue.json"), "utf8");
     const issue = await outside.readIssue(data.key) ?? JSON.parse(before);
@@ -269,10 +298,11 @@ async function discussTriage({ term, record, config }, message, outside) {
       : { rules: await triagePrompt(issue, project, [], me), known: data.stages.triage.result.answer, said } });
     const folder = record.path("checkout");
     const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
-    result = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
+    ({ result, shown } = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
       if (from) await outside.restoreSession(name, await readFile(record.path(TRIAGE_SESSION)));
-      return askTriageSession({ term, record, config, name, issue, project, me, prompt, talking: true, from }, outside);
-    }, outside);
+      return withFiles({ record, name, of: "triage", said }, () => askTriageSession(
+        { term, record, config, name, issue, project, me, prompt, talking: true, from }, outside), outside);
+    }, outside));
     if (!result.stopped) await writeFile(record.path("issue.json"), now);
   } catch (error) {
     result = { stopped: error.message };
@@ -288,9 +318,9 @@ async function discussTriage({ term, record, config }, message, outside) {
     return;
   }
   data.stages.triage.result = result;
-  talk.said.push({ by: "claude", text: result.answer.reply });
+  talk.said.push({ by: "claude", text: result.answer.reply, ...shown });
   await record.save();
-  if (!term.page) term.block(result.answer.reply);
+  printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
 }
 
 /** Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. */
@@ -502,13 +532,14 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
       : { reviewer: data.reviewer, checks: checked.checks, project, seen: shown(data) } });
   const name = `factory-${data.key.toLowerCase()}-discuss`;
   let result;
+  let made;
   try {
     const folder = record.path("checkout");
     const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
-    result = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
+    ({ result, shown: made } = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
       await outside.sendPatch(name, await readFile(record.path("fix.patch")));
       if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
-      return stageSession({
+      return withFiles({ record, name, of: "decision", said }, () => stageSession({
         term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: FIX_SESSION, field: "talk",
         tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: Boolean(from?.wrote) }, outside),
         quiet: true,
@@ -516,8 +547,8 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
           const problem = project && problemWithNewIssues(issues, project);
           return problem && { problem: `${problem} Give your whole answer again, in \`talk\`.` };
         },
-      }, outside);
-    }, outside);
+      }, outside), outside);
+    }, outside));
   } catch (error) {
     result = { stopped: error.message };
   }
@@ -531,15 +562,13 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
     term.say(`Your message was: ${message}`);
     return;
   }
-  talk.said.push({ by: "claude", text: result.answer.reply, round });
+  talk.said.push({ by: "claude", text: result.answer.reply, round, ...made });
   talk.toApply = result.answer.toApply;
   talk.issues = result.answer.issues;
   delete talk.edited;
   for (const one of talk.created ?? []) one.told = true;
   await record.save();
-  if (term.page) return;
-  term.say();
-  term.block(result.answer.reply);
+  printReply({ term, record }, "decision", talk.said.at(-1), talk.said.length - 1);
 }
 
 /** The Review stage: a session that did not write the fix, and is not told why it is as it is. */
