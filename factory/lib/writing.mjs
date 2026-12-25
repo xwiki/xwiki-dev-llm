@@ -1,5 +1,7 @@
 // How the stages write for the operator: the rules they get, and the background and picture that go with a decision.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { oneLine } from "./terminal.mjs";
 
 /** Ends what the factory posts under the name of the operator. */
@@ -20,7 +22,12 @@ export const PICTURE = object({
     cells: { type: "array", items: cell, maxItems: 6 } }) },
 });
 
-const read = (name) => readFile(new URL(`../stages/${name}.md`, import.meta.url), "utf8");
+const rulesFolder = new AsyncLocalStorage();
+/** Runs `action` with the stages' texts of `folder` instead of those of this factory. */
+export const withRules = (folder, action) => rulesFolder.run(pathToFileURL(`${folder}/`), action);
+
+const read = (name) =>
+  readFile(new URL(`${name}.md`, rulesFolder.getStore() ?? new URL("../stages/", import.meta.url)), "utf8");
 
 /** What the session of a stage is told, before its data. */
 export const stageRules = async (stage) => (await Promise.all([read(stage), read("writing")])).join("");

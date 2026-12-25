@@ -1,18 +1,20 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
 import { join } from "node:path";
-import { correctFinding } from "./correct.mjs";
+import { correctFinding, whyNot } from "./correct.mjs";
 import { runIssue, world } from "./issue-run.mjs";
 import { isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
 import { archiveRecord, checkKey, finished, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
+import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { notify } from "./terminal.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
   const { root } = outside;
-  const { repositories, maxUnderWay, learn: limits } = await outside.readConfig();
+  const config = await outside.readConfig();
+  const { repositories, maxUnderWay, learn: limits } = config;
   const active = new Set();
 
   let learning = false;
@@ -44,7 +46,7 @@ export async function openBoard(options = {}, outside = world) {
     refused = undefined;
     let end;
     try {
-      const { url } = await correctFinding({ root, limits: limits.correct, started, number }, outside);
+      const { url } = await correctFinding({ root, config, started, number }, outside);
       end = url ? `The correction of the factory is ready for you: ${url}`
         : "The correction of the factory stopped. See Past issues.";
     } catch (error) {
@@ -111,9 +113,14 @@ export async function openBoard(options = {}, outside = world) {
   };
 
   const pages = await openPages({ ...options, start,
-    ...limits && { learn, correct: limits.correct && correct,
-      learned: async () => ({ ...await learned(root, limits), learning, correcting, refused,
-        corrects: Boolean(limits.correct) }) },
+    ...limits && { learn, correct: limits.correct && correct, learned: async () => {
+      const found = await learned(root, limits);
+      for (const one of found.done.flatMap(({ findings }) => findings)) {
+        one.correctable = Boolean(limits.correct) && !whyNot(one)
+          && (one.where !== "rules" || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
+      }
+      return { ...found, learning, correcting, refused };
+    } },
     report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }),
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),

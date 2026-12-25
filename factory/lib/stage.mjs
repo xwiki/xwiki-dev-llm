@@ -4,6 +4,9 @@ import { addAccess, covers } from "./access.mjs";
 import { oneLine } from "./terminal.mjs";
 
 const MAX_ACCESS_ROUNDS = 4;
+/** What the session of a stage can use, when nothing it writes is kept, and when its patch is. */
+export const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
+export const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
 /**
  * Asks the operator about the refused requests that have no answer yet. Resolves to `{ opened, refused, left }`:

@@ -32,6 +32,8 @@ export const LEARN_ANSWER = object({ findings: { type: "array", maxItems: 5, ite
   said: text(1000),
   evidence: text(1500),
   where: { type: "string", enum: ["rules", "program", "knowledge"] },
+  stage: { type: "string", enum: ["", "triage", "reproduce", "plan", "fix", "discuss", "review", "show", "publish",
+    "respond", "close"] },
   change: text(1000),
   proof: text(600),
 }) } });
@@ -168,14 +170,16 @@ export async function askSession(
   const base = await outside.prepare(name, { folder: checkout, url, small: true });
   try {
     await outside.sendRuns(name, copies);
-    const before = costs.costUsd;
+    let counted = 0;
     let words = prompt;
     let resume;
     for (let round = 1; ; round += 1) {
       const session = await outside.runSession(name, { prompt: words, schema, model: limits.model,
         budgetUsd: limits.budgetUsd, minutes: limits.minutes, tools, resume, quiet: true });
       // The cost of a session counts from its beginning. One that was cut does not tell it: count its whole cap.
-      costs.costUsd = before + (session.costUsd ?? limits.budgetUsd);
+      const costUsd = session.costUsd ?? limits.budgetUsd;
+      costs.costUsd += costUsd - counted;
+      counted = costUsd;
       await writeFile(join(folder, `${file}-${round}.jsonl`), session.log);
       if (session.status !== "done") {
         throw new Error(`The session ended early (${session.status}). ${session.detail ?? ""}`.trim());
