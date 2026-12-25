@@ -282,6 +282,12 @@ test("the past runs are reviewed when enough of them ended, or when the operator
   sessions.shift()();
 });
 
+test("without its limits in the configuration, no review of the past runs is offered", async () => {
+  await open();
+  assert.equal((await fetch(new URL("learned", pages.url))).status, 404);
+  assert.equal((await post("learn", {})).status, 409);
+});
+
 test("the time that the operator spends on a run is counted, and never more than they can have", async () => {
   keep("BLOG-1", { stages: { triage: TRIAGED } });
   await open();

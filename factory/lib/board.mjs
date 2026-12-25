@@ -89,8 +89,8 @@ export async function openBoard(options = {}, outside = world) {
     return undefined;
   };
 
-  const pages = await openPages({ ...options, start, learn,
-    learned: async () => ({ ...await learned(root, limits), learning }),
+  const pages = await openPages({ ...options, start,
+    ...limits && { learn, learned: async () => ({ ...await learned(root, limits), learning }) },
     report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }),
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
