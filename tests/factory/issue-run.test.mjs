@@ -337,7 +337,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/Their numbers/.test(prompt)) return says.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
-    ask: async (title, choices) => {
+    ask: async (title, choices, { view, write } = {}) => {
+      // The page has a place for the message only in the content of a step.
+      assert.ok(!write || view, `${title} has no view`);
       if (/about the pull request|read these comments|look again|send the replies/.test(title)) {
         seen.questions.push(title);
         return says.shift();

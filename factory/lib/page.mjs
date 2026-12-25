@@ -29,8 +29,11 @@ const MAX_ANSWER = 1024 * 1024;
 /** The browser says it more often than that. */
 const MAX_ATTENTION_MS = 30_000;
 
-/** The steps of a run and where it is, from its record. `doing` is "running", "waiting" or "ended". */
-export function steps(data, doing) {
+/**
+ * The steps of a run and where it is, from its record. `doing` is "running", "waiting" or "ended". A question about the
+ * step `asked` keeps the run there, even when the rest of that step is done.
+ */
+export function steps(data, doing, asked) {
   const { stages, outcome, review, publish, plan, after } = data;
   const done = {
     triage: Boolean(stages.triage?.result) && outcome?.state === "accepted",
@@ -48,7 +51,7 @@ export function steps(data, doing) {
   let reached = false;
   return Object.entries(done).map(([id, finished]) => {
     if (reached) return { id, state: "todo" };
-    if (finished) return { id, state: "done" };
+    if (finished && id !== asked) return { id, state: "done" };
     reached = true;
     return { id, state: outcome?.state === "refused" ? "refused" : doing };
   });
@@ -131,8 +134,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
       after, operatorMs = 0, answers = [], look, talk, triageTalk } = data();
     return {
-      key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, steps: steps(data(), doing()), notes,
-      question, phase, ended, unseen: isUnseen(data()), outcome, refusal: outcome?.state === "refused" ? outcome.reason
+      key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, notes,
+      steps: steps(data(), doing(), question?.view),
+      question, phase, ended, unseen: isUnseen(data()), outcome,
+      refusal: outcome?.state === "refused" ? outcome.reason
         : stages.triage?.result?.answer && refusalFromAnswer(stages.triage.result.answer),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,

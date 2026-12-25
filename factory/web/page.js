@@ -278,7 +278,7 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
           && el("p", "Before any code is written, you will see a plan and approve it."),
         ...refused ? [] : [...discussion("triage"), el("div", [], "ask")],
         // The question lists them already.
-        ...refused && state.question ? [] : inJira(jira),
+        ...(refused || state.outcome) && state.question ? [] : inJira(jira),
         ...part("Details",
           more(`Why it ${answer.stillApplies.answer ? "still" : "no longer"} applies`, answer.stillApplies.evidence),
           more("Proposal on the forum", !answer.agreement.recommended && answer.agreement.why),

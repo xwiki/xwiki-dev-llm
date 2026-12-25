@@ -292,10 +292,10 @@ const REASONS = {
 
 /**
  * Resolves to the changes to make, to undefined when the operator decides later, or to "talk" when they want to discuss
- * them, which they can with `talk`, the `write` of the question. `reason` is one of REASONS.
+ * them, which they can with `talk`, the `write` of a question about the Triage. `reason` is one of REASONS.
  */
 export async function askFields({ term, key, changes, notes = [], canWrite, problem, reason = "correct", talk }) {
-  const { title, act, yes, alone, view } = REASONS[reason];
+  const { title, act, yes, alone, view = talk && "triage" } = REASONS[reason];
   for (;;) {
     term.say();
     term.title(title);

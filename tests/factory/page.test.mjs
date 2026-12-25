@@ -186,7 +186,8 @@ test("the last state says how the run ended", async () => {
 });
 
 test("the steps follow the record", () => {
-  const at = (data, doing = "running") => steps({ stages: {}, ...data }, doing).map(({ state }) => state).join(" ");
+  const at = (data, doing = "running", asked = undefined) =>
+    steps({ stages: {}, ...data }, doing, asked).map(({ state }) => state).join(" ");
   const accepted = { state: "accepted" };
   const proven = { triage: { result: {} }, reproduce: { result: { answer: { outcome: "done" } } } };
   const fixed = { ...proven, fix: { result: {} }, review: { result: {} } };
@@ -196,6 +197,9 @@ test("the steps follow the record", () => {
     "refused todo todo todo todo todo todo todo");
   assert.equal(at({ stages: proven, outcome: accepted }), "done done running todo todo todo todo todo");
   assert.equal(at({ stages: fixed, outcome: accepted }, "waiting"), "done done done done waiting todo todo todo");
+  // The fields of an accepted issue are asked about, and can be discussed, on the page of the Triage.
+  assert.equal(at({ stages: { triage: { result: {} } }, outcome: accepted }, "waiting", "triage"),
+    "waiting todo todo todo todo todo todo todo");
   const high = { triage: { result: { answer: { tier: { level: "high", kinds: ["api"], why: "" } } } },
     reproduce: proven.reproduce };
   assert.equal(at({ stages: high, outcome: accepted }, "waiting"), "done done waiting todo todo todo todo todo todo");
