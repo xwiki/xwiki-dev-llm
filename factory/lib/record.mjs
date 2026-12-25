@@ -153,6 +153,10 @@ export async function tooMany(key, most, root = factoryRoot()) {
       + "merged, or take it off the board, before you start another.";
 }
 
+/** Whether nothing is left to do on a run, from its record. */
+export const finished = ({ outcome, publish, after }) =>
+  outcome?.state === "refused" || publish?.ended === "closed" || Boolean(after?.done);
+
 /** Adds to the time that the operator spent on the run: at most `most` at once, as they may have left the screen. */
 export function countTime(data, ms, most) {
   if (ms > 0) data.operatorMs = (data.operatorMs ?? 0) + Math.min(ms, most);

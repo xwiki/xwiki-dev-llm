@@ -17,7 +17,7 @@ import {
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
 import { takeTurn, withClones } from "./queue.mjs";
-import { archiveRecord, checkKey, factoryRoot, openRecord, tooMany, withLock } from "./record.mjs";
+import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
@@ -1586,18 +1586,28 @@ export async function runIssue(key, given, { restart = false, careful = false } 
     const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
-    for (;;) {
-      if (data.after?.done) {
-        term.say(`\nThe pull request is merged: ${data.publish.url}`);
-        return 0;
+    const wasOver = finished(data);
+    const work = async () => {
+      for (;;) {
+        if (data.after?.done) {
+          term.say(`\nThe pull request is merged: ${data.publish.url}`);
+          return 0;
+        }
+        if (data.after) return closeOut(context, outside);
+        const code = await decide(context, outside) ?? await prove(context, outside) ?? await repair(context, outside);
+        if (code !== undefined) return code;
+        // What comes up from now on is what the operator lets it watch for.
+        agree();
+        const end = await watch(context, outside);
+        if (end !== undefined) return end;
       }
-      if (data.after) return closeOut(context, outside);
-      const code = await decide(context, outside) ?? await prove(context, outside) ?? await repair(context, outside);
-      if (code !== undefined) return code;
-      // What comes up from now on is what the operator lets it watch for.
-      agree();
-      const end = await watch(context, outside);
-      if (end !== undefined) return end;
+    };
+    const code = await work();
+    // What the board tells the operator, until they have seen it.
+    if (!wasOver && finished(data)) {
+      data.endedAt = new Date(outer.now()).toISOString();
+      await record.save();
     }
+    return code;
   }, outer.root, join("runs", `${key}.lock`));
 }

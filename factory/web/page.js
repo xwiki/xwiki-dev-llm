@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, drawReport, mine, toJira } from "./board.js";
+import { drawBoard, drawEarlier, drawPast, mine, toJira } from "./board.js";
 
 {
   const $ = (id) => document.getElementById(id);
@@ -530,9 +530,9 @@ import { drawBoard, drawReport, mine, toJira } from "./board.js";
   }
   function attend() {
     if (state?.question && document.hasFocus() && Date.now() - touched < 60_000) attention += 1000;
+    if (state?.unseen && document.hasFocus()) see(state.key);
     if (attention >= 10_000) {
-      fetch("attention", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run: state.key, ms: taken() }) }).catch(() => {});
+      send("attention", { run: state.key, ms: taken() });
     }
   }
 
@@ -540,23 +540,53 @@ import { drawBoard, drawReport, mine, toJira } from "./board.js";
     // A new phase starts from nothing.
     progress = line.kind === "phase" ? undefined : line.progress ?? progress;
   };
+  const send = (name, body) => fetch(name, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body) }).catch(() => {});
+  /** The operator saw how a run ended: the board does not tell them any more. */
+  const see = (key) => send("seen", { run: key });
+
+  /** Reads what the page `at` needs, and draws it unless the operator left it meanwhile. */
+  async function read(at, url, show, failed) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`The factory answered ${response.status}`);
+      const data = await response.json();
+      if (location.hash === at) show(data);
+    } catch {
+      if (location.hash === at) failed?.();
+    }
+  }
+  function drawHistory() {
+    $("reading").textContent = "Reading the runs, and what became of the merged fixes…";
+    read("#past", "report", (data) => {
+      $("reading").textContent = "";
+      drawPast({ totals: $("totals"), table: $("table"), filter: $("filter"), search: $("search") }, data, el);
+    }, () => {
+      $("reading").textContent = "The past issues could not be read. Reload the page to try again.";
+    });
+  }
+
   let events;
   /** Follows what the address names: a run, or everything without a name (the board, or the only run of the page). */
   function connect() {
     events?.close();
-    const key = location.hash.slice(1);
+    const past = location.hash === "#past";
+    const key = past ? "" : location.hash.slice(1);
     taken();
     state = undefined;
     chosen = undefined;
     drawn = undefined;
     $("status").textContent = "";
+    $("earlier").replaceChildren();
+    if (key) read(`#${key}`, `earlier?run=${encodeURIComponent(key)}`,
+      (runs) => $("earlier").replaceChildren(...drawEarlier(runs, el)));
     events = new EventSource(key ? `events?run=${encodeURIComponent(key)}` : "events");
     const on = (name, act) => events.addEventListener(name, ({ data }) => {
       $("lost").textContent = "";
       act(JSON.parse(data));
     });
     const show = (id) => {
-      for (const one of ["board", "run"]) $(one).hidden = one !== id;
+      for (const one of ["board", "run", "past"]) $(one).hidden = one !== id;
     };
     on("start", (activity) => {
       feed = activity;
@@ -582,17 +612,19 @@ import { drawBoard, drawReport, mine, toJira } from "./board.js";
       if (state.ended && !state.board) events.close();
     });
     on("board", ({ runs }) => {
-      show("board");
-      $("back").hidden = true;
+      show(past ? "past" : "board");
+      $("back").hidden = !past;
       $("key").textContent = "";
-      $("title").textContent = "XWiki software factory";
+      $("title").textContent = past ? "Past issues" : "XWiki software factory";
       $("spent").textContent = "";
       const waiting = runs.filter(({ status }) => status === "waiting").length;
       document.title = waiting > 0 ? `● ${waiting} waiting for you` : "XWiki software factory";
-      const what = JSON.stringify(runs);
+      const ended = runs.filter(({ status }) => status === "done");
+      const what = JSON.stringify(past ? ended.map(({ key: one, text }) => [one, text]) : runs);
       if (what === drawn) return;
       drawn = what;
-      drawBoard($("runs"), runs, el);
+      if (past) drawHistory();
+      else drawBoard($("runs"), runs, el, see);
     });
     // The run was taken off the board, or was never there.
     on("gone", () => {
@@ -616,17 +648,6 @@ import { drawBoard, drawReport, mine, toJira } from "./board.js";
       location.hash = key;
     } catch {
       $("problem").textContent = "The factory did not get it. Is it still running?";
-    }
-  });
-  $("report").addEventListener("toggle", async () => {
-    if (!$("report").open) return;
-    $("numbers").textContent = "Reading the runs, and what became of the merged fixes…";
-    try {
-      const response = await fetch("report");
-      if (!response.ok) throw new Error(`The factory answered ${response.status}`);
-      drawReport($("numbers"), await response.json(), el);
-    } catch {
-      $("numbers").textContent = "The numbers could not be read. Close and open this part to try again.";
     }
   });
   addEventListener("hashchange", connect);

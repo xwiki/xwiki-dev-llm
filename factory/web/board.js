@@ -5,7 +5,8 @@ const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the
   stopped: "Stopped" };
 const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const ENDS = { merged: "Merged", closed: "Closed without a merge" };
+const ENDS = { merged: "Merged", closed: "Pull request closed", refused: "Not taken",
+  "not taken": "Not taken", "set aside": "Taken off the board" };
 
 /** Makes `node` lead to the issue in JIRA, in another tab. */
 export function toJira(node, key) {
@@ -21,17 +22,9 @@ export function toJira(node, key) {
 export const mine = ({ operatorMs, answers }) =>
   `${Math.ceil(operatorMs / 60_000)} min of yours, ${answers} ${answers === 1 ? "answer" : "answers"}`;
 
-/** Draws `runs` in `root`; `el` makes an element whose content is put there as text. */
-export function drawBoard(root, runs, el) {
+/** Draws `runs` in `root`; `el` makes an element whose content is put there as text, and `see(key)` dismisses one. */
+export function drawBoard(root, runs, el, see) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
-  // What the operator folded or opened stays so.
-  const wasOpen = Object.fromEntries([...root.querySelectorAll("details")].map(({ id, open }) => [id, open]));
-  const fold = (id, name, rows, open) => {
-    const node = el("details", [el("summary", `${name} (${rows.length})`), ...rows]);
-    node.id = id;
-    node.open = wasOpen[id] ?? open;
-    return node;
-  };
   const card = ({ key, title, status, text, costUsd, column }, named) => {
     // Its link covers the whole card, under the one to JIRA.
     const page = el("a", title ?? "Its title is not read yet", "page");
@@ -45,18 +38,19 @@ export function drawBoard(root, runs, el) {
   const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
   const waiting = going.filter(({ status }) => status === "waiting");
-  const done = runs.filter(({ status }) => status === "done");
-  const row = (run, said) => {
-    const link = el("a", run.title ?? "Its title was not read");
-    link.href = `#${run.key}`;
-    const details = el("a", "Details");
-    details.href = link.href;
-    details.setAttribute("aria-label", `Details of ${run.key}`);
-    return el("p", [toJira(el("a"), run.key), " ", link, said, " ", details]);
+  /** An issue that ended and that the operator did not look at: with why, as nothing else tells them. */
+  const ended = ({ key, title, text, reason, closed }) => {
+    const page = el("a", title ?? "Its title was not read");
+    page.href = `#${key}`;
+    const dismiss = el("button", "Dismiss");
+    dismiss.setAttribute("aria-label", `Dismiss ${key}`);
+    dismiss.addEventListener("click", () => see(key));
+    const how = [ENDS[text] ?? capital(text), closed && `closed in JIRA as ${closed}`].filter(Boolean).join(", ");
+    return el("li", [el("div", [el("p", [toJira(el("a"), key), " ", page]),
+      el("p", reason ? `${how}. ${reason}` : how)]), dismiss]);
   };
-  // Why matters more than the rest for an issue that was not taken, so it is there without a click.
-  const refused = done.filter(({ text }) => text === "not taken");
-  const taken = done.filter((run) => !refused.includes(run));
+  const unseen = runs.filter((run) => run.unseen)
+    .sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
   root.replaceChildren(...[
     el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
     waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),
@@ -65,11 +59,8 @@ export function drawBoard(root, runs, el) {
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
         ...mine.map((run) => card(run))]);
     }), "stages"),
-    refused.length > 0 && fold("refused", "Not taken", refused.map((run) => el("div", [
-      row(run, run.closed ? ` Closed in JIRA as ${run.closed}` : ""), el("p", run.reason || "No reason was given.")],
-    "refused")), true),
-    taken.length > 0 && fold("finished", "Finished",
-      taken.map((run) => row(run, ` ${ENDS[run.text] ?? run.text}, ${mine(run)}`)), taken.length <= 5),
+    unseen.length > 0 && el("h2", "Just ended"),
+    unseen.length > 0 && el("ul", unseen.map(ended), "ended"),
   ].filter(Boolean));
   if (focused) root.querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
 }
@@ -78,53 +69,92 @@ const minutes = (ms) => `${Math.ceil(ms / 60_000)} min`;
 const dollars = (usd) => `$${usd.toFixed(2)}`;
 const isBad = ({ redAfter, fate }) => Boolean(redAfter || fate?.reopened || fate?.reverted);
 
-/** What became of a fix, in a few words. */
-function fateOf({ state, merge, fate, redAfter }) {
-  if (state !== "merged") return state === "closed" ? "Closed without a merge" : capital(state);
-  return ["Merged", redAfter && "CI red after it", fate?.reopened && "issue opened again", fate?.reverted && "reverted",
-    merge && !fate && "not checked since"].filter(Boolean).join(", ");
-}
+/** What became of a merged fix since, in a few words. */
+const fateOf = ({ merge, fate, redAfter }) => {
+  const wrong = [redAfter && "CI was red after it", fate?.reopened && "the issue was opened again",
+    fate?.reverted && "the fix was reverted"].filter(Boolean).join(", ");
+  return capital(wrong || (merge && fate ? "nothing went wrong since" : "could not be checked now"));
+};
+const resultOf = ({ state, closed, late }) =>
+  [state === "refused" && late ? "Stopped" : ENDS[state], closed && `closed as ${closed}`].filter(Boolean).join(", ");
+const FILTERS = { all: ["All", () => true], merged: ["Merged", ({ state }) => state === "merged"],
+  others: ["Not merged", ({ state }) => state !== "merged"], wrong: ["Went wrong after the merge", isBad] };
 
-/** Draws the numbers of all the runs in `root`. */
-export function drawReport(root, { issues, refused, totals }, el) {
-  const { merged, lastWeek, usual, full, costUsd, costPerMerged, failed, unknown } = totals;
+/** The numbers of all the runs. */
+function drawTotals(root, { merged, lastWeek, usual, full, costUsd, costPerMerged, failed, unknown }, el) {
   const time = (name, { count, medianMs }) =>
     `${name}: ${count === 0 ? "not measured yet" : `${minutes(medianMs)} (median of ${count})`}.`;
+  root.replaceChildren(el("ul", [
+    el("li", `${merged} merged, ${lastWeek} of them in the last 7 days.`),
+    el("li", `${time("Your time for a usual fix", usual)} The target is under 5 min.`),
+    el("li", time("Your time for a fix that needs a full review", full)),
+    el("li", `${failed} went wrong after the merge: CI red, issue opened again or fix reverted.${
+      unknown > 0 ? ` ${unknown} could not be checked now.` : ""}`),
+    el("li", `${dollars(costUsd)} spent in all.${costPerMerged === undefined ? ""
+      : ` ${dollars(costPerMerged)} for each merged fix, with what was not taken and without what is under way.`}`),
+  ]));
+}
+
+/** Draws the past issues that `filter`, one of FILTERS, and the words `search` keep. */
+function drawTable(root, issues, { filter, search }, el) {
   const head = (text) => {
     const node = el("th", text);
     node.scope = "col";
     return node;
   };
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const kept = issues.filter(FILTERS[filter][1]).filter(({ key, title, reason }) =>
+    words.every((word) => `${key} ${title ?? ""} ${reason ?? ""}`.toLowerCase().includes(word)));
   const row = (line) => {
-    const { key, title, url, fullReview, operatorMs, answers, sentBack, fixes, costUsd: cost, activeMs } = line;
-    const page = el("a", "pull request");
-    Object.assign(page, { href: url ?? "", target: "_blank", rel: "noreferrer" });
-    const review = fullReview ? "Full" : "Usual";
-    return el("tr", [
-      el("td", [toJira(el("a"), key), ` ${title ?? ""}`]),
-      el("td", [fateOf(line), url && ", ", url && page], isBad(line) ? "wrong" : ""),
-      ...[operatorMs === undefined ? "Not measured" : minutes(operatorMs), String(answers),
-        fullReview === undefined ? "Not yet" : review, String(sentBack), String(fixes), dollars(cost),
-        minutes(activeMs)].map((text) => el("td", text)),
-    ]);
+    const { key, title, url, state, reason, aside, operatorMs, answers, costUsd, endedAt } = line;
+    const issue = [toJira(el("a"), key), " "];
+    if (aside) issue.push(title ?? "");
+    else {
+      const page = el("a", title ?? "Its title was not read");
+      page.href = `#${key}`;
+      issue.push(page);
+    }
+    const pull = el("a", "pull request");
+    Object.assign(pull, { href: url ?? "", target: "_blank", rel: "noreferrer" });
+    const node = el("tr", [
+      el("td", issue), el("td", [resultOf(line), url && ", ", url && pull]),
+      el("td", state === "merged" ? fateOf(line) : reason ?? "", isBad(line) ? "wrong" : ""),
+      el("td", operatorMs === undefined ? "Not measured"
+        : `${minutes(operatorMs)}, ${answers} ${answers === 1 ? "answer" : "answers"}`),
+      el("td", dollars(costUsd)), el("td", new Date(endedAt).toLocaleDateString()),
+    ], aside ? "" : "opens");
+    if (!aside) {
+      node.addEventListener("click", ({ target }) => {
+        // A link leads elsewhere, and text can be selected.
+        if (!target.closest("a") && getSelection().isCollapsed) location.hash = key;
+      });
+    }
+    return node;
   };
-  root.replaceChildren(...[
-    el("ul", [
-      el("li", `${merged} merged, ${lastWeek} of them in the last 7 days.`),
-      el("li", `${time("Your time for a usual fix", usual)} The target is under 5 min.`),
-      el("li", time("Your time for a fix that needs a full review", full)),
-      el("li", `${failed} went wrong after the merge: CI red, issue opened again or fix reverted.${
-        unknown > 0 ? ` ${unknown} could not be checked now.` : ""}`),
-      el("li", `${dollars(costUsd)} spent in all.${costPerMerged === undefined ? ""
-        : ` ${dollars(costPerMerged)} for each merged fix, with what was not taken and without what is under way.`}`),
-    ]),
-    issues.length > 0 && el("div", [el("table", [
-      el("thead", [el("tr", ["Issue", "State", "Your time", "Answers", "Review", "Sent back by you", "Fix sessions",
-        "Cost", "Time at work"].map(head))]),
-      el("tbody", issues.map(row)),
-    ])], "picture"),
-    refused.length > 0 && el("h3", "Not taken"),
-    ...refused.map(({ key, title, reason, costUsd: cost }) => el("p", [toJira(el("a"), key),
-      ` ${[title, reason ?? "Taken off the board."].filter(Boolean).join(": ")} (${dollars(cost)})`])),
-  ].filter(Boolean));
+  if (kept.length === 0) return root.replaceChildren(el("p", issues.length > 0 ? "No issue matches." : "None yet."));
+  return root.replaceChildren(el("div", [el("table", [
+    el("thead", [el("tr", ["Issue", "Result", "Why, or what happened since", "Your time", "Cost", "Ended"].map(head))]),
+    el("tbody", kept.map(row))])], "picture"));
 }
+
+/** Draws the page of the past issues, in `totals` and `table`, by what `filter` and `search` hold. */
+export function drawPast({ totals, table, filter, search }, data, el) {
+  drawTotals(totals, data.totals, el);
+  if (filter.children.length === 0) {
+    filter.append(...Object.entries(FILTERS).map(([value, [name]]) => {
+      const node = el("option", name);
+      node.value = value;
+      return node;
+    }));
+  }
+  const draw = () => drawTable(table, data.issues, { filter: filter.value, search: search.value }, el);
+  filter.onchange = draw;
+  search.oninput = draw;
+  draw();
+}
+
+/** The runs on an issue that were set aside before the one shown. */
+export const drawEarlier = (runs, el) => runs.length === 0 ? [] : [el("h3", "Earlier runs on this issue"),
+  el("ul", runs.map(({ started, state, reason, costUsd }) => el("li",
+    `${new Date(started).toLocaleString()}: ${state === "set aside" ? "started again before its end" : ENDS[state]}, ${
+      dollars(costUsd)}.${reason ? ` ${reason}` : ""}`)))];

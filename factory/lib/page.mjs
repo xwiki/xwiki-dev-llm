@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { live } from "./live.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
-import { countTime } from "./record.mjs";
+import { countTime, finished } from "./record.mjs";
 import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, picturesOf, shown } from "./show.mjs";
@@ -54,6 +54,9 @@ export function steps(data, doing) {
   });
 }
 
+/** Whether a run ended and its operator did not look at it since. One of an older version does not say when it did. */
+const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && !data.seen;
+
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
   show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
 
@@ -62,13 +65,13 @@ const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "f
  * "done", "waiting" (for the operator), "stopped", "queued", "watching" (its pull request, or CI) or "running".
  */
 export function summary(data, { question, ended, phase, offer }) {
-  const { key, title, costUsd, outcome, publish, operator, after } = data;
+  const { key, title, costUsd, outcome, publish, operator } = data;
   const at = steps(data, "running")
     .find(({ state }) => !["done", "todo"].includes(state));
   let status = "running";
   let reason;
   let text = phase.text.replace(/^(?:Watching the pull request|After the merge): /, "");
-  if (outcome?.state === "refused" || publish?.ended === "closed" || after?.done) {
+  if (finished(data)) {
     status = "done";
     text = publish?.ended ?? "not taken";
     reason = outcome?.state === "refused" ? oneLine(outcome.reason, 300) : undefined;
@@ -83,7 +86,8 @@ export function summary(data, { question, ended, phase, offer }) {
   else if (offer) status = "watching";
   return { key, title, costUsd, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,
-    reason, closed: outcome?.closed,
+    reason, closed: outcome?.closed, unseen: isUnseen(data),
+    endedAt: data.endedAt,
     since: phase.since };
 }
 
@@ -128,7 +132,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       after, operatorMs = 0, answers = [], look, talk } = data();
     return {
       key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, steps: steps(data(), doing()), notes,
-      question, phase, ended, outcome, refusal: outcome?.state === "refused" ? outcome.reason
+      question, phase, ended, unseen: isUnseen(data()), outcome, refusal: outcome?.state === "refused" ? outcome.reason
         : stages.triage?.result?.answer && refusalFromAnswer(stages.triage.result.answer),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
@@ -224,6 +228,12 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     attend,
     activity: () => activity,
     refused: () => data().outcome?.state === "refused",
+    /** The operator knows how the run ended. */
+    async see() {
+      if (!isUnseen(data())) return;
+      record.data.seen = true;
+      await record.save();
+    },
     summary: () => summary({ ...data(), key }, { question, ended, phase, offer }),
     /** A picture of the fix as it is now; undefined for any other name. */
     picture: (name) => record && picturesOf(shown(record.data)?.views ?? []).includes(name)
@@ -290,10 +300,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
 /**
  * Starts the pages, which only this machine can reach, and only with the secret in their address, which other pages of
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
- * operator types, and resolves to what is wrong with one; `report()` resolves to the numbers of all the runs. `log`
- * prints in the terminal.
+ * operator types, and resolves to what is wrong with one; `report()` resolves to the past issues with their
+ * numbers, and `earlier(key)` to the runs on an issue that were set aside. `log` prints in the terminal.
  */
-export async function openPages({ single, start, report, log = console.log, tell = notify, show = openBrowser } = {}) {
+export async function openPages({ single, start, report, earlier, log = console.log, tell = notify,
+  show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
@@ -326,6 +337,10 @@ export async function openPages({ single, start, report, log = console.log, tell
       return response.writeHead(problem ? 400 : 204, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" })
         .end(problem);
     }
+    if (name === "seen") {
+      await runs.get(body.run)?.see();
+      return response.writeHead(204, HEADERS).end();
+    }
     if (name === "attention") {
       runs.get(body.run ?? single)?.attend(body.ms);
       return response.writeHead(204, HEADERS).end();
@@ -357,6 +372,9 @@ export async function openPages({ single, start, report, log = console.log, tell
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
     if (name === "report" && report) return reply("application/json", JSON.stringify(await report()));
+    if (name === "earlier" && earlier && runs.has(key)) {
+      return reply("application/json", JSON.stringify(await earlier(key)));
+    }
     if (PATCHES.includes(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
     if (PICTURE.test(name) && runs.has(key)) {
       const content = await runs.get(key).picture(name);
