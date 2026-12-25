@@ -72,6 +72,7 @@ export function drawBoard(root, runs, el, see) {
 }
 
 const minutes = (ms) => `${Math.ceil(ms / 60_000)} min`;
+const lasting = (ms) => ms < 2 * 3_600_000 ? minutes(ms) : `${Math.round(ms / 3_600_000)} h`;
 const dollars = (usd) => `$${usd.toFixed(2)}`;
 const isBad = ({ redAfter, fate }) => Boolean(redAfter || fate?.reopened || fate?.reverted);
 
@@ -87,13 +88,15 @@ const FILTERS = { all: ["All", () => true], merged: ["Merged", ({ state }) => st
   others: ["Not merged", ({ state }) => state !== "merged"], wrong: ["Went wrong after the merge", isBad] };
 
 /** The numbers of all the runs. */
-function drawTotals(root, { merged, lastWeek, usual, full, costUsd, costPerMerged, failed, unknown }, el) {
+function drawTotals(root, { merged, lastWeek, usual, full, waited, costUsd, costPerMerged, failed, unknown }, el) {
   const time = (name, { count, medianMs }) =>
     `${name}: ${count === 0 ? "not measured yet" : `${minutes(medianMs)} (median of ${count})`}.`;
   root.replaceChildren(el("ul", [
     el("li", `${merged} merged, ${lastWeek} of them in the last 7 days.`),
     el("li", `${time("Your time for a usual fix", usual)} The target is under 5 min.`),
     el("li", time("Your time for a fix that needs a full review", full)),
+    el("li", waited.count === 0 ? "How long a merged fix waited for your answers: not measured yet."
+      : `A merged fix waited ${lasting(waited.medianMs)} for your answers (median of ${waited.count}).`),
     el("li", `${failed} went wrong after the merge: CI red, issue opened again or fix reverted.${
       unknown > 0 ? ` ${unknown} could not be checked now.` : ""}`),
     el("li", `${dollars(costUsd)} spent in all.${costPerMerged === undefined ? ""

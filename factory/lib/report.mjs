@@ -73,6 +73,9 @@ function lineOf(runs) {
     // The first versions of the factory did not measure it.
     operatorMs: last.operatorMs === undefined ? undefined : sum(({ operatorMs }) => operatorMs),
     answers: sum(({ answers }) => answers?.length),
+    // How long its questions waited for an answer.
+    waitedMs: last.answers?.some(({ waitedMs }) => waitedMs !== undefined)
+      ? sum(({ answers = [] }) => answers.reduce((total, { waitedMs = 0 }) => total + waitedMs, 0)) : undefined,
     costUsd: sum(({ costUsd }) => costUsd),
     merge: after?.merge, redAfter: (after?.failures ?? []).length > 0,
   };
@@ -102,6 +105,7 @@ export async function report({ root, repositories, now = Date.now, fateOf = read
       .map(({ operatorMs }) => operatorMs);
     return { count: times.length, medianMs: times.length > 0 ? median(times) : undefined };
   };
+  const waits = merged.map(({ waitedMs }) => waitedMs).filter((ms) => ms !== undefined);
   const cost = (list) => list.reduce((total, { costUsd }) => total + costUsd, 0);
   return {
     issues: lines.filter(({ over }) => over),
@@ -109,6 +113,7 @@ export async function report({ root, repositories, now = Date.now, fateOf = read
       merged: merged.length,
       lastWeek: merged.filter(({ merge }) => merge && now() - Date.parse(merge.at) < WEEK_MS).length,
       usual: time(false), full: time(true),
+      waited: { count: waits.length, medianMs: waits.length > 0 ? median(waits) : undefined },
       costUsd: cost(lines),
       costPerMerged: merged.length > 0
         ? cost(lines.filter(({ state }) => state !== "under way")) / merged.length : undefined,

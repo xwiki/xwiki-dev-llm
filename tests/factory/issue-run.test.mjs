@@ -407,6 +407,8 @@ test("one decision takes a usual fix from the issue to its merge, and closes the
   // What they agree to was in front of them.
   assert.ok(seen.said.some((line) => line?.startsWith("BLOG-272: A bug")));
   assert.equal(saved().answers.length, 1);
+  assert.ok(saved().answers[0].waitedMs >= 0);
+  assert.equal(saved().waiting, undefined);
 });
 
 test("what is not usual is asked at the start, or needs a full review", async () => {

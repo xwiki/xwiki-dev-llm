@@ -50,7 +50,7 @@ function counted(notes) {
 }
 
 /** What the record of a run says. */
-function notesOfRecord({ stages, trouble = [] }) {
+function notesOfRecord({ stages, trouble = [], workedAround = [] }) {
   const sites = Object.entries(stages).flatMap(([stage, { refusals = [] }]) =>
     refusals.filter(({ kind }) => kind === "ask")
       .map(({ site }) => ({ stage, source: "A site was closed", text: site })));
@@ -58,6 +58,7 @@ function notesOfRecord({ stages, trouble = [] }) {
   return [
     ...trouble.map(({ stage, text }) => ({ stage, source: "A session had to be corrected, or stopped", text })),
     ...sites,
+    ...workedAround.map(({ stage, text }) => ({ stage, source: "A session worked around it", text })),
     ...checks.filter((text) => text.includes("on the second try only"))
       .map((text) => ({ stage: "fix", source: "A test is not reliable", text })),
   ];

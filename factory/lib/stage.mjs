@@ -108,6 +108,9 @@ export async function stageSession(
     const refusals = await outside.takeRefusals(name);
     state.refusals.push(...refusals);
     data.pending = refusals.filter(({ kind }) => kind === "ask");
+    for (const text of session.workedAround ?? []) {
+      data.workedAround = [...data.workedAround ?? [], { stage: id, text: oneLine(text, 500) }];
+    }
     if (session.status !== "done") failed(`The session ended early (${session.status}).`);
     await record.save();
     if (session.status !== "done") {

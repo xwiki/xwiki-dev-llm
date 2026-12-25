@@ -1640,23 +1640,35 @@ async function atWork(action, { term, label }, outside) {
   return left ? { stopped: "You stopped it before its turn came." } : result;
 }
 
-/** The same `term`, which keeps in the record who answered what, and when. */
+/** The same `term`, which keeps in the record who answered what, when, and how long the question waited for them. */
 function keepingAnswers(term, record, { onAnswer }) {
-  const keep = async (question, answer) => {
+  const { data } = record;
+  /** A question that is asked again, by a factory started again for instance, waits since the first time. */
+  const asked = async (question) => {
+    if (data.waiting?.question === question) return;
+    data.waiting = { question, since: new Date().toISOString() };
+    await record.save();
+  };
+  const keep = async (question, answer, later) => {
     if (answer === undefined) return answer;
     onAnswer();
-    record.data.answers = [...record.data.answers ?? [],
-      { question: oneLine(question), answer: oneLine(answer), by: record.data.operator, at: new Date().toISOString() }];
+    data.answers = [...data.answers ?? [], { question: oneLine(question), answer: oneLine(answer), by: data.operator,
+      at: new Date().toISOString(), waitedMs: later ? undefined : Date.now() - Date.parse(data.waiting.since) }];
+    if (!later) delete data.waiting;
     await record.save();
     return answer;
   };
   return { ...term,
     ask: async (title, choices, ...rest) => {
+      await asked(title);
       const choice = await term.ask(title, choices, ...rest);
-      await keep(title, choices[choice]);
+      await keep(title, choices[choice], choice === "q");
       return choice;
     },
-    line: async (prompt, ...rest) => keep(prompt, await term.line(prompt, ...rest)) };
+    line: async (prompt, ...rest) => {
+      await asked(prompt);
+      return keep(prompt, await term.line(prompt, ...rest));
+    } };
 }
 
 /**

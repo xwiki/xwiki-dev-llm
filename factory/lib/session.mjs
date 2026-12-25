@@ -37,9 +37,20 @@ export async function restoreSession(name, archive, runner = run) {
   if (code !== 0) throw new Error(`The session could not be restored: ${stderr.trim()}`);
 }
 
+/** What every session is also asked, as it alone knows it, and it often says nothing about it. */
+const WORKED_AROUND = { type: "array", maxItems: 3, items: { type: "string", maxLength: 300 },
+  description: "What did not work as you were told or expected, and what you did instead, one short sentence each: a "
+    + "tool, a file or a skill that is missing or fails, an instruction that is wrong or unclear, a check you could "
+    + "not make. It is read to improve the factory. Empty when there was nothing." };
+
+/** The form of an answer, `schema`, with `workedAround` added. */
+const withWorkedAround = (schema) => ({ ...schema, properties: { ...schema.properties, workedAround: WORKED_AROUND },
+  required: [...schema.required ?? [], "workedAround"] });
+
 /**
  * Reads what a session ended with, from its event log. The session's own words are data: only `status` and the
  * costs come from Claude Code itself. A capped session exits with code 0, so the exit code is not enough.
+ * `workedAround` is apart from the `answer`: it is not for the operator.
  */
 export function readSession(log, code) {
   let result;
@@ -52,7 +63,9 @@ export function readSession(log, code) {
       // A line cut by a stopped session.
     }
   }
-  const session = { id: result?.session_id, costUsd: result?.total_cost_usd, answer: result?.structured_output };
+  const { workedAround = [], ...answer } = result?.structured_output ?? {};
+  const session = { id: result?.session_id, costUsd: result?.total_cost_usd,
+    answer: result?.structured_output && answer, workedAround };
   if (code === TIMED_OUT || code === 137) return { ...session, status: "time cap" };
   if (result?.subtype === "error_max_budget_usd") return { ...session, status: "cost cap" };
   if (code !== 0 || !result || result.is_error || !session.answer) {
@@ -68,7 +81,7 @@ export function readSession(log, code) {
 export async function runSession(name, asked, runner = run) {
   const { prompt, schema, model, budgetUsd, minutes, tools, resume, quiet } = asked;
   const options = ["-p", "--model", model, "--max-budget-usd", String(budgetUsd), "--json-schema",
-    JSON.stringify(schema), "--tools", tools.join(","), "--output-format", "stream-json", "--verbose",
+    JSON.stringify(withWorkedAround(schema)), "--tools", tools.join(","), "--output-format", "stream-json", "--verbose",
     "--strict-mcp-config", "--setting-sources", "", "--permission-mode", "bypassPermissions"];
   if (resume) options.push("--resume", resume);
   const script = `
