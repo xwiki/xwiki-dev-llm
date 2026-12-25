@@ -31,10 +31,10 @@ const PORTS = { before: 8080, after: 8081 };
 
 /**
  * What the session is asked, from the issue and what the Fix stage said. `told` is what an earlier session saw wrong,
- * and sent back to the Fix stage.
+ * and sent back to the Fix stage, and `replies` what its author answered then.
  */
-export async function showPrompt({ issue, fix, version, told = [] }) {
-  const { background, change, effect, watchOut, replies = [] } = fix;
+export async function showPrompt({ issue, fix, version, told = [], replies = [] }) {
+  const { background, change, effect, watchOut } = fix;
   const earlier = told.length > 0 ? { sawWrong: told, authorSays: replies } : undefined;
   const marker = `DATA-${randomUUID()}`;
   const sites = Object.entries(PORTS).map(([state, port]) => `- \`${state}\`: http://localhost:${port}/xwiki/`);

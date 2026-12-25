@@ -544,6 +544,16 @@ test("the operator gets what still looks wrong after two corrections, or what th
   assert.match(refused.seen.said.join("\n"), /In XWiki: The title is cut\./);
 });
 
+test("the next pictures come with the author's answer, even when the reviewer sent the fix back since", async () => {
+  const reply = (comment) => ({ answer: { ...FIXED, replies: [{ comment, reply: `About ${comment}` }] } });
+  const { seen } = await looked(["one", "two", "three"], [{ wrong: [CUT] }, {}], {
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }, reply("the title"), reply("the name")],
+    critiques: [{}, { findings: [finding("nit", "name")] }] });
+  assert.equal(seen.shows.length, 2);
+  assert.match(seen.shows[1].prompt, /"authorSays": \[[^\]]*About the title/);
+  assert.doesNotMatch(seen.shows[1].prompt, /About the name/);
+});
+
 test("what the operator sends back can be corrected as often again", async () => {
   const wrong = { wrong: [CUT] };
   const { seen } = await looked(["1", "2", "3", "4", "5"], [wrong, wrong, wrong, wrong, {}],

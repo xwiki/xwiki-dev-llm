@@ -790,7 +790,7 @@ async function show({ term, record, config }, outside) {
       await outside.takeRefusals(name);
       return stageSession({
         term, record, config, id: "show", label: "Screenshots", name, schema: SHOW_ANSWER, tools: READ_TOOLS,
-        prompt: await showPrompt({ issue, fix: fixed, version, told: data.seen?.told }),
+        prompt: await showPrompt({ issue, fix: fixed, version, ...data.seen }),
         check: async (answer) => {
           if (answer.outcome === "blocked") return undefined;
           const pictures = answer.outcome === "done" ? await outside.takePictures(name, answer.views) : {};
@@ -826,6 +826,7 @@ async function showAlone({ term, record, config }, outside) {
   for (const one of wrong) term.item(one);
   seen.rounds += 1;
   seen.told = wrong;
+  delete seen.replies;
   result.sent = true;
   data.review ??= { round: 1, comments: "" };
   await sendBack(record, await readFile(record.path("fix.patch")), { seen: wrong });
@@ -1069,6 +1070,8 @@ async function repair({ term, record, config }, outside) {
       return 3;
     }
     keepAnswers(data.respond, data.stages.fix.result.answer);
+    // The reviewer can send the fix back before the next pictures, and the author then answers something else.
+    if (data.seen) data.seen.replies ??= data.stages.fix.result.answer.replies;
     await record.save();
     if (!data.review?.approved) {
       let verdict = await reviewAlone({ term, record, config }, outside);
