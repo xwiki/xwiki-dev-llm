@@ -84,12 +84,12 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
   if (!mine.some(({ path }) => !isTest(path) && !isPom(path))) return "Nothing but tests changed.";
   for (const change of mine) {
-    const { path, status } = change;
+    const { path, status, grows } = change;
     if (PROTECTED.test(path)) return `${path} cannot change in a fix.`;
     // The Reproduce stage already refused such a change in its own files.
     const weaker = weakened(change);
     if (weaker) return weaker;
-    if (isTest(path) && status === "M" && !answer.changedTests.some((test) => test.path === path)) {
+    if (isTest(path) && status === "M" && !grows && !answer.changedTests.some((test) => test.path === path)) {
       return `You changed an existing test without saying why in changedTests: ${path}.`;
     }
   }

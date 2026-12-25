@@ -18,7 +18,6 @@ const onlyCoversMore = ({ added, removed }) => ratioIn(added) > ratioIn(removed)
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
-  const { answer } = data.stages.fix.result;
   const lines = changes.filter(({ path }) => !isTest(path))
     .reduce((sum, { added, removed }) => sum + added.length + removed.length, 0);
   const show = shown(data);
@@ -28,7 +27,8 @@ export function whyLook({ oneDecision }, data, changes) {
     [data.reviewer?.proof?.matches === false, "The reviewer doubts that the test shows the reported bug."],
     [openFindings(data.reviewer?.findings ?? []).some(({ severity }) => severity === "important"),
       "The reviewer found something important that is not corrected."],
-    [answer.changedTests.length > 0, "It changes an existing test."],
+    [changes.some(({ path, status, grows }) => isTest(path) && status === "M" && !grows),
+      "It changes an existing test."],
     [buildFiles(changes.filter((one) => !onlyCoversMore(one))).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines outside the tests.`],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],

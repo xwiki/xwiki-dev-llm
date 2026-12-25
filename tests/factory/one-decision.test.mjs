@@ -5,7 +5,7 @@ import { startsAlone, whyLook } from "../../factory/lib/one-decision.mjs";
 const config = { oneDecision: { codeLines: 3 } };
 const TRIAGE = { tier: { level: "low", kinds: [] }, agreement: { recommended: false } };
 const data = (more = {}) => ({ stages: { triage: { result: { answer: TRIAGE } },
-  fix: { result: { answer: { changedTests: [] } } } }, ...more });
+  fix: { result: { answer: {} } } }, ...more });
 const change = (path, lines) => ({ path, added: Array(lines).fill("x"), removed: [] });
 
 test("only a low-risk issue without a proposal to make starts alone, and only when the configuration says so", () => {
@@ -26,6 +26,9 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   assert.equal(pom([ratio("0.91")], [ratio("0.94")]), "");
   assert.match(pom([ratio("0.94")], [ratio("0.91")]), /how the project is built/);
   assert.match(pom([ratio("0.91")], [ratio("0.94"), "<module>b</module>"]), /how the project is built/);
+  const older = { ...change("a/src/test/java/ATest.java", 9), status: "M" };
+  assert.match(why([older]).join(), /an existing test/);
+  assert.deepEqual(why([{ ...older, grows: true }, { ...older, status: "A" }]), []);
   assert.match(why([], { raised: [{ kinds: ["api"], why: "New method" }] }).join(), /high-risk/);
   assert.match(why([], { respond: { replies: [{}] } }).join(), /replies/);
 });

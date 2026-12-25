@@ -415,8 +415,6 @@ test("what is not usual is asked at the start, or needs a full review", async ()
   assert.equal(await proposal.go(), 3);
   assert.deepEqual(proposal.seen.questions, ["BLOG-272: may the factory take this issue?"]);
   for (const [why, more] of [
-    [/existing test/, { sessions: [{ answer: DONE }, { answer: REPRODUCED },
-      { answer: { ...FIXED, changedTests: [{ path: "a/OldTest.java", why: "It expected the bug" }] } }] }],
     [/doubts/, { critiques: [{ proof: { matches: false, why: "Another symptom" } }] }],
     [/important/, { critiques: ["one", "two"].map((title) => ({ findings: [finding("important", title)] })) }],
   ]) {
