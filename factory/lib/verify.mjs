@@ -8,6 +8,9 @@ const isTest = (path) => /(^|\/)src\/test\//.test(path);
 const isPom = (path) => /(^|\/)pom\.xml$/.test(path);
 /** Modules that only exist with the profiles of the functional tests. */
 const isFunctional = (path) => /(^|\/)[\w.-]+-test(s|-docker|-pageobjects)?\//.test(path);
+/** What a fix changes in the released files. It stays the same when only tests, or their page objects, change. */
+export const releasedContent = (changes) => JSON.stringify(changes
+  .filter(({ path }) => !isTest(path) && !isFunctional(path)).map(({ path, status, id }) => [path, status, id]));
 /** What users see: wiki pages, templates and skin files. */
 export const isUi = (path) => /(^|\/)src\/main\/(resources|webapp|webjar)\/.*\.(xml|vm|js|css|less|html)$/.test(path)
   && !/(^|\/)META-INF\//.test(path);

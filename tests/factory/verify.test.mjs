@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
-  addedTests, checkNewTests, modulesOf, olderClasses, problemWithBuild, problemWithFix, raisedRisk, testFiles, verify,
+  addedTests, checkNewTests, modulesOf, olderClasses, problemWithBuild, problemWithFix, raisedRisk,
+  releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -200,4 +201,11 @@ test("each new test must fail without the fix, or say what it keeps", async () =
   const guards = [{ test: "a.B#two", why: "Deleting a category with a parent" }];
   assert.match((await check({ one: "red", two: "green" }, guards)).check, /1 of the 2 .* the others keep/);
   assert.match((await check({}, [], 1)).check, /does not build with them/);
+});
+
+test("tests and their page objects are not part of what is released", () => {
+  const of = (...changes) => releasedContent(changes);
+  assert.equal(of(PAGE), of(PAGE, PROOF, change("a-test/a-test-pageobjects/src/main/java/A.java")));
+  assert.notEqual(of(PAGE), of({ ...PAGE, id: "another content" }));
+  assert.notEqual(of(PAGE), of(PAGE, change("ui/pom.xml")));
 });

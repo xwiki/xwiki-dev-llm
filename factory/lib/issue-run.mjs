@@ -45,8 +45,8 @@ import {
 } from "./sandbox.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import {
-  SHOW_ANSWER, keepPictures, mayShow, picturesOf, problemWithViews, sendPictures, showPrompt, shown, startSites,
-  takePictures,
+  SHOW_ANSWER, keepPictures, mayShow, picturesOf, problemWithViews, sendPictures, showPrompt, shown,
+  startSites, takePictures,
 } from "./show.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
@@ -62,7 +62,8 @@ import {
   triageDetails, triagePrompt,
 } from "./triage.mjs";
 import {
-  addedTests, checkNewTests, modulesOf, olderClasses, problemWithFix, raisedRisk, testFiles, verify,
+  addedTests, checkNewTests, modulesOf, olderClasses, problemWithFix, raisedRisk, releasedContent, testFiles,
+  verify,
 } from "./verify.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
@@ -772,7 +773,7 @@ async function reviewAlone({ term, record, config }, outside) {
  * The Screenshots stage: the same page without the fix and with it. What goes wrong here never stops the run: the
  * operator is told, and decides without pictures.
  */
-async function show({ term, record, config }, outside) {
+async function show({ term, record, config, of }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
   const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
@@ -804,7 +805,7 @@ async function show({ term, record, config }, outside) {
   } catch (error) {
     result = { stopped: error.message };
   }
-  if (!result.stopped) return { ...result, of: hash(patch) };
+  if (!result.stopped) return { ...result, of };
   // A site that the operator did not answer about is not asked again.
   data.pending = [];
   return { failed: oneLine(result.stopped, 500), of: hash(patch) };
@@ -820,7 +821,7 @@ async function showAlone({ term, record, config }, outside) {
   const { wrong } = shown(data) ?? { wrong: [] };
   const { result } = data.stages.show ?? {};
   const seen = data.seen ??= { rounds: 0, told: [] };
-  // One that is `sent` already is for a fix that did not change since: its author says why.
+  // One that is `sent` already is for a fix whose released files did not change since: its author says why.
   if (wrong.length === 0 || result.sent || seen.rounds >= config.stages.show.rounds) return "ready";
   term.step("Screenshots: something looks wrong with the fix, so it goes back…");
   for (const one of wrong) term.item(one);
@@ -837,17 +838,20 @@ async function showAlone({ term, record, config }, outside) {
 async function takeShots({ term, record, config }, outside) {
   const { data } = record;
   const patch = await readFile(record.path("fix.patch"));
-  const { of, failed, answer } = data.stages.show?.result ?? {};
-  // An answer without `wrong` comes from an older version of the factory.
-  if (of === hash(patch) && (failed || answer.wrong)) return true;
-  if (data.stages.show) delete data.stages.show.result;
   const changes = await outside.readChanges(record.path("checkout"), "HEAD", patch);
+  // Another test in the fix changes nothing in what users see.
+  const of = hash(releasedContent(changes));
+  const { of: last, failed, answer } = data.stages.show?.result ?? {};
+  // What failed is tried again for any new fix. An answer without `wrong` comes from an older version of the factory.
+  if (failed ? last === hash(patch) : last === of && answer.wrong) return true;
+  if (data.stages.show) delete data.stages.show.result;
   if (!mayShow(changes, data.stages.fix.result.answer)) {
     delete data.stages.show;
     await record.save();
     return true;
   }
-  return finishStage({ term, record, config, id: "show", label: "Screenshots", run: show }, outside);
+  return finishStage({ term, record, config, id: "show", label: "Screenshots",
+    run: (given, world) => show({ ...given, of }, world) }, outside);
 }
 
 /** The session that writes the texts of the commit and of the pull request, with the fix at hand. */
