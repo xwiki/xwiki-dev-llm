@@ -1,0 +1,10 @@
+{
+  "java": {
+    "url": "https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_x64_linux_hotspot_11.0.33.1_1.tar.gz",
+    "sha256": "3119b6dd17543e8e61fd0186f9325414bf2601270bf1edf8a314b9a51c5fb89d"
+  },
+  "node": {
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz",
+    "sha256": "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
+  }
+}

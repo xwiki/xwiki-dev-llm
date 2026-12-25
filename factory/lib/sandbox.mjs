@@ -140,11 +140,16 @@ export async function applyPatch(checkout, patch, runner = run) {
   await git(checkout, ["apply", "--index", "--whitespace=nowarn", "-"], { input: patch }, runner);
 }
 
+/** The images to use on a machine whose processor is `arch`: one can have another name for each kind of processor. */
+export const imagesFor = (images, arch = process.arch) =>
+  images.map((image) => typeof image === "string" ? image : image[arch]);
+
 /**
  * Loads Docker images of this machine in the sandbox, which cannot download any. One that is missing here is
  * downloaded first.
  */
-export async function sendImages(name, images, runner = run) {
+export async function sendImages(name, all, runner = run) {
+  const images = imagesFor(all);
   for (const image of images) {
     const { code } = await runner("docker", ["image", "inspect", image], {});
     if (code === 0) continue;
