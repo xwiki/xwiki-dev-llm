@@ -26,7 +26,7 @@ export async function reviewAccess({ term, record, config, refusals, reasons = [
       continue;
     }
     const host = refusal.site.replace(/:\d+$/, "");
-    const why = reasons.find(({ site }) => site.toLowerCase().includes(host))?.why;
+    const why = reasons.find(({ site }) => site.toLowerCase().split(/[^a-z0-9.-]+/).includes(host))?.why;
     if (finished && why === undefined) continue;
     if (result.left.length > 0) {
       result.left.push(refusal);
@@ -38,7 +38,8 @@ export async function reviewAccess({ term, record, config, refusals, reasons = [
     term.field("Site", refusal.site);
     term.field("Requests", `${refusal.requests}, ${refusal.methods.join(", ") || "not readable as web requests"}`);
     for (const path of refusal.paths.slice(0, 5)) term.item(oneLine(path, 150));
-    term.field("Needed", finished ? "no: the stage finished without it" : "yes: the stage could not finish");
+    term.field("Needed",
+      finished ? "the stage finished, but says that it needs it" : "yes: the stage could not finish");
     term.field("It says", why ? `"${why}"` : "nothing about it");
     term.say();
     const answer = await term.ask(`${data.key}: allow access to ${host}?`,
@@ -146,8 +147,11 @@ export async function stageSession(
         return { stopped: `After ${attempt} attempts, it still does not pass its check. ${checked.problem}` };
       }
       attempt += 1;
+      const closed = refusals.filter((entry) => entry.kind === "ask" && !review.opened.includes(entry));
       prompt = `The factory checked your work, and it does not pass:\n\n${checked.problem}\n\n`
-        + "Correct it, then answer again.";
+        + "Correct it, then answer again."
+        + (closed.length > 0 ? ` These sites were refused: ${listed(closed)}. If one of them is why it does not pass, `
+          + "answer `blocked` and list it in `needsAccess`." : "");
       continue;
     }
     if (review.left.length > 0) return { stopped: "It waits for your answer about a site." };

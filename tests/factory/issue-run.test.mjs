@@ -922,7 +922,7 @@ test("always allow is kept in the configuration, and a refusal is not asked agai
   const always = play({ sessions: [{ answer: needed, refusals: [NPM] }], answers: ["a", "a"] });
   await always.go();
   assert.deepEqual(always.seen.always, [NPM.site]);
-  assert.ok(always.seen.said.includes("Needed: no: the stage finished without it"));
+  assert.ok(always.seen.said.includes("Needed: the stage finished, but says that it needs it"));
   const refused = play({
     sessions: [{ answer: BLOCKED, refusals: [NPM] }, { answer: DONE, refusals: [NPM] }],
     answers: ["n", "a"],
@@ -948,6 +948,13 @@ test("nothing is asked about a site that a stage did without, and the record has
   assert.equal(await go(), 3);
   assert.deepEqual(seen.questions.filter((question) => /allow access/.test(question)), []);
   assert.deepEqual([saved().pending, saved().stages.triage.refusals.length], [[], 1]);
+});
+
+test("a stage whose check fails is told which sites were refused", async () => {
+  const { seen, go } = play({ sessions: [{ answer: DONE }, { answer: { ...REPRODUCED, tests: [] }, refusals: [NPM] }],
+    answers: ["a"], reviews: ["q"] });
+  await go();
+  assert.match(seen.prompts[2], /does not pass:[^]*refused: registry\.npmjs\.org:443[^.]*\. If one of them/);
 });
 
 test("a stage that names a site sbx never refused is not believed", async () => {
