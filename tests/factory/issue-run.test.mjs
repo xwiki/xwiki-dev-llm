@@ -93,7 +93,7 @@ const TO_FILL = { fields: ["documentation", "releaseNotes"].map((field) =>
 const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"), "utf8"));
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
-function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, config = {},
+function play({ sessions = [], answers = [], issue = {}, pullRequests = [], mentions = [], me, config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
@@ -136,7 +136,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       if (unwritten.length > 0) throw new Error(unwritten.shift());
       seen.corrected.push(...changes.map(({ field }) => field));
     },
-    openPullRequests: async () => pullRequests.map((url) => ({ url, elsewhere: false })),
+    openPullRequests: async () => pullRequests.map((url) => ({ url, elsewhere: mentions.includes(url) })),
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
     takePatch: async (name) => name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
@@ -700,6 +700,14 @@ test("facts refuse an issue before any session", async () => {
     assert.match(saved().outcome.reason, reason);
     assert.equal(seen.prepared, 0);
   }
+});
+
+test("a pull request that only mentions the issue does not refuse it, and Triage gets it", async () => {
+  const url = "https://github.com/x/y/pull/1";
+  const { seen, go } = play({ pullRequests: [url], mentions: [url], sessions: [{ answer: DONE }], answers: ["q"] });
+  await go({ restart: true });
+  assert.equal(saved().outcome, undefined);
+  assert.match(seen.prompts[0], /"mentionedIn": \[\s+"https:\/\/github\.com\/x\/y\/pull\/1"/);
 });
 
 test("an assigned issue is taken once the operator says it is theirs, which is remembered", async () => {
