@@ -1,6 +1,6 @@
 // What the factory needs on a machine, and how to get what is missing. It only looks: it changes nothing.
 import { totalmem } from "node:os";
-import { REQUIRED_SETTINGS, globalAllows, wrongSettings } from "./policy.mjs";
+import { globalAllows, wrongSettings } from "./policy.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -22,6 +22,10 @@ async function ask(runner, program, args) {
 }
 
 const askSbx = (runner, args) => sbx(args, { timeout: 60_000 }, runner).catch(() => undefined);
+/** The same, read by `parse`; undefined too for an output of another form than the one expected. */
+const read = (runner, args, parse) =>
+  sbx([...args, "--json"], { timeout: 60_000 }, runner).then((output) => parse(JSON.parse(output)))
+    .catch(() => undefined);
 
 /** What is wrong with `sbx` itself, by its own word. */
 async function sandboxes(runner) {
@@ -29,14 +33,14 @@ async function sandboxes(runner) {
   if (!await askSbx(runner, ["version"])) {
     return [{ name, ok: false, detail: "`sbx` is missing", todo: [`Install it: ${INSTALL}`, "sbx login"] }];
   }
-  let checks;
+  let failed;
   try {
     // It exits with an error when one of its checks fails.
-    ({ checks } = JSON.parse((await runner("sbx", ["--no-input", "diagnose", "--json"], { timeout: 60_000 })).stdout));
+    const { stdout } = await runner("sbx", ["--no-input", "diagnose", "--json"], { timeout: 60_000 });
+    failed = JSON.parse(stdout).checks.filter(({ status }) => status === "fail" || status === "error");
   } catch {
     return [{ name, ok: false, detail: "`sbx diagnose` gives no report", todo: ["sbx login", "sbx diagnose"] }];
   }
-  const failed = checks.filter(({ status }) => status === "fail" || status === "error");
   if (failed.length === 0) return [{ name, ok: true }];
   return failed.map(({ name: what, message, hint }) => ({ name: `${name}: ${what}`, ok: false,
     detail: oneLine(message), todo: hint ? [oneLine(hint, 300)] : ["sbx diagnose"] }));
@@ -44,18 +48,16 @@ async function sandboxes(runner) {
 
 /** What `sbx` lets through, on this machine, that would be open to a session too. */
 async function closed(runner) {
-  const settings = await askSbx(runner, ["settings", "ls", "--json"]);
-  const policy = await askSbx(runner, ["policy", "ls", "--json"]);
-  const wrong = settings === undefined ? [] : wrongSettings(JSON.parse(settings));
-  const open = policy === undefined ? [] : globalAllows(JSON.parse(policy));
+  const wrong = await read(runner, ["settings", "ls"], wrongSettings);
+  const open = await read(runner, ["policy", "ls"], globalAllows);
   return [
-    { name: "Settings of the sandboxes", ok: settings !== undefined && wrong.length === 0,
-      detail: wrong.length > 0 ? `open today: ${wrong.map(({ key }) => key).join(", ")}` : "they could not be read",
-      todo: [...(settings === undefined ? Object.entries(REQUIRED_SETTINGS).map(([key, wanted]) => ({ key, wanted }))
-        : wrong).map(({ key, wanted }) => `sbx settings set ${key} ${wanted}`), "sbx daemon restart"] },
-    { name: "Network closed by default", ok: policy !== undefined && open.length === 0,
-      detail: open.length > 0 ? `every sandbox can reach ${open.slice(0, 5).join(", ")}` : "no rule is set yet",
-      todo: policy === undefined ? ["sbx policy init deny-all"]
+    { name: "Settings of the sandboxes", ok: wrong?.length === 0,
+      detail: wrong ? `open today: ${wrong.map(({ key }) => key).join(", ")}` : "they could not be read",
+      todo: wrong ? [...wrong.map(({ key, wanted }) => `sbx settings set ${key} ${wanted}`), "sbx daemon restart"]
+        : ["See why: sbx settings ls"] },
+    { name: "Network closed by default", ok: open?.length === 0,
+      detail: open ? `every sandbox can reach ${open.slice(0, 5).join(", ")}` : "its rules could not be read",
+      todo: !open ? ["See why: sbx policy ls", "When it has no rule yet: sbx policy init deny-all"]
         : ["Look at your rules, as other sandboxes may need them: sbx policy ls --wide",
           "Remove each one that is not needed: sbx policy rm network --id <RULE_ID>"] },
   ];
@@ -95,7 +97,7 @@ export async function checkSetup(config, { runner = run, env = process.env, memo
     works ? claude(runner).then((one) => [one]) : [], github(runner),
     ask(runner, "docker", ["info", "--format", "{{.ServerVersion}}"])]);
   const template = await templateName(config);
-  const saved = works && await hasTemplate(template, runner).catch(() => false);
+  const saved = works && await hasTemplate(template, runner).catch(() => undefined);
   const gigabytes = Math.round(memory / 1024 ** 3);
   return [
     ...boxes, ...open, ...login, ...git,
@@ -107,7 +109,8 @@ export async function checkSetup(config, { runner = run, env = process.env, memo
     { name: "Writing to JIRA", ok: Boolean(env.JIRA_API_TOKEN), optional: true,
       detail: "without a token, the factory tells you what to correct instead of doing it",
       todo: ["Create a token in your JIRA profile, and set JIRA_API_TOKEN where you start the factory"] },
-    ...works ? [{ name: "Template of the sandboxes", ok: saved, detail: `${template} is not built yet`,
+    ...works ? [{ name: "Template of the sandboxes", ok: Boolean(saved),
+      detail: saved === undefined ? "`sbx template ls` does not answer" : `${template} is not built yet`,
       todo: ["node factory/factory.mjs template", `node factory/factory.mjs check --template ${template}`] }] : [],
   ];
 }

@@ -43,10 +43,14 @@ test("each thing that is missing comes with what to do", async () => {
   const settings = JSON.parse(READY["sbx settings"]);
   settings[0].value = "true";
   assert.match(await needs({ "sbx settings": JSON.stringify(settings) }),
-    /open today: ssh\.agent[^>]* > sbx settings set ssh\.agentForwardingEnabled false > sbx daemon restart/);
-  assert.match(await needs({ "sbx policy": undefined }), /no rule is set yet > sbx policy init deny-all/);
+    /open today: ssh\.agent[^>]* > sbx settings set ssh\.agent\w+ false > sbx daemon restart/);
+  assert.match(await needs({ "sbx policy": undefined }), /could not be read > See why: sbx policy ls > .*init deny-all/);
   assert.match(await needs({ "sbx policy": JSON.stringify({ rules: [{ scope: "global", decision: "allow",
     resource_type: "network", resources: ["github.com"] }] }) }), /can reach github\.com > Look at your rules/);
+  // Another version of `sbx` can answer something else.
+  assert.match(await needs({ "sbx settings": "{}" }), /could not be read > See why: sbx settings ls/);
+  assert.match(await needs({ "sbx diagnose": "{}" }), /gives no report/);
+  assert.match(await needs({ "sbx template": undefined }), /does not answer/);
   assert.match(await needs({ "sbx secret": "" }), /no sandbox can use Claude yet > .*\/login/);
   assert.match(await needs({ "gh auth": undefined }), /not logged in > gh auth login/);
   assert.match(await needs({ "sbx template": "[]" }), /not built yet > node factory\/factory\.mjs template/);
