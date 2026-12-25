@@ -290,9 +290,12 @@ const REASONS = {
     yes: "do all of it", alone: "do it", view: "triage" },
 };
 
+/** What the operator can do instead of answering a question about the Triage, by what the question resolves to. */
+export const ON_TRIAGE = { t: "discuss", b: "start again" };
+
 /**
- * Resolves to the changes to make, to undefined when the operator decides later, or to "talk" when they want to discuss
- * them, which they can with `talk`, the `write` of a question about the Triage. `reason` is one of REASONS.
+ * Resolves to the changes to make, or to undefined when the operator decides later. With `talk`, the `write` of a
+ * question about the Triage, it can also be one of ON_TRIAGE. `reason` is one of REASONS.
  */
 export async function askFields({ term, key, changes, notes = [], canWrite, problem, reason = "correct", talk }) {
   const { title, act, yes, alone, view = talk && "triage" } = REASONS[reason];
@@ -305,15 +308,15 @@ export async function askFields({ term, key, changes, notes = [], canWrite, prob
     if (!canWrite) {
       term.block("The factory cannot do it, as JIRA_API_TOKEN is not set where you started it.");
       const seen = await term.ask(`${key}: ${alone} yourself if you agree`,
-        { g: "go on", ...talk && { t: "discuss" }, q: "decide later" }, { view, write: talk });
-      if (seen === "t") return "talk";
+        { g: "go on", ...talk && ON_TRIAGE, q: "decide later" }, { view, write: talk });
+      if (Object.hasOwn(ON_TRIAGE, seen)) return seen;
       return seen === "g" ? [] : undefined;
     }
     const choice = await term.ask(`${key}: ${act} the issue in JIRA?`, {
       a: problem ? "try again" : yes,
-      ...changes.length > 1 ? { s: "choose which ones" } : {}, ...talk && { t: "discuss" }, n: "leave it as it is",
+      ...changes.length > 1 ? { s: "choose which ones" } : {}, n: "leave it as it is", ...talk && ON_TRIAGE,
       q: "decide later" }, { view, write: talk });
-    if (choice === "t") return "talk";
+    if (Object.hasOwn(ON_TRIAGE, choice)) return choice;
     if (choice === "a") return changes;
     if (choice === "n") return [];
     if (choice !== "s") return undefined;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -791,6 +791,25 @@ test("a discussion that fails leaves the Triage as it was", async () => {
   assert.match(seen.prompts[3], /did not answer the operator/);
   assert.deepEqual(saved().triageTalk.said.map(({ text }) => text), ["Two", "You are right."]);
   assert.equal(saved().stages.triage.result.answer.closing.resolution, "Duplicate");
+});
+
+test("each question about the Triage can start the issue again, which sets the run aside", async () => {
+  const fresh = { ...DONE, reply: "" };
+  for (const [first, answers] of [
+    [DONE, ["b", "q"]],
+    [TO_CORRECT, ["a", "b", "q"]],
+    [SOLVED, ["b", "q"]],
+  ]) {
+    const { seen, go } = play({ me: "vmassol", sessions: [{ answer: first }, { answer: fresh }], answers });
+    assert.equal(await go({ restart: true }), 3);
+    // A new session, which knows nothing of the first one, and nothing written to JIRA.
+    assert.equal(seen.options[1].resume, undefined);
+    assert.match(seen.prompts[1], /You are the Triage stage/);
+    assert.deepEqual(seen.corrected, []);
+    assert.equal(saved().outcome, undefined);
+    assert.equal(saved().costUsd, 1);
+  }
+  assert.equal(readdirSync(join(root, "runs")).filter((name) => name.startsWith(`${KEY}.2`)).length, 5);
 });
 
 test("the fields of an issue that the factory cannot take can be corrected too", async () => {
