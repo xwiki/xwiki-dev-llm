@@ -222,8 +222,10 @@ Component/s against its committed files (*Issue-field conventions*). The distinc
   them does not exist yet in the tracker, JIRA or OpenProject (e.g. a contrib project whose next
   version was not created after its last release), ask the developer rather than closing without it or
   creating it, proposing a three-part name (`2.10.0`, never `2.10`, [[versioning]]).
-- **A change made for another issue fixed it** → **Solved By**, linked to that issue, with **its Fix
-  Version/s**, so that querying JIRA by version finds it (e.g. a security issue fixed by a
+- **Another issue reports the same problem**, fixed or not → **Duplicate**, linked to that issue, with no
+  Fix Version/s.
+- **A change made for another issue, about a different problem, fixed it** → **Solved By**, linked to that
+  issue, with **its Fix Version/s**, so that querying JIRA by version finds it (e.g. a security issue fixed by a
   non-security change). The security issue gets the `Security Advisory` web link (*The
   documentation fields*) even when a non-security change solved it; a public issue that solved it
   never does.
