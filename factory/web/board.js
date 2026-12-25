@@ -49,7 +49,8 @@ export function drawBoard(root, runs, el, see) {
     return el("li", [el("div", [el("p", [toJira(el("a"), key), " ", page]),
       el("p", reason ? `${how}. ${reason}` : how)]), dismiss]);
   };
-  const unseen = runs.filter((run) => run.unseen).sort((one, other) => other.since - one.since);
+  const unseen = runs.filter((run) => run.unseen)
+    .sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
   root.replaceChildren(...[
     el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
     waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),

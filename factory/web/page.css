@@ -43,8 +43,8 @@ button.main { background: var(--main); color: var(--on); border-color: var(--mai
 #start { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 28px; }
 #start label { margin: 0; }
 #start p { margin: 0; width: 100%; }
-input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
-  min-height: 44px; padding: 8px 12px; width: 12em; }
+input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; min-height: 44px; padding: 8px 12px; width: 12em; }
 .stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 28px 0; }
 .stages section { background: var(--zone); border-radius: 6px; padding: 12px; min-height: 220px; }
 .stages h3 { margin: 0 0 10px; }

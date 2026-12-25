@@ -191,7 +191,7 @@ test("the board has what others may see, and nothing else", () => {
     operatorMs: 0, answers: 0,
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5,
     reason: undefined, closed: undefined,
-    unseen: false });
+    unseen: false, endedAt: undefined });
   const outcome = { state: "refused", reason: "Already fixed by BLOG-2.", closed: "Solved By" };
   const refused = summary({ ...data, outcome }, { phase });
   assert.deepEqual([refused.status, refused.text, refused.reason, refused.closed],

@@ -87,6 +87,7 @@ export function summary(data, { question, ended, phase, offer }) {
   return { key, title, costUsd, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,
     reason, closed: outcome?.closed, unseen: isUnseen(data),
+    endedAt: data.endedAt,
     since: phase.since };
 }
 

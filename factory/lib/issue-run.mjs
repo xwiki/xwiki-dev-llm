@@ -1605,7 +1605,7 @@ export async function runIssue(key, given, { restart = false, careful = false } 
     const code = await work();
     // What the board tells the operator, until they have seen it.
     if (!wasOver && finished(data)) {
-      data.endedAt = new Date().toISOString();
+      data.endedAt = new Date(outer.now()).toISOString();
       await record.save();
     }
     return code;
