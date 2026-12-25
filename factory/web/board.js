@@ -169,3 +169,43 @@ export const drawHistory = ({ earlier, notes }, el) => [
     `${new Date(started).toLocaleString()}: ${state === "set aside" ? "started again before its end" : ENDS[state]}, ${
       dollars(costUsd)}.${reason ? ` ${reason}` : ""}`))),
 ].filter(Boolean);
+
+const KINDS = { falseClaim: "Told wrongly", corrected: "You had to correct it", waste: "Lost time" };
+const PLACES = { rules: "What a session is told", program: "The program of the factory",
+  knowledge: "The knowledge base of the plugin, not the factory" };
+const VERDICTS = { confirmed: "A second session confirmed it", unsure: "A second session could not tell" };
+
+/**
+ * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text, and `ask()` has the
+ * factory review the issues that wait.
+ */
+export function drawLearned(root, { every, waiting, learning, done }, { el, explain, ask }) {
+  const button = el("button", "Review them now");
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    ask();
+  });
+  const finding = ({ kind, title, issues, said, evidence, where, change, proof, check }) => el("details", [
+    el("summary", `${KINDS[kind]}: ${title.replaceAll("`", "")}`),
+    ...[["Issues", issues.join(", ")], ["What was said", said], ["What shows it", evidence],
+      [VERDICTS[check.verdict], check.why], [PLACES[where], check.better || change], ["How to prove the change", proof]]
+      .flatMap(([name, content]) => explain(name, content)),
+  ]);
+  const review = ({ started, runs, costUsd, findings, stopped }) => {
+    const kept = findings.filter(({ check }) => check.verdict !== "refuted");
+    const refuted = findings.length - kept.length;
+    return [
+      el("h3", `${new Date(started).toLocaleDateString()}: ${runs.map(({ key }) => key).join(", ")}`),
+      el("p", stopped ? `It stopped: ${stopped}`
+        : `${kept.length === 0 ? "Nothing to correct" : `${kept.length} to look at`}${
+          refuted > 0 ? `, ${refuted} left out because the second session refuted them` : ""}. ${dollars(costUsd)}.`),
+      ...kept.map(finding),
+    ];
+  };
+  const state = learning ? "Claude is reading the runs of the last issues. It takes some minutes, and you get a "
+    + "notification at the end."
+    : `${waiting.length === 0 ? "No issue ended" : `${waiting.join(", ")} ended`} since the last review.${
+      every ? ` One starts by itself when an issue ends and ${every} wait for it.` : ""}`;
+  root.replaceChildren(el("h2", "What the factory can do better"), el("p", state),
+    ...!learning && waiting.length > 0 ? [button] : [], ...done.flatMap(review));
+}

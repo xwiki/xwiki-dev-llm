@@ -14,6 +14,7 @@ import { checkIsolation } from "./isolation.mjs";
 import {
   PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
 } from "./plan.mjs";
+import { sendRuns } from "./learn.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
 import { takeTurn, withClones } from "./queue.mjs";
@@ -163,7 +164,7 @@ export const world = {
   operator,
   startSites, takePictures, sendPictures, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
-  readClosing, createIssue, createVersion, readLanding, checkBranch,
+  readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */

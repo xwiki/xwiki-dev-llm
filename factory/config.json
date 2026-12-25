@@ -24,6 +24,20 @@
   "oneDecision": {
     "codeLines": 40
   },
+  "learn": {
+    "every": 5,
+    "most": 8,
+    "read": {
+      "model": "opus",
+      "budgetUsd": 6,
+      "minutes": 45
+    },
+    "check": {
+      "model": "opus",
+      "budgetUsd": 4,
+      "minutes": 30
+    }
+  },
   "stages": {
     "triage": {
       "model": "opus",
