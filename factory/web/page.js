@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, mine, toJira } from "./board.js";
+import { drawBoard, drawReport, mine, toJira } from "./board.js";
 
 {
   const $ = (id) => document.getElementById(id);
@@ -609,6 +609,17 @@ import { drawBoard, mine, toJira } from "./board.js";
       location.hash = key;
     } catch {
       $("problem").textContent = "The factory did not get it. Is it still running?";
+    }
+  });
+  $("report").addEventListener("toggle", async () => {
+    if (!$("report").open) return;
+    $("numbers").textContent = "Reading the runs, and what became of the merged fixes…";
+    try {
+      const response = await fetch("report");
+      if (!response.ok) throw new Error(`The factory answered ${response.status}`);
+      drawReport($("numbers"), await response.json(), el);
+    } catch {
+      $("numbers").textContent = "The numbers could not be read. Close and open this part to try again.";
     }
   });
   addEventListener("hashchange", connect);

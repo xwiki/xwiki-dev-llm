@@ -59,3 +59,58 @@ export function drawBoard(root, runs, el) {
   ].filter(Boolean));
   if (focused) root.querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
 }
+
+const minutes = (ms) => `${Math.ceil(ms / 60_000)} min`;
+const dollars = (usd) => `$${usd.toFixed(2)}`;
+const isBad = ({ redAfter, fate }) => Boolean(redAfter || fate?.reopened || fate?.reverted);
+
+/** What became of a fix, in a few words. */
+function fateOf({ state, merge, fate, redAfter }) {
+  if (state !== "merged") return state === "closed" ? "Closed without a merge" : capital(state);
+  return ["Merged", redAfter && "CI red after it", fate?.reopened && "issue opened again", fate?.reverted && "reverted",
+    merge && !fate && "not checked since"].filter(Boolean).join(", ");
+}
+
+/** Draws the numbers of all the runs in `root`. */
+export function drawReport(root, { issues, refused, totals }, el) {
+  const { merged, lastWeek, usual, full, costUsd, costPerMerged, failed, unknown } = totals;
+  const time = (name, { count, medianMs }) =>
+    `${name}: ${count === 0 ? "not measured yet" : `${minutes(medianMs)} (median of ${count})`}.`;
+  const head = (text) => {
+    const node = el("th", text);
+    node.scope = "col";
+    return node;
+  };
+  const row = (line) => {
+    const { key, title, url, fullReview, operatorMs, answers, sentBack, fixes, costUsd: cost, activeMs } = line;
+    const page = el("a", "pull request");
+    Object.assign(page, { href: url ?? "", target: "_blank", rel: "noreferrer" });
+    const review = fullReview ? "Full" : "Usual";
+    return el("tr", [
+      el("td", [toJira(el("a"), key), ` ${title ?? ""}`]),
+      el("td", [fateOf(line), url && ", ", url && page], isBad(line) ? "wrong" : ""),
+      ...[operatorMs === undefined ? "Not measured" : minutes(operatorMs), String(answers),
+        fullReview === undefined ? "Unknown" : review, String(sentBack), String(fixes), dollars(cost),
+        minutes(activeMs)].map((text) => el("td", text)),
+    ]);
+  };
+  root.replaceChildren(...[
+    el("ul", [
+      el("li", `${merged} merged, ${lastWeek} of them in the last 7 days.`),
+      el("li", `${time("Your time for a usual fix", usual)} The target is under 5 min.`),
+      el("li", time("Your time for a fix that needs a full review", full)),
+      el("li", `${failed} went wrong after the merge: CI red, issue opened again or fix reverted.${
+        unknown > 0 ? ` ${unknown} could not be checked now.` : ""}`),
+      el("li", `${dollars(costUsd)} spent in all.${costPerMerged === undefined ? ""
+        : ` ${dollars(costPerMerged)} for each merged fix, with what was not taken and without what is under way.`}`),
+    ]),
+    issues.length > 0 && el("div", [el("table", [
+      el("thead", [el("tr", ["Issue", "State", "Your time", "Answers", "Review", "Sent back by you", "Fix sessions",
+        "Cost", "Time at work"].map(head))]),
+      el("tbody", issues.map(row)),
+    ])], "picture"),
+    refused.length > 0 && el("h3", "Not taken"),
+    ...refused.map(({ key, title, reason, costUsd: cost }) => el("p", [toJira(el("a"), key),
+      ` ${[title, reason ?? "Taken off the board."].filter(Boolean).join(": ")} (${dollars(cost)})`])),
+  ].filter(Boolean));
+}

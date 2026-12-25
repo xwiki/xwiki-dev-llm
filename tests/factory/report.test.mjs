@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { readFate, report } from "../../factory/lib/report.mjs";
+
+const MERGE = { commit: "abc123", base: "master", at: "2026-12-24T15:16:07Z" };
+let root;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "factory-report-"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+function keep(name, data) {
+  mkdirSync(join(root, "runs", name), { recursive: true });
+  writeFileSync(join(root, "runs", name, "run.json"), typeof data === "string" ? data
+    : JSON.stringify({ costUsd: 1, activeMs: 60_000, stages: {}, ...data }));
+}
+const merged = (more) => ({ publish: { url: "u", ended: "merged" }, after: { merge: MERGE, failures: [] },
+  stages: { fix: { attempts: 1 } }, ...more });
+const build = (fate = { reopened: false, reverted: false }) => report({ root, repositories: { BLOG: "x/y" },
+  now: () => Date.parse("2026-12-25T12:00:00Z"), fateOf: async () => {
+    if (fate instanceof Error) throw fate;
+    return fate;
+  } });
+
+test("the time of the operator is that of merged fixes, apart for the usual ones", async () => {
+  keep("BLOG-1", merged({ started: "2026-12-01T00:00:00Z", look: [], operatorMs: 60_000 }));
+  keep("BLOG-2", merged({ started: "2026-12-02T00:00:00Z", look: [], operatorMs: 180_000 }));
+  keep("BLOG-3", merged({ started: "2026-12-03T00:00:00Z", look: ["It is long."], operatorMs: 900_000 }));
+  // From a version that did not measure it.
+  keep("BLOG-4", merged({ started: "2026-12-04T00:00:00Z" }));
+  keep("BLOG-5", { started: "2026-12-05T00:00:00Z", look: [], operatorMs: 9e9, stages: { fix: { attempts: 1 } } });
+  const { issues, totals } = await build();
+  assert.deepEqual(totals.usual, { count: 2, medianMs: 120_000 });
+  assert.deepEqual(totals.full, { count: 1, medianMs: 900_000 });
+  assert.deepEqual([totals.merged, totals.lastWeek, totals.failed, totals.unknown], [4, 4, 0, 0]);
+  assert.deepEqual(issues.map(({ key, state }) => `${key} ${state}`), ["BLOG-1 merged", "BLOG-2 merged",
+    "BLOG-3 merged", "BLOG-4 merged", "BLOG-5 under way"]);
+  assert.deepEqual([issues[3].operatorMs, issues[3].fullReview], [undefined, undefined]);
+});
+
+test("the runs that were set aside count with the last one, and what was not taken is apart", async () => {
+  keep("BLOG-1.2026-12-01T00-00-00-000Z", { started: "2026-12-01T00:00:00Z", answers: [{}] });
+  keep("BLOG-1", merged({ started: "2026-12-02T00:00:00Z", costUsd: 3, answers: [{}, {}], review: { asked: [{}] } }));
+  keep("BLOG-2", { started: "2026-12-03T00:00:00Z", outcome: { state: "refused", reason: "Closed" } });
+  keep("BLOG-3.2026-12-04T00-00-00-000Z", { started: "2026-12-04T00:00:00Z" });
+  keep("BLOG-4", "{ not JSON");
+  keep("BLOG-5", { started: "2026-12-05T00:00:00Z", costUsd: 5 });
+  const { issues, refused, totals } = await build();
+  assert.deepEqual(issues.map(({ key, costUsd, answers, sentBack }) => [key, costUsd, answers, sentBack]),
+    [["BLOG-1", 4, 3, 1], ["BLOG-5", 5, 0, 0]]);
+  assert.deepEqual(refused.map(({ key, state, reason }) => [key, state, reason]),
+    [["BLOG-2", "refused", "Closed"], ["BLOG-3", "set aside", undefined]]);
+  assert.deepEqual([totals.costUsd, totals.costPerMerged], [11, 6]);
+});
+
+test("a fix that went wrong after its merge is counted, and one that could not be checked is not taken for a good one",
+  async () => {
+    keep("BLOG-1", merged({}));
+    assert.equal((await build({ reopened: true, reverted: false })).totals.failed, 1);
+    assert.equal((await build({ reopened: false, reverted: true })).totals.failed, 1);
+    const { totals } = await build(new Error("offline"));
+    assert.deepEqual([totals.failed, totals.unknown], [0, 1]);
+    keep("BLOG-1", merged({ after: { merge: MERGE, failures: [{}] } }));
+    assert.equal((await build()).totals.failed, 1);
+  });
+
+test("no run gives an empty report", async () => {
+  const { issues, refused, totals } = await build();
+  assert.deepEqual([issues, refused, totals.merged, totals.costPerMerged], [[], [], 0, undefined]);
+});
+
+test("an issue is opened again when it loses its resolution after the merge", async () => {
+  const change = (created, to) => ({ created, items: [{ field: "resolution", to, toString: to && "Fixed" }] });
+  const fate = async (histories, messages = [], ok = true) => readFate(
+    { repository: "x/y", key: "BLOG-1", merge: MERGE },
+    async () => ({ ok, status: 503, json: async () => ({ changelog: { histories } }) }),
+    async () => ({ code: 0, stdout: JSON.stringify([messages.map((message) => ({ commit: { message } }))]) }));
+  const closed = change("2026-12-24T16:18:01.000+0100", "1");
+  assert.deepEqual(await fate([closed]), { reopened: false, reverted: false });
+  assert.equal((await fate([closed, change("2026-12-25T09:00:00.000+0100", null)])).reopened, true);
+  // One minute before the merge, in another time zone.
+  assert.equal((await fate([change("2026-12-24T16:15:00.000+0100", null)])).reopened, false);
+  assert.equal((await fate([closed], ["Revert \"x\"\n\nThis reverts commit abc123."])).reverted, true);
+  await assert.rejects(fate([], [], false), /503/);
+});

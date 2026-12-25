@@ -285,9 +285,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
 /**
  * Starts the pages, which only this machine can reach, and only with the secret in their address, which other pages of
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
- * operator types, and resolves to what is wrong with one. `log` prints in the terminal.
+ * operator types, and resolves to what is wrong with one; `report()` resolves to the numbers of all the runs. `log`
+ * prints in the terminal.
  */
-export async function openPages({ single, start, log = console.log, tell = notify, show = openBrowser } = {}) {
+export async function openPages({ single, start, report, log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
@@ -350,6 +351,7 @@ export async function openPages({ single, start, log = console.log, tell = notif
     }
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
+    if (name === "report" && report) return reply("application/json", JSON.stringify(await report()));
     if (PATCHES.includes(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
     if (PICTURE.test(name) && runs.has(key)) {
       const content = await runs.get(key).picture(name);

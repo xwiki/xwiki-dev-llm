@@ -97,6 +97,10 @@ The template is the saved sandbox that all the others start from: Java, Maven, N
 - **Backports** are yours to make. The factory follows one made before it stops watching, from its commit title, which starts with the issue's key, on `master`, `main` or a `stable-` branch.
 - **Lessons**: `lessons.md` lists what had to be corrected during the run, by you, the reviewer, a check or someone who can commit. Comments of anyone else are left out. Nothing reads this file yet.
 
+## Whether it is worth it
+
+*Numbers so far*, at the bottom of the board, counts every run of this machine, those that were set aside included: your minutes, your answers, how many times you sent a fix back, the cost, and what became of each merged fix. For that last one, it looks when you open it whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it.
+
 ## When a stage needs a site that is closed
 
 `sbx` records each request it refuses, outside the sandbox, so a stage can neither hide nor invent one. At the end of the stage you are asked about each site: allow for this run, always allow, or refuse. Only the methods that were refused are opened. A stage that cannot go on without the site then continues where it was.
@@ -163,6 +167,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/queue.mjs` | Whose turn it is to work |
 | `lib/screens.mjs` | How a result is shown, on screen and as a page |
 | `lib/board.mjs` | All the runs together: picking them up, starting others |
+| `lib/report.mjs` | The numbers of all the runs, and what became of the merged fixes |
 | `lib/page.mjs`, `web/` | The operator's pages: what the board and a run show, and the questions |
 | `lib/live.mjs` | What a session or a build is doing, from its output |
 | `lib/terminal.mjs` | The same questions in the terminal |
