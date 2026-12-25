@@ -62,7 +62,7 @@ When users may see the change, the page also shows **screenshots without the fix
 
 The session also looks at each picture for anything wrong, and compares with the XWiki without the fix. What the fix causes goes back to the session that wrote it, with the pictures. The corrected fix is then checked, reviewed and shown again, up to `rounds` times (two by default). You only see what is left, with the author's answer. What was already wrong is not corrected in the same pull request: the page lists it, and you can create an issue for it from the discussion.
 
-Without a picture, for example because the build failed, the page says why and the fix gets your full review. Publishing adds the screenshots to the pull request, which needs `gh` 2.99 or later, and to the issue in JIRA, which needs `JIRA_API_TOKEN`. They are taken again for each corrected fix, but the pull request and the issue keep the first ones.
+Without a picture, for example because the build failed, the page says why and the fix gets your full review. Publishing adds the screenshots to the pull request, which needs `gh` 2.99 or later, and to the issue in JIRA, which needs `JIRA_API_TOKEN`. They are taken again when a correction changes more than tests, but the pull request and the issue keep the first ones.
 
 The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's page:
 

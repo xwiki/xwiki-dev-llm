@@ -98,7 +98,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
-  merges = [], shows = [], broken = [], unattached = [], unloaded } = {}) {
+  merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -140,7 +140,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
     takePatch: async (name) => name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
-    readChanges: async () => NEW_TEST,
+    readChanges: async (folder, base, patch) =>
+      [...NEW_TEST, change("a/src/main/java/A.java", "M", { id: code(`${patch}`) })],
     sendPatch: async (name, patch) => {
       assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|publish|respond)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
@@ -584,6 +585,14 @@ test("the pictures are taken again for a corrected fix, and not for one that use
     answers: ["a"], reviews: ["q"], fixes: [[...NEW_TEST, change("a/src/main/java/A.java", "M")]] });
   assert.equal(hidden.seen.shows.length, 0);
   assert.equal(saved().stages.show, undefined);
+});
+
+test("the pictures are kept when a correction only changes tests", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["s", "Test it", "q"],
+    patches: ["the fix", "the fix and a test"], code: () => "same" });
+  assert.equal(seen.critiques.length, 2);
+  assert.deepEqual(seen.sites, ["the fix"]);
+  assert.ok(saved().stages.show.result);
 });
 
 test("the operator is told when the pull request lacks a picture", async () => {
