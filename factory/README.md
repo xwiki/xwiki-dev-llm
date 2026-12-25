@@ -23,7 +23,7 @@ It reads the issue without logging in, so a restricted issue is refused. It also
 
 Triage also checks the fields of the issue: type, priority, affects version, component, labels, links, and whether the description is enough to reproduce the bug. It also says when a proposal on the forum is recommended before the change, and whether it found one: you decide whether to go on without. Once you accept the issue, it shows each correction with its reason, and you choose which ones to make in JIRA. That needs `JIRA_API_TOKEN` in the terminal where you start the factory: it makes them under your name, and the token never enters a sandbox. Without it, you get the list to correct yourself.
 
-When there is nothing left to fix, for example because another issue already fixed it, Triage says so and why, and offers to close the issue: the resolution, a link to the issue that settles it, the fix version, the documentation fields and a comment, as the knowledge base says. You see all of it first, and choose what to do. An issue that the factory does not take stays on the board, with the reason, under *Not taken*.
+When there is nothing left to fix, for example because another issue already fixed it, Triage says so and why, and offers to close the issue: the resolution, a link to the issue that settles it, the fix version, the documentation fields and a comment, as the knowledge base says. You see all of it first, and choose what to do. An issue that the factory does not take is listed with the reason under *Just ended* on the board, then in *Past issues*.
 
 Once you accept, a second session writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 
@@ -101,7 +101,7 @@ The template is the saved sandbox that all the others start from: Java, Maven, N
 
 ## Whether it is worth it
 
-*Numbers so far*, at the bottom of the board, counts every run of this machine, those that were set aside included: your minutes, your answers, how many times you sent a fix back, the cost, and what became of each merged fix. For that last one, it looks when you open it whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it.
+The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it.
 
 ## When a stage needs a site that is closed
 
@@ -169,7 +169,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/queue.mjs` | Whose turn it is to work |
 | `lib/screens.mjs` | How a result is shown, on screen and as a page |
 | `lib/board.mjs` | All the runs together: picking them up, starting others |
-| `lib/report.mjs` | The numbers of all the runs, and what became of the merged fixes |
+| `lib/report.mjs` | The past issues, the numbers of all the runs, and what became of the merged fixes |
 | `lib/page.mjs`, `web/` | The operator's pages: what the board and a run show, and the questions |
 | `lib/live.mjs` | What a session or a build is doing, from its output |
 | `lib/terminal.mjs` | The same questions in the terminal |

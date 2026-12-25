@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <div><a id="back" href="#" hidden>← All issues</a><a id="key"></a>
+  <div><a id="back" href="#" hidden>← The board</a><a id="key"></a>
     <h1 id="title">XWiki software factory</h1></div>
   <div id="spent"></div>
 </header>
@@ -18,10 +18,19 @@
     <label for="new">Work on an issue</label>
     <input id="new" name="key" placeholder="BLOG-273" autocomplete="off" required>
     <button class="main">Start</button>
+    <a id="to-past" href="#past">Past issues</a>
     <p id="problem" role="alert"></p>
   </form>
   <div id="runs"></div>
-  <details id="report"><summary>Numbers so far</summary><div id="numbers"></div></details>
+</main>
+<main id="past" hidden>
+  <p id="reading" role="status"></p>
+  <div id="totals"></div>
+  <div id="find">
+    <label for="filter">Show</label><select id="filter"></select>
+    <label for="search">Search</label><input id="search" type="search" placeholder="Key or words" autocomplete="off">
+  </div>
+  <div id="table"></div>
 </main>
 <div class="columns" id="run" hidden>
   <nav id="steps" aria-label="Steps of the run"></nav>
@@ -34,6 +43,7 @@
     </section>
     <div id="offer" class="actions"></div>
     <section id="view"></section>
+    <section id="earlier"></section>
     <section id="log" hidden>
       <h3>What it is doing</h3>
       <ol id="feed"></ol>

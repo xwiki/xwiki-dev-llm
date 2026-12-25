@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { readFate, report } from "../../factory/lib/report.mjs";
+import { earlierRuns, readFate, report } from "../../factory/lib/report.mjs";
 
 const MERGE = { commit: "abc123", base: "master", at: "2026-12-24T15:16:07Z" };
 let root;
@@ -15,9 +15,9 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 function keep(name, data) {
   mkdirSync(join(root, "runs", name), { recursive: true });
   writeFileSync(join(root, "runs", name, "run.json"), typeof data === "string" ? data
-    : JSON.stringify({ costUsd: 1, activeMs: 60_000, stages: {}, ...data }));
+    : JSON.stringify({ costUsd: 1, activeMs: 60_000, stages: {}, endedAt: data.started, ...data }));
 }
-const merged = (more) => ({ publish: { url: "u", ended: "merged" }, after: { merge: MERGE, failures: [] },
+const merged = (more) => ({ publish: { url: "u", ended: "merged" }, after: { merge: MERGE, failures: [], done: "now" },
   stages: { fix: { attempts: 1 } }, ...more });
 const build = (fate = { reopened: false, reverted: false }) => report({ root, repositories: { BLOG: "x/y" },
   now: () => Date.parse("2026-12-25T12:00:00Z"), fateOf: async () => {
@@ -37,31 +37,34 @@ test("the time of the operator is that of merged fixes, apart for the usual ones
   assert.deepEqual(totals.full, { count: 1, medianMs: 900_000 });
   assert.deepEqual([totals.merged, totals.lastWeek, totals.failed, totals.unknown], [4, 4, 0, 0]);
   assert.deepEqual(issues.map(({ key, state }) => `${key} ${state}`), ["BLOG-1 merged", "BLOG-2 merged",
-    "BLOG-3 merged", "BLOG-4 merged", "BLOG-5 under way"]);
-  assert.deepEqual([issues[3].operatorMs, issues[3].fullReview], [undefined, true]);
+    "BLOG-3 merged", "BLOG-4 merged"].reverse());
+  assert.deepEqual([issues[0].operatorMs, issues[0].fullReview], [undefined, true]);
   // Without `oneDecision` in the configuration, every fix gets a full review.
   keep("BLOG-6", merged({ started: "2026-12-06T00:00:00Z", operatorMs: 300_000 }));
-  keep("BLOG-7", { started: "2026-12-07T00:00:00Z" });
   const more = await build();
   assert.deepEqual(more.totals.full, { count: 2, medianMs: 600_000 });
-  assert.equal(more.issues.at(-1).fullReview, undefined);
 });
 
-test("the runs that were set aside count with the last one, and what was not taken is apart", async () => {
+test("the runs that were set aside count with the last one, and only the issues that ended are listed", async () => {
   keep("BLOG-1.2026-12-01T00-00-00-000Z", { started: "2026-12-01T00:00:00Z", answers: [{}],
     stages: { fix: { attempts: 2 } }, review: { asked: [{}] } });
   keep("BLOG-1", merged({ started: "2026-12-02T00:00:00Z", costUsd: 3, answers: [{}, {}], review: { asked: [{}] } }));
-  keep("BLOG-2", { started: "2026-12-03T00:00:00Z", outcome: { state: "refused", reason: "Closed" } });
-  keep("BLOG-3.2026-12-04T00-00-00-000Z", { started: "2026-12-04T00:00:00Z" });
+  keep("BLOG-2", { started: "2026-12-03T00:00:00Z", outcome: { state: "refused", reason: "Closed" },
+    endedAt: "2026-12-09T00:00:00Z" });
+  keep("BLOG-3.2026-12-04T00-00-00-000Z", { started: "2026-12-04T00:00:00Z", endedAt: "2026-12-01T12:00:00Z" });
   keep("BLOG-4", "{ not JSON");
   keep("BLOG-5", { started: "2026-12-05T00:00:00Z", costUsd: 5 });
-  const { issues, refused, totals } = await build();
-  assert.deepEqual(issues.map(({ key, costUsd, answers, sentBack }) => [key, costUsd, answers, sentBack]),
-    [["BLOG-1", 4, 3, 2], ["BLOG-5", 5, 0, 0]]);
-  assert.equal(issues[0].fixes, 3);
-  assert.deepEqual(refused.map(({ key, state, reason }) => [key, state, reason]),
-    [["BLOG-2", "refused", "Closed"], ["BLOG-3", "set aside", undefined]]);
-  assert.deepEqual([totals.costUsd, totals.costPerMerged], [11, 6]);
+  // Merged, and still followed on CI: the board has it.
+  keep("BLOG-6", { started: "2026-12-06T00:00:00Z", costUsd: 0, publish: { ended: "merged" }, after: {} });
+  const { issues, totals } = await build();
+  assert.deepEqual(issues.map(({ key, state, reason, aside }) => [key, state, reason, aside]),
+    [["BLOG-2", "refused", "Closed", false], ["BLOG-1", "merged", undefined, false],
+      ["BLOG-3", "set aside", undefined, true]]);
+  assert.deepEqual([issues[1].costUsd, issues[1].answers], [4, 3]);
+  assert.deepEqual(await earlierRuns(root, "BLOG-1"),
+    [{ started: "2026-12-01T00:00:00Z", state: "set aside", reason: undefined, costUsd: 1 }]);
+  assert.deepEqual([await earlierRuns(root, "BLOG-2"), await earlierRuns(root, "BLOG-9")], [[], []]);
+  assert.deepEqual([totals.costUsd, totals.costPerMerged], [11, 3]);
 });
 
 test("a fix that went wrong after its merge is counted, and one that could not be checked is not taken for a good one",
@@ -71,13 +74,13 @@ test("a fix that went wrong after its merge is counted, and one that could not b
     assert.equal((await build({ reopened: false, reverted: true })).totals.failed, 1);
     const { totals } = await build(new Error("offline"));
     assert.deepEqual([totals.failed, totals.unknown], [0, 1]);
-    keep("BLOG-1", merged({ after: { merge: MERGE, failures: [{}] } }));
+    keep("BLOG-1", merged({ after: { merge: MERGE, failures: [{}], done: "now" } }));
     assert.equal((await build()).totals.failed, 1);
   });
 
 test("no run gives an empty report", async () => {
-  const { issues, refused, totals } = await build();
-  assert.deepEqual([issues, refused, totals.merged, totals.costPerMerged], [[], [], 0, undefined]);
+  const { issues, totals } = await build();
+  assert.deepEqual([issues, totals.merged, totals.costPerMerged], [[], 0, undefined]);
 });
 
 test("an issue is opened again when it loses its resolution after the merge", async () => {

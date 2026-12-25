@@ -699,8 +699,11 @@ test("an issue with nothing left to fix is closed in JIRA only as the operator c
     assert.deepEqual(seen.corrected, corrected);
     assert.deepEqual(saved().outcome, { state: "refused", by: "factory", reason: "Already fixed by BLOG-9, in 2.0.",
       ...closed ? { closed } : {} });
+    const { endedAt } = saved();
+    assert.ok(Date.parse(endedAt) > 0);
     // Once decided, it is not asked again.
     assert.equal(await go(), 0);
+    assert.equal(saved().endedAt, endedAt);
     assert.equal(seen.questions.length, 1);
   }
 });
@@ -708,7 +711,7 @@ test("an issue with nothing left to fix is closed in JIRA only as the operator c
 test("the operator can decide later what to do with an issue that needs no fix", async () => {
   const { seen, go } = play({ sessions: [{ answer: SOLVED }], me: "vmassol", answers: ["q", "a"] });
   assert.equal(await go(), 3);
-  assert.equal(saved().outcome, undefined);
+  assert.deepEqual([saved().outcome, saved().endedAt], [undefined, undefined]);
   assert.equal(await go(), 0);
   assert.equal(seen.prompts.length, 1);
   assert.deepEqual(seen.corrected, RESOLVED);

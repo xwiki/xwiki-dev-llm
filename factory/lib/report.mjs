@@ -1,8 +1,8 @@
 // The numbers of all the runs of this machine: what tells whether the factory saves the operator's time.
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { gh } from "./pull-request.mjs";
-import { checkKey } from "./record.mjs";
+import { checkKey, finished } from "./record.mjs";
 import { run } from "./sbx.mjs";
 
 const JIRA = "https://jira.xwiki.org";
@@ -33,8 +33,11 @@ async function readRuns(root) {
     const [key] = name.split(".");
     try {
       checkKey(key);
-      const data = JSON.parse(await readFile(join(root, "runs", name, "run.json"), "utf8"));
-      byKey.set(key, [...byKey.get(key) ?? [], { ...data, key, aside: name !== key }]);
+      const file = join(root, "runs", name, "run.json");
+      const data = JSON.parse(await readFile(file, "utf8"));
+      // An older version did not say when a run ended. It writes nothing after that.
+      const endedAt = data.endedAt ?? data.after?.done ?? (await stat(file)).mtime.toISOString();
+      byKey.set(key, [...byKey.get(key) ?? [], { ...data, key, endedAt, aside: name !== key }]);
     } catch {
       // A lock, or a record that cannot be read: the others still count.
     }
@@ -49,6 +52,13 @@ function stateOf({ outcome, publish, aside }) {
   return aside ? "set aside" : "under way";
 }
 
+/** What came of the runs on `key` that were set aside, the oldest first. */
+export async function earlierRuns(root, key) {
+  const runs = (await readRuns(root)).find(([one]) => one.key === key) ?? [];
+  return runs.filter(({ aside }) => aside).map((one) => ({ started: one.started, state: stateOf(one),
+    reason: one.outcome?.reason, costUsd: one.costUsd }));
+}
+
 /** One line of the report, from the runs on an issue: the last one says how it went, and the cost is that of all. */
 function lineOf(runs) {
   const last = runs.at(-1);
@@ -56,14 +66,14 @@ function lineOf(runs) {
   const sum = (of) => runs.reduce((total, one) => total + (of(one) ?? 0), 0);
   return {
     key, title, started, url: publish?.url, state: stateOf(last), reason: outcome?.reason,
+    closed: outcome?.closed, late: outcome?.late, endedAt: last.endedAt, aside: last.aside,
+    over: last.aside || finished(last),
     // Without `look`, nothing made it a single decision. It is not known yet before the fix is approved.
     fullReview: look ? look.length > 0 : publish?.url && true,
     // The first versions of the factory did not measure it.
     operatorMs: last.operatorMs === undefined ? undefined : sum(({ operatorMs }) => operatorMs),
     answers: sum(({ answers }) => answers?.length),
-    sentBack: sum(({ review, plan }) => (review?.asked?.length ?? 0) + (plan?.asked?.length ?? 0)),
-    fixes: sum(({ stages }) => stages?.fix?.attempts),
-    costUsd: sum(({ costUsd }) => costUsd), activeMs: sum(({ activeMs }) => activeMs),
+    costUsd: sum(({ costUsd }) => costUsd),
     merge: after?.merge, redAfter: (after?.failures ?? []).length > 0,
   };
 }
@@ -75,7 +85,7 @@ function median(numbers) {
 }
 
 /**
- * The report: the `issues` that the factory worked on, those that it did not take, `refused`, and the `totals`. What
+ * The report: the `issues` that the factory is done with, the last one first, and the `totals` of all of them. What
  * became of a merged fix is read now: `fate` is undefined when it could not be.
  */
 export async function report({ root, repositories, now = Date.now, fateOf = readFate }) {
@@ -85,8 +95,7 @@ export async function report({ root, repositories, now = Date.now, fateOf = read
     const repository = repositories[line.key.split("-")[0]];
     return { ...line, fate: await fateOf({ repository, key: line.key, merge: line.merge }).catch(() => undefined) };
   }));
-  lines.sort((one, other) => Date.parse(one.started) - Date.parse(other.started));
-  const notTaken = ({ state, fixes }) => fixes === 0 && ["refused", "set aside"].includes(state);
+  lines.sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
   const merged = lines.filter(({ state }) => state === "merged");
   const time = (full) => {
     const times = merged.filter(({ fullReview, operatorMs }) => fullReview === full && operatorMs !== undefined)
@@ -95,8 +104,7 @@ export async function report({ root, repositories, now = Date.now, fateOf = read
   };
   const cost = (list) => list.reduce((total, { costUsd }) => total + costUsd, 0);
   return {
-    issues: lines.filter((line) => !notTaken(line)),
-    refused: lines.filter(notTaken),
+    issues: lines.filter(({ over }) => over),
     totals: {
       merged: merged.length,
       lastWeek: merged.filter(({ merge }) => merge && now() - Date.parse(merge.at) < WEEK_MS).length,

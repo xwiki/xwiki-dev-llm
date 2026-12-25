@@ -2,11 +2,8 @@
 import { join } from "node:path";
 import { runIssue, world } from "./issue-run.mjs";
 import { openPages } from "./page.mjs";
-import { archiveRecord, checkKey, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
-import { report } from "./report.mjs";
-
-const finished = ({ outcome, publish, after }) =>
-  outcome?.state === "refused" || publish?.ended === "closed" || Boolean(after?.done);
+import { archiveRecord, checkKey, finished, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
+import { earlierRuns, report } from "./report.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
@@ -69,7 +66,8 @@ export async function openBoard(options = {}, outside = world) {
   };
 
   const pages = await openPages({ ...options, start,
-    report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }) });
+    report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }),
+    earlier: (key) => earlierRuns(root, key) });
   for (const key of await keptRuns(root)) {
     const page = pages.open(key);
     try {
