@@ -10,5 +10,7 @@ test("the template downloads what XWiki did not find when it installed the exten
     Could not validate integrity of download from file:///home/agent/a.pom: Checksum validation failed`;
   assert.deepEqual(missingArtifacts(logs),
     ["org.apache.httpcomponents:httpasyncclient:4.1.4:pom", "org.apache.httpcomponents:httpcore-nio:4.4.10:jar"]);
+  assert.deepEqual(missingArtifacts("Could not find artifact a.b:c:jar:tests:1.0 in maven-local"),
+    ["a.b:c:1.0:jar:tests"]);
   assert.deepEqual(missingArtifacts(""), []);
 });

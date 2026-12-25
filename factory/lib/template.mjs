@@ -68,8 +68,12 @@ const FORGET_ORIGINS = 'find "$HOME/.m2" -name _remote.repositories -delete';
  * as `dependency:get` wants them. Its extension manager and Maven do not always pick the same version of a library.
  */
 export const missingArtifacts = (logs) => [...new Set(
-  [...logs.matchAll(/Could not (?:transfer|find) artifact ([\w.-]+):([\w.-]+):([\w.-]+):([\w.-]+) (?:from|in)\b/g)]
-    .map(([, group, artifact, type, version]) => `${group}:${artifact}:${version}:${type}`))];
+  [...logs.matchAll(/Could not (?:transfer|find) artifact ([\w.-]+(?::[\w.-]+){3,4}) (?:from|in)\b/g)]
+    .map(([, name]) => {
+      const [group, artifact, type, ...rest] = name.split(":");
+      // A classifier comes before the version.
+      return [group, artifact, rest.at(-1), type, ...rest.slice(0, -1)].join(":");
+    }))];
 
 // What the builds leave that a stage must not start from: the extensions' own artifacts, which would hide its changes.
 const CLEAN = `
