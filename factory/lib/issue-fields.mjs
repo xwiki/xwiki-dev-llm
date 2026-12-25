@@ -1,5 +1,6 @@
 // What is missing or wrong in the fields of an issue: which corrections are possible, and how they reach JIRA.
 import { oneLine } from "./terminal.mjs";
+import { CREDIT } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 /** The fields a correction can replace: their name for the operator, and the one JIRA gives them. */
@@ -10,8 +11,8 @@ const FIELDS = {
   components: { label: "Component", id: "components" },
   labels: { label: "Labels", id: "labels", form: "text" },
 };
-/** Those that are known once the fix is merged. A value is a `name`, unless `form` says otherwise. */
-const CLOSING = {
+/** Those that are known once the issue can be closed. A value is a `name`, unless `form` says otherwise. */
+export const CLOSING = {
   fix: { label: "Fix version", id: "fixVersions" },
   tests: { label: "Tests", id: "customfield_10031", form: "value" },
   documentation: { label: "Documentation", id: "customfield_10270", single: true, form: "text" },
@@ -33,7 +34,6 @@ const RELATIONS = {
 };
 /** How an issue can be closed without a fix. */
 const RESOLUTIONS = ["Duplicate", "Solved By", "Cannot Reproduce", "Won't Fix", "Invalid"];
-const CREDIT = "PS: This comment was co-written with Claude Code.";
 
 const text = { type: "string" };
 const brief = { type: "string", maxLength: 160 };
@@ -53,7 +53,8 @@ export const ISSUE_FIELDS = object({
 
 /** How to close an issue that needs no fix; all empty for the others. */
 export const RESOLVE = object({ resolution: { type: "string", enum: ["", ...RESOLUTIONS] }, why: brief,
-  versions: list(text), assignee: text, comment: { type: "string", maxLength: 600 } });
+  versions: list(text), assignee: text, documentation: text, releaseNotes: text,
+  comment: { type: "string", maxLength: 600 } });
 
 const same = (one, two) => one.length === two.length && one.every((value) => two.includes(value));
 const names = (values) => values.join(", ") || "none";
@@ -101,7 +102,11 @@ export function fieldsToCorrect(issue, project, { corrections, links, descriptio
 }
 
 /** What JIRA could not take in how to close an issue that needs no fix; undefined when nothing is wrong. */
-export function problemWithResolving({ versions, assignee }, project, operator) {
+export function problemWithResolving({ resolution, why, versions, assignee, documentation, releaseNotes }, project,
+  operator) {
+  if (resolution && !why.trim()) return "In `closing`, say in `why` why the issue can be closed.";
+  const address = [documentation, releaseNotes].find((one) => one && !isAddress(one));
+  if (address) return `In \`closing\`, this is neither N/A nor an address: ${oneLine(address)}`;
   const odd = versions.find((one) => ![...project.versions, ...project.unreleased ?? []].includes(one));
   if (odd) return `JIRA has no version ${oneLine(odd)}, in \`closing\`.`;
   return assignee && assignee !== operator
@@ -109,7 +114,8 @@ export function problemWithResolving({ versions, assignee }, project, operator) 
 }
 
 /** The changes that close an issue that needs no fix, from the answer of Triage; none when it is not to be closed. */
-export function changesToResolve(issue, { resolution, why, versions, assignee, comment }) {
+export function changesToResolve(issue,
+  { resolution, why, versions, assignee, documentation, releaseNotes, comment }) {
   if (!resolution) return [];
   const changes = [];
   const propose = (field, from, to) => {
@@ -118,6 +124,8 @@ export function changesToResolve(issue, { resolution, why, versions, assignee, c
   };
   propose("fix", issue.fixVersions, [...new Set(versions)]);
   propose("assignee", [issue.assignee].filter(Boolean), [assignee].filter(Boolean));
+  propose("documentation", issue.documentation, [documentation].filter(Boolean));
+  propose("releaseNotes", issue.releaseNotes, [releaseNotes].filter(Boolean));
   if (comment.trim()) {
     const body = `${comment.trim()}\n\n${CREDIT}`;
     changes.push({ field: "comment", to: [body], text: `New comment: "${oneLine(body, 1000)}"` });

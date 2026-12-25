@@ -2,6 +2,8 @@
 import { readFile } from "node:fs/promises";
 import { oneLine } from "./terminal.mjs";
 
+/** Ends what the factory posts under the name of the operator. */
+export const CREDIT = "PS: This post was co-written with Claude Code.";
 /** A text that the operator reads before deciding. */
 export const brief = { type: "string", maxLength: 300 };
 export const BACKGROUND = { type: "string", maxLength: 600 };

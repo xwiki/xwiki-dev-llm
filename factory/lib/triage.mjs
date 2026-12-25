@@ -1,14 +1,15 @@
 // The Triage stage: what is known about an issue before any session, what the session is asked, and the verdict.
 // Whatever a script can check is decided here, not by the session.
 import { randomUUID } from "node:crypto";
-import { ISSUE_FIELDS, RESOLVE } from "./issue-fields.mjs";
+import { CLOSING, ISSUE_FIELDS, RESOLVE } from "./issue-fields.mjs";
 import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { BACKGROUND, PICTURE, brief, stageRules } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "assignee", "priority", "versions",
-  "components", "labels", "security", "comment", "issuelinks", "fixVersions"];
+  "components", "labels", "security", "comment", "issuelinks", "fixVersions",
+  CLOSING.documentation.id, CLOSING.releaseNotes.id];
 
 const text = { type: "string" };
 const yesNo = { type: "boolean" };
@@ -54,6 +55,8 @@ export async function readIssue(key, get = fetch) {
     priority: fields.priority?.name,
     affects: names(fields.versions),
     fixVersions: names(fields.fixVersions),
+    documentation: [fields[CLOSING.documentation.id]].filter(Boolean),
+    releaseNotes: [fields[CLOSING.releaseNotes.id]].filter(Boolean),
     components: names(fields.components),
     labels: fields.labels ?? [],
     restricted: Boolean(fields.security),
@@ -94,9 +97,9 @@ export function refusalFromFacts(issue, pullRequests, operator) {
 }
 
 /** Why the factory does not take the issue, from the session's answer; undefined when it can. */
-export function refusalFromAnswer({ problem, stillApplies, failingCheck, tier, closing }) {
-  if (closing?.resolution) return closing.why;
-  if (!stillApplies.answer) return `It no longer applies. ${problem}`;
+export function refusalFromAnswer({ stillApplies, failingCheck, tier, closing }) {
+  if (closing?.resolution) return closing.why.trim() || `It can be closed as ${closing.resolution}.`;
+  if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
   const cannot = isHigh(tier) && notTaken(tier.kinds);
   if (cannot) return `${cannot} ${tier.why}`;

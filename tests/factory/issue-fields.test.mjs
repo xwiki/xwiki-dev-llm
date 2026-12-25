@@ -189,15 +189,17 @@ test("an issue is closed once its fields are right, by the way JIRA offers", asy
 });
 
 test("an issue that needs no fix is closed after its comment, which is not sent twice", async () => {
-  const issue = { fixVersions: [], assignee: undefined };
+  const issue = { fixVersions: [], assignee: undefined, documentation: ["N/A"], releaseNotes: [] };
   const closing = { resolution: "Solved By", why: "See BLOG-2.", versions: ["3.0"], assignee: "op",
-    comment: "Solved by BLOG-2,\nin 3.0." };
+    documentation: "N/A", releaseNotes: "N/A", comment: "Solved by BLOG-2,\nin 3.0." };
   const project = { versions: ["2.0"], unreleased: ["3.0"] };
   assert.equal(problemWithResolving(closing, project, "op"), undefined);
   assert.match(problemWithResolving(closing, project, "other"), /`assignee`/);
   assert.match(problemWithResolving({ ...closing, versions: ["4.0"] }, project, "op"), /no version 4\.0/);
   assert.deepEqual(changesToResolve(issue, { ...closing, resolution: "" }), []);
+  assert.match(problemWithResolving({ ...closing, documentation: "later" }, project, "op"), /neither N\/A/);
   const changes = changesToResolve(issue, closing);
+  assert.deepEqual(changes.map(({ field }) => field), ["fix", "assignee", "releaseNotes", "comment", "resolution"]);
   const fields = { comment: { comments: [] }, issuelinks: [] };
   const sent = [];
   const request = async (url, { method, body }) => {
@@ -213,7 +215,8 @@ test("an issue that needs no fix is closed after its comment, which is not sent 
   };
   await correctIssue("BLOG-1", changes, { token: "secret", request });
   assert.deepEqual(sent, ["", "/comment", "/transitions"]);
-  assert.match(fields.comment.comments[0].body, /^Solved by BLOG-2[^]*co-written with Claude Code\.$/);
+  assert.match(fields.comment.comments[0].body,
+    /^Solved by BLOG-2[^]*PS: This post was co-written with Claude Code\.$/);
   await correctIssue("BLOG-1", changes, { token: "secret", request });
   assert.equal(sent.length, 3);
 });

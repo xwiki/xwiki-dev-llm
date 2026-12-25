@@ -24,7 +24,8 @@ const DONE = {
   failingCheck: { possible: true, how: "page test", needsUiTest: false },
   tier: { level: "low", why: "one page" },
   issueFields: { corrections: [], links: [], description: "" },
-  closing: { resolution: "", why: "", versions: [], assignee: "", comment: "" },
+  closing: { resolution: "", why: "", versions: [], assignee: "", documentation: "", releaseNotes: "",
+    comment: "" },
   needsAccess: [],
 };
 const BLOCKED = {
@@ -131,6 +132,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     allowAlways: async (entry) => seen.always.push(entry.site),
     readIssue: async () => issue && { key: KEY, title: "A bug", status: "Open", type: "Bug",
       priority: "Major", affects: ["2.0"], components: [], labels: [], links: [], fixVersions: [],
+      documentation: [], releaseNotes: [],
       ...issue },
     readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
       types: ["Bug"], priorities: ["Major"] }),
@@ -677,13 +679,13 @@ const SOLVED = { ...DONE, stillApplies: { answer: false, evidence: "A.java:63 re
   issueFields: { corrections: [], description: "",
     links: [{ relation: "relates to", key: "BLOG-9", why: "Solved it." }] },
   closing: { resolution: "Solved By", why: "Already fixed by BLOG-9, in 2.0.", versions: ["2.0"], assignee: "vmassol",
-    comment: "Fixed by BLOG-9, in 2.0." } };
-const RESOLVED = ["link", "fix", "assignee", "comment", "resolution"];
+    documentation: "N/A", releaseNotes: "N/A", comment: "Fixed by BLOG-9, in 2.0." } };
+const RESOLVED = ["link", "fix", "assignee", "documentation", "releaseNotes", "comment", "resolution"];
 
 test("an issue with nothing left to fix is closed in JIRA only as the operator chooses", async () => {
   for (const [answers, says, corrected, closed] of [
     [["a"], [], RESOLVED, "Solved By"],
-    [["s"], ["1 4"], ["link", "comment"], undefined],
+    [["s"], ["1 6"], ["link", "comment"], undefined],
     [["n"], [], [], undefined],
   ]) {
     const { seen, go } = play({ sessions: [{ answer: SOLVED }], me: "vmassol", answers, says });
@@ -691,7 +693,7 @@ test("an issue with nothing left to fix is closed in JIRA only as the operator c
     assert.match(seen.prompts[0], /"operator": "vmassol"/);
     assert.deepEqual(seen.questions, ["BLOG-272: close the issue in JIRA?"]);
     assert.ok(seen.said.includes("2. Fix version: none → 2.0."));
-    assert.ok(seen.said.includes("5. Close the issue, as Solved By. Already fixed by BLOG-9, in 2.0."));
+    assert.ok(seen.said.includes("7. Close the issue, as Solved By. Already fixed by BLOG-9, in 2.0."));
     assert.deepEqual(seen.corrected, corrected);
     assert.deepEqual(saved().outcome, { state: "refused", by: "factory", reason: "Already fixed by BLOG-9, in 2.0.",
       ...closed ? { closed } : {} });
@@ -716,6 +718,11 @@ test("a way to close an issue that JIRA cannot take goes back to the session", a
   assert.equal(await go(), 0);
   assert.match(seen.prompts[1], /JIRA has no version 9\.0/);
   assert.deepEqual(seen.corrected, RESOLVED);
+  // Without a reason, it must not pass for an issue to fix.
+  const silent = play({ sessions: [{ answer: { ...SOLVED, closing: { ...SOLVED.closing, why: " " } } },
+    { answer: SOLVED }], me: "vmassol", answers: ["n"] });
+  assert.equal(await silent.go({ restart: true }), 0);
+  assert.match(silent.seen.prompts[1], /say in `why`/);
 });
 
 test("the fields of an issue that the factory cannot take can be corrected too", async () => {

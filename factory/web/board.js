@@ -42,14 +42,18 @@ export function drawBoard(root, runs, el) {
   const row = (run, said) => {
     const link = el("a", run.title ?? "Its title was not read");
     link.href = `#${run.key}`;
-    return el("p", [toJira(el("a"), run.key), " ", link, said]);
+    const details = el("a", "Details");
+    details.href = link.href;
+    details.setAttribute("aria-label", `Details of ${run.key}`);
+    return el("p", [toJira(el("a"), run.key), " ", link, said, " ", details]);
   };
   // Why matters more than the rest for an issue that was not taken, so it is there without a click.
   const refused = done.filter(({ text }) => text === "not taken");
   const taken = done.filter((run) => !refused.includes(run));
   const ended = taken.length > 0 && el("details", [el("summary", `Finished (${taken.length})`),
     ...taken.map((run) => row(run, ` ${ENDS[run.text] ?? run.text}, ${mine(run)}`))]);
-  if (ended && open) ended.open = true;
+  // A short list hides nothing, unless the operator closed it.
+  if (ended) ended.open = open ?? taken.length <= 5;
   root.replaceChildren(...[
     el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
     waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),
