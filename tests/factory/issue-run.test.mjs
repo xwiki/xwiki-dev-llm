@@ -136,7 +136,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
       if (unwritten.length > 0) throw new Error(unwritten.shift());
       seen.corrected.push(...changes.map(({ field }) => field));
     },
-    openPullRequests: async () => pullRequests,
+    openPullRequests: async () => pullRequests.map((url) => ({ url, elsewhere: false })),
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
     takePatch: async (name) => name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
