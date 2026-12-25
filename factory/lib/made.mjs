@@ -84,7 +84,7 @@ export async function takeFiles(name, earlier, runner) {
     const { code, stdout } = await execIn(name, 'head -c "$2" "$HOME/files/$1"',
       { args: [file, String(MAX_FILE)] }, runner);
     if (code !== 0) left.push(`${file}: it could not be read`);
-    else if (earlier[file]?.equals(stdout)) continue;
+    else if (Object.hasOwn(earlier, file) && earlier[file].equals(stdout)) continue;
     else if (Object.keys(files).length === MAX_FILES) left.push(`${file}: there are too many files`);
     else files[file] = stdout;
   }

@@ -36,6 +36,10 @@ test("lists keep their numbers and what is in them, and a line break stays", () 
   assert.deepEqual(tags("- - -\n- a\n---"), ["ul", "hr"]);
 });
 
+test("a title keeps a # that is a part of it", () => {
+  assert.deepEqual(markdown("## About C#\n# Two ##"), [["h4", ["About C#"]], ["h4", ["Two"]]]);
+});
+
 test("any text is read to its end", () => {
   for (const text of ["", "```", "```\nx", "|", "| a\n|-", "- ", "-", ">", "    x", "- a\n\n\n", "  - a\n- b", "#",
     "**", "1) a\n   - b\n 2) c", "a\n    - b"]) {

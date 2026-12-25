@@ -5,7 +5,7 @@ const INLINE = new RegExp([/`([^`\n]+)`/, /\*\*(\S(?:[^*\n]*[^\s*])?)\*\*/,
   /(https:\/\/[^\s<>()`]*[^\s<>()`.,;:!?'"])/].map(({ source }) => source).join("|"));
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const ITEM = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
-const HEADING = /^#{1,6}\s+(.*?)\s*#*$/;
+const HEADING = /^#{1,6}\s+(.*?)(?:\s+#+)?\s*$/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const DIVIDER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 const isTable = (lines, i) => lines[i].includes("|") && lines[i + 1]?.includes("-") && DIVIDER.test(lines[i + 1])

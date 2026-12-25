@@ -20,6 +20,9 @@ test("only new or changed files are taken, and the operator knows of the others"
   assert.deepEqual(Object.entries(files).map(([name, content]) => [name, content.toString()]), [["new.html", "b"]]);
   assert.deepEqual(left, ["folder: it is not a file", "link.png: it is not a file",
     "caf\u00e9.png: its name is not accepted", ".hidden: its name is not accepted", "film.mov: it is too large"]);
+  // The name of a member that every object has.
+  const { files: named } = await takeFiles("factory-x", {}, box([["f", "constructor", "a"]]));
+  assert.deepEqual(Object.keys(named), ["constructor"]);
   const many = await takeFiles("factory-x", {}, box(Array.from({ length: 22 }, (_, i) => ["f", `${i}.png`, "a"])));
   assert.deepEqual([Object.keys(many.files).length, many.left.length], [20, 2]);
 });
