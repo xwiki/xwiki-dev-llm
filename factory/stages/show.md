@@ -8,14 +8,16 @@ What must hold:
 - Before you take a picture, read in the page itself the thing that must differ, in both XWikis, and see that it does. A picture of a page that did not load, or that still has the bug because of your content, proves nothing.
 - The picture shows the part of the page that matters, with enough around it to recognise where it is, and no more. No dialog, tour or message hides it.
 - One view is enough most of the time. Add another only for a change that the first cannot show, up to three.
+- When the bug is still there with the fix, whatever the content, do not look for a picture that hides it: say it in `wrong`. If there is then no difference to show, set `outcome` to `nothing`.
 - What the pictures cannot show is not forced: when users see no difference, set `outcome` to `nothing` and say why in `problem`.
 
-Source `~/env.sh`, then use `agent-browser`, whose `skills get core` explains it. The two sites have different ports, and a browser shares its cookies between ports: use one `--session` for each. Look at each picture before you answer. The `xwiki-capture-ui-change` skill has the traps of such captures; its set-up is done, and nobody is there to answer its questions. Save the pictures as PNG files in `~/shots`.
+Source `~/env.sh`, then use `agent-browser`, whose `skills get core` explains it. The two sites have different ports, and a browser shares its cookies between ports: use one `--session` for each. Look at each picture before you answer, as someone who uses the page every day would: is anything cut, overlapping, misaligned, unreadable, untranslated, broken or out of place? The `xwiki-capture-ui-change` skill has the traps of such captures; its set-up is done, and nobody is there to answer its questions. Save the pictures as PNG files in `~/shots`.
 
 The answer:
 
 - `problem`: empty, unless `outcome` is not `done`: then why there is nothing to show, or what stops you.
 - `views`: for each one, `title`, which names what is shown, in a few words; `look`, one sentence that says where to look and what differs; `before` and `after`, the names of the files in `~/shots`; `foundBefore` and `foundAfter`, what you read in the page, in the same terms for both.
-- `watchOut`: up to three things that look wrong with the fix, in what you saw. Say it when the XWiki without the fix has them too. Leave it empty when there is none.
+- `wrong`: what looks wrong in what you saw, the small things too, up to five. In `what`, say where it is and what you expected. `cause` is `before` when the XWiki without the fix has it too: look there before you answer. It is `fix` otherwise: the session that wrote the fix then corrects it, with your pictures at hand, and you are not there to explain. Leave out what you only suppose, and what comes from your content or from this set-up. Empty when there is none.
 - `needsAccess`: the sites that were refused and that you need, with `outcome` set to `blocked`.
 
+When `earlier` is there, the fix went back for what `sawWrong` lists, and `authorSays` is what its author answered. Look at each one again. Repeat it in `wrong` only when it is still there and the answer does not convince you.

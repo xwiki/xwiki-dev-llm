@@ -145,7 +145,7 @@ test("only the pictures of the fix as it is now are served", async () => {
     mkdirSync(join(folder, "shots"));
     for (const name of ["before.png", "after.png", "older.png"]) writeFileSync(join(folder, "shots", name), name);
     const view = { title: "Home", before: "before.png", after: "after.png" };
-    const answer = { outcome: "done", views: [view], watchOut: [] };
+    const answer = { outcome: "done", views: [view], wrong: [] };
     const record = { data: { stages: { show: { result: { answer } } } },
       path: (name) => join(folder, name), save: async () => {} };
     assert.equal((await fetch(`${term.url}before.png`)).status, 404);

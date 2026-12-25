@@ -22,19 +22,24 @@ export const SHOW_ANSWER = object({
   problem: brief,
   views: { type: "array", maxItems: 3, items: object({
     title: short, look: brief, before: picture, after: picture, foundBefore: brief, foundAfter: brief }) },
-  watchOut: { type: "array", items: brief, maxItems: 3 },
+  wrong: { type: "array", maxItems: 5, items: object({
+    cause: { type: "string", enum: ["fix", "before"] }, what: brief }) },
   needsAccess: { type: "array", items: object({ site: text, why: text }) },
 });
 
 const PORTS = { before: 8080, after: 8081 };
 
-/** What the session is asked, from the issue and what the Fix stage said. */
-export async function showPrompt({ issue, fix, version }) {
+/**
+ * What the session is asked, from the issue and what the Fix stage said. `told` is what an earlier session saw wrong,
+ * and sent back to the Fix stage, and `replies` what its author answered then.
+ */
+export async function showPrompt({ issue, fix, version, told = [], replies = [] }) {
   const { background, change, effect, watchOut } = fix;
+  const earlier = told.length > 0 ? { sawWrong: told, authorSays: replies } : undefined;
   const marker = `DATA-${randomUUID()}`;
   const sites = Object.entries(PORTS).map(([state, port]) => `- \`${state}\`: http://localhost:${port}/xwiki/`);
   return `${await stageRules("show")}\nThe two XWikis, in version ${version}:\n\n${sites.join("\n")}\n\n${marker}\n${
-    JSON.stringify({ issue, fix: { background, change, effect, watchOut } }, null, 2)}\n${marker}\n`;
+    JSON.stringify({ issue, fix: { background, change, effect, watchOut }, earlier }, null, 2)}\n${marker}\n`;
 }
 
 /** Whether users may see the fix: it changes a page or a style, or needs a test in a browser. */
@@ -118,11 +123,25 @@ export async function keepPictures(folder, pictures) {
   for (const [file, content] of Object.entries(pictures)) await writeFile(join(folder, file), content);
 }
 
-/** What was shown of the fix that `data` has, as `{ views, watchOut, nothing, failed }`; undefined when not tried. */
+/** Puts the pictures kept in `folder` in `~/shots` of the sandbox `name`, for the session that corrects the fix. */
+export async function sendPictures(name, folder, views, runner) {
+  for (const file of picturesOf(views)) {
+    const { code, stderr } = await execIn(name, 'mkdir -p "$HOME/shots" && cat > "$HOME/shots/$1"',
+      { args: [file], input: await readFile(join(folder, file)) }, runner);
+    if (code !== 0) throw new Error(`A picture could not be sent to ${name}: ${stderr.trim()}`);
+  }
+}
+
+/**
+ * What was shown of the fix that `data` has; undefined when not tried. `wrong` is what looked wrong because of the
+ * fix, and `old` what did without it too.
+ */
 export function shown({ stages }) {
   const { answer, failed } = stages?.show?.result ?? {};
-  if (failed) return { views: [], watchOut: [], failed };
+  if (failed) return { views: [], wrong: [], old: [], failed };
   if (!answer) return undefined;
-  const { outcome, problem, views, watchOut } = answer;
-  return { views: outcome === "done" ? views : [], watchOut, nothing: outcome === "nothing" ? problem : undefined };
+  const { outcome, problem, views, wrong = [] } = answer;
+  const of = (origin) => wrong.filter(({ cause }) => cause === origin).map(({ what }) => what);
+  return { views: outcome === "done" ? views : [], wrong: of("fix"), old: of("before"),
+    nothing: outcome === "nothing" ? problem : undefined };
 }

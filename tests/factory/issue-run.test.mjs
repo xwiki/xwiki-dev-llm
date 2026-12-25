@@ -74,7 +74,7 @@ const GREEN = { checks: ["Build passes."], log: "maven" };
 const VIEW = { title: "The home page", look: "The button is gone.", before: "before.png", after: "after.png",
   foundBefore: "A button", foundAfter: "None" };
 const SHOWN = "The button is gone. ![before](shots/before.png) ![after](shots/after.png)";
-const VIEWED = { outcome: "done", problem: "", watchOut: [], needsAccess: [], views: [VIEW] };
+const VIEWED = { outcome: "done", problem: "", wrong: [], needsAccess: [], views: [VIEW] };
 
 let root;
 beforeEach(() => {
@@ -104,7 +104,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
-    shows: [], sites: [], attached: [], uploaded: [] };
+    shows: [], sites: [], pictures: [], attached: [], uploaded: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -119,7 +119,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
         discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2 },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2, attempts: 2 },
-        show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2 },
+        show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2, rounds: 2 },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
         publish: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 },
         close: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 } },
@@ -235,6 +235,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], me, 
     },
     takePictures: async (name, views) => Object.fromEntries(views.flatMap(({ before, after }) =>
       [[before, Buffer.from("without")], [after, Buffer.from("with")]])),
+    sendPictures: async (name, folder, views) => seen.pictures.push([name, folder, views.length]),
     attachToIssue: async (key, name, content) => {
       if (unattached.length > 0) throw new Error(unattached.shift());
       seen.attached.push([key, name, content.toString()]);
@@ -512,13 +513,63 @@ test("without a picture, the operator is told why and reviews the fix in full", 
   }
 });
 
-test("what looks wrong in XWiki needs a full review, and nothing to see does not", async () => {
-  const run = (answer) => started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["q"], ...ONCE,
-    shows: [{ answer }] });
-  await run({ watchOut: ["The title is cut."] });
-  assert.deepEqual(saved().look, ["Something looked wrong in XWiki when the screenshots were taken."]);
+const CUT = { cause: "fix", what: "The title is cut." };
+const OLD = { cause: "before", what: "The menu has no icon." };
+/** A run whose fixes are `patches`, and what each look at them in XWiki says. */
+const looked = (patches, answers, more) => started({ sessions: [{ answer: DONE }], reviews: ["q"], ...ONCE, patches,
+  shows: answers.map((answer) => ({ answer })), ...more });
+
+test("what looks wrong because of the fix is corrected, with the pictures, before the operator sees it", async () => {
+  const { seen } = await looked(["one", "two"], [{ wrong: [CUT, OLD] }, { wrong: [OLD] }]);
+  assert.deepEqual(seen.sites, ["one", "two"]);
+  assert.match(seen.prompts.at(-1), /took the screenshots[^]*- The title is cut\./);
+  assert.doesNotMatch(seen.prompts.at(-1), /no icon/);
+  assert.deepEqual(seen.pictures, [["factory-blog-272-fix", join(root, "runs", KEY, "shots"), 1]]);
+  assert.equal(seen.critiques.length, 2);
+  assert.match(seen.shows[1].prompt, /"sawWrong": \[\s*"The title is cut\."/);
+  // What was there before the fix is told, and is no reason to look at the code.
+  assert.deepEqual(saved().look, []);
+  assert.match(seen.said.join("\n"), /In XWiki, without the fix too: The menu has no icon\./);
+});
+
+test("the operator gets what still looks wrong after two corrections, or what the author refuses", async () => {
+  const wrong = { wrong: [CUT] };
+  const why = ["Something still looks wrong with the fix in XWiki."];
+  const twice = await looked(["one", "two", "three"], [wrong, wrong, wrong]);
+  assert.deepEqual([twice.seen.shows.length, saved().look], [3, why]);
   rmSync(join(root, "runs"), { recursive: true, force: true });
-  const { seen } = await run({ outcome: "nothing", problem: "It is only in the logs.", views: [] });
+  // The fix did not change: there is nothing new to look at.
+  const refused = await looked(["one", "one"], [wrong]);
+  assert.deepEqual([refused.seen.shows.length, saved().look], [1, why]);
+  assert.match(refused.seen.said.join("\n"), /In XWiki: The title is cut\./);
+});
+
+test("the next pictures come with the author's answer, even when the reviewer sent the fix back since", async () => {
+  const reply = (comment) => ({ answer: { ...FIXED, replies: [{ comment, reply: `About ${comment}` }] } });
+  const { seen } = await looked(["one", "two", "three"], [{ wrong: [CUT] }, {}], {
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }, reply("the title"), reply("the name")],
+    critiques: [{}, { findings: [finding("nit", "name")] }] });
+  assert.equal(seen.shows.length, 2);
+  assert.match(seen.shows[1].prompt, /"authorSays": \[[^\]]*About the title/);
+  assert.doesNotMatch(seen.shows[1].prompt, /About the name/);
+});
+
+test("what the operator sends back can be corrected as often again", async () => {
+  const wrong = { wrong: [CUT] };
+  const { seen } = await looked(["1", "2", "3", "4", "5"], [wrong, wrong, wrong, wrong, {}],
+    { reviews: ["s", "Rename it", "q"] });
+  assert.equal(seen.shows.length, 5);
+  assert.deepEqual(saved().look, []);
+});
+
+test("the pictures of an older version of the factory are taken again", async () => {
+  await looked(["one"], [{ wrong: undefined, watchOut: ["Cut"] }]);
+  const { seen } = await started({ reviews: ["q"] });
+  assert.equal(seen.shows.length, 1);
+});
+
+test("nothing to see needs no full review", async () => {
+  const { seen } = await looked(["one"], [{ outcome: "nothing", problem: "It is only in the logs.", views: [] }]);
   assert.deepEqual(saved().look, []);
   assert.match(seen.said.join("\n"), /None: It is only in the logs/);
 });
