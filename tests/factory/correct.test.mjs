@@ -204,6 +204,22 @@ test("what a stage is told is corrected once the error is seen again, and until 
   assert.doesNotMatch(seen.sent.body, /these fail/);
 });
 
+test("a run that fails does not leave the other one behind", async () => {
+  let ended = false;
+  const { seen, kept, go } = correct({ ...TOLD, proofs: [GREEN], more: { replay: async ({ file, costs }) => {
+    if (file === "without") return { again: "yes", why: "" };
+    if (file === "with-1-1") throw new Error("The session ended early");
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    costs.costUsd += 0.5;
+    ended = true;
+    return { again: "no", why: "" };
+  } } });
+  assert.match((await go()).stopped, /ended early/);
+  assert.equal(ended, true);
+  assert.equal(kept().costUsd, 1.5);
+  assert.equal(seen.sent, undefined);
+});
+
 test("without the error in a new run, no session corrects what the stage is told", async () => {
   for (const judged of ["no", "unsure"]) {
     const { seen, go } = correct({ ...TOLD, judged: [judged] });

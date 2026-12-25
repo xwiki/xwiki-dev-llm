@@ -231,8 +231,12 @@ export async function correctFinding({ root, config, started, number }, outside)
             if (proof.problem) return proof.problem;
             if (stage) {
               round += 1;
-              const changed = await Promise.all(Array.from({ length: TIMES }, (_, i) =>
+              // Each is waited for, even when another one failed: it costs, and nothing else may start meanwhile.
+              const ended = await Promise.allSettled(Array.from({ length: TIMES }, (_, i) =>
                 again(`with-${round}-${i + 1}`, base, patch)));
+              const broken = ended.find(({ status }) => status === "rejected");
+              if (broken) throw broken.reason;
+              const changed = ended.map(({ value }) => value);
               const wrong = changed.find((judged) => judged.again !== "no");
               if (wrong) {
                 return `The stage was run again ${TIMES} times on ${finding.issues[0]} with your change. ${

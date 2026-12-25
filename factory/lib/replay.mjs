@@ -50,6 +50,14 @@ export async function writeRules({ checkout, base, patch, folder }, runner = run
   }
 }
 
+/** Why the stage of `finding` cannot run again on its first issue; undefined when it can. */
+export async function whyNoReplay(root, { stage, issues: [key] }) {
+  const folder = join(root, "runs", key);
+  if (!existsSync(join(folder, "checkout"))) return `The code that the run on ${key} worked on is no longer there.`;
+  const { plan } = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
+  return stage === "fix" && plan ? "A fix that had a plan cannot be run again yet." : undefined;
+}
+
 /**
  * Runs the stage of `finding` again on its first issue, with the rules of the folder `rules`. Another session, which is
  * not told whose rules they are, then says whether the answer has the problem `again`. Resolves to what it says. `file`
@@ -59,9 +67,9 @@ export async function replay({ root, config, finding, rules, folder, file, costs
   const { stage, issues: [key] } = finding;
   const past = (name) => join(root, "runs", key, name);
   const checkout = past("checkout");
-  if (!existsSync(checkout)) throw new Error(`The code that the run on ${key} worked on is no longer there.`);
-  const { stages, started, publish, plan } = JSON.parse(await readFile(past("run.json"), "utf8"));
-  if (stage === "fix" && plan) throw new Error("A fix that had a plan cannot be run again yet.");
+  const refusal = await whyNoReplay(root, finding);
+  if (refusal) throw new Error(refusal);
+  const { stages, started, publish } = JSON.parse(await readFile(past("run.json"), "utf8"));
   const [project] = key.split("-");
   const known = { issue: JSON.parse(await readFile(past("issue.json"), "utf8")),
     triage: stages.triage?.result?.answer, reproduce: stages.reproduce?.result?.answer,

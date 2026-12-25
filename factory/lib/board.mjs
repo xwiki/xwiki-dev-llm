@@ -6,6 +6,7 @@ import { isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
 import { archiveRecord, checkKey, finished, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
+import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { notify } from "./terminal.mjs";
 
@@ -115,7 +116,8 @@ export async function openBoard(options = {}, outside = world) {
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       const found = await learned(root, limits);
       for (const one of found.done.flatMap(({ findings }) => findings)) {
-        one.correctable = Boolean(limits.correct) && !whyNot(one);
+        one.correctable = Boolean(limits.correct) && !whyNot(one)
+          && (one.where !== "rules" || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
       }
       return { ...found, learning, correcting, refused };
     } },

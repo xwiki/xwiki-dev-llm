@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { replay, writeRules } from "../../factory/lib/replay.mjs";
+import { replay, whyNoReplay, writeRules } from "../../factory/lib/replay.mjs";
 
 const FINDING = { stage: "triage", issues: ["BLOG-1"], title: "It asks for a plugin", said: "Install it",
   evidence: "It is there", change: "Tell it to look", proof: "No plugin" };
@@ -100,6 +100,7 @@ test("the Fix stage starts from the test of the bug, and what cannot be run agai
   assert.deepEqual(patches, ["the test"]);
   assert.match(asked[0].prompt, /"triage": \{\n +"cause": "C"/);
   assert.match((await again(fix, [], { plan: {} })).error, /had a plan/);
+  assert.equal(await whyNoReplay(root, FINDING), undefined);
   const cut = await again(FINDING, [{ status: "time cap", costUsd: undefined }]);
   assert.match(cut.error, /time cap/);
   assert.equal(cut.costs.costUsd, 3);

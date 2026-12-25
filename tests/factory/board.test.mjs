@@ -288,7 +288,9 @@ test("a finding is corrected when the operator asks, one at a time, and the page
   mkdirSync(folder, { recursive: true });
   const finding = { number: 1, issues: [], where: "program", check: { verdict: "confirmed" } };
   writeFileSync(join(folder, "review.json"), JSON.stringify({ started, ended: started, runs: [],
-    findings: [finding, { ...finding, number: 2, where: "rules" }] }));
+    findings: [finding, { ...finding, number: 2, where: "rules" },
+      // Its button would always be refused: the code of that run is gone.
+      { ...finding, number: 3, where: "rules", stage: "triage", issues: ["BLOG-9"] }] }));
   const told = [];
   const limits = { model: "m", budgetUsd: 1, minutes: 1 };
   await open({ learn: { read: limits, check: limits, correct: limits }, told });
@@ -303,7 +305,7 @@ test("a finding is corrected when the operator asks, one at a time, and the page
   await atWork();
   const { done: [{ findings }], correcting, refused } = await read();
   assert.deepEqual([findings.map((one) => one.correctable), correcting, refused],
-    [[true, false], { started, number: 1 }, undefined]);
+    [[true, false, false], { started, number: 1 }, undefined]);
   await post("correct", { started, number: 1 });
   await post("learn", {});
   sessions.shift()();
