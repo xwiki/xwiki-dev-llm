@@ -176,14 +176,17 @@ export function modulesOf(changes, exists) {
 
 /**
  * The unit tests that a change adds, as `{ class, method }`, without those of `proven`. The names come from the text
- * of the change, so some may be helpers: only a report tells what is a test.
+ * of the change, so some may be helpers: only a report tells what is a test. One whose signature changed is not new.
  */
 export function addedTests(changes, proven) {
-  return changes.flatMap(({ path, status, added }) => {
+  const methodsOf = (lines) =>
+    lines.map((line) => /^\s*(?:(?:public|protected|final)\s+)*void\s+(\w+)\s*\(/.exec(line)?.[1]).filter(Boolean);
+  return changes.flatMap(({ path, status, added, removed }) => {
     const name = /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".");
     if (!name || status === "D" || isFunctional(path)) return [];
-    const methods = added.map((line) => /^\s*(?:(?:public|protected|final)\s+)*void\s+(\w+)\s*\(/.exec(line)?.[1]);
-    return [...new Set(methods.filter(Boolean))].map((method) => ({ class: name, method }));
+    const older = methodsOf(removed);
+    return [...new Set(methodsOf(added))].filter((method) => !older.includes(method))
+      .map((method) => ({ class: name, method }));
   }).filter((test) => !proven.some(({ class: name, method }) => name.split("$")[0] === test.class
     && method === test.method));
 }

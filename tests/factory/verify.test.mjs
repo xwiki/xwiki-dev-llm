@@ -192,6 +192,12 @@ test("the new unit tests are found, without those already proven nor the functio
   assert.deepEqual(testFiles(changes), ["ui/src/test/java/a/B.java", IT, "ui/pom.xml"]);
 });
 
+test("a test whose signature changed is not a new one", () => {
+  const lines = { removed: ["    void one(String a) throws Exception"],
+    added: ["    void one(String a, String b) throws Exception", "    void two()"] };
+  assert.deepEqual(addedTests([change("ui/src/test/java/a/B.java", lines)], []), [{ class: "a.B", method: "two" }]);
+});
+
 test("each new test must fail without the fix, or say what it keeps", async () => {
   const tests = ["one", "two", "setUp"].map((method) => ({ class: "a.B", method }));
   const FAILURE = '<failure type="x" message="y"/>';
