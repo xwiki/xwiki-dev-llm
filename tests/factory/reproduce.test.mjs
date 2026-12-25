@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { readReports } from "../../factory/lib/maven.mjs";
 import { checkRed, judgeRed, problemWithFiles } from "../../factory/lib/reproduce.mjs";
-import { checkDigest, templateName } from "../../factory/lib/template.mjs";
+import { imagesFor } from "../../factory/lib/sandbox.mjs";
+import { checkDigest, templateName, toolsFor } from "../../factory/lib/template.mjs";
 
 const CLASS = "org.xwiki.contrib.blog.ManageCategoriesPageTest";
 const TEST = { module: "application-blog-ui", class: CLASS, method: "delete" };
@@ -111,6 +113,18 @@ test("the template's name follows what it is made from, and a wrong download is 
   assert.equal(await templateName(blog), await templateName({ ...blog, run: {} }));
   assert.notEqual(await templateName(blog), await templateName({ repositories: { JIRA: "xwiki-contrib/jira" } }));
   assert.throws(() => checkDigest("java", Buffer.from("x"), "00"), /java has the SHA-256 2d711642b726/);
+});
+
+test("each kind of processor has its tools and its images, and one without tools is refused", async () => {
+  const [arm, intel] = [await toolsFor("arm64"), await toolsFor("x64")];
+  assert.deepEqual(Object.keys(intel), Object.keys(arm));
+  assert.deepEqual(intel.maven, arm.maven);
+  for (const tool of ["java", "node"]) assert.match(intel[tool].url, /[-_]x64[_.]/);
+  await assert.rejects(toolsFor("ia32"), /no Java and no Node for the processor of this machine \(ia32\)/);
+  const { images } = JSON.parse(await readFile(new URL("../../factory/config.json", import.meta.url)));
+  assert.equal(imagesFor(images, "x64")[0], "selenium/standalone-firefox:latest");
+  assert.equal(imagesFor(images, "arm64")[0], "seleniarm/standalone-firefox:latest");
+  assert.notEqual(await templateName({ repositories: {} }, "x64"), await templateName({ repositories: {} }, "arm64"));
 });
 
 test("another new test may fail too, but no other one", () => {

@@ -12,13 +12,26 @@ import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
 const FILES = ["tools.json", "env.sh", "settings.xml"];
 const read = (file) => readFile(new URL(`../template/${file}`, import.meta.url));
 
+/** What differs from `tools.json`, which is for ARM, on a machine whose processor is `arch`; empty for ARM. */
+async function otherTools(arch) {
+  if (arch === "arm64") return "";
+  return read(`tools.${arch}.json`).catch(() => {
+    throw new Error(`The factory has no Java and no Node for the processor of this machine (${arch})`);
+  });
+}
+
+/** The tools to download, by name, for a machine whose processor is `arch`. */
+export const toolsFor = async (arch = process.arch) =>
+  ({ ...JSON.parse(await read("tools.json")), ...JSON.parse(await otherTools(arch) || "{}") });
+
 /**
  * The template's name. It changes with what the template is made from, so that a stage cannot start from one
  * made for another configuration.
  */
-export async function templateName({ repositories, templateTests = {} }) {
+export async function templateName({ repositories, templateTests = {} }, arch = process.arch) {
   const hash = createHash("sha256");
   for (const file of FILES) hash.update(await read(file)).update("\0");
+  hash.update(await otherTools(arch));
   hash.update(JSON.stringify([repositories, templateTests]));
   return `xwiki-factory:${hash.digest("hex").slice(0, 12)}`;
 }
@@ -77,7 +90,7 @@ export async function buildTemplate(config, { root, say, checkout }) {
   const template = await templateName(config);
   const downloads = join(root, "downloads");
   await mkdir(downloads, { recursive: true });
-  const tools = Object.entries(JSON.parse(await read("tools.json")));
+  const tools = Object.entries(await toolsFor());
   say("Downloading Java, Maven and Node…");
   const archives = await Promise.all(tools.map(([name, tool]) => archive(name, tool, downloads)));
 
