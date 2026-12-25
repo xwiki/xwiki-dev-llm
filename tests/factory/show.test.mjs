@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { mayShow, problemWithViews, sendPictures, shown, startSites, takePictures } from "../../factory/lib/show.mjs";
+import {
+  mayShow, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
+} from "../../factory/lib/show.mjs";
 
 const HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const png = (text) => Buffer.concat([HEADER, Buffer.from(text.padEnd(9))]);
@@ -63,10 +65,15 @@ test("the pictures go in the sandbox that corrects the fix", async () => {
 test("what looks wrong is told apart by its cause", () => {
   const wrong = [{ cause: "fix", what: "Cut" }, { cause: "before", what: "No icon" }];
   const data = (result) => ({ stages: { show: { result } } });
-  const { wrong: mine, old } = shown(data({ answer: { ...DONE, wrong } }));
-  assert.deepEqual([mine, old], [["Cut"], ["No icon"]]);
+  const { wrong: mine, old, notThere } = shown(data({ answer: { ...DONE, wrong, notThere: ["Raw HTML"] } }));
+  assert.deepEqual([mine, old, notThere], [["Cut"], ["No icon"], ["Raw HTML"]]);
   assert.deepEqual(shown(data({ failed: "No build" })), { views: [], wrong: [], old: [], failed: "No build" });
   assert.equal(shown(data()), undefined);
+});
+
+test("the session is told of the defects that the author of the fix supposes, to look for them", async () => {
+  const fix = { background: "", change: "", effect: "", watchOut: [], otherDefects: "Raw HTML in the title" };
+  assert.match(await showPrompt({ issue: {}, fix, version: "14.10.20" }), /"otherDefects": "Raw HTML in the title"/);
 });
 
 /** Plays the steps of the set-up: `results` holds what each one gives, by its first argument. */

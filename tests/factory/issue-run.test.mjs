@@ -94,7 +94,8 @@ const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"),
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], mentions = [], me, config = {},
-  files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], reviews = ["a"], edits = "", comments = [],
+  files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], unnamed = [], reviews = ["a"], edits = "",
+  comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
@@ -223,6 +224,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     sendImages: async () => {
       seen.images += 1;
     },
+    problemWithNames: async () => unnamed.shift(),
     verify: async (name, options) => {
       assert.equal(name, "factory-blog-272-check");
       seen.verified.push(options);
@@ -892,6 +894,25 @@ test("a fix that weakens a test is refused before any build, and a red one goes 
   assert.match(seen.prompts[3], /The Reproduce test changed/);
   assert.match(seen.prompts[4], /Tests fail: a\.B#delete/);
   assert.equal(seen.verified.length, 2);
+});
+
+test("a functional test that does not exist goes back to the session before any build", async () => {
+  const { seen, go } = accepted({ unnamed: ["There is no test AllIT$XIT in a. It has: AllIT$NestedXIT."] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /It has: AllIT\$NestedXIT/);
+  assert.equal(seen.verified.length, 1);
+});
+
+test("the functional tests run again only when something else than a unit test changed since", async () => {
+  const unit = change("a/src/test/java/A2Test.java", "A");
+  const red = { problem: "Tests fail: a.B#delete", checks: [], log: "" };
+  const other = [FIX[0], { ...FIX[1], id: "other" }];
+  const { seen, go } = accepted({ fixes: [FIX, FIX, [...FIX, unit], other], verified: [red],
+    reviews: ["s", "Add a test", "s", "Rename it", "a"] });
+  assert.equal(await go(), 0);
+  // The first one was red, so it had to run again.
+  assert.deepEqual(seen.verified.map(({ functionalTests }) => functionalTests.length), [1, 1, 0, 1]);
+  assert.equal(seen.images, 3);
 });
 
 const PLANNED = { outcome: "done", problem: "", change: "Keeps the order", risk: "Posts lose a category",

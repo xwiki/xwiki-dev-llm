@@ -35,7 +35,7 @@ The operator reads these fields first, written as the last section says, in one 
 The other fields are the evidence, for a developer. Keep them short too:
 
 - `approach`: the approach, with files and lines, and the one you rejected and why.
-- `otherDefects`: problems you met and did not fix; empty when none.
+- `otherDefects`: problems you met and did not fix, each with where you saw it: in the code, in a test or on a running XWiki. Empty when none.
 - `affects`: the oldest release with the faulty code, such as `9.4`, only if you found that it is older than what the issue and Triage say; empty otherwise. The release tags of the repository are there to check it.
 - `replies`: for each request of the review, the request in a few words, and what you did about it. Empty when there was no review.
 - `design`: what makes this code fragile or hard to test, and what would solve it; empty when nothing does.

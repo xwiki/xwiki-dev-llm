@@ -40,7 +40,7 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
     const old = (reviewer?.findings ?? []).filter(({ severity }) => severity === "existing");
     const facts = { checks, reviewerFindings: findingsText(openFindings(reviewer?.findings)),
       wrongBeforeTheFix: findingsText(old),
-      inXWiki: seen && { wrongWithTheFix: seen.wrong, wrongBeforeTheFix: seen.old },
+      inXWiki: seen && { wrongWithTheFix: seen.wrong, wrongBeforeTheFix: seen.old, notThere: seen.notThere },
       reviewerChecked: reviewer?.covered, project, ...known };
     parts.push(`${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}`);
     if (known) parts.push("You did not write this fix yourself: what its author said of it is in the data.");
