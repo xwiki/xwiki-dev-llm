@@ -186,7 +186,8 @@ export function addedTests(changes, proven) {
     if (!name || status === "D" || isFunctional(path)) return [];
     const [older, newer] = [methodsOf(removed), methodsOf(added)];
     const times = (methods, method) => methods.filter((one) => one === method).length;
-    // One that is there as often as before only changed its signature. Once more, and it is an overload.
+    // One that is there as often as before only changed its signature. Once more, and it is an overload. The
+    // reports do not tell overloads apart: they are judged together.
     return [...new Set(newer)].filter((method) => times(newer, method) > times(older, method))
       .map((method) => ({ class: name, method }));
   }).filter((test) => !proven.some(({ class: name, method }) => name.split("$")[0] === test.class
