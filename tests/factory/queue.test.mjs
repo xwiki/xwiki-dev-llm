@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { takeTurn, withClones } from "../../factory/lib/queue.mjs";
+import { takeTurn, turnOf, withClones } from "../../factory/lib/queue.mjs";
 
 let root;
 beforeEach(() => {
@@ -57,6 +57,13 @@ test("a triage goes first, then what is nearest to its end", async () => {
   a.end();
   await Promise.all([first, ...others]);
   assert.deepEqual(seen.slice(2), ["triage 4", "review 2", "fix 1", "fix 3", "reproduce 0"]);
+});
+
+test("a fix that was sent back goes before the first fix of another issue", () => {
+  assert.equal(turnOf("fix", {}), "fix");
+  assert.equal(turnOf("fix", { reviewer: { findings: [], rounds: 1 } }), "review");
+  assert.equal(turnOf("fix", { reviewer: { rounds: 1 }, publish: { url: "https://github.com/a/b/pull/1" } }), "respond");
+  assert.equal(turnOf("reproduce", { reviewer: { rounds: 1 } }), "reproduce");
 });
 
 test("one that leaves or fails does not hold the others up", async () => {

@@ -19,7 +19,7 @@ import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
-import { takeTurn, withClones } from "./queue.mjs";
+import { takeTurn, turnOf, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
@@ -684,7 +684,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     state.attempts += 1;
     await record.save();
     return stage({ term, record, config }, outside);
-  }, { term, label, id }, outside);
+  }, { term, label, turn: turnOf(id, data) }, outside);
   if (!result.stopped) state.result = result;
   await record.save();
   if (result.stopped && id === "fix" && mustPlan(data)) term.step(`Fix: ${result.stopped}`);
@@ -1623,7 +1623,7 @@ async function closeOut({ term, record, config }, outside) {
 }
 
 /** Does the work of a stage when its turn comes. */
-async function atWork(action, { term, label, id }, outside) {
+async function atWork(action, { term, label, turn }, outside) {
   let told = false;
   const { result, left } = await takeTurn(async () => {
     term.working?.(true);
@@ -1632,7 +1632,7 @@ async function atWork(action, { term, label, id }, outside) {
     } finally {
       term.working?.(false);
     }
-  }, { root: outside.root, stage: id, wait: async (ready) => {
+  }, { root: outside.root, stage: turn, wait: async (ready) => {
     if (!told) term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
     told = true;
     return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
