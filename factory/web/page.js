@@ -571,11 +571,14 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
   function showLearned() {
     clearTimeout(reading);
     read("#past", "learned", (data) => {
-      drawLearned($("learned"), data, { el, explain, ask: async () => {
-        await fetch("learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const send = async (name, body) => {
+        await fetch(name, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body) });
         showLearned();
-      } });
-      if (data.learning) reading = setTimeout(showLearned, 5000);
+      };
+      drawLearned($("learned"), data, { el, explain, ask: () => send("learn", {}),
+        correct: (finding) => send("correct", finding) });
+      if (data.learning || data.correcting) reading = setTimeout(showLearned, 5000);
     });
   }
   function showPast() {

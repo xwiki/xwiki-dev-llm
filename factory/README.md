@@ -109,7 +109,11 @@ When an issue ends and five of them wait for it, the factory reviews its own run
 
 *What the factory can do better*, in *Past issues*, lists what is left, with the words that were wrong, what shows it, the change that would prevent it and how to prove that change. **Nothing is changed by itself**: what to do about a finding is up to you. A rule on XWiki that was missing belongs in the plugin's knowledge base, through its own process, and never in the factory.
 
-**Review them now** does it without waiting for five. A review takes some minutes and you can go on working meanwhile. If one stops, for example at its cost cap, the page says why and the next one waits for your click. `learn` in `config.json` has the number of issues, the models and the caps; without its `every`, none starts by itself. Everything is kept in the folder `reviews`, next to `runs`.
+**Correct it, and open the pull request**, on a confirmed finding about the factory's program, has a session make the smallest change, with a test. In a new sandbox, the factory then checks that all the tests pass, and that the new one fails without the change. The pull request goes out under your name, says what was run, and warns you when the change touches a check of the factory, an older test or what a session is told. You merge it: none of its code runs on your machine before. There is one at a time, so merge or close it before the next. The session cannot change what keeps a sandbox closed, nor `config.json`. A finding about what a session is told has no such button yet: no test proves it.
+
+The factory never opens such a pull request without your click. The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) asks a forum agreement and the bot's account for an agent that acts without a human triggering each action.
+
+**Review them now** does it without waiting for five. A review takes some minutes and you can go on working meanwhile. If one stops, for example at its cost cap, the page says why and the next one waits for your click. `learn` in `config.json` has the number of issues, the models and the caps, the corrections included; without its `every`, none starts by itself. Everything is kept in the folder `reviews`, next to `runs`.
 
 ## When a stage needs a site that is closed
 

@@ -1,5 +1,6 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
 import { join } from "node:path";
+import { correctFinding } from "./correct.mjs";
 import { runIssue, world } from "./issue-run.mjs";
 import { isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
@@ -17,7 +18,7 @@ export async function openBoard(options = {}, outside = world) {
   let learning = false;
   /** Reviews the runs that wait for it, unless it is under way. The operator can go on meanwhile. */
   const learn = async () => {
-    if (learning) return;
+    if (learning || correcting) return;
     learning = true;
     let end;
     try {
@@ -30,6 +31,26 @@ export async function openBoard(options = {}, outside = world) {
       if (error.code !== "BUSY") end = `The past issues could not be reviewed: ${error.message}`;
     } finally {
       learning = false;
+    }
+    if (end) await (options.tell ?? notify)(end);
+  };
+  // The finding that is being corrected, and why the last one asked for could not be.
+  let correcting;
+  let refused;
+  /** Corrects a finding of a review, one at a time. */
+  const correct = async ({ started, number }) => {
+    if (learning || correcting) return;
+    correcting = { started, number };
+    refused = undefined;
+    let end;
+    try {
+      const { url } = await correctFinding({ root, limits: limits.correct, started, number }, outside);
+      end = url ? `The correction of the factory is ready for you: ${url}`
+        : "The correction of the factory stopped. See Past issues.";
+    } catch (error) {
+      refused = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
+    } finally {
+      correcting = undefined;
     }
     if (end) await (options.tell ?? notify)(end);
   };
@@ -90,7 +111,9 @@ export async function openBoard(options = {}, outside = world) {
   };
 
   const pages = await openPages({ ...options, start,
-    ...limits && { learn, learned: async () => ({ ...await learned(root, limits), learning }) },
+    ...limits && { learn, correct: limits.correct && correct,
+      learned: async () => ({ ...await learned(root, limits), learning, correcting, refused,
+        corrects: Boolean(limits.correct) }) },
     report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }),
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),

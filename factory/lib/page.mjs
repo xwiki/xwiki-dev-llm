@@ -308,11 +308,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
  * operator types, and resolves to what is wrong with one; `report()` resolves to the past issues with their
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
- * in the last one when it is `over`. `learn()` has the factory review its past runs, and `learned()` resolves to what
- * these reviews found. `log` prints in the terminal.
+ * in the last one when it is `over`. `learn()` has the factory review its past runs, `correct({ started, number })`
+ * corrects what one of these reviews found, and `learned()` resolves to all they found. `log` prints in the terminal.
  */
-export async function openPages({ single, start, report, past, learn, learned, log = console.log, tell = notify,
-  show = openBrowser } = {}) {
+export async function openPages({ single, start, report, past, learn, correct, learned, log = console.log,
+  tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
@@ -352,6 +352,10 @@ export async function openPages({ single, start, report, past, learn, learned, l
     if (name === "learn" && learn) {
       // It takes minutes, and tells its end itself.
       learn();
+      return response.writeHead(204, HEADERS).end();
+    }
+    if (name === "correct" && correct) {
+      correct({ started: body.started, number: body.number });
       return response.writeHead(204, HEADERS).end();
     }
     if (name === "attention") {

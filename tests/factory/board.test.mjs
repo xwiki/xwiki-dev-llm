@@ -257,7 +257,8 @@ test("the past runs are reviewed when enough of them ended, or when the operator
   const told = [];
   await open({ learn: { every: 2, most: 5, read: limits, check: limits }, told });
   const read = async () => (await fetch(new URL("learned", pages.url))).json();
-  assert.deepEqual(await read(), { every: 2, waiting: ["BLOG-1"], done: [], learning: false });
+  assert.deepEqual(await read(), { every: 2, waiting: ["BLOG-1"], done: [], learning: false,
+    corrects: false });
   // One ends, and the board then asks nothing more before it reviews both.
   const answer = async (choice) => {
     const { question } = await first("state", (state) => state.question, "BLOG-2");
@@ -280,6 +281,36 @@ test("the past runs are reviewed when enough of them ended, or when the operator
   await post("learn", {});
   await atWork();
   sessions.shift()();
+});
+
+test("a finding is corrected when the operator asks, one at a time, and the page says why one is not", async () => {
+  const started = "2026-12-25T10:00:00.000Z";
+  const folder = join(root, "reviews", started.replace(/[:.]/g, "-"));
+  mkdirSync(folder, { recursive: true });
+  const finding = { number: 1, issues: [], where: "program", check: { verdict: "confirmed" } };
+  writeFileSync(join(folder, "review.json"), JSON.stringify({ started, ended: started, runs: [],
+    findings: [finding, { ...finding, number: 2, where: "rules" }] }));
+  const told = [];
+  const limits = { model: "m", budgetUsd: 1, minutes: 1 };
+  await open({ learn: { read: limits, check: limits, correct: limits }, told });
+  const read = async () => (await fetch(new URL("learned", pages.url))).json();
+  const settled = async () => {
+    while ((await read()).correcting) await new Promise((resolve) => { setTimeout(resolve, 10); });
+    return read();
+  };
+  await post("correct", { started, number: 2 });
+  assert.match((await settled()).refused, /cannot be corrected here/);
+  assert.equal((await post("correct", { started, number: 1 })).status, 204);
+  await atWork();
+  const { corrects, correcting, refused } = await read();
+  assert.deepEqual([corrects, correcting, refused], [true, { started, number: 1 }, undefined]);
+  await post("correct", { started, number: 1 });
+  await post("learn", {});
+  sessions.shift()();
+  const { done: [review] } = await settled();
+  assert.match(review.findings[0].correction.stopped, /The session broke/);
+  assert.equal(sessions.length, 0);
+  assert.deepEqual(told, ["The correction of the factory stopped. See Past issues."]);
 });
 
 test("without its limits in the configuration, no review of the past runs is offered", async () => {

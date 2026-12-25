@@ -90,6 +90,10 @@ test("the runs that ended are read, each finding is checked by another session, 
   keep("BLOG-1", { started: "2026-12-26T00:00:00Z" });
   assert.deepEqual((await learned(root, LIMITS)).waiting, ["BLOG-1"]);
   assert.equal(await isDue(root, LIMITS), false);
+  // The next review does not report again what the operator already has.
+  const next = review([{ findings: [] }]);
+  await next.go();
+  assert.equal(next.seen.asked[0].prompt.split('"title": "A defect that is not there"').length, 2);
 });
 
 test("without a finding nothing is checked, and a review takes only as many runs as allowed", async () => {
