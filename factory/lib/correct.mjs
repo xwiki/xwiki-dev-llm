@@ -1,11 +1,13 @@
-// The factory corrects its own program: a session changes it for a finding that the operator chose, the change is
-// proven in a sandbox, and goes out as a pull request that the operator merges. This machine runs none of that code.
+// The factory corrects itself: a session changes its program, or what a stage is told, for a finding that the operator
+// chose. The change is proven in sandboxes, by tests or by the stage run again, and goes out as a pull request that the
+// operator merges. This machine runs none of that code.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { FACTORY, askSession, asData, copyRuns, readReviews, withReviews } from "./learn.mjs";
 import { gh } from "./pull-request.mjs";
 import { modelName, quiet } from "./publish.mjs";
+import { REPLAYED, replay, writeRules } from "./replay.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -30,10 +32,18 @@ const OPENS = new RegExp("\\b(createSandbox|allowAccess|allowAlways|allowedAcces
 const HAS_SUCH_LINES = /^factory\/lib\/(issue-run|stage)\.mjs$/;
 /** What judges the work of the sessions. */
 const JUDGES = new RegExp("^factory/lib/(correct|issue-fields|issue-run|learn|maven|one-decision|plan|publish|reproduce"
-  + "|respond|review|reviewer|stage|triage|verify)\\.mjs$");
+  + "|replay|respond|review|reviewer|stage|triage|verify)\\.mjs$");
 
-/** Why these changes cannot be a correction; undefined when they can. */
-export function problemWithCorrection(changes) {
+/** The files that say what the session of `stage` is told. The last one is for every stage. */
+const rulesOf = (stage) => [`factory/stages/${stage}.md`, "factory/stages/writing.md"];
+/** How often the stage must do without the error, with the change. */
+const TIMES = 2;
+
+/**
+ * Why these changes cannot be a correction; undefined when they can. `stage` is the one that is run again to prove
+ * them, if any: only what else they change needs a test.
+ */
+export function problemWithCorrection(changes, stage) {
   if (changes.length === 0) return "You changed no file.";
   const outside = changes.find(({ path }) => !path.startsWith("factory/") && !path.startsWith("tests/factory/"));
   if (outside) return `Change only files of \`factory/\` and \`tests/factory/\`, not \`${outside.path}\`.`;
@@ -45,23 +55,27 @@ export function problemWithCorrection(changes) {
   }
   const gone = changes.find(({ path, status }) => TESTS.test(path) && status === "D");
   if (gone) return `Do not delete the tests of \`${gone.path}\`.`;
+  if (stage && !changes.some(({ path }) => rulesOf(stage).includes(path))) {
+    return `Change what the session of the stage is told, in \`factory/stages/${stage}.md\`.`;
+  }
+  if (stage && changes.every(({ path }) => /\.md$/.test(path) || TESTS.test(path))) return undefined;
   return changes.some(({ path, added }) => TESTS.test(path) && added.some((line) => /^test\(/.test(line))) ? undefined
     : "Add a test that fails without the change, in a `tests/factory/*.test.mjs` file.";
 }
 
 /** What the operator must look at before merging, as the tests cannot tell. */
-export function cautions(changes) {
+export function cautions(changes, stage) {
   const paths = (passes) => changes.filter(passes).map(({ path }) => `\`${path}\``).join(", ");
   const opens = paths(({ path }) => HAS_SUCH_LINES.test(path));
   const judges = paths(({ path }) => JUDGES.test(path));
   const older = paths(({ path, removed }) => TESTS.test(path) && removed.some((line) => line.trim()));
-  const rules = paths(({ path }) => path.startsWith("factory/stages/"));
+  const rules = paths(({ path }) => path.startsWith("factory/stages/") && path !== rulesOf(stage)[0]);
   return [
     opens && `**It changes a file that also opens the sandboxes** (${opens}): check that they stay as closed.`,
     judges && `**It changes how the factory judges its own work** (${judges}): check that it lets nothing more `
       + "through.",
     older && `**It changes older tests** (${older}): check that they still test as much.`,
-    rules && `**It changes what a session is told** (${rules}), which no test covers.`,
+    rules && `**It changes what a session is told** (${rules}), beyond what was run again.`,
   ].filter(Boolean);
 }
 
@@ -89,7 +103,9 @@ export async function proveCorrection(name, { patch, changes }, runner = run) {
     return { problem: `\`node --test\` fails with your change:\n${
       failed(output).map((one) => `- ${one}`).join("\n")}` };
   }
+  const passed = Number(/^# pass (\d+)$/m.exec(output)?.[1] ?? 0);
   const tests = changes.map(({ path }) => path).filter((path) => TESTS.test(path));
+  if (tests.length === 0) return { passed, fail: [] };
   const without = await inProject(`
     git reset --quiet --hard HEAD
     git apply --include='tests/factory/*' --whitespace=nowarn "$HOME/correction.patch" || exit 3
@@ -99,7 +115,16 @@ export async function proveCorrection(name, { patch, changes }, runner = run) {
   if (without.code === 0 || fail.length === 0) {
     return { problem: "Your tests also pass without your change, so they do not prove it." };
   }
-  return { passed: Number(/^# pass (\d+)$/m.exec(output)?.[1] ?? 0), fail };
+  return { passed, fail };
+}
+
+function replayLines({ stage, issues: [key] }, { without, changed }) {
+  const why = (judged) => quiet(oneLine(judged.why, 500));
+  return [
+    `The stage \`${stage}\`, run again on ${key} without the change, made the error again: ${why(without)}`,
+    ...changed.map((judged, i) => `With the change, run ${i + 1} of ${TIMES} did not: ${why(judged)}`),
+    "Another session judged each answer, without being told whether it had the change.",
+  ];
 }
 
 /** The commit and the pull request. What was run is written here, from what was seen. */
@@ -121,14 +146,15 @@ ${quiet(answer.description.trim())}
 ${bullets([
     `The factory found the problem by reviewing its run on ${issues}, a second session confirmed it, and the operator `
       + "asked for this correction.",
-    ...cautions(changes), ...answer.clarifications.map(one)])}
+    ...cautions(changes, proof.replayed && finding.stage), ...answer.clarifications.map(one)])}
 
 # Executed Tests
 
 By the factory, in a new sandbox:
 
 ${bullets([`\`node --test\` (${proof.passed} tests pass) and \`node scripts/validate.mjs\``,
-    `Without the change, these fail: ${proof.fail.map(quiet).join("; ")}`])}
+    proof.fail.length > 0 && `Without the change, these fail: ${proof.fail.map(quiet).join("; ")}`,
+    ...proof.replayed ? replayLines(finding, proof.replayed) : []].filter(Boolean))}
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ` };
@@ -141,8 +167,10 @@ export async function isOpen(url, runner = run) {
 }
 
 /** Why the finding cannot be corrected here; undefined when it can. */
-export const whyNot = ({ where, check, correction } = {}) => {
-  if (check?.verdict !== "confirmed" || where !== "program") return "This finding cannot be corrected here.";
+export const whyNot = ({ where, stage, check, correction } = {}) => {
+  if (check?.verdict !== "confirmed" || !(where === "program" || (where === "rules" && REPLAYED.includes(stage)))) {
+    return "This finding cannot be corrected here.";
+  }
   return correction?.url && "This finding has its pull request already.";
 };
 
@@ -150,7 +178,7 @@ export const whyNot = ({ where, check, correction } = {}) => {
  * Corrects the finding `number` of the review that `started` then, and opens the pull request. Resolves to what is kept
  * with the finding: the `url`, or why it `stopped`. Fails, before any cost, while another correction is open.
  */
-export async function correctFinding({ root, limits, started, number }, outside) {
+export async function correctFinding({ root, config, started, number }, outside) {
   return withReviews(root, async () => {
     const reviews = await readReviews(root);
     const review = reviews.find((one) => one.started === started);
@@ -163,14 +191,29 @@ export async function correctFinding({ root, limits, started, number }, outside)
       }
     }
     const id = new Date(outside.now()).toISOString().replace(/[:.]/g, "-");
+    const { correct: limits, judge } = config.learn;
+    const stage = finding.where === "rules" ? finding.stage : undefined;
     const correction = { started: new Date(outside.now()).toISOString(), costUsd: finding.correction?.costUsd ?? 0 };
     const folder = join(root, "reviews", started.replace(/[:.]/g, "-"), `correction-${id}`);
     const checkout = join(folder, "checkout");
     await mkdir(folder, { recursive: true });
     try {
       const url = await outside.checkout(FACTORY, checkout);
+      /** Runs the stage again with what it is told once `patch` is applied. */
+      const again = async (file, base, patch) => {
+        const rules = join(folder, `rules-${file}`);
+        await outside.writeRules({ checkout, base, patch, folder: rules });
+        return outside.replay({ root, config, finding, rules, folder, file, costs: correction, limits: judge },
+          outside);
+      };
+      const without = stage && await again("without", "HEAD");
+      if (without && without.again !== "yes") {
+        throw new Error(`Nothing would prove a correction: run again on ${finding.issues[0]} as it is, the stage did `
+          + `not make this error. ${without.why}`);
+      }
       correction.url = await copyRuns(root, finding.issues, async (copies) => {
         let ready;
+        let round = 0;
         const { answer, log } = await askSession({ costs: correction, folder, copies, checkout, url, limits,
           tools: TOOLS, file: "correct", schema: CORRECT_ANSWER,
           prompt: `${await stageRules("learn-correct")}\n${asData(finding)}`,
@@ -178,7 +221,7 @@ export async function correctFinding({ root, limits, started, number }, outside)
             if (given.outcome === "blocked") return undefined;
             const { patch, changes } = await outside.takePatch(name, base, checkout);
             await writeFile(join(folder, "correction.patch"), patch);
-            const problem = problemWithCorrection(changes);
+            const problem = problemWithCorrection(changes, stage);
             if (problem) return problem;
             if ([patch.toString(), JSON.stringify(given)].some((one) => one.includes(homedir()))) {
               return `Leave out the operator's own folder, ${homedir()}: a pull request is public.`;
@@ -186,6 +229,18 @@ export async function correctFinding({ root, limits, started, number }, outside)
             const proof = await inProofSandbox({ checkout, url }, (other) =>
               outside.proveCorrection(other, { patch, changes }), outside);
             if (proof.problem) return proof.problem;
+            if (stage) {
+              round += 1;
+              const changed = await Promise.all(Array.from({ length: TIMES }, (_, i) =>
+                again(`with-${round}-${i + 1}`, base, patch)));
+              const wrong = changed.find((judged) => judged.again !== "no");
+              if (wrong) {
+                return `The stage was run again ${TIMES} times on ${finding.issues[0]} with your change. ${
+                  wrong.again === "yes" ? "It made the error again" : "It could not be told whether it made the error"
+                }: ${wrong.why}`;
+              }
+              proof.replayed = { without, changed };
+            }
             ready = { patch, changes, proof };
             return undefined;
           } }, outside);

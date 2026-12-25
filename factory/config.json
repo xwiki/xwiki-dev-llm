@@ -42,6 +42,11 @@
       "budgetUsd": 5,
       "minutes": 40,
       "rounds": 3
+    },
+    "judge": {
+      "model": "opus",
+      "budgetUsd": 1.5,
+      "minutes": 15
     }
   },
   "stages": {

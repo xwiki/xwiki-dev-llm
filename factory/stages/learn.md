@@ -25,6 +25,7 @@ For each one:
 - `said`: the words that were wrong or missing, quoted, and who read them.
 - `evidence`: what shows it, quoted, with its file.
 - `where`: `rules` when a file of `factory/stages/` should say something else, `program` for the code of the factory, or `knowledge` when an XWiki developer would need it as much as the factory does. A rule on XWiki never goes in the factory: it belongs in the plugin's knowledge base, `xwiki/kb/`. Look there first: when it already has the rule, the question is why the session did not read it.
+- `stage`: the stage whose session made the error, when `where` is `rules`; empty otherwise. That stage is then run again on the first of `issues`, to see the error and that the change prevents it: put there the issue whose run shows it best.
 - `change`: the smallest change that prevents it, with the file.
 - `proof`: how to show that the change works, such as a unit test, or a stage run again on the recorded issue and what its answer must then have.
 

@@ -15,6 +15,7 @@ import {
   PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
 } from "./plan.mjs";
 import { isOpen, proveCorrection } from "./correct.mjs";
+import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
@@ -52,7 +53,7 @@ import {
 } from "./show.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
-import { reviewAccess, stageSession } from "./stage.mjs";
+import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
@@ -70,7 +71,6 @@ import {
 } from "./verify.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
-const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
 /** How often the pull request is read while its checks run. */
 const WATCH_MS = 60_000;
 /** How often it is read once they ended: each read takes some of the requests GitHub allows the operator in an hour. */
@@ -79,7 +79,6 @@ const QUIET_MS = 300_000;
 const LIMITED_MS = 600_000;
 /** How often a red build is read before Claude looks at it without its log: half an hour, for a server that is off. */
 const MAX_UNREAD = 30;
-const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
 export const readConfig = async () => JSON.parse(await readFile(CONFIG, "utf8"));
 
@@ -166,7 +165,7 @@ export const world = {
   startSites, takePictures, sendPictures, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
   readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
-  isOpen, proveCorrection,
+  isOpen, proveCorrection, replay, writeRules,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */

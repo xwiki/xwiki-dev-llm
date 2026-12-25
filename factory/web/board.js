@@ -179,7 +179,7 @@ const VERDICTS = { confirmed: "A second session confirmed it", unsure: "A second
  * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text. `ask()` has the
  * factory review the issues that wait, and `correct({ started, number })` correct one of the findings.
  */
-export function drawLearned(root, { every, waiting, learning, correcting, refused, corrects, done },
+export function drawLearned(root, { every, waiting, learning, correcting, refused, done },
   { el, explain, ask, correct }) {
   const busy = learning || Boolean(correcting);
   // Drawn again while something is under way: what the operator opened stays open.
@@ -191,12 +191,12 @@ export function drawLearned(root, { every, waiting, learning, correcting, refuse
     return a;
   };
   /** What became of the correction of a finding, and the button that starts it. */
-  const correctionOf = (started, { number, where, check, correction }) => {
+  const correctionOf = (started, { number, correctable, correction }) => {
     if (correcting?.started === started && correcting.number === number) {
       return [el("p", "Claude is correcting it. It takes some minutes, and you get a notification at the end.")];
     }
     if (correction?.url) return [el("p", [el("span", "Its correction: "), link(correction.url)])];
-    if (!corrects || where !== "program" || check.verdict !== "confirmed") return [];
+    if (!correctable) return [];
     const start = el("button", correction ? "Try again" : "Correct it, and open the pull request");
     start.disabled = busy;
     start.addEventListener("click", () => {

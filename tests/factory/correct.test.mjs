@@ -42,6 +42,16 @@ test("a correction stays in the factory, away from what protects this machine, a
   assert.match(problemWithCorrection([CHANGES[0], change(TEST, { added: ["  assert.ok(true);"] })]), /Add a test/);
 });
 
+test("what a session is told needs no test, but nothing else goes without one", () => {
+  const rules = change("factory/stages/triage.md");
+  assert.equal(problemWithCorrection([rules, change("factory/README.md")], "triage"), undefined);
+  assert.match(problemWithCorrection(CHANGES, "triage"), /Change what the session of the stage is told/);
+  assert.match(problemWithCorrection([rules, CHANGES[0]], "triage"), /Add a test/);
+  // The stage that is run again is covered, and the others are not.
+  assert.deepEqual(cautions([rules], "triage"), []);
+  assert.match(cautions([rules, change("factory/stages/writing.md")], "triage")[0], /`factory\/stages\/writing\.md`\)/);
+});
+
 test("the pull request says what was run, and what the tests cannot tell", () => {
   const changes = [change("factory/lib/verify.mjs"), change("factory/stages/fix.md"),
     change(TEST, { added: ['test("new"'], removed: ["  assert.equal(count(), 5);"] })];
@@ -107,7 +117,7 @@ test("${name}", () => assert.equal(count(), ${expected}));
 
 /** Corrects the finding, where the session gives the next of `answers`, and each proof the next of `proofs`. */
 function correct({ answers = [ANSWER], proofs = [{ passed: 9, fail: ["it counts"] }], finding = {}, others = [],
-  more = {} } = {}) {
+  judged = [], changes = CHANGES, more = {} } = {}) {
   const folder = join(root, "reviews", STARTED.replace(/[:.]/g, "-"));
   mkdirSync(folder, { recursive: true });
   mkdirSync(join(root, "runs", "BLOG-1"), { recursive: true });
@@ -115,12 +125,18 @@ function correct({ answers = [ANSWER], proofs = [{ passed: 9, fail: ["it counts"
   const file = join(folder, "review.json");
   writeFileSync(file, JSON.stringify({ started: STARTED, ended: STARTED, runs: [], costUsd: 1,
     findings: [{ ...FINDING, ...finding }, ...others] }));
-  const seen = { asked: [], sandboxes: [], sent: undefined };
+  const seen = { asked: [], sandboxes: [], replayed: [], sent: undefined };
   const outside = {
     now: () => Date.parse("2026-12-26T10:00:00Z"), isOpen: async () => false,
     checkout: async (_, target) => {
       mkdirSync(target, { recursive: true });
       return "url";
+    },
+    writeRules: async () => {},
+    replay: async ({ file, costs }) => {
+      seen.replayed.push(file);
+      costs.costUsd += 0.5;
+      return { again: judged.shift(), why: `Judged ${file}` };
     },
     prepare: async (name, { plugin = true }) => {
       seen.sandboxes.push(`${name} ${plugin}`);
@@ -128,7 +144,7 @@ function correct({ answers = [ANSWER], proofs = [{ passed: 9, fail: ["it counts"
     },
     removeSandbox: async (name) => seen.sandboxes.push(`-${name}`),
     sendRuns: async () => {},
-    takePatch: async () => ({ patch: Buffer.from("patch"), changes: CHANGES }),
+    takePatch: async () => ({ patch: Buffer.from("patch"), changes }),
     proveCorrection: async () => proofs.shift(),
     runSession: async (_, asked) => {
       seen.asked.push(asked);
@@ -147,7 +163,8 @@ function correct({ answers = [ANSWER], proofs = [{ passed: 9, fail: ["it counts"
     ...more,
   };
   return { seen, kept: () => JSON.parse(readFileSync(file, "utf8")).findings[0].correction,
-    go: () => correctFinding({ root, limits: LIMITS, started: STARTED, number: 1 }, outside), folder };
+    go: () => correctFinding({ root, started: STARTED, number: 1,
+      config: { learn: { correct: LIMITS, judge: LIMITS } } }, outside), folder };
 }
 
 test("a finding is corrected, proven where no session worked, and goes out as a pull request", async () => {
@@ -168,6 +185,31 @@ test("a finding is corrected, proven where no session worked, and goes out as a 
   assert.match(seen.sent.body, /\(9 tests pass\)/);
   assert.equal(existsSync(join(folder, "correction-2026-12-26T10-00-00-000Z", "checkout")), false);
   assert.equal(readFileSync(join(folder, "correction-2026-12-26T10-00-00-000Z", "correction.patch"), "utf8"), "patch");
+});
+
+const TOLD = { finding: { where: "rules", stage: "triage" }, changes: [change("factory/stages/triage.md")] };
+const GREEN = { passed: 9, fail: [] };
+
+test("what a stage is told is corrected once the error is seen again, and until two runs do without it", async () => {
+  const { seen, go } = correct({ ...TOLD, answers: [ANSWER, ANSWER], proofs: [GREEN, { ...GREEN }],
+    judged: ["yes", "no", "yes", "no", "no"] });
+  const { url, costUsd } = await go();
+  assert.ok(url);
+  assert.deepEqual(seen.replayed, ["without", "with-1-1", "with-1-2", "with-2-1", "with-2-2"]);
+  // The two rounds of the session cost 2 in all, and each run 0.5.
+  assert.equal(costUsd, 4.5);
+  assert.match(seen.asked[1].prompt, /2 times on BLOG-1 with your change\. It made the error again: Judged with-1-2/);
+  assert.match(seen.sent.body, /without the change, made the error again: Judged without\n/);
+  assert.match(seen.sent.body, /run 2 of 2 did not: Judged with-2-2\n/);
+  assert.doesNotMatch(seen.sent.body, /these fail/);
+});
+
+test("without the error in a new run, no session corrects what the stage is told", async () => {
+  for (const judged of ["no", "unsure"]) {
+    const { seen, go } = correct({ ...TOLD, judged: [judged] });
+    assert.match((await go()).stopped, /Nothing would prove a correction.* Judged without/);
+    assert.deepEqual([seen.asked, seen.sandboxes], [[], []]);
+  }
 });
 
 test("nothing goes out when the session is blocked, finds no proof or tells where the operator works", async () => {
@@ -191,6 +233,7 @@ test("only a confirmed finding on the program is corrected, once, and while no o
   const check = { ...FINDING.check, verdict: "unsure" };
   for (const [given, reason] of [
     [{ finding: { where: "rules" } }, /cannot be corrected here/],
+    [{ finding: { where: "rules", stage: "discuss" } }, /cannot be corrected here/],
     [{ finding: { check } }, /cannot be corrected here/],
     [{ finding: { correction: { url } } }, /has its pull request already/],
     [{ others: [{ ...FINDING, number: 2, correction: { url } }], more: { isOpen: async (one) => one === url } },
