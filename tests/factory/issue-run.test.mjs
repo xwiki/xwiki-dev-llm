@@ -595,6 +595,13 @@ test("the pictures are kept when a correction only changes tests", async () => {
   assert.ok(saved().stages.show.result);
 });
 
+test("pictures that failed are tried again even when only tests changed", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["s", "Test it", "q"],
+    patches: ["the fix", "the fix and a test"], code: () => "same", broken: ["No network"] });
+  assert.deepEqual(seen.sites, ["the fix", "the fix and a test"]);
+  assert.equal(saved().stages.show.result.failed, undefined);
+});
+
 test("the operator is told when the pull request lacks a picture", async () => {
   const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["a"], publishes: ["p"],
     unloaded: "after.png: HTTP 502" });

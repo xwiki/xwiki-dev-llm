@@ -808,7 +808,7 @@ async function show({ term, record, config, of }, outside) {
   if (!result.stopped) return { ...result, of };
   // A site that the operator did not answer about is not asked again.
   data.pending = [];
-  return { failed: oneLine(result.stopped, 500), of };
+  return { failed: oneLine(result.stopped, 500), of: hash(patch) };
 }
 
 /**
@@ -821,7 +821,7 @@ async function showAlone({ term, record, config }, outside) {
   const { wrong } = shown(data) ?? { wrong: [] };
   const { result } = data.stages.show ?? {};
   const seen = data.seen ??= { rounds: 0, told: [] };
-  // One that is `sent` already is for a fix that did not change since: its author says why.
+  // One that is `sent` already is for a fix whose released files did not change since: its author says why.
   if (wrong.length === 0 || result.sent || seen.rounds >= config.stages.show.rounds) return "ready";
   term.step("Screenshots: something looks wrong with the fix, so it goes back…");
   for (const one of wrong) term.item(one);
@@ -842,8 +842,8 @@ async function takeShots({ term, record, config }, outside) {
   // Another test in the fix changes nothing in what users see.
   const of = hash(releasedContent(changes));
   const { of: last, failed, answer } = data.stages.show?.result ?? {};
-  // An answer without `wrong` comes from an older version of the factory.
-  if (last === of && (failed || answer.wrong)) return true;
+  // What failed is tried again for any new fix. An answer without `wrong` comes from an older version of the factory.
+  if (failed ? last === hash(patch) : last === of && answer.wrong) return true;
   if (data.stages.show) delete data.stages.show.result;
   if (!mayShow(changes, data.stages.fix.result.answer)) {
     delete data.stages.show;
