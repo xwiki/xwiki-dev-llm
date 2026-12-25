@@ -73,8 +73,8 @@ function lineOf(runs) {
     // The first versions of the factory did not measure it.
     operatorMs: last.operatorMs === undefined ? undefined : sum(({ operatorMs }) => operatorMs),
     answers: sum(({ answers }) => answers?.length),
-    // How long its questions waited for an answer.
-    waitedMs: last.answers?.some(({ waitedMs }) => waitedMs !== undefined)
+    // How long its questions waited for an answer. The first versions of the factory did not measure it either.
+    waitedMs: runs.every(({ answers }) => answers?.some(({ waitedMs }) => waitedMs !== undefined))
       ? sum(({ answers = [] }) => answers.reduce((total, { waitedMs = 0 }) => total + waitedMs, 0)) : undefined,
     costUsd: sum(({ costUsd }) => costUsd),
     merge: after?.merge, redAfter: (after?.failures ?? []).length > 0,

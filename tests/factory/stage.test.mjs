@@ -43,8 +43,6 @@ test("the prompt goes in as input, and the issue's text never reaches the comman
   assert.equal(call.options.input, "$(id)");
   assert.ok(!call.args.includes("$(id)"));
   assert.ok(call.args.includes("120"));
-  const schema = JSON.parse(call.args[call.args.indexOf("--json-schema") + 1]);
-  assert.deepEqual(schema.required, ["workedAround"]);
 });
 
 test("text from outside cannot rewrite what the operator reads", () => {
@@ -156,13 +154,18 @@ test("a session that ends early or gives no answer is kept in the record, whatev
   try {
     const record = await openRecord("BLOG-1", root);
     record.data.stages.fix = { attempts: 1, refusals: [] };
+    let asked;
     const sessions = [{ status: "done", answer: {}, workedAround: ["No `file`."] }, { status: "time cap" }];
     const { stopped } = await stageSession({
-      term: { step() {} }, record, id: "fix", label: "Fix", name: "box", field: "fix", prompt: "Go", tools: [],
+      term: { step() {} }, record, id: "fix", label: "Fix", name: "box", field: "fix", prompt: "Go", tools: [], schema: {},
       config: { allowedAccess: [], run: { budgetUsd: 9, activeMinutes: 9 },
         stages: { fix: { budgetUsd: 9, minutes: 9, attempts: 2 } } },
     }, { now: () => 0, takeRefusals: async () => [],
-      runSession: async () => ({ costUsd: 1, log: "", ...sessions.shift() }) });
+      runSession: async (_, options) => {
+        asked = options.schema;
+        return { costUsd: 1, log: "", ...sessions.shift() };
+      } });
+    assert.deepEqual(asked.required, ["workedAround"]);
     assert.match(stopped, /ended early/);
     const { data } = await openRecord("BLOG-1", root);
     assert.deepEqual(data.trouble, [{ stage: "fix", text: "The session gave no answer in fix." },

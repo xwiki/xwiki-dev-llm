@@ -1645,16 +1645,16 @@ function keepingAnswers(term, record, { onAnswer }) {
   const { data } = record;
   /** A question that is asked again, by a factory started again for instance, waits since the first time. */
   const asked = async (question) => {
-    if (data.waiting?.question === question) return;
-    data.waiting = { question, since: new Date().toISOString() };
+    if (Object.hasOwn(data.waiting ?? {}, question)) return;
+    data.waiting = { ...data.waiting, [question]: new Date().toISOString() };
     await record.save();
   };
   const keep = async (question, answer, later) => {
     if (answer === undefined) return answer;
     onAnswer();
     data.answers = [...data.answers ?? [], { question: oneLine(question), answer: oneLine(answer), by: data.operator,
-      at: new Date().toISOString(), waitedMs: later ? undefined : Date.now() - Date.parse(data.waiting.since) }];
-    if (!later) delete data.waiting;
+      at: new Date().toISOString(), waitedMs: later ? undefined : Date.now() - Date.parse(data.waiting[question]) }];
+    if (!later) delete data.waiting[question];
     await record.save();
     return answer;
   };
