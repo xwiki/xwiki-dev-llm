@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { describeSession, live, mavenReader, watcher } from "../../factory/lib/live.mjs";
 import { openPage, steps } from "../../factory/lib/page.mjs";
@@ -133,6 +136,28 @@ test("the record is shown each time it is saved, and its patches only", async ()
   assert.equal((await fetch(`${term.url}fix.patch`)).status, 200);
   for (const name of ["config.json", "run.json", "..%2Fconfig.json", "constructor"]) {
     assert.equal((await fetch(term.url + name)).status, 404, name);
+  }
+});
+
+test("only the pictures of the fix as it is now are served", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "factory-page-"));
+  try {
+    mkdirSync(join(folder, "shots"));
+    for (const name of ["before.png", "after.png", "older.png"]) writeFileSync(join(folder, "shots", name), name);
+    const view = { title: "Home", before: "before.png", after: "after.png" };
+    const answer = { outcome: "done", views: [view], watchOut: [] };
+    const record = { data: { stages: { show: { result: { answer } } } },
+      path: (name) => join(folder, name), save: async () => {} };
+    assert.equal((await fetch(`${term.url}before.png`)).status, 404);
+    term.follow(record);
+    const response = await fetch(`${term.url}before.png?of=1`);
+    assert.deepEqual([response.status, response.headers.get("content-type"), await response.text()],
+      [200, "image/png", "before.png"]);
+    for (const name of ["older.png", "none.png", "..%2Fbefore.png"]) {
+      assert.equal((await fetch(term.url + name)).status, 404, name);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });
 

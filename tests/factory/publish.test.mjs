@@ -77,11 +77,11 @@ test("a next commit goes on top of the last one, fetched when the clone does not
 
 test("the branch is created and the pull request opened, once even when the run stopped in between", async () => {
   const commit = await makeCommit({ checkout, fix, message: "BLOG-1: Bug" });
-  assert.equal(await send(commit), "https://github.com/x/y/pull/1");
+  assert.equal((await send(commit)).url, "https://github.com/x/y/pull/1");
   assert.equal(git(server, "rev-parse", "BLOG-1"), commit);
   assert.equal(git(server, "log", "--format=%s", "master"), "Start");
   open = ["https://github.com/x/y/pull/1"];
-  assert.equal(await send(commit), open[0]);
+  assert.equal((await send(commit)).url, open[0]);
   assert.equal(calls.filter((args) => args[1] === "create").length, 1);
 });
 
@@ -92,6 +92,21 @@ test("a commit whose pull request failed can be replaced by the next one", async
   await assert.rejects(send(second), /already exists/);
   await send(second, { earlier: [first] });
   assert.equal(git(server, "rev-parse", "BLOG-1"), second);
+});
+
+test("the pictures go with the pull request, which counts as open even when one was not uploaded", async () => {
+  const commit = await makeCommit({ checkout, fix, message: "BLOG-1: Bug" });
+  const asked = { checkout, repository: "x/y", commit, branch: "BLOG-1", base: "master", title: "t", bodyFile: "b.md",
+    pictures: ["/run/shots/a.png", "/run/shots/b.png"] };
+  const failing = (stdout, stderr) => async (program, args, options) => program === "gh" && args[1] === "create"
+    ? { code: 1, stdout: Buffer.from(stdout), stderr } : runner(program, args, options);
+  await sendPullRequest(asked, runner);
+  assert.deepEqual(calls.at(-1).slice(-6),
+    ["--attach", "/run/shots/a.png", "--attach", "/run/shots/b.png", "--repo", "x/y"]);
+  assert.deepEqual(await sendPullRequest(asked, failing("https://github.com/x/y/pull/2\n", "upload failed")),
+    { url: "https://github.com/x/y/pull/2", problem: "upload failed" });
+  await assert.rejects(sendPullRequest(asked, failing("", "unknown flag: --attach\n\nUsage:")), /2\.99 or later/);
+  await assert.rejects(sendPullRequest(asked, failing("", "no rights")), /gh pr create failed: no rights/);
 });
 
 test("a branch that someone else created is never overwritten", async () => {
@@ -156,6 +171,10 @@ test("texts without the title, the AI attribution or a body, or that notify some
   assert.match(check("BLOG-1: Use @since\n\n* Fix"), /AI attribution "Co-Authored-By: Claude Opus 5\.6/);
   assert.match(check(good, " "), /missing/);
   assert.match(check(good, "Text"), /AI attribution/);
+  const withPicture = (body) => problemWithTexts({ commit: good, body: `${body}${credit}` },
+    { key: "BLOG-1", title: "Use @since", model: "Claude Opus 5.6", pictures: ["a.png"] });
+  assert.match(withPicture("See shots/a.png"), /must show the screenshot `shots\/a\.png`/);
+  assert.equal(withPicture("![The button](shots/a.png)"), undefined);
   assert.match(check(`BLOG-1: Use @since\n\n* See @ann${trailer}`), /backticks/);
   assert.match(check(good, `Like #12${credit}`), /backticks/);
 });
@@ -182,7 +201,7 @@ async function publishFromPage(replies) {
     makeCommit: async ({ message }) => message, checkBase: async () => ({ base: "master", problem: "" }),
     sendPullRequest: async ({ commit, title, bodyFile }) => {
       sent.push([commit, title, readFileSync(bodyFile, "utf8")]);
-      return "url";
+      return { url: "url" };
     } });
   return { result, shown, sent, saved: readFileSync(path("commit-message.txt"), "utf8") };
 }

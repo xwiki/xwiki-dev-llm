@@ -1,0 +1,106 @@
+# Two XWikis in a sandbox: `before` has the extension as it is without the fix, and `after` with it.
+# Runs in the sandbox, one step at a time: `bash -s <step> <args>`.
+set -eu
+. "$HOME/env.sh"
+REPOSITORY="$HOME/.m2/repository"
+NEXUS=https://nexus.xwiki.org/nexus/content/groups/public
+FLAVOR=xwiki-platform-distribution-flavor-jetty-hsqldb
+
+case "$1" in
+  version)
+    cd "$2"
+    mvn -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=platform.version
+    ;;
+
+  browser)
+    # The sandbox reads its sites over https alone.
+    sudo sed -i 's#http://#https://#g' $(find /etc/apt -name '*.list' -o -name '*.sources')
+    { sudo -E apt-get update && sudo -E apt-get install -y --no-install-recommends chromium fonts-liberation; } >&2
+    npm install --global agent-browser@0.45.1 >&2
+    printf 'export AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium AGENT_BROWSER_ARGS=--no-sandbox\n' \
+      >> "$HOME/env.sh"
+    ;;
+
+  xwiki)
+    mkdir -p "$HOME/show" "$HOME/shots"
+    cd "$HOME/show"
+    curl -sSf -o xwiki.zip "$NEXUS/org/xwiki/platform/$FLAVOR/$2/$FLAVOR-$2.zip"
+    unzip -q xwiki.zip
+    rm xwiki.zip
+    mv "$FLAVOR-$2" before
+    cp -a before after
+    for state in before after; do
+      # Only what was built or downloaded here: a site could have another snapshot of the same version.
+      printf '\nextension.repositories=%s:maven:file://%s\nextension.repositories=local:maven:file://%s\n' \
+        "$state" "$HOME/built/$state" "$REPOSITORY" >> "$state/webapps/xwiki/WEB-INF/xwiki.properties"
+    done
+    ;;
+
+  build)
+    cd "$2"
+    mvn clean install -B -ntp -Plegacy -DskipTests -Dxwiki.checkstyle.skip=true -Dxwiki.revapi.skip=true
+    mkdir -p "$HOME/built/$3"
+    cd "$REPOSITORY"
+    # Maven keeps this file beside what it installed itself. Moved away, so that no state gets the build of the other.
+    find . -path '*-SNAPSHOT/maven-metadata-local.xml' | while read -r file; do
+      folder="$(dirname "$file")"
+      mkdir -p "$HOME/built/$3/$(dirname "$folder")"
+      mv "$folder" "$HOME/built/$3/$folder"
+    done
+    ;;
+
+  serve)
+    # Stays until the sandbox goes: an idle one is stopped, with what runs in it.
+    rm -f /var/tmp/xwiki-*.lck
+    cd "$HOME/show/before" && bash start_xwiki.sh -p "$2" -sp 8180 > "$HOME/show/before.log" 2>&1 &
+    cd "$HOME/show/after" && bash start_xwiki.sh -p "$3" -sp 8181 > "$HOME/show/after.log" 2>&1 &
+    wait
+    ;;
+
+  install)
+    state="$2"
+    site="http://localhost:$3/xwiki"
+    for try in $(seq 120); do
+      if curl -sf -o /dev/null "$site/rest"; then break; fi
+      if [ "$try" = 120 ]; then echo "XWiki did not start" >&2; exit 1; fi
+      sleep 1
+    done
+    cd "$HOME/built/$state"
+    files="$(find . -path '*-SNAPSHOT/*' \( -name '*.xar' -o -name '*.jar' \) \
+      ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar' ! -path '*-test*/*' | sort)"
+    if [ -z "$files" ]; then echo "The build made no extension" >&2; exit 1; fi
+    ids="$(for file in $files; do
+      version="$(dirname "$file")"
+      artifact="$(dirname "$version")"
+      group="$(dirname "$artifact" | sed 's#^\./##; s#/#.#g')"
+      printf '%s %s\n' "$group:$(basename "$artifact")" "$(basename "$version")"
+    done | sort -u)"
+    {
+      echo '<jobRequest xmlns="http://www.xwiki.org"><id><element>factory</element></id>'
+      echo '<interactive>false</interactive><remote>false</remote><verbose>false</verbose>'
+      echo '<property><key>extensions</key><value><list xmlns="">'
+      echo "$ids" | while read -r id version; do
+        type=org.xwiki.extension.version.internal.DefaultVersion
+        printf '<org.xwiki.extension.ExtensionId><id>%s</id><version class="%s" serialization="custom">' "$id" "$type"
+        printf '<%s><string>%s</string></%s></version></org.xwiki.extension.ExtensionId>\n' "$type" "$version" "$type"
+      done
+      echo '</list></value></property><property><key>interactive</key><value><boolean xmlns="">false</boolean></value>'
+      echo '</property><property><key>namespaces</key><value><list xmlns=""><string>wiki:xwiki</string></list></value>'
+      echo '</property></jobRequest>'
+    } > "$HOME/show/$state.xml"
+    curl -sSf --max-time 600 --user Admin:admin -X PUT -H 'Content-Type: text/xml' \
+      --upload-file "$HOME/show/$state.xml" "$site/rest/jobs?jobType=install&async=false" > "$HOME/show/$state.status"
+    # What the job says is not enough: each file must be the one that was built for this state.
+    installed="$(find "$HOME/show/$state/data/extension/repository" -type f -exec sha256sum {} + | cut -d' ' -f1)"
+    for file in $files; do
+      case "$installed" in
+        *"$(sha256sum "$file" | cut -d' ' -f1)"*) ;;
+        *) echo "$(basename "$file") could not be installed" >&2
+          grep -o '<errorMessage>[^<]*' "$HOME/show/$state.status" | head -3 >&2 || true
+          exit 1 ;;
+      esac
+    done
+    # The first page takes long to come.
+    curl -s -o /dev/null --max-time 120 --user Admin:admin "$site/bin/view/Main/" || true
+    ;;
+esac

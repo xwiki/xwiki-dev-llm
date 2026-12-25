@@ -10,6 +10,7 @@ import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime } from "./record.mjs";
 import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
+import { PICTURE, picturesOf, shown } from "./show.mjs";
 import { notify, plain } from "./terminal.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
@@ -19,6 +20,7 @@ const PATCHES = ["fix.patch", "reproduce.patch"];
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    + "img-src 'self'; "
     + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 const MAX_ACTIVITY = 300;
@@ -35,6 +37,7 @@ export function steps(data, doing) {
     ...hasPlan(data) ? { plan: Boolean(plan?.approved) } : {},
     fix: Boolean(stages.fix?.result),
     review: Boolean(stages.review?.result || review?.approved),
+    ...stages.show ? { show: Boolean(stages.show.result) } : {},
     decision: Boolean(review?.approved),
     publish: Boolean(publish?.url) && publish.sent === publish.fix,
     respond: Boolean(publish?.ended),
@@ -51,7 +54,7 @@ export function steps(data, doing) {
 }
 
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
-  decision: "review", publish: "pull", respond: "pull", after: "after" };
+  show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
 
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
@@ -126,6 +129,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer), talk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
+      pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>
         ({ ...branch, text: describeBranch(branch) })) },
       items: respond?.items ?? respond?.last, offer, now: Date.now(),
@@ -216,6 +220,9 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     activity: () => activity,
     refused: () => data().outcome?.state === "refused",
     summary: () => summary({ ...data(), key }, { question, ended, phase, offer }),
+    /** A picture of the fix as it is now; undefined for any other name. */
+    picture: (name) => record && picturesOf(shown(record.data)?.views ?? []).includes(name)
+      ? readFile(record.path(`shots/${name}`)).catch(() => undefined) : undefined,
     file: (name) => record && readFile(record.path(name)).catch(() => ""),
     /** The run goes on after end(). */
     begin() {
@@ -344,6 +351,10 @@ export async function openPages({ single, start, log = console.log, tell = notif
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
     if (PATCHES.includes(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
+    if (PICTURE.test(name) && runs.has(key)) {
+      const content = await runs.get(key).picture(name);
+      return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
+    }
     if (!Object.hasOwn(ASSETS, name)) return refuse(404);
     const [file, type] = ASSETS[name];
     return reply(type, await readFile(new URL(file, WEB)));

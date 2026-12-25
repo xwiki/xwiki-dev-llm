@@ -44,14 +44,17 @@ import {
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
+import {
+  SHOW_ANSWER, keepPictures, mayShow, picturesOf, problemWithViews, showPrompt, shown, startSites, takePictures,
+} from "./show.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  CLOSE_ANSWER, askFields, correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect, problemWithClosing,
-  problemWithNewIssues, readClosing, readProject,
+  CLOSE_ANSWER, askFields, attachToIssue, correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect,
+  problemWithClosing, problemWithNewIssues, readClosing, readProject,
 } from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, proposalAdvice, refusalFromAnswer, refusalFromFacts,
@@ -155,6 +158,7 @@ export const world = {
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
+  startSites, takePictures, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
   readClosing, createIssue, createVersion, readLanding, checkBranch,
 };
@@ -527,11 +531,14 @@ async function showReproduce(term, record, { answer, checked }) {
 
 async function showFix(term, record, { answer, checked }) {
   const { reviewer } = record.data;
+  const { views = [], watchOut: seen = [], nothing, failed } = shown(record.data) ?? {};
   const screen = {
     picture: answer.picture,
     fields: [["Background", answer.background], ["Change", answer.change], ["Effect", answer.effect],
-      ["Checked", checked.checks.join(" ")]],
+      ["Checked", checked.checks.join(" ")],
+      ["Screenshots", failed ? `None could be taken: ${failed}` : nothing && `None: ${nothing}`]],
     watchOut: [
+      ...seen.map((text) => `In XWiki: ${text}`),
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
       ...answer.watchOut,
     ],
@@ -541,7 +548,9 @@ async function showFix(term, record, { answer, checked }) {
   showResult(term, record, {
     ...screen,
     headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
-    files: [["Details", "fix.md"], ["The fix", "fix.patch"]],
+    files: [["Details", "fix.md"], ["The fix", "fix.patch"],
+      ...views.flatMap(({ title, before, after }) =>
+        [[`${title}, before`, `shots/${before}`], [`${title}, after`, `shots/${after}`]])],
   });
   if (term.page) return;
   const { look } = record.data;
@@ -755,6 +764,63 @@ async function reviewAlone({ term, record, config }, outside) {
   return "sent";
 }
 
+/**
+ * The Screenshots stage: the same page without the fix and with it. What goes wrong here never stops the run: the
+ * operator is told, and decides without pictures.
+ */
+async function show({ term, record, config }, outside) {
+  const { data } = record;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const patch = await readFile(record.path("fix.patch"));
+  const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
+  const fixed = data.stages.fix.result.answer;
+  term.step(`${data.key}  ${oneLine(data.title)}\nScreenshots: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-show`;
+  let result;
+  try {
+    result = await inSandbox(name, { record, config, folder, url }, async () => {
+      term.step("Screenshots: building and starting XWiki without the fix, and with it…");
+      const version = await outside.startSites(name, patch);
+      // Those of the builds.
+      await outside.takeRefusals(name);
+      return stageSession({
+        term, record, config, id: "show", label: "Screenshots", name, schema: SHOW_ANSWER, tools: READ_TOOLS,
+        prompt: await showPrompt({ issue, fix: fixed, version }),
+        check: async (answer) => {
+          if (answer.outcome === "blocked") return undefined;
+          const pictures = answer.outcome === "done" ? await outside.takePictures(name, answer.views) : {};
+          const problem = problemWithViews(answer, pictures);
+          if (problem) return { problem };
+          await keepPictures(record.path("shots"), pictures);
+          return undefined;
+        },
+      }, outside);
+    }, outside);
+  } catch (error) {
+    result = { stopped: error.message };
+  }
+  if (!result.stopped) return { ...result, of: hash(patch) };
+  // A site that the operator did not answer about is not asked again.
+  data.pending = [];
+  return { failed: oneLine(result.stopped, 500), of: hash(patch) };
+}
+
+/** Takes the pictures of the fix, when users may see it and there are none yet. Resolves to false to go on later. */
+async function takeShots({ term, record, config }, outside) {
+  const { data } = record;
+  const patch = await readFile(record.path("fix.patch"));
+  if (data.stages.show?.result?.of === hash(patch)) return true;
+  if (data.stages.show) delete data.stages.show.result;
+  const changes = await outside.readChanges(record.path("checkout"), "HEAD", patch);
+  if (!mayShow(changes, data.stages.fix.result.answer)) {
+    delete data.stages.show;
+    await record.save();
+    return true;
+  }
+  return finishStage({ term, record, config, id: "show", label: "Screenshots", run: show }, outside);
+}
+
 /** The session that writes the texts of the commit and of the pull request, with the fix at hand. */
 async function compose({ term, record, config }, outside) {
   const { data } = record;
@@ -766,11 +832,12 @@ async function compose({ term, record, config }, outside) {
   const log = await readFile(record.path(`fix-${attempts}-1.jsonl`), "utf8").catch(() => "");
   const changes = await outside.readChanges(folder, "HEAD", patch);
   const url = data.publish?.url;
+  const views = shown(data)?.views ?? [];
   const { type } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const model = modelName(log);
   const prompt = await publishPrompt({ key, title, type, url, fix: answer, checks: checked.checks,
     commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,
-    modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))), model });
+    modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))), model, views });
   term.step(`${key}  ${oneLine(title)}\nPublish: preparing the sandbox…`);
   const name = `factory-${key.toLowerCase()}-publish`;
   return inSandbox(name, { record, config, folder, url: source }, async () => {
@@ -778,7 +845,7 @@ async function compose({ term, record, config }, outside) {
     const result = await stageSession({
       term, record, config, id: "publish", label: "Publish", name, prompt, schema: PUBLISH_ANSWER, tools: READ_TOOLS,
       check: (texts) => {
-        const problem = problemWithTexts(texts, { key, title, model, url });
+        const problem = problemWithTexts(texts, { key, title, model, url, pictures: picturesOf(views) });
         return problem && { problem };
       },
     }, outside);
@@ -978,6 +1045,7 @@ async function repair({ term, record, config }, outside) {
       const verdict = await reviewAlone({ term, record, config }, outside);
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;
+      if (!await takeShots({ term, record, config }, outside)) return 3;
     }
     if (data.review?.approved && isPublished(data)) {
       if (data.respond?.replies?.length > 0) {

@@ -112,3 +112,8 @@ progress { width: 100%; max-width: 480px; accent-color: var(--main); }
   nav { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   main { padding: 20px 16px; }
 }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px;
+  margin: 10px 0 20px; }
+figure { margin: 0; }
+figcaption { font-weight: 600; margin: 0 0 6px; }
+.shots img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }

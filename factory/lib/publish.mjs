@@ -8,6 +8,7 @@ import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
+import { picturesOf, shown } from "./show.mjs";
 import { brief, stageRules } from "./writing.mjs";
 
 const text = { type: "string" };
@@ -34,8 +35,12 @@ export function modelName(log) {
   return `Claude ${name[0].toUpperCase()}${name.slice(1)} ${[major, minor].filter(Boolean).join(".")}`;
 }
 
+/** How the text of the pull request names a picture: from the folder of the run, where that text is. */
+const inBody = (picture) => `shots/${picture}`;
+
 /** What the session is asked, from what the stages said of the fix and what the factory measured. */
-export async function publishPrompt({ key, title, type, url, fix, commitDoes, checks, proof, modules, model }) {
+export async function publishPrompt(
+  { key, title, type, url, fix, commitDoes, checks, proof, modules, model, views = [] }) {
   const { change, effect, watchOut, changedTests, functionalTests } = fix;
   const marker = `DATA-${randomUUID()}`;
   const facts = { issue: { key, title, type }, pullRequest: url ?? "", commitDoes,
@@ -43,12 +48,14 @@ export async function publishPrompt({ key, title, type, url, fix, commitDoes, ch
     commands: [`mvn clean install -Plegacy,quality${modules[0] === "." ? "" : ` -pl ${modules.join(",")} -am`}`,
       ...functionalTests.map(({ module, select }) =>
         `mvn clean install -Plegacy,docker,integration-tests -pl ${module} -am '-Dit.test=${select}'`)],
+    screenshots: views.map(({ title, look, before, after }) =>
+      ({ title, look, before: inBody(before), after: inBody(after) })),
     writtenBy: model, how: "in a run of the XWiki software factory, reviewed by its operator" };
   return `${await stageRules("publish")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
 }
 
 /** Why the texts cannot go out as they are; undefined when they can. The rest is for the operator to judge. */
-export function problemWithTexts({ commit, body }, { key, title, model, url }) {
+export function problemWithTexts({ commit, body }, { key, title, model, url, pictures = [] }) {
   const summary = `${key}: ${title.replace(/\s+/g, " ").trim()}`;
   if (commit.split("\n")[0].trim() !== summary) return `The first line of the commit message must be "${summary}".`;
   const trailer = `Co-Authored-By: ${model} <noreply@anthropic.com>`;
@@ -59,6 +66,8 @@ export function problemWithTexts({ commit, body }, { key, title, model, url }) {
   if (!url && !/Generated with \[?Claude Code/.test(body)) {
     return "The text of the pull request must have the AI attribution that the `xwiki-pull-request` skill asks for.";
   }
+  const unseen = !url && pictures.find((picture) => !body.includes(`](${inBody(picture)})`));
+  if (unseen) return `The text of the pull request must show the screenshot \`${inBody(unseen)}\`.`;
   // Its first line is never read as a mention, and a block of code neither.
   const read = [commit.split("\n").slice(1).join("\n"), body].join("\n").replace(/^```[^]*?^```/gm, "");
   return quiet(read) === read ? undefined
@@ -108,9 +117,11 @@ export async function checkBase({ checkout, commit }, runner = run) {
 /**
  * Pushes the commit to the new branch `branch`, and opens the pull request. Each half is skipped when it was already
  * done, so that a run stopped in between can go on. `earlier` holds the commits it made before this one, which the
- * branch can have when only its pull request failed. Resolves to the pull request's URL.
+ * branch can have when only its pull request failed. `pictures` are the files that its text shows. Resolves to the pull
+ * request's `url`, with the `problem` when some of them could not be uploaded.
  */
-export async function sendPullRequest({ checkout, repository, commit, branch, base, title, bodyFile, earlier = [] },
+export async function sendPullRequest({ checkout, repository, commit, branch, base, title, bodyFile, earlier = [],
+  pictures = [] },
   runner = run) {
   const remote = (await git(checkout, ["ls-remote", "origin", `refs/heads/${branch}`], {}, runner)).toString();
   const there = remote.split(/\s/)[0];
@@ -124,14 +135,24 @@ export async function sendPullRequest({ checkout, repository, commit, branch, ba
   }
   const gh = async (...args) => {
     const { code, stdout, stderr } = await runner("gh", ["pr", ...args, "--repo", repository], {});
-    if (code !== 0) throw new Error(`gh pr ${args[0]} failed: ${stderr.trim()}`);
-    return stdout.toString().trim();
+    if (stderr.includes("unknown flag: --attach")) {
+      throw new Error("Publishing the screenshots needs version 2.99 or later of gh: update it, then try again");
+    }
+    const text = stdout.toString().trim();
+    // It exists even when a picture could not be uploaded.
+    const made = args[0] === "create" && PULL_REQUEST.test(text);
+    if (code !== 0 && !made) throw new Error(`gh pr ${args[0]} failed: ${stderr.trim()}`);
+    return { text, problem: code === 0 ? undefined : oneLine(stderr, 300) };
   };
-  const [open] = JSON.parse(await gh("list", "--head", branch, "--state", "open", "--json", "url"));
-  if (open) return open.url;
-  const created = await gh("create", "--head", branch, "--base", base, "--title", title, "--body-file", bodyFile);
-  return created.split("\n").at(-1);
+  const [open] = JSON.parse(
+    (await gh("list", "--head", branch, "--state", "open", "--json", "url")).text);
+  if (open) return { url: open.url };
+  const { text, problem } = await gh("create", "--head", branch, "--base", base, "--title", title,
+    "--body-file", bodyFile, ...pictures.flatMap((picture) => ["--attach", picture]));
+  return { url: PULL_REQUEST.exec(text)?.[0].trim() ?? text.split("\n").at(-1), problem };
 }
+
+const PULL_REQUEST = /^https:\/\/github\.com\/\S+\/pull\/\d+\s*$/m;
 
 const showText = (term, text) => {
   for (const one of text.trimEnd().split("\n")) term.say(`  │ ${plain(one)}`);
@@ -216,9 +237,11 @@ export async function askPublish({ term, record, repository, agreed = false }, o
   const fix = await readFile(record.path("fix.patch"));
   const previous = publish.commits?.at(-1);
   const replies = replyFields(data);
+  const pictures = previous ? [] : picturesOf(shown(data)?.views ?? []);
   const what = previous
     ? `It adds a commit to ${publish.url}${replies.length > 0 ? ", and sends the replies" : ""}, under your name.`
-    : `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.`;
+    : `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.${
+      pictures.length > 0 ? " The screenshots go there and to the issue in JIRA." : ""}`;
   const { choice, texts } = agreed ? { choice: "go", texts: await readTexts(record) } : await askTexts({
     term, record, title: "publish the fix?", what, back: "back to the review",
     fields: [COMMIT, ...previous ? replies : [BODY]],
@@ -243,15 +266,43 @@ export async function askPublish({ term, record, repository, agreed = false }, o
   if (problem) term.say(`\n${problem} The commit goes out, but the conflict must be solved before the merge.`);
   if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous });
   else {
-    publish.url = await outside.sendPullRequest({ checkout, repository, commit: publish.commit, branch: key, base,
-      earlier: publish.earlier,
-      title: texts.commit.split("\n")[0], bodyFile: record.path(BODY.file) });
+    const { url, problem: failed } = await outside.sendPullRequest({
+      checkout, repository, commit: publish.commit, branch: key, base, earlier: publish.earlier,
+      title: texts.commit.split("\n")[0], bodyFile: record.path(BODY.file),
+      // The operator may have taken one out of the text.
+      pictures: pictures.filter((picture) => texts.body.includes(`](${inBody(picture)})`))
+        .map((picture) => record.path(inBody(picture))) });
+    publish.url = url;
+    if (failed) {
+      publish.notUploaded = `The pull request does not show every screenshot (${failed}). Add them yourself, from ${
+        record.path("shots")}`;
+      term.say(`\n${publish.notUploaded}`);
+    }
   }
   publish.commits = [...publish.commits ?? [], publish.commit];
   publish.sent = publish.fix;
   await record.save();
+  if (pictures.length > 0) await attachPictures({ term, record, pictures }, outside);
   await sendReplies({ term, record, repository, texts }, outside);
   return "sent";
+}
+
+/** Puts the pictures on the issue. The fix is out already: a failure is only told. */
+async function attachPictures({ term, record, pictures }, outside) {
+  const { key, publish } = record.data;
+  term.step("Publish: adding the screenshots to the issue in JIRA…");
+  try {
+    if (!outside.canCorrect()) throw new Error("JIRA_API_TOKEN is not set");
+    for (const picture of pictures) {
+      await outside.attachToIssue(key, `${key}-${picture}`, await readFile(record.path(inBody(picture))));
+    }
+    publish.pictures = { attached: pictures.length };
+  } catch (error) {
+    publish.pictures = { problem: `The screenshots are not all on the issue in JIRA (${oneLine(error.message)}). `
+      + `Add them yourself, from ${record.path("shots")}` };
+    term.say(`\n${publish.pictures.problem}`);
+  }
+  await record.save();
 }
 
 /** Sends the replies when no commit goes with them. Resolves to "sent", or to "later". */
