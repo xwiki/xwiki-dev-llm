@@ -153,8 +153,13 @@ export function drawPast({ totals, table, filter, search }, data, el) {
   draw();
 }
 
-/** The runs on an issue that were set aside before the one shown. */
-export const drawEarlier = (runs, el) => runs.length === 0 ? [] : [el("h3", "Earlier runs on this issue"),
-  el("ul", runs.map(({ started, state, reason, costUsd }) => el("li",
+/** What failed in the run of an issue that ended, and the runs that were set aside before it. */
+export const drawHistory = ({ earlier, notes }, el) => [
+  notes.length > 0 && el("details", [el("summary", `What failed in the sessions (${notes.length})`),
+    el("ul", notes.map(({ stage, source, text, times }) => el("li", `${capital(stage)}. ${source}${
+      times > 1 ? `, ${times} times` : ""}: ${text}`)))]),
+  earlier.length > 0 && el("h3", "Earlier runs on this issue"),
+  earlier.length > 0 && el("ul", earlier.map(({ started, state, reason, costUsd }) => el("li",
     `${new Date(started).toLocaleString()}: ${state === "set aside" ? "started again before its end" : ENDS[state]}, ${
-      dollars(costUsd)}.${reason ? ` ${reason}` : ""}`)))];
+      dollars(costUsd)}.${reason ? ` ${reason}` : ""}`))),
+].filter(Boolean);

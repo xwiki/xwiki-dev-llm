@@ -1,6 +1,7 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
 import { join } from "node:path";
 import { runIssue, world } from "./issue-run.mjs";
+import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
 import { archiveRecord, checkKey, finished, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
 import { earlierRuns, report } from "./report.mjs";
@@ -67,7 +68,9 @@ export async function openBoard(options = {}, outside = world) {
 
   const pages = await openPages({ ...options, start,
     report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }),
-    earlier: (key) => earlierRuns(root, key) });
+    // The notes of a run that goes on would soon be old.
+    past: async (key, over) => ({ earlier: await earlierRuns(root, key),
+      notes: over ? await notesOf(root, key) : [] }) });
   for (const key of await keptRuns(root)) {
     const page = pages.open(key);
     try {

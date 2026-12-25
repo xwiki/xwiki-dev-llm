@@ -914,6 +914,7 @@ test("a test that does not pass its check goes back to the same session, three a
   assert.equal(await fixed.go(), 0);
   assert.equal(fixed.seen.options[2].resume, "s1");
   assert.match(fixed.seen.prompts[2], /does not pass:\n\na\.B#delete does not fail/);
+  assert.deepEqual([saved().trouble[0].stage, /does not fail/.test(saved().trouble[0].text)], ["reproduce", true]);
   const never = accepted({ sessions: [1, 2, 3].map(() => ({ answer: REPRODUCED })), verdicts: [wrong, wrong, wrong] });
   assert.equal(await never.go({ restart: true }), 3);
   assert.equal(never.seen.checked, 3);

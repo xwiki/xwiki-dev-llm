@@ -101,7 +101,7 @@ The template is the saved sandbox that all the others start from: Java, Maven, N
 
 ## Whether it is worth it
 
-The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it.
+The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it, and *What failed in the sessions*: work that did not pass a check, sites that were closed, web requests that were refused and commands that are missing. A script finds these in the files of the run, without Claude. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it.
 
 ## When a stage needs a site that is closed
 
@@ -169,6 +169,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/queue.mjs` | Whose turn it is to work |
 | `lib/screens.mjs` | How a result is shown, on screen and as a page |
 | `lib/board.mjs` | All the runs together: picking them up, starting others |
+| `lib/notes.mjs` | What failed in the sessions of a run, found in its files without a session |
 | `lib/report.mjs` | The past issues, the numbers of all the runs, and what became of the merged fixes |
 | `lib/page.mjs`, `web/` | The operator's pages: what the board and a run show, and the questions |
 | `lib/live.mjs` | What a session or a build is doing, from its output |

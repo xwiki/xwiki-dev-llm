@@ -84,6 +84,10 @@ export async function stageSession(
     data.activeMs += ms;
     spentMs += ms;
   };
+  /** Keeps what went wrong: the next attempt, or the next run of the stage, forgets it. */
+  const failed = (text) => {
+    data.trouble = [...data.trouble ?? [], { stage: id, text: oneLine(text, 500) }];
+  };
   for (let round = 1; ; round += 1) {
     const budgetUsd = Math.min(limits.budgetUsd + alreadyUsd, config.run.budgetUsd - data.costUsd + spentUsd);
     const minutes = Math.min(limits.minutes - spentMs / 60_000, config.run.activeMinutes - data.activeMs / 60_000);
@@ -101,6 +105,7 @@ export async function stageSession(
     const refusals = await outside.takeRefusals(name);
     state.refusals.push(...refusals);
     data.pending = refusals.filter(({ kind }) => kind === "ask");
+    if (session.status !== "done") failed(`The session ended early (${session.status}).`);
     await record.save();
     if (session.status !== "done") {
       return { stopped: `The session ended early (${session.status}). ${session.detail ?? ""}` };
@@ -108,6 +113,8 @@ export async function stageSession(
     const answer = field ? session.answer[field] : session.answer;
     resume = session.id;
     if (!answer) {
+      failed(`The session gave no answer in ${field}.`);
+      await record.save();
       if (attempt >= (limits.attempts ?? 1)) return { stopped: `The session gave no answer in \`${field}\`.` };
       attempt += 1;
       prompt = `Your answer has no \`${field}\`. Answer again, in \`${field}\` only.`;
@@ -123,6 +130,7 @@ export async function stageSession(
       const checkStart = outside.now();
       const checked = await check?.(answer, `${state.attempts}-${round}`);
       count(outside.now() - checkStart);
+      if (checked?.problem) failed(checked.problem);
       await record.save();
       if (checked?.stop) return { stopped: checked.stop };
       if (!checked?.problem) {
