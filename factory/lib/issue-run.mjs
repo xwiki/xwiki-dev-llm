@@ -54,8 +54,9 @@ import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  CLOSE_ANSWER, askFields, attachToIssue, changesToResolve, correctIssue, createIssue, createVersion, fieldsToClose,
-  fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving, readClosing, readProject,
+  CLOSE_ANSWER, ON_TRIAGE, askFields, attachToIssue, changesToResolve, correctIssue, createIssue, createVersion,
+  fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving,
+  readClosing, readProject,
 } from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, proposalAdvice, refusalFromAnswer, refusalFromFacts,
@@ -597,7 +598,7 @@ async function askTriage(term, record, { answer, fields }, talk) {
   const { key } = record.data;
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
-      { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" }, t: "discuss",
+      { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" }, ...ON_TRIAGE,
         q: "decide later" }, { view: "triage", write: talk });
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer, fields)) {
@@ -695,8 +696,8 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
 }
 
 /**
- * Corrects the issue in JIRA as the operator decides. Resolves to the exit code when they decide later, or to "talk"
- * when they discuss it, which they can with `talk`: a wrong field never stops a run by itself.
+ * Corrects the issue in JIRA as the operator decides. Resolves to the exit code when they decide later, or, with
+ * `talk`, to one of ON_TRIAGE: a wrong field never stops a run by itself.
  */
 async function correctFields({ term, record, agreed = false, talk }, outside) {
   const { data } = record;
@@ -708,7 +709,7 @@ async function correctFields({ term, record, agreed = false, talk }, outside) {
     const chosen = agreed && !problem && outside.canCorrect() ? changes
       : await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem, reason, talk });
     if (!chosen) return 3;
-    if (chosen === "talk") return chosen;
+    if (Object.hasOwn(ON_TRIAGE, chosen)) return chosen;
     try {
       if (chosen.length > 0) {
         term.step(`Triage: ${reason === "resolve" ? "updating" : "correcting"} the issue in JIRA…`);
@@ -732,13 +733,13 @@ async function decide(context, outside) {
       message = text;
     } };
     const code = await decideOnce({ ...context, talk }, outside);
-    if (code !== "talk") return code;
+    if (code !== "t") return code;
     message ??= await term.line("\nWhat do you want to ask or correct? ", { cancel: true });
     if (message) await discussTriage(context, message, outside);
   }
 }
 
-/** Resolves to the exit code when the run goes no further, and to "talk" when the operator has something to say. */
+/** Resolves to the exit code when the run goes no further, or to what the operator does instead, one of ON_TRIAGE. */
 async function decideOnce({ term, record, config, talk }, outside) {
   const { data } = record;
   if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)) return 3;
@@ -761,9 +762,9 @@ async function decideOnce({ term, record, config, talk }, outside) {
     let code = data.outcome ? undefined : await correctFields({ term, record, talk }, outside);
     // Without anything to change in JIRA, the answer to their last message would not be read.
     if (code === undefined && !data.outcome && data.triageTalk && !data.corrected) {
-      const choice = await term.ask(`${data.key}: end here?`, { e: "end here", t: "discuss", q: "decide later" },
+      const choice = await term.ask(`${data.key}: end here?`, { e: "end here", ...ON_TRIAGE, q: "decide later" },
         { view: "triage", write: talk });
-      if (choice !== "e") code = choice === "t" ? "talk" : 3;
+      if (choice !== "e") code = Object.hasOwn(ON_TRIAGE, choice) ? choice : 3;
     }
     if (code !== undefined) return code;
     const closing = result.fields?.changes.find(({ field }) => field === "resolution");
@@ -778,7 +779,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
   }
   if (!data.outcome) {
     const choice = await askTriage(term, record, result, talk);
-    if (choice === "t") return "talk";
+    if (Object.hasOwn(ON_TRIAGE, choice)) return choice;
     if (choice === undefined || choice === "q") {
       if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
@@ -1663,7 +1664,7 @@ function keepingAnswers(term, record, { onAnswer }) {
  */
 export async function runIssue(key, given, { restart = false, careful = false } = {}, outer = world) {
   checkKey(key);
-  return withLock(async () => {
+  const end = await withLock(async () => {
     const config = await outer.readConfig();
     if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
     const problem = await tooMany(key, config.maxUnderWay, outer.root);
@@ -1707,4 +1708,6 @@ export async function runIssue(key, given, { restart = false, careful = false } 
     }
     return code;
   }, outer.root, join("runs", `${key}.lock`));
+  // The operator starts the issue again, from a question about its Triage.
+  return end === "b" ? runIssue(key, given, { restart: true }, outer) : end;
 }
