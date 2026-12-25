@@ -5,7 +5,7 @@ const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the
   stopped: "Stopped" };
 const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const ENDS = { merged: "Merged", closed: "Closed without a merge", "not taken": "Not taken" };
+const ENDS = { merged: "Merged", closed: "Closed without a merge" };
 
 /** Makes `node` lead to the issue in JIRA, in another tab. */
 export function toJira(node, key) {
@@ -24,7 +24,14 @@ export const mine = ({ operatorMs, answers }) =>
 /** Draws `runs` in `root`; `el` makes an element whose content is put there as text. */
 export function drawBoard(root, runs, el) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
-  const open = root.querySelector("details")?.open;
+  // What the operator folded or opened stays so.
+  const wasOpen = Object.fromEntries([...root.querySelectorAll("details")].map(({ id, open }) => [id, open]));
+  const fold = (id, name, rows, open) => {
+    const node = el("details", [el("summary", `${name} (${rows.length})`), ...rows]);
+    node.id = id;
+    node.open = wasOpen[id] ?? open;
+    return node;
+  };
   const card = ({ key, title, status, text, costUsd, column }, named) => {
     // Its link covers the whole card, under the one to JIRA.
     const page = el("a", title ?? "Its title is not read yet", "page");
@@ -39,14 +46,17 @@ export function drawBoard(root, runs, el) {
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
   const waiting = going.filter(({ status }) => status === "waiting");
   const done = runs.filter(({ status }) => status === "done");
-  const ended = done.length > 0 && el("details", [el("summary", `Finished (${done.length})`),
-    ...done.map((run) => {
-      const { key, title, text } = run;
-      const link = el("a", title ?? "No title");
-      link.href = `#${key}`;
-      return el("p", [toJira(el("a"), key), " ", link, ` ${ENDS[text] ?? text}, ${mine(run)}`]);
-    })]);
-  if (ended && open) ended.open = true;
+  const row = (run, said) => {
+    const link = el("a", run.title ?? "Its title was not read");
+    link.href = `#${run.key}`;
+    const details = el("a", "Details");
+    details.href = link.href;
+    details.setAttribute("aria-label", `Details of ${run.key}`);
+    return el("p", [toJira(el("a"), run.key), " ", link, said, " ", details]);
+  };
+  // Why matters more than the rest for an issue that was not taken, so it is there without a click.
+  const refused = done.filter(({ text }) => text === "not taken");
+  const taken = done.filter((run) => !refused.includes(run));
   root.replaceChildren(...[
     el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
     waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),
@@ -55,7 +65,11 @@ export function drawBoard(root, runs, el) {
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
         ...mine.map((run) => card(run))]);
     }), "stages"),
-    ended,
+    refused.length > 0 && fold("refused", "Not taken", refused.map((run) => el("div", [
+      row(run, run.closed ? ` Closed in JIRA as ${run.closed}` : ""), el("p", run.reason || "No reason was given.")],
+    "refused")), true),
+    taken.length > 0 && fold("finished", "Finished",
+      taken.map((run) => row(run, ` ${ENDS[run.text] ?? run.text}, ${mine(run)}`)), taken.length <= 5),
   ].filter(Boolean));
   if (focused) root.querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
 }

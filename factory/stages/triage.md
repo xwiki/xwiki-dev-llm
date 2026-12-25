@@ -16,6 +16,14 @@ Find out, from the code and not from the issue's word:
    - `description`: what a developer would miss to reproduce the bug; empty when nothing is missing.
 
    The operator sees each `why` alone: one plain sentence.
+6. **Is there nothing to fix under this issue?** It is so when the code no longer has the problem, when another issue is for the same problem, or when it is no problem at all. Then say in `closing` how to close it, following `kb/servers/jira.md#Resolving / closing an issue`. The factory closes it under the name of the operator, once they agree.
+   - `resolution`: empty when something is left to fix, or when you are not sure; the other fields are then empty too.
+   - `why`: one plain sentence that the operator reads first. Name the issue or the change that settles it, and the release that has it, such as "Already fixed by BLOG-12, released in 9.15.3".
+   - `versions`: the fix versions to set, when the rules want some, from the `versions` and `unreleased` of `project`.
+   - `assignee`: the `operator`, when the rules want the issue assigned.
+   - `documentation` and `releaseNotes`: the documentation fields, `N/A` or addresses, when the rules want them filled in. Empty leaves one as it is.
+   - `comment`: what the reporter needs to know, in JIRA's own syntax and in a few sentences: what settles it, from which release, and what to do if they still see the problem. It is public.
+   - The issue that settles it also goes in the `links` of `issueFields`, unless `links` of the issue has it.
 
 Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request is for this issue. `mentionedIn` lists those for another issue that mention it: read them, and say in `watchOut` when one also fixes it or changes the same code. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
 

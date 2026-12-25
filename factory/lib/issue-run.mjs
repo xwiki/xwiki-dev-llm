@@ -54,8 +54,8 @@ import { reviewAccess, stageSession } from "./stage.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  CLOSE_ANSWER, askFields, attachToIssue, correctIssue, createIssue, createVersion, fieldsToClose, fieldsToCorrect,
-  problemWithClosing, problemWithNewIssues, readClosing, readProject,
+  CLOSE_ANSWER, askFields, attachToIssue, changesToResolve, correctIssue, createIssue, createVersion, fieldsToClose,
+  fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving, readClosing, readProject,
 } from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, proposalAdvice, refusalFromAnswer, refusalFromFacts,
@@ -203,12 +203,18 @@ async function triage({ term, record, config }, outside) {
   const url = await outside.checkout(repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
   const project = await outside.readProject(data.key.split("-")[0]);
-  const prompt = await triagePrompt(issue, project, pullRequests.map(({ url }) => url));
+  const prompt = await triagePrompt(issue, project, pullRequests.map(({ url }) => url), me);
   const result = await inSandbox(name, { record, config, folder, url }, () => stageSession({
     term, record, config, id: "triage", label: "Triage", name, prompt, schema: TRIAGE_ANSWER, tools: READ_TOOLS,
+    check: ({ closing }) => {
+      const problem = problemWithResolving(closing, project, me);
+      return problem && { problem };
+    },
   }, outside), outside);
   if (result.stopped) return result;
-  return { ...result, fields: fieldsToCorrect(issue, project, result.answer.issueFields) };
+  const { issueFields, closing } = result.answer;
+  const { changes, notes } = fieldsToCorrect(issue, project, issueFields);
+  return { ...result, fields: { changes: [...changes, ...changesToResolve(issue, closing)], notes } };
 }
 
 /** Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. */
@@ -622,14 +628,15 @@ async function correctFields({ term, record, agreed = false }, outside) {
   const { data } = record;
   const { changes = [] } = data.stages.triage.result.fields ?? {};
   if (changes.length === 0 || data.corrected) return undefined;
+  const reason = changes.some(({ field }) => field === "resolution") ? "resolve" : "correct";
   let problem;
   for (;;) {
     const chosen = agreed && !problem && outside.canCorrect() ? changes
-      : await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem });
+      : await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem, reason });
     if (!chosen) return 3;
     try {
       if (chosen.length > 0) {
-        term.step("Triage: correcting the issue in JIRA…");
+        term.step(`Triage: ${reason === "resolve" ? "updating" : "correcting"} the issue in JIRA…`);
         await outside.correctIssue(data.key, chosen);
       }
       data.corrected = chosen.map(({ text }) => text);
@@ -652,13 +659,21 @@ async function decide({ term, record, config }, outside) {
   }
   const refusal = result.refusal ?? refusalFromAnswer(result.answer);
   if (refusal) {
-    data.outcome = { state: "refused", by: "factory", reason: refusal };
+    // The operator's page shows it from the record.
+    if (!term.page) {
+      term.say();
+      term.title(`${data.key}  ${oneLine(data.title)}`.trim());
+      term.say("The factory does not take it.\n");
+      term.block(refusal);
+      if (result.answer) term.say(`\n  Details: ${record.path("triage.md")}`);
+    }
+    // What is wrong in the issue can be corrected all the same, and an issue that needs no fix can be closed.
+    const code = data.outcome ? undefined : await correctFields({ term, record }, outside);
+    if (code !== undefined) return code;
+    const closing = result.fields?.changes.find(({ field }) => field === "resolution");
+    const closed = closing && data.corrected?.includes(closing.text) ? closing.to[0] : undefined;
+    data.outcome ??= { state: "refused", by: "factory", reason: refusal, closed };
     await record.save();
-    term.say();
-    term.title(`${data.key}  ${oneLine(data.title)}`.trim());
-    term.say("The factory does not take it.\n");
-    term.block(refusal);
-    if (result.answer) term.say(`\n  Details: ${record.path("triage.md")}`);
     return 0;
   }
   if (!data.outcome && startsAlone(config, result.answer)) {
@@ -1382,7 +1397,7 @@ async function closeIssue({ term, record, config }, outside) {
     const agreed = mayMerge(data) && !after.others && !problem && outside.canCorrect()
       && changes.every(({ field, from }) => field === "fix" || from.length === 0);
     const chosen = agreed ? changes : await askFields({ term, key: data.key, changes, notes,
-      canWrite: outside.canCorrect(), problem, merged: true });
+      canWrite: outside.canCorrect(), problem, reason: "merged" });
     if (!chosen) return false;
     try {
       if (chosen.length > 0) {

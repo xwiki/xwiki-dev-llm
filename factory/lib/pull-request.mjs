@@ -2,10 +2,10 @@
 import { diagnose } from "../../xwiki/skills/xwiki-ci-check/tools/lib/logs.mjs";
 import { CI, buildSummaries, outcomes, testResults } from "../../xwiki/scripts/jenkins.mjs";
 import { git } from "./sandbox.mjs";
+import { CREDIT } from "./writing.mjs";
 import { run } from "./sbx.mjs";
 import { plain } from "./terminal.mjs";
 
-const CREDIT = "PS: This post was co-written with Claude Code.";
 const MAX_TESTS = 20;
 
 /** What the GitHub API answers. */

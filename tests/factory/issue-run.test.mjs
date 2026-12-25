@@ -24,6 +24,8 @@ const DONE = {
   failingCheck: { possible: true, how: "page test", needsUiTest: false },
   tier: { level: "low", why: "one page" },
   issueFields: { corrections: [], links: [], description: "" },
+  closing: { resolution: "", why: "", versions: [], assignee: "", documentation: "", releaseNotes: "",
+    comment: "" },
   needsAccess: [],
 };
 const BLOCKED = {
@@ -114,7 +116,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     readConfig: async () => ({
       repositories: { BLOG: "xwiki-contrib/application-blog" },
       run: { budgetUsd: 25, activeMinutes: 180 },
-      stages: { triage: { model: "m", budgetUsd: 3, minutes: 20 },
+      stages: { triage: { model: "m", budgetUsd: 3, minutes: 20, attempts: 2 },
         reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 },
         plan: { model: "m", budgetUsd: 4, minutes: 40 },
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
@@ -130,8 +132,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     }),
     allowAlways: async (entry) => seen.always.push(entry.site),
     readIssue: async () => issue && { key: KEY, title: "A bug", status: "Open", type: "Bug",
-      priority: "Major", affects: ["2.0"], components: [], labels: [], links: [], ...issue },
-    readProject: async () => ({ versions: ["1.0", "2.0"], components: [], types: ["Bug"], priorities: ["Major"] }),
+      priority: "Major", affects: ["2.0"], components: [], labels: [], links: [], fixVersions: [],
+      documentation: [], releaseNotes: [],
+      ...issue },
+    readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
+      types: ["Bug"], priorities: ["Major"] }),
     canCorrect: () => token,
     correctIssue: async (key, changes) => {
       if (unwritten.length > 0) throw new Error(unwritten.shift());
@@ -670,6 +675,65 @@ test("the fields of an accepted issue are corrected as the operator chooses, and
   const asked = seen.questions.length;
   assert.equal(await go(), 0);
   assert.equal(seen.questions.length, asked);
+});
+
+const SOLVED = { ...DONE, stillApplies: { answer: false, evidence: "A.java:63 removes the slash." },
+  issueFields: { corrections: [], description: "",
+    links: [{ relation: "relates to", key: "BLOG-9", why: "Solved it." }] },
+  closing: { resolution: "Solved By", why: "Already fixed by BLOG-9, in 2.0.", versions: ["2.0"], assignee: "vmassol",
+    documentation: "N/A", releaseNotes: "N/A", comment: "Fixed by BLOG-9, in 2.0." } };
+const RESOLVED = ["link", "fix", "assignee", "documentation", "releaseNotes", "comment", "resolution"];
+
+test("an issue with nothing left to fix is closed in JIRA only as the operator chooses", async () => {
+  for (const [answers, says, corrected, closed] of [
+    [["a"], [], RESOLVED, "Solved By"],
+    [["s"], ["1 6"], ["link", "comment"], undefined],
+    [["n"], [], [], undefined],
+  ]) {
+    const { seen, go } = play({ sessions: [{ answer: SOLVED }], me: "vmassol", answers, says });
+    assert.equal(await go({ restart: true }), 0);
+    assert.match(seen.prompts[0], /"operator": "vmassol"/);
+    assert.deepEqual(seen.questions, ["BLOG-272: close the issue in JIRA?"]);
+    assert.ok(seen.said.includes("2. Fix version: none → 2.0."));
+    assert.ok(seen.said.includes("7. Close the issue, as Solved By. Already fixed by BLOG-9, in 2.0."));
+    assert.deepEqual(seen.corrected, corrected);
+    assert.deepEqual(saved().outcome, { state: "refused", by: "factory", reason: "Already fixed by BLOG-9, in 2.0.",
+      ...closed ? { closed } : {} });
+    // Once decided, it is not asked again.
+    assert.equal(await go(), 0);
+    assert.equal(seen.questions.length, 1);
+  }
+});
+
+test("the operator can decide later what to do with an issue that needs no fix", async () => {
+  const { seen, go } = play({ sessions: [{ answer: SOLVED }], me: "vmassol", answers: ["q", "a"] });
+  assert.equal(await go(), 3);
+  assert.equal(saved().outcome, undefined);
+  assert.equal(await go(), 0);
+  assert.equal(seen.prompts.length, 1);
+  assert.deepEqual(seen.corrected, RESOLVED);
+});
+
+test("a way to close an issue that JIRA cannot take goes back to the session", async () => {
+  const wrong = { ...SOLVED, closing: { ...SOLVED.closing, versions: ["9.0"] } };
+  const { seen, go } = play({ sessions: [{ answer: wrong }, { answer: SOLVED }], me: "vmassol", answers: ["a"] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[1], /JIRA has no version 9\.0/);
+  assert.deepEqual(seen.corrected, RESOLVED);
+  // Without a reason, it must not pass for an issue to fix.
+  const silent = play({ sessions: [{ answer: { ...SOLVED, closing: { ...SOLVED.closing, why: " " } } },
+    { answer: SOLVED }], me: "vmassol", answers: ["n"] });
+  assert.equal(await silent.go({ restart: true }), 0);
+  assert.match(silent.seen.prompts[1], /say in `why`/);
+});
+
+test("the fields of an issue that the factory cannot take can be corrected too", async () => {
+  const answer = { ...TO_CORRECT, failingCheck: { possible: true, how: "browser", needsUiTest: true } };
+  const { seen, go } = play({ sessions: [{ answer }], answers: ["a"] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.questions, ["BLOG-272: correct the issue in JIRA?"]);
+  assert.deepEqual(seen.corrected, ["affects", "link"]);
+  assert.match(saved().outcome.reason, /UI test/);
 });
 
 test("the run goes on without the corrections, when the operator or JIRA does not want them", async () => {

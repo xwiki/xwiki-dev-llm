@@ -1,5 +1,6 @@
 // What is missing or wrong in the fields of an issue: which corrections are possible, and how they reach JIRA.
 import { oneLine } from "./terminal.mjs";
+import { CREDIT } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 /** The fields a correction can replace: their name for the operator, and the one JIRA gives them. */
@@ -10,8 +11,8 @@ const FIELDS = {
   components: { label: "Component", id: "components" },
   labels: { label: "Labels", id: "labels", form: "text" },
 };
-/** Those that are known once the fix is merged. A value is a `name`, unless `form` says otherwise. */
-const CLOSING = {
+/** Those that are known once the issue can be closed. A value is a `name`, unless `form` says otherwise. */
+export const CLOSING = {
   fix: { label: "Fix version", id: "fixVersions" },
   tests: { label: "Tests", id: "customfield_10031", form: "value" },
   documentation: { label: "Documentation", id: "customfield_10270", single: true, form: "text" },
@@ -29,7 +30,10 @@ const RELATIONS = {
   "relates to": (key, other) => ({ type: "Related", inward: key, outward: other }),
   "is caused by": (key, other) => ({ type: "Causality", inward: other, outward: key }),
   "depends on": (key, other) => ({ type: "Blocks", inward: other, outward: key }),
+  duplicates: (key, other) => ({ type: "Duplicate", inward: key, outward: other }),
 };
+/** How an issue can be closed without a fix. */
+const RESOLUTIONS = ["Duplicate", "Solved By", "Cannot Reproduce", "Won't Fix", "Invalid"];
 
 const text = { type: "string" };
 const brief = { type: "string", maxLength: 160 };
@@ -47,6 +51,11 @@ export const ISSUE_FIELDS = object({
   description: brief,
 });
 
+/** How to close an issue that needs no fix; all empty for the others. */
+export const RESOLVE = object({ resolution: { type: "string", enum: ["", ...RESOLUTIONS] }, why: brief,
+  versions: list(text), assignee: text, documentation: text, releaseNotes: text,
+  comment: { type: "string", maxLength: 600 } });
+
 const same = (one, two) => one.length === two.length && one.every((value) => two.includes(value));
 const names = (values) => values.join(", ") || "none";
 
@@ -55,7 +64,8 @@ export async function readProject(key, get = fetch) {
   const response = await get(`${JIRA}/rest/api/2/project/${key}`, { signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`JIRA answered ${response.status} for the project ${key}`);
   const { versions = [], components = [] } = await response.json();
-  return { versions: versions.filter(({ released }) => released).map(({ name }) => name),
+  const named = (wanted) => versions.filter(({ released }) => Boolean(released) === wanted).map(({ name }) => name);
+  return { versions: named(true), unreleased: named(false),
     components: components.map(({ name }) => name), types: TYPES, priorities: PRIORITIES };
 }
 
@@ -89,6 +99,40 @@ export function fieldsToCorrect(issue, project, { corrections, links, descriptio
   }
   if (description.trim()) notes.push(`Its description: ${oneLine(description)}`);
   return { changes, notes };
+}
+
+/** What JIRA could not take in how to close an issue that needs no fix; undefined when nothing is wrong. */
+export function problemWithResolving({ resolution, why, versions, assignee, documentation, releaseNotes }, project,
+  operator) {
+  if (resolution && !why.trim()) return "In `closing`, say in `why` why the issue can be closed.";
+  const address = [documentation, releaseNotes].find((one) => one && !isAddress(one));
+  if (address) return `In \`closing\`, this is neither N/A nor an address: ${oneLine(address)}`;
+  const odd = versions.find((one) => ![...project.versions, ...project.unreleased ?? []].includes(one));
+  if (odd) return `JIRA has no version ${oneLine(odd)}, in \`closing\`.`;
+  return assignee && assignee !== operator
+    ? "In `closing`, `assignee` is the `operator`, or empty." : undefined;
+}
+
+/** The changes that close an issue that needs no fix, from the answer of Triage; none when it is not to be closed. */
+export function changesToResolve(issue,
+  { resolution, why, versions, assignee, documentation, releaseNotes, comment }) {
+  if (!resolution) return [];
+  const changes = [];
+  const propose = (field, from, to) => {
+    if (to.length === 0 || same(from, to)) return;
+    changes.push({ field, from, to, text: `${ALL[field].label}: ${names(from)} → ${names(to)}.` });
+  };
+  propose("fix", issue.fixVersions, [...new Set(versions)]);
+  propose("assignee", [issue.assignee].filter(Boolean), [assignee].filter(Boolean));
+  propose("documentation", issue.documentation, [documentation].filter(Boolean));
+  propose("releaseNotes", issue.releaseNotes, [releaseNotes].filter(Boolean));
+  if (comment.trim()) {
+    const body = `${comment.trim()}\n\n${CREDIT}`;
+    changes.push({ field: "comment", to: [body], text: `New comment: "${oneLine(body, 1000)}"` });
+  }
+  changes.push({ field: "resolution", from: [], to: [resolution],
+    text: `Close the issue, as ${resolution}. ${oneLine(why)}` });
+  return changes;
 }
 
 const valuesOf = (field) => [field ?? []].flat().map((value) => value.name ?? value.value ?? value);
@@ -236,24 +280,34 @@ export async function createVersion(project, name, { token = process.env.JIRA_AP
   await call("version", { method: "POST", body: JSON.stringify({ name, project }) });
 }
 
-/** Resolves to the changes to make, or to undefined when the operator decides later. */
-export async function askFields({ term, key, changes, notes = [], canWrite, problem, merged = false }) {
+/** What the operator is asked, by why the issue changes. */
+const REASONS = {
+  correct: { title: "The issue's fields in JIRA could be corrected:", act: "correct", yes: "correct",
+    alone: "correct them" },
+  merged: { title: "The fix is merged. What is left to do in JIRA:", act: "update", yes: "do all of it",
+    alone: "do it" },
+  resolve: { title: "There is nothing to fix. The factory can do this in JIRA, under your name:", act: "close",
+    yes: "do all of it", alone: "do it", view: "triage" },
+};
+
+/** Resolves to the changes to make, or to undefined when the operator decides later. `reason` is one of REASONS. */
+export async function askFields({ term, key, changes, notes = [], canWrite, problem, reason = "correct" }) {
+  const { title, act, yes, alone, view } = REASONS[reason];
   for (;;) {
     term.say();
-    term.title(merged ? "The fix is merged. What is left to do in JIRA:"
-      : "The issue's fields in JIRA could be corrected:");
+    term.title(title);
     for (const [i, change] of changes.entries()) term.item(`${i + 1}. ${change.text}`);
     for (const note of notes) term.block(note);
     if (problem) term.block(`JIRA was not corrected: ${problem}`);
     if (!canWrite) {
       term.block("The factory cannot do it, as JIRA_API_TOKEN is not set where you started it.");
-      const seen = await term.ask(`${key}: ${merged ? "do it" : "correct them"} yourself if you agree`,
-        { g: "go on", q: "decide later" });
+      const seen = await term.ask(`${key}: ${alone} yourself if you agree`,
+        { g: "go on", q: "decide later" }, { view });
       return seen === "g" ? [] : undefined;
     }
-    const choice = await term.ask(`${key}: ${merged ? "update" : "correct"} the issue in JIRA?`, {
-      a: problem ? "try again" : (merged && "do all of it") || "correct",
-      ...changes.length > 1 ? { s: "choose which ones" } : {}, n: "leave it as it is", q: "decide later" });
+    const choice = await term.ask(`${key}: ${act} the issue in JIRA?`, {
+      a: problem ? "try again" : yes,
+      ...changes.length > 1 ? { s: "choose which ones" } : {}, n: "leave it as it is", q: "decide later" }, { view });
     if (choice === "a") return changes;
     if (choice === "n") return [];
     if (choice !== "s") return undefined;
@@ -283,11 +337,16 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
   };
   const read = async () => {
     const ids = Object.values(ALL).map(({ id }) => id);
-    const { fields } = await call(`issue/${key}?fields=${[...ids, "issuelinks"].join(",")}`);
+    const { fields } = await call(`issue/${key}?fields=${[...ids, "issuelinks", "comment"].join(",")}`);
     const linked = (fields.issuelinks ?? []).map(({ inwardIssue, outwardIssue }) => (inwardIssue ?? outwardIssue).key);
     // Undefined when the field has neither its old value nor its new one.
     return ({ field, key: other, from, to }) => {
       if (field === "link") return linked.includes(other);
+      if (field === "comment") {
+        // JIRA can change the ends of the lines.
+        const words = (body) => body.split(/\s+/).join(" ").trim();
+        return (fields.comment?.comments ?? []).some(({ body }) => words(body) === words(to[0]));
+      }
       const value = valuesOf(fields[ALL[field].id]);
       if (same(value, to)) return true;
       return same(value, from) ? false : undefined;
@@ -297,7 +356,7 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
   const stale = changes.find((change) => isDone(change) === undefined);
   if (stale) throw new Error(`Someone changed this field since the factory read it. ${stale.text}`);
   const todo = changes.filter((change) => !isDone(change));
-  const plainFields = todo.filter(({ field }) => !["link", "resolution"].includes(field));
+  const plainFields = todo.filter(({ field }) => !["link", "comment", "resolution"].includes(field));
   const fields = Object.fromEntries(plainFields.map(({ field, to }) => {
     const { id, single, form = "name" } = ALL[field];
     const values = form === "text" ? to : to.map((value) => ({ [form]: value }));
@@ -308,6 +367,9 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
     const { type, inward, outward } = RELATIONS[relation](key, other);
     await call("issueLink", "POST",
       { type: { name: type }, inwardIssue: { key: inward }, outwardIssue: { key: outward } });
+  }
+  for (const { to } of todo.filter(({ field }) => field === "comment")) {
+    await call(`issue/${key}/comment`, "POST", { body: to[0] });
   }
   // Closed last, once its fields are right.
   const closing = todo.find(({ field }) => field === "resolution");

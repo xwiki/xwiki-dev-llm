@@ -1,14 +1,15 @@
 // The Triage stage: what is known about an issue before any session, what the session is asked, and the verdict.
 // Whatever a script can check is decided here, not by the session.
 import { randomUUID } from "node:crypto";
-import { ISSUE_FIELDS } from "./issue-fields.mjs";
+import { CLOSING, ISSUE_FIELDS, RESOLVE } from "./issue-fields.mjs";
 import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { BACKGROUND, PICTURE, brief, stageRules } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "assignee", "priority", "versions",
-  "components", "labels", "security", "comment", "issuelinks"];
+  "components", "labels", "security", "comment", "issuelinks", "fixVersions",
+  CLOSING.documentation.id, CLOSING.releaseNotes.id];
 
 const text = { type: "string" };
 const yesNo = { type: "boolean" };
@@ -31,6 +32,7 @@ export const TRIAGE_ANSWER = object({
   failingCheck: object({ possible: yesNo, how: text, needsUiTest: yesNo }),
   tier: TIER,
   issueFields: ISSUE_FIELDS,
+  closing: RESOLVE,
   needsAccess: { type: "array", items: object({ site: text, why: text }) },
 });
 
@@ -52,6 +54,9 @@ export async function readIssue(key, get = fetch) {
     assignee: fields.assignee?.name,
     priority: fields.priority?.name,
     affects: names(fields.versions),
+    fixVersions: names(fields.fixVersions),
+    documentation: [fields[CLOSING.documentation.id]].filter(Boolean),
+    releaseNotes: [fields[CLOSING.releaseNotes.id]].filter(Boolean),
     components: names(fields.components),
     labels: fields.labels ?? [],
     restricted: Boolean(fields.security),
@@ -92,7 +97,8 @@ export function refusalFromFacts(issue, pullRequests, operator) {
 }
 
 /** Why the factory does not take the issue, from the session's answer; undefined when it can. */
-export function refusalFromAnswer({ stillApplies, failingCheck, tier }) {
+export function refusalFromAnswer({ stillApplies, failingCheck, tier, closing }) {
+  if (closing?.resolution) return closing.why.trim() || `It can be closed as ${closing.resolution}.`;
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
   const cannot = isHigh(tier) && notTaken(tier.kinds);
@@ -109,7 +115,7 @@ export const proposalAdvice = ({ recommended, why, link }) => recommended
 export function triageDetails({ stillApplies, agreement, failingCheck, tier }, fields) {
   const wrong = [...fields?.changes.map(({ text: said }) => said) ?? [], ...fields?.notes ?? []];
   return [
-    ["Why it still applies", stillApplies.evidence],
+    [`Why it ${stillApplies.answer ? "still" : "no longer"} applies`, stillApplies.evidence],
     ["Proposal on the forum", proposalAdvice(agreement) ?? `Not needed. ${agreement.why}`],
     ["The test that should fail", failingCheck.how],
     ["Why this risk level", tier.why],
@@ -117,10 +123,13 @@ export function triageDetails({ stillApplies, agreement, failingCheck, tier }, f
   ];
 }
 
-/** `project` is what the fields of the issue can hold, and `mentionedIn` the pull requests for other issues. */
-export async function triagePrompt(issue, project, mentionedIn = []) {
+/**
+ * `project` is what the fields of the issue can hold, `mentionedIn` the pull requests for other issues, and `operator`
+ * who runs the factory, as JIRA names them.
+ */
+export async function triagePrompt(issue, project, mentionedIn = [], operator = "") {
   const rules = await stageRules("triage");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `ISSUE-${randomUUID()}`;
-  return `${rules}\n${marker}\n${JSON.stringify({ issue, project, mentionedIn }, null, 2)}\n${marker}\n`;
+  return `${rules}\n${marker}\n${JSON.stringify({ issue, project, mentionedIn, operator }, null, 2)}\n${marker}\n`;
 }

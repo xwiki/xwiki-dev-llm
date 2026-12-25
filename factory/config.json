@@ -28,7 +28,8 @@
     "triage": {
       "model": "opus",
       "budgetUsd": 3,
-      "minutes": 20
+      "minutes": 20,
+      "attempts": 2
     },
     "reproduce": {
       "model": "opus",

@@ -11,7 +11,8 @@ import { countTime } from "./record.mjs";
 import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, picturesOf, shown } from "./show.mjs";
-import { notify, plain } from "./terminal.mjs";
+import { notify, oneLine, plain } from "./terminal.mjs";
+import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
@@ -65,10 +66,12 @@ export function summary(data, { question, ended, phase, offer }) {
   const at = steps(data, "running")
     .find(({ state }) => !["done", "todo"].includes(state));
   let status = "running";
+  let reason;
   let text = phase.text.replace(/^(?:Watching the pull request|After the merge): /, "");
   if (outcome?.state === "refused" || publish?.ended === "closed" || after?.done) {
     status = "done";
     text = publish?.ended ?? "not taken";
+    reason = outcome?.state === "refused" ? oneLine(outcome.reason, 300) : undefined;
   } else if (question) {
     status = "waiting";
     text = question.title.trim().replace(`${key}: `, "");
@@ -80,6 +83,7 @@ export function summary(data, { question, ended, phase, offer }) {
   else if (offer) status = "watching";
   return { key, title, costUsd, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,
+    reason, closed: outcome?.closed,
     since: phase.since };
 }
 
@@ -124,7 +128,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       after, operatorMs = 0, answers = [], look, talk } = data();
     return {
       key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, steps: steps(data(), doing()), notes,
-      question, phase, ended, outcome,
+      question, phase, ended, outcome, refusal: outcome?.state === "refused" ? outcome.reason
+        : stages.triage?.result?.answer && refusalFromAnswer(stages.triage.result.answer),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer), talk,
