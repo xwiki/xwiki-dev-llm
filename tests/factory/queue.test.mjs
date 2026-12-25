@@ -62,7 +62,7 @@ test("a triage goes first, then what is nearest to its end", async () => {
 test("a fix that was sent back goes before the first fix of another issue", () => {
   assert.equal(turnOf("fix", {}), "fix");
   assert.equal(turnOf("fix", { reviewer: { findings: [], rounds: 1 } }), "review");
-  assert.equal(turnOf("fix", { reviewer: { rounds: 1 }, publish: { url: "https://github.com/a/b/pull/1" } }), "respond");
+  assert.equal(turnOf("fix", { reviewer: { rounds: 1 }, publish: { url: "https://x.org/1" } }), "respond");
   assert.equal(turnOf("reproduce", { reviewer: { rounds: 1 } }), "reproduce");
 });
 
