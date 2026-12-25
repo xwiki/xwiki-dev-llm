@@ -10,7 +10,8 @@ export const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
 /**
  * Asks the operator about the refused requests that have no answer yet. Resolves to `{ opened, refused, left }`:
- * `left` holds those nobody answered.
+ * `left` holds those nobody answered. A stage that `finished` did without the site: it is only asked about when the
+ * stage says in `reasons` that it needs it.
  */
 export async function reviewAccess({ term, record, config, refusals, reasons = [], stage, finished = false }, outside) {
   const { data } = record;
@@ -24,12 +25,13 @@ export async function reviewAccess({ term, record, config, refusals, reasons = [
       result.refused.push(refusal);
       continue;
     }
+    const host = refusal.site.replace(/:\d+$/, "");
+    const why = reasons.find(({ site }) => site.toLowerCase().includes(host))?.why;
+    if (finished && why === undefined) continue;
     if (result.left.length > 0) {
       result.left.push(refusal);
       continue;
     }
-    const host = refusal.site.replace(/:\d+$/, "");
-    const why = reasons.find(({ site }) => site.toLowerCase().includes(host))?.why;
     term.say();
     term.title(`${data.key}  ${stage} was refused access to a site`);
     term.say();
