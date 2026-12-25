@@ -19,7 +19,8 @@ export function toJira(node, key) {
 }
 
 // Not one in an address or in a longer name, nor a standard or an advisory, which are written alike.
-const MENTION = /(?<![\w/.=-])(?!(?:CVE|HTTP|ISO|MD|RFC|SHA|UTF|WCAG)-)([A-Z][A-Z0-9]+-[1-9]\d*)(?![\w/-])/;
+const STANDARDS = "AES|[AL]?GPL|CVE|ES|HTTP|ISO|JAVA|JDK|MD|RFC|RSA|SHA|SSL|TLS|UTF|WCAG";
+const MENTION = new RegExp(`(?<![\\w/.=-])(?!(?:${STANDARDS})-)([A-Z][A-Z0-9]+-[1-9]\\d*)(?![\\w/-]|\\.\\d)`);
 /** Splits a text at the issues it mentions: their keys are at the odd places. */
 export const mentions = (text) => text.split(MENTION);
 

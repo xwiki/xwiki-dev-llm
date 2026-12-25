@@ -266,4 +266,5 @@ test("the issues that a text mentions are found, and not what only looks like on
   assert.deepEqual(mentions("Already fixed by JIRA-117, released."), ["Already fixed by ", "JIRA-117", ", released."]);
   assert.deepEqual(keys("(XWIKI-12345) BLOG-1: see BLOG-2."), ["XWIKI-12345", "BLOG-1", "BLOG-2"]);
   assert.deepEqual(keys("UTF-8, SHA-256, CVE-2026-1, https://x.org/browse/JIRA-1, factory-BLOG-1, BLOG-1-fix"), []);
+  assert.deepEqual(keys("LGPL-2.1, TLS-1.3, AES-256, ES-2015, JDK-17, XWIKI-1.0"), []);
 });
