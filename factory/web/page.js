@@ -70,7 +70,7 @@ import { drawBoard, mine, toJira } from "./board.js";
   }
   /** XWiki without the fix, and with it. */
   function pictures() {
-    const { views = [], wrong = [], old = [], nothing, failed } = state.shown ?? {};
+    const { views = [], wrong = [], old = [], notThere = [], nothing, failed } = state.shown ?? {};
     if (!state.shown) return [];
     const shot = (name, title, text) => {
       const image = el("img");
@@ -89,6 +89,8 @@ import { drawBoard, mine, toJira } from "./board.js";
       ...old.length > 0
         ? [el("p", "Looks wrong without the fix too, so not corrected. Discuss it to create an issue:"),
           list(old)] : [],
+      ...notThere.length > 0
+        ? [el("p", "The author of the fix supposed this, but XWiki does not show it:"), list(notThere)] : [],
       state.url && views.length > 0
         && el("p", state.notUploaded ?? "The pull request keeps the screenshots it was opened with."));
   }

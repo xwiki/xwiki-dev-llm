@@ -8,9 +8,13 @@ const isTest = (path) => /(^|\/)src\/test\//.test(path);
 const isPom = (path) => /(^|\/)pom\.xml$/.test(path);
 /** Modules that only exist with the profiles of the functional tests. */
 const isFunctional = (path) => /(^|\/)[\w.-]+-test(s|-docker|-pageobjects)?\//.test(path);
+const contentOf = (changes) => JSON.stringify(changes.map(({ path, status, id }) => [path, status, id]));
 /** What a fix changes in the released files. It stays the same when only tests, or their page objects, change. */
-export const releasedContent = (changes) => JSON.stringify(changes
-  .filter(({ path }) => !isTest(path) && !isFunctional(path)).map(({ path, status, id }) => [path, status, id]));
+export const releasedContent = (changes) =>
+  contentOf(changes.filter(({ path }) => !isTest(path) && !isFunctional(path)));
+/** What a functional test depends on in a fix. It stays the same when only unit tests change. */
+export const functionalContent = (changes) =>
+  contentOf(changes.filter(({ path }) => !isTest(path) || isFunctional(path)));
 /** What users see: wiki pages, templates and skin files. */
 export const isUi = (path) => /(^|\/)src\/main\/(resources|webapp|webjar)\/.*\.(xml|vm|js|css|less|html)$/.test(path)
   && !/(^|\/)META-INF\//.test(path);
@@ -103,6 +107,36 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   if (answer.functionalTests.length === 0 && !answer.noFunctionalTest && (high || shows)) {
     return `The change ${shows ? "shows in the UI" : "is high risk"}: name in functionalTests the test that covers it, `
       + "or say in noFunctionalTest why there is none.";
+  }
+  return undefined;
+}
+
+/**
+ * Why a functional test that the session named cannot run: no such class is in its module, in the commit `base` of
+ * `checkout` or in the `changes`. Undefined when all are there. Maven would only say it after the builds.
+ */
+export async function problemWithNames({ checkout, base, functionalTests, changes }, runner = run) {
+  for (const { module, select } of functionalTests) {
+    const sources = `${module}/src/test/`;
+    const { code, stdout, stderr } = await runner("git", ["-c", "core.hooksPath=/dev/null", "grep", "-E",
+      "^[^*/]*class +[A-Za-z_]", base, "--", `:(literal)${sources}`], { cwd: checkout });
+    // 1 is for nothing found.
+    if (code > 1) throw new Error(`git grep failed (${code}): ${stderr.trim()}`);
+    const lines = [...stdout.toString().split("\n").map((line) => line.slice(`${base}:`.length)),
+      ...changes.filter(({ path }) => path.startsWith(sources))
+        .flatMap(({ path, added }) => added.map((line) => `${path}:${line}`))];
+    const classes = lines.flatMap((line) => {
+      const [, file, indent, name] = /([^/:]+)\.java:(\s*)[^*/"]*?\bclass +(\w+)/.exec(line) ?? [];
+      return name ? [{ name, full: indent ? `${file}$${name}` : name }] : [];
+    });
+    const wanted = select.split("#")[0].split(".").at(-1);
+    if (classes.some(({ full }) => full === wanted)) continue;
+    const tests = classes.filter(({ name }) => /IT$/.test(name)).map(({ full }) => full);
+    // Those nested in AllIT are the ones that run.
+    const nested = tests.filter((name) => name.includes("$"));
+    const names = nested.length > 0 ? nested : tests;
+    return `There is no test ${select} in ${module}. ${names.length > 0
+      ? `It has: ${[...new Set(names)].slice(0, 60).join(", ")}.` : "It has no functional test."}`;
   }
   return undefined;
 }
@@ -246,15 +280,17 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
     // The reports of another functional test are still in its module, and say nothing about this one.
     let result = await build(args, "failsafe", module);
     let red = problemWithBuild(result, []);
-    let note = "";
-    if (red) {
+    let tries = 1;
+    // Nothing ran: it would be the same again.
+    if (red && !/No tests were executed!/.test(result.output)) {
       say("Verify: it is red, trying once more…");
-      note = " on the second try only";
+      tries += 1;
       result = await build(args, "failsafe", module);
       red = problemWithBuild(result, []);
     }
-    if (red) return { problem: `Functional test ${select}, twice. ${red}`, log, checks };
-    checks.push(`Functional test ${select} passes${note} (${result.reports.length} tests).`);
+    if (red) return { problem: `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`, log, checks };
+    checks.push(`Functional test ${select} passes${tries > 1 ? " on the second try only" : ""} (${
+      result.reports.length} tests).`);
   }
   return { log, checks };
 }

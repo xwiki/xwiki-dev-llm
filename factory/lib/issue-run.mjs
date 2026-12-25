@@ -62,8 +62,8 @@ import {
   triageDetails, triagePrompt,
 } from "./triage.mjs";
 import {
-  addedTests, checkNewTests, modulesOf, olderClasses, problemWithFix, raisedRisk, releasedContent, testFiles,
-  verify,
+  addedTests, checkNewTests, functionalContent, modulesOf, olderClasses, problemWithFix, problemWithNames, raisedRisk,
+  releasedContent, testFiles, verify,
 } from "./verify.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
@@ -155,8 +155,8 @@ export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, prepare,
   checkout: inClone(checkout),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
-  sendImages, checkRed, verify, checkNewTests, comparePatches, limitPatch, openCopy: inClone(openCopy), readEdits,
-  showDiff, openEditor,
+  sendImages, checkRed, verify, problemWithNames, checkNewTests, comparePatches, limitPatch,
+  openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
@@ -352,6 +352,7 @@ async function fix({ term, record, config }, outside) {
       return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
     }
     const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data) })
+      ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes })
       ?? (proofChanged(changes, proven) ? await proveAgain({ base, patch, changes, round }) : undefined);
     if (problem) return { problem };
     const hasPom = (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
@@ -366,14 +367,20 @@ async function fix({ term, record, config }, outside) {
         (clean) => outside.checkNewTests(clean, { tests, modules, guards: answer.guards ?? [] }), outside);
       if (without.problem) return without;
     }
-    const { functionalTests } = answer;
+    // Those that passed on the same code, but for the unit tests, have nothing new to say.
+    const of = hash(JSON.stringify([base, answer.functionalTests, functionalContent(changes)]));
+    const known = data.functional?.of === of;
+    const functionalTests = known ? [] : answer.functionalTests;
     const result = await inCleanSandbox({ record, folder, url, patch, logName: `fix-check-${round}.log` },
       async (clean) => {
         if (functionalTests.length > 0) await outside.sendImages(clean, config.images);
         return outside.verify(clean,
           { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.step });
       }, outside);
-    return without.check ? { ...result, checks: [without.check, ...result.checks] } : result;
+    if (!result.problem) data.functional = { of };
+    return { ...result, checks: [without.check, ...result.checks, ...known ? answer.functionalTests.map(({ select }) =>
+      `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`) : []]
+      .filter(Boolean) };
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
-  addedTests, checkNewTests, modulesOf, olderClasses, problemWithBuild, problemWithFix, raisedRisk,
-  releasedContent, testFiles, verify,
+  addedTests, checkNewTests, functionalContent, modulesOf, olderClasses, problemWithBuild, problemWithFix,
+  problemWithNames, raisedRisk, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -129,6 +129,7 @@ test("a build counts only when it passes, with the proof of the bug among its te
 });
 
 test("a red functional test is tried twice, and the second result is told apart", async () => {
+  let output = "log";
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
@@ -136,7 +137,7 @@ test("a red functional test is tried twice, and the second result is told apart"
     const runner = async (program, args) => {
       if (!args[5].includes("mvn")) read.push(args.slice(7).join(" "));
       if (args[5].includes("mvn")) builds.push(args.slice(7).join(" "));
-      return { code: 0, stdout: Buffer.from(args[5].includes("mvn") ? "log" : reports.shift()), stderr: "" };
+      return { code: 0, stdout: Buffer.from(args[5].includes("mvn") ? output : reports.shift()), stderr: "" };
     };
     const options = { modules: ["ui"], proofTests: WANTED, functionalTests: ANSWER.functionalTests, say: () => {} };
     return { builds, read, ...await verify("box", options, runner) };
@@ -154,6 +155,11 @@ test("a red functional test is tried twice, and the second result is told apart"
   const bad = await play(red, red);
   assert.match(bad.problem, /twice\. Tests fail/);
   assert.equal(bad.builds.length, 3);
+  // When nothing ran, a second try would be the same.
+  output = "[ERROR] No tests were executed!  (Set -DfailIfNoTests=false to ignore this error.)";
+  const none = await play("");
+  assert.match(none.problem, /^Functional test AllIT\$NestedBlogCategoriesIT\. No test ran/);
+  assert.equal(none.builds.length, 2);
 });
 
 test("a pipe fails when either side does", async () => {
@@ -201,6 +207,33 @@ test("each new test must fail without the fix, or say what it keeps", async () =
   const guards = [{ test: "a.B#two", why: "Deleting a category with a parent" }];
   assert.match((await check({ one: "red", two: "green" }, guards)).check, /1 of the 2 .* the others keep/);
   assert.match((await check({}, [], 1)).check, /does not build with them/);
+});
+
+test("a functional test that does not exist is refused, with the names of those that do", async () => {
+  const module = "a-test/a-test-docker";
+  const sources = `${module}/src/test/it/org`;
+  const inCode = (lines) => async () => ({ code: lines.length > 0 ? 0 : 1, stderr: "",
+    stdout: Buffer.from(lines.map((line) => `c1:${sources}/${line}\n`).join("")) });
+  const code = inCode(["AllIT.java:class AllIT", "AllIT.java:    class NestedOneIT extends OneIT",
+    "OneIT.java:class OneIT"]);
+  const check = (select, { runner = code, changes = [] } = {}) =>
+    problemWithNames({ checkout: ".", base: "c1", functionalTests: [{ module, select }], changes }, runner);
+  assert.equal(await check("AllIT$NestedOneIT#a+b"), undefined);
+  // Maven selects nothing with the name of the class that the nested one extends.
+  assert.equal(await check("AllIT$OneIT"),
+    `There is no test AllIT$OneIT in ${module}. It has: AllIT$NestedOneIT.`);
+  assert.match(await check("TwoIT", { runner: inCode(["OneIT.java:public class OneIT"]) }), /It has: OneIT\./);
+  assert.match(await check("OneIT", { runner: inCode([]) }), /It has no functional test/);
+  const changes = [change(`${sources}/AllIT.java`, { added: ["    class NestedTwoIT extends TwoIT"] })];
+  assert.equal(await check("AllIT$NestedTwoIT", { changes }), undefined);
+  await assert.rejects(check("OneIT", { runner: async () => ({ code: 128, stdout: "", stderr: "no c1" }) }), /no c1/);
+});
+
+test("only unit tests can change without running the functional tests again", () => {
+  const of = (...changes) => functionalContent(changes);
+  assert.equal(of(PAGE, change(IT)), of(PAGE, change(IT), PROOF));
+  assert.notEqual(of(PAGE), of(PAGE, change(IT)));
+  assert.notEqual(of(PAGE), of({ ...PAGE, id: "another content" }));
 });
 
 test("tests and their page objects are not part of what is released", () => {
