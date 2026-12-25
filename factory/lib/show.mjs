@@ -111,6 +111,8 @@ export function problemWithViews({ outcome, problem, views }, pictures) {
   if (outcome === "nothing") return problem.trim() ? undefined : "Say in `problem` why there is nothing to show.";
   if (views.length === 0) return "There is no view.";
   if (picturesOf(views).length !== views.length * 2) return "Each picture needs its own file name.";
+  // Those are of the Manual test stage, in the same folder.
+  if (picturesOf(views).some((file) => file.startsWith("tried-"))) return "No name of a picture starts with `tried-`.";
   for (const { title, before, after, foundBefore, foundAfter } of views) {
     const missing = [before, after].find((file) => !pictures[file]);
     if (missing) return `There is no PNG picture of less than 3 MB in \`~/shots/${missing}\`.`;

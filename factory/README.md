@@ -173,8 +173,8 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
 | `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
 | `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
-| `lib/try.mjs`, `stages/try.md` | The manual test: what a session that has not seen the code tries in that XWiki |
 | `lib/show.mjs`, `stages/show.md`, `show/` | The screenshots: XWiki without the fix and with it, and what counts as a picture of the fix |
+| `lib/try.mjs`, `stages/try.md` | The manual test: what a session that has not seen the code tries in that XWiki |
 | `lib/publish.mjs`, `stages/publish.md` | The texts that go out, and the commit |
 | `lib/respond.mjs`, `stages/respond.md` | The Respond stage: what came up on the pull request, and what to do |
 | `lib/pull-request.mjs` | Reading the pull request and its builds, adding a commit, replying |

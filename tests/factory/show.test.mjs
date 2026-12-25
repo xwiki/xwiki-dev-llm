@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  mayShow, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
+  PICTURE, mayShow, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
 } from "../../factory/lib/show.mjs";
+import { TRY_ANSWER, problemWithTry } from "../../factory/lib/try.mjs";
 
 const HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const png = (text) => Buffer.concat([HEADER, Buffer.from(text.padEnd(9))]);
@@ -27,11 +28,26 @@ test("views that do not show the fix are refused", () => {
   assert.equal(check({}), undefined);
   assert.match(check({ views: [] }), /no view/);
   assert.match(check({ views: [VIEW, VIEW] }), /its own file name/);
+  assert.match(check({ views: [{ ...VIEW, after: "tried-x.png" }] }), /starts with `tried-`/);
   assert.match(check({}, { "before.png": png("one") }), /no PNG picture .*after\.png/);
   assert.match(check({}, { "before.png": png("one"), "after.png": png("one") }), /are the same/);
   assert.match(check({ views: [{ ...VIEW, foundAfter: "A button " }] }), /the same thing in both/);
   assert.match(check({ outcome: "nothing", views: [] }), /Say in `problem`/);
   assert.equal(check({ outcome: "nothing", problem: "Only in the logs.", views: [] }), undefined);
+});
+
+test("what the tester answers can be shown", () => {
+  const wrong = { title: "It is cut.", what: "The title.", cause: "fix", steps: "Open the page.",
+    picture: "tried-x.png" };
+  const checks = [{ what: "The page.", result: "wrong" }];
+  assert.equal(problemWithTry({ checks, wrong: [wrong] }, { "tried-x.png": png("one") }), undefined);
+  assert.match(problemWithTry({ checks, wrong: [wrong] }, {}), /no PNG picture/);
+  assert.match(problemWithTry({ checks, wrong: [{ ...wrong, picture: "", steps: " " }] }, {}),
+    /how to see this: It is cut/);
+  const { pattern } = TRY_ANSWER.properties.wrong.items.properties.picture;
+  const longest = `tried-${"a".repeat(30)}.png`;
+  assert.ok(new RegExp(pattern).test(longest) && PICTURE.test(longest));
+  assert.ok(!new RegExp(pattern).test(`tried-${"a".repeat(31)}.png`));
 });
 
 test("only PNG pictures of a reasonable size leave the sandbox", async () => {

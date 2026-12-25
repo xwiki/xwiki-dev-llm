@@ -18,7 +18,7 @@ export const TRY_ANSWER = object({
   wrong: { type: "array", maxItems: 5, items: object({
     cause: { type: "string", enum: ["fix", "before"] }, title: { type: "string", maxLength: 120 },
     what: brief, steps: { type: "string", maxLength: 800 },
-    picture: { type: "string", pattern: "^(tried-[a-z0-9-]{1,40}\\.png)?$" } }) },
+    picture: { type: "string", pattern: "^(tried-[a-z0-9-]{1,30}\\.png)?$" } }) },
   notTried: { type: "array", maxItems: 5, items: brief },
   needsAccess: { type: "array", items: object({ site: text, why: text }) },
 });
