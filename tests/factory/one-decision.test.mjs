@@ -21,6 +21,11 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   assert.deepEqual(why([change("a/src/main/A.java", 2), change("a/src/main/B.java", 2)]),
     ["It changes 4 lines outside the tests."]);
   assert.match(why([change("a/pom.xml", 1)]).join(), /how the project is built/);
+  const ratio = (value) => `    <xwiki.jacoco.instructionRatio>${value}</xwiki.jacoco.instructionRatio>`;
+  const pom = (removed, added) => why([{ ...change("a/pom.xml", 0), removed, added }]).join();
+  assert.equal(pom([ratio("0.91")], [ratio("0.94")]), "");
+  assert.match(pom([ratio("0.94")], [ratio("0.91")]), /how the project is built/);
+  assert.match(pom([ratio("0.91")], [ratio("0.94"), "<module>b</module>"]), /how the project is built/);
   assert.match(why([], { raised: [{ kinds: ["api"], why: "New method" }] }).join(), /high-risk/);
   assert.match(why([], { respond: { replies: [{}] } }).join(), /replies/);
 });
