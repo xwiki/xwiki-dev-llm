@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CREATE_ISSUE } from "../../factory/lib/review.mjs";
 import { pictureLines, stageRules } from "../../factory/lib/writing.mjs";
 
 const rows = [{ label: "Today", mark: "wrong", cells: ["null", "Blog.Categories"] },
@@ -31,4 +32,9 @@ test("every stage gets the rules for what the operator reads", async () => {
     assert.match(rules, new RegExp(`^You are the ${stage} stage`, "i"));
     assert.match(rules, /\n## How to write for the operator\n/);
   }
+});
+
+test("the discussion names the button that creates an issue as the operator sees it", async () => {
+  const button = `${CREATE_ISSUE[0].toUpperCase()}${CREATE_ISSUE.slice(1)}`;
+  assert.ok((await stageRules("discuss")).includes(`**${button}**`));
 });

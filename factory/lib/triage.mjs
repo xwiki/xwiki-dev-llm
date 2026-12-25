@@ -64,15 +64,20 @@ export async function readIssue(key, get = fetch) {
   };
 }
 
-/** The open pull requests of `repository` that name the issue. */
+/**
+ * The open pull requests of `repository` that name the issue. `elsewhere` is true for one whose title names other
+ * issues only, and whose text only mentions this one, such as "its test fails because of KEY".
+ */
 export async function openPullRequests(key, repository, runner = run) {
   const { code, stdout, stderr } = await runner("gh", ["pr", "list", "--repo", repository, "--state", "open",
     "--limit", "200", "--json", "number,title,body,headRefName,url"]);
   if (code !== 0) throw new Error(`gh could not list the pull requests of ${repository}: ${stderr.trim()}`);
   const named = new RegExp(`(?<![A-Z0-9])${key}(?!\\d)`, "i");
+  const anyIssue = new RegExp(`(?<![A-Z0-9])${key.split("-")[0]}-\\d`, "i");
   return JSON.parse(stdout.toString())
     .filter(({ title, body, headRefName }) => named.test(`${title}\n${body}\n${headRefName}`))
-    .map(({ url }) => url);
+    .map(({ url, title, headRefName }) =>
+      ({ url, elsewhere: anyIssue.test(title) && !named.test(`${title}\n${headRefName}`) }));
 }
 
 /** Why the factory cannot take the issue, from facts alone; undefined when nothing stands in the way. */
@@ -81,7 +86,8 @@ export function refusalFromFacts(issue, pullRequests, operator) {
   if (issue.restricted) return "The issue is restricted.";
   if (issue.resolution || /^(closed|resolved)$/i.test(issue.status ?? "")) return `The issue is ${issue.status}.`;
   if (issue.assignee && issue.assignee !== operator) return `The issue is assigned to ${issue.assignee}.`;
-  if (pullRequests.length > 0) return `An open pull request names it: ${pullRequests.join(", ")}`;
+  const taken = pullRequests.filter(({ elsewhere }) => !elsewhere);
+  if (taken.length > 0) return `An open pull request names it: ${taken.map(({ url }) => url).join(", ")}`;
   return undefined;
 }
 
@@ -111,10 +117,10 @@ export function triageDetails({ stillApplies, agreement, failingCheck, tier }, f
   ];
 }
 
-/** `project` is what the fields of the issue can hold. */
-export async function triagePrompt(issue, project) {
+/** `project` is what the fields of the issue can hold, and `mentionedIn` the pull requests for other issues. */
+export async function triagePrompt(issue, project, mentionedIn = []) {
   const rules = await stageRules("triage");
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `ISSUE-${randomUUID()}`;
-  return `${rules}\n${marker}\n${JSON.stringify({ issue, project }, null, 2)}\n${marker}\n`;
+  return `${rules}\n${marker}\n${JSON.stringify({ issue, project, mentionedIn }, null, 2)}\n${marker}\n`;
 }

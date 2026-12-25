@@ -203,7 +203,7 @@ async function triage({ term, record, config }, outside) {
   const url = await outside.checkout(repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
   const project = await outside.readProject(data.key.split("-")[0]);
-  const prompt = await triagePrompt(issue, project);
+  const prompt = await triagePrompt(issue, project, pullRequests.map(({ url }) => url));
   const result = await inSandbox(name, { record, config, folder, url }, () => stageSession({
     term, record, config, id: "triage", label: "Triage", name, prompt, schema: TRIAGE_ANSWER, tools: READ_TOOLS,
   }, outside), outside);

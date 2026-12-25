@@ -8,7 +8,7 @@ import { openRecord, withLock } from "../../factory/lib/record.mjs";
 import { coverage } from "../../factory/lib/reviewer.mjs";
 import { readSession, restoreSession, runSession, saveSession } from "../../factory/lib/session.mjs";
 import { oneLine, plain, terminal, wrap } from "../../factory/lib/terminal.mjs";
-import { openPullRequests, readIssue, triagePrompt } from "../../factory/lib/triage.mjs";
+import { openPullRequests, readIssue, refusalFromFacts, triagePrompt } from "../../factory/lib/triage.mjs";
 
 const event = (fields) => `{"type":"system","subtype":"init"}\n${JSON.stringify({ type: "result", ...fields })}\n`;
 
@@ -98,9 +98,16 @@ test("only the pull requests of this very issue count", async () => {
     { title: "Fix", body: "See blog-2.", headRefName: "a", url: "body" },
     { title: "Fix", body: "", headRefName: "BLOG-2-fix", url: "branch" },
     { title: "XBLOG-2: other", body: "", headRefName: "a", url: "no" },
+    { title: "BLOG-1: other", body: "Its test fails because of BLOG-2", headRefName: "master", url: "mention" },
+    { title: "BLOG-1, BLOG-2: both", body: "", headRefName: "a", url: "both" },
   ];
   const runner = async () => ({ code: 0, stdout: Buffer.from(JSON.stringify(list)), stderr: "" });
-  assert.deepEqual(await openPullRequests("BLOG-2", "x/y", runner), ["body", "branch"]);
+  const found = await openPullRequests("BLOG-2", "x/y", runner);
+  assert.deepEqual(found.map(({ url, elsewhere }) => [url, elsewhere]),
+    [["body", false], ["branch", false], ["mention", true], ["both", false]]);
+  assert.equal(refusalFromFacts({}, found), "An open pull request names it: body, branch, both");
+  assert.equal(refusalFromFacts({}, [found[2]]), undefined);
+  assert.match(await triagePrompt({}, {}, ["mention"]), /"mentionedIn": \[\s+"mention"/);
   await assert.rejects(openPullRequests("BLOG-2", "x/y", async () => ({ code: 1, stdout: "", stderr: "offline" })),
     /offline/);
 });

@@ -17,7 +17,7 @@ Find out, from the code and not from the issue's word:
 
    The operator sees each `why` alone: one plain sentence.
 
-Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request names this issue. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
+Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request is for this issue. `mentionedIn` lists those for another issue that mention it: read them, and say in `watchOut` when one also fixes it or changes the same code. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
 
 The operator decides from these fields, written as the last section says:
 

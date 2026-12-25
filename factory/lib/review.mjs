@@ -211,6 +211,9 @@ export async function limitPatch(checkout, base, patch, paths, runner = run) {
   }
 }
 
+/** The button that creates the issue that the discussion prepared. `stages/discuss.md` tells Claude to name it. */
+export const CREATE_ISSUE = "create the new issue in JIRA, after you check its text";
+
 export const hash = (content) => createHash("sha256").update(content).digest("hex");
 
 /**
@@ -340,7 +343,8 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
       { ...texts ? { m: "merge it once its checks pass" } : {}, v: "see the full code and comment",
         e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
         d: "discuss", ...data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
-        ...data.talk?.issues?.length > 0 ? { i: "read the new issue and create it" } : {}, q: "decide later" },
+        ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
+        q: "decide later" },
       { view: "decision", main: texts ? "m" : "a", texts, write: { choice: "d", take: (text) => {
         message = text;
       } } });
