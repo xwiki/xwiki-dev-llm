@@ -36,6 +36,12 @@
       "model": "opus",
       "budgetUsd": 4,
       "minutes": 30
+    },
+    "correct": {
+      "model": "opus",
+      "budgetUsd": 5,
+      "minutes": 40,
+      "rounds": 3
     }
   },
   "stages": {

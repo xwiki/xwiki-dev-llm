@@ -17,7 +17,7 @@ Look for these, in this order:
 2. `corrected`: something that the operator had to correct, ask for or explain, and that the factory could have got right by itself.
 3. `waste`: a failure or a detour that came back in several runs, and that cost the operator time or the factory minutes.
 
-A finding must be proven by what you quote, and still be true with the factory's code of today: read the stage's rules or the code that would prevent it, and leave it out when it is solved. The operator changing their mind is not a finding, nor is a choice that could be discussed. One finding for one cause, five at most, the worst first. None is a normal result: a finding that does not hold costs the operator more than it brings.
+A finding must be proven by what you quote, and still be true with the factory's code of today: read the stage's rules or the code that would prevent it, and leave it out when it is solved. The operator changing their mind is not a finding, nor is a choice that could be discussed. `known`, in the data below, has the findings of the earlier reviews: the operator has them already, so leave them out. One finding for one cause, five at most, the worst first. None is a normal result: a finding that does not hold costs the operator more than it brings.
 
 For each one:
 

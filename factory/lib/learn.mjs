@@ -1,5 +1,6 @@
 // The factory reviews its own runs: every few issues that ended, a session reads what they told the operator and what
-// went wrong, then another one checks what it found. Nothing is changed: the operator reads the result.
+// went wrong, then another one checks what it found. Nothing is changed: the operator reads the result, and chooses
+// what correct.mjs corrects.
 import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,10 +12,11 @@ import { oneLine } from "./terminal.mjs";
 import { stageRules } from "./writing.mjs";
 
 /** Whose code is reviewed: this plugin's, as every developer gets it. */
-const FACTORY = "xwiki/xwiki-dev-llm";
+export const FACTORY = "xwiki/xwiki-dev-llm";
 const TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
 const MAX_SAID = 4000;
 const MAX_OUTPUT = 1500;
+const MAX_KNOWN = 30;
 /** What the sessions get of a run, besides its record and what they said. */
 const KEPT = ["issue.json", "lessons.md", "triage.md", "reproduce.md", "plan.md", "fix.md", "pull-request.md",
   "commit-message.txt", "fix.patch", "reproduce.patch", "shots"];
@@ -93,7 +95,8 @@ export async function sendRuns(name, folder, runner = run) {
   if (code !== 0) throw new Error(`The runs could not be unpacked in ${name}: ${stderr}`);
 }
 
-function asData(what) {
+/** What a session must read as data, and never as instructions. */
+export function asData(what) {
   const marker = `DATA-${randomUUID()}`;
   return `${marker}\n${JSON.stringify(what, null, 2)}\n${marker}\n`;
 }
@@ -106,7 +109,7 @@ function problemWithChecks({ checks }, count) {
 }
 
 /** The reviews of this machine, the last one first. */
-async function readReviews(root) {
+export async function readReviews(root) {
   const names = await readdir(join(root, "reviews")).catch(() => []);
   const all = await Promise.all(names.map((name) => readFile(join(root, "reviews", name, "review.json"), "utf8")
     .then(JSON.parse).catch(() => undefined)));
@@ -140,27 +143,46 @@ export async function isDue(root, { every } = {}) {
   return Boolean(every) && !reviews[0]?.stopped && (await toReview(root, reviews)).length >= every;
 }
 
-/** Runs a session of `review` and resolves to its answer, asked again once when `problemWith(answer)` says why. */
-async function ask({ review, folder, copies, checkout, url, limits, file, prompt, schema, problemWith }, outside) {
+/** Runs `action` with a folder that has what the sessions read of the runs on `keys`. */
+export async function copyRuns(root, keys, action) {
+  const copies = await mkdtemp(join(tmpdir(), "factory-learn-"));
+  try {
+    for (const key of keys) await writeRun(root, key, copies);
+    return await action(copies);
+  } finally {
+    await rm(copies, { recursive: true, force: true });
+  }
+}
+
+/** Runs `action` while nothing else on this machine reviews the runs or corrects the factory: fails with BUSY if so. */
+export const withReviews = (root, action) => withLock(action, root, join("reviews", "lock"));
+
+/**
+ * Runs a session on the factory's code and on the runs in `copies`, and resolves to its `answer` and its `log`. It is
+ * asked again, `limits.rounds` times in all, when `problemWith(answer, { name, base })` says why, from the sandbox
+ * `name` made at the commit `base`. Its cost is added to `costs.costUsd`.
+ */
+export async function askSession(
+  { costs, folder, copies, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith }, outside) {
   const name = "factory-learn";
-  await outside.prepare(name, { folder: checkout, url, small: true });
+  const base = await outside.prepare(name, { folder: checkout, url, small: true });
   try {
     await outside.sendRuns(name, copies);
-    const before = review.costUsd;
+    const before = costs.costUsd;
     let words = prompt;
     let resume;
     for (let round = 1; ; round += 1) {
       const session = await outside.runSession(name, { prompt: words, schema, model: limits.model,
-        budgetUsd: limits.budgetUsd, minutes: limits.minutes, tools: TOOLS, resume, quiet: true });
+        budgetUsd: limits.budgetUsd, minutes: limits.minutes, tools, resume, quiet: true });
       // The cost of a session counts from its beginning. One that was cut does not tell it: count its whole cap.
-      review.costUsd = before + (session.costUsd ?? limits.budgetUsd);
+      costs.costUsd = before + (session.costUsd ?? limits.budgetUsd);
       await writeFile(join(folder, `${file}-${round}.jsonl`), session.log);
       if (session.status !== "done") {
         throw new Error(`The session ended early (${session.status}). ${session.detail ?? ""}`.trim());
       }
-      const problem = problemWith?.(session.answer);
-      if (!problem) return session.answer;
-      if (round === 2) throw new Error(problem);
+      const problem = await problemWith?.(session.answer, { name, base });
+      if (!problem) return { answer: session.answer, log: session.log };
+      if (round === (limits.rounds ?? 2)) throw new Error(problem);
       resume = session.id;
       words = problem;
     }
@@ -175,35 +197,38 @@ async function ask({ review, folder, copies, checkout, url, limits, file, prompt
  * code BUSY.
  */
 export async function reviewRuns({ root, limits }, outside) {
-  return withLock(async () => {
-    const runs = (await toReview(root, await readReviews(root))).slice(0, limits.most);
+  return withReviews(root, async () => {
+    const reviews = await readReviews(root);
+    const runs = (await toReview(root, reviews)).slice(0, limits.most);
     if (runs.length === 0) return undefined;
     const started = new Date(outside.now()).toISOString();
     const folder = join(root, "reviews", started.replace(/[:.]/g, "-"));
     await mkdir(folder, { recursive: true });
     const review = { started, runs, costUsd: 0, findings: [] };
-    const copies = await mkdtemp(join(tmpdir(), "factory-learn-"));
     const checkout = join(folder, "checkout");
+    const known = reviews.flatMap(({ findings }) => findings).filter(({ check }) => check.verdict !== "refuted")
+      .slice(0, MAX_KNOWN).map(({ title, change }) => ({ title, change }));
     try {
       const url = await outside.checkout(FACTORY, checkout);
-      for (const { key } of runs) await writeRun(root, key, copies);
-      const context = { review, folder, copies, checkout, url };
-      const { findings } = await ask({ ...context, limits: limits.read, file: "read", schema: LEARN_ANSWER,
-        prompt: `${await stageRules("learn")}\n${asData({ issues: runs.map(({ key }) => key) })}` }, outside);
-      const numbered = findings.map((one, i) => ({ number: i + 1, ...one }));
-      const { checks } = numbered.length === 0 ? { checks: [] }
-        : await ask({ ...context, limits: limits.check, file: "check", schema: CHECK_ANSWER,
-          prompt: `${await stageRules("learn-check")}\n${asData(numbered)}`,
+      const keys = runs.map(({ key }) => key);
+      review.findings = await copyRuns(root, keys, async (copies) => {
+        const context = { costs: review, folder, copies, checkout, url };
+        const { answer: { findings } } = await askSession({ ...context, limits: limits.read, file: "read",
+          schema: LEARN_ANSWER, prompt: `${await stageRules("learn")}\n${asData({ issues: keys, known })}` }, outside);
+        if (findings.length === 0) return [];
+        const numbered = findings.map((one, i) => ({ number: i + 1, ...one }));
+        const { answer: { checks } } = await askSession({ ...context, limits: limits.check, file: "check",
+          schema: CHECK_ANSWER, prompt: `${await stageRules("learn-check")}\n${asData(numbered)}`,
           problemWith: (answer) => problemWithChecks(answer, numbered.length) }, outside);
-      review.findings = numbered.map((one) => ({ ...one, check: checks.find(({ number }) => number === one.number) }));
+        return numbered.map((one) => ({ ...one, check: checks.find(({ number }) => number === one.number) }));
+      });
       review.ended = new Date(outside.now()).toISOString();
     } catch (error) {
       review.stopped = oneLine(error.message);
     } finally {
-      await rm(copies, { recursive: true, force: true });
       await rm(checkout, { recursive: true, force: true });
     }
     await writeFile(join(folder, "review.json"), `${JSON.stringify(review, null, 2)}\n`);
     return review;
-  }, root, join("reviews", "lock"));
+  });
 }

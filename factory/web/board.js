@@ -176,21 +176,53 @@ const PLACES = { rules: "What a session is told", program: "The program of the f
 const VERDICTS = { confirmed: "A second session confirmed it", unsure: "A second session could not tell" };
 
 /**
- * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text, and `ask()` has the
- * factory review the issues that wait.
+ * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text. `ask()` has the
+ * factory review the issues that wait, and `correct({ started, number })` correct one of the findings.
  */
-export function drawLearned(root, { every, waiting, learning, done }, { el, explain, ask }) {
+export function drawLearned(root, { every, waiting, learning, correcting, refused, corrects, done },
+  { el, explain, ask, correct }) {
+  const busy = learning || Boolean(correcting);
+  // Drawn again while something is under way: what the operator opened stays open.
+  const opened = new Set([...root.querySelectorAll("details[open]")].map(({ id }) => id));
+  const link = (url) => {
+    const a = el("a", url);
+    a.href = url;
+    a.target = "_blank";
+    return a;
+  };
+  /** What became of the correction of a finding, and the button that starts it. */
+  const correctionOf = (started, { number, where, check, correction }) => {
+    if (correcting?.started === started && correcting.number === number) {
+      return [el("p", "Claude is correcting it. It takes some minutes, and you get a notification at the end.")];
+    }
+    if (correction?.url) return [el("p", [el("span", "Its correction: "), link(correction.url)])];
+    if (!corrects || where !== "program" || check.verdict !== "confirmed") return [];
+    const start = el("button", correction ? "Try again" : "Correct it, and open the pull request");
+    start.disabled = busy;
+    start.addEventListener("click", () => {
+      start.disabled = true;
+      correct({ started, number });
+    });
+    return [correction && el("p", `Its correction stopped: ${correction.stopped}`), start].filter(Boolean);
+  };
   const button = el("button", "Review them now");
   button.addEventListener("click", () => {
     button.disabled = true;
     ask();
   });
-  const finding = ({ kind, title, issues, said, evidence, where, change, proof, check }) => el("details", [
-    el("summary", `${KINDS[kind]}: ${title.replaceAll("`", "")}`),
-    ...[["Issues", issues.join(", ")], ["What was said", said], ["What shows it", evidence],
-      [VERDICTS[check.verdict], check.why], [PLACES[where], check.better || change], ["How to prove the change", proof]]
-      .flatMap(([name, content]) => explain(name, content)),
-  ]);
+  const finding = (started, one) => {
+    const { kind, title, issues, said, evidence, where, change, proof, check, number } = one;
+    const details = el("details", [
+      el("summary", `${KINDS[kind]}: ${title.replaceAll("`", "")}`),
+      ...[["Issues", issues.join(", ")], ["What was said", said], ["What shows it", evidence],
+        [VERDICTS[check.verdict], check.why], [PLACES[where], check.better || change],
+        ["How to prove the change", proof]].flatMap(([name, content]) => explain(name, content)),
+      ...correctionOf(started, one),
+    ]);
+    details.id = `${started} ${number}`;
+    details.open = opened.has(details.id);
+    return details;
+  };
   const review = ({ started, runs, costUsd, findings, stopped }) => {
     const kept = findings.filter(({ check }) => check.verdict !== "refuted");
     const refuted = findings.length - kept.length;
@@ -199,7 +231,7 @@ export function drawLearned(root, { every, waiting, learning, done }, { el, expl
       el("p", stopped ? `It stopped: ${stopped}`
         : `${kept.length === 0 ? "Nothing to correct" : `${kept.length} to look at`}${
           refuted > 0 ? `, ${refuted} left out because the second session refuted them` : ""}. ${dollars(costUsd)}.`),
-      ...kept.map(finding),
+      ...kept.map((one) => finding(started, one)),
     ];
   };
   const state = learning ? "Claude is reading the runs of the last issues. It takes some minutes, and you get a "
@@ -207,5 +239,6 @@ export function drawLearned(root, { every, waiting, learning, done }, { el, expl
     : `${waiting.length === 0 ? "No issue ended" : `${waiting.join(", ")} ended`} since the last review.${
       every ? ` One starts by itself when an issue ends and ${every} wait for it.` : ""}`;
   root.replaceChildren(el("h2", "What the factory can do better"), el("p", state),
-    ...!learning && waiting.length > 0 ? [button] : [], ...done.flatMap(review));
+    ...refused ? [el("p", `Not corrected: ${refused}`)] : [], ...!busy && waiting.length > 0 ? [button] : [],
+    ...done.flatMap(review));
 }
