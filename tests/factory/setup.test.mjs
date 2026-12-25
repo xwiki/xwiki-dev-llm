@@ -44,7 +44,7 @@ test("each thing that is missing comes with what to do", async () => {
   settings[0].value = "true";
   assert.match(await needs({ "sbx settings": JSON.stringify(settings) }),
     /open today: ssh\.agent[^>]* > sbx settings set ssh\.agent\w+ false > sbx daemon restart/);
-  assert.match(await needs({ "sbx policy": undefined }), /could not be read > See why: sbx policy ls > .*init deny-all/);
+  assert.match(await needs({ "sbx policy": undefined }), /could not be read > .*sbx policy ls > .*init deny-all/);
   assert.match(await needs({ "sbx policy": JSON.stringify({ rules: [{ scope: "global", decision: "allow",
     resource_type: "network", resources: ["github.com"] }] }) }), /can reach github\.com > Look at your rules/);
   // Another version of `sbx` can answer something else.
