@@ -34,7 +34,7 @@ The next session makes the fix, following the plan if there is one. The factory 
 1. **No check got weaker.** It refuses a change to the test that proves the bug, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
 2. **Each new unit test fails without the fix.** One that passes there says nothing about the fix. It is refused, unless the session says what existing behaviour it keeps, which you see.
 3. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
-4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more. It is not run again when a correction only changes unit tests.
+4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more. One that needs a Docker image missing from `images` in `config.json` cannot run: the fix then needs your full review. It is not run again when a correction only changes unit tests.
 
 A change that only now turns out to be high risk goes back to a plan, and so does one whose approved plan did not work. At the end, the folder holds `fix.md` and `fix.patch`.
 

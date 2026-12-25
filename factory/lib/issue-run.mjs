@@ -459,7 +459,7 @@ async function fix({ term, record, config }, outside) {
         return outside.verify(clean,
           { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.step });
       }, outside);
-    if (!result.problem) data.functional = { of };
+    if (!result.problem && !result.notRun?.length) data.functional = { of };
     return { ...result, checks: [without.check, ...result.checks, ...known ? answer.functionalTests.map(({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`) : []]
       .filter(Boolean) };

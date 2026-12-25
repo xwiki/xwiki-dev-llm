@@ -160,6 +160,12 @@ test("a red functional test is tried twice, and the second result is told apart"
   const none = await play("");
   assert.match(none.problem, /^Functional test AllIT\$NestedBlogCategoriesIT\. No test ran/);
   assert.equal(none.builds.length, 2);
+  // A missing Docker image says nothing about the fix.
+  output = 'InternalServerErrorException: Status 500: {"message":"unknown: failed to resolve reference '
+    + '\\"docker.io/testcontainers/ryuk:0.6.0\\": 403 Forbidden"}';
+  const { problem, builds, checks, notRun } = await play(red);
+  assert.deepEqual([problem, builds.length, notRun], [undefined, 2, ["AllIT$NestedBlogCategoriesIT"]]);
+  assert.match(checks[1], /could not run here: it needs the Docker image testcontainers\/ryuk:0\.6\.0, which/);
 });
 
 test("a pipe fails when either side does", async () => {
