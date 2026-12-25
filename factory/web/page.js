@@ -202,12 +202,20 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
 
   /** What the operator wrote and did not send, by run. */
   const drafts = {};
-  const answering = () => !state.question && state.talk?.said.at(-1)?.by === "operator";
+  const talkOf = (step) => (step === "triage" ? state.triageTalk : state.talk) ?? {};
+  const answering = (step) => !state.question && talkOf(step).said?.at(-1)?.by === "operator";
+  const TALKS = {
+    triage: ["Discuss this issue", "Ask anything about the issue, or say what is wrong here. Claude answers, and "
+      + "corrects this page and what it proposes for JIRA."],
+    decision: ["Discuss this fix", "Ask anything about the fix, or suggest something. The session that wrote it "
+      + "answers, and changes nothing until you apply what you agreed on."],
+  };
 
-  /** The discussion of the fix, and where to go on with it. */
-  function discussion() {
-    const { said = [], toApply = [], issues = [], created = [] } = state.talk ?? {};
-    const open = Boolean(state.question?.write);
+  /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
+  function discussion(step) {
+    const { said = [], toApply = [], issues = [], created = [] } = talkOf(step);
+    const [title, hint] = TALKS[step];
+    const open = Boolean(state.question?.write) && state.question.view === step;
     if (!open && said.length === 0) return [];
     const words = el("textarea");
     words.id = "message";
@@ -222,9 +230,9 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
       if (!words.value.trim()) return;
       if (await reply({ choice: state.question.write, text: words.value }, [send])) delete drafts[state.key];
     });
-    return part("Discuss this fix",
+    return part(title,
       ...said.map(({ by, text }) => el("div", explain(by === "claude" ? "Claude" : "You", text), `said ${by}`)),
-      answering() && el("p", "Claude is answering. It can take a minute or two…"),
+      answering(step) && el("p", "Claude is answering. It can take a minute or two…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
       ...issues.length > 0 ? [el("p", "To create in JIRA, once you have read it:"),
         ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
@@ -233,8 +241,7 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
         toJira(node, key);
         return el("p", [node, `: ${title}`]);
       })] : [],
-      ...open ? [el("p", "Ask anything about the fix, or suggest something. The session that wrote it answers, and "
-        + "changes nothing until you apply what you agreed on."), words, el("div", [send], "actions")] : []);
+      ...open ? [el("p", hint), words, el("div", [send], "actions")] : []);
   }
 
   /** The tests that show the bug: they were run on the code without the fix. */
@@ -259,7 +266,8 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
       const closed = answer.closing?.resolution;
       return [
         el("h2", refused ? (closed && "Nothing to fix") || "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
-        refused && el("p", state.refusal), refused && el("div", [], "ask"),
+        refused && el("p", state.refusal),
+        ...refused ? [...discussion("triage"), el("div", [], "ask")] : [],
         ...explain("Background", answer.background), ...explain("The bug", answer.problem), picture(answer.picture),
         ...explain("Why it happens", answer.cause), ...explain("Who is affected", answer.affected),
         ...explain(refused ? "What to do" : "The planned fix", answer.fix),
@@ -268,7 +276,7 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
         ...watchOut(answer.watchOut),
         !refused && state.risk.why.length > 0
           && el("p", "Before any code is written, you will see a plan and approve it."),
-        !refused && el("div", [], "ask"),
+        ...refused ? [] : [...discussion("triage"), el("div", [], "ask")],
         // The question lists them already.
         ...refused && state.question ? [] : inJira(jira),
         ...part("Details",
@@ -333,7 +341,8 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
         ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
         picture(answer.picture), ...pictures(), ...covered(),
         ...watchOut(answer.watchOut), ...once ? part("What proves it", list([...proofs(), ...checked.checks])) : [],
-        ...part("The reviewer", ...findings()), ...discussion(), el("div", [], "ask"), ...texts ? next(texts) : [],
+        ...part("The reviewer", ...findings()), ...discussion("decision"), el("div", [], "ask"),
+        ...texts ? next(texts) : [],
         ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
         ...part("The change", diff("fix.patch")),
       ];
@@ -413,9 +422,8 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
       return node;
     };
     const place = question.view && view.querySelector(".ask");
-    const box = el("div", [
-      !place && el("h2", capital(question.title.trim().replace(`${state.key}: `, ""))), notes(),
-    ]);
+    const box = el("div", place ? []
+      : [el("h2", capital(question.title.trim().replace(`${state.key}: `, ""))), notes()]);
     if (question.choices) {
       const main = question.main ?? Object.keys(question.choices)[0];
       box.append(el("div", Object.entries(question.choices).map(([choice, text]) =>
@@ -429,7 +437,8 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
     }
     if (place) {
       box.className = "decide";
-      place.replaceWith(box);
+      // Only the answers stay in view: the notes can be long, and would hide what is above.
+      place.replaceWith(...[notes(), box].filter(Boolean));
     } else view.replaceChildren(box);
   }
 
@@ -472,16 +481,16 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
     }));
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
-      after, talk } = state;
+      after, talk, triageTalk } = state;
     const asked = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      corrected, after, talk]);
+      corrected, after, talk, triageTalk]);
     if (key === drawn) return;
     drawn = key;
     $("status").textContent = ended?.text ?? "";
     const view = $("view");
     // While the pull request or CI is watched, what is there stays in view.
-    const kept = ["respond", "after"].includes(shown) || (shown === "decision" && answering());
+    const kept = ["respond", "after"].includes(shown) || (Object.hasOwn(TALKS, shown) && answering(shown));
     const content = running && !kept ? [] : VIEWS[shown](results[shown]) || [];
     view.replaceChildren(...content.filter(Boolean));
     if (shown === now && question) ask(view);

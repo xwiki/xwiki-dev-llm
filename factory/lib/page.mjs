@@ -129,14 +129,14 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   const state = () => {
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
-      after, operatorMs = 0, answers = [], look, talk } = data();
+      after, operatorMs = 0, answers = [], look, talk, triageTalk } = data();
     return {
       key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, steps: steps(data(), doing()), notes,
       question, phase, ended, unseen: isUnseen(data()), outcome, refusal: outcome?.state === "refused" ? outcome.reason
         : stages.triage?.result?.answer && refusalFromAnswer(stages.triage.result.answer),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
-      covered: coverage(reviewer), talk,
+      covered: coverage(reviewer), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>

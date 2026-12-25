@@ -290,8 +290,11 @@ const REASONS = {
     yes: "do all of it", alone: "do it", view: "triage" },
 };
 
-/** Resolves to the changes to make, or to undefined when the operator decides later. `reason` is one of REASONS. */
-export async function askFields({ term, key, changes, notes = [], canWrite, problem, reason = "correct" }) {
+/**
+ * Resolves to the changes to make, to undefined when the operator decides later, or to "talk" when they want to discuss
+ * them, which they can with `talk`, the `write` of the question. `reason` is one of REASONS.
+ */
+export async function askFields({ term, key, changes, notes = [], canWrite, problem, reason = "correct", talk }) {
   const { title, act, yes, alone, view } = REASONS[reason];
   for (;;) {
     term.say();
@@ -302,12 +305,15 @@ export async function askFields({ term, key, changes, notes = [], canWrite, prob
     if (!canWrite) {
       term.block("The factory cannot do it, as JIRA_API_TOKEN is not set where you started it.");
       const seen = await term.ask(`${key}: ${alone} yourself if you agree`,
-        { g: "go on", q: "decide later" }, { view });
+        { g: "go on", ...talk && { t: "discuss" }, q: "decide later" }, { view, write: talk });
+      if (seen === "t") return "talk";
       return seen === "g" ? [] : undefined;
     }
     const choice = await term.ask(`${key}: ${act} the issue in JIRA?`, {
       a: problem ? "try again" : yes,
-      ...changes.length > 1 ? { s: "choose which ones" } : {}, n: "leave it as it is", q: "decide later" }, { view });
+      ...changes.length > 1 ? { s: "choose which ones" } : {}, ...talk && { t: "discuss" }, n: "leave it as it is",
+      q: "decide later" }, { view, write: talk });
+    if (choice === "t") return "talk";
     if (choice === "a") return changes;
     if (choice === "n") return [];
     if (choice !== "s") return undefined;

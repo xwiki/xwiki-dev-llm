@@ -59,7 +59,7 @@ import {
 } from "./issue-fields.mjs";
 import {
   TRIAGE_ANSWER, openPullRequests, readIssue, proposalAdvice, refusalFromAnswer, refusalFromFacts,
-  triageDetails, triagePrompt,
+  triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
   addedTests, checkNewTests, functionalContent, modulesOf, olderClasses, problemWithFix, problemWithNames, raisedRisk,
@@ -204,17 +204,90 @@ async function triage({ term, record, config }, outside) {
   const name = `factory-${data.key.toLowerCase()}-triage`;
   const project = await outside.readProject(data.key.split("-")[0]);
   const prompt = await triagePrompt(issue, project, pullRequests.map(({ url }) => url), me);
-  const result = await inSandbox(name, { record, config, folder, url }, () => stageSession({
-    term, record, config, id: "triage", label: "Triage", name, prompt, schema: TRIAGE_ANSWER, tools: READ_TOOLS,
-    check: ({ closing }) => {
-      const problem = problemWithResolving(closing, project, me);
+  return inSandbox(name, { record, config, folder, url }, () =>
+    askTriageSession({ term, record, config, name, issue, project, me, prompt }, outside), outside);
+}
+
+const TRIAGE_SESSION = "triage-session.tar";
+
+/**
+ * Has a session in the sandbox `name` judge the issue, or judge it again after a message of the operator: `from` is
+ * then the session that did, when it can go on. Resolves as stageSession() does, with the `fields` to change in JIRA.
+ */
+async function askTriageSession({ term, record, config, name, issue, project, me, prompt, talking, from }, outside) {
+  const { data } = record;
+  const result = await stageSession({
+    term, record, config, id: "triage", label: talking ? "Discussion" : "Triage", name, prompt, schema: TRIAGE_ANSWER,
+    tools: READ_TOOLS, from, quiet: talking,
+    check: ({ closing, reply }) => {
+      const problem = problemWithResolving(closing, project, me)
+        ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined);
       return problem && { problem };
     },
-  }, outside), outside);
+    // Without it, a discussion only costs more.
+    keep: async ({ id, costUsd }) => {
+      try {
+        await writeFile(record.path(TRIAGE_SESSION), await outside.saveSession(name, id));
+        data.triageSession = { id, costUsd };
+      } catch {
+        delete data.triageSession;
+      }
+    },
+  }, outside);
   if (result.stopped) return result;
   const { issueFields, closing } = result.answer;
   const { changes, notes } = fieldsToCorrect(issue, project, issueFields);
   return { ...result, fields: { changes: [...changes, ...changesToResolve(issue, closing)], notes } };
+}
+
+/**
+ * Has the Triage answer a message of the operator, who has not decided yet, and correct its answer. As it builds
+ * nothing, it does not wait for its turn.
+ */
+async function discussTriage({ term, record, config }, message, outside) {
+  const { data } = record;
+  const talk = data.triageTalk ??= { said: [] };
+  const said = [...talk.said];
+  talk.said.push({ by: "operator", text: message });
+  // They may have accepted the issue, and discuss its fields.
+  delete data.outcome;
+  data.stages.triage.attempts += 1;
+  await record.save();
+  term.step("Discussion: Claude is answering…");
+  const from = existsSync(record.path(TRIAGE_SESSION)) ? data.triageSession : undefined;
+  const name = `factory-${data.key.toLowerCase()}-triage`;
+  let result;
+  try {
+    const before = await readFile(record.path("issue.json"), "utf8");
+    const issue = await outside.readIssue(data.key) ?? JSON.parse(before);
+    const now = `${JSON.stringify(issue, null, 2)}\n`;
+    const [project, me] = [await outside.readProject(data.key.split("-")[0]), await outside.jiraUser()];
+    const prompt = triageTalkPrompt({ message, ...from ? { issue: now === before ? undefined : issue }
+      : { rules: await triagePrompt(issue, project, [], me), known: data.stages.triage.result.answer, said } });
+    const folder = record.path("checkout");
+    const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+    result = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
+      if (from) await outside.restoreSession(name, await readFile(record.path(TRIAGE_SESSION)));
+      return askTriageSession({ term, record, config, name, issue, project, me, prompt, talking: true, from }, outside);
+    }, outside);
+    if (!result.stopped) await writeFile(record.path("issue.json"), now);
+  } catch (error) {
+    result = { stopped: error.message };
+  }
+  if (result.stopped) {
+    talk.said.pop();
+    // The next message goes on with that session once more, then without it.
+    if (from?.failed) delete data.triageSession;
+    else if (from) from.failed = true;
+    await record.save();
+    term.say(`Claude could not answer. ${oneLine(result.stopped)}`);
+    term.say(`Your message was: ${message}`);
+    return;
+  }
+  data.stages.triage.result = result;
+  talk.said.push({ by: "claude", text: result.answer.reply });
+  await record.save();
+  if (!term.page) term.block(result.answer.reply);
 }
 
 /** Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. */
@@ -515,7 +588,7 @@ const triageScreen = (answer) => ({
 });
 
 /** Asks whether the factory may take the issue, showing the evidence as often as asked. */
-async function askTriage(term, record, { answer, fields }) {
+async function askTriage(term, record, { answer, fields }, talk) {
   showResult(term, record, {
     ...triageScreen(answer),
     headline: `The factory can take it. Risk: ${answer.tier.level}${
@@ -524,7 +597,8 @@ async function askTriage(term, record, { answer, fields }) {
   const { key } = record.data;
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
-      { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" }, q: "decide later" }, { view: "triage" });
+      { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" }, t: "discuss",
+        q: "decide later" }, { view: "triage", write: talk });
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer, fields)) {
       term.say();
@@ -621,10 +695,10 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
 }
 
 /**
- * Corrects the issue in JIRA as the operator decides. Resolves to the exit code when they decide later: a wrong field
- * never stops a run by itself.
+ * Corrects the issue in JIRA as the operator decides. Resolves to the exit code when they decide later, or to "talk"
+ * when they discuss it, which they can with `talk`: a wrong field never stops a run by itself.
  */
-async function correctFields({ term, record, agreed = false }, outside) {
+async function correctFields({ term, record, agreed = false, talk }, outside) {
   const { data } = record;
   const { changes = [] } = data.stages.triage.result.fields ?? {};
   if (changes.length === 0 || data.corrected) return undefined;
@@ -632,8 +706,9 @@ async function correctFields({ term, record, agreed = false }, outside) {
   let problem;
   for (;;) {
     const chosen = agreed && !problem && outside.canCorrect() ? changes
-      : await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem, reason });
+      : await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem, reason, talk });
     if (!chosen) return 3;
+    if (chosen === "talk") return chosen;
     try {
       if (chosen.length > 0) {
         term.step(`Triage: ${reason === "resolve" ? "updating" : "correcting"} the issue in JIRA…`);
@@ -648,8 +723,23 @@ async function correctFields({ term, record, agreed = false }, outside) {
   }
 }
 
-/** The Triage and the operator's decision. Resolves to the exit code when the run goes no further. */
-async function decide({ term, record, config }, outside) {
+/** The Triage, discussed as long as the operator wants, and their decision. Resolves as decideOnce(). */
+async function decide(context, outside) {
+  const { term } = context;
+  for (;;) {
+    let message;
+    const talk = { choice: "t", take: (text) => {
+      message = text;
+    } };
+    const code = await decideOnce({ ...context, talk }, outside);
+    if (code !== "talk") return code;
+    message ??= await term.line("\nWhat do you want to ask or correct? ", { cancel: true });
+    if (message) await discussTriage(context, message, outside);
+  }
+}
+
+/** Resolves to the exit code when the run goes no further, and to "talk" when the operator has something to say. */
+async function decideOnce({ term, record, config, talk }, outside) {
   const { data } = record;
   if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)) return 3;
   const { result } = data.stages.triage;
@@ -668,7 +758,13 @@ async function decide({ term, record, config }, outside) {
       if (result.answer) term.say(`\n  Details: ${record.path("triage.md")}`);
     }
     // What is wrong in the issue can be corrected all the same, and an issue that needs no fix can be closed.
-    const code = data.outcome ? undefined : await correctFields({ term, record }, outside);
+    let code = data.outcome ? undefined : await correctFields({ term, record, talk }, outside);
+    // Without anything to change in JIRA, the answer to their last message would not be read.
+    if (code === undefined && !data.outcome && data.triageTalk && !data.corrected) {
+      const choice = await term.ask(`${data.key}: end here?`, { e: "end here", t: "discuss", q: "decide later" },
+        { view: "triage", write: talk });
+      if (choice !== "e") code = choice === "t" ? "talk" : 3;
+    }
     if (code !== undefined) return code;
     const closing = result.fields?.changes.find(({ field }) => field === "resolution");
     const closed = closing && data.corrected?.includes(closing.text) ? closing.to[0] : undefined;
@@ -676,12 +772,13 @@ async function decide({ term, record, config }, outside) {
     await record.save();
     return 0;
   }
-  if (!data.outcome && startsAlone(config, result.answer)) {
+  if (!data.outcome && !data.triageTalk && startsAlone(config, result.answer)) {
     data.outcome = { state: "accepted", by: "factory" };
     await record.save();
   }
   if (!data.outcome) {
-    const choice = await askTriage(term, record, result);
+    const choice = await askTriage(term, record, result, talk);
+    if (choice === "t") return "talk";
     if (choice === undefined || choice === "q") {
       if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
@@ -692,7 +789,7 @@ async function decide({ term, record, config }, outside) {
   }
   // What the operator has not seen yet is shown to them with the fix.
   if (data.outcome.by === "factory") return undefined;
-  if (data.outcome.state === "accepted") return correctFields({ term, record }, outside);
+  if (data.outcome.state === "accepted") return correctFields({ term, record, talk }, outside);
   term.say(`\n${data.key} is refused.`);
   return 0;
 }
