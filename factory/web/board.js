@@ -90,7 +90,7 @@ export function drawReport(root, { issues, refused, totals }, el) {
       el("td", [toJira(el("a"), key), ` ${title ?? ""}`]),
       el("td", [fateOf(line), url && ", ", url && page], isBad(line) ? "wrong" : ""),
       ...[operatorMs === undefined ? "Not measured" : minutes(operatorMs), String(answers),
-        fullReview === undefined ? "Unknown" : review, String(sentBack), String(fixes), dollars(cost),
+        fullReview === undefined ? "Not yet" : review, String(sentBack), String(fixes), dollars(cost),
         minutes(activeMs)].map((text) => el("td", text)),
     ]);
   };

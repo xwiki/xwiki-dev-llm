@@ -38,11 +38,18 @@ test("the time of the operator is that of merged fixes, apart for the usual ones
   assert.deepEqual([totals.merged, totals.lastWeek, totals.failed, totals.unknown], [4, 4, 0, 0]);
   assert.deepEqual(issues.map(({ key, state }) => `${key} ${state}`), ["BLOG-1 merged", "BLOG-2 merged",
     "BLOG-3 merged", "BLOG-4 merged", "BLOG-5 under way"]);
-  assert.deepEqual([issues[3].operatorMs, issues[3].fullReview], [undefined, undefined]);
+  assert.deepEqual([issues[3].operatorMs, issues[3].fullReview], [undefined, true]);
+  // Without `oneDecision` in the configuration, every fix gets a full review.
+  keep("BLOG-6", merged({ started: "2026-12-06T00:00:00Z", operatorMs: 300_000 }));
+  keep("BLOG-7", { started: "2026-12-07T00:00:00Z" });
+  const more = await build();
+  assert.deepEqual(more.totals.full, { count: 2, medianMs: 600_000 });
+  assert.equal(more.issues.at(-1).fullReview, undefined);
 });
 
 test("the runs that were set aside count with the last one, and what was not taken is apart", async () => {
-  keep("BLOG-1.2026-12-01T00-00-00-000Z", { started: "2026-12-01T00:00:00Z", answers: [{}] });
+  keep("BLOG-1.2026-12-01T00-00-00-000Z", { started: "2026-12-01T00:00:00Z", answers: [{}],
+    stages: { fix: { attempts: 2 } }, review: { asked: [{}] } });
   keep("BLOG-1", merged({ started: "2026-12-02T00:00:00Z", costUsd: 3, answers: [{}, {}], review: { asked: [{}] } }));
   keep("BLOG-2", { started: "2026-12-03T00:00:00Z", outcome: { state: "refused", reason: "Closed" } });
   keep("BLOG-3.2026-12-04T00-00-00-000Z", { started: "2026-12-04T00:00:00Z" });
@@ -50,7 +57,8 @@ test("the runs that were set aside count with the last one, and what was not tak
   keep("BLOG-5", { started: "2026-12-05T00:00:00Z", costUsd: 5 });
   const { issues, refused, totals } = await build();
   assert.deepEqual(issues.map(({ key, costUsd, answers, sentBack }) => [key, costUsd, answers, sentBack]),
-    [["BLOG-1", 4, 3, 1], ["BLOG-5", 5, 0, 0]]);
+    [["BLOG-1", 4, 3, 2], ["BLOG-5", 5, 0, 0]]);
+  assert.equal(issues[0].fixes, 3);
   assert.deepEqual(refused.map(({ key, state, reason }) => [key, state, reason]),
     [["BLOG-2", "refused", "Closed"], ["BLOG-3", "set aside", undefined]]);
   assert.deepEqual([totals.costUsd, totals.costPerMerged], [11, 6]);

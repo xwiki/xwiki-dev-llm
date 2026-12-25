@@ -52,16 +52,17 @@ function stateOf({ outcome, publish, aside }) {
 /** One line of the report, from the runs on an issue: the last one says how it went, and the cost is that of all. */
 function lineOf(runs) {
   const last = runs.at(-1);
-  const { key, title, started, outcome, publish, after, look, review, plan, stages = {} } = last;
+  const { key, title, started, outcome, publish, after, look } = last;
   const sum = (of) => runs.reduce((total, one) => total + (of(one) ?? 0), 0);
   return {
     key, title, started, url: publish?.url, state: stateOf(last), reason: outcome?.reason,
-    // Unknown for a run of an older version, as is the time of the operator.
-    fullReview: look && look.length > 0,
+    // Without `look`, nothing made it a single decision. It is not known yet before the fix is approved.
+    fullReview: look ? look.length > 0 : publish?.url && true,
+    // The first versions of the factory did not measure it.
     operatorMs: last.operatorMs === undefined ? undefined : sum(({ operatorMs }) => operatorMs),
     answers: sum(({ answers }) => answers?.length),
-    sentBack: (review?.asked?.length ?? 0) + (plan?.asked?.length ?? 0),
-    fixes: stages.fix?.attempts ?? 0,
+    sentBack: sum(({ review, plan }) => (review?.asked?.length ?? 0) + (plan?.asked?.length ?? 0)),
+    fixes: sum(({ stages }) => stages?.fix?.attempts),
     costUsd: sum(({ costUsd }) => costUsd), activeMs: sum(({ activeMs }) => activeMs),
     merge: after?.merge, redAfter: (after?.failures ?? []).length > 0,
   };
