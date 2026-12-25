@@ -5,19 +5,27 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { withLock } from "./record.mjs";
 
 const line = [];
+/**
+ * Whose turn comes first. Triage is short, and the operator may be waiting for its question. Then the nearer to its end
+ * an issue is, the sooner it is done: otherwise each one waits behind all those that were started after it.
+ */
+const ORDER = ["triage", "close", "respond", "publish", "show", "review", "fix", "plan", "reproduce"];
+const rankOf = (stage) => (ORDER.includes(stage) ? ORDER.indexOf(stage) : ORDER.length);
 
 /**
- * Runs `action` when its turn comes: first come, first served in this process, and one at a time with the others of
- * the machine. While it is not, `wait(ready)` is called again and again: `ready` resolves when the turn may have come,
- * and is undefined when another process works, which cannot tell. Resolves to `{ result }`, or to `{ left: true }` as
- * soon as `wait` resolves to true.
+ * Runs `action`, the work of `stage`, when its turn comes: by `ORDER`, then first come, first served, in this process.
+ * It works alone on the machine. While it is not its turn, `wait(ready)` is called again and again: `ready` resolves
+ * when the turn may have come, and is undefined when another process works, which cannot tell. Resolves to
+ * `{ result }`, or to `{ left: true }` as soon as `wait` resolves to true.
  */
-export async function takeTurn(action, { root, wait }) {
-  const me = {};
+export async function takeTurn(action, { root, stage, wait }) {
+  const me = { rank: rankOf(stage) };
   const ready = new Promise((resolve) => {
     me.call = resolve;
   });
-  line.push(me);
+  // The first one is at work, or about to be.
+  const later = line.findIndex(({ rank }, index) => index > 0 && rank > me.rank);
+  line.splice(later < 0 ? line.length : later, 0, me);
   try {
     for (;;) {
       const first = line[0] === me;

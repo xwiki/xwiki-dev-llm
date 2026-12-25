@@ -48,6 +48,17 @@ test("one works at a time, in the order they came", async () => {
   assert.deepEqual(seen, ["a starts", "a ends", "b starts", "b ends", "c starts", "c ends"]);
 });
 
+test("a triage goes first, then what is nearest to its end", async () => {
+  const seen = [];
+  const a = work("reproduce", seen);
+  const first = takeTurn(a.action, { root, stage: "reproduce", ...patient });
+  const others = ["reproduce", "fix", "review", "fix", "triage"].map((stage, index) =>
+    takeTurn(() => seen.push(`${stage} ${index}`), { root, stage, ...patient }));
+  a.end();
+  await Promise.all([first, ...others]);
+  assert.deepEqual(seen.slice(2), ["triage 4", "review 2", "fix 1", "fix 3", "reproduce 0"]);
+});
+
 test("one that leaves or fails does not hold the others up", async () => {
   const seen = [];
   const a = work("a", seen);

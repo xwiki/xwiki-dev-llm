@@ -684,7 +684,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     state.attempts += 1;
     await record.save();
     return stage({ term, record, config }, outside);
-  }, { term, label }, outside);
+  }, { term, label, id }, outside);
   if (!result.stopped) state.result = result;
   await record.save();
   if (result.stopped && id === "fix" && mustPlan(data)) term.step(`Fix: ${result.stopped}`);
@@ -1623,7 +1623,7 @@ async function closeOut({ term, record, config }, outside) {
 }
 
 /** Does the work of a stage when its turn comes. */
-async function atWork(action, { term, label }, outside) {
+async function atWork(action, { term, label, id }, outside) {
   let told = false;
   const { result, left } = await takeTurn(async () => {
     term.working?.(true);
@@ -1632,7 +1632,7 @@ async function atWork(action, { term, label }, outside) {
     } finally {
       term.working?.(false);
     }
-  }, { root: outside.root, wait: async (ready) => {
+  }, { root: outside.root, stage: id, wait: async (ready) => {
     if (!told) term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
     told = true;
     return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
