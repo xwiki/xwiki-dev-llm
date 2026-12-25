@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, drawHistory, drawPast, mentions, mine, toJira } from "./board.js";
+import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira } from "./board.js";
 
 {
   const $ = (id) => document.getElementById(id);
@@ -566,7 +566,20 @@ import { drawBoard, drawHistory, drawPast, mentions, mine, toJira } from "./boar
       if (location.hash === at) failed?.();
     }
   }
+  let reading;
+  /** What the reviews of the past issues found, read again while one is under way. */
+  function showLearned() {
+    clearTimeout(reading);
+    read("#past", "learned", (data) => {
+      drawLearned($("learned"), data, { el, explain, ask: async () => {
+        await fetch("learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        showLearned();
+      } });
+      if (data.learning) reading = setTimeout(showLearned, 5000);
+    });
+  }
   function showPast() {
+    showLearned();
     $("reading").textContent = "Reading the runs, and what became of the merged fixes…";
     read("#past", "report", (data) => {
       $("reading").textContent = "";

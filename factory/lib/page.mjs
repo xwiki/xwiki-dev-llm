@@ -308,9 +308,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
  * operator types, and resolves to what is wrong with one; `report()` resolves to the past issues with their
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
- * in the last one when it is `over`. `log` prints in the terminal.
+ * in the last one when it is `over`. `learn()` has the factory review its past runs, and `learned()` resolves to what
+ * these reviews found. `log` prints in the terminal.
  */
-export async function openPages({ single, start, report, past, log = console.log, tell = notify,
+export async function openPages({ single, start, report, past, learn, learned, log = console.log, tell = notify,
   show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
@@ -348,6 +349,11 @@ export async function openPages({ single, start, report, past, log = console.log
       await runs.get(body.run)?.see();
       return response.writeHead(204, HEADERS).end();
     }
+    if (name === "learn" && learn) {
+      // It takes minutes, and tells its end itself.
+      learn();
+      return response.writeHead(204, HEADERS).end();
+    }
     if (name === "attention") {
       runs.get(body.run ?? single)?.attend(body.ms);
       return response.writeHead(204, HEADERS).end();
@@ -379,6 +385,7 @@ export async function openPages({ single, start, report, past, log = console.log
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
     if (name === "report" && report) return reply("application/json", JSON.stringify(await report()));
+    if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
     if (name === "past" && past && runs.has(key)) {
       return reply("application/json", JSON.stringify(await past(key, runs.get(key).over())));
     }

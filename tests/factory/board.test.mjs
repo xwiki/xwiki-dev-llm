@@ -38,16 +38,17 @@ function keep(key, data) {
 }
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
-async function open() {
+async function open({ learn, told = [] } = {}) {
   const outside = {
     now: Date.now, root, operator: async () => "Op", jiraUser: async () => undefined,
     readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
-      allowedAccess: [], images: [],
+      allowedAccess: [], images: [], learn,
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
     openPullRequests: async () => [],
     readProject: async () => ({ versions: [], components: [], types: [], priorities: [] }),
     checkout: async () => "url",
+    sendRuns: async () => {},
     prepare: async () => "base",
     takeRefusals: async () => [],
     removeSandbox: async () => {},
@@ -55,7 +56,7 @@ async function open() {
       sessions.push(() => reject(new Error("The session broke in /Users/me")));
     }),
   };
-  pages = await openBoard({ log: () => {}, tell: async () => {}, show: async () => {} }, outside);
+  pages = await openBoard({ log: () => {}, tell: async (text) => told.push(text), show: async () => {} }, outside);
 }
 
 /** Resolves to the first `event` that passes, of what a browser gets for `run`, or for the board without one. */
@@ -246,6 +247,39 @@ test("no other issue starts while as many as allowed are under way", async () =>
   await atWork();
   sessions.shift()();
   await first("board", (data) => statuses(data).includes("BLOG-6 stopped"));
+});
+
+test("the past runs are reviewed when enough of them ended, or when the operator asks", async () => {
+  const limits = { model: "m", budgetUsd: 1, minutes: 1 };
+  const refused = { outcome: { state: "refused" }, stages: { triage: { result: { answer: {} } } } };
+  keep("BLOG-1", refused);
+  keep("BLOG-2", { stages: { triage: { ...TRIAGED, result: { ...TRIAGED.result, fields: { changes: [] } } } } });
+  const told = [];
+  await open({ learn: { every: 2, most: 5, read: limits, check: limits }, told });
+  const read = async () => (await fetch(new URL("learned", pages.url))).json();
+  assert.deepEqual(await read(), { every: 2, waiting: ["BLOG-1"], done: [], learning: false });
+  // One ends, and the board then asks nothing more before it reviews both.
+  const answer = async (choice) => {
+    const { question } = await first("state", (state) => state.question, "BLOG-2");
+    await post("answer", { run: "BLOG-2", id: question.id, ...choice });
+  };
+  await answer({ choice: "r" });
+  await first("state", (state) => state.question?.title === "Why? ", "BLOG-2");
+  await answer({ text: "Not now" });
+  await atWork();
+  assert.equal((await read()).learning, true);
+  // One at a time.
+  assert.equal((await post("learn", {})).status, 204);
+  sessions.shift()();
+  while ((await read()).learning) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  assert.equal(sessions.length, 0);
+  const { waiting, done } = await read();
+  assert.deepEqual([waiting, done.length], [["BLOG-1", "BLOG-2"], 1]);
+  assert.match(done[0].stopped, /The session broke/);
+  assert.match(told.at(-1), /review of the past issues stopped/);
+  await post("learn", {});
+  await atWork();
+  sessions.shift()();
 });
 
 test("the time that the operator spends on a run is counted, and never more than they can have", async () => {

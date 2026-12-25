@@ -97,11 +97,19 @@ The template is the saved sandbox that all the others start from: Java, Maven, N
 - **In JIRA**, a short Claude session says what is left to fill in: the fix version of each branch, the kinds of tests, the documentation fields, the assignee, then whether the issue can be closed. The factory gives it the facts, such as the version in each `pom.xml` and what else that release will contain. The rules come from the plugin's knowledge base, so they are the ones that every developer gets. You choose what the factory writes, as after Triage. When there is a choice between two versions, such as 9.15.18 and 9.16.0, or when JIRA does not have the version yet, it asks you, and offers to create it: your account must be allowed to do that in the project. The issue is not closed without a fix version.
 - **On ci.xwiki.org**, the factory waits for the first complete build that has the fix, on each branch, for at most 48 hours. It tells you whether the tests of the fix ran there, since a build can pass without running them. When the build is red, you see the failing tests and which ones already failed before the merge, then wait for a later build or take over. The factory does not correct a red build after the merge yet.
 - **Backports** are yours to make. The factory follows one made before it stops watching, from its commit title, which starts with the issue's key, on `master`, `main` or a `stable-` branch.
-- **Lessons**: `lessons.md` lists what had to be corrected during the run, by you, the reviewer, a check or someone who can commit. Comments of anyone else are left out. Nothing reads this file yet.
+- **Lessons**: `lessons.md` lists what had to be corrected during the run, by you, the reviewer, a check or someone who can commit. Comments of anyone else are left out. The [review of the past issues](#what-the-factory-learns) reads it.
 
 ## Whether it is worth it
 
 The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it, and *What failed in the sessions*: work that did not pass a check, sites that were closed, web requests that were refused and commands that are missing. A script finds these in the files of the run, without Claude. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it.
+
+## What the factory learns
+
+When an issue ends and five of them wait for it, the factory reviews its own runs. A Claude session reads what the others said and did, in a sandbox that also has the factory's code of today. It looks for what was told wrongly to you or in public, then for what you had to correct, then for time lost in the same way in several runs. Another session, which did not take part, then tries to refute each finding.
+
+*What the factory can do better*, in *Past issues*, lists what is left, with the words that were wrong, what shows it, the change that would prevent it and how to prove that change. **Nothing is changed by itself**: what to do about a finding is up to you. A rule on XWiki that was missing belongs in the plugin's knowledge base, through its own process, and never in the factory.
+
+**Review them now** does it without waiting for five. A review takes some minutes and you can go on working meanwhile. If one stops, for example at its cost cap, the page says why and the next one waits for your click. `learn` in `config.json` has the number of issues, the models and the caps; without its `every`, none starts by itself. Everything is kept in the folder `reviews`, next to `runs`.
 
 ## When a stage needs a site that is closed
 

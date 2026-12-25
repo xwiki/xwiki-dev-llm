@@ -58,6 +58,7 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
 #find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 24px 0 0; }
 #find label { margin: 0; }
 #table table { width: 100%; }
+#learned { margin: 28px 0; }
 .opens { cursor: pointer; }
 .opens:hover { background: var(--zone); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 380px)); gap: 12px; }

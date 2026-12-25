@@ -1,16 +1,38 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
 import { join } from "node:path";
 import { runIssue, world } from "./issue-run.mjs";
+import { isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
 import { archiveRecord, checkKey, finished, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
 import { earlierRuns, report } from "./report.mjs";
+import { notify } from "./terminal.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
   const { root } = outside;
-  const { repositories, maxUnderWay } = await outside.readConfig();
+  const { repositories, maxUnderWay, learn: limits } = await outside.readConfig();
   const active = new Set();
+
+  let learning = false;
+  /** Reviews the runs that wait for it, unless it is under way. The operator can go on meanwhile. */
+  const learn = async () => {
+    if (learning) return;
+    learning = true;
+    let end;
+    try {
+      const review = await reviewRuns({ root, limits }, outside);
+      const found = review?.findings.filter(({ check }) => check.verdict !== "refuted").length;
+      if (review?.stopped) end = "The review of the past issues stopped. See Past issues.";
+      else if (review) end = `The factory reviewed ${review.runs.length} past issues: ${found} to read in Past issues.`;
+    } catch (error) {
+      // Another window of the factory does it.
+      if (error.code !== "BUSY") end = `The past issues could not be reviewed: ${error.message}`;
+    } finally {
+      learning = false;
+    }
+    if (end) await (options.tell ?? notify)(end);
+  };
 
   /** One that was refused can be tried again: the issue may have changed. */
   const offerAgain = async (page) => {
@@ -46,6 +68,7 @@ export async function openBoard(options = {}, outside = world) {
       page.end(code === 0 ? "This run is finished." : "It stopped here.");
       if (code !== 0) offerMore(page);
       else if (page.refused()) offerAgain(page);
+      if (code === 0 && await isDue(root, limits)) learn();
     } catch (error) {
       active.delete(key);
       stop(page, error);
@@ -66,7 +89,8 @@ export async function openBoard(options = {}, outside = world) {
     return undefined;
   };
 
-  const pages = await openPages({ ...options, start,
+  const pages = await openPages({ ...options, start, learn,
+    learned: async () => ({ ...await learned(root, limits), learning }),
     report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }),
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
