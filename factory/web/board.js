@@ -18,6 +18,11 @@ export function toJira(node, key) {
   return node;
 }
 
+// Not one in an address or in a longer name, nor a standard or an advisory, which are written alike.
+const MENTION = /(?<![\w/.=-])(?!(?:CVE|HTTP|ISO|MD|RFC|SHA|UTF|WCAG)-)([A-Z][A-Z0-9]+-[1-9]\d*)(?![\w/-])/;
+/** Splits a text at the issues it mentions: their keys are at the odd places. */
+export const mentions = (text) => text.split(MENTION);
+
 /** What a run took from the operator. */
 export const mine = ({ operatorMs, answers }) =>
   `${Math.ceil(operatorMs / 60_000)} min of yours, ${answers} ${answers === 1 ? "answer" : "answers"}`;

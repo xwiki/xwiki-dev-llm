@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
+import { drawBoard, drawHistory, drawPast, mentions, mine, toJira } from "./board.js";
 
 {
   const $ = (id) => document.getElementById(id);
@@ -24,9 +24,10 @@ import { drawBoard, drawHistory, drawPast, mine, toJira } from "./board.js";
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (Array.isArray(content)) node.append(...content.filter(Boolean));
-    // What is between backticks is a name or a value.
-    else if (["p", "li", "td", "th"].includes(tag) && /`[^`\n]+`/.test(content ?? "")) {
-      node.append(...content.split(/`([^`\n]+)`/).map((text, i) => i % 2 === 1 ? el("code", text) : text));
+    // What is between backticks is a name or a value. Elsewhere, an issue leads to JIRA.
+    else if (["p", "li", "td", "th"].includes(tag) && content) {
+      node.append(...content.split(/`([^`\n]+)`/).flatMap((text, i) => i % 2 === 1 ? [el("code", text)]
+        : mentions(text).map((part, j) => j % 2 === 1 ? toJira(el("a"), part) : part)));
     }
     else if (content !== undefined) node.textContent = content;
     return node;
