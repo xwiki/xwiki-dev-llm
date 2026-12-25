@@ -25,6 +25,8 @@ Find out, from the code and not from the issue's word:
    - `comment`: what the reporter needs to know, in JIRA's own syntax and in a few sentences: what settles it, from which release, and what to do if they still see the problem. It is public.
    - The issue that settles it also goes in the `links` of `issueFields`, unless `links` of the issue has it.
 
+`reply` stays empty, unless the operator wrote to you about an earlier answer.
+
 Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request is for this issue. `mentionedIn` lists those for another issue that mention it: read them, and say in `watchOut` when one also fixes it or changes the same code. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
 
 The operator decides from these fields, written as the last section says:

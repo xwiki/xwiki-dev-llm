@@ -337,7 +337,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/Their numbers/.test(prompt)) return says.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
-    ask: async (title, choices) => {
+    ask: async (title, choices, { view, write } = {}) => {
+      // The page has a place for the message only in the content of a step.
+      assert.ok(!write || view, `${title} has no view`);
       if (/about the pull request|read these comments|look again|send the replies/.test(title)) {
         seen.questions.push(title);
         return says.shift();
@@ -728,6 +730,67 @@ test("a way to close an issue that JIRA cannot take goes back to the session", a
     { answer: SOLVED }], me: "vmassol", answers: ["n"] });
   assert.equal(await silent.go({ restart: true }), 0);
   assert.match(silent.seen.prompts[1], /say in `why`/);
+});
+
+const DUPLICATE = { ...SOLVED, reply: "You are right.", closing: { ...SOLVED.closing, resolution: "Duplicate",
+  why: "Same as BLOG-9.", versions: [], comment: "" } };
+
+test("the operator discusses the Triage, whose session then corrects its answer", async () => {
+  const { seen, go } = play({ me: "vmassol", sessions: [{ answer: SOLVED }, { answer: DUPLICATE, costUsd: 1.5 }],
+    answers: ["t", "It is a duplicate", "a"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.options[1].resume, "s1");
+  assert.match(seen.restored[0], /-triage: session s1/);
+  assert.match(seen.prompts[1], /before they decide:\n\nIt is a duplicate/);
+  // It knows the issue and its rules already.
+  assert.doesNotMatch(seen.prompts[1], /You are the Triage stage|changed in JIRA since/);
+  assert.ok(!seen.corrected.includes("fix"));
+  assert.ok(seen.said.includes("You are right."));
+  const { outcome, triageTalk, costUsd } = saved();
+  assert.deepEqual([outcome.closed, outcome.reason, costUsd], ["Duplicate", "Same as BLOG-9.", 1.5]);
+  assert.deepEqual(triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
+});
+
+test("without the session of the Triage, another one gets its answer and the discussion", async () => {
+  const { seen, go } = play({ me: "vmassol", sessions: [{ answer: SOLVED }, { answer: DUPLICATE }],
+    answers: ["q", "t", "Why?", "q"] });
+  assert.equal(await go(), 3);
+  rmSync(join(root, "runs", KEY, "triage-session.tar"));
+  assert.equal(await go(), 3);
+  assert.equal(seen.options[1].resume, undefined);
+  assert.match(seen.prompts[1], /You are the Triage stage[^]*Another session gave this answer[^]*Solved By[^]*Why\?/);
+});
+
+test("a discussion can change the verdict, and the operator then decides on the new one", async () => {
+  const taken = { ...DONE, reply: "It is still there." };
+  const wrong = play({ me: "vmassol", sessions: [{ answer: SOLVED }, { answer: taken }],
+    answers: ["t", "Look again", "r", "No"] });
+  assert.equal(await wrong.go(), 0);
+  // Not started alone: they have not read the answer.
+  assert.match(wrong.seen.questions.at(-1), /may the factory take this issue/);
+  const gone = { ...DONE, reply: "It is gone.", stillApplies: { answer: false, evidence: "fixed" } };
+  const ends = play({ me: "vmassol", sessions: [{ answer: SOLVED }, { answer: gone }],
+    answers: ["t", "Look again", "e"] });
+  assert.equal(await ends.go({ restart: true }), 0);
+  assert.match(ends.seen.questions.at(-1), /end here/);
+  assert.match(saved().outcome.reason, /no longer applies/);
+  // Accepted, then discussed on its fields: nothing is accepted any more until they answer again.
+  const back = play({ me: "vmassol", sessions: [{ answer: TO_CORRECT }, { answer: taken }],
+    answers: ["a", "t", "Is it?", "q"] });
+  assert.equal(await back.go({ restart: true }), 3);
+  assert.equal(saved().outcome, undefined);
+});
+
+test("a discussion that fails leaves the Triage as it was", async () => {
+  const { seen, go } = play({ me: "vmassol", sessions: [{ answer: SOLVED }, new Error("No sandbox"),
+    { answer: { ...DUPLICATE, reply: "" } }, { answer: DUPLICATE }], answers: ["t", "One", "t", "Two", "q"] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.said.includes("Claude could not answer. No sandbox"));
+  assert.ok(seen.said.includes("Your message was: One"));
+  // An answer without a reply is asked again.
+  assert.match(seen.prompts[3], /did not answer the operator/);
+  assert.deepEqual(saved().triageTalk.said.map(({ text }) => text), ["Two", "You are right."]);
+  assert.equal(saved().stages.triage.result.answer.closing.resolution, "Duplicate");
 });
 
 test("the fields of an issue that the factory cannot take can be corrected too", async () => {
