@@ -64,16 +64,19 @@ function notesOfRecord({ stages, trouble = [] }) {
 }
 
 /**
- * All that failed in the sessions of the run on `key`, as `{ stage, source, text, times }`. What someone had to correct
- * is in lessonsOf().
+ * All that failed in the sessions of the run on `key`, as `{ stage, source, text, times }`, in the order of the
+ * stages. What someone had to correct is in lessonsOf().
  */
 export async function notesOf(root, key) {
   const folder = join(root, "runs", checkKey(key));
   const data = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
   const logs = (await readdir(folder)).map((name) => LOG.exec(name)).filter(Boolean)
-    .sort((one, other) => one[1].localeCompare(other[1]) || one[2] - other[2] || one[3] - other[3]);
+    .sort((one, other) => one[2] - other[2] || one[3] - other[3]);
   const sessions = await Promise.all(logs.map(async ([name, stage]) =>
     notesOfSession(await readFile(join(folder, name), "utf8")).map((note) => ({ stage, ...note }))));
+  // The record has its stages in the order in which they started.
+  const order = Object.keys(data.stages);
   return counted([...notesOfRecord(data), ...sessions.flat()]
-    .map((note) => ({ ...note, text: oneLine(note.text, 500) })));
+    .map((note) => ({ ...note, text: oneLine(note.text, 500) })))
+    .sort((one, other) => order.indexOf(one.stage) - order.indexOf(other.stage));
 }

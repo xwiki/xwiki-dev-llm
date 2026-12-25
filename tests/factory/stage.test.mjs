@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { openRecord, withLock } from "../../factory/lib/record.mjs";
 import { coverage } from "../../factory/lib/reviewer.mjs";
 import { readSession, restoreSession, runSession, saveSession } from "../../factory/lib/session.mjs";
+import { stageSession } from "../../factory/lib/stage.mjs";
 import { oneLine, plain, terminal, wrap } from "../../factory/lib/terminal.mjs";
 import { openPullRequests, readIssue, refusalFromFacts, triagePrompt } from "../../factory/lib/triage.mjs";
 
@@ -143,4 +144,25 @@ test("what was not checked comes first, with the number of findings still open",
   assert.equal(list.length, 10);
   assert.equal(list.find(({ name }) => name === "Tests").open, 1);
   assert.deepEqual(coverage({ findings: [] }), []);
+});
+
+test("a session that ends early or gives no answer is kept in the record, whatever comes after", async () => {
+  const root = mkdtempSync(join(tmpdir(), "factory-stage-"));
+  try {
+    const record = await openRecord("BLOG-1", root);
+    record.data.stages.fix = { attempts: 1, refusals: [] };
+    const sessions = [{ status: "done", answer: {} }, { status: "time cap" }];
+    const { stopped } = await stageSession({
+      term: { step() {} }, record, id: "fix", label: "Fix", name: "box", field: "fix", prompt: "Go", tools: [],
+      config: { allowedAccess: [], run: { budgetUsd: 9, activeMinutes: 9 },
+        stages: { fix: { budgetUsd: 9, minutes: 9, attempts: 2 } } },
+    }, { now: () => 0, takeRefusals: async () => [],
+      runSession: async () => ({ costUsd: 1, log: "", ...sessions.shift() }) });
+    assert.match(stopped, /ended early/);
+    const { data } = await openRecord("BLOG-1", root);
+    assert.deepEqual(data.trouble, [{ stage: "fix", text: "The session gave no answer in fix." },
+      { stage: "fix", text: "The session ended early (time cap)." }]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
