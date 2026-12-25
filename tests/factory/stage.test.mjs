@@ -157,7 +157,8 @@ test("a session that ends early or gives no answer is kept in the record, whatev
     let asked;
     const sessions = [{ status: "done", answer: {}, workedAround: ["No `file`."] }, { status: "time cap" }];
     const { stopped } = await stageSession({
-      term: { step() {} }, record, id: "fix", label: "Fix", name: "box", field: "fix", prompt: "Go", tools: [], schema: {},
+      term: { step() {} }, record, id: "fix", label: "Fix", name: "box", field: "fix",
+      prompt: "Go", tools: [], schema: {},
       config: { allowedAccess: [], run: { budgetUsd: 9, activeMinutes: 9 },
         stages: { fix: { budgetUsd: 9, minutes: 9, attempts: 2 } } },
     }, { now: () => 0, takeRefusals: async () => [],

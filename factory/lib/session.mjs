@@ -45,7 +45,8 @@ const WORKED_AROUND = { type: "array", maxItems: 3, items: { type: "string", max
 
 /** The form of an answer, `schema`, with `workedAround` added. */
 export const withWorkedAround = (schema) => ({ ...schema,
-  properties: { ...schema.properties, workedAround: WORKED_AROUND }, required: [...schema.required ?? [], "workedAround"] });
+  properties: { ...schema.properties, workedAround: WORKED_AROUND },
+  required: [...schema.required ?? [], "workedAround"] });
 
 /**
  * Reads what a session ended with, from its event log. The session's own words are data: only `status` and the
