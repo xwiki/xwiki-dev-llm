@@ -24,7 +24,14 @@ export const mine = ({ operatorMs, answers }) =>
 /** Draws `runs` in `root`; `el` makes an element whose content is put there as text. */
 export function drawBoard(root, runs, el) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
-  const open = root.querySelector("details")?.open;
+  // What the operator folded or opened stays so.
+  const wasOpen = Object.fromEntries([...root.querySelectorAll("details")].map(({ id, open }) => [id, open]));
+  const fold = (id, name, rows, open) => {
+    const node = el("details", [el("summary", `${name} (${rows.length})`), ...rows]);
+    node.id = id;
+    node.open = wasOpen[id] ?? open;
+    return node;
+  };
   const card = ({ key, title, status, text, costUsd, column }, named) => {
     // Its link covers the whole card, under the one to JIRA.
     const page = el("a", title ?? "Its title is not read yet", "page");
@@ -50,10 +57,6 @@ export function drawBoard(root, runs, el) {
   // Why matters more than the rest for an issue that was not taken, so it is there without a click.
   const refused = done.filter(({ text }) => text === "not taken");
   const taken = done.filter((run) => !refused.includes(run));
-  const ended = taken.length > 0 && el("details", [el("summary", `Finished (${taken.length})`),
-    ...taken.map((run) => row(run, ` ${ENDS[run.text] ?? run.text}, ${mine(run)}`))]);
-  // A short list hides nothing, unless the operator closed it.
-  if (ended) ended.open = open ?? taken.length <= 5;
   root.replaceChildren(...[
     el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
     waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),
@@ -62,10 +65,11 @@ export function drawBoard(root, runs, el) {
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
         ...mine.map((run) => card(run))]);
     }), "stages"),
-    refused.length > 0 && el("section", [el("h2", "Not taken"), ...refused.map((run) => el("div", [
+    refused.length > 0 && fold("refused", "Not taken", refused.map((run) => el("div", [
       row(run, run.closed ? ` Closed in JIRA as ${run.closed}` : ""), el("p", run.reason || "No reason was given.")],
-    "refused"))]),
-    ended,
+    "refused")), true),
+    taken.length > 0 && fold("finished", "Finished",
+      taken.map((run) => row(run, ` ${ENDS[run.text] ?? run.text}, ${mine(run)}`)), taken.length <= 5),
   ].filter(Boolean));
   if (focused) root.querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
 }
