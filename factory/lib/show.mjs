@@ -52,6 +52,13 @@ export async function showPrompt({ issue, fix, version, told = [], replies = [] 
 export const mayShow = (changes, { functionalTests }) =>
   functionalTests.length > 0 || changes.some(({ path }) => isUi(path));
 
+/** Whether there is something to try in XWiki: code that an XWiki runs changed, even when no page did. */
+export const mayTry = (changes) => changes.some(({ path }) => /(^|\/)src\/main\//.test(path));
+
+/** What the Screenshots stage would say of a fix that no page shows. */
+export const NOTHING_TO_SHOW = { outcome: "nothing", problem: "The fix changes no page and no style.", views: [],
+  wrong: [], notThere: [], needsAccess: [] };
+
 const SITES = new URL("../show/sites.sh", import.meta.url);
 
 /**

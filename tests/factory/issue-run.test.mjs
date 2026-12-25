@@ -579,6 +579,23 @@ test("a fix that goes back for its pictures is not tried yet, and a test that fa
   assert.match(asked.seen.said.join("\n"), /without the fix too: The filter is lost/);
 });
 
+test("a fix that no page shows is only tried by hand", async () => {
+  const inJava = { answer: { ...FIXED, functionalTests: [] } };
+  const java = [...NEW_TEST, change("a/src/main/java/A.java", "M")];
+  const given = () => ({ sessions: [{ answer: DONE }, { answer: REPRODUCED }, inJava, inJava], fixes: [java, java] });
+  const { seen } = await looked(["one", "two"], [], { ...given(), tries: [{ wrong: [LOST] }, {}] });
+  assert.deepEqual([seen.shows.length, seen.tries.length, seen.sites], [0, 2, ["one", "two"]]);
+  assert.match(seen.prompts.at(-1), /- The filter is lost\./);
+  assert.match(seen.said.join("\n"), /right: On the home page, the button is gone\./);
+  assert.deepEqual(saved().look, []);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const broken = await looked(["one"], [], { ...given(), tries: [], broken: ["No XWiki"] });
+  assert.deepEqual([broken.code, saved().stages.try.result.failed, saved().look], [3, "No XWiki", []]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Without that stage, no XWiki is started.
+  assert.deepEqual((await looked(["one"], [], given())).seen.sites, []);
+});
+
 test("the operator gets what still looks wrong after two corrections, or what the author refuses", async () => {
   const wrong = { wrong: [CUT] };
   const why = ["Something still looks wrong with the fix in XWiki."];

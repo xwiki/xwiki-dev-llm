@@ -48,8 +48,8 @@ import {
 } from "./sandbox.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import {
-  SHOW_ANSWER, describeSites, keepPictures, mayShow, picturesOf, problemWithViews, sendPictures, showPrompt, shown,
-  startSites, takePictures,
+  NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, keepPictures, mayShow, mayTry, picturesOf, problemWithViews,
+  sendPictures, showPrompt, shown, startSites, takePictures,
 } from "./show.mjs";
 import { TRY_ANSWER, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
@@ -906,23 +906,24 @@ async function reviewAlone({ term, record, config }, outside) {
  * The Screenshots stage: the same page without the fix and with it. What goes wrong here never stops the run: the
  * operator is told, and decides without pictures.
  */
-async function show({ term, record, config, of }, outside) {
+async function show({ term, record, config, of, visible }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
   const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
   const patch = await readFile(record.path("fix.patch"));
   const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const fixed = data.stages.fix.result.answer;
-  term.step(`${data.key}  ${oneLine(data.title)}\nScreenshots: preparing the sandbox…`);
+  const label = visible ? "Screenshots" : "Manual test";
+  term.step(`${data.key}  ${oneLine(data.title)}\n${label}: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-show`;
   let result;
   try {
     result = await inSandbox(name, { record, config, folder, url }, async () => {
-      term.step("Screenshots: building and starting XWiki without the fix, and with it…");
+      term.step(`${label}: building and starting XWiki without the fix, and with it…`);
       const version = await outside.startSites(name, patch);
       // Those of the builds.
       await outside.takeRefusals(name);
-      const looked = await stageSession({
+      const looked = !visible ? { answer: NOTHING_TO_SHOW } : await stageSession({
         term, record, config, id: "show", label: "Screenshots", name, schema: SHOW_ANSWER, tools: READ_TOOLS,
         prompt: await showPrompt({ issue, fix: fixed, version, ...data.seen }),
         check: async (answer) => {
@@ -947,7 +948,10 @@ async function show({ term, record, config, of }, outside) {
   if (!result.stopped) return { ...result, of };
   // A site that the operator did not answer about is not asked again.
   data.pending = [];
-  return { failed: oneLine(result.stopped, 500), of: hash(patch) };
+  const failed = oneLine(result.stopped, 500);
+  if (visible) return { failed, of: hash(patch) };
+  data.stages.try = { attempts: 1, refusals: [], result: { failed, of } };
+  return { answer: NOTHING_TO_SHOW, of };
 }
 
 const mayGoBack = ({ seen }, { stages }) => (seen?.rounds ?? 0) < stages.show.rounds;
@@ -1019,13 +1023,14 @@ async function takeShots({ term, record, config }, outside) {
   // What failed is tried again for any new fix. An answer without `wrong` comes from an older version of the factory.
   if (failed ? last === hash(patch) : last === of && answer.wrong) return true;
   if (data.stages.show) delete data.stages.show.result;
-  if (!mayShow(changes, data.stages.fix.result.answer)) {
+  const visible = mayShow(changes, data.stages.fix.result.answer);
+  if (!visible && !(config.stages.try && mayTry(changes))) {
     delete data.stages.show;
     await record.save();
     return true;
   }
-  return finishStage({ term, record, config, id: "show", label: "Screenshots",
-    run: (given, world) => show({ ...given, of }, world) }, outside);
+  return finishStage({ term, record, config, id: "show", label: visible ? "Screenshots" : "Manual test",
+    run: (given, world) => show({ ...given, of, visible }, world) }, outside);
 }
 
 /** The session that writes the texts of the commit and of the pull request, with the fix at hand. */
