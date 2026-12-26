@@ -2,10 +2,11 @@
 import { stillMarked } from "./conflict.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { isHigh } from "./plan.mjs";
-import { MODULE, buildPackages, failedScripts, isOf, maven, named, scriptErrors } from "./maven.mjs";
+import { MODULE, buildPackages, isOf, maven, named } from "./maven.mjs";
 import { missingArtifacts, missingRanges, withDownloads } from "./offline.mjs";
 import { isFunctional, only } from "./modules.mjs";
 import { execIn, run } from "./sbx.mjs";
+import { isNamed, javaFailures, scriptFailures, sourceErrors } from "./scripts.mjs";
 
 const isTest = (path) => /(^|\/)src\/test\//.test(path);
 const isPom = (path) => /(^|\/)pom\.xml$/.test(path);
@@ -231,7 +232,7 @@ export async function checkNewTests(name, { tests, modules, guards, alone }, run
 }
 
 const failed = ({ state }) => state === "failed" || state === "error";
-const errorsOf = (output) => scriptErrors(output)
+const errorsOf = (output) => [...new Set(javaFailures(output)), sourceErrors(output)].filter(Boolean).join("\n")
   || output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 40).join("\n");
 
 const describe = (result) => `${named(result)}: ${result.type} ${result.message}`;
@@ -246,7 +247,8 @@ export function problemWithBuild({ code, reports, output, uncovered = [] }, want
     const cause = red.some(({ state }) => state === "error") && output.match(/^Caused by: .*$/gm)?.at(-1);
     return `Tests fail:\n${red.slice(0, 10).map(describe).join("\n")}${cause ? `\n${cause.slice(0, 1000)}` : ""}`;
   }
-  if (code !== 0) return `The build fails:\n${errorsOf(output)}`;
+  // A timeout is in no report, and does not stop a build that was told to go on.
+  if (code !== 0 || javaFailures(output).length > 0) return `The build fails:\n${errorsOf(output)}`;
   if (uncovered.length > 0) {
     return `Too little is covered by tests:\n${uncovered.map(({ module, why }) => `${module}: ${why}`).join("\n")}`;
   }
@@ -299,9 +301,17 @@ function obstacleIn({ output, reports }) {
 export async function buildDependents(name, modules, runner = run) {
   const args = ["-Plegacy", "-fae", "-nsu", "-Dmaven.test.failure.ignore=true", ...only(modules, true)];
   const { code, output, reports } = await maven(name, CHECKOUT, args, "surefire", runner);
+  const red = reports.filter(failed).map(describe);
+  const scripts = scriptFailures(output);
+  // What is in no report, and so cannot be compared with a build without the change.
+  const unclear = (red.length === 0 && javaFailures(output).length > 0)
+    || scripts.some((one) => !isNamed(one.name));
   return { log: `\n===== mvn ${args.join(" ")} =====\n\n${output}`,
-    count: reports.filter(({ state }) => state === "passed").length, red: reports.filter(failed).map(describe),
-    fails: code === 0 ? undefined : errorsOf(output) };
+    count: reports.filter(({ state }) => state === "passed").length,
+    // judgeDependents() has the name of a test before the first ": ".
+    red: [...red, ...scripts.map((one) => one.name).filter(isNamed)
+      .map((one) => `${one.replaceAll(": ", " ")}: a JavaScript test`)],
+    fails: code === 0 && !unclear ? undefined : errorsOf(output) };
 }
 
 /**
@@ -346,8 +356,9 @@ export async function redWithout(name, { red, alone, say }, runner = run) {
 export async function scriptsWithout(name, modules, scripts, runner = run) {
   const first = scripts.packages.length > 0 ? await buildPackages(name, CHECKOUT, scripts.packages, runner)
     : { output: "" };
-  const { output } = await maven(name, CHECKOUT, ["-Plegacy", "-fae", ...only(modules, true)], "surefire", runner);
-  return { log: `${first.output}\n${output}`, without: failedScripts(output) };
+  const { output } = await maven(name, CHECKOUT,
+    ["-Plegacy", "-fae", "-Dmaven.test.failure.ignore=true", ...only(modules, true)], "surefire", runner);
+  return { log: `${first.output}\n${output}`, without: scriptFailures(output).map((one) => one.name).filter(isNamed) };
 }
 
 /**
@@ -408,16 +419,18 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
     }
   }
   say("Verify: build, unit tests and quality checks…");
-  let unit = await build(["-Plegacy,quality", ...knownRed.length > 0 ? ["-fae"] : [], ...target], "surefire");
-  const redScripts = failedScripts(unit.output);
-  if (redScripts.length > 0 && redScripts.every((one) => knownRed.includes(one))) {
-    // They stopped the build of their modules before its last checks.
-    const { reports } = unit;
-    unit = { ...await build(["-Plegacy,quality", "-DskipTests", "-Dxwiki.jacoco.skip=true", ...target], "surefire"),
-      reports };
+  // A JavaScript test that fails would stop the build before the other checks and the modules that come next.
+  const unit = await build(["-Plegacy,quality", ...scripts?.packages.length > 0 || scripts?.only
+    ? ["-Dmaven.test.failure.ignore=true"] : [], ...target], "surefire");
+  const failures = scriptFailures(unit.output);
+  const redScripts = failures.map((one) => one.name);
+  const added = failures.filter((one) => !knownRed.includes(one.name));
+  if (added.length > 0) {
+    return { problem: `JavaScript tests fail:\n${added.slice(0, 10).map((one) => `${one.name}\n${one.text}`)
+      .join("\n\n").slice(0, 6000)}`, redScripts, log, checks, notRun };
+  }
+  if (redScripts.length > 0) {
     checks.push(`These JavaScript tests fail without the change too: ${redScripts.join(", ")}.`);
-  } else if (redScripts.length > 0) {
-    return { problem: `JavaScript tests fail:\n${errorsOf(unit.output)}`, redScripts, log, checks, notRun };
   }
   const problem = problemWithBuild(unit, proofTests, scripts?.only);
   if (problem) return { problem, log, checks, notRun };

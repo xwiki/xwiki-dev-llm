@@ -1,6 +1,7 @@
 // Maven builds in a sandbox. The exit code and the reports are read outside it, not taken from a session's word.
 import { mavenReader, watcher } from "./live.mjs";
 import { execIn } from "./sbx.mjs";
+import { filedFailures, reportFiles } from "./scripts.mjs";
 
 /** A module's folder, which cannot be read as an option or as several modules. */
 export const MODULE = /^(?!-)[\w.-]+(\/[\w.-]+)*$/;
@@ -55,31 +56,14 @@ export function readCoverage(output) {
   return { unmeasured, uncovered };
 }
 
-const MARK = /^\[(?:ERROR|INFO|WARNING)\] ?/;
-
-/** The JavaScript tests that failed, from the output of a build: each by its file and its name. */
-export const failedScripts = (output) => [...new Set(output.split("\n").map((line) => line.replace(MARK, ""))
-  .map((line) => /^\s*FAIL\s+(\S.*? > .*)$/.exec(line)?.[1] ?? /^\s+\[\w+\] › (.*?)[\s─]*$/.exec(line)?.[1])
-  .filter(Boolean))];
-
-/**
- * The tests that failed in the JavaScript packages whose reports a build says that it wrote, as it prints those of the
- * others: these packages show nothing else.
- */
-async function scriptReports(name, output, runner) {
-  const files = [...output.matchAll(/JUNIT report written to (\/\S+\.xml)$/gm)].map(([, file]) => file);
-  if (files.length === 0) return "";
-  const { stdout } = await execIn(name, 'cat -- "$@"', { args: files }, runner);
-  return readReports(stdout.toString()).filter(({ state }) => state === "failed" || state === "error")
-    .map(({ class: file, method, message }) => `\n FAIL  ${file} > ${method}\n${message}`).join("\n");
-}
-
-/** What went wrong in the JavaScript packages, from the output of a build; empty when nothing says so. */
-export function scriptErrors(output) {
-  const lines = output.split("\n").map((line) => line.replace(MARK, ""));
-  const at = lines.findIndex((line) => /^\s*FAIL\s+\S.* > /.test(line));
-  return [...lines.filter((line) => /: error TS\d+: |^\s+\d+:\d+\s+error\s/.test(line)),
-    ...at < 0 ? failedScripts(output) : lines.slice(at, at + 40)].slice(0, 40).join("\n");
+/** The JavaScript tests that failed in the packages that only write it in a file, from what a build printed. */
+async function readFiled(name, printed, runner) {
+  const results = [];
+  for (const file of reportFiles(printed)) {
+    const { stdout } = await execIn(name, 'cat -- "$1"', { args: [file] }, runner);
+    results.push([file, readReports(stdout.toString())]);
+  }
+  return filedFailures(results);
 }
 
 /**
@@ -120,6 +104,6 @@ export async function maven(name, folder, args, reports, runner, module) {
   { args: [folder, reports, module && module !== "." ? `./${module}` : module ?? "*"] }, runner);
   if (found.code !== 0) throw new Error(`The test reports could not be read: ${found.stderr.trim()}`);
   const printed = stdout.toString();
-  return { code, output: printed + await scriptReports(name, printed, runner),
+  return { code, output: printed + await readFiled(name, printed, runner),
     reports: readReports(found.stdout.toString()), ...readCoverage(printed) };
 }

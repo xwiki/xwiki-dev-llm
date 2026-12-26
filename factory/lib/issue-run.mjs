@@ -552,6 +552,8 @@ async function fix({ term, record, config }, outside) {
   // After a review, the session starts from the reviewed fix, with what the operator changed in it.
   const { sent, sentPatch, previous } = data.review ?? {};
   if (sent?.onto) {
+    // The tests that fail there without the fix may be others.
+    delete data.knownRed;
     await outside.moveOnto({ checkout: folder, onto: sent.onto.commit, from: record.path(sent.onto.proof),
       proof: record.path("reproduce.patch") });
   }
