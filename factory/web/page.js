@@ -427,10 +427,13 @@ import { markdown } from "./markdown.js";
     after: () => {
       const { after } = state;
       if (!after) return undefined;
-      const { branches, updated = [], notes: left = [], lessons = [], done } = after;
+      const { branches, updated = [], notes: left = [], lessons = [], followUps = [], done } = after;
+      const ready = followUps.find((one) => one.state === "ready");
+      if (ready && !done) return deciding(ready);
       return [
         el("h2", done ? "Merged, and followed to its end" : "The fix is merged"), el("div", [], "ask"),
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
+        ...followUps.length > 0 ? part("What it still needed", ...followUps.flatMap(onFollowUp)) : [],
         ...updated.length + left.length > 0
           ? part("In JIRA", list([...updated.map((text) => `✓ ${text}`), ...left])) : [],
         ...part("What had to be corrected on the way", lessons.length === 0 && el("p", "Nothing."),
@@ -438,6 +441,19 @@ import { markdown } from "./markdown.js";
       ];
     },
   };
+
+  /** What is ready to go out after the merge, for the operator to decide. */
+  const deciding = ({ number, name, why, answer, checks }) => [
+    el("h2", `Send ${name}?`), why && el("p", why), el("div", [], "ask"),
+    ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
+    ...watchOut(answer.watchOut), ...part("What was checked", list(checks)),
+    more("Commit message", answer.commit), more("Text of the pull request", answer.body),
+    ...part("The change", diff(`follow-${number}.patch`))];
+  const FOLLOWED = { todo: "to prepare", ready: "waits for you", sending: "being sent",
+    sent: "its pull request is open", merged: "merged", closed: "closed without a merge", dropped: "dropped" };
+  const onFollowUp = ({ name, state: at, url, needs }) => [
+    el("p", `${capital(name)}: ${FOLLOWED[at]}${at === "sent" && needs ? `, and is yours to finish: ${needs}` : ""}.`),
+    url && link(url)];
 
   /** A branch that has the fix: how CI does there. */
   const onBranch = ({ text, verdict: { url, tests = [] } = {} }) => {

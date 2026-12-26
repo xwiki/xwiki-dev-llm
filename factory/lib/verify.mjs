@@ -63,6 +63,15 @@ function keepsLines(before, after) {
   });
 }
 
+/** Which of the changed files runs by itself, and so no session may change it; undefined when none does. */
+export function runsByItself(changes) {
+  const path = changes.find((change) => PROTECTED.test(change.path))?.path;
+  return path && `${path} cannot change in a fix.`;
+}
+
+/** What no change may do, whoever asked for it: touch what runs by itself, or weaken a check. */
+export const forbidden = (changes) => runsByItself(changes) ?? changes.map(weakened).find(Boolean);
+
 /**
  * Why the files of a fix cannot be accepted; undefined when they can. `changes` comes from readChanges(), and
  * `proof` holds those of the Reproduce stage: its tests must come back whole, since they prove the fix. Beside them,
@@ -86,12 +95,10 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   }
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
   if (!mine.some(({ path }) => !isTest(path) && !isPom(path))) return "Nothing but tests changed.";
-  for (const change of mine) {
-    const { path, status, grows } = change;
-    if (PROTECTED.test(path)) return `${path} cannot change in a fix.`;
-    // The Reproduce stage already refused such a change in its own files.
-    const weaker = weakened(change);
-    if (weaker) return weaker;
+  // The Reproduce stage already refused such a change in its own files.
+  const refused = forbidden(mine);
+  if (refused) return refused;
+  for (const { path, status, grows } of mine) {
     if (isTest(path) && status === "M" && !grows && !answer.changedTests.some((test) => test.path === path)) {
       return `You changed an existing test without saying why in changedTests: ${path}.`;
     }
@@ -264,10 +271,22 @@ export const functionalTestArgs = ({ module, select }, { offline = true } = {}) 
   "-Dtest=NoUnitTest", "-Dsurefire.failIfNoSpecifiedTests=false",
 ];
 
+/** Why Docker could not start what a functional test needs, from the output of its build; undefined when it did. */
+function withoutDocker(output) {
+  const image = /failed to resolve reference \\?"([^"\\]+)/.exec(output)?.[1];
+  if (image) {
+    return `it needs the Docker image ${image.replace(/^docker\.io\//, "")}, which is not in \`images\` in `
+      + "factory/config.json.";
+  }
+  if (!output.includes("Could not find a valid Docker environment")) return undefined;
+  const why = /failed with exception [^\n]*?"message":"([^"]+)"/.exec(output)?.[1];
+  return `its version of Testcontainers cannot use Docker${why ? `, which says: ${why}` : ""}.`;
+}
+
 /**
  * Runs the checks in the sandbox `name`, the cheapest first, and stops at the first that is red. Resolves to
  * `{ log, checks, notRun }`, plus `problem` when one is. A functional test gets a second chance, and the check then
- * says so. `notRun` are the functional tests that say nothing about the fix, as a Docker image is missing here.
+ * says so. `notRun` are the functional tests that say nothing about the fix, as Docker could not run them here.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say }, runner = run) {
   const checks = [];
@@ -283,7 +302,8 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
   const unit = await build(["-Plegacy,quality", ...target], "surefire");
   const problem = problemWithBuild(unit, proofTests);
   if (problem) return { problem, log, checks, notRun };
-  checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass, the new ones included.`);
+  checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass${
+    proofTests.length > 0 ? ", the new ones included" : ""}.`);
 
   for (const { module, select } of functionalTests) {
     say(`Verify: functional test ${select}…`);
@@ -291,11 +311,10 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
     // The reports of another functional test are still in its module, and say nothing about this one.
     let result = await build(args, "failsafe", module);
     let red = problemWithBuild(result, []);
-    const image = red && /failed to resolve reference \\?"([^"\\]+)/.exec(result.output)?.[1];
-    if (image) {
+    const obstacle = red && withoutDocker(result.output);
+    if (obstacle) {
       notRun.push(select);
-      checks.push(`Functional test ${select} could not run here: it needs the Docker image ${
-        image.replace(/^docker\.io\//, "")}, which is not in \`images\` in factory/config.json.`);
+      checks.push(`Functional test ${select} could not run here: ${obstacle}`);
       continue;
     }
     let tries = 1;

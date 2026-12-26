@@ -226,15 +226,20 @@ export const CLOSE_ANSWER = object({
   branches: list(object({ name: text, version: text, other: text, why: brief })),
   fields: list(object({ field: { type: "string", enum: Object.keys(takes) }, values: list(text), why: brief })),
   resolution: object({ value: { type: "string", enum: ["Fixed", ""] }, why: brief }),
+  backports: list(object({ branch: text, why: brief })),
   notes: list(brief),
   needsAccess: list(object({ site: text, why: text })),
 });
 
 /** What is wrong with the answer of the Close stage, which JIRA could not take; undefined when nothing is. */
-export function problemWithClosing({ branches, fields }, issue, landing) {
+export function problemWithClosing({ branches, fields, backports = [] }, issue, landing) {
   const names = landing.branches.map(({ name }) => name);
   if (!same(branches.map(({ name }) => name), names)) {
     return `\`branches\` must have one entry for each of: ${names.join(", ")}.`;
+  }
+  const unknown = backports.find(({ branch }) => !landing.without?.includes(branch));
+  if (unknown) {
+    return `No backport can go to ${oneLine(unknown.branch)}: \`withoutTheFix\` lists the branches that can get one.`;
   }
   const odd = branches.flatMap(({ version, other }) => [version, other])
     .find((one) => one && !issue.versions.includes(one) && !/^\d+\.\d+\.\d+(?:-[a-z]+-\d+)?$/.test(one));
