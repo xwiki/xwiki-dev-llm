@@ -53,7 +53,7 @@ async function again(finding, answers, data = {}) {
   const seen = { asked: [], sandboxes: 0, patches: [], costs: { costUsd: 1 } };
   const limits = { model: "m", budgetUsd: 2, minutes: 1 };
   const outside = {
-    readProject: async () => ({ versions: ["1.0"] }), jiraUser: async () => "me", checkout: async () => "url",
+    readProject: async () => ({ versions: ["1.0"] }), trackerUser: async () => "me", checkout: async () => "url",
     prepare: async (_, { pullRequest }) => {
       seen.sandboxes += 1;
       seen.hidden = pullRequest;

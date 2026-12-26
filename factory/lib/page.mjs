@@ -14,13 +14,14 @@ import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, picturesOf, shown } from "./show.mjs";
 import { notify, oneLine, plain } from "./terminal.mjs";
+import { openProjects } from "./trackers.mjs";
 import { picturesTried } from "./try.mjs";
 import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "care.js": ["care.js", "text/javascript"], "board.js": ["board.js", "text/javascript"],
-  "markdown.js": ["markdown.js", "text/javascript"],
+  "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
   "page.css": ["page.css", "text/css"] };
 const PATCHES = /^(?:fix|reproduce|mistake|follow-\d+)\.patch$/;
 const HEADERS = {
@@ -417,6 +418,7 @@ export async function openPages({ single, start, propose, care, report, past, le
     }
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
+    if (name === "trackers") return reply("application/json", JSON.stringify(openProjects()));
     if (name === "report" && report) return reply("application/json", JSON.stringify(await report()));
     if (name === "care" && care) return reply("application/json", JSON.stringify(await care.read()));
     if (name === "care-picture" && care) {

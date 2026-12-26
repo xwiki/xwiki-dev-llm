@@ -1,4 +1,6 @@
 // The board: every run as a card, in the column of its stage. A card moves when its run does, so none can be dragged.
+import { trackerOf } from "./trackers.js";
+
 const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
   pull: "Pull request", after: "After the merge" };
 const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the queue", watching: "Watching",
@@ -8,13 +10,14 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const ENDS = { merged: "Merged", closed: "Pull request closed", refused: "Not taken",
   "not taken": "Not taken", "set aside": "Taken off the board" };
 
-/** Makes `node` lead to the issue in JIRA, in another tab. */
-export function toJira(node, key) {
+/** Makes `node` lead to the issue in its tracker, in another tab. */
+export function toIssue(node, key) {
   node.textContent = key;
-  node.href = `https://jira.xwiki.org/browse/${encodeURIComponent(key)}`;
+  const { name, issues } = trackerOf(key);
+  node.href = `${issues}${encodeURIComponent(key)}`;
   node.target = "_blank";
   node.rel = "noreferrer";
-  node.title = "Open it in JIRA";
+  node.title = `Open it in ${name}`;
   return node;
 }
 
@@ -32,12 +35,12 @@ export const mine = ({ operatorMs, answers }) =>
 export function drawBoard(root, runs, el, see) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
   const card = ({ key, title, status, text, costUsd, column, proposed }, named) => {
-    // Its link covers the whole card, under the one to JIRA.
+    // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
     const place = proposed ? "Suggested by the factory" : COLUMNS[column];
     return el("div", [
-      toJira(el("a", "", "key"), key), page,
+      toIssue(el("a", "", "key"), key), page,
       el("small", named ? place : STATUS[status], "status"), el("small", capital(text)),
       !named && el("small", `$${costUsd.toFixed(2)}`),
     ], `card ${status}`);
@@ -52,8 +55,8 @@ export function drawBoard(root, runs, el, see) {
     const dismiss = el("button", "Dismiss");
     dismiss.setAttribute("aria-label", `Dismiss ${key}`);
     dismiss.addEventListener("click", () => see(key));
-    const how = [ENDS[text] ?? capital(text), closed && `closed in JIRA as ${closed}`].filter(Boolean).join(", ");
-    return el("li", [el("div", [el("p", [toJira(el("a"), key), " ", page]),
+    const how = [ENDS[text] ?? capital(text), closed && `issue closed as ${closed}`].filter(Boolean).join(", ");
+    return el("li", [el("div", [el("p", [toIssue(el("a"), key), " ", page]),
       el("p", reason ? `${how}. ${reason}` : how)]), dismiss]);
   };
   const unseen = runs.filter((run) => run.unseen)
@@ -117,7 +120,7 @@ function drawTable(root, issues, { filter, search }, el) {
     words.every((word) => `${key} ${title ?? ""} ${reason ?? ""}`.toLowerCase().includes(word)));
   const row = (line) => {
     const { key, title, url, state, reason, aside, operatorMs, answers, costUsd, endedAt } = line;
-    const issue = [toJira(el("a"), key), " "];
+    const issue = [toIssue(el("a"), key), " "];
     if (aside) issue.push(title ?? "");
     else {
       const page = el("a", title ?? "Its title was not read");

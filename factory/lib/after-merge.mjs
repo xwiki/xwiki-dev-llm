@@ -1,4 +1,4 @@
-// After the merge: where the fix landed, how it does on CI there, what is left to fill in JIRA, and what had to be
+// After the merge: where the fix landed, how it does on CI there, what is left to fill in the issue, and what had to be
 // corrected on the way.
 import { randomUUID } from "node:crypto";
 import { diagnose } from "../../xwiki/skills/xwiki-ci-check/tools/lib/logs.mjs";

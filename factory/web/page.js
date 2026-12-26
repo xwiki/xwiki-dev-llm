@@ -1,7 +1,10 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira } from "./board.js";
+import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { markdown } from "./markdown.js";
+import { loadTrackers } from "./trackers.js";
+
+await loadTrackers();
 
 {
   const $ = (id) => document.getElementById(id);
@@ -26,10 +29,10 @@ import { markdown } from "./markdown.js";
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (Array.isArray(content)) node.append(...content.filter(Boolean));
-    // What is between backticks is a name or a value. Elsewhere, an issue leads to JIRA.
+    // What is between backticks is a name or a value. Elsewhere, an issue leads to its tracker.
     else if (["p", "li", "td", "th"].includes(tag) && content) {
       node.append(...content.split(/`([^`\n]+)`/).flatMap((text, i) => i % 2 === 1 ? [el("code", text)]
-        : mentions(text).map((part, j) => j % 2 === 1 ? toJira(el("a"), part) : part)));
+        : mentions(text).map((part, j) => j % 2 === 1 ? toIssue(el("a"), part) : part)));
     }
     else if (content !== undefined) node.textContent = content;
     return node;
@@ -207,7 +210,8 @@ import { markdown } from "./markdown.js";
       if (!state.corrected) return text;
       return `${state.corrected.includes(text) ? "✓ Corrected" : "Left as it is"}. ${text}`;
     };
-    return changes.length + wrong.length > 0 ? part("To correct in JIRA", list([...changes.map(said), ...wrong])) : [];
+    return changes.length + wrong.length > 0
+      ? part("To correct in the issue", list([...changes.map(said), ...wrong])) : [];
   }
 
   /** What was checked in the fix, and why something was not. */
@@ -228,7 +232,7 @@ import { markdown } from "./markdown.js";
   const answering = (step) => !state.question && talkOf(step).said?.at(-1)?.by === "operator";
   const TALKS = {
     triage: ["Discuss this issue", "Ask anything about the issue, or say what is wrong here. Claude answers, and "
-      + "corrects this page and what it proposes for JIRA."],
+      + "corrects this page and what it proposes for the issue."],
     decision: ["Discuss this fix", "Ask anything about the fix, or suggest something. The session that wrote it "
       + "answers, and changes nothing until you apply what you agreed on."],
   };
@@ -239,7 +243,7 @@ import { markdown } from "./markdown.js";
     for (const child of children) {
       if (Array.isArray(child)) node.append(render(child));
       else if (["code", "pre", "a"].includes(tag)) node.append(child);
-      else node.append(...mentions(child).map((part, i) => i % 2 === 1 ? toJira(el("a"), part) : part));
+      else node.append(...mentions(child).map((part, i) => i % 2 === 1 ? toIssue(el("a"), part) : part));
     }
     Object.assign(node, attributes);
     if (tag === "a") Object.assign(node, { target: "_blank", rel: "noreferrer" });
@@ -297,11 +301,11 @@ import { markdown } from "./markdown.js";
         : explain("You", one.text), `said ${one.by}`)),
       answering(step) && el("p", "Claude is answering. It can take a minute or two…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
-      ...issues.length > 0 ? [el("p", "To create in JIRA, once you have read it:"),
+      ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
         ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
-      ...created.length > 0 ? [el("p", "Created in JIRA:"), ...created.map(({ key, title }) => {
+      ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {
         const node = el("a", key);
-        toJira(node, key);
+        toIssue(node, key);
         return el("p", [node, `: ${title}`]);
       })] : [],
       ...open ? [el("p", hint), words, el("div", [send], "actions")] : []);
@@ -318,10 +322,10 @@ import { markdown } from "./markdown.js";
   const next = ({ commit, body }) => [
     ...part("What the factory then does", list([
       `It opens the pull request under your name, with the texts below${state.shown?.views.length > 0
-        ? ", and adds the screenshots to it and to the issue in JIRA" : ""}.`,
+        ? ", and adds the screenshots to it and to the issue" : ""}.`,
       "It merges it once ci.xwiki.org has built it and every check passes. A red check, a comment or a change by "
         + "someone else cancels that.",
-      "It fills in the fix version, the tests and the documentation fields in JIRA, then closes the issue. It asks you "
+      "It fills in the fix version, the tests and the documentation fields of the issue, then closes it. It asks you "
         + "when there is a choice."]), more("Commit message", commit), more("Text of the pull request", body)),
     ...state.corrected ? [] : inJira(state.results.triage?.fields)];
 
@@ -402,7 +406,7 @@ import { markdown } from "./markdown.js";
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     decision: () => {
-      if (state.question?.fields) return publishing("Create this issue in JIRA?");
+      if (state.question?.fields) return publishing("Create this issue?");
       const { answer, checked } = state.results.fix ?? {};
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
@@ -424,7 +428,7 @@ import { markdown } from "./markdown.js";
       if (state.question?.fields && current() === "publish") return publishing("Publish this fix?");
       return state.url && [el("h2", "Published"), link(state.url),
         state.notUploaded && el("p", state.notUploaded), state.pictures && el("p",
-        state.pictures.problem ?? `Its ${state.pictures.attached} screenshots are on the issue in JIRA too.`)];
+        state.pictures.problem ?? `Its ${state.pictures.attached} screenshots are on the issue too.`)];
     },
     respond: () => {
       if (state.question?.fields) return publishing("Send these replies?");
@@ -446,7 +450,7 @@ import { markdown } from "./markdown.js";
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
         ...followUps.length > 0 ? part("What it still needed", ...followUps.flatMap(onFollowUp)) : [],
         ...updated.length + left.length > 0
-          ? part("In JIRA", list([...updated.map((text) => `✓ ${text}`), ...left])) : [],
+          ? part("In the issue", list([...updated.map((text) => `✓ ${text}`), ...left])) : [],
         ...part("What had to be corrected on the way", lessons.length === 0 && el("p", "Nothing."),
           ...lessons.map(({ source, text }) => more(source, text))),
       ];
@@ -550,7 +554,7 @@ import { markdown } from "./markdown.js";
     const now = current();
     const shown = chosen ?? now;
     const running = shown === now && state.steps.some(({ state: at }) => at === "running");
-    toJira($("key"), state.key);
+    toIssue($("key"), state.key);
     $("title").textContent = state.title ?? "XWiki software factory";
     $("spent").textContent = `$${state.costUsd.toFixed(2)} spent, ${Math.round(state.activeMs / 60_000)} min of work, ${
       mine(state)}`;
@@ -783,7 +787,7 @@ import { markdown } from "./markdown.js";
   });
   $("propose").addEventListener("click", async () => {
     $("propose").disabled = true;
-    $("problem").textContent = "Looking in JIRA…";
+    $("problem").textContent = "Looking for issues…";
     try {
       $("problem").textContent = await (await fetch("propose", { method: "POST", body: "{}" })).text();
     } catch {

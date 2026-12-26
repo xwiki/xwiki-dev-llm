@@ -82,6 +82,22 @@ export const missingArtifacts = (logs) => [...new Set(
       return [group, artifact, rest.at(-1), type, ...rest.slice(0, -1)].join(":");
     }))];
 
+/**
+ * The libraries, as `group:artifact`, that a range of versions asks for and that the test framework of XWiki does not
+ * find offline: it then only knows the versions that Maven lists as local, not those that it downloaded.
+ */
+export const missingRanges = (output) =>
+  [...new Set([...output.matchAll(/No versions available for ([\w.-]+:[\w.-]+):/g)].map(([, name]) => name))];
+
+/** Lists as local the versions of the library `$1:$2` that were downloaded. */
+const LIST_VERSIONS = `
+  cd "$HOME/.m2/repository/$(echo "$1" | tr . /)/$2"
+  {
+    echo "<metadata><groupId>$1</groupId><artifactId>$2</artifactId><versioning><versions>"
+    find . -name '*.pom' | cut -d / -f 2 | sort -V | sed 's|.*|<version>&</version>|'
+    echo "</versions></versioning></metadata>"
+  } > maven-metadata-local.xml`;
+
 /** What to say of the sites that the sandbox was refused, `refusals` as takeRefusals() gives them; empty for none. */
 export function describeRefused(refusals) {
   // Docker Hub is closed on purpose: the images are loaded from this machine.
@@ -256,6 +272,12 @@ async function buildFor(repository, { root, say, checkout, images }) {
         asked.push(...more);
         known.push(...more);
         await writeFile(join(root, "images.json"), `${JSON.stringify(known, null, 2)}\n`);
+        continue;
+      }
+      const ranges = missingRanges(tested.output).filter((library) => !downloaded.includes(library));
+      if (ranges.length > 0) {
+        for (const library of ranges) await inside(name, LIST_VERSIONS, { args: library.split(":") });
+        downloaded = [...downloaded, ...ranges];
         continue;
       }
       const missing = missingArtifacts(await inside(name, JOB_LOGS))

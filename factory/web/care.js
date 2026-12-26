@@ -1,4 +1,6 @@
 // The page that looks for problems in an extension: what to look for and where, then what was found.
+import { trackerOf } from "./trackers.js";
+
 const VERDICTS = { confirmed: "A second session saw it too", unsure: "A second session could not tell" };
 const SIZES = { small: "a few lines", medium: "a few files", large: "a big change" };
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -7,7 +9,7 @@ const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
  * Draws the page in `root`. `explain(title, text)` makes a part of a text, and `ask(name, body)` sends what the
  * operator wants.
  */
-export function drawCare(root, { kinds, projects, caring, problem, canFile, done }, { el, explain, ask }) {
+export function drawCare(root, { kinds, projects, caring, problem, tokens, done }, { el, explain, ask }) {
   // Drawn again while something is under way: what the operator opened, chose or wrote stays.
   const opened = new Set([...root.querySelectorAll("details[open]")].map(({ id }) => id));
   const written = Object.fromEntries([...root.querySelectorAll("select, input, textarea")]
@@ -35,13 +37,13 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
   };
   const link = (key) => {
     const a = el("a", key);
-    Object.assign(a, { href: `https://jira.xwiki.org/browse/${encodeURIComponent(key)}`, target: "_blank",
+    Object.assign(a, { href: `${trackerOf(key).issues}${encodeURIComponent(key)}`, target: "_blank",
       rel: "noreferrer" });
     return a;
   };
 
   /** What the operator can do with a finding, or what they did. */
-  const decide = (started, kind, { number, issue, issueKey, noPicture, dropped, security }) => {
+  const decide = ({ started, kind, key }, { number, issue, issueKey, noPicture, dropped, security }) => {
     if (issueKey) {
       return [el("p", ["Its issue: ", link(issueKey),
         noPicture ? `. The picture could not be added: ${noPicture}` : ""])];
@@ -56,9 +58,11 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
     };
     const [whyLabel, why] = field("input", "Why drop it", "why");
     const [titleLabel, title] = field("input", `The issue to create, a ${issue.type}`, "title", issue.title);
-    const [textLabel, text] = field("textarea", "Its description, in JIRA's syntax", "text", issue.description);
+    const [textLabel, text] = field("textarea", `Its description, in ${trackerOf(key).syntax}`, "text",
+      issue.description);
     text.rows = 12;
-    const canCreate = canFile && !security;
+    const missing = tokens[key];
+    const canCreate = !missing && !security;
     const canFix = kind === "tests" || issue.type === "Bug";
     if (!canCreate) for (const node of [title, text]) node.readOnly = true;
     const of = { started, number };
@@ -67,7 +71,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
       titleLabel, title, textLabel, text,
       security && el("p", "It may be a vulnerability, so the factory does not create its issue, which everyone could "
         + "read: create it yourself, as a restricted one."),
-      !security && !canFile && el("p", "The factory cannot create the issue, as JIRA_API_TOKEN is not set where you "
+      !security && missing && el("p", `The factory cannot create the issue, as ${missing} is not set where you `
         + "started it."),
       canCreate && !canFix && el("p", "The factory only fixes bugs and writes tests so far: this one is for you once "
         + "its issue is created."),
@@ -79,7 +83,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
       el("div", [whyLabel, why, button("Drop it", () => ask("care-drop", { ...of, reason: why.value }))], "actions"),
     ].filter(Boolean);
   };
-  const finding = (started, kind, one) => {
+  const finding = ({ started, kind, key }, one) => {
     const { number, title, why, proof, places, size, picture, check, issueKey, dropped } = one;
     const state = (issueKey && ` (${issueKey})`) || (dropped && " (dropped)") || "";
     const image = picture && el("img", "");
@@ -94,7 +98,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
     const node = el("details", [
       el("summary", title.replaceAll("`", "") + state), el("p", why), image && el("figure", [image]),
       ...explain(VERDICTS[check.verdict], check.why), ...explain("What it corrected", check.better),
-      ...explain("Size of the change", SIZES[size]), shows, ...decide(started, kind, one),
+      ...explain("Size of the change", SIZES[size]), shows, ...decide({ started, kind, key }, one),
     ].filter(Boolean));
     node.id = `${started} ${number}`;
     node.open = opened.has(node.id);
@@ -114,7 +118,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
     return [
       el("h2", `${key}: ${kinds[kind].name}`),
       el("p", `${new Date(started).toLocaleDateString()}, $${costUsd.toFixed(2)}. ${result}`),
-      ...kept.map((one) => finding(started, kind, one)), looked.length > 0 && covered,
+      ...kept.map((one) => finding({ started, kind, key }, one)), looked.length > 0 && covered,
     ].filter(Boolean);
   };
 

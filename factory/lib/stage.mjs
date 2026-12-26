@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { addAccess, covers } from "./access.mjs";
 import { withWorkedAround } from "./session.mjs";
 import { oneLine } from "./terminal.mjs";
+import { trackerRules } from "./trackers.mjs";
 
 const MAX_ACCESS_ROUNDS = 4;
 /** What the session of a stage can use, when nothing it writes is kept, and when its patch is. */
@@ -76,7 +77,7 @@ export async function stageSession(
   const { data } = record;
   const state = data.stages[id];
   const limits = config.stages[id];
-  let { prompt } = first;
+  let prompt = from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`;
   let resume = from?.id;
   // A session that goes on counts its cost from its beginning.
   const alreadyUsd = from?.costUsd ?? 0;

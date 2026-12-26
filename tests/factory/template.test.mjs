@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeRefused, missingArtifacts, missingImages } from "../../factory/lib/template.mjs";
+import { describeRefused, missingArtifacts, missingImages, missingRanges } from "../../factory/lib/template.mjs";
 
 test("the template downloads what XWiki did not find when it installed the extension", () => {
   const logs = `Could not transfer artifact org.apache.httpcomponents:httpasyncclient:pom:4.1.4 from/to apache.snapshots
@@ -26,4 +26,10 @@ test("a build that fails names the closed sites, for the operator to decide", ()
     { kind: "ask", site: "registry-1.docker.io:443" }, { kind: "never", site: "a.docker.internal:443" }]);
   assert.match(said, /refused these sites, which may be the cause: nexus-snapshots\.xwiki\.org:443\. /);
   assert.equal(describeRefused([{ kind: "ask", site: "registry-1.docker.io:443" }]), "");
+});
+
+test("a library asked with a range of versions, and not found offline, is told by its name", () => {
+  const line = "VersionRangeResolutionException: No versions available for io.sf.jclf:jclf-linear3:jar:[1.0.0,) within";
+  assert.deepEqual(missingRanges(`${line}\n${line}`), ["io.sf.jclf:jclf-linear3"]);
+  assert.deepEqual(missingRanges("BUILD SUCCESS"), []);
 });

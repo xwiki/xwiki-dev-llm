@@ -13,6 +13,7 @@ import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
 import { stageRules } from "./writing.mjs";
+import { issueUrl } from "./trackers.mjs";
 
 const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
 const text = (maxLength) => ({ type: "string", maxLength });
@@ -133,7 +134,7 @@ export function correctionTexts({ finding, answer, changes, proof, model }) {
   const title = `[Misc] Software factory: ${oneLine(answer.title)}`;
   const bullets = (lines) => lines.map((line) => `* ${line}`).join("\n");
   const one = (line) => quiet(oneLine(line, 400));
-  const issues = finding.issues.map((key) => `[${key}](https://jira.xwiki.org/browse/${key})`).join(", ");
+  const issues = finding.issues.map((key) => `[${key}](${issueUrl(key)})`).join(", ");
   return { title,
     commit: `${title}\n\n${bullets(answer.commit.map(one))}\n\nCo-Authored-By: ${model} <noreply@anthropic.com>\n`,
     body: `# Changes
