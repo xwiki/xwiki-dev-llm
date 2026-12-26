@@ -66,7 +66,8 @@
         "tutorial structure",
         "topic page",
         "PlantUML macro",
-        "troubleshooting page"
+        "troubleshooting page",
+        "verifying a carried code example"
       ]
     },
     "How much belongs on one page": {
@@ -298,19 +299,20 @@
   },
   "proposed": {
     "related": [
+      "conventions/naming.md",
       "conventions/documentation-mechanics.md",
       "conventions/documentation-migration.md",
       "conventions/page-deletion.md"
     ],
     "applies-to": []
   },
-  "source_hash": "9159189220ce9bedb93a970df2087d7fef7c04253fda88319a15c5ee5e90edfd",
+  "source_hash": "bc6a3a6461a5ba2af0afd2bed54acb818b6d8262fe9b7c56ab84f4915ee84410",
   "file_hash": "3ff74e8df1b9a0011c889178b4a80f75f6fc911f27187d7e127da272908a1b0f",
   "section_hashes": {
     "XWiki documentation conventions (Documentation Guide)": "87444d75e01ea4997af6db6bd850e4793e9f82cbf239eb7d4382fea2302723ac",
     "Diataxis: one type + one audience per page": "66b9a4ff9f69643ba88d80acd03740ca3d4d1dffedefd59f0bb6b0ae59bd320c",
     "Titles and page names": "edc5c851f83e7c3e2ddac5792228f2fe5e4b3318503cce2da179cafb1ebc054f",
-    "Content rules per type": "3fb6bc1b681accb3e01a53581d7012ee92e742aafd0e4b1d6c6b0327a2fb79f0",
+    "Content rules per type": "00b81eaeb604c0b58333f66d312c202bb26c721ad0521b3739ede526f88eb0fc",
     "How much belongs on one page": "db94f28b4c104802a55cd7d9d40f09f91cdb9e5a56e249a804f666a6e7ccbe33",
     "Page-structure fields": "2931cddbe285ac22db84deb773566177cea85e72dae76c331571fb802e37da93",
     "FAQ and Highlights fields: entry limits and when to fill them": "47275d79f1c98bb21fce01c224d27ae13ab3c0283123fc5197800c0917c85df0",

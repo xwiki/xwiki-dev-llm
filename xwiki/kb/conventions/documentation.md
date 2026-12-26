@@ -184,6 +184,10 @@ replace a paragraph:
   second panel". On a procedure this is per-step; see "Content rules per type" above.
 - **Developer pages: code examples.** A runnable snippet (script macro, Java API call, REST request,
   configuration file) shows in five lines what a paragraph struggles to say.
+- **A snippet carried from an older page is a claim — verify it, don't just render it.** Rendering
+  proves only that a weak idiom still renders. Check it against its topic's KB rule and the reference
+  page this page links to, **per occurrence**: the same helper is often right in one context and wrong
+  in the next (an escaper valid in HTML text is not valid in an attribute).
 - **Explanation pages: a diagram, when there is a structure to show.** Four shapes need one: a
   **component structure** (the parts and what flows between them), a **request or data flow**, a
   **lifecycle or state machine**, and a **decision between alternatives**. Three do not: a risk or
