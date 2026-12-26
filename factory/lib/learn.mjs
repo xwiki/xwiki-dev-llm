@@ -105,7 +105,7 @@ export function asData(what) {
 }
 
 /** Why the checks do not fit the findings; undefined when they do. */
-function problemWithChecks({ checks }, count) {
+export function problemWithChecks({ checks }, count) {
   const numbers = checks.map(({ number }) => number).sort((one, other) => one - other);
   return numbers.length === count && numbers.every((number, i) => number === i + 1) ? undefined
     : `Answer each of the ${count} findings once, by its number, from 1 to ${count}.`;
@@ -161,16 +161,18 @@ export async function copyRuns(root, keys, action) {
 export const withReviews = (root, action) => withLock(action, root, join("reviews", "lock"));
 
 /**
- * Runs a session on the factory's code and on the runs in `copies`, and resolves to its `answer` and its `log`. It is
+ * Runs a session on the code in `checkout`, with the runs in `copies` if any, after `before(name)`, and resolves to its
+ * `answer` and its `log`. It is
  * asked again, `limits.rounds` times in all, when `problemWith(answer, { name, base })` says why, from the sandbox
  * `name` made at the commit `base`. Its cost is added to `costs.costUsd`.
  */
 export async function askSession(
-  { costs, folder, copies, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith }, outside) {
-  const name = "factory-learn";
-  const base = await outside.prepare(name, { folder: checkout, url, small: true });
+  { costs, folder, copies, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith,
+    name = "factory-learn", small = true, before }, outside) {
+  const base = await outside.prepare(name, { folder: checkout, url, small });
   try {
-    await outside.sendRuns(name, copies);
+    if (copies) await outside.sendRuns(name, copies);
+    await before?.(name);
     let counted = 0;
     let words = prompt;
     let resume;

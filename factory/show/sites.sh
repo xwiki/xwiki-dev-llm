@@ -44,7 +44,9 @@ case "$1" in
     # Stays until the sandbox goes: an idle one is stopped, with what runs in it.
     rm -f /var/tmp/xwiki-*.lck
     cd "$HOME/show/before" && bash start_xwiki.sh -p "$2" -sp 8180 > "$HOME/show/before.log" 2>&1 &
-    cd "$HOME/show/after" && bash start_xwiki.sh -p "$3" -sp 8181 > "$HOME/show/after.log" 2>&1 &
+    if [ -n "${3:-}" ]; then
+      cd "$HOME/show/after" && bash start_xwiki.sh -p "$3" -sp 8181 > "$HOME/show/after.log" 2>&1 &
+    fi
     wait
     ;;
 

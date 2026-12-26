@@ -10,7 +10,7 @@ const line = [];
  * an issue is, the sooner it is done: otherwise each one waits behind all those that were started after it.
  */
 const ORDER = ["triage", "close", "follow", "respond", "publish", "show", "review", "fix", "plan", "reproduce",
-  "proposed"];
+  "proposed", "care"];
 /**
  * Whose turn an issue takes to do `stage`: a fix that was sent back is as near to its end as what sent it, and nobody
  * waits for the Triage of an issue that the factory proposes.

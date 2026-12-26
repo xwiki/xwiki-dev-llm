@@ -19,7 +19,8 @@ import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
-  "board.js": ["board.js", "text/javascript"], "markdown.js": ["markdown.js", "text/javascript"],
+  "care.js": ["care.js", "text/javascript"], "board.js": ["board.js", "text/javascript"],
+  "markdown.js": ["markdown.js", "text/javascript"],
   "page.css": ["page.css", "text/css"] };
 const PATCHES = /^(?:fix|reproduce|follow-\d+)\.patch$/;
 const HEADERS = {
@@ -28,6 +29,8 @@ const HEADERS = {
     + "img-src 'self'; frame-src 'self'; "
     + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
+/** What the operator asks of the care runs, by the name of its request. */
+const CARE = { "care-start": "start", "care-file": "file", "care-drop": "drop" };
 const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 /** The browser says it more often than that. */
@@ -321,10 +324,12 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * operator types, and resolves to what is wrong with one; `propose()` has the factory look for issues to take, and
  * resolves to what it found; `report()` resolves to the past issues with their
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
- * in the last one when it is `over`. `learn()` has the factory review its past runs, `correct({ started, number })`
+ * in the last one when it is `over`. `care` looks for problems in an extension: `read()` resolves to what it found, and
+ * the others do what the operator asks.
+ * `learn()` has the factory review its past runs, `correct({ started, number })`
  * corrects what one of these reviews found, and `learned()` resolves to all they found. `log` prints in the terminal.
  */
-export async function openPages({ single, start, propose, report, past, learn, correct, learned,
+export async function openPages({ single, start, propose, care, report, past, learn, correct, learned,
   log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
@@ -376,6 +381,12 @@ export async function openPages({ single, start, propose, report, past, learn, c
       correct({ started: body.started, number: body.number });
       return response.writeHead(204, HEADERS).end();
     }
+    if (Object.hasOwn(CARE, name) && care) {
+      // A search takes long, and tells its end itself.
+      const done = care[CARE[name]](body);
+      if (name !== "care-start") await done;
+      return response.writeHead(204, HEADERS).end();
+    }
     if (name === "attention") {
       runs.get(body.run ?? single)?.attend(body.ms);
       return response.writeHead(204, HEADERS).end();
@@ -407,6 +418,11 @@ export async function openPages({ single, start, propose, report, past, learn, c
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
     if (name === "report" && report) return reply("application/json", JSON.stringify(await report()));
+    if (name === "care" && care) return reply("application/json", JSON.stringify(await care.read()));
+    if (name === "care-picture" && care) {
+      const content = await care.picture(searchParams.get("of"), searchParams.get("file") ?? "");
+      return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
+    }
     if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
     if (name === "past" && past && runs.has(key)) {
       return reply("application/json", JSON.stringify(await past(key, runs.get(key).over())));

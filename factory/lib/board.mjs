@@ -1,5 +1,6 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
 import { join } from "node:path";
+import { KINDS, carePicture, careRun, dropFinding, fileFinding, readCare } from "./care.mjs";
 import { correctFinding, whyNot } from "./correct.mjs";
 import { runIssue, world } from "./issue-run.mjs";
 import { toPropose } from "./intake.mjs";
@@ -56,6 +57,37 @@ export async function openBoard(options = {}, outside = world) {
       correcting = undefined;
     }
     if (end) await (options.tell ?? notify)(end);
+  };
+
+  // The care run under way, and what is wrong with what was last asked.
+  let caring;
+  let careProblem;
+  const startCare = async ({ key, kind }) => {
+    if (caring) return;
+    caring = { key, kind };
+    careProblem = undefined;
+    let end;
+    try {
+      const { findings, stopped } = await careRun({ root, config, key, kind }, outside);
+      const kept = findings.filter(({ check }) => check.verdict !== "refuted").length;
+      end = stopped ? `The search for problems in ${key} stopped. See Look for problems.`
+        : `${kept} ${kept === 1 ? "problem" : "problems"} to read for ${key} in Look for problems.`;
+    } catch (error) {
+      careProblem = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
+    } finally {
+      caring = undefined;
+    }
+    if (end) await (options.tell ?? notify)(end);
+  };
+  /** Creates the issue of a finding, and starts it when the operator wants it fixed now. */
+  const file = async ({ fix, ...asked }) => {
+    careProblem = undefined;
+    try {
+      const key = await fileFinding(root, asked, outside);
+      if (fix) careProblem = await start(key);
+    } catch (error) {
+      careProblem = error.message;
+    }
   };
 
   /** One that was refused can be tried again: the issue may have changed. */
@@ -131,7 +163,14 @@ export async function openBoard(options = {}, outside = world) {
     }
   };
 
-  const pages = await openPages({ ...options, start,
+  const care = config.care && { start: startCare, file, picture: (at, name) => carePicture(root, at, name),
+    drop: (asked) => dropFinding(root, asked).catch((error) => {
+      careProblem = error.message;
+    }),
+    read: async () => ({ kinds: KINDS, projects: Object.keys(repositories), caring, problem: careProblem,
+      canFile: outside.canCorrect(), done: await readCare(root) }) };
+
+  const pages = await openPages({ ...options, start, care,
     ...intake && { propose: () => propose({ backlog: true }) },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       const found = await learned(root, limits);

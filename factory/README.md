@@ -118,6 +118,16 @@ The template is the saved sandbox that all the others start from: Java, Maven, N
 - **A backport, a correction or a revert** is prepared on the tip of its branch and checked in a clean sandbox, like a fix. git alone makes a revert without conflict: no session is used. You then decide once, with the change, its checks and its texts in front of you: send it, and merge it once its checks pass or leave the merge to you, say what to change, or drop it. Each one is a pull request of its own. A red check, a comment or a conflict there is told to you, and yours to finish. After a revert, the factory reminds you to open the issue again.
 - **Lessons**: `lessons.md` lists what had to be corrected during the run, by you, the reviewer, a check or someone who can commit. Comments of anyone else are left out. The [review of the past issues](#what-the-factory-learns) reads it.
 
+## Look for problems
+
+*Look for problems*, on the board, has a Claude session search a whole extension for one kind of problem, each with a proof:
+
+- **Tests that miss errors:** a wrong change to the code with which all the tests still pass.
+- **Code to simplify:** the same logic in several places, code that nothing uses, logic in a wiki page that only a browser can test.
+- **Problems of the pages:** what is wrong in an XWiki that runs the extension, with a picture.
+
+A second session does each proof again and tries to refute it. You then read what is left, at most five: have its issue created in JIRA, after you correct its text if needed, and fixed as any other when it is a bug, or drop it and say why, so that it does not come back. What may be a vulnerability is only shown to you: its issue must be restricted, so you create it yourself. A search starts only when you ask, and waits for the issues under way. The next one starts with what the last one could not look at. `care` in `config.json` holds the models and the limits.
+
 ## Whether it is worth it
 
 The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it, and *What failed in the sessions*: work that did not pass a check, sites that were closed, web requests that were refused, commands that are missing, and what the sessions say that they worked around. A script finds these in the files of the run, without Claude. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it. How long a fix waited for your answers is apart: from the moment a question is asked to its answer.
@@ -177,6 +187,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 
 | File | Holds |
 |---|---|
+| `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in an extension |
 | `lib/setup.mjs` | What the factory needs on a machine, and how to get what is missing |
 | `lib/sbx.mjs` | The only code that starts `sbx` |
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |

@@ -1,5 +1,6 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira } from "./board.js";
+import { drawCare } from "./care.js";
 import { markdown } from "./markdown.js";
 
 {
@@ -669,12 +670,26 @@ import { markdown } from "./markdown.js";
     });
   }
 
+  /** What the searches for problems found, read again while one is under way. */
+  function showCare() {
+    clearTimeout(reading);
+    read("#care", "care", (data) => {
+      const ask = async (name, body) => {
+        await send(name, body);
+        showCare();
+      };
+      drawCare($("care"), data, { el, explain, ask });
+      if (data.caring) reading = setTimeout(showCare, 10_000);
+    });
+  }
+
   let events;
   /** Follows what the address names: a run, or everything without a name (the board, or the only run of the page). */
   function connect() {
     events?.close();
     const past = location.hash === "#past";
-    const key = past ? "" : location.hash.slice(1);
+    const care = location.hash === "#care";
+    const key = past || care ? "" : location.hash.slice(1);
     taken();
     state = undefined;
     chosen = undefined;
@@ -689,7 +704,7 @@ import { markdown } from "./markdown.js";
       act(JSON.parse(data));
     });
     const show = (id) => {
-      for (const one of ["board", "run", "past"]) $(one).hidden = one !== id;
+      for (const one of ["board", "run", "past", "care"]) $(one).hidden = one !== id;
     };
     on("start", (activity) => {
       feed = activity;
@@ -716,17 +731,19 @@ import { markdown } from "./markdown.js";
     });
     on("board", ({ runs, proposes }) => {
       $("propose").hidden = !proposes;
-      show(past ? "past" : "board");
-      $("back").hidden = !past;
+      show((past && "past") || (care && "care") || "board");
+      $("back").hidden = !past && !care;
       $("key").textContent = "";
-      $("title").textContent = past ? "Past issues" : "XWiki software factory";
+      $("title").textContent = (past && "Past issues") || (care && "Look for problems")
+        || "XWiki software factory";
       $("spent").textContent = "";
       const waiting = runs.filter(({ status }) => status === "waiting").length;
       document.title = waiting > 0 ? `● ${waiting} waiting for you` : "XWiki software factory";
       const ended = runs.filter(({ status }) => status === "done");
       const what = JSON.stringify(past ? ended.map(({ key: one, text }) => [one, text]) : runs);
-      if (what === drawn) return;
+      if (what === drawn || (care && drawn)) return;
       drawn = what;
+      if (care) return showCare();
       if (past) showPast();
       else drawBoard($("runs"), runs, el, see);
     });

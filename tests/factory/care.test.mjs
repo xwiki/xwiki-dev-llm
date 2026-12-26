@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { KINDS, carePicture, careRun, dropFinding, fileFinding, readCare } from "../../factory/lib/care.mjs";
+import { openPages } from "../../factory/lib/page.mjs";
+
+const LIMITS = { model: "m", budgetUsd: 5, minutes: 1 };
+const config = { repositories: { BLOG: "x/application-blog" }, care: { most: 5, read: LIMITS, check: LIMITS } };
+const PNG = Buffer.from("not looked at here");
+const finding = (title, more = {}) => ({ title, why: "Users lose data", proof: "mvn test passes", places: ["A.java:1"],
+  size: "small", security: false, picture: "", issue: { type: "Bug", title, description: "D", affects: ["1.0"],
+    components: [] }, ...more });
+const found = (...findings) => ({ looked: [{ what: "A", result: "Fine" }], notLooked: ["B"], findings });
+const checked = (...verdicts) => ({ checks: verdicts.map((verdict, i) =>
+  ({ number: i + 1, verdict, why: "Did it again", better: "" })) });
+
+let root;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "factory-care-test-"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+/** What a care run does outside, where each session gives the next of `answers`. */
+function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = true } = {}) {
+  const seen = { asked: [], sandboxes: 0, sites: 0, created: [], attached: [] };
+  return { seen, root, now: () => Date.parse(now), canCorrect: () => token,
+    checkout: async (_, folder) => {
+      mkdirSync(folder);
+      return "url";
+    },
+    commitOf: async () => "c1",
+    readProject: async () => ({ versions: ["1.0"], components: [] }),
+    openTitles: async () => ["BLOG-9: Known already"],
+    prepare: async () => {
+      seen.sandboxes += 1;
+    },
+    removeSandbox: async () => {
+      seen.sandboxes -= 1;
+    },
+    startSites: async (name, patch) => {
+      assert.equal(patch, undefined);
+      seen.sites += 1;
+    },
+    takePictures: async (_, names) => Object.fromEntries(names.filter((name) => pictures[name])
+      .map((name) => [name, pictures[name]])),
+    runSession: async (_, asked) => {
+      seen.asked.push(asked);
+      return { id: "s", status: "done", costUsd: 1, log: "log", answer: answers.shift() };
+    },
+    createIssue: async (project, issue) => {
+      seen.created.push([project, issue.title]);
+      return `${project}-50`;
+    },
+    attachToIssue: async (...what) => seen.attached.push(what),
+  };
+}
+const go = (outside, kind = "tests") => careRun({ root, config, key: "BLOG", kind }, outside);
+
+test("what a session finds is checked by another one, and both are kept", async () => {
+  const outside = world([found(finding("One"), finding("Two")), checked("confirmed", "refuted")]);
+  const care = await go(outside);
+  assert.deepEqual(care.findings.map(({ title, check }) => [title, check.verdict]),
+    [["One", "confirmed"], ["Two", "refuted"]]);
+  assert.deepEqual([care.costUsd, care.commit, outside.seen.sandboxes, outside.seen.sites], [2, "c1", 0, 0]);
+  assert.match(outside.seen.asked[0].prompt, /tests that miss errors[^]*BLOG-9: Known already/);
+  // The second one does not go on with the first.
+  assert.equal(outside.seen.asked[1].resume, undefined);
+  assert.deepEqual(await readCare(root), [care]);
+  assert.equal(existsSync(join(root, "care", "2026-12-26T10-00-00-000Z", "checkout")), false);
+});
+
+test("the next run knows what was found, what was dropped and what was not looked at", async () => {
+  const care = await go(world([found(finding("One")), checked("confirmed")]));
+  await dropFinding(root, { started: care.started, number: 1, reason: "On\npurpose" });
+  const outside = world([found()], { now: "2026-12-27T10:00:00Z" });
+  await go(outside);
+  assert.equal(outside.seen.asked.length, 1);
+  assert.match(outside.seen.asked[0].prompt,
+    /"notLookedLastTime": \[\s*"B"[^]*"title": "One"[^]*"dropped": "On purpose"/);
+});
+
+test("an answer without proof, or with a version that JIRA does not have, goes back to the session", async () => {
+  const issue = { ...finding("One").issue, affects: ["9.9"] };
+  const outside = world([found(finding("One", { proof: " " })), found(finding("One", { issue }))]);
+  const care = await go(outside);
+  assert.match(outside.seen.asked[1].prompt, /no proof of this: One/);
+  assert.match(care.stopped, /JIRA has no such released version or component: 9\.9/);
+  assert.equal((await readCare(root))[0].findings.length, 0);
+});
+
+test("a problem of a page comes with its picture, which the issue gets", async () => {
+  const outside = world([found(finding("Cut", { picture: "gone.png" })), found(finding("Cut", { picture: "cut.png" })),
+    checked("confirmed")], { pictures: { "cut.png": PNG } });
+  const { started } = await go(outside, "ui");
+  assert.match(outside.seen.asked[1].prompt, /no PNG picture .*gone\.png/);
+  assert.equal(outside.seen.sites, 2);
+  assert.deepEqual(await carePicture(root, started, "cut.png"), PNG);
+  assert.equal(await carePicture(root, started, "../care.json"), undefined);
+  assert.equal(await fileFinding(root, { started, number: 1, title: "Cut\nat 400 px", description: " " }, outside),
+    "BLOG-50");
+  assert.deepEqual(outside.seen.attached, [["BLOG-50", "cut.png", PNG]]);
+  // Asked twice, it is created once.
+  assert.equal(await fileFinding(root, { started, number: 1 }, outside), "BLOG-50");
+  assert.deepEqual(outside.seen.created, [["BLOG", "Cut at 400 px"]]);
+});
+
+test("a possible vulnerability is never published by the factory", async () => {
+  const outside = world([found(finding("Open to all", { security: true })), checked("confirmed")]);
+  const { started } = await go(outside);
+  await assert.rejects(fileFinding(root, { started, number: 1 }, outside), /restricted issue/);
+  assert.equal(outside.seen.created.length, 0);
+});
+
+test("only one search is under way, of a kind and a project that exist", async () => {
+  await assert.rejects(go(world([]), "constructor"), /no such care run/);
+  let end;
+  const outside = world([found()]);
+  const { checkout } = outside;
+  outside.checkout = async (...args) => {
+    await new Promise((resolve) => {
+      end = resolve;
+    });
+    return checkout(...args);
+  };
+  const first = go(outside);
+  while (!end) await new Promise((resolve) => { setTimeout(resolve, 5); });
+  await assert.rejects(go(world([])), { code: "BUSY" });
+  end();
+  assert.equal((await first).stopped, undefined);
+});
+
+test("the page starts a search, shows what it found with its picture, and sends the decision", async () => {
+  const outside = world([found(finding("Cut", { picture: "cut.png" })), checked("confirmed")],
+    { pictures: { "cut.png": PNG } });
+  let ended;
+  const care = { start: (asked) => {
+    ended = careRun({ root, config, ...asked }, outside);
+    return ended;
+  }, file: (asked) => fileFinding(root, asked, outside), drop: (asked) => dropFinding(root, asked),
+  picture: (at, name) => carePicture(root, at, name),
+  read: async () => ({ kinds: KINDS, done: await readCare(root) }) };
+  const pages = await openPages({ care, log: () => {}, tell: async () => {}, show: async () => {} });
+  const post = (name, body) => fetch(`${pages.url}${name}`, { method: "POST", body: JSON.stringify(body),
+    headers: { Origin: new URL(pages.url).origin } });
+  try {
+    assert.equal((await post("care-start", { key: "BLOG", kind: "ui" })).status, 204);
+    await ended;
+    const { done: [{ started }] } = await (await fetch(`${pages.url}care`)).json();
+    const picture = await fetch(`${pages.url}care-picture?of=${encodeURIComponent(started)}&file=cut.png`);
+    assert.deepEqual(Buffer.from(await picture.arrayBuffer()), PNG);
+    assert.equal((await fetch(`${pages.url}care-picture?of=${encodeURIComponent(started)}&file=no.png`)).status, 404);
+    await post("care-file", { started, number: 1 });
+    assert.equal((await readCare(root))[0].findings[0].issueKey, "BLOG-50");
+    assert.equal((await fetch(`${pages.url}care.js`)).status, 200);
+  } finally {
+    await pages.close?.();
+  }
+});
