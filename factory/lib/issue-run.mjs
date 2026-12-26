@@ -29,11 +29,9 @@ import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { findRepository, foundRepositories } from "./projects.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
-import { hidePullRequest } from "./policy.mjs";
+import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
-import {
-  archiveRecord, checkKey, factoryRoot, finished, openRecord, pullRequestsOf, tooMany, withLock,
-} from "./record.mjs";
+import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";

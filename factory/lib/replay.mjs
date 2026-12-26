@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { FIX_ANSWER, fixPrompt } from "./fix.mjs";
 import { asData, transcript } from "./learn.mjs";
 import { onlyTests } from "./only-tests.mjs";
-import { pullRequestsOf } from "./record.mjs";
+import { pullRequestsOf } from "./policy.mjs";
 import { REPRODUCE_ANSWER, reproducePrompt } from "./reproduce.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";

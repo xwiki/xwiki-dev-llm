@@ -34,7 +34,9 @@ test("a correction stays in the factory, away from what protects this machine, a
   for (const path of ["factory/lib/policy.mjs", "factory/config.json", "factory/template/env.sh"]) {
     assert.match(problemWithCorrection([...CHANGES, change(path)]), /protects the operator's machine/);
   }
-  for (const line of ["  await createSandbox(name, { template });", "  open({ web: true });"]) {
+  for (const line of ["  await createSandbox(name, { template });", "  open({ web: true });",
+    "export const pullRequestsOn = () => [];", "const context = { hide: [], url };",
+    "const context = { hide, url };"]) {
     const opening = change("factory/lib/issue-run.mjs", { added: [line] });
     assert.match(problemWithCorrection([...CHANGES, opening]), /what a sandbox may reach/);
   }

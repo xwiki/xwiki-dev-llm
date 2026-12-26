@@ -6,7 +6,8 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { notesOf } from "./notes.mjs";
-import { finished, keptRuns, pullRequestsOf, withLock } from "./record.mjs";
+import { pullRequestsOf } from "./policy.mjs";
+import { finished, keptRuns, withLock } from "./record.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
 import { stageRules } from "./writing.mjs";

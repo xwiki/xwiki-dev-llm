@@ -162,10 +162,6 @@ export async function tooMany(key, most, root = factoryRoot(), { accepting = fal
       + "merged, or take it off the board, before you start another.";
 }
 
-/** The addresses of the pull requests that a run opened: its own, then those of its backports and corrections. */
-export const pullRequestsOf = ({ publish, after }) =>
-  [publish?.url, ...(after?.followUps ?? []).map(({ url }) => url)].filter(Boolean);
-
 /** Whether nothing is left to do on a run, from its record. */
 export const finished = ({ outcome, publish, after }) =>
   outcome?.state === "refused" || publish?.ended === "closed" || Boolean(after?.done);
