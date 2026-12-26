@@ -8,6 +8,9 @@ import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { commitOf, openTitles } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
 import {
+  CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithMistake, splitMistake,
+} from "./only-tests.mjs";
+import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
 import { conflictItem, conflictText, mergeIntoMain, moveOnto, stillMarked } from "./conflict.mjs";
@@ -334,18 +337,43 @@ async function discussTriage({ term, record, config }, message, outside) {
   printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
 }
 
-/** Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. */
-async function inCleanSandbox({ record, folder, url, patch, logName }, action, outside) {
+/**
+ * Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. `unfixed` is for what
+ * must fail there: when the issue only asks for tests, the sandbox then has the deliberate mistake too.
+ */
+async function inCleanSandbox({ record, folder, url, patch, logName, unfixed = false }, action, outside) {
   const name = `factory-${record.data.key.toLowerCase()}-check`;
   await outside.prepare(name, { folder, url, plugin: false });
   try {
     await outside.sendPatch(name, patch);
+    if (unfixed && onlyTests(record.data)) await outside.sendPatch(name, await readFile(record.path(MISTAKE)));
     const { log, ...verdict } = await action(name);
     await writeFile(record.path(logName), log);
     return verdict;
   } finally {
     await outside.removeSandbox(name);
   }
+}
+
+/** Whether the new tests catch the mistake, alone, and everything passes without it. */
+async function checkOnlyTests({ term, record, folder, url, base, patch, changes, answer, round }, outside) {
+  const { tests, mistake } = splitMistake(changes);
+  const wrong = problemWithFiles(answer, tests) ?? problemWithMistake(mistake);
+  if (wrong) return { problem: wrong };
+  const only = (files) => outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
+  const proof = await only(tests);
+  await writeFile(record.path("reproduce.patch"), proof);
+  await writeFile(record.path(MISTAKE), await only(mistake));
+  term.step("Test: checking in a clean sandbox that the new test catches the mistake…");
+  const red = await inCleanSandbox({ record, folder, url, patch: proof, unfixed: true,
+    logName: `reproduce-check-${round}.log` }, (clean) => outside.checkRed(clean, answer.tests), outside);
+  if (red.problem) return { problem: `With your mistake in the code: ${red.problem}` };
+  const hasPom = (pom) => existsSync(join(folder, pom)) || tests.some(({ path }) => path === pom);
+  const { problem, checks, notRun } = await inCleanSandbox({ record, folder, url, patch: proof,
+    logName: `fix-check-${round}.log` }, (clean) => outside.verify(clean,
+    { modules: modulesOf(tests, hasPom), proofTests: answer.tests, functionalTests: [], say: term.step }), outside);
+  if (problem) return { problem: `Without your mistake: ${problem}` };
+  return { failures: red.failures, notRun, checks: [CAUGHT, ...checks] };
 }
 
 async function reproduce({ term, record, config }, outside) {
@@ -355,13 +383,15 @@ async function reproduce({ term, record, config }, outside) {
   const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
   term.step(`${data.key}  ${oneLine(data.title)}\nReproduce: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-reproduce`;
-  const prompt = await reproducePrompt(issue, data.stages.triage.result.answer);
+  const forTests = onlyTests(data);
+  const prompt = await (forTests ? onlyTestsPrompt : reproducePrompt)(issue, data.stages.triage.result.answer);
   return inSandbox(name, { record, config, folder, url }, (base) => stageSession({
     term, record, config, id: "reproduce", label: "Reproduce", name, prompt, schema: REPRODUCE_ANSWER,
     tools: WRITE_TOOLS,
     check: async (answer, round) => {
       if (answer.outcome !== "done") return undefined;
       const { patch, changes } = await outside.takePatch(name, base, folder);
+      if (forTests) return checkOnlyTests({ term, record, folder, url, base, patch, changes, answer, round }, outside);
       await writeFile(record.path("reproduce.patch"), patch);
       const problem = problemWithFiles(answer, changes);
       if (problem) return { problem };
@@ -420,6 +450,15 @@ const keepSession = ({ record, name, wrote }, outside) => async ({ id, costUsd }
   }
 };
 
+/** The mistake that the new tests catch, for the prompts, when the issue only asks for tests. */
+const mistakeOf = async ({ data, path }) => onlyTests(data)
+  ? { deliberateMistake: await readFile(path(MISTAKE), "utf8") } : {};
+
+/** The log of the session that wrote the change. */
+const authorLog = ({ data: { stages: { fix: { attempts }, reproduce } }, path }) =>
+  readFile(path(attempts > 0 ? `fix-${attempts}-1.jsonl` : `reproduce-${reproduce.attempts}-1.jsonl`), "utf8")
+    .catch(() => "");
+
 async function fix({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
@@ -441,7 +480,7 @@ async function fix({ term, record, config }, outside) {
     && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
   const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
-    plan: approvedPlan(data), previous,
+    plan: approvedPlan(data), previous, ...await mistakeOf(record),
     // The operator's last review is in `sent`, unless the factory sent the fix back since.
   }, asked);
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
@@ -455,9 +494,10 @@ async function fix({ term, record, config }, outside) {
    */
   const proveAgain = async ({ base, patch, changes, round }) => {
     const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
-    term.step("Fix: checking that the test of the bug still fails without the fix…");
+    term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
+      : "Fix: checking that the test of the bug still fails without the fix…");
     const logName = `fix-red-${round}.log`;
-    const { problem, passed } = await inCleanSandbox({ record, folder, url, patch: tests, logName },
+    const { problem, passed } = await inCleanSandbox({ record, folder, url, patch: tests, logName, unfixed: true },
       (clean) => outside.checkRed(clean, reproduced.tests,
         [...addedTests(changes, reproduced.tests), ...olderClasses(proven)]), outside);
     if (problem && passed && moved && !proofChanged(changes, proven)) {
@@ -491,7 +531,8 @@ async function fix({ term, record, config }, outside) {
     if (answer.outcome === "cannot") {
       return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
     }
-    const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data) })
+    const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data),
+      testsOnly: onlyTests(data) })
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
     if (moved || proofChanged(changes, proven)) {
@@ -504,10 +545,11 @@ async function fix({ term, record, config }, outside) {
     if (tests.length > 0) {
       term.step("Fix: checking that the other new tests fail without the fix…");
       const files = testFiles(changes);
-      const onlyTests = await outside.limitPatch(folder, base, patch, files);
+      const newTests = await outside.limitPatch(folder, base, patch, files);
       const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), hasPom);
-      without = await inCleanSandbox({ record, folder, url, patch: onlyTests, logName: `fix-without-${round}.log` },
-        (clean) => outside.checkNewTests(clean, { tests, modules, guards: answer.guards ?? [] }), outside);
+      without = await inCleanSandbox({ record, folder, url, patch: newTests, logName: `fix-without-${round}.log`,
+        unfixed: true }, (clean) =>
+        outside.checkNewTests(clean, { tests, modules, guards: answer.guards ?? [] }), outside);
       if (without.problem) return without;
     }
     // Those that passed on the same code, but for the unit tests, have nothing new to say.
@@ -521,8 +563,9 @@ async function fix({ term, record, config }, outside) {
           { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.step });
       }, outside);
     if (!result.problem && !result.notRun?.length) data.functional = { of };
-    return { ...result, checks: [without.check, ...result.checks, ...known ? answer.functionalTests.map(({ select }) =>
-      `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`) : []]
+    return { ...result, checks: [onlyTests(data) ? CAUGHT : without.check, ...result.checks,
+      ...known ? answer.functionalTests.map(({ select }) => `Functional test ${select} passed on an earlier version of this fix: only unit `
+        + "tests changed since.") : []]
       .filter(Boolean) };
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
@@ -619,6 +662,7 @@ async function critique({ term, record, config }, outside) {
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")),
     evidence: {
       testsOfTheBug: proof.answer.tests, failuresBeforeTheFix: proof.checked.failures, checks: checked.checks,
+      ...await mistakeOf(record),
     },
     operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     ...before ? {
@@ -705,7 +749,8 @@ async function showReproduce(term, record, { answer, checked }) {
   await writePage(record, "reproduce.md", { ...screen, details: reproduceDetails(answer, checked.failures) });
   showResult(term, record, {
     ...screen,
-    headline: `The bug is reproduced: a new test fails because of it. Spent so far: ${spent(record.data)}.`,
+    headline: `${onlyTests(record.data) ? "The new test catches a mistake that no other test catches."
+      : "The bug is reproduced: a new test fails because of it."} Spent so far: ${spent(record.data)}.`,
     files: [["Details", "reproduce.md"], ["The test", "reproduce.patch"]],
   });
 }
@@ -912,12 +957,18 @@ async function prove({ term, record, config }, outside) {
   }
   const { result } = data.stages.reproduce;
   if (result.answer.outcome === "done") {
+    if (onlyTests(data) && !data.stages.fix && !data.review) {
+      await writeFile(record.path("fix.patch"), await readFile(record.path("reproduce.patch")));
+      data.stages.fix = asFix(result, data.stages.triage.result.answer);
+      await record.save();
+      await showReproduce(term, record, result);
+    }
     if (!data.stages.fix?.result && !data.review) await showReproduce(term, record, result);
     return undefined;
   }
   term.say();
   term.title(`${data.key}  ${oneLine(data.title)}`);
-  term.say("The bug could not be reproduced.\n");
+  term.say(onlyTests(data) ? "The test could not be written.\n" : "The bug could not be reproduced.\n");
   term.field("Reason", result.answer.problem);
   term.block(result.answer.why);
   term.say();
@@ -1133,8 +1184,8 @@ async function compose({ term, record, config }, outside) {
   const folder = record.path("checkout");
   const source = await outside.checkout(config.repositories[key.split("-")[0]], folder);
   const patch = await readFile(record.path("fix.patch"));
-  const { fix: { attempts, result: { answer, checked } }, reproduce } = data.stages;
-  const log = await readFile(record.path(`fix-${attempts}-1.jsonl`), "utf8").catch(() => "");
+  const { fix: { result: { answer, checked } }, reproduce } = data.stages;
+  const log = await authorLog(record);
   const changes = await outside.readChanges(folder, "HEAD", patch);
   const url = data.publish?.url;
   const views = shown(data)?.views ?? [];
@@ -1143,7 +1194,7 @@ async function compose({ term, record, config }, outside) {
   const prompt = await publishPrompt({ key, title, type, url, fix: answer, checks: checked.checks,
     commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,
     modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))), model, views,
-    tried: shown(data)?.tried?.checks });
+    tried: shown(data)?.tried?.checks, ...await mistakeOf(record) });
   term.step(`${key}  ${oneLine(title)}\nPublish: preparing the sandbox…`);
   const name = `factory-${key.toLowerCase()}-publish`;
   return inSandbox(name, { record, config, folder, url: source }, async () => {
@@ -1763,7 +1814,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   if (of.kind !== "correction" && picked.patch.length === 0) {
     return { stopped: `There is nothing to do on ${of.branch}: its files are already like that.` };
   }
-  const { fix: { attempts, result: { answer: fixed } }, reproduce: { result: { answer: reproduced } } } = data.stages;
+  const { fix: { result: { answer: fixed } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const file = record.path(`follow-${of.number}.patch`);
   const start = of.asked?.length > 0 ? await readFile(file) : picked.patch;
   const hasPom = (changes) => (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
@@ -1786,7 +1837,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
     await writeFile(file, picked.patch);
     return { answer, checked };
   }
-  const model = modelName(await readFile(record.path(`fix-${attempts}-1.jsonl`), "utf8").catch(() => ""));
+  const model = modelName(await authorLog(record));
   const { change, effect, approach } = fixed;
   const prompt = await followPrompt({ kind: of.kind, branch: of.branch, key, title, writtenBy: model,
     commits: of.commits, conflicts: picked.files, gitSays: picked.said, asked: of.asked, why: of.why,

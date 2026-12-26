@@ -41,7 +41,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
   };
 
   /** What the operator can do with a finding, or what they did. */
-  const decide = (started, { number, issue, issueKey, noPicture, dropped, security }) => {
+  const decide = (started, kind, { number, issue, issueKey, noPicture, dropped, security }) => {
     if (issueKey) {
       return [el("p", ["Its issue: ", link(issueKey),
         noPicture ? `. The picture could not be added: ${noPicture}` : ""])];
@@ -59,6 +59,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
     const [textLabel, text] = field("textarea", "Its description, in JIRA's syntax", "text", issue.description);
     text.rows = 12;
     const canCreate = canFile && !security;
+    const canFix = kind === "tests" || issue.type === "Bug";
     if (!canCreate) for (const node of [title, text]) node.readOnly = true;
     const of = { started, number };
     const create = (more) => ask("care-file", { ...of, title: title.value, description: text.value, ...more });
@@ -68,17 +69,17 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
         + "read: create it yourself, as a restricted one."),
       !security && !canFile && el("p", "The factory cannot create the issue, as JIRA_API_TOKEN is not set where you "
         + "started it."),
-      // A run needs a test that fails because of a bug.
-      canCreate && issue.type !== "Bug" && el("p", "The factory only fixes bugs so far: this one is for you once its "
-        + "issue is created."),
-      canCreate && el("div", issue.type === "Bug" ? [
-        button("Create the issue and fix it", () => create({ fix: true }), true),
+      canCreate && !canFix && el("p", "The factory only fixes bugs and writes tests so far: this one is for you once "
+        + "its issue is created."),
+      canCreate && el("div", canFix ? [
+        button(`Create the issue and ${kind === "tests" ? "write the test" : "fix it"}`,
+          () => create({ fix: true }), true),
         button("Only create the issue", () => create())] : [
         button("Create the issue", () => create(), true)], "actions"),
       el("div", [whyLabel, why, button("Drop it", () => ask("care-drop", { ...of, reason: why.value }))], "actions"),
     ].filter(Boolean);
   };
-  const finding = (started, one) => {
+  const finding = (started, kind, one) => {
     const { number, title, why, proof, places, size, picture, check, issueKey, dropped } = one;
     const state = (issueKey && ` (${issueKey})`) || (dropped && " (dropped)") || "";
     const image = picture && el("img", "");
@@ -93,7 +94,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
     const node = el("details", [
       el("summary", title.replaceAll("`", "") + state), el("p", why), image && el("figure", [image]),
       ...explain(VERDICTS[check.verdict], check.why), ...explain("What it corrected", check.better),
-      ...explain("Size of the change", SIZES[size]), shows, ...decide(started, one),
+      ...explain("Size of the change", SIZES[size]), shows, ...decide(started, kind, one),
     ].filter(Boolean));
     node.id = `${started} ${number}`;
     node.open = opened.has(node.id);
@@ -113,7 +114,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
     return [
       el("h2", `${key}: ${kinds[kind].name}`),
       el("p", `${new Date(started).toLocaleDateString()}, $${costUsd.toFixed(2)}. ${result}`),
-      ...kept.map((one) => finding(started, one)), looked.length > 0 && covered,
+      ...kept.map((one) => finding(started, kind, one)), looked.length > 0 && covered,
     ].filter(Boolean);
   };
 

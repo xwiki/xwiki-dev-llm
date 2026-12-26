@@ -1227,6 +1227,51 @@ test("a JIRA that refuses the assignee does not stop the run", async () => {
   assert.equal(saved().assigned, undefined);
 });
 
+/** An issue that asks for a test: the session leaves its test and a deliberate mistake. */
+const FOR_TESTS = { ...DONE, work: "test" };
+const WITH_MISTAKE = [...NEW_TEST, change("a/src/main/java/A.java", "M", { added: ["b"], removed: ["a"] })];
+
+test("an issue that asks for a test gets one that catches a mistake, without any fix", async () => {
+  const { seen, go } = play({ sessions: [{ answer: FOR_TESTS }, { answer: REPRODUCED }], files: WITH_MISTAKE,
+    answers: ["a"] });
+  assert.equal(await go(), 0);
+  // Triage, then the test: no session had anything to fix.
+  assert.equal(seen.prompts.length, 2);
+  assert.match(seen.prompts[1], /You are the Test stage/);
+  // The mistake is only there where the test must fail.
+  assert.deepEqual(seen.sent.filter((one) => one.startsWith("check")), Array(3).fill("check: the new test"));
+  assert.deepEqual(seen.verified.map(({ functionalTests }) => functionalTests), [[]]);
+  assert.match(saved().stages.fix.result.checked.checks[0], /With a deliberate mistake/);
+  assert.match(seen.critiques[0].prompt, /"deliberateMistake"/);
+  assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the new test");
+});
+
+test("a test that catches nothing, or comes without a mistake, goes back to its session", async () => {
+  const seenIn = async (given) => {
+    const { seen, go } = play({ sessions: [{ answer: FOR_TESTS }, { answer: REPRODUCED }, { answer: REPRODUCED }],
+      answers: ["a", "q"], ...given });
+    await go();
+    rmSync(join(root, "runs"), { recursive: true });
+    return seen.prompts[2];
+  };
+  assert.match(await seenIn({ files: NEW_TEST }), /Leave the deliberate mistake/);
+  const missed = { problem: "a.B#delete does not fail.", log: "" };
+  assert.match(await seenIn({ files: WITH_MISTAKE, verdicts: [missed, RED] }),
+    /With your mistake in the code: a\.B#delete does not fail/);
+  assert.match(await seenIn({ files: WITH_MISTAKE, verdicts: [RED, RED],
+    verified: [{ problem: "Tests fail: a.B", checks: [], log: "" }] }), /Without your mistake: Tests fail/);
+});
+
+test("a test sent back for a correction must still catch the mistake, and changes nothing else", async () => {
+  const back = { files: WITH_MISTAKE, answers: ["a"], reviews: ["s", "Rename it", "a"] };
+  const { seen, go } = play({ ...back, sessions: [{ answer: FOR_TESTS }, { answer: REPRODUCED }, { answer: FIXED }],
+    fixes: [[{ ...NEW_TEST[0], id: "renamed" }]], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 2);
+  assert.match(seen.prompts[2], /"deliberateMistake": "the new test"/);
+  assert.match(saved().stages.fix.result.checked.checks[0], /With a deliberate mistake/);
+});
+
 test("a high-risk change is written only once its plan is approved", async () => {
   const sessions = [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
   const first = play({ sessions, answers: ["a", "q"] });

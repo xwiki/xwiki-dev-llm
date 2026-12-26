@@ -19,6 +19,7 @@ const object = (properties) =>
 
 export const TRIAGE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
+  work: { type: "string", enum: ["bug", "test"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.
   background: BACKGROUND,
   problem: brief,

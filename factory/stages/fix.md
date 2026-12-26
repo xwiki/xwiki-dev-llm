@@ -13,6 +13,8 @@ What must hold:
 - `plan`, when there is one, is what the operator approved, with what they asked of it: follow it. If it turns out wrong, make no change, set `outcome` to `cannot` and say why in `problem`: the plan is then made again.
 - `tier` is `high` when the change is any of these, named in `kinds`: a public API or anything Revapi checks (`api`), a legacy module (`legacy`), a data migration, or what an existing one writes (`migration`), a new UI or a change to how the UI is meant to work (`ui`), a security problem (`security`), more than one repository (`repositories`), a refactoring needed first (`refactoring`). If one of them is not in the `kinds` of the plan, or there is no plan, make no change: the operator approves a plan first.
 
+When `deliberateMistake` is there, the issue only asks for tests: the code is right, and only tests change, here too. The "unfixed code" is then the code with that mistake, which the tests must catch. It is not in your files.
+
 When an earlier fix was reviewed, the review is after these rules, and that fix is already in your files; `previous` is what you said about it. Then:
 
 - Do all the operator asks, and nothing they did not ask. If a request is wrong or impossible, leave the code as it was and say why in `replies`.

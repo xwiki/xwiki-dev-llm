@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FIX_ANSWER, fixPrompt } from "./fix.mjs";
 import { asData, transcript } from "./learn.mjs";
+import { onlyTests } from "./only-tests.mjs";
 import { REPRODUCE_ANSWER, reproducePrompt } from "./reproduce.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
@@ -54,7 +55,8 @@ export async function writeRules({ checkout, base, patch, folder }, runner = run
 export async function whyNoReplay(root, { stage, issues: [key] }) {
   const folder = join(root, "runs", key);
   if (!existsSync(join(folder, "checkout"))) return `The code that the run on ${key} worked on is no longer there.`;
-  const { plan } = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
+  const { plan, stages } = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
+  if (stage !== "triage" && onlyTests({ stages })) return "A run that only wrote tests cannot be run again yet.";
   return stage === "fix" && plan ? "A fix that had a plan cannot be run again yet." : undefined;
 }
 

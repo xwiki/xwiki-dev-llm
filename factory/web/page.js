@@ -307,9 +307,12 @@ import { markdown } from "./markdown.js";
       ...open ? [el("p", hint), words, el("div", [send], "actions")] : []);
   }
 
+  /** Whether the issue only asks for tests: the code is right, and only a deliberate mistake makes them fail. */
+  const onlyTests = () => state.results.triage?.answer?.work === "test";
   /** The tests that show the bug: they were run on the code without the fix. */
   const proofs = () => (state.results.reproduce?.answer?.tests ?? []).map(({ class: name, method }) =>
-    `Fails without the fix, and passes with it: \`${name.split(".").at(-1)}#${method}\``);
+    `${onlyTests() ? "Fails with a deliberate mistake in the code, and passes without it"
+      : "Fails without the fix, and passes with it"}: \`${name.split(".").at(-1)}#${method}\``);
 
   /** What the factory does by itself once the operator agrees. */
   const next = ({ commit, body }) => [
@@ -331,9 +334,11 @@ import { markdown } from "./markdown.js";
         el("h2", refused ? (closed && "Nothing to fix") || "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
         refused && el("p", state.refusal),
         ...refused ? [...discussion("triage"), el("div", [], "ask")] : [],
-        ...explain("Background", answer.background), ...explain("The bug", answer.problem), picture(answer.picture),
-        ...explain("Why it happens", answer.cause), ...explain("Who is affected", answer.affected),
-        ...explain(refused ? "What to do" : "The planned fix", answer.fix),
+        ...explain("Background", answer.background),
+        ...explain(answer.work === "test" ? "What no test checks" : "The bug", answer.problem),
+        picture(answer.picture), ...explain("Why it happens", answer.cause),
+        ...explain("Who is affected", answer.affected),
+        ...explain((refused && "What to do") || `The planned ${answer.work === "test" ? "test" : "fix"}`, answer.fix),
         ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
           el("p", answer.agreement.why), el("p", answer.agreement.link)) : [],
         ...watchOut(answer.watchOut),
@@ -353,11 +358,14 @@ import { markdown } from "./markdown.js";
     reproduce: ({ answer } = {}) => {
       if (!answer) return undefined;
       if (answer.outcome !== "done") {
-        return [el("h2", "The bug could not be reproduced"), el("p", answer.problem), el("p", answer.why)];
+        return [el("h2", onlyTests() ? "The test could not be written" : "The bug could not be reproduced"),
+          el("p", answer.problem), el("p", answer.why)];
       }
-      return [el("h2", "The bug is reproduced"), el("p", answer.scenario), el("p", answer.result),
-        ...watchOut(answer.watchOut), ...part("The test", diff("reproduce.patch")),
-        ...part("Details", more("Why it proves the bug", answer.why))];
+      return [el("h2", onlyTests() ? "The new test catches a mistake that no other test catches"
+        : "The bug is reproduced"), el("p", answer.scenario), el("p", answer.result),
+      ...watchOut(answer.watchOut), ...part("The test", diff("reproduce.patch")),
+      ...onlyTests() ? part("The deliberate mistake, which goes nowhere", diff("mistake.patch")) : [],
+      ...part("Details", more(onlyTests() ? "Why no other test catches it" : "Why it proves the bug", answer.why))];
     },
     plan: ({ answer } = {}) => {
       if (!answer) return undefined;
@@ -377,7 +385,7 @@ import { markdown } from "./markdown.js";
       ];
     },
     fix: ({ answer, checked } = {}) => answer && [
-      el("h2", "The fix passes every check"), list(checked.checks),
+      el("h2", `The ${onlyTests() ? "test" : "fix"} passes every check`), list(checked.checks),
       ...part("What it changes", el("p", answer.change), el("p", answer.effect)), ...watchOut(answer.watchOut),
       ...answer.replies?.length > 0
         ? part("What was asked", ...answer.replies.map(({ comment, reply: said }) => more(comment, said))) : [],
@@ -387,7 +395,8 @@ import { markdown } from "./markdown.js";
     review: (result) => (result || state.findings.length > 0) && [
       el("h2", "What another session thinks of the fix"), ...findings(),
       state.proof && el("p",
-        `${state.proof.matches ? "The test shows the reported bug." : "It doubts the test."} ${state.proof.why}`),
+        `${state.proof.matches ? `The test shows ${
+          onlyTests() ? "what the issue asks for" : "the reported bug"}.` : "It doubts the test."} ${state.proof.why}`),
     ],
     show: (result) => result && [el("h2", "The fix in XWiki"), ...pictures(), ...tried(),
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
@@ -398,7 +407,8 @@ import { markdown } from "./markdown.js";
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
       return answer && [
-        el("h2", once ? "Merge this fix once its checks pass?" : "Is this fix right?"),
+        el("h2", once ? `Merge this ${onlyTests() ? "test" : "fix"} once its checks pass?`
+          : `Is this ${onlyTests() ? "test" : "fix"} right?`),
         ...state.look?.length > 0 ? part("Why it needs your full review", list(state.look)) : [],
         ...explain("Background", answer.background),
         ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),

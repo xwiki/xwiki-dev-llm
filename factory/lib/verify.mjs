@@ -79,7 +79,7 @@ export const forbidden = (changes) => runsByItself(changes) ?? changes.map(weake
  * caller proves the bug again. A high-risk change (`high`) needs a functional test even when it does not show in the
  * UI.
  */
-export function problemWithFix({ changes, proof, answer, reviewed = false, high = false }) {
+export function problemWithFix({ changes, proof, answer, reviewed = false, high = false, testsOnly = false }) {
   const now = new Map(changes.map((change) => [change.path, change]));
   const left = changes.find(({ added }) => added.some((line) => /\bREVIEW:/.test(line)));
   if (left) return `A REVIEW: comment is still in ${left.path}. Act on it, then remove it.`;
@@ -94,7 +94,9 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
     }
   }
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
-  if (!mine.some(({ path }) => !isTest(path) && !isPom(path))) return "Nothing but tests changed.";
+  const code = mine.find(({ path }) => !isTest(path) && !isPom(path));
+  if (testsOnly && code) return `The issue only asks for tests: undo what you changed in ${code.path}.`;
+  if (!testsOnly && !code) return "Nothing but tests changed.";
   // The Reproduce stage already refused such a change in its own files.
   const refused = forbidden(mine);
   if (refused) return refused;
