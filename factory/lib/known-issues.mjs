@@ -1,7 +1,7 @@
 // Before the operator is asked to create an issue: the ones of its project that already say the same, closed and
 // restricted ones included. They are read here, with the operator's token. A session then compares them, without any
-// tool: it can only answer, so a restricted issue goes nowhere but to the operator. What it answers is never kept in
-// the files of a run, nor given to another session, as those can read the web.
+// tool, on this machine: it can only answer, so a restricted issue goes nowhere but to the operator. What it answers is
+// never given to another session, as those can read the web, nor kept in the files of a run, which some are given.
 import { tmpdir } from "node:os";
 import { trackerOf } from "./trackers.mjs";
 import { run } from "./sbx.mjs";
@@ -77,7 +77,8 @@ export async function compare(issue, issues, { model, budgetUsd, minutes }, runn
   const { code, stdout, stderr } = await runner("claude", ["-p", "--model", model, "--max-budget-usd",
     String(budgetUsd), "--json-schema", JSON.stringify(ANSWER), "--tools", "", "--strict-mcp-config",
     "--setting-sources", "", "--no-session-persistence", "--output-format", "stream-json", "--verbose"],
-  { input: prompt, timeout: minutes * 60_000, cwd: tmpdir() });
+  { input: prompt, timeout: minutes * 60_000, cwd: tmpdir(),
+    env: { JIRA_API_TOKEN: undefined, OPENPROJECT_API_TOKEN: undefined } });
   const { status, detail, answer } = readSession(stdout.toString(), code);
   if (status !== "done") throw new Error(`The comparison ended with: ${status}. ${detail ?? stderr.slice(0, 300)}`);
   return answer.same;
@@ -85,14 +86,16 @@ export async function compare(issue, issues, { model, budgetUsd, minutes }, runn
 
 /**
  * The issues of the project that say the same as `issue`, a `{ title, description }`, as a text for the operator
- * alone. It never fails: it then says what could not be searched.
+ * alone. `except` is the issue under way, which would be the closest one. It never fails: it then says what could not
+ * be searched.
  */
-export async function alreadyReported(project, issue, limits, { read, judge = compare } = {}) {
+export async function alreadyReported(project, issue, limits, { except, read, judge = compare } = {}) {
   const { name, token, readLikely: ask } = trackerOf(project);
   const all = Boolean(process.env[token]);
   const only = all ? "" : ` Restricted ones were not searched, as ${token} is not set where you started the factory.`;
   try {
-    const issues = mostAlike(issue, await (read ?? ask)(project, issue));
+    const issues = mostAlike(issue,
+      (await (read ?? ask)(project, issue)).filter(({ key }) => key !== except));
     const same = issues.length > 0 ? await judge(issue, issues, limits) : [];
     const found = same.flatMap(({ key, why }) => {
       const one = issues.find((other) => other.key === key);

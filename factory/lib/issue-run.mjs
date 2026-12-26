@@ -907,7 +907,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     term.block(result.stopped);
     if (result.vulnerability) {
       term.block(await outside.alreadyReported(data.key.split("-")[0],
-        { title: result.vulnerability, description: "" }, config.known));
+        { title: result.vulnerability, description: "" }, config.known, { except: data.key }));
     }
     term.say(`\n  Run the same command to start it again. Its files:\n  ${record.folder}`);
   }

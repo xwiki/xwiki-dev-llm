@@ -82,7 +82,7 @@ export async function createProposed({ term, record, config }, outside) {
   }
   const project = key.split("-")[0];
   term.step(`Discussion: looking in ${tracker.name} for an issue that says the same…`);
-  const reported = await outside.alreadyReported(project, issue, config.known);
+  const reported = await outside.alreadyReported(project, issue, config.known, { except: key });
   await writeFile(record.path(TITLE.file), `${oneLine(issue.title)}\n`);
   await writeFile(record.path(DESCRIPTION.file), `${issue.description.trim()}\n`);
   const { choice } = await askTexts({ term, record, title: `create this issue in ${tracker.name}?`, go: "create it",

@@ -32,6 +32,9 @@ test("the operator is told of a restricted issue, by what this machine knows of 
   const judge = async () => [{ key: "FAQ-41", why: "The same query" }, { key: "FAQ-99", why: "Not one it was given" }];
   assert.equal(await withToken("t", () => alreadyReported("FAQ", DRAFT, LIMITS, { read, judge })),
     'JIRA may have it already. FAQ-41 (restricted, Open), "HQL injection in FAQJSON": The same query');
+  // The issue under way says the same as itself.
+  assert.match(await alreadyReported("FAQ", DRAFT, LIMITS, { except: "FAQ-41", read, judge }),
+    /^No issue of JIRA says/);
 });
 
 test("it says what was not searched", async () => {
@@ -54,6 +57,7 @@ test("the session that compares can only answer", async () => {
   assert.deepEqual(found, [{ key: "FAQ-41", why: "W" }]);
   const [{ program, args, options }] = seen;
   assert.equal(program, "claude");
+  assert.ok("JIRA_API_TOKEN" in options.env && options.env.JIRA_API_TOKEN === undefined);
   assert.equal(args[args.indexOf("--tools") + 1], "");
   assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   assert.ok(args.includes("--strict-mcp-config") && args.includes("--no-session-persistence"));
