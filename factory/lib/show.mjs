@@ -64,9 +64,9 @@ const SITES = new URL("../show/sites.sh", import.meta.url);
 /**
  * Starts the two XWikis in the sandbox `name`, which has the code of `repository` without the fix, and leaves the fix
  * in it. Resolves to their version. They run until the sandbox is removed. Without a `patch`, there is only the first
- * one.
+ * one. Of a large repository, only `modules` are built.
  */
-export async function startSites(name, patch, repository, runner) {
+export async function startSites(name, patch, repository, modules, runner) {
   const input = await readFile(SITES);
   const step = async (what, ...args) => {
     const { code, stdout, stderr } = await execIn(name, 'exec bash -s "$@"',
@@ -77,11 +77,12 @@ export async function startSites(name, patch, repository, runner) {
   };
   const version = await step("Reading the version of XWiki", "version", CHECKOUT);
   if (!/^\d+(\.\d+)+[\w.-]*$/.test(version)) throw new Error(`Not a version of XWiki: ${oneLine(version, 80)}`);
+  const only = modules ? [modules.join(",")] : [];
   const builds = async () => {
-    await step("The build without the fix", "build", CHECKOUT, "before");
+    await step("The build without the fix", "build", CHECKOUT, "before", ...only);
     if (!patch) return;
     await sendPatch(name, patch, runner);
-    await step("The build with the fix", "build", CHECKOUT, "after");
+    await step("The build with the fix", "build", CHECKOUT, "after", ...only);
   };
   await Promise.all([builds(), step("Getting XWiki", "xwiki", version)]);
   const ports = Object.entries(PORTS).slice(0, patch ? 2 : 1);

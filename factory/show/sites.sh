@@ -41,7 +41,8 @@ case "$1" in
 
   build)
     cd "$2"
-    mvn clean install -B -ntp -Plegacy -DskipTests -Dxwiki.checkstyle.skip=true -Dxwiki.revapi.skip=true
+    mvn clean install -B -ntp -Plegacy -DskipTests -Dxwiki.checkstyle.skip=true -Dxwiki.revapi.skip=true \
+      ${4:+-pl "$4"}
     mkdir -p "$HOME/built/$3"
     cd "$REPOSITORY"
     # Maven keeps this file beside what it installed itself. Moved away, so that no state gets the build of the other.
@@ -53,18 +54,34 @@ case "$1" in
     ;;
 
   replace)
-    # What is a part of XWiki takes the place of the jar that came with it. Prints how many did.
+    # What is a part of XWiki takes the place of what came with it. Prints how many files did.
     count=0
+    web="$HOME/show/$2/webapps/xwiki"
     cd "$HOME/built/$2"
     for file in $(find . -path '*-SNAPSHOT/*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar')
     do
       artifact="$(basename "$(dirname "$(dirname "$file")")")"
-      for old in "$HOME/show/$2/webapps/xwiki/WEB-INF/lib/$artifact"-[0-9]*.jar; do
+      # Those of the user interface are extensions, whose names are encoded.
+      for old in "$web/WEB-INF/lib/$artifact"-[0-9]*.jar "$HOME/show/$2/data/extension/repository/"*"%3A$artifact"/*/*.jar
+      do
         [ -f "$old" ] || continue
         cp "$file" "$old"
         count=$((count + 1))
       done
+      # The templates and the skin were unpacked.
+      case "$artifact" in
+        xwiki-platform-web-templates) unzip -qo "$file" 'templates/*' -d "$web" ;;
+        xwiki-platform-flamingo-skin-resources) unzip -qo "$file" -x 'META-INF/*' -d "$web/skins" ;;
+        *) continue ;;
+      esac
+      count=$((count + 1))
     done
+    for file in $(find . -path '*-SNAPSHOT/*.war'); do
+      unzip -qo "$file" -x 'META-INF/*' 'WEB-INF/*' -d "$web"
+      count=$((count + 1))
+    done
+    # The pages are in the database, or not there at all: `install` imports them, or installs them.
+    count=$((count + $(find . -path '*-SNAPSHOT/*.xar' | wc -l)))
     echo "$count"
     ;;
 
@@ -88,10 +105,24 @@ case "$1" in
     done
     # The first page takes long to come.
     warm() { curl -s -o /dev/null --max-time 120 --user Admin:admin "$site/bin/view/Main/" || true; }
-    if [ -n "${4:-}" ]; then warm; exit 0; fi
     cd "$HOME/built/$state"
-    files="$(find . -path '*-SNAPSHOT/*' \( -name '*.xar' -o -name '*.jar' \) \
-      ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar' ! -path '*-test*/*' | sort)"
+    if [ -n "${4:-}" ]; then
+      files=
+      for file in $(find . -path '*-SNAPSHOT/*.xar'); do
+        artifact="$(basename "$(dirname "$(dirname "$file")")")"
+        if [ -z "$(find "$HOME/show/$state/data/extension/repository" -maxdepth 1 -name "*%3A$artifact")" ]; then
+          # Not every extension of Platform comes with XWiki. The jars that this one needs come with it.
+          files="$files $file"
+          continue
+        fi
+        curl -sSf --max-time 600 --user Admin:admin -X POST -H 'Content-Type: application/octet-stream' -o /dev/null \
+          --data-binary "@$file" "$site/rest/wikis/xwiki?backup=true&history=RESET"
+      done
+      if [ -z "$files" ]; then warm; exit 0; fi
+    else
+      files="$(find . -path '*-SNAPSHOT/*' \( -name '*.xar' -o -name '*.jar' \) \
+        ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar' ! -path '*-test*/*' | sort)"
+    fi
     if [ -z "$files" ]; then echo "The build made no extension" >&2; exit 1; fi
     ids="$(for file in $files; do
       version="$(dirname "$file")"
@@ -112,8 +143,9 @@ case "$1" in
       echo '</property><property><key>namespaces</key><value><list xmlns=""><string>wiki:xwiki</string></list></value>'
       echo '</property></jobRequest>'
     } > "$HOME/show/$state.xml"
-    curl -sSf --max-time 600 --user Admin:admin -X PUT -H 'Content-Type: text/xml' \
-      --upload-file "$HOME/show/$state.xml" "$site/rest/jobs?jobType=install&async=false" > "$HOME/show/$state.status"
+    curl -sS --fail-with-body --max-time 600 --user Admin:admin -X PUT -H 'Content-Type: text/xml' \
+      --upload-file "$HOME/show/$state.xml" "$site/rest/jobs?jobType=install&async=false" \
+      > "$HOME/show/$state.status" || { sed 's/<[^>]*>/ /g' "$HOME/show/$state.status" | head -c 1000 >&2; exit 1; }
     # What the job says is not enough: each file must be the one that was built for this state.
     installed="$(find "$HOME/show/$state/data/extension/repository" -type f -exec sha256sum {} + | cut -d' ' -f1)"
     for file in $files; do

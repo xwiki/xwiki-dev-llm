@@ -2,7 +2,7 @@
 
 A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points.
 
-> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It takes the issues of any repository of `xwiki` or `xwiki-contrib` whose issues are in JIRA or on op.xwiki.org, except Platform. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
+> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It takes the issues of any repository of `xwiki` or `xwiki-contrib` whose issues are in JIRA or on op.xwiki.org. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
 **What works today:** from an issue to its merged fix. For a usual fix you decide once, on the finished result: see [One decision for a usual fix](#one-decision-for-a-usual-fix). The rest of this paragraph is about the others. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory merges only a fix that you told it to merge.
 
@@ -130,7 +130,8 @@ What to expect:
 - A test that fails in a sandbox without any change, for example because it needs the network, is left out of the builds of its repository, at most ten of them. A module that lacks coverage without them is not checked for it; the others are. The checks of each fix name both.
 - Commons and Rendering are a part of XWiki, so the screenshots and the manual test run on the last snapshot of XWiki, with the built jars in place of its own.
 - The main branch must build in a sandbox. When its functional tests do not pass there, only the fixes that need one are affected.
-- Platform is not covered: its build is too long to be done in full for each check.
+- Platform is too big to be built whole for each check. The factory builds the modules that a fix changes, and takes the others from the last snapshots of ci.xwiki.org. Then it builds the modules that depend directly on these: the legacy ones first, then those whose code names a changed class, 15 at most. The checks of the fix say how many were left out, and CI builds them all. When a test fails there, the factory runs it without the fix too, and counts only what the fix broke. `large` in `config.json` lists such repositories, with the modules that their template is made from. *Look for problems* does not take them.
+- The builds of a large repository leave out the modules made with Node.js, as `registry.npmjs.org` is closed to them.
 
 ## After the merge
 
@@ -237,6 +238,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/after-merge.mjs` | Where the fix landed, CI on those branches, and the lessons of the run |
 | `lib/issue-fields.mjs` | The fields of the issue in JIRA: what to correct, and closing it |
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
+| `lib/modules.mjs` | The modules to build for a change, and those that depend on them |
 | `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/made.mjs`, `web/markdown.js` | What a session shows in a discussion, and its Markdown |
 | `lib/template.mjs`, `template/` | The templates that the sandboxes start from |

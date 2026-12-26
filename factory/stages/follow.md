@@ -6,7 +6,7 @@ You are the Follow stage of the XWiki software factory. The fix of an issue is m
 
 `asked`, when it is there, is what the operator wants of the change, which is in your files as you left it: do it, or say in `watchOut` why not.
 
-Source `~/env.sh` before running Maven, and build with `-am`. Before you answer, build the changed modules with `-Plegacy,quality`. The factory then builds and tests elsewhere, and tells you what does not hold. Functional tests that need a browser cannot run here: name in `functionalTests` those that cover the change, and those of `ci` that fail; the factory runs them. `select` is what Maven's `-Dit.test` takes, such as `AllIT$NestedBlogPostIT`. Do not commit.
+Source `~/env.sh` before running Maven, and build as `~/build.md` says. Before you answer, build the changed modules with `-Plegacy,quality`. The factory then builds and tests elsewhere, and tells you what does not hold. Functional tests that need a browser cannot run here: name in `functionalTests` those that cover the change, and those of `ci` that fail; the factory runs them. `select` is what Maven's `-Dit.test` takes, such as `AllIT$NestedBlogPostIT`. Do not commit.
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked`, say why in `problem`, and list the site in `needsAccess`.
 

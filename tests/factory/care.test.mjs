@@ -73,6 +73,11 @@ test("what a session finds is checked by another one, and both are kept", async 
   assert.equal(existsSync(join(root, "care", "2026-12-26T10-00-00-000Z", "checkout")), false);
 });
 
+test("a repository too big to be built whole is not searched", async () => {
+  const large = { ...config, large: { [config.repositories.BLOG]: {} } };
+  await assert.rejects(careRun({ root, config: large, key: "BLOG", kind: "tests" }, world([])), /too big/);
+});
+
 test("the issue has the texts as the second session corrected them", async () => {
   const { checks: [check] } = checked("confirmed");
   const answer = { checks: [{ ...check, better: "The panel too", issue: { title: "Both", description: "" } }] };

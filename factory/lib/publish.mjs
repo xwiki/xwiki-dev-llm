@@ -8,6 +8,7 @@ import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
+import { only } from "./modules.mjs";
 import { picturesOf, shown } from "./show.mjs";
 import { CREDIT, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
@@ -42,15 +43,16 @@ const inBody = (picture) => `shots/${picture}`;
 /** What the session is asked, from what the stages said of the fix and what the factory measured. */
 export async function publishPrompt(
   { key, title, type, url, fix, commitDoes, checks, proof, modules, model, views = [], tried = [],
-    deliberateMistake }) {
+    deliberateMistake, alone = false, testModules = [] }) {
   const { change, effect, watchOut, changedTests, functionalTests } = fix;
   const marker = `DATA-${randomUUID()}`;
   const facts = { issue: { key, title, type }, pullRequest: url ?? "", commitDoes,
     fix: { change, effect, watchOut, changedTests }, provenBy: proof.map((test) => named(test)), checks,
     deliberateMistake,
-    commands: [`mvn clean install -Plegacy,quality${modules[0] === "." ? "" : ` -pl ${modules.join(",")} -am`}`,
-      ...functionalTests.map(({ module, select }) =>
-        `mvn clean install -Plegacy,docker,integration-tests -pl ${module} -am '-Dit.test=${select}'`)],
+    commands: [["-Plegacy,quality", ...only(modules, alone)], ...functionalTests.map(({ module, select }) =>
+      ["-Plegacy,docker,integration-tests",
+        ...only(alone ? [...new Set([...testModules, module])] : [module], alone), `'-Dit.test=${select}'`])]
+      .map((args) => `mvn clean install ${args.join(" ")}`),
     screenshots: views.map(({ title, look, before, after }) =>
       ({ title, look, before: inBody(before), after: inBody(after) })),
     // The text is public: a defect that was there before, a security problem perhaps, is for the operator alone.

@@ -5,8 +5,20 @@
     "FAQ": "xwiki-contrib/application-faq",
     "MARKDOWN": "xwiki-contrib/syntax-markdown"
   },
-  "notYet": {
-    "XWIKI": "building XWiki Platform in full for each check takes too long."
+  "large": {
+    "xwiki/xwiki-platform": {
+      "modules": [
+        "xwiki-platform-core/xwiki-platform-oldcore",
+        "xwiki-platform-core/xwiki-platform-legacy/xwiki-platform-legacy-oldcore",
+        "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates",
+        "xwiki-platform-core/xwiki-platform-index/xwiki-platform-index-ui",
+        "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server"
+      ],
+      "functionalTest": {
+        "module": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker",
+        "select": "AllIT$NestedPanelIT"
+      }
+    }
   },
   "images": [
     "seleniarm/standalone-firefox:latest",

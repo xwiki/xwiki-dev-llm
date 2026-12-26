@@ -6,7 +6,7 @@ The data between the two marker lines at the end has the `project`, as JIRA desc
 - Prove each problem by running something, or by what the kind below asks for. Leave out what you only suppose.
 - Leave out what `openIssues` or `known` has already, even in other words.
 - Report at most `most` problems, the ones most worth fixing first. One finding for one cause: places that need the same change are one finding.
-- You may change files and build to prove something: your files are thrown away. Source `~/env.sh` before running Maven, and build with `-am`. You may read any website over https, but not with `gh`, which cannot log in here.
+- You may change files and build to prove something: your files are thrown away. Source `~/env.sh` before running Maven, and build as `~/build.md` says. You may read any website over https, but not with `gh`, which cannot log in here.
 
 For each finding:
 

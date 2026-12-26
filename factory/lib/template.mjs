@@ -10,6 +10,8 @@ import { withLock } from "./record.mjs";
 import { CHECKOUT, createSandbox, git, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 import { maven, named } from "./maven.mjs";
+import { FORGET_ORIGINS, withDownloads } from "./offline.mjs";
+import { only } from "./modules.mjs";
 import { oneLine } from "./terminal.mjs";
 import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
 
@@ -68,36 +70,6 @@ async function inside(name, script, options) {
 }
 
 // Maven's memory of where each file came from breaks an offline build.
-const FORGET_ORIGINS = 'find "$HOME/.m2" -name _remote.repositories -delete';
-
-/**
- * The artifacts that XWiki did not find when it installed the extension under test, from the logs of its jobs, written
- * as `dependency:get` wants them. Its extension manager and Maven do not always pick the same version of a library.
- */
-export const missingArtifacts = (logs) => [...new Set(
-  [...logs.matchAll(/Could not (?:transfer|find) artifact ([\w.-]+(?::[\w.-]+){3,4}) (?:from|in)\b/g)]
-    .map(([, name]) => {
-      const [group, artifact, type, ...rest] = name.split(":");
-      // A classifier comes before the version.
-      return [group, artifact, rest.at(-1), type, ...rest.slice(0, -1)].join(":");
-    }))];
-
-/**
- * The libraries, as `group:artifact`, that a range of versions asks for and that the test framework of XWiki does not
- * find offline: it then only knows the versions that Maven lists as local, not those that it downloaded.
- */
-export const missingRanges = (output) =>
-  [...new Set([...output.matchAll(/No versions available for ([\w.-]+:[\w.-]+):/g)].map(([, name]) => name))];
-
-/** Lists as local the versions of the library `$1:$2` that were downloaded. */
-const LIST_VERSIONS = `
-  cd "$HOME/.m2/repository/$(echo "$1" | tr . /)/$2"
-  {
-    echo "<metadata><groupId>$1</groupId><artifactId>$2</artifactId><versioning><versions>"
-    find . -name '*.pom' | cut -d / -f 2 | sort -V | sed 's|.*|<version>&</version>|'
-    echo "</versions></versioning></metadata>"
-  } > maven-metadata-local.xml`;
-
 /** What to say of the sites that the sandbox was refused, `refusals` as takeRefusals() gives them; empty for none. */
 export function describeRefused(refusals) {
   // Docker Hub is closed on purpose: the images are loaded from this machine.
@@ -108,18 +80,29 @@ export function describeRefused(refusals) {
 }
 
 /** The Docker images that a functional test asked for and that the sandbox does not have, from its output. */
-export const missingImages = (output) =>
-  [...new Set([...output.matchAll(/Can't get Docker image: RemoteDockerImage\(imageName=([^,\s)]+)/g)]
-    .map(([, image]) => image))];
+export const missingImages = (output) => [...new Set([
+  ...output.matchAll(/Can't get Docker image: RemoteDockerImage\(imageName=([^,\s)]+)/g),
+  ...output.matchAll(/failed to resolve reference \\?"docker\.io\/(?:library\/)?([^"\\]+)/g),
+].map(([, image]) => image))];
 
-// What a build leaves that the next one and the stages must not start from: what it installed, which would hide their
-// changes. Maven keeps the file maven-metadata-local.xml beside it.
-const CLEAN = `
-  rm -rf "$HOME/src" "$HOME/java-version"
-  mkdir -p "$HOME/.m2/repository"
+/** Removes what a build installed: Maven keeps the file maven-metadata-local.xml beside it. */
+const FORGET_BUILT = `
   find "$HOME/.m2/repository" -path '*-SNAPSHOT/maven-metadata-local.xml' | while read -r file; do
     rm -rf "$(dirname "$file")"
-  done
+  done`;
+
+// What a build leaves that the next one and the stages must not start from, as what it installed would hide their
+// changes. The history of the repository stays, as it can be big: sendCommits() starts from it.
+const CLEAN = `
+  if [ -d "${CHECKOUT}/.git" ]; then
+    rm -rf "$HOME/history"
+    mv "${CHECKOUT}/.git" "$HOME/history"
+    git --git-dir="$HOME/history" update-ref --no-deref HEAD "$(git --git-dir="$HOME/history" rev-parse HEAD)"
+    git --git-dir="$HOME/history" branch --quiet -D factory
+  fi
+  rm -rf "$HOME/src" "$HOME/java-version"
+  mkdir -p "$HOME/.m2/repository"
+  ${FORGET_BUILT}
   ${FORGET_ORIGINS}`;
 
 /** Has the sandbox `name` use the Java that its project is built with. */
@@ -130,8 +113,13 @@ export async function chooseJava(name, runner = run) {
   if (code !== 0) throw new Error(oneLine(stderr.trim() || stdout.toString().slice(-1000), 500));
 }
 
-const JOB_LOGS = `find "${CHECKOUT}" -path "*/data/jobs/status/*" -name log.xml -exec cat {} +`;
-const DOWNLOAD = '. "$HOME/env.sh"; mvn -B -ntp -q dependency:get -Dartifact="$1" -Dtransitive=false';
+/** What a session is told of the builds, in `~/build.md`: whether the modules of the repository are built `alone`. */
+export async function sayHowToBuild(name, alone, runner = run) {
+  const { code, stderr } = await execIn(name, 'cat > "$HOME/build.md"',
+    { input: await read(alone ? "build-alone.md" : "build.md") }, runner);
+  if (code !== 0) throw new Error(`The sandbox ${name} could not be told how to build: ${stderr.trim()}`);
+}
+
 
 /** Creates the sandbox that a template is made in, has `fill` put things in it, then saves it as `template`. */
 async function make(template, from, fill) {
@@ -209,9 +197,11 @@ export const knownImages = async (root) =>
 /**
  * Builds and saves the template of a repository, from its main branch, which `checkout` puts in a folder. A functional
  * test runs once: it downloads the XWiki it tests, which takes minutes. When it cannot pass, only the fixes that need
- * one are affected, so the template is saved all the same.
+ * one are affected, so the template is saved all the same. Of a `large` repository, only its `modules` are built, and
+ * its `functionalTest` runs.
  */
-async function buildFor(repository, { root, say, checkout, images }) {
+async function buildFor(repository, { root, say, checkout, images, large }) {
+  const alone = Boolean(large);
   const folder = join(root, "template", repository.split("/")[1]);
   await rm(folder, { recursive: true, force: true });
   const url = await checkout(repository, folder);
@@ -229,7 +219,8 @@ async function buildFor(repository, { root, say, checkout, images }) {
     const explain = async (problem) => `${problem}${describeRefused(await takeRefusals(name))}\nLog: ${log}`;
     let problem;
     for (let out = []; ;) {
-      const { uncovered, ...built } = await logged(["-Plegacy,quality", "-fae"], "surefire");
+      const { uncovered, ...built } = await logged(
+        ["-Plegacy,quality", "-fae", ...large ? only(large.modules, true) : []], "surefire");
       problem = problemWithBuild(built, []);
       const red = failuresOf(built.reports).filter((test) => !out.includes(test));
       if (red.length === 0 && uncovered.length > 0) {
@@ -248,48 +239,40 @@ async function buildFor(repository, { root, say, checkout, images }) {
       throw new Error(`The main branch of ${repository} could not be built in a sandbox. ${await explain(problem)}`);
     }
     const files = (await git(folder, ["ls-files"], {}, run)).toString().split("\n");
-    const functional = firstTest(testsOf(files).functional);
+    const functional = large?.functionalTest ?? firstTest(testsOf(files).functional);
     if (!functional) return;
     say(`Running ${functional.select}, to download the XWiki it needs…`);
+    // The checks of a fix do not build these modules, unless it changes them: the published ones must be there.
+    if (alone) await inside(name, FORGET_BUILT);
     const known = await knownImages(root);
     const asked = [...new Set([...images, ...known])];
     await sendImages(name, asked);
+    const load = async (images) => {
+      say(`Loading the Docker images that it asks for: ${images.join(", ")}…`);
+      await sendImages(name, images);
+      asked.push(...images);
+      known.push(...images);
+      await writeFile(join(root, "images.json"), `${JSON.stringify(known, null, 2)}\n`);
+    };
+    const missingIn = (output) => missingImages(output).filter((image) => !asked.includes(image));
     // This one downloads XWiki, then always fails on Docker Hub. Anything else is a download that broke.
     for (let attempt = 1, complete = false; !complete && attempt <= 4; attempt += 1) {
-      const { output } = await logged(functionalTestArgs(functional, { offline: false }), "failsafe");
+      const { output } = await logged(functionalTestArgs(functional, { offline: false, alone }), "failsafe");
       complete = output.includes("registry-1.docker.io");
+      // Testcontainers asks for minutes before it gives up on one: the next build must not wait for it again.
+      const more = missingIn(output);
+      if (more.length > 0) await load(more);
     }
-    // Each try can show one more artifact that XWiki needs and Maven did not download.
-    for (let downloaded = []; ;) {
-      await inside(name, FORGET_ORIGINS);
-      const tested = await logged(functionalTestArgs(functional), "failsafe");
-      const wrong = problemWithBuild(tested, []);
-      if (!wrong) break;
-      const more = missingImages(tested.output).filter((image) => !asked.includes(image));
-      if (more.length > 0) {
-        say(`Loading the Docker images that it asks for: ${more.join(", ")}…`);
-        await sendImages(name, more);
-        asked.push(...more);
-        known.push(...more);
-        await writeFile(join(root, "images.json"), `${JSON.stringify(known, null, 2)}\n`);
-        continue;
-      }
-      const ranges = missingRanges(tested.output).filter((library) => !downloaded.includes(library));
-      if (ranges.length > 0) {
-        for (const library of ranges) await inside(name, LIST_VERSIONS, { args: library.split(":") });
-        downloaded = [...downloaded, ...ranges];
-        continue;
-      }
-      const missing = missingArtifacts(await inside(name, JOB_LOGS))
-        .filter((artifact) => !downloaded.includes(artifact));
-      if (missing.length === 0) {
-        say(`${functional.select} does not pass there, so a fix that needs a functional test may fail. ${
-          await explain(wrong)}`);
-        break;
-      }
-      say(`Downloading what XWiki did not find: ${missing.join(", ")}…`);
-      for (const artifact of missing) await inside(name, DOWNLOAD, { args: [artifact] });
-      downloaded = [...downloaded, ...missing];
+    const tested = await withDownloads({ name, say, build: () => logged(functionalTestArgs(functional, { alone }),
+      "failsafe"), also: async ({ output }) => {
+      const more = missingIn(output);
+      if (more.length > 0) await load(more);
+      return more.length > 0;
+    } }, run);
+    const wrong = problemWithBuild(tested, []);
+    if (wrong) {
+      say(`${functional.select} does not pass there, so a fix that needs a functional test may fail. ${
+        await explain(wrong)}`);
     }
     say("Saving…");
   });
@@ -301,7 +284,8 @@ let last = Promise.resolve();
 /**
  * Builds the template of `repository`, or the common one without it, unless it is there already or `force` asks for a
  * new one. `say` tells the operator what it does, `checkout` puts the main branch of a repository in a folder, and
- * `images` are the Docker images that the functional tests start from. Resolves to its name.
+ * `images` are the Docker images that the functional tests start from. `large` is for a repository too big to be built
+ * whole. Resolves to its name.
  */
 export function ensureTemplate(repository, { force = false, ...options }) {
   const next = last.catch(() => {}).then(async () => {

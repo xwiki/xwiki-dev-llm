@@ -250,10 +250,24 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     },
     editor: () => editor,
     openEditor: async (command, folder) => seen.opened.push(`${command} ${folder}`),
-    sendImages: async () => {
+    knownImages: async () => ["ryuk:2", "firefox"],
+    sendImages: async (name, images) => {
+      assert.deepEqual(images, ["firefox", "ryuk:2"]);
       seen.images += 1;
     },
     problemWithNames: async () => unnamed.shift(),
+    dependentsOf: async ({ modules }) => {
+      seen.dependents = modules;
+      return { first: ["b"], more: 0 };
+    },
+    redWithout: async (name, { red }) => {
+      seen.without = [...seen.without ?? [], red.map(({ select }) => select)];
+      return { log: "", without: red.map(() => ["a.IT#old: t m"]) };
+    },
+    buildDependents: async (name, modules) => {
+      seen.users = [...seen.users ?? [], [name, modules]];
+      return { log: "", count: 0, red: ["b.C#old: t m"] };
+    },
     verify: async (name, options) => {
       assert.equal(name, "factory-blog-272-check");
       seen.verified.push(options);
@@ -279,7 +293,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (unattached.length > 0) throw new Error(unattached.shift());
       seen.attached.push([key, name, content.toString()]);
     },
-    checkRed: async () => {
+    checkRed: async (name, tests, { alone }) => {
+      seen.alone = alone;
       seen.checked += 1;
       return verdicts.shift();
     },
@@ -703,6 +718,14 @@ test("pictures that failed are tried again even when only tests changed", async 
     patches: ["the fix", "the fix and a test"], code: () => "same", broken: ["No network"] });
   assert.deepEqual(seen.sites, ["the fix", "the fix and a test"]);
   assert.equal(saved().stages.show.result.failed, undefined);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Nor is a manual test that failed for a fix that no page shows.
+  const java = [...NEW_TEST, change("a/src/main/java/A.java", "M")];
+  const inJava = { answer: { ...FIXED, functionalTests: [] } };
+  const again = await looked(["the fix", "the fix and a test"], [], { reviews: ["s", "Test it", "q"], tries: [{}],
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, inJava, inJava], fixes: [java, java], code: () => "same",
+    broken: ["No network"] });
+  assert.deepEqual([again.seen.sites, again.seen.tries.length], [["the fix", "the fix and a test"], 1]);
 });
 
 test("the operator is told when the pull request lacks a picture", async () => {
@@ -1164,6 +1187,31 @@ test("the fix is verified in a clean sandbox, with the proof of the bug and the 
   assert.equal(seen.images, 1);
   assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the fix");
   assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /Logic in a wiki page/);
+});
+
+test("a module that uses the change is only blamed on the fix when its tests pass without it", async () => {
+  const used = (...red) => ({ ...GREEN, used: { count: 1, red } });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const { seen, go } = accepted({ config, fixes: [FIX, FIX],
+    verified: [used("b.C#old: t m", "b.C#new: t m"), used("b.C#old: t m")] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.alone, seen.verified[0].alone, seen.dependents], [true, true, ["."]]);
+  assert.match(seen.prompts[3], /pass without your change, and fail with it:\nb\.C#new: t m/);
+  assert.deepEqual(seen.users, Array(2).fill(["factory-blog-272-check", ["b"]]));
+  assert.match(JSON.stringify(saved().stages.fix.result.checked.checks), /fail without the change too: b\.C#old/);
+});
+
+test("a functional test that fails is only blamed on the fix when it passes without it", async () => {
+  const red = (...tests) => ({ ...GREEN,
+    red: [{ module: "it", select: "XIT", tests, passed: 5, problem: "XIT, twice" }] });
+  const { seen, go } = accepted({ fixes: [FIX, FIX],
+    verified: [red("a.IT#old: t m", "a.IT#new: t m"), red("a.IT#old: t m")] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /does not pass:[^]*XIT, twice/);
+  assert.deepEqual(seen.without, [["XIT"], ["XIT"]]);
+  assert.match(JSON.stringify(saved().stages.fix.result.checked.checks), /5 tests pass\. These fail without.*#old/);
+  // It did not pass: another round must run it again.
+  assert.equal(saved().functional, undefined);
 });
 
 test("a fix that weakens a test is refused before any build, and a red one goes back to the session", async () => {

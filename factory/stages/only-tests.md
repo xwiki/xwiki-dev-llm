@@ -11,7 +11,7 @@ What must hold:
 - Besides the mistake, only files under `src/test/` change, and a `pom.xml` when a test needs a dependency or when the coverage to reach goes up. Extend an existing test class when one fits. Delete nothing, and change no existing test.
 - It is a unit or page test. Tests that need a browser cannot run here.
 
-Load the `xwiki-test-guidelines` and `xwiki-build` skills first. Source `~/env.sh` before running Maven, and build with `-am`: the modules of this repository are not in the local Maven repository. Build your test without the mistake with `-Plegacy,quality` too, as the factory does. It tells you if something does not hold. Do not commit.
+Load the `xwiki-test-guidelines` and `xwiki-build` skills first. Source `~/env.sh` before running Maven, and build as `~/build.md` says. Build your test without the mistake with `-Plegacy,quality` too, as the factory does. It tells you if something does not hold. Do not commit.
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If an existing test catches the mistake already, or no unit or page test can, set `outcome` to `not reproducible`, and undo your changes.
 

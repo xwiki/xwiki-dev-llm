@@ -22,7 +22,7 @@ When an earlier fix was reviewed, the review is after these rules, and that fix 
 - You may change the Reproduce test when the review asks for it. Keep its class and method names: the factory runs it again on the unfixed code, where it must still fail on an assertion. New tests can then go in its class.
 - Update every other field for the fix as a whole.
 
-Load the skills that apply before you edit, such as `xwiki-xar-pages`, `xwiki-build` and `xwiki-test-guidelines`, and follow the knowledge base. Source `~/env.sh` before running Maven, and build with `-am`: the modules of this repository are not in the local Maven repository. Before you answer, build the changed modules with `-Plegacy,quality`. The factory then builds and tests elsewhere, and tells you what does not hold. Do not commit.
+Load the skills that apply before you edit, such as `xwiki-xar-pages`, `xwiki-build` and `xwiki-test-guidelines`, and follow the knowledge base. Source `~/env.sh` before running Maven, and build as `~/build.md` says. Before you answer, build the changed modules with `-Plegacy,quality`. The factory then builds and tests elsewhere, and tells you what does not hold. Do not commit.
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If you cannot fix it, set `outcome` to `cannot`.
 

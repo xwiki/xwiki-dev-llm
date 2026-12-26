@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promise
 import { join } from "node:path";
 import { NEW_ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
 import { CHECK_ANSWER, asData, askSession, problemWithChecks } from "./learn.mjs";
+import { isLarge } from "./modules.mjs";
 import { takeTurn } from "./queue.mjs";
 import { checkKey, withLock } from "./record.mjs";
 import { git } from "./sandbox.mjs";
@@ -107,6 +108,7 @@ export async function careRun({ root, config, key, kind }, outside) {
   const { care: limits } = config;
   if (!Object.hasOwn(KINDS, kind)) throw new Error("There is no such care run");
   const repository = await outside.findRepository(key, config, root);
+  if (isLarge(config, repository)) throw new Error(`${repository} is too big to be searched whole.`);
   return withLock(async () => {
     const known = (await readCare(root)).filter((one) => one.key === key);
     const care = { started: new Date(outside.now()).toISOString(), key, kind, costUsd: 0, looked: [], notLooked: [],

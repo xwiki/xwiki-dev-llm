@@ -2,6 +2,7 @@
 // whether it counts, by running it in a sandbox where no session ever ran.
 import { randomUUID } from "node:crypto";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
+import { only } from "./modules.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { weakened } from "./verify.mjs";
@@ -79,17 +80,17 @@ export function judgeRed(tests, { code, reports, output }, others = []) {
  * Runs the new tests on the unfixed code, in the sandbox `name`: first with all the others of their modules,
  * then alone, since a test that fails only sometimes proves nothing.
  */
-export async function checkRed(name, tests, others = [], runner = run) {
-  const modules = [...new Set(tests.map(({ module }) => module))].join(",");
+export async function checkRed(name, tests, { others = [], alone = false } = {}, runner = run) {
+  const modules = [...new Set(tests.map(({ module }) => module))];
   const build = (...options) => maven(name, CHECKOUT,
-    ["-Plegacy", "-Dmaven.test.failure.ignore=true", "-pl", modules, "-am", ...options], "surefire", runner);
+    ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...only(modules, alone), ...options], "surefire", runner);
   const all = await build();
   const first = judgeRed(tests, all, others);
   if (first.problem) return { ...first, log: all.output };
-  const only = tests.map(({ class: name_, method }) => `${name_}#${method}`).join(",");
-  const alone = await build(`-Dtest=${only}`, "-Dsurefire.failIfNoSpecifiedTests=false");
-  const second = judgeRed(tests, alone);
-  const log = `${all.output}\n\n===== Alone =====\n\n${alone.output}`;
+  const names = tests.map(({ class: name_, method }) => `${name_}#${method}`).join(",");
+  const single = await build(`-Dtest=${names}`, "-Dsurefire.failIfNoSpecifiedTests=false");
+  const second = judgeRed(tests, single);
+  const log = `${all.output}\n\n===== Alone =====\n\n${single.output}`;
   return second.problem ? { ...second, problem: `On a second run, alone: ${second.problem}`, log } : { ...second, log };
 }
 

@@ -36,11 +36,12 @@ export async function removeSandbox(name, runner = run) {
   await sbx(["rm", "--force", name], {}, runner);
 }
 
+/** A hook of the checkout must not run on this machine: a stage may have written what it calls. */
+const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+
 /** Runs git in a checkout of this machine and resolves to its output, a Buffer. */
 export async function git(cwd, args, options, runner) {
-  // A hook of the checkout must not run on this machine: a stage may have written what it calls.
-  const { code, stdout, stderr } =
-    await runner("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, ...options });
+  const { code, stdout, stderr } = await runner("git", [...NO_HOOKS, ...args], { cwd, ...options });
   if (code !== 0) throw new Error(`git ${args[0]} failed (${code}): ${stderr.trim()}`);
   return stdout;
 }
@@ -51,22 +52,55 @@ async function script(name, text, options, runner) {
   return stdout;
 }
 
+/** Puts the history of `checkout` in the sandbox when its template does not have it: it can be hundreds of MB. */
+async function sendHistory(name, checkout, runner, send) {
+  const there = await script(name, 'if [ -d "$HOME/history" ]; then echo yes; fi', {}, runner);
+  if (there.length > 0) return;
+  await send(["git", "-C", checkout, ...NO_HOOKS, "bundle", "create", "--quiet", "-", "HEAD", "--tags"],
+    ["sbx", "exec", "-i", name, "bash", "-c", `set -euo pipefail
+      cat > "$HOME/bundle"
+      git clone --quiet --bare "$HOME/bundle" "$HOME/history"
+      rm "$HOME/bundle"`]);
+}
+
+/** The commits and tags of `checkout` that the history in the sandbox `name` lacks, as a bundle. */
+async function missingCommits(name, checkout, runner) {
+  const there = (await script(name, `
+    export GIT_DIR="$HOME/history"
+    git rev-parse HEAD
+    git for-each-ref --format='%(objectname)'`, {}, runner)).toString().trim();
+  // A tag can have been moved or removed since.
+  const known = (await git(checkout, ["cat-file", "--batch-check"], { input: there }, runner)).toString()
+    .split("\n").filter((line) => line && !line.endsWith(" missing")).map((line) => `^${line.split(" ")[0]}`);
+  const input = `${known.join("\n")}\n`;
+  const more = await git(checkout, ["rev-list", "-n", "1", "HEAD", "--tags", "--stdin"], { input }, runner);
+  // git makes no bundle of nothing.
+  return more.length === 0 ? more
+    : git(checkout, ["bundle", "create", "--quiet", "-", "HEAD", "--tags", "--stdin"], { input }, runner);
+}
+
 /**
  * Puts the commit checked out in `checkout` in the sandbox, with its history and the tags of the releases, and
  * resolves to its id.
  * Only commits go: untracked files, which can hold secrets, stay. `origin` becomes the project's URL, which
  * the xwiki plugin reads to know that its rules apply.
  */
-export async function sendCommits(name, checkout, originUrl, runner = run) {
+export async function sendCommits(name, checkout, originUrl, runner = run, send = pipe) {
   const head = (await git(checkout, ["rev-parse", "HEAD"], {}, runner)).toString().trim();
-  const bundle = await git(checkout, ["bundle", "create", "--quiet", "-", "HEAD", "--tags"], {}, runner);
+  await sendHistory(name, checkout, runner, send);
+  const bundle = await missingCommits(name, checkout, runner);
   await script(name, `
     bundle="$(mktemp)"
     cat > "$bundle"
     mkdir -p "$(dirname "$1")"
-    git clone --quiet --no-checkout "$bundle" "$1"
-    rm "$bundle"
+    git clone --quiet --no-checkout "$HOME/history" "$1"
     cd "$1"
+    if [ -s "$bundle" ]; then
+      git bundle unbundle "$bundle" | while read -r id ref; do
+        case "$ref" in refs/tags/*) git update-ref "$ref" "$id" ;; esac
+      done
+    fi
+    rm "$bundle"
     git remote set-url origin "$2"
     git checkout --quiet -B factory "$3"`,
   { input: bundle, args: [CHECKOUT, originUrl, head] }, runner);

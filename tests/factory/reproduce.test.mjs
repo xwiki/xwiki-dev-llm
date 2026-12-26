@@ -93,7 +93,7 @@ test("the new test runs twice: with the others, then alone", async () => {
       if (maven) builds.push(args.slice(10));
       return { code: 0, stdout: Buffer.from(maven ? "log" : reports.shift()), stderr: "" };
     };
-    return { builds, verdict: await checkRed("box", [TEST], [], runner) };
+    return { builds, verdict: await checkRed("box", [TEST], {}, runner) };
   };
   const red = report(testcase("delete", FAILURE));
   const { builds, verdict } = await play(red, red);

@@ -3,12 +3,12 @@ import { stillMarked } from "./conflict.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { isHigh } from "./plan.mjs";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
+import { missingArtifacts, missingRanges, withDownloads } from "./offline.mjs";
+import { isFunctional, only } from "./modules.mjs";
 import { execIn, run } from "./sbx.mjs";
 
 const isTest = (path) => /(^|\/)src\/test\//.test(path);
 const isPom = (path) => /(^|\/)pom\.xml$/.test(path);
-/** Modules that only exist with the profiles of the functional tests. */
-const isFunctional = (path) => /(^|\/)[\w.-]+-test(s|-docker|-pageobjects)?\//.test(path);
 const contentOf = (changes) => JSON.stringify(changes.map(({ path, status, id }) => [path, status, id]));
 /** What a fix changes in the released files. It stays the same when only tests, or their page objects, change. */
 export const releasedContent = (changes) =>
@@ -172,20 +172,6 @@ export function raisedRisk({ changes, answer: { tier }, allowed }) {
   return undefined;
 }
 
-/** The modules to build for these files: the closest folder with a pom, `exists` telling where one is. */
-export function modulesOf(changes, exists) {
-  const modules = new Set();
-  for (const { path } of changes) {
-    if (isFunctional(path)) continue;
-    let folder = path;
-    do {
-      folder = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : ".";
-    } while (folder !== "." && !exists(`${folder}/pom.xml`));
-    modules.add(folder);
-  }
-  return modules.has(".") ? ["."] : [...modules].sort();
-}
-
 /**
  * The unit tests that a change adds, as `{ class, method }`, without those of `proven`. The names come from the text
  * of the change, so some may be helpers: only a report tells what is a test. One whose signature changed is not new.
@@ -219,10 +205,10 @@ export const testFiles = (changes) => changes.map(({ path }) => path).filter((pa
  * says nothing about the fix, so the session must have said in `guards` what it is for. Resolves to
  * `{ log, check }`, plus `problem` when one was not explained.
  */
-export async function checkNewTests(name, { tests, modules, guards }, runner = run) {
+export async function checkNewTests(name, { tests, modules, guards, alone }, runner = run) {
   const classes = [...new Set(tests.map((test) => test.class))];
   const { code, output: log, reports } = await maven(name, CHECKOUT,
-    ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...modules[0] === "." ? [] : ["-pl", modules.join(",")], "-am",
+    ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...only(modules, alone),
       `-Dtest=${classes.join(",")}`, "-Dsurefire.failIfNoSpecifiedTests=false"], "surefire", runner);
   const ran = tests.map((test) => ({ test, results: reports.filter((result) =>
     isOf({ ...test, class: result.class }, result) && result.class.split("$")[0] === test.class) }))
@@ -268,16 +254,30 @@ export function problemWithBuild({ code, reports, output, uncovered = [] }, want
 
 /**
  * Maven's arguments for a functional test alone: the unit tests have their own build. `offline` keeps the test from
- * looking for its images on Docker Hub, which is closed; it then downloads no XWiki either.
+ * looking for its images on Docker Hub, which is closed; it then downloads no XWiki either. A module built `alone`
+ * takes the change from what the builds before installed, which a newer snapshot must not replace. The checks of the
+ * code are off, as on ci.xwiki.org: a module that the fix does not change can fail them.
  */
-export const functionalTestArgs = ({ module, select }, { offline = true } = {}) => [
-  "-Plegacy,docker,integration-tests", "-pl", module, "-am",
+export const functionalTestArgs = ({ module, select }, { offline = true, alone = false } = {}) => [
+  "-Plegacy,docker,integration-tests", ...only([module], alone), ...alone ? ["-nsu"] : [],
   `-Dit.test=${select}`, "-Dfailsafe.failIfNoSpecifiedTests=false", `-Dxwiki.test.ui.offline=${offline}`,
   "-Dtest=NoUnitTest", "-Dsurefire.failIfNoSpecifiedTests=false",
+  ...["checkstyle", "surefire.captureconsole", "revapi", "spoon", "enforcer"].map((check) =>
+    `-Dxwiki.${check}.skip=true`),
 ];
 
-/** Why Docker could not start what a functional test needs, from the output of its build; undefined when it did. */
-function withoutDocker(output) {
+/** Is this test, as describe() writes it, what comes before the methods of a class, such as the start of XWiki? */
+const isSetup = (test) => /^[^#]*#(initializationError)?: /.test(test);
+
+/** Why a functional test could not start XWiki here, from the result of its build; undefined when it did. */
+function obstacleIn({ output, reports }) {
+  // A test that ran says something of the fix, whatever else was missing.
+  if (!reports.every((result) => failed(result) && isSetup(describe(result)))) return undefined;
+  const [missing, ...others] = [...missingRanges(output), ...missingArtifacts(output)];
+  if (missing) {
+    return `it needs ${missing}${others.length > 0 ? ` and ${others.length} more` : ""
+    }, which could not be downloaded.`;
+  }
   const image = /failed to resolve reference \\?"([^"\\]+)/.exec(output)?.[1];
   if (image) {
     return `it needs the Docker image ${image.replace(/^docker\.io\//, "")}, which is not in \`images\` in `
@@ -289,26 +289,108 @@ function withoutDocker(output) {
 }
 
 /**
- * Runs the checks in the sandbox `name`, the cheapest first, and stops at the first that is red. Resolves to
- * `{ log, checks, notRun }`, plus `problem` when one is. A functional test gets a second chance, and the check then
- * says so. `notRun` are the functional tests that say nothing about the fix, as Docker could not run them here.
+ * Builds in the sandbox `name` the `modules` that use the changed ones, which were built there before. Resolves to
+ * `{ log, count, red, fails }`: how many tests passed, those that did not, and what else went wrong.
  */
-export async function verify(name, { modules, proofTests, functionalTests, say }, runner = run) {
+export async function buildDependents(name, modules, runner = run) {
+  const args = ["-Plegacy", "-fae", "-nsu", "-Dmaven.test.failure.ignore=true", ...only(modules, true)];
+  const { code, output, reports } = await maven(name, CHECKOUT, args, "surefire", runner);
+  return { log: `\n===== mvn ${args.join(" ")} =====\n\n${output}`,
+    count: reports.filter(({ state }) => state === "passed").length, red: reports.filter(failed).map(describe),
+    fails: code === 0 ? undefined : errorsOf(output) };
+}
+
+/**
+ * What the change breaks in the modules that use it, `after` and `before` being what buildDependents() says with it
+ * and without it; `problem` is undefined when it breaks nothing.
+ */
+export function judgeDependents(after, before) {
+  const nameOf = (one) => one.split(": ")[0];
+  const known = before.red.map(nameOf);
+  const broken = after.red.filter((one) => !known.includes(nameOf(one)));
+  if (broken.length > 0) {
+    return { problem: `Tests of modules that use what you changed pass without your change, and fail with it:\n${
+      broken.slice(0, 10).join("\n")}` };
+  }
+  if (after.fails && !before.fails) {
+    return { problem: `Modules that use what you changed no longer build:\n${after.fails}` };
+  }
+  return { check: before.fails ? "Some modules that use it do not build in a sandbox without the change either."
+    : `These tests of modules that use it fail without the change too: ${known.join(", ")}.` };
+}
+
+/**
+ * Runs in the sandbox `name`, without the change, the functional tests that are `red` with it, as verify() gives them.
+ * Resolves to `{ log, without }`: for each, the tests that fail.
+ */
+export async function redWithout(name, { red, alone, say }, runner = run) {
+  let log = "";
+  const without = [];
+  for (const { module, select } of red) {
+    const result = await withDownloads({ name, say, build: async () => {
+      const args = functionalTestArgs({ module, select }, { alone });
+      const built = await maven(name, CHECKOUT, args, "failsafe", runner, module);
+      log += `\n===== mvn ${args.join(" ")} =====\n\n${built.output}`;
+      return built;
+    } }, runner);
+    without.push(result.reports.filter(failed).map(describe));
+  }
+  return { log, without };
+}
+
+/**
+ * Judges the functional tests that are `red` with the change by what fails `without` it, in the same order. `notRun`
+ * are those that nothing can be said of: XWiki did not start without the change, for what may be another reason.
+ */
+export function judgeFunctional(red, without) {
+  const nameOf = (one) => one.split(": ")[0];
+  const problems = [];
   const checks = [];
   const notRun = [];
+  for (const [i, { select, tests, passed, problem }] of red.entries()) {
+    const names = tests.map(nameOf).join(", ");
+    if (without[i].some(isSetup)) {
+      notRun.push(select);
+      checks.push(`Functional test ${select}: these fail, and it could not start without the change either: ${names}. `
+        + "Nothing tells whether the change is the cause.");
+    } else if (tests.every((one) => without[i].map(nameOf).includes(nameOf(one)))) {
+      checks.push(`Functional test ${select}: ${passed} tests pass. These fail without the change too: ${names}.`);
+    } else problems.push(problem);
+  }
+  return problems.length > 0 ? { problem: problems.join("\n") } : { checks, notRun };
+}
+
+/** How many modules use the change and were built, for the operator. */
+const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module that uses" : `the ${
+  first.length} modules that use`} it directly${more > 0 ? `, ${more} others being left out` : ""}`;
+
+/**
+ * Runs the checks in the sandbox `name`, the cheapest first, and stops at the first that is red. Resolves to
+ * `{ log, checks, notRun }`, plus `problem` when one is. A functional test gets a second chance, and the check then
+ * says so. `notRun` are the functional tests that say nothing about the fix, as they could not run here.
+ * `dependents`, from dependentsOf(), are built too: with the `modules`, or, when these are built `alone`, at the end,
+ * in which case `used` has what buildDependents() says when something is wrong there. `red` are the functional tests
+ * that fail and that the change did not touch: whether they are its fault is only known by a run without it.
+ */
+export async function verify(name, { modules, proofTests, functionalTests, say, alone = false,
+  testModules = [], dependents = { first: [], more: 0 } }, runner = run) {
+  const checks = [];
+  const notRun = [];
+  const unsure = [];
   let log = "";
   const build = async (args, reports, module) => {
     const result = await maven(name, CHECKOUT, args, reports, runner, module);
     log += `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`;
     return result;
   };
-  const target = modules[0] === "." ? [] : ["-pl", modules.join(","), "-am"];
+  const users = dependents.first.length > 0 && describeUsers(dependents);
+  const target = only(alone || modules[0] === "." ? modules : [...modules, ...dependents.first], alone);
   say("Verify: build, unit tests and quality checks…");
   const unit = await build(["-Plegacy,quality", ...target], "surefire");
   const problem = problemWithBuild(unit, proofTests);
   if (problem) return { problem, log, checks, notRun };
   checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass${
-    proofTests.length > 0 ? ", the new ones included" : ""}.`);
+    proofTests.length > 0 ? ", the new ones included" : ""}${users && !alone ? `, with those of ${users}` : ""}.`);
   // The first line is not a test.
   const { stdout: left } = await execIn(name, 'tail -n +2 "$HOME/left-out" 2>/dev/null || true', {}, runner);
   const unrun = left.toString().split("\n").filter(Boolean)
@@ -316,13 +398,22 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
   if (unrun.length > 0) checks.push(`Not run, as they fail in a sandbox without any change: ${unrun.join(", ")}.${
     unit.unmeasured.length > 0 ? ` Coverage not checked without them: ${unit.unmeasured.join(", ")}.` : ""}`);
 
+  if (testModules.length > 0) {
+    say("Verify: quality checks of the functional tests…");
+    const tests = await build(["-Plegacy,docker,integration-tests", ...only(testModules, alone), "-nsu", "-DskipTests"],
+      "failsafe");
+    if (tests.code !== 0) {
+      return { problem: `The modules of the functional tests: ${problemWithBuild(tests, [])}`, log, checks, notRun };
+    }
+  }
   for (const { module, select } of functionalTests) {
     say(`Verify: functional test ${select}…`);
-    const args = functionalTestArgs({ module, select });
+    const args = functionalTestArgs({ module, select }, { alone });
     // The reports of another functional test are still in its module, and say nothing about this one.
-    let result = await build(args, "failsafe", module);
+    let result = await withDownloads({ name, build: () => build(args, "failsafe", module),
+      say: (text) => say(`Verify: ${text}`) }, runner);
     let red = problemWithBuild(result, []);
-    const obstacle = red && withoutDocker(result.output);
+    const obstacle = red && obstacleIn(result);
     if (obstacle) {
       notRun.push(select);
       checks.push(`Functional test ${select} could not run here: ${obstacle}`);
@@ -336,9 +427,23 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
       result = await build(args, "failsafe", module);
       red = problemWithBuild(result, []);
     }
-    if (red) return { problem: `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`, log, checks, notRun };
+    if (red) {
+      const problem = `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`;
+      const tests = result.reports.filter(failed).map(describe);
+      if (testModules.length > 0 || tests.length === 0) return { problem, log, checks, notRun };
+      unsure.push({ module, select, problem, tests,
+        passed: result.reports.filter(({ state }) => state === "passed").length });
+      continue;
+    }
     checks.push(`Functional test ${select} passes${tries > 1 ? " on the second try only" : ""} (${
       result.reports.length} tests).`);
   }
-  return { log, checks, notRun };
+  if (users && alone) {
+    say(`Verify: ${users}…`);
+    const { log: added, ...used } = await buildDependents(name, dependents.first, runner);
+    log += added;
+    if (used.red.length > 0 || used.fails) return { log, checks, notRun, red: unsure, used };
+    checks.push(`Without a change in them, ${used.count} unit tests pass in ${users}.`);
+  }
+  return { log, checks, notRun, red: unsure };
 }

@@ -147,15 +147,19 @@ test("the model is named as in the log of its session", () => {
 });
 
 test("the session gets what was run and measured", async () => {
-  const text = await publishPrompt({ key: "BLOG-1", title: "Bug", type: "Bug", modules: ["ui"],
+  const facts = { key: "BLOG-1", title: "Bug", type: "Bug", modules: ["ui"],
     checks: ["Build passes."], commitDoes: ["Changes"], model: "Claude Opus 5.6",
     proof: [{ class: "a.B", method: "c" }],
     fix: { change: "Changes", effect: "Works", watchOut: [], changedTests: [],
-      functionalTests: [{ module: "it", select: "AllIT$X" }] } });
-  const { commands, provenBy, pullRequest, writtenBy } = JSON.parse(/^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(text)[1]);
+      functionalTests: [{ module: "it", select: "AllIT$X" }] } };
+  const dataOf = async (more) =>
+    JSON.parse(/^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(await publishPrompt({ ...facts, ...more }))[1]);
+  const { commands, provenBy, pullRequest, writtenBy } = await dataOf();
   assert.deepEqual([provenBy, pullRequest, writtenBy], [["a.B#c"], "", "Claude Opus 5.6"]);
   assert.match(commands[0], /-pl ui -am$/);
   assert.match(commands[1], /-pl it -am '-Dit\.test=AllIT\$X'$/);
+  assert.match((await dataOf({ alone: true, testModules: ["objects", "it"] })).commands.join("\n"),
+    /-pl ui\n.*-pl objects,it '-Dit\.test=/);
 });
 
 test("texts without the title, the AI attribution or a body, or that notify someone, do not go out", () => {

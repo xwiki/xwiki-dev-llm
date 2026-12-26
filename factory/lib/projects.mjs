@@ -63,9 +63,8 @@ export function findRepository(key, config, root, search = searchRepositories) {
   return next;
 }
 
-async function find(key, { repositories, notYet = {} }, root, search) {
+async function find(key, { repositories }, root, search) {
   const [project] = key.split("-");
-  if (notYet[project]) throw new Error(`The factory does not take the issues of ${project}: ${notYet[project]}`);
   const known = repositories[project] ?? (await foundRepositories(root))[project];
   if (known) return known;
   const found = await search(project);

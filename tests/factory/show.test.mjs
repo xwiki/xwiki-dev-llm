@@ -93,7 +93,7 @@ test("the session is told of the defects that the author of the fix supposes, to
 });
 
 /** Plays the steps of the set-up: `results` holds what each one gives, by its first argument. */
-function sites(results = {}, repository = "xwiki-contrib/application-blog") {
+function sites(results = {}, repository = "xwiki-contrib/application-blog", modules = undefined) {
   const steps = [];
   const runner = async (program, args) => {
     const [step, ...rest] = args.slice(args.indexOf("factory") + 1);
@@ -101,7 +101,7 @@ function sites(results = {}, repository = "xwiki-contrib/application-blog") {
     const stdout = step === "version" ? "14.10.20\n" : "";
     return { code: 0, stderr: "", ...results[step], stdout: Buffer.from(results[step]?.stdout ?? stdout) };
   };
-  return { steps, start: (patch = Buffer.from("fix")) => startSites("box", patch, repository, runner) };
+  return { steps, start: (patch = Buffer.from("fix")) => startSites("box", patch, repository, modules, runner) };
 }
 
 test("the fix is put on the code between the two builds, and each XWiki gets its own", async () => {
@@ -127,6 +127,11 @@ test("a build of XWiki's own modules takes the place of theirs before XWiki star
   assert.equal(await start(), "19.0.0-SNAPSHOT");
   assert.deepEqual(steps.slice(-5), ["replace before", "replace after", "serve 8080 8081", "install before 8080 part",
     "install after 8081 part"]);
+  // Of a big repository, only what the fix needs is built.
+  const some = sites(results, "xwiki/xwiki-platform", ["a", "b"]);
+  await some.start();
+  assert.deepEqual(some.steps.filter((step) => step.startsWith("build")).map((step) => step.split(" ").slice(2)),
+    [["before", "a,b"], ["after", "a,b"]]);
   await assert.rejects(sites({ ...results, replace: { stdout: "0\n" } }, "xwiki/xwiki-rendering").start(),
     /XWiki has none of the modules/);
 });
