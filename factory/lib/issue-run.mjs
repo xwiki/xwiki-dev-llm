@@ -80,7 +80,7 @@ import {
 } from "./triage.mjs";
 import {
   addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, judgeDependents, judgeFunctional,
-  olderClasses, problemWithFix, problemWithNames, buildDependents, redWithout,
+  olderClasses, problemWithFix, problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout,
   raisedRisk, releasedContent, runsByItself, testFiles, verify, weakened,
 } from "./verify.mjs";
 import {
@@ -635,7 +635,7 @@ async function fix({ term, record, config }, outside) {
     // Whatever comes next takes it from the answer.
     answer.functionalTests = withBrowserTests(answer.functionalTests, reproduced.tests);
     const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data),
-      testsOnly: onlyTests(data) })
+      testsOnly: onlyTests(data) }) ?? problemWithNewBrowserTests(changes, reproduced.tests)
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
     if (moved || proofChanged(changes, proven) || proofIn(changes).length > proven.length) {

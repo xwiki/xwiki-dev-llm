@@ -184,13 +184,29 @@ function newMethods({ added, removed }) {
 }
 
 /**
+ * Why the browser tests that a fix adds cannot all be checked without it; undefined when they can: only the classes of
+ * the browser tests of the bug, in `proven`, run there.
+ */
+export function problemWithNewBrowserTests(changes, proven) {
+  const names = proven.filter(inBrowser).map((test) => `/${fileNameOf(test)}`);
+  const other = names.length > 0 && changes.find((change) => isFunctional(change.path)
+    && /IT\.java$/.test(change.path) && !names.some((name) => change.path.endsWith(name))
+    && newMethods(change).length > 0);
+  return other ? `You added a test with a browser in ${other.path}, where the factory does not run it without the fix. `
+    + "Put it in the class of the Reproduce test." : undefined;
+}
+
+/** The file that holds a browser test, whose class can be nested in the suite that runs it. */
+const fileNameOf = (test) => `${test.class.split(/[.$]/).at(-1).replace(/^Nested/, "")}.java`;
+
+/**
  * What else a change does to the browser tests in the classes of `proven`, named as in the reports: the methods that
  * it `added`, and the classes that it `corrected`.
  */
 export function browserTestsBeside(changes, proven) {
   const own = proven.filter(inBrowser);
   const fileOf = (test) => changes.find(({ path }) => path.startsWith(`${test.module}/`)
-    && path.endsWith(`/${test.class.split(/[.$]/).at(-1).replace(/^Nested/, "")}.java`));
+    && path.endsWith(`/${fileNameOf(test)}`));
   const classes = own.filter((test, i) => own.findIndex((one) => one.class === test.class) === i);
   return {
     added: classes.flatMap((test) => newMethods(fileOf(test) ?? { added: [], removed: [] })

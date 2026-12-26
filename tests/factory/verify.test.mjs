@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
   addedTests, browserTestsBeside, checkNewTests, functionalContent, judgeDependents, judgeFunctional, olderClasses,
-  problemWithBuild,
+  problemWithBuild, problemWithNewBrowserTests,
   problemWithFix, problemWithNames, raisedRisk, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
@@ -311,6 +311,11 @@ test("the browser tests added or corrected beside that of the bug are found", ()
   const it = change(IT, { added: ["    void height(TestUtils setup)", "    void width(TestUtils setup)"] });
   assert.deepEqual(browserTestsBeside([PAGE, it], [own]),
     { added: [{ class: own.class, method: "width" }], corrected: [{ class: own.class }] });
+  // Another class does not run without the fix.
+  const other = { ...it, path: IT.replace("BlogCategoriesIT", "OtherIT") };
+  assert.equal(problemWithNewBrowserTests([PAGE, it, { ...other, added: ["    // Fixed"] }], [own]), undefined);
+  assert.match(problemWithNewBrowserTests([it, other], [own]), /OtherIT\.java, where .* without the fix/);
+  assert.equal(problemWithNewBrowserTests([other], [{ module: "ui", class: "a.B", method: "c" }]), undefined);
   assert.deepEqual(browserTestsBeside([{ ...it, status: "A" }], [own]).corrected, []);
   assert.deepEqual(browserTestsBeside([it], [{ module: "ui", class: "a.B", method: "c" }]),
     { added: [], corrected: [] });
