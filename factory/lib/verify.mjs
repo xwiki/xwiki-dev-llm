@@ -184,8 +184,11 @@ export function addedTests(changes, proven) {
   return changes.flatMap(({ path, status, added, removed }) => {
     const name = /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".");
     if (!name || status === "D" || isFunctional(path)) return [];
-    const older = methodsOf(removed);
-    return [...new Set(methodsOf(added))].filter((method) => !older.includes(method))
+    const [older, newer] = [methodsOf(removed), methodsOf(added)];
+    const times = (methods, method) => methods.filter((one) => one === method).length;
+    // One that is there as often as before only changed its signature. Once more, and it is an overload. The
+    // reports do not tell overloads apart: they are judged together.
+    return [...new Set(newer)].filter((method) => times(newer, method) > times(older, method))
       .map((method) => ({ class: name, method }));
   }).filter((test) => !proven.some(({ class: name, method }) => name.split("$")[0] === test.class
     && method === test.method));

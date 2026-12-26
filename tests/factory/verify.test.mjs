@@ -196,6 +196,9 @@ test("a test whose signature changed is not a new one", () => {
   const lines = { removed: ["    void one(String a) throws Exception"],
     added: ["    void one(String a, String b) throws Exception", "    void two()"] };
   assert.deepEqual(addedTests([change("ui/src/test/java/a/B.java", lines)], []), [{ class: "a.B", method: "two" }]);
+  lines.added.push("    void one(int a)");
+  assert.deepEqual(addedTests([change("ui/src/test/java/a/B.java", lines)], []).map(({ method }) => method),
+    ["one", "two"]);
 });
 
 test("each new test must fail without the fix, or say what it keeps", async () => {
