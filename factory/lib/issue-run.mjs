@@ -442,18 +442,22 @@ async function fix({ term, record, config }, outside) {
   // The main branch may not have the bug any more.
   let moved = Boolean(sent?.onto);
   /**
-   * Proves the bug again, on the unfixed code, when that code or the file of its test changed. Resolves to the problem,
-   * if any.
+   * Proves the bug again, on the unfixed code, when that code or the file of its test changed. Resolves to what is
+   * wrong, if anything: a problem for the session, or what stops the stage.
    */
   const proveAgain = async ({ base, patch, changes, round }) => {
     const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
     term.step("Fix: checking that the test of the bug still fails without the fix…");
-    const { problem } = await inCleanSandbox({ record, folder, url, patch: tests, logName: `fix-red-${round}.log` },
+    const logName = `fix-red-${round}.log`;
+    const { problem, passed } = await inCleanSandbox({ record, folder, url, patch: tests, logName },
       (clean) => outside.checkRed(clean, reproduced.tests,
         [...addedTests(changes, reproduced.tests), ...olderClasses(proven)]), outside);
+    if (problem && passed && moved && !proofChanged(changes, proven)) {
+      return { stop: `The main branch does not seem to have the bug any more: ${problem} Someone may have fixed it.` };
+    }
     if (problem) {
-      return `${moved ? "On the main branch as it is now, the Reproduce test"
-        : "You changed the file of the Reproduce test, and it"} no longer proves the bug. ${problem}`;
+      return { problem: `${moved ? "On the main branch as it is now, the Reproduce test"
+        : "You changed the file of the Reproduce test, and it"} no longer proves the bug. ${problem}` };
     }
     moved = false;
     await writeFile(record.path("reproduce.patch"), tests);
@@ -480,9 +484,12 @@ async function fix({ term, record, config }, outside) {
       return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
     }
     const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data) })
-      ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes })
-      ?? (moved || proofChanged(changes, proven) ? await proveAgain({ base, patch, changes, round }) : undefined);
+      ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
+    if (moved || proofChanged(changes, proven)) {
+      const wrong = await proveAgain({ base, patch, changes, round });
+      if (wrong) return wrong;
+    }
     const hasPom = (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
     const tests = addedTests(changes, reproduced.tests);
     let without = {};
@@ -1126,7 +1133,10 @@ async function writeUp({ term, record, config }, outside) {
   return true;
 }
 
-/** Publishes the approved fix, once the operator agrees to the texts. Resolves to "sent", "later" or "back". */
+/**
+ * Publishes the approved fix, once the operator agrees to the texts. Resolves to "sent", "later", "back", or
+ * "conflict" when it no longer merges into the main branch.
+ */
 async function publish({ term, record, config }, outside) {
   const { data } = record;
   const repository = config.repositories[data.key.split("-")[0]];

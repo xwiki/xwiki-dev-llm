@@ -1747,12 +1747,21 @@ test("a fix that conflicts with the main branch is merged with it, proven and re
 });
 
 test("a bug that the main branch no longer has stops the fix", async () => {
-  const gone = { problem: "It passes.", failures: [], log: "" };
-  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1", "2", "3", "4", "5"],
-    verdicts: [RED, gone, gone, gone, gone, gone] });
+  const gone = { problem: "It passes.", passed: true, failures: [], log: "" };
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1"],
+    verdicts: [RED, gone] });
   assert.equal(await go(), 3);
-  assert.match(seen.prompts.at(-1), /On the main branch as it is now, the Reproduce test no longer proves the bug/);
+  assert.ok(seen.said.some((text) => /does not seem to have the bug any more: It passes/.test(text)));
   assert.equal(seen.published.length, 0);
+});
+
+test("a test of the bug that no longer builds on the main branch goes back to the session", async () => {
+  const broken = { problem: "It does not compile.", failures: [], log: "" };
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1", "2"],
+    verdicts: [RED, broken, RED], reviews: ["a", "a"], publishes: ["p", "p"] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.prompts.some((text) =>
+    /On the main branch as it is now, the Reproduce test no longer proves the bug/.test(text)));
 });
 
 test("a conflict of the open pull request is solved without waiting for its checks", async () => {

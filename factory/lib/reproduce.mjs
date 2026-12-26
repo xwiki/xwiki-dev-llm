@@ -62,7 +62,10 @@ export function judgeRed(tests, { code, reports, output }, others = []) {
         + `${error.type}: ${error.message}` };
     }
     const failed = results.find(({ state }) => state === "failed");
-    if (!failed) return { problem: `${named(test)} does not fail on today's code: it ${results[0].state}.` };
+    if (!failed) {
+      const [{ state }] = results;
+      return { problem: `${named(test)} does not fail on today's code: it ${state}.`, passed: state === "passed" };
+    }
     failures.push({ test: named(test), message: failed.message });
   }
   const unexpected = reports.filter((result) => ["failed", "error"].includes(result.state)
@@ -87,7 +90,7 @@ export async function checkRed(name, tests, others = [], runner = run) {
   const alone = await build(`-Dtest=${only}`, "-Dsurefire.failIfNoSpecifiedTests=false");
   const second = judgeRed(tests, alone);
   const log = `${all.output}\n\n===== Alone =====\n\n${alone.output}`;
-  return second.problem ? { problem: `On a second run, alone: ${second.problem}`, log } : { ...second, log };
+  return second.problem ? { ...second, problem: `On a second run, alone: ${second.problem}`, log } : { ...second, log };
 }
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
