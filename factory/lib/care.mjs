@@ -39,6 +39,19 @@ export const careAnswer = (most) => object({
   }), most),
 });
 
+/** What the second session answers: with the texts of an issue that must say something else, empty otherwise. */
+const CARE_CHECK = object({ checks: { type: "array", items: object({
+  ...CHECK_ANSWER.properties.checks.items.properties,
+  issue: object({ title: NEW_ISSUE.properties.title, description: NEW_ISSUE.properties.description }),
+}) } });
+
+/** The finding with what the second session said of it, and its issue as that session corrected it. */
+function withCheck(finding, { issue: { title, description }, ...check }) {
+  const right = { ...title.trim() ? { title: oneLine(title, 255) } : {},
+    ...description.trim() ? { description: description.trim() } : {} };
+  return { ...finding, issue: { ...finding.issue, ...right }, check };
+}
+
 const started = /^\d{4}-\d\d-\d\dT[\d-]+Z$/;
 const folderOf = (root, name) => {
   if (!started.test(name)) throw new Error("There is no such care run");
@@ -125,9 +138,9 @@ export async function careRun({ root, config, key, kind }, outside) {
         await keepPictures(join(folder, "shots"), pictures);
         const numbered = answer.findings.map((one, i) => ({ number: i + 1, ...one }));
         const { answer: { checks } } = await inTurn(root, async () => askSession({ ...context, limits: limits.check,
-          file: "check", schema: CHECK_ANSWER, prompt: `${await rules("care-check")}\n${asData(numbered)}`,
+          file: "check", schema: CARE_CHECK, prompt: `${await rules("care-check")}\n${asData(numbered)}`,
           problemWith: (found) => problemWithChecks(found, numbered.length) }, outside));
-        care.findings = numbered.map((one) => ({ ...one, check: checks.find(({ number }) => number === one.number) }));
+        care.findings = numbered.map((one) => withCheck(one, checks.find(({ number }) => number === one.number)));
       }
       care.ended = new Date(outside.now()).toISOString();
     } catch (error) {

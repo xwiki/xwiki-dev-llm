@@ -8,4 +8,4 @@ Answer each finding once, by its `number`. `verdict` is:
 - `refuted`: something shows that it is wrong, or it is not worth an issue;
 - `unsure`: you could not tell.
 
-`why` says in one to three sentences what you did and what it showed. When the problem is real but its explanation or its scope is not right, confirm it and say so in `better`, which is empty otherwise.
+`why` says in one to three sentences what you did and what it showed. When the problem is real but its explanation or its scope is not right, confirm it and say so in `better`, which is empty otherwise. Then correct in `issue` the `title` or the `description` of its issue that would be wrong, whole and in the same syntax: the person creates the issue from them. Leave empty what is right.

@@ -92,7 +92,7 @@ export function drawCare(root, { kinds, projects, caring, problem, canFile, done
     shows.open = opened.has(shows.id);
     const node = el("details", [
       el("summary", title.replaceAll("`", "") + state), el("p", why), image && el("figure", [image]),
-      ...explain(VERDICTS[check.verdict], check.why), ...explain("What it says otherwise", check.better),
+      ...explain(VERDICTS[check.verdict], check.why), ...explain("What it corrected", check.better),
       ...explain("Size of the change", SIZES[size]), shows, ...decide(started, one),
     ].filter(Boolean));
     node.id = `${started} ${number}`;

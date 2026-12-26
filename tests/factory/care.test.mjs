@@ -14,7 +14,7 @@ const finding = (title, more = {}) => ({ title, why: "Users lose data", proof: "
     components: [] }, ...more });
 const found = (...findings) => ({ looked: [{ what: "A", result: "Fine" }], notLooked: ["B"], findings });
 const checked = (...verdicts) => ({ checks: verdicts.map((verdict, i) =>
-  ({ number: i + 1, verdict, why: "Did it again", better: "" })) });
+  ({ number: i + 1, verdict, why: "Did it again", better: "", issue: { title: "", description: "" } })) });
 
 let root;
 beforeEach(() => {
@@ -69,6 +69,14 @@ test("what a session finds is checked by another one, and both are kept", async 
   assert.equal(outside.seen.asked[1].resume, undefined);
   assert.deepEqual(await readCare(root), [care]);
   assert.equal(existsSync(join(root, "care", "2026-12-26T10-00-00-000Z", "checkout")), false);
+});
+
+test("the issue has the texts as the second session corrected them", async () => {
+  const { checks: [check] } = checked("confirmed");
+  const answer = { checks: [{ ...check, better: "The panel too", issue: { title: "Both", description: "" } }] };
+  const { findings: [{ issue, check: kept }] } = await go(world([found(finding("One")), answer]));
+  assert.deepEqual([issue.title, issue.description, issue.type], ["Both", "D", "Bug"]);
+  assert.deepEqual([kept.better, kept.issue], ["The panel too", undefined]);
 });
 
 test("the next run knows what was found, what was dropped and what was not looked at", async () => {

@@ -52,6 +52,7 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
 #care form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 20px; }
 #care form label { margin: 0; }
 #care input[id^="title-"] { width: 100%; }
+#care img { display: block; max-width: 100%; }
 #care .actions { margin: 12px 0; }
 .ended { list-style: none; padding: 0; max-width: none; }
 .ended li { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 10px 0;
