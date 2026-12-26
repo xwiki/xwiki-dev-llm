@@ -17,8 +17,12 @@ Whether a change needs a topic at all: `kb/processes/forum-agreement.md`.
   - `vote` — a formal decision. Its rules (who votes, minimum duration, veto, posting the result)
     are on [Committership](https://dev.xwiki.org/xwiki/bin/view/Community/Committership#HVoting):
     read them there before drafting a vote rather than recalling them.
+- **`documentation`** — add it *alongside* the type tag whenever the topic is about writing or
+  changing documentation: a page of xwiki.org's documentation, the Documentation Guide, the
+  Documentation application, or a fix that consists in editing any of them. On the developer's own
+  draft, suggest it and let them decide.
 - **Title**: the subject alone. **Never a type prefix** (`[Brainstorming]`, `Proposal:`, `[VOTE]`):
-  the tag already says it. Pass the tag in the tool's `tags` parameter.
+  the tag already says it. Pass the tags in the tool's `tags` parameter.
 
 ## Body
 
@@ -37,8 +41,8 @@ It posts under the developer's account. Before any create or edit call, show the
 
 ```
 Category: Development
-Tags:     brainstorming
-Title:    Committing an AGENTS.md in our repos
+Tags:     proposal, documentation
+Title:    Only list non-redundant versions in the {{version since}} macro
 Body:     <the full text>
 ```
 
