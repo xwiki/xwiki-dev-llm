@@ -34,6 +34,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
+    [data.stages.fix.result.checked?.notRun?.length > 0, "A functional test that covers it could not run."],
   ].filter(([applies]) => applies).map(([, why]) => why);
 }
 

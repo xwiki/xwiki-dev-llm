@@ -263,10 +263,12 @@ export const functionalTestArgs = ({ module, select }, { offline = true } = {}) 
 
 /**
  * Runs the checks in the sandbox `name`, the cheapest first, and stops at the first that is red. Resolves to
- * `{ log, checks }`, plus `problem` when one is. A functional test gets a second chance, and the check then says so.
+ * `{ log, checks, notRun }`, plus `problem` when one is. A functional test gets a second chance, and the check then
+ * says so. `notRun` are the functional tests that say nothing about the fix, as a Docker image is missing here.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say }, runner = run) {
   const checks = [];
+  const notRun = [];
   let log = "";
   const build = async (args, reports, module) => {
     const result = await maven(name, CHECKOUT, args, reports, runner, module);
@@ -277,7 +279,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
   say("Verify: build, unit tests and quality checks…");
   const unit = await build(["-Plegacy,quality", ...target], "surefire");
   const problem = problemWithBuild(unit, proofTests);
-  if (problem) return { problem, log, checks };
+  if (problem) return { problem, log, checks, notRun };
   checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass, the new ones included.`);
 
   for (const { module, select } of functionalTests) {
@@ -286,6 +288,13 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
     // The reports of another functional test are still in its module, and say nothing about this one.
     let result = await build(args, "failsafe", module);
     let red = problemWithBuild(result, []);
+    const image = red && /failed to resolve reference \\?"([^"\\]+)/.exec(result.output)?.[1];
+    if (image) {
+      notRun.push(select);
+      checks.push(`Functional test ${select} could not run here: it needs the Docker image ${
+        image.replace(/^docker\.io\//, "")}, which is not in \`images\` in factory/config.json.`);
+      continue;
+    }
     let tries = 1;
     // Nothing ran: it would be the same again.
     if (red && !/No tests were executed!/.test(result.output)) {
@@ -294,9 +303,9 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
       result = await build(args, "failsafe", module);
       red = problemWithBuild(result, []);
     }
-    if (red) return { problem: `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`, log, checks };
+    if (red) return { problem: `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`, log, checks, notRun };
     checks.push(`Functional test ${select} passes${tries > 1 ? " on the second try only" : ""} (${
       result.reports.length} tests).`);
   }
-  return { log, checks };
+  return { log, checks, notRun };
 }

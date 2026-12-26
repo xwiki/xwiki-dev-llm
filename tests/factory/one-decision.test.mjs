@@ -30,5 +30,8 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   assert.match(why([older]).join(), /an existing test/);
   assert.deepEqual(why([{ ...older, grows: true }, { ...older, status: "A" }]), []);
   assert.match(why([], { raised: [{ kinds: ["api"], why: "New method" }] }).join(), /high-risk/);
+  const { stages, ...more } = data();
+  const notRun = { ...stages, fix: { result: { ...stages.fix.result, checked: { notRun: ["AIT"] } } } };
+  assert.match(why([], { ...more, stages: notRun }).join(), /could not run/);
   assert.match(why([], { respond: { replies: [{}] } }).join(), /replies/);
 });
