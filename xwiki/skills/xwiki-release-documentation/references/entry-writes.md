@@ -44,19 +44,18 @@ does not exist until the POST allocates it. So:
    ```
 
 3. Set `screenshots`. The wiki's Release Notes Application decides how:
-   - **2.7 (what xwiki.org runs at the time of writing)** has no update endpoint, so write the
-     property of the entry's `ReleaseNotes.Code.Change.ChangeClass` object through generic object
-     REST (`xwiki-rest-api`). The stored value is the names joined by `,` with no space:
+   - **2.8 and later** have `PUT $RN/XWiki/<version>/changes/<entry>`, `<entry>` being the
+     `Entry###` segment of `reference` (also returned as `entry`). It *replaces*: send the change
+     the POST answered, with `screenshots` added as a JSON array.
+   - **2.7** has no update endpoint, so write the property of the entry's
+     `ReleaseNotes.Code.Change.ChangeClass` object through generic object REST (`xwiki-rest-api`).
+     The stored value is the names joined by `,` with no space:
 
      ```
      curl -s -H "Authorization: Basic $AUTH" -H "XWiki-Form-Token: $TOKEN" \
        -H 'Content-Type: text/plain' -X PUT --data-binary '<name1>,<name2>' \
        "$ENTRY/objects/ReleaseNotes.Code.Change.ChangeClass/0/properties/screenshots"
      ```
-
-   - **2.8 and later** have `PUT $RN/XWiki/<version>/changes/<entry>`, `<entry>` being the
-     `Entry###` segment of `reference` (also returned as `entry`). It *replaces*: send the change
-     the POST answered, with `screenshots` added as a JSON array.
 
    `GET $RN/XWiki/<version>/changes/<entry>` answering `404` on the change just created means 2.7.
    Either way, read the change back and check `screenshots` — a property write can answer success

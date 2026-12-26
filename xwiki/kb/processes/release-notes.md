@@ -166,15 +166,14 @@ Behaviour worth knowing before writing a client:
   Filters: `audience`, `category`, `importance` (comma-separated, names or numbers),
   `containsScreenshots`.
 - `POST …/changes` on a version with no release note answers `404`.
-- **In 2.7 there is no update endpoint** — the resources carry `GET` and `POST` only, so a change is
-  written once and anything set afterwards (notably `screenshots`, whose names must already be
-  attached to a page that does not exist until the POST allocates it) goes through the generic XWiki
-  object REST API against the page in `reference`. `GET` and `PUT` on one release note and on one
-  change were added after 2.7, and a `PUT` *replaces*: a property the request omits is emptied, so
-  send back what the creation answered with the new values added. **Check which version the wiki
-  runs before relying on the `PUT`** — `GET …/changes/<entry>` answering 404 on a change that exists
-  means it is older. Either way, never pre-create an entry page to work around the ordering: a page
-  sitting at the next `Entry###` corrupts the allocation.
+- **`GET` and `PUT` on one release note and on one change exist since 2.8** (2.7 has `GET` and
+  `POST` only). A `PUT` *replaces*: a property the request omits is emptied, so send back what the
+  creation answered with the new values added. On 2.7 a change is written once, and anything set
+  afterwards (notably `screenshots`, whose names must already be attached to a page that does not
+  exist until the POST allocates it) goes through the generic XWiki object REST API against the
+  page in `reference`. `verify:` the wiki's version — `GET …/changes/<entry>` answering 404 on a
+  change that exists means 2.7. Either way, never pre-create an entry page to work around the
+  ordering: a page sitting at the next `Entry###` corrupts the allocation.
 - Failures answer `{message, reference}`: `409` exists, `401` (guest) or `403` (logged in) not
   allowed, `404` no such release note, `400` unusable, `500` wiki failure.
 
