@@ -4,8 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkReady, describeReady, testsOf, trackerOf } from "../../factory/lib/ready.mjs";
-import { chooseJava } from "../../factory/lib/template.mjs";
+import { findRepository, searchRepositories, trackerOf } from "../../factory/lib/projects.mjs";
+import { checkReady, describeReady } from "../../factory/lib/ready.mjs";
+import { chooseJava, firstTest, testsOf } from "../../factory/lib/template.mjs";
 
 const JIRA_ID = "<properties><xwiki.issueManagement.jira.id>FAQ</xwiki.issueManagement.jira.id></properties>";
 const FUNCTIONAL = "faq-test/faq-test-docker/src/test/it/org/xwiki/contrib/faq/test/ui";
@@ -32,28 +33,27 @@ test("the project of the issues is read in the pom.xml, as each extension writes
 test("the functional tests are told from the unit ones, each with its module", () => {
   assert.deepEqual(testsOf(["src/test/java/a/ATest.java", "b/src/test/java/a/Mock.java", "src/test/it/a/BIT.java"]),
     { unit: 1, functional: [{ module: ".", name: "BIT" }] });
+  assert.deepEqual(firstTest([{ module: "a", name: "AIT" }]), { module: "a", select: "AIT" });
+  const suite = [{ module: "a", name: "AIT" }, { module: "b", name: "AllIT" }, { module: "b", name: "BIT" }];
+  assert.deepEqual(firstTest(suite), { module: "b", select: "AllIT$NestedBIT" });
+  assert.equal(firstTest([]), undefined);
 });
 
-test("a repository that has all it needs comes with what to add", async () => {
+test("a repository that has all it needs can be used at once", async () => {
   const ready = await check();
-  assert.deepEqual(ready.add, { repositories: { FAQ: "xwiki-contrib/application-faq" }, templateTests: { FAQ: {
-    module: "faq-test/faq-test-docker", select: "AllIT$NestedFAQIT" } } });
+  assert.ok(ready.ready);
   assert.match(describeReady(ready).join("\n"), /2 open bugs that nobody has, 1 unit test and 2 functional tests/);
 });
 
-test("without its issues in JIRA it cannot be added, and the rest only lowers what to expect", async () => {
+test("without its issues in JIRA it cannot be used, and the rest only lowers what to expect", async () => {
   const elsewhere = await check({ pom: async () => "<project/>" });
-  assert.equal(elsewhere.add, undefined);
+  assert.equal(elsewhere.ready, false);
   assert.match(describeReady(elsewhere).join("\n"), /✕ Issues in JIRA: its pom.xml gives no tracker[^]*cannot take/);
   const poor = await check({ paths: async () => ["pom.xml"], openIssues: async () => [],
     buildSummaries: async () => [{ building: false, result: "FAILURE" }] });
-  assert.deepEqual(poor.add, { repositories: { FAQ: "xwiki-contrib/application-faq" } });
+  assert.ok(poor.ready);
   assert.deepEqual(poor.needs.filter(({ ok }) => !ok).map(({ name }) => name),
     ["Bugs that nobody has", "Green on CI", "Unit tests", "Functional tests"]);
-  const core = await check({ pom: async () =>
-    `<parent><version>19.0.0-SNAPSHOT</version></parent>${JIRA_ID}` });
-  assert.equal(core.add, undefined);
-  assert.match(describeReady(core).join("\n"), /19\.0\.0-SNAPSHOT is only on nexus-snapshots/);
   const missing = async () => {
     throw new Error("JIRA answered 404");
   };
@@ -73,9 +73,9 @@ test("a JIRA that does not answer says nothing of the repository", async () => {
     throw new Error("JIRA answered 503");
   };
   await assert.rejects(check({ readProject: down }), /503/);
-  const { found, add } = await check({ openIssues: down });
+  const { found, ready } = await check({ openIssues: down });
   assert.doesNotMatch(found, /open bug/);
-  assert.ok(add);
+  assert.ok(ready);
 });
 
 test("the Java of a project is the one its pom.xml asks for, or that of its XWiki before 16.0", () => {
@@ -96,5 +96,36 @@ test("the Java of a project is the one its pom.xml asks for, or that of its XWik
     assert.match(choose({ "xwiki.java.version": "21" }), /has no Java 21/);
   } finally {
     rmSync(home, { recursive: true });
+  }
+});
+
+test("the repository of an issue is the one whose root pom.xml names its project, and is searched once", async () => {
+  const root = mkdtempSync(join(tmpdir(), "factory-projects-"));
+  const figure = "<xwiki.issueManagement.url>https://jira.xwiki.org/browse/XFIGURE</xwiki.issueManagement.url>";
+  const poms = { "xwiki-contrib/figure": figure, "xwiki-contrib/other": `${JIRA_ID}<!-- XFIGURE -->`,
+    "xwiki-contrib/old": figure };
+  const items = [...Object.keys(poms).map((name) => ({ path: "pom.xml", repository: { full_name: name } })),
+    { path: "sub/pom.xml", repository: { full_name: "xwiki-contrib/else" } },
+    { path: "pom.xml", repository: { full_name: "xwiki/figure-ghsa-1", private: true } }];
+  let searches = 0;
+  const runner = async (_, args) => {
+    const [, name, file] = /^repos\/([^/]+\/[^/]+)(\/contents)?/.exec(args[1]) ?? [];
+    if (!name) searches += 1;
+    const answer = !name ? { items } : file ? { content: Buffer.from(poms[name]).toString("base64") }
+      : { archived: name.endsWith("/old") };
+    return { code: 0, stdout: Buffer.from(JSON.stringify(answer)), stderr: "" };
+  };
+  const find = (key, config) => findRepository(key, { repositories: { BLOG: "x/blog" }, ...config }, root,
+    (project) => searchRepositories(project, runner));
+  try {
+    assert.equal(await find("BLOG-1"), "x/blog");
+    assert.equal(searches, 0);
+    assert.deepEqual(await Promise.all([find("XFIGURE-3"), find("XFIGURE-4")]),
+      ["xwiki-contrib/figure", "xwiki-contrib/figure"]);
+    assert.equal(searches, 1);
+    await assert.rejects(find("NONE-1"), /No repository of xwiki or xwiki-contrib names the project NONE/);
+    await assert.rejects(find("XWIKI-1", { notYet: { XWIKI: "too long" } }), /issues of XWIKI: too long/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

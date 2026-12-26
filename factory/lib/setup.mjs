@@ -89,14 +89,14 @@ async function github(runner) {
  * What the factory needs, each as `{ name, ok, optional, detail, todo }`: `detail` says what is missing, `todo` how to
  * get it, and the factory works without what is `optional`.
  */
-export async function checkSetup(config, { runner = run, env = process.env, memory = totalmem() } = {}) {
+export async function checkSetup({ runner = run, env = process.env, memory = totalmem() } = {}) {
   const boxes = await sandboxes(runner);
   // Nothing can be asked to one that does not work: the rest of the list comes once it does.
   const works = boxes.every(({ ok }) => ok);
   const [open, login, git, docker] = await Promise.all([works ? closed(runner) : [],
     works ? claude(runner).then((one) => [one]) : [], github(runner),
     ask(runner, "docker", ["info", "--format", "{{.ServerVersion}}"])]);
-  const template = await templateName(config);
+  const template = await templateName();
   const saved = works && await hasTemplate(template, runner).catch(() => undefined);
   const gigabytes = Math.round(memory / 1024 ** 3);
   return [

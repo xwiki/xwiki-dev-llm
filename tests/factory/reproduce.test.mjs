@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readReports } from "../../factory/lib/maven.mjs";
 import { checkRed, judgeRed, problemWithFiles } from "../../factory/lib/reproduce.mjs";
-import { checkDigest, templateName } from "../../factory/lib/template.mjs";
+import { checkDigest, failuresOf, leftOut, templateName } from "../../factory/lib/template.mjs";
 
 const CLASS = "org.xwiki.contrib.blog.ManageCategoriesPageTest";
 const TEST = { module: "application-blog-ui", class: CLASS, method: "delete" };
@@ -106,11 +106,19 @@ test("the new test runs twice: with the others, then alone", async () => {
 });
 
 test("the template's name follows what it is made from, and a wrong download is refused", async () => {
-  const blog = { repositories: { BLOG: "xwiki-contrib/application-blog" } };
-  assert.match(await templateName(blog), /^xwiki-factory:[\da-f]{12}$/);
-  assert.equal(await templateName(blog), await templateName({ ...blog, run: {} }));
-  assert.notEqual(await templateName(blog), await templateName({ repositories: { JIRA: "xwiki-contrib/jira" } }));
+  assert.match(await templateName(), /^xwiki-factory:[\da-f]{12}$/);
+  assert.match(await templateName("xwiki-contrib/jira"), /^xwiki-factory:jira-[\da-f]{12}$/);
+  assert.notEqual(await templateName("xwiki-contrib/jira"), await templateName("xwiki/jira"));
   assert.throws(() => checkDigest("java", Buffer.from("x"), "00"), /java has the SHA-256 2d711642b726/);
+});
+
+test("a test that fails without any change is left out, with all its parameters", () => {
+  const one = (method, state) => ({ class: "a.b.HTTPTest", method, state });
+  const red = failuresOf([one("proxy", "failed"), one("get", "passed"), one("all(String)[1]", "error"),
+    one("all(String)[2]", "error"), one("old", "skipped")]);
+  assert.deepEqual(red, ["a.b.HTTPTest#proxy", "a.b.HTTPTest#all"]);
+  // Surefire no longer leaves out the nested classes by itself once it has a list.
+  assert.equal(leftOut(red), "**/*$*\na/b/HTTPTest.java#proxy\na/b/HTTPTest.java#all\n");
 });
 
 test("another new test may fail too, but no other one", () => {

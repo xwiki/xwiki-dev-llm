@@ -9,8 +9,10 @@ FLAVOR=xwiki-platform-distribution-flavor-jetty-hsqldb
 case "$1" in
   version)
     cd "$2"
+    # Commons, Rendering and Platform are a part of XWiki, with its version.
+    if git remote get-url origin | grep -q '/xwiki/xwiki-'; then of=project.version; else of=platform.version; fi
     ask() { mvn -B -ntp -q -N -DforceStdout help:evaluate -Dexpression="$1"; }
-    version="$(ask platform.version)"
+    version="$(ask "$of")"
     # An extension of Rendering alone only has the version of Commons, which is the same.
     case "$version" in [0-9]*) ;; *) version="$(ask commons.version)" ;; esac
     echo "$version"
@@ -19,7 +21,13 @@ case "$1" in
   xwiki)
     mkdir -p "$HOME/show" "$HOME/shots"
     cd "$HOME/show"
-    curl -sSf -o xwiki.zip "$NEXUS/org/xwiki/platform/$FLAVOR/$2/$FLAVOR-$2.zip"
+    case "$2" in
+      *-SNAPSHOT)
+        mvn -B -ntp -q dependency:copy -Dartifact="org.xwiki.platform:$FLAVOR:$2:zip" -DoutputDirectory="$PWD" \
+          -Dmdep.useBaseVersion=true
+        mv "$FLAVOR-$2.zip" xwiki.zip ;;
+      *) curl -sSf -o xwiki.zip "$NEXUS/org/xwiki/platform/$FLAVOR/$2/$FLAVOR-$2.zip" ;;
+    esac
     unzip -q xwiki.zip
     rm xwiki.zip
     mv "$FLAVOR-$2" before
@@ -44,6 +52,22 @@ case "$1" in
     done
     ;;
 
+  replace)
+    # What is a part of XWiki takes the place of the jar that came with it. Prints how many did.
+    count=0
+    cd "$HOME/built/$2"
+    for file in $(find . -path '*-SNAPSHOT/*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar')
+    do
+      artifact="$(basename "$(dirname "$(dirname "$file")")")"
+      for old in "$HOME/show/$2/webapps/xwiki/WEB-INF/lib/$artifact"-[0-9]*.jar; do
+        [ -f "$old" ] || continue
+        cp "$file" "$old"
+        count=$((count + 1))
+      done
+    done
+    echo "$count"
+    ;;
+
   serve)
     # Stays until the sandbox goes: an idle one is stopped, with what runs in it.
     rm -f /var/tmp/xwiki-*.lck
@@ -62,6 +86,9 @@ case "$1" in
       if [ "$try" = 120 ]; then echo "XWiki did not start" >&2; exit 1; fi
       sleep 1
     done
+    # The first page takes long to come.
+    warm() { curl -s -o /dev/null --max-time 120 --user Admin:admin "$site/bin/view/Main/" || true; }
+    if [ -n "${4:-}" ]; then warm; exit 0; fi
     cd "$HOME/built/$state"
     files="$(find . -path '*-SNAPSHOT/*' \( -name '*.xar' -o -name '*.jar' \) \
       ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar' ! -path '*-test*/*' | sort)"
@@ -97,7 +124,6 @@ case "$1" in
           exit 1 ;;
       esac
     done
-    # The first page takes long to come.
-    curl -s -o /dev/null --max-time 120 --user Admin:admin "$site/bin/view/Main/" || true
+    warm
     ;;
 esac

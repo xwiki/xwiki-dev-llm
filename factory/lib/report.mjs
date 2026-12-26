@@ -91,11 +91,11 @@ function median(numbers) {
  * The report: the `issues` that the factory is done with, the last one first, and the `totals` of all of them. What
  * became of a merged fix is read now: `fate` is undefined when it could not be.
  */
-export async function report({ root, repositories, now = Date.now, fateOf = readFate }) {
+export async function report({ root, now = Date.now, fateOf = readFate }) {
   const lines = await Promise.all((await readRuns(root)).map(async (runs) => {
     const line = lineOf(runs);
     if (!line.merge) return line;
-    const repository = repositories[line.key.split("-")[0]];
+    const repository = line.url.split("/").slice(3, 5).join("/");
     return { ...line, fate: await fateOf({ repository, key: line.key, merge: line.merge }).catch(() => undefined) };
   }));
   lines.sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));

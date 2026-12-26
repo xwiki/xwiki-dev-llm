@@ -2,7 +2,7 @@
 
 A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points.
 
-> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It covers those of `repositories` in `config.json`. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
+> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It takes the issues of any repository of `xwiki` or `xwiki-contrib` whose issues are in JIRA, except Platform. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
 **What works today:** from an issue to its merged fix. For a usual fix you decide once, on the finished result: see [One decision for a usual fix](#one-decision-for-a-usual-fix). The rest of this paragraph is about the others. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory merges only a fix that you told it to merge.
 
@@ -25,7 +25,7 @@ node factory/factory.mjs
 
 A board opens in your browser, with every issue in the column of its stage and those that wait for you on top. Type an issue's key to start it. Click a card for its page: each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons. A notification tells you when one needs you.
 
-**The factory also suggests issues.** While it runs, it looks in JIRA every hour for new bugs that nobody has, in the projects of `config.json`, and gives each one a Triage. *Suggest issues* does the same with some of the backlog, starting with those that people voted for. A suggested issue then waits for your decision, whatever its risk, and only counts as under way once you accept it. At most three wait at once, so nothing is spent on what nobody reads. `intake` in `config.json` sets this; without it, the factory only takes the issues you type.
+**The factory also suggests issues.** While it runs, it looks in JIRA every hour for new bugs that nobody has, in the projects of `repositories` in `config.json`, and gives each one a Triage. *Suggest issues* does the same with some of the backlog, starting with those that people voted for. A suggested issue then waits for your decision, whatever its risk, and only counts as under way once you accept it. At most three wait at once, so nothing is spent on what nobody reads. `intake` in `config.json` sets this; without it, the factory only takes the issues you type.
 
 Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a discussion, on the issue or on [the fix](#review-the-fix), come at once. The others wait for their turn, for you or for their pull request. The Triage of an issue you started goes first, then the issue that is nearest to its end, and the suggested ones last. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
 
@@ -108,22 +108,28 @@ Anyone can comment on a public pull request, so Claude reads only the comments o
 
 If someone else pushes to the branch, the factory stops and leaves it to you.
 
-Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
+Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the projects whose issues it suggests are in `config.json`.
 
-The template is the saved sandbox that all the others start from: Java, Maven, Node, a browser, and a Maven repository filled by a build of each covered extension, with the XWiki that the functional tests in `templateTests` run on. Its name follows its content (`template/`, the repositories and those tests), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon. It has several versions of Java: each sandbox uses the one that the branch in it is built with, which `template/java.sh` asks its `pom.xml`, as `xmvn` of [xwiki-dev-tools](https://github.com/xwiki/xwiki-dev-tools) does.
+The sandboxes start from saved ones, the templates. A common one has Java, Maven, Node and a browser. Each repository then has its own, made on top of it the first time that an issue of that repository is accepted: it adds what the build of the main branch downloads, and the XWiki that its functional tests run on. That takes from a few minutes to half an hour, once. To do it in advance: `node factory/factory.mjs template <owner/repository>…`. The name of a template follows the files in `template/`, so a change there asks for new ones. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon. It has several versions of Java: each sandbox uses the one that the branch in it is built with, which `template/java.sh` asks its `pom.xml`, as `xmvn` of [xwiki-dev-tools](https://github.com/xwiki/xwiki-dev-tools) does.
 
-## Add a repository
+## Which repositories
+
+You give the key of an issue, and the factory finds the repository: the one of `xwiki` or `xwiki-contrib` whose root `pom.xml` names that JIRA project. It keeps the answer. When none does, or several do, give it in `repositories` in `config.json`; the projects there are also those whose issues it suggests by itself.
 
 ```
 node factory/factory.mjs ready xwiki-contrib/application-faq
 ```
 
-It says whether the factory can take the issues of a repository of `xwiki` or `xwiki-contrib`: where its issues are, how many bugs nobody has, how it does on CI, and which tests it has. When it can, it prints what to add to `config.json`. Then build the template again: it builds the repository and runs its functional test in a sandbox, so a repository that passes there can be worked on.
+says how well the factory can work on a repository, before you give it an issue: how many bugs nobody has, how it does on CI, and which tests it has.
 
 What to expect:
 
 - Issues must be in [JIRA](https://jira.xwiki.org): those of OpenProject and GitHub are not supported.
-- A build only downloads from `nexus.xwiki.org` and Maven Central. Snapshots of XWiki are on `nexus-snapshots.xwiki.org`, so Commons, Rendering and Platform are not covered. The test framework of XWiki 16.10 and later also downloads from there: the functional tests of an extension on such a parent fail, and the template says which site was refused.
+- A build only downloads from `nexus.xwiki.org`, `nexus-snapshots.xwiki.org` and Maven Central. When the template of a repository cannot be made, the factory names any other site that was refused.
+- A test that fails in a sandbox without any change, for example because it needs the network, is left out of the builds of its repository, at most ten of them. A module that lacks coverage without them is not checked for it; the others are. The checks of each fix name both.
+- Commons and Rendering are a part of XWiki, so the screenshots and the manual test run on the last snapshot of XWiki, with the built jars in place of its own.
+- The main branch must build in a sandbox. When its functional tests do not pass there, only the fixes that need one are affected.
+- Platform is not covered: its build is too long to be done in full for each check.
 
 ## After the merge
 
@@ -231,8 +237,9 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
 | `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/made.mjs`, `web/markdown.js` | What a session shows in a discussion, and its Markdown |
-| `lib/template.mjs`, `template/` | The template every sandbox starts from |
-| `lib/ready.mjs` | Whether another repository can be added |
+| `lib/template.mjs`, `template/` | The templates that the sandboxes start from |
+| `lib/projects.mjs` | The repository of each project |
+| `lib/ready.mjs` | How well the factory can work on a repository |
 | `lib/session.mjs` | A stage's Claude session, and how it ended |
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |
 | `lib/record.mjs` | The run's files, and the locks |

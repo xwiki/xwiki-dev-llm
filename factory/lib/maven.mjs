@@ -42,6 +42,20 @@ export const isOf = (test, result) => result.class === test.class
 export const named = ({ class: name, method }) => `${name}#${method}`;
 
 /**
+ * Reads what JaCoCo said when it does not stop the build, which is where tests are left out: `uncovered` are the
+ * modules with too little coverage, each with what it said, without the `unmeasured` ones, which lack it without any
+ * change.
+ */
+export function readCoverage(output) {
+  // Only what comes before Maven's own output: a test can print anything.
+  const unmeasured = /^(?:Unmeasured: .*\n)*/.exec(output)[0].split("\n").filter(Boolean)
+    .map((line) => line.slice("Unmeasured: ".length));
+  const uncovered = [...output.matchAll(/^\[WARNING\] Rule violated for bundle (.+?): (.*)$/gm)]
+    .map(([, module, why]) => ({ module, why })).filter(({ module }) => !unmeasured.includes(module));
+  return { unmeasured, uncovered };
+}
+
+/**
  * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
  * and the results in the `reports` of `surefire` or `failsafe`, those of `module` alone when it is given. The
  * functional tests look for the modules under test in the local Maven repository, hence `install`.
@@ -51,6 +65,10 @@ export async function maven(name, folder, args, reports, runner, module) {
     . "$HOME/env.sh"
     cd "$1"
     shift
+    if [ -s "$HOME/left-out" ]; then
+      sed 's/^/Unmeasured: /' "$HOME/unmeasured" 2>/dev/null
+      set -- "$@" -Djacoco.haltOnFailure=false
+    fi
     exec mvn clean install -B -ntp "$@"`,
   { args: [folder, ...args], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
   const found = await execIn(name, `
@@ -58,5 +76,6 @@ export async function maven(name, folder, args, reports, runner, module) {
     find . -path "$3/target/$2-reports/TEST-*.xml" -exec cat {} +`,
   { args: [folder, reports, module && module !== "." ? `./${module}` : module ?? "*"] }, runner);
   if (found.code !== 0) throw new Error(`The test reports could not be read: ${found.stderr.trim()}`);
-  return { code, output: stdout.toString(), reports: readReports(found.stdout.toString()) };
+  const output = stdout.toString();
+  return { code, output, reports: readReports(found.stdout.toString()), ...readCoverage(output) };
 }

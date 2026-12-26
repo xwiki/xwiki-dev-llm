@@ -1,13 +1,15 @@
-// The saved sandbox that every stage starts from: Java, Maven, Node, a browser, and a Maven repository already filled
-// by a build of each covered extension. No Claude session ever runs in it.
+// The saved sandboxes that the stages start from. A common one has Java, Maven, Node and a browser. That of a
+// repository adds what its build downloads, and the XWiki that its functional tests run on. No Claude session ever runs
+// in them.
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { allowAccess, takeRefusals } from "./access.mjs";
 import { checkIsolation } from "./isolation.mjs";
-import { CHECKOUT, createSandbox, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
+import { withLock } from "./record.mjs";
+import { CHECKOUT, createSandbox, git, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
-import { maven } from "./maven.mjs";
+import { maven, named } from "./maven.mjs";
 import { oneLine } from "./terminal.mjs";
 import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
 
@@ -17,14 +19,15 @@ const BROWSER_SITES = ["deb.debian.org", "dhi.io", "registry.npmjs.org"];
 const read = (file) => readFile(new URL(`../template/${file}`, import.meta.url));
 
 /**
- * The template's name. It changes with what the template is made from, so that a stage cannot start from one
- * made for another configuration.
+ * The name of the template of `repository`, or of the common one without it. It changes with what the template is made
+ * from, so that a stage cannot start from one made otherwise.
  */
-export async function templateName({ repositories, templateTests = {} }) {
+export async function templateName(repository) {
   const hash = createHash("sha256");
   for (const file of FILES) hash.update(await read(file)).update("\0");
-  hash.update(JSON.stringify([repositories, templateTests]));
-  return `xwiki-factory:${hash.digest("hex").slice(0, 12)}`;
+  if (repository) hash.update(repository);
+  return `xwiki-factory:${repository ? `${repository.split("/")[1].toLowerCase()}-` : ""}${
+    hash.digest("hex").slice(0, 12)}`;
 }
 
 export async function hasTemplate(name, runner) {
@@ -114,26 +117,31 @@ export async function chooseJava(name, runner = run) {
 const JOB_LOGS = `find "${CHECKOUT}" -path "*/data/jobs/status/*" -name log.xml -exec cat {} +`;
 const DOWNLOAD = '. "$HOME/env.sh"; mvn -B -ntp -q dependency:get -Dartifact="$1" -Dtransitive=false';
 
-/**
- * Builds and saves the template. The functional test of each repository in `templateTests` runs once: it downloads the
- * XWiki it tests, which takes minutes. `checkout` puts a repository's main branch in a folder, and
- * gives its URL.
- */
-export async function buildTemplate(config, { root, say, checkout }) {
-  const template = await templateName(config);
+/** Creates the sandbox that a template is made in, has `fill` put things in it, then saves it as `template`. */
+async function make(template, from, fill) {
+  const name = "factory-template";
+  const existing = JSON.parse(await sbx(["ls", "--json"]));
+  if (existing.some((sandbox) => sandbox.name === name)) await removeSandbox(name);
+  await createSandbox(name, { template: from, web: false });
+  try {
+    if (!(await checkIsolation(name)).ok) throw new Error("The template's sandbox is not isolated");
+    await fill(name);
+    await inside(name, CLEAN);
+    await sbx(["stop", name]);
+    await sbx(["template", "save", name, template], { timeout: 600_000 });
+  } finally {
+    await removeSandbox(name);
+  }
+}
+
+/** Builds and saves the common template, with the tools. */
+async function buildTools({ root, say }) {
   const downloads = join(root, "downloads");
   await mkdir(downloads, { recursive: true });
   const tools = Object.entries(JSON.parse(await read("tools.json")));
   say("Downloading Java, Maven and Node…");
   const archives = await Promise.all(tools.map(([name, tool]) => archive(name, tool, downloads)));
-
-  const name = "factory-template";
-  const unlisted = [];
-  const existing = JSON.parse(await sbx(["ls", "--json"]));
-  if (existing.some((sandbox) => sandbox.name === name)) await removeSandbox(name);
-  await createSandbox(name, { web: false });
-  try {
-    if (!(await checkIsolation(name)).ok) throw new Error("The template's sandbox is not isolated");
+  await make(await templateName(), undefined, async (name) => {
     for (const [i, [tool]] of tools.entries()) {
       await inside(name, 'mkdir -p "$HOME/tools/$1"; tar xz --strip-components=1 -C "$HOME/tools/$1"',
         { args: [tool], input: archives[i] });
@@ -145,69 +153,148 @@ export async function buildTemplate(config, { root, say, checkout }) {
     say("Installing the browser…");
     for (const site of BROWSER_SITES) await allowAccess(name, { site: `${site}:443`, methods: ["GET", "HEAD"] });
     await inside(name, "exec bash -s", { input: await read("browser.sh"), timeout: 600_000 });
-    for (const [project, repository] of Object.entries(config.repositories)) {
-      say(`Building ${repository} to fill the Maven repository…`);
-      const folder = join(root, "template", repository.split("/")[1]);
-      await rm(folder, { recursive: true, force: true });
-      const url = await checkout(repository, folder);
-      await inside(name, CLEAN);
-      await sendCommits(name, folder, url);
-      await chooseJava(name);
-      const log = `${folder}.log`;
-      await writeFile(log, "");
-      const logged = async (args, reports) => {
-        const result = await maven(name, CHECKOUT, args, reports, run);
-        await appendFile(log, `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`);
-        return result;
-      };
-      const failure = async (problem) => new Error(`The template could not be built from ${repository}. ${problem}${
-        describeRefused(await takeRefusals(name))}\nLog: ${log}`);
-      const build = async (args, reports) => {
-        const problem = problemWithBuild(await logged(args, reports), []);
-        if (problem) throw await failure(problem);
-      };
-      await build(["-Plegacy,quality"], "surefire");
-      const functional = config.templateTests?.[project];
-      if (functional) {
-        say(`Running a functional test of ${repository} to download the XWiki it needs…`);
-        await sendImages(name, config.images);
-        // This one downloads XWiki, then always fails on Docker Hub. Anything else is a download that broke.
-        for (let attempt = 1, complete = false; !complete && attempt <= 4; attempt += 1) {
-          const { output } = await logged(functionalTestArgs(functional, { offline: false }), "failsafe");
-          complete = output.includes("registry-1.docker.io");
-        }
-        // Each try can show one more artifact that XWiki needs and Maven did not download.
-        for (let known = []; ;) {
-          await inside(name, FORGET_ORIGINS);
-          const tested = await logged(functionalTestArgs(functional), "failsafe");
-          const problem = problemWithBuild(tested, []);
-          if (!problem) break;
-          const images = missingImages(tested.output).filter((image) => !unlisted.includes(image));
-          if (images.length > 0) {
-            say(`Loading the Docker images that it asks for: ${images.join(", ")}…`);
-            await sendImages(name, images);
-            unlisted.push(...images);
-            continue;
-          }
-          const missing = missingArtifacts(await inside(name, JOB_LOGS))
-            .filter((artifact) => !known.includes(artifact));
-          if (missing.length === 0) throw await failure(problem);
-          say(`Downloading what XWiki did not find: ${missing.join(", ")}…`);
-          for (const artifact of missing) await inside(name, DOWNLOAD, { args: [artifact] });
-          known = [...known, ...missing];
-        }
+  });
+}
+
+/** The tests among the `paths` of a repository: how many unit tests, and the functional ones, `{ module, name }`. */
+export function testsOf(paths) {
+  const functional = paths.flatMap((path) => {
+    const [, module, name] = /^(?:(.+)\/)?src\/test\/it\/.*?([^/]+IT)\.java$/.exec(path) ?? [];
+    return name ? [{ module: module ?? ".", name }] : [];
+  });
+  return { unit: paths.filter((path) => /(?:^|\/)src\/test\/java\/.+Tests?\.java$/.test(path)).length, functional };
+}
+
+/** The functional test, `{ module, select }`, that downloads the XWiki that all of them run on, if there is one. */
+export function firstTest(functional) {
+  // A class of a suite is only found through it.
+  const suite = functional.find(({ name }) => name === "AllIT");
+  const test = functional.find(({ module, name }) => name !== "AllIT" && (!suite || suite.module === module));
+  return test && { module: test.module, select: suite ? `AllIT$Nested${test.name}` : test.name };
+}
+
+/** More failures than that, and the main branch itself is broken. */
+const MOST_LEFT_OUT = 10;
+
+/** The tests of `reports` that failed, as Class#method; one with parameters is left out for all of them. */
+export const failuresOf = (reports) => [...new Set(reports.filter(({ state }) => ["failed", "error"].includes(state))
+  .map((test) => named({ ...test, method: /^[\w$]*/.exec(test.method)[0] })))];
+
+/** The file that has Surefire leave out `tests`, beside what it leaves out when it has none. */
+export const leftOut = (tests) => ["**/*$*", ...tests.map((test) => {
+  const [name, method] = test.split("#");
+  return `${name.replaceAll(".", "/")}.java${method ? `#${method}` : ""}`;
+}), ""].join("\n");
+
+/** The Docker images that the functional tests of earlier templates asked for, kept in `root`. */
+export const knownImages = async (root) =>
+  JSON.parse(await readFile(join(root, "images.json"), "utf8").catch(() => "[]"));
+
+/**
+ * Builds and saves the template of a repository, from its main branch, which `checkout` puts in a folder. A functional
+ * test runs once: it downloads the XWiki it tests, which takes minutes. When it cannot pass, only the fixes that need
+ * one are affected, so the template is saved all the same.
+ */
+async function buildFor(repository, { root, say, checkout, images }) {
+  const folder = join(root, "template", repository.split("/")[1]);
+  await rm(folder, { recursive: true, force: true });
+  const url = await checkout(repository, folder);
+  const log = `${folder}.log`;
+  await writeFile(log, "");
+  await make(await templateName(repository), await templateName(), async (name) => {
+    say(`Building ${repository}, to keep what its build downloads…`);
+    await sendCommits(name, folder, url);
+    await chooseJava(name);
+    const logged = async (args, reports) => {
+      const result = await maven(name, CHECKOUT, args, reports, run);
+      await appendFile(log, `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`);
+      return result;
+    };
+    const explain = async (problem) => `${problem}${describeRefused(await takeRefusals(name))}\nLog: ${log}`;
+    let problem;
+    for (let out = []; ;) {
+      const { uncovered, ...built } = await logged(["-Plegacy,quality", "-fae"], "surefire");
+      problem = problemWithBuild(built, []);
+      const red = failuresOf(built.reports).filter((test) => !out.includes(test));
+      if (red.length === 0 && uncovered.length > 0) {
+        const modules = uncovered.map(({ module }) => module);
+        say(`Without them, these modules lack coverage, which no build there checks for them: ${modules.join(", ")}`);
+        await inside(name, 'cat > "$HOME/unmeasured"', { input: `${modules.join("\n")}\n` });
       }
+      if (red.length === 0 || out.length + red.length > MOST_LEFT_OUT) break;
+      // What needs a site or a network that a sandbox closes fails there whatever the change. The modules that depend
+      // on this one were not built, and can have some too.
+      out = [...out, ...red];
+      say(`These tests fail in a sandbox without any change, so no build there runs them: ${red.join(", ")}`);
+      await inside(name, 'cat > "$HOME/left-out"', { input: leftOut(out) });
     }
-    if (unlisted.length > 0) {
-      say(`Add these to "images" in factory/config.json, or the functional tests of the runs fail: ${
-        unlisted.join(", ")}`);
+    if (problem) {
+      throw new Error(`The main branch of ${repository} could not be built in a sandbox. ${await explain(problem)}`);
+    }
+    const files = (await git(folder, ["ls-files"], {}, run)).toString().split("\n");
+    const functional = firstTest(testsOf(files).functional);
+    if (!functional) return;
+    say(`Running ${functional.select}, to download the XWiki it needs…`);
+    const known = await knownImages(root);
+    const asked = [...new Set([...images, ...known])];
+    await sendImages(name, asked);
+    // This one downloads XWiki, then always fails on Docker Hub. Anything else is a download that broke.
+    for (let attempt = 1, complete = false; !complete && attempt <= 4; attempt += 1) {
+      const { output } = await logged(functionalTestArgs(functional, { offline: false }), "failsafe");
+      complete = output.includes("registry-1.docker.io");
+    }
+    // Each try can show one more artifact that XWiki needs and Maven did not download.
+    for (let downloaded = []; ;) {
+      await inside(name, FORGET_ORIGINS);
+      const tested = await logged(functionalTestArgs(functional), "failsafe");
+      const wrong = problemWithBuild(tested, []);
+      if (!wrong) break;
+      const more = missingImages(tested.output).filter((image) => !asked.includes(image));
+      if (more.length > 0) {
+        say(`Loading the Docker images that it asks for: ${more.join(", ")}…`);
+        await sendImages(name, more);
+        asked.push(...more);
+        known.push(...more);
+        await writeFile(join(root, "images.json"), `${JSON.stringify(known, null, 2)}\n`);
+        continue;
+      }
+      const missing = missingArtifacts(await inside(name, JOB_LOGS))
+        .filter((artifact) => !downloaded.includes(artifact));
+      if (missing.length === 0) {
+        say(`${functional.select} does not pass there, so a fix that needs a functional test may fail. ${
+          await explain(wrong)}`);
+        break;
+      }
+      say(`Downloading what XWiki did not find: ${missing.join(", ")}…`);
+      for (const artifact of missing) await inside(name, DOWNLOAD, { args: [artifact] });
+      downloaded = [...downloaded, ...missing];
     }
     say("Saving…");
-    await inside(name, CLEAN);
-    await sbx(["stop", name]);
-    await sbx(["template", "save", name, template], { timeout: 600_000 });
-  } finally {
-    await removeSandbox(name);
-  }
-  return template;
+  });
+}
+
+/** One at a time: a build takes most of a machine's memory. */
+let last = Promise.resolve();
+
+/**
+ * Builds the template of `repository`, or the common one without it, unless it is there already or `force` asks for a
+ * new one. `say` tells the operator what it does, `checkout` puts the main branch of a repository in a folder, and
+ * `images` are the Docker images that the functional tests start from. Resolves to its name.
+ */
+export function ensureTemplate(repository, { force = false, ...options }) {
+  const next = last.catch(() => {}).then(async () => {
+    const template = await templateName(repository);
+    if (!force && await hasTemplate(template)) return template;
+    // Another process would use the same sandbox.
+    await withLock(async () => {
+      if (!repository || !await hasTemplate(await templateName())) await buildTools(options);
+      if (repository) await buildFor(repository, options);
+    }, options.root, "template.lock").catch((error) => {
+      throw error.code === "BUSY" ? new Error("Another factory prepares sandboxes on this machine: try again later")
+        : error;
+    });
+    return template;
+  });
+  last = next;
+  return next;
 }

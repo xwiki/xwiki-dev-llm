@@ -4,8 +4,7 @@ import { REQUIRED_SETTINGS } from "../../factory/lib/policy.mjs";
 import { checkSetup, describeSetup } from "../../factory/lib/setup.mjs";
 import { templateName } from "../../factory/lib/template.mjs";
 
-const CONFIG = { repositories: { BLOG: "xwiki-contrib/application-blog" } };
-const [repository, tag] = (await templateName(CONFIG)).split(":");
+const [repository, tag] = (await templateName()).split(":");
 const READY = {
   "sbx version": "v0.57.0", "sbx diagnose": JSON.stringify({ checks: [{ name: "Daemon", status: "pass" }] }),
   "sbx settings": JSON.stringify(Object.entries(REQUIRED_SETTINGS).map(([key, value]) => ({ key, value }))),
@@ -14,7 +13,7 @@ const READY = {
   "gh --version": "gh version 2.103.3 (2026-10-26)", "gh auth": "", "docker info": "29.9.3",
 };
 /** What a machine whose programs answer as `answers` lacks; one without an answer is not there. */
-const setup = (answers, options) => checkSetup(CONFIG, { env: { JIRA_API_TOKEN: "x" }, memory: 32 * 1024 ** 3,
+const setup = (answers, options) => checkSetup({ env: { JIRA_API_TOKEN: "x" }, memory: 32 * 1024 ** 3,
   runner: async (program, args) => {
     const answer = answers[`${program} ${args.filter((arg) => arg !== "--no-input")[0]}`];
     if (answer === undefined) throw new Error("ENOENT");
