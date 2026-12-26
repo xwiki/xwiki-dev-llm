@@ -167,6 +167,13 @@ test("a red functional test is tried twice, and the second result is told apart"
   const { problem, builds, checks, notRun } = await play(red);
   assert.deepEqual([problem, builds.length, notRun], [undefined, 2, ["AllIT$NestedBlogCategoriesIT"]]);
   assert.match(checks[1], /could not run here: it needs the Docker image testcontainers\/ryuk:0\.6\.0, which/);
+  // Nor does a Docker that the test is too old for.
+  output = "Could not find a valid Docker environment.\n\tUnixSocketClientProviderStrategy: failed with exception "
+    + 'BadRequestException (Status 400: {"message":"client version 1.32 is too old"}\n)';
+  const old = await play(red);
+  assert.deepEqual([old.problem, old.builds.length], [undefined, 2]);
+  assert.match(old.checks[1],
+    /could not run here: its version of Testcontainers cannot use Docker.*1\.32 is too old\.$/);
 });
 
 test("a pipe fails when either side does", async () => {

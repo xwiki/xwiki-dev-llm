@@ -1929,6 +1929,32 @@ test("a correction that weakens a check goes back, and one that is impossible ca
   assert.deepEqual(saved().after.followUps.map(({ state }) => state), ["dropped"]);
 });
 
+test("a backport cannot change what runs by itself, and says when it makes a check weaker", async () => {
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const { seen, go } = accepted({ follows: [{}, {}], asks: ["q"], landings: [landing, landing, landing],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }], pulls: [MERGED(1)],
+    follow: [[change(".github/workflows/x.yml", "A")], [{ ...change("pom.xml", "M"), added: ["<revapi.x>"] }]] });
+  assert.equal(await go(), 3);
+  assert.match(seen.follows[1].prompt, /\.github\/workflows\/x\.yml cannot change/);
+  const [{ state, checks }] = saved().after.followUps;
+  assert.equal(state, "ready");
+  assert.match(checks[0], /^To look at.*pom\.xml changes what Revapi accepts/);
+});
+
+test("a revert on an older branch names the pull request of its backport", async () => {
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const { seen, go } = accepted({ follows: [{}], asks: ["m", "p"], says: ["a", "v"], picked: [undefined, {}],
+    landings: [landing, landing, { files: [], without: [], branches: [MASTER, stable] }],
+    closing: [{}, { fix: ["2.1.0"] }], closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    builds: { "stable-1.x": [RED_MASTER] },
+    pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, { state: "merged" }, MERGED(3)] });
+  await go();
+  const [{ url }] = saved().after.followUps;
+  assert.equal(seen.published.at(-1).base, "stable-1.x");
+  assert.ok(seen.published.at(-1).body.startsWith(`Reverts ${url}: stable-1.x is red`));
+});
+
 test("a revert needs no session, and the operator is told to open the issue again", async () => {
   const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: [RED_MASTER] }, picked: [{}],
     pulls: [MERGED(1), { head: "follows", comments: [COMMENT], ...GREEN_PULL },

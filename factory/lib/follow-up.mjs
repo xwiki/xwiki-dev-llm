@@ -86,13 +86,13 @@ export async function followPrompt(facts) {
 
 const CREDIT = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
 
-/** The texts of a revert that git did alone. */
-export const revertTexts = ({ key, title, branch, url, commits, build }) => ({
+/** The texts of a revert that git did alone. `undone` names the pull request that it takes out. */
+export const revertTexts = ({ key, title, branch, undone, commits, build }) => ({
   outcome: "done", problem: "", needsAccess: [], watchOut: [], functionalTests: [],
   change: `Takes the fix of ${key} out of ${branch} again, with its tests.`,
   effect: "The reported bug is back. The issue must be opened again in JIRA.",
   commit: `Revert "${key}: ${oneLine(title)}"\n\n${commits.map((one) => `This reverts commit ${one}.`).join("\n")}\n`,
-  body: `Reverts ${url}: ${branch} is red since its merge${build ? ` (${build})` : ""}.\n\n${CREDIT}\n`,
+  body: `Reverts ${undone}: ${branch} is red since its merge${build ? ` (${build})` : ""}.\n\n${CREDIT}\n`,
 });
 
 /** What is wrong with the commit message: git and the factory find what a commit is about from these words. */

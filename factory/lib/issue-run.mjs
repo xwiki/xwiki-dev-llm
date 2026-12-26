@@ -75,8 +75,7 @@ import {
 } from "./triage.mjs";
 import {
   addedTests, checkNewTests, forbidden, functionalContent, modulesOf, olderClasses, problemWithFix, problemWithNames,
-  raisedRisk,
-  releasedContent, testFiles, verify,
+  raisedRisk, releasedContent, runsByItself, testFiles, verify, weakened,
 } from "./verify.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
@@ -1713,6 +1712,14 @@ async function askRed({ term, key, branch, canFollow }) {
 /** The commits of the fix on a branch, the oldest first: that of its pull request or backport, then its corrections. */
 const commitsOn = (after, { name, commit }) => [...new Set([...after.corrected?.[name] ?? [], commit])];
 
+/** How a revert names what it takes out of `branch`: the pull request that brought the fix there. */
+function undoneOn({ publish, after }, branch) {
+  if (branch === after.merge.base) return publish.url;
+  const own = after.followUps.findLast((one) => one.kind === "backport" && one.branch === branch && one.url);
+  // Someone else can have made the backport.
+  return own?.url ?? `the backport of ${publish.url}`;
+}
+
 /** Prepares one: its change, on the tip of its branch, checked in a clean sandbox. */
 async function prepareFollowUp({ term, record, config, of }, outside) {
   const { data } = record;
@@ -1744,7 +1751,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   };
   if (revert && picked.files.length === 0 && !of.asked) {
     // git did it alone: no session has anything to add.
-    const answer = revertTexts({ key, title, branch: of.branch, url: data.publish.url, commits: of.commits,
+    const answer = revertTexts({ key, title, branch: of.branch, undone: undoneOn(data, of.branch), commits: of.commits,
       build: of.ci?.url });
     const changes = await outside.readChanges(folder, "HEAD", picked.patch);
     const checked = await check({ patch: picked.patch, changes, answer, round: `${data.stages.follow.attempts}-1` });
@@ -1757,7 +1764,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   const prompt = await followPrompt({ kind: of.kind, branch: of.branch, key, title, writtenBy: model,
     commits: of.commits, conflicts: picked.files, gitSays: picked.said, asked: of.asked, why: of.why,
     fix: { change, effect, approach, functionalTests: fixed.functionalTests, tests: reproduced.tests },
-    ci: of.ci, pullRequest: data.publish.url });
+    ci: of.ci, pullRequest: revert ? undoneOn(data, of.branch) : data.publish.url });
   const name = `factory-${key.toLowerCase()}-follow`;
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
@@ -1771,11 +1778,16 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
         const { functionalTests } = answer;
         const problem = (changes.length === 0 && "You changed nothing.")
           || (marked && `A conflict is still marked in ${marked}. Solve it, then remove its markers.`)
-          || (of.kind === "correction" && forbidden(changes))
+          || runsByItself(changes) || (of.kind === "correction" && forbidden(changes))
           || problemWithFollow(answer, { ...of, key })
           || (!revert && problemWithTexts(answer, { key, title, model }))
           || await outside.problemWithNames({ checkout: folder, base, functionalTests, changes });
-        return problem ? { problem } : check({ patch, changes, answer, round });
+        if (problem) return { problem };
+        const checked = await check({ patch, changes, answer, round });
+        // An older branch can need it, for example in what Revapi accepts: the operator judges.
+        const weaker = of.kind === "backport" && changes.map(weakened).find(Boolean);
+        return weaker ? { ...checked, checks: [`To look at, as it makes a check weaker: ${weaker}`, ...checked.checks] }
+          : checked;
       },
     }, outside);
   }, outside);
