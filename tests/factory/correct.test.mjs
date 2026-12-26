@@ -244,6 +244,30 @@ test("nothing goes out when the session is blocked, finds no proof or tells wher
   }
 });
 
+test("a missing rule is proposed for the knowledge base, or the operator is told why not", async () => {
+  const source = { url: "https://dev.xwiki.org/xwiki/bin/view/Community/Testing", version: "3.1", sections: [] };
+  const fact = { outcome: "done", problem: "", title: "where a test goes", fact: "Put it there", sources: [source],
+    target: "kb/testing/strategy.md", probe: "Where?", note: "Elsewhere" };
+  const given = (answers, proofs) => ({ finding: { where: "knowledge" }, answers, proofs, more: {
+    checkout: async (_, target) => {
+      mkdirSync(join(target, "eval"), { recursive: true });
+      writeFileSync(join(target, "eval", "backlog.json"), "[]");
+      return "url";
+    },
+    addFact: async (_, answer) => ({ patch: Buffer.from("fact"),
+      entry: { id: "F01", fact: answer.fact, sources: answer.sources, kb_target: answer.target, probe: answer.probe,
+        note: answer.note } }) } });
+  const wrong = { ...fact, sources: [] };
+  const { seen, go } = correct(given([wrong, fact], [GREEN]));
+  assert.ok((await go()).url);
+  assert.match(seen.asked[1].prompt, /sources need/);
+  assert.equal(seen.sent.title, "[Misc] KB backlog: where a test goes");
+  assert.match(seen.sent.body, /\(9 tests pass\)/);
+  const blocked = correct(given([{ ...fact, outcome: "blocked", problem: "No page says it" }], []));
+  assert.match((await blocked.go()).stopped, /No page says it/);
+  assert.equal(blocked.seen.sent, undefined);
+});
+
 test("only a confirmed finding on the program is corrected, once, and while no other correction is open", async () => {
   const url = "https://github.com/xwiki/xwiki-dev-llm/pull/8";
   const check = { ...FINDING.check, verdict: "unsure" };

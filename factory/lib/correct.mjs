@@ -1,9 +1,10 @@
 // The factory corrects itself: a session changes its program, or what a stage is told, for a finding that the operator
-// chose. The change is proven in sandboxes, by tests or by the stage run again, and goes out as a pull request that the
-// operator merges. This machine runs none of that code.
+// chose, or proposes the rule on XWiki that was missing. The change is proven in sandboxes, by tests or by the stage
+// run again, and goes out as a pull request that the operator merges. This machine runs none of that code.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { BACKLOG, KNOWLEDGE_ANSWER, factTexts, problemWithFact } from "./knowledge.mjs";
 import { FACTORY, askSession, asData, copyRuns, readReviews, withReviews } from "./learn.mjs";
 import { gh } from "./pull-request.mjs";
 import { modelName, quiet } from "./publish.mjs";
@@ -168,7 +169,8 @@ export async function isOpen(url, runner = run) {
 
 /** Why the finding cannot be corrected here; undefined when it can. */
 export const whyNot = ({ where, stage, check, correction } = {}) => {
-  if (check?.verdict !== "confirmed" || !(where === "program" || (where === "rules" && REPLAYED.includes(stage)))) {
+  const can = ["program", "knowledge"].includes(where) || (where === "rules" && REPLAYED.includes(stage));
+  if (check?.verdict !== "confirmed" || !can) {
     return "This finding cannot be corrected here.";
   }
   return correction?.url && "This finding has its pull request already.";
@@ -206,12 +208,15 @@ export async function correctFinding({ root, config, started, number }, outside)
         return outside.replay({ root, config, finding, rules, folder, file, costs: correction, limits: judge },
           outside);
       };
+      if (finding.where === "knowledge") {
+        correction.url = await proposeFact({ costs: correction, folder, checkout, url, limits, finding, id }, outside);
+      }
       const without = stage && await again("without", "HEAD");
       if (without && without.again !== "yes") {
         throw new Error(`Nothing would prove a correction: run again on ${finding.issues[0]} as it is, the stage did `
           + `not make this error. ${without.why}`);
       }
-      correction.url = await copyRuns(root, finding.issues, async (copies) => {
+      correction.url ??= await copyRuns(root, finding.issues, async (copies) => {
         let ready;
         let round = 0;
         const { answer, log } = await askSession({ costs: correction, folder, copies, checkout, url, limits,
@@ -249,10 +254,11 @@ export async function correctFinding({ root, config, started, number }, outside)
             return undefined;
           } }, outside);
         if (answer.outcome === "blocked") throw new Error(answer.problem);
-        return send({ ...ready, finding, answer, model: modelName(log), checkout, folder, id }, outside);
+        return send({ patch: ready.patch, checkout, folder, id,
+          texts: correctionTexts({ ...ready, finding, answer, model: modelName(log) }) }, outside);
       });
     } catch (error) {
-      correction.stopped = oneLine(error.message, 600);
+      correction.stopped = oneLine(error.message, 1000);
     } finally {
       await rm(checkout, { recursive: true, force: true });
     }
@@ -273,8 +279,22 @@ async function inProofSandbox({ checkout, url }, action, outside) {
   }
 }
 
-async function send({ patch, changes, proof, finding, answer, model, checkout, folder, id }, outside) {
-  const { title, commit: message, body } = correctionTexts({ finding, answer, changes, proof, model });
+/** Opens the pull request that adds a missing rule to those that the knowledge base will measure. */
+async function proposeFact({ costs, folder, checkout, url, limits, finding, id }, outside) {
+  const entries = JSON.parse(await readFile(join(checkout, BACKLOG), "utf8"));
+  const { answer, log } = await askSession({ costs, folder, checkout, url, limits, file: "knowledge",
+    schema: KNOWLEDGE_ANSWER, prompt: `${await stageRules("learn-knowledge")}\n${asData(finding)}`,
+    problemWith: (given) => problemWithFact(given, entries) }, outside);
+  if (answer.outcome === "blocked") throw new Error(answer.problem);
+  const { patch, entry } = await outside.addFact(checkout, answer);
+  const proof = await inProofSandbox({ checkout, url }, (name) =>
+    outside.proveCorrection(name, { patch, changes: [] }), outside);
+  if (proof.problem) throw new Error(proof.problem);
+  return send({ patch, checkout, folder, id,
+    texts: factTexts({ finding, title: answer.title, entry, proof, model: modelName(log) }) }, outside);
+}
+
+async function send({ patch, texts: { title, commit: message, body }, checkout, folder, id }, outside) {
   const bodyFile = join(folder, "pull-request.md");
   await writeFile(bodyFile, body);
   const commit = await outside.makeCommit({ checkout, fix: patch, message });

@@ -136,12 +136,14 @@ The board only has the issues under way. One that ends is under *Just ended*, wi
 
 When an issue ends and five of them wait for it, the factory reviews its own runs. A Claude session reads what the others said and did, in a sandbox that also has the factory's code of today. It looks for what was told wrongly to you or in public, then for what you had to correct, then for time lost in the same way in several runs. Another session, which did not take part, then tries to refute each finding.
 
-*What the factory can do better*, in *Past issues*, lists what is left, with the words that were wrong, what shows it, the change that would prevent it and how to prove that change. **Nothing is changed by itself**: what to do about a finding is up to you. A rule on XWiki that was missing belongs in the plugin's knowledge base, through its own process, and never in the factory.
+*What the factory can do better*, in *Past issues*, lists what is left, with the words that were wrong, what shows it, the change that would prevent it and how to prove that change. **Nothing is changed by itself**: what to do about a finding is up to you. A rule on XWiki that was missing belongs in the plugin's knowledge base, and never in the factory.
 
 **Correct it, and open the pull request**, on a confirmed finding, has a session make the smallest change. How it is proven, always in new sandboxes, depends on what is wrong:
 
 - **The program**: the change comes with a test. All the tests must pass, and the new one must fail without the change.
 - **What the session of a stage is told**, for Triage, Reproduce and Fix: the factory first runs the stage again on the same issue, as it is today. When the error does not come back, it stops there, as nothing would prove a correction. With the change, two more runs must do without the error. Another session judges each answer, without being told which one it has. A session does not make the same error each time, so **Try again** can see one that did not come back, and two good runs are a strong sign rather than a proof. Fix is run again as for its first round, from the test of the bug as it ended, and not at all when it had a plan. Nothing goes to JIRA or GitHub, and the past run stays as it was.
+
+**Propose it for the knowledge base**, on a confirmed finding about a missing rule, has a session look for the page of dev.xwiki.org or contrib.xwiki.org that states it, and opens a pull request that adds it to `eval/backlog.json`. The weekly routine of the knowledge base takes its facts from there, and measures whether each one helps before it proposes to add it. When no page states the rule, nothing goes out, and the finding shows the text to propose to the project first. When a tool could check it, it says which one.
 
 The pull request goes out under your name, says what was run, and warns you when the change touches a file that opens the sandboxes or judges the work of the sessions, an older test, or what a session is told. You merge it: none of its code runs on your machine before. There is one at a time, so merge or close it before the next. A change of `config.json`, of the files that keep a sandbox closed, or of a line that opens one is refused.
 
@@ -188,6 +190,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | File | Holds |
 |---|---|
 | `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in an extension |
+| `lib/knowledge.mjs`, `stages/learn-knowledge.md` | A missing rule, proposed for the knowledge base |
 | `lib/setup.mjs` | What the factory needs on a machine, and how to get what is missing |
 | `lib/sbx.mjs` | The only code that starts `sbx` |
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |

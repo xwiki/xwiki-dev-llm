@@ -195,19 +195,22 @@ export function drawLearned(root, { every, waiting, learning, correcting, refuse
     return a;
   };
   /** What became of the correction of a finding, and the button that starts it. */
-  const correctionOf = (started, { number, correctable, correction }) => {
+  const correctionOf = (started, { number, where, correctable, correction }) => {
+    const rule = where === "knowledge";
     if (correcting?.started === started && correcting.number === number) {
-      return [el("p", "Claude is correcting it. It takes some minutes, and you get a notification at the end.")];
+      return [el("p", "Claude is working on it. It takes some minutes, and you get a notification at the end.")];
     }
-    if (correction?.url) return [el("p", [el("span", "Its correction: "), link(correction.url)])];
+    if (correction?.url) return [el("p", [el("span", rule ? "Proposed: " : "Its correction: "), link(correction.url)])];
     if (!correctable) return [];
-    const start = el("button", correction ? "Try again" : "Correct it, and open the pull request");
+    const start = el("button", (correction && "Try again")
+      || (rule ? "Propose it for the knowledge base" : "Correct it, and open the pull request"));
     start.disabled = busy;
     start.addEventListener("click", () => {
       start.disabled = true;
       correct({ started, number });
     });
-    return [correction && el("p", `Its correction stopped: ${correction.stopped}`), start].filter(Boolean);
+    return [correction && el("p",
+      `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`), start].filter(Boolean);
   };
   const button = el("button", "Review them now");
   button.addEventListener("click", () => {

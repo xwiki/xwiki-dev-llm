@@ -28,7 +28,7 @@ The `xwiki-review` skill has its own benchmark, against a plain review of real P
   `gold.source` (`<url>@<version>`).
 - `backlog.json` — the dev.xwiki.org and contrib.xwiki.org facts a KB batch can take, most valuable
   first and grouped by `kb_target` (an existing KB file or a new one to create); the weekly source sync
-  adds the new rules it finds, with ids `S01`, `S02`…. Each fact is one rule as its page states it, and cites its `sources`
+  adds the new rules it finds, with ids `S01`, `S02`…, and the software factory those its runs missed, with ids `F01`…. Each fact is one rule as its page states it, and cites its `sources`
   (`url`, the page `version` it was read at, `sections`), a `probe` question a developer would ask
   without naming it, and a `note` saying what a model gets wrong without it, then after `partial:` any
   `<file>#<section>` holding part of it; `status` `done` or `dropped` (with where or why in `note`)
