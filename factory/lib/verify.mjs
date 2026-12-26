@@ -63,6 +63,12 @@ function keepsLines(before, after) {
   });
 }
 
+/** What no change may do without a plan, whoever asked for it: touch what runs by itself, or weaken a check. */
+export const forbidden = (changes) => {
+  const path = changes.find((change) => PROTECTED.test(change.path))?.path;
+  return path ? `${path} cannot change in a fix.` : changes.map(weakened).find(Boolean);
+};
+
 /**
  * Why the files of a fix cannot be accepted; undefined when they can. `changes` comes from readChanges(), and
  * `proof` holds those of the Reproduce stage: its tests must come back whole, since they prove the fix. Beside them,

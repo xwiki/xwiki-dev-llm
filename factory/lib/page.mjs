@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
+import { nameOf } from "./follow-up.mjs";
 import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
@@ -20,7 +21,7 @@ const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"], "markdown.js": ["markdown.js", "text/javascript"],
   "page.css": ["page.css", "text/css"] };
-const PATCHES = ["fix.patch", "reproduce.patch"];
+const PATCHES = /^(?:fix|reproduce|follow-\d+)\.patch$/;
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
@@ -149,7 +150,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>
-        ({ ...branch, text: describeBranch(branch) })) },
+        ({ ...branch, text: describeBranch(branch) })),
+      followUps: after.followUps?.map((of) => ({ ...of, name: nameOf(of) })) },
       items: respond?.items ?? respond?.last, offer, now: Date.now(),
     };
   };
@@ -409,7 +411,7 @@ export async function openPages({ single, start, propose, report, past, learn, c
     if (name === "past" && past && runs.has(key)) {
       return reply("application/json", JSON.stringify(await past(key, runs.get(key).over())));
     }
-    if (PATCHES.includes(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
+    if (PATCHES.test(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
     if (PICTURE.test(name) && runs.has(key)) {
       const content = await runs.get(key).picture(name);
       return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);

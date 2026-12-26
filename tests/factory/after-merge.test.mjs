@@ -17,13 +17,17 @@ test("a fix is found on the branch of its pull request, and on those that got a 
   const at = "2026-01-02T03:04:05Z";
   const answers = {
     "pulls/3/files": [[{ filename: "A.java" }], [{ filename: "B.java" }]],
-    branches: [["master", "stable-1.x", "stable-2.x", "BLOG-1", "ann/x"].map((name) => ({ name }))],
+    branches: [["master", "stable-1.x", "stable-10.x", "stable-2.x", "BLOG-1", "ann/x"].map((name) => ({ name }))],
     "commits?sha=stable-1.x": [{ sha: "s2", commit: { message: "BLOG-1: Bug" } },
       { sha: "s1", commit: { message: "BLOG-1: Bug" } }],
+    "commits?sha=stable-10.x": [{ sha: "s4",
+      commit: { message: "[stable-10.x] BLOG-1: Bug", committer: { date: at } } }],
     "commits?sha=stable-2.x": [{ sha: "s3", commit: { message: "BLOG-11: Other, after BLOG-1: Bug" } }],
     "commits?sha=m1": ["BLOG-1: Bug", "[Misc] Clean", "BLOG-4: New", "BLOG-4: Again",
       "[maven-release-plugin] prepare for next development iteration", "BLOG-3: Out"]
       .map((message) => ({ commit: { message } })),
+    "commits?sha=s4": [{ commit: { message: "[stable-10.x] BLOG-1: Bug" } }],
+    "contents/pom.xml?ref=s4": { content: Buffer.from(pom("10.9-SNAPSHOT")).toString("base64") },
     "commits?sha=s2": [{ commit: { message: "BLOG-1: Bug" } }],
     "contents/pom.xml?ref=m1": { content: Buffer.from(pom("3.0-SNAPSHOT")).toString("base64") },
     "contents/pom.xml?ref=s2": { content: Buffer.from(pom("1.9-SNAPSHOT")).toString("base64") },
@@ -35,9 +39,10 @@ test("a fix is found on the branch of its pull request, and on those that got a 
     return { code: found ? 0 : 1, stdout: Buffer.from(JSON.stringify(answers[found] ?? "")), stderr: path };
   };
   assert.deepEqual(await readLanding({ repository: "x/y", number: 3, key: "BLOG-1",
-    merge: { base: "master", commit: "m1", at } }, runner), { files: ["A.java", "B.java"], branches: [
-    { name: "master", commit: "m1", version: "3.0", unreleased: ["BLOG-1", "BLOG-4"] },
-    { name: "stable-1.x", commit: "s2", version: "1.9", unreleased: ["BLOG-1"] }] });
+    merge: { base: "master", commit: "m1", at } }, runner), { files: ["A.java", "B.java"], without: ["stable-2.x"],
+    branches: [{ name: "master", commit: "m1", at, version: "3.0", unreleased: ["BLOG-1", "BLOG-4"] },
+    { name: "stable-1.x", commit: "s2", at: undefined, version: "1.9", unreleased: ["BLOG-1"] },
+    { name: "stable-10.x", commit: "s4", at, version: "10.9", unreleased: [] }] });
   assert.ok(asked.filter((path) => path.includes("commits?sha=stable")).every((path) => path.includes(`since=${at}`)));
 });
 

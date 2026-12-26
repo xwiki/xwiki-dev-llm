@@ -104,14 +104,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
-  shown = [], marked = ["a.xml"] } = {}) {
+  shown = [], marked = ["a.xml"], follows = [], picked = [], asks = [], follow = [], lines = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
     shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [],
-    moved: [] };
+    moved: [], follows: [], branches: [], picks: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -127,6 +127,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2 },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2, attempts: 2 },
         show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2, rounds: 2 },
+        ...(follows.length > 0 || picked.length > 0)
+          && { follow: { model: "m", budgetUsd: 5, minutes: 60, attempts: 2 } },
         ...tries && { try: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2 } },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
         publish: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 },
@@ -149,16 +151,18 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     },
     openPullRequests: async () => pullRequests.map((url) => ({ url, elsewhere: mentions.includes(url) })),
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
-    takePatch: async (name) => name.endsWith("-fix")
+    takePatch: async (name) => name.endsWith("-follow") ? { patch: "followed", changes: follow.shift() ?? FIX.slice(1) }
+      : name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
     readChanges: async (folder, base, patch) =>
       [...NEW_TEST, change("a/src/main/java/A.java", "M", { id: code(`${patch}`) })],
     sendPatch: async (name, patch) => {
-      assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|publish|respond)$/);
+      assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|publish|respond|follow)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
     },
     makeCommit: async ({ message, parent }) => {
       seen.commits.push({ message, parent });
+      if (seen.commits.length > 1 && !parent) return "follows";
       return seen.commits.length > 1 || parent ? `next of ${parent}` : `commit of ${message.split("\n")[0]}`;
     },
     readPullRequest: async () => {
@@ -202,6 +206,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.replies.push([comment.id, text]);
       return `comment-reply-${seen.replies.length}`;
     },
+    openBranch: async ({ branch }) => seen.branches.push(branch),
+    pickCommits: async ({ commits, revert }) => {
+      seen.picks.push([revert, ...commits]);
+      return { patch: Buffer.from("picked"), files: [], said: "", ...picked.shift() };
+    },
     mergeIntoMain: async ({ patches: [fix, proof] }) => ({ onto: "m2", files: marked, said: "CONFLICT (content)",
       patches: [Buffer.from(`${fix} on m2`), Buffer.from(`${proof} on m2`)] }),
     moveOnto: async ({ onto, from, proof }) => {
@@ -209,10 +218,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       writeFileSync(proof, readFileSync(from));
     },
     checkBase: async () => ({ base: "master", problem: conflicts.shift() ?? conflict }),
-    sendPullRequest: async ({ bodyFile, checkout, pictures, ...sent }) => {
+    sendPullRequest: async ({ bodyFile, checkout, pictures = [], ...sent }) => {
       seen.uploaded.push(...pictures.map((path) => path.replace(join(root, "runs", KEY), "")));
       seen.published.push({ ...sent, body: readFileSync(bodyFile, "utf8") });
-      return { url: "https://github.com/x/y/pull/1", problem: unloaded };
+      return { url: `https://github.com/x/y/pull/${seen.published.length}`, problem: unloaded };
     },
     limitPatch: async () => "the new test",
     comparePatches: async () => "what changed",
@@ -311,6 +320,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         return { id: "j", status: "done", costUsd: 0, log: "",
           answer: { outcome: "done", problem: "", needsAccess: [], items: judged.shift() } };
       }
+      if (name.endsWith("-follow")) {
+        seen.follows.push(options);
+        return { id: "f", status: "done", costUsd: 0, log: "", answer: { outcome: "done", problem: "",
+          change: "Adapted", effect: "Fixed there too", watchOut: [], functionalTests: [], body: CREDIT,
+          needsAccess: [], commit: [`${KEY}: A bug`, "(cherry picked from commit m1)",
+            "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n"),
+          ...follows.shift() } };
+      }
       if (name.endsWith("-publish")) {
         seen.composed.push(options.prompt);
         const [, data] = /^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(options.prompt) ?? [];
@@ -359,6 +376,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     block: (text) => seen.said.push(text),
     line: async (prompt) => {
       if (/Their numbers/.test(prompt)) return says.shift();
+      if (/What should be different/.test(prompt)) return lines.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
     ask: async (title, choices, { view, write } = {}) => {
@@ -371,6 +389,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/update the issue|will this fix be released|after the merge|do it yourself|about the merge/.test(title)) {
         seen.questions.push(title);
         return says.shift();
+      }
+      if (/: send the |is not ready/.test(title)) {
+        seen.questions.push(title);
+        return asks.shift();
       }
       if (title.endsWith("publish the fix?")) {
         const next = publishes.shift();
@@ -1856,6 +1878,81 @@ test("a red build after the merge is shown, and a later one can be waited for", 
   const left = accepted({ says: ["e"], builds: { master: [{ ...RED_MASTER, ours: [] }] } });
   assert.equal(await left.go(), 0);
   assert.deepEqual(saved().after.lessons, []);
+});
+
+const MERGED = (number) => ({ state: "merged", merge: { commit: `m${number}`, base: "master",
+  at: new Date(number * 1000).toISOString() } });
+const GREEN_PULL = { checks: [{ name: "jenkins", state: "green",
+  url: "https://ci.xwiki.org/job/a/job/b/job/PR-1/2/display/redirect" }] };
+
+test("a backport starts once CI is green, and is merged as the operator decided", async () => {
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const { seen, go } = accepted({ follows: [{}], asks: ["m"], says: ["a"],
+    landings: [landing, landing, landing, landing, { files: [], without: [], branches: [MASTER, stable] }],
+    closing: [{}, { fix: ["2.1.0"] }], closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    builds: { master: [{ state: "pending" }] },
+    pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, { state: "merged" }] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.questions.includes(`${KEY}: send the backport to stable-1.x?`));
+  assert.deepEqual([seen.branches, seen.picks], [["stable-1.x"], [[false, "m1"]]]);
+  const { title, base, branch } = seen.published.at(-1);
+  assert.deepEqual([title, base, branch],
+    ["[stable-1.x] BLOG-272: A bug", "stable-1.x", "backport/stable-1.x/BLOG-272"]);
+  assert.equal(seen.merged.at(-1).number, 2);
+  assert.deepEqual(saved().after.followUps.map(({ state }) => state), ["merged"]);
+  assert.ok(seen.looked.some(([name]) => name === "stable-1.x"));
+});
+
+test("the factory corrects a red build when asked, then looks for the correction there", async () => {
+  const corrected = { ...MASTER, commit: "m2" };
+  const { seen, go } = accepted({ says: ["c"], asks: ["p"], builds: { master: [RED_MASTER] },
+    follows: [{ outcome: "done" }], landings: [MASTER, MASTER, MASTER, corrected].map((one) =>
+      ({ files: [], branches: [one] })), pulls: [MERGED(1), MERGED(2)] });
+  assert.equal(await go(), 0);
+  assert.match(seen.follows[0].prompt, /"kind": "correction"[^]*"test": "a\.B#delete"/);
+  assert.equal(seen.picks.length, 0);
+  assert.equal(seen.published.at(-1).branch, "BLOG-272-correction-1");
+  assert.equal(seen.merged.length, 0);
+  const { after } = saved();
+  assert.deepEqual([after.merge.commit, after.merge.at, after.branches[0].verdict.state],
+    ["m2", new Date(1000).toISOString(), "green"]);
+  assert.deepEqual(after.corrected, { master: ["m1"] });
+});
+
+test("a correction that weakens a check goes back, and one that is impossible can be dropped", async () => {
+  const { seen, go } = accepted({ says: ["c", "e"], asks: ["x"], builds: { master: [RED_MASTER, RED_MASTER] },
+    follows: [{}, { outcome: "cannot", problem: "Not the fix" }], follow: [
+      [change("a/src/test/java/a/B.java", "D")]] });
+  assert.equal(await go(), 0);
+  assert.match(seen.follows[1].prompt, /A test was deleted/);
+  assert.deepEqual(saved().after.followUps.map(({ state }) => state), ["dropped"]);
+});
+
+test("a revert needs no session, and the operator is told to open the issue again", async () => {
+  const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: [RED_MASTER] }, picked: [{}],
+    pulls: [MERGED(1), { head: "follows", comments: [COMMENT], ...GREEN_PULL },
+      MERGED(2)] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.follows.length, seen.picks], [0, [[true, "m1"]]]);
+  assert.match(seen.published.at(-1).body, /master is red since its merge/);
+  // A comment came first.
+  assert.equal(seen.merged.length, 0);
+  assert.ok(seen.told.some((text) => /the revert on master is yours to finish, as someone commented/.test(text)));
+  const { after } = saved();
+  assert.equal(after.branches[0].verdict.state, "reverted");
+  assert.ok(after.notes.some((note) => /open BLOG-272 again in JIRA/.test(note)));
+});
+
+test("what waits after the merge is asked again at the next start, and can be sent back with a remark", async () => {
+  const world = { builds: { master: [RED_MASTER] }, picked: [{}] };
+  assert.equal(await accepted({ ...world, says: ["v"], asks: ["q"] }).go(), 3);
+  const { seen, go } = play({ picked: [{}],
+    follows: [{ commit: 'Revert "BLOG-272: A bug"\n\nThis reverts commit m1.' }], asks: ["s", "p"],
+    lines: ["Keep the test"], pulls: [MERGED(2)] });
+  assert.equal(await go(), 0);
+  assert.match(seen.follows[0].prompt, /Keep the test/);
+  assert.equal(saved().after.followUps[0].state, "merged");
 });
 
 test("a red build waits for the operator, and is not counted twice", async () => {

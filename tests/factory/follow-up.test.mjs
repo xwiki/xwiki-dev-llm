@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import {
+  headOf, openBranch, pickCommits, problemWithFollow, revertTexts, titleOf,
+} from "../../factory/lib/follow-up.mjs";
+import { applyPatch } from "../../factory/lib/sandbox.mjs";
+
+let root;
+let work;
+let clone;
+const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+const commit = (branch, files) => {
+  git(work, "checkout", "--quiet", branch);
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(work, file), text);
+  git(work, "add", "--all");
+  git(work, "commit", "--quiet", "-m", "Change");
+  git(work, "push", "--quiet", "origin", branch);
+  return git(work, "rev-parse", "HEAD");
+};
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "factory-follow-"));
+  [work, clone] = [join(root, "work"), join(root, "clone")];
+  git(root, "init", "--quiet", "--bare", "--initial-branch=master", "server.git");
+  git(root, "clone", "--quiet", join(root, "server.git"), work);
+  for (const [name, value] of [["user.name", "Op"], ["user.email", "op@example.org"], ["commit.gpgsign", "false"]]) {
+    git(work, "config", name, value);
+  }
+  git(work, "checkout", "--quiet", "--orphan", "first");
+  git(work, "commit", "--quiet", "--allow-empty", "-m", "Start");
+  git(work, "branch", "master");
+  commit("master", { "a.txt": "1\n2\n3\n4\n5\n", "v.txt": "2.0\n" });
+  git(work, "push", "--quiet", "origin", "master:stable-1.x");
+  git(work, "branch", "stable-1.x");
+  git(root, "clone", "--quiet", join(root, "server.git"), clone);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("a fix and its correction are picked on an older branch, in the folder of that branch", async () => {
+  commit("stable-1.x", { "v.txt": "1.1\n" });
+  const fix = commit("master", { "a.txt": "one\n2\n3\n4\n5\n" });
+  commit("master", { "v.txt": "2.1\n" });
+  const correction = commit("master", { "a.txt": "one\n2\n3\n4\nfive\n" });
+  const folder = join(root, "stable");
+  await openBranch({ clone, folder, branch: "stable-1.x" });
+  const { patch, files, said } = await pickCommits({ checkout: folder, commits: [fix, correction] });
+  assert.deepEqual([files, said, git(folder, "status", "--short")], [[], "", ""]);
+  await applyPatch(folder, patch);
+  assert.equal(readFileSync(join(folder, "a.txt"), "utf8"), "one\n2\n3\n4\nfive\n");
+  assert.equal(readFileSync(join(folder, "v.txt"), "utf8"), "1.1\n");
+  // Prepared again after a stop, it starts from the branch as it is now.
+  const tip = commit("stable-1.x", { "v.txt": "1.2\n" });
+  await openBranch({ clone, folder, branch: "stable-1.x" });
+  assert.deepEqual([git(folder, "rev-parse", "HEAD"), git(folder, "status", "--short")], [tip, ""]);
+});
+
+test("a conflict with the older branch is marked", async () => {
+  commit("stable-1.x", { "a.txt": "uno\n2\n3\n4\n5\n" });
+  const fix = commit("master", { "a.txt": "one\n2\n3\n4\n5\n" });
+  const folder = join(root, "stable");
+  await openBranch({ clone, folder, branch: "stable-1.x" });
+  const { patch, files, said } = await pickCommits({ checkout: folder, commits: [fix] });
+  assert.deepEqual(files, ["a.txt"]);
+  assert.match(said, /CONFLICT/);
+  assert.match(patch.toString(), /\+<<<<<<< /);
+});
+
+test("a fix is taken out with its correction, and what came after it stays", async () => {
+  const fix = commit("master", { "a.txt": "one\n2\n3\n4\n5\n", "new.txt": "x\n" });
+  const correction = commit("master", { "a.txt": "uno\n2\n3\n4\n5\n" });
+  commit("master", { "v.txt": "2.1\n" });
+  const folder = join(root, "master");
+  await openBranch({ clone, folder, branch: "master" });
+  const { patch, files } = await pickCommits({ checkout: folder, commits: [fix, correction], revert: true });
+  assert.deepEqual(files, []);
+  await applyPatch(folder, patch);
+  assert.equal(readFileSync(join(folder, "a.txt"), "utf8"), "1\n2\n3\n4\n5\n");
+  assert.equal(git(folder, "ls-files"), "a.txt\nv.txt");
+  assert.equal(readFileSync(join(folder, "v.txt"), "utf8"), "2.1\n");
+});
+
+test("git and the factory find from its texts what a commit is about", () => {
+  const backport = { kind: "backport", branch: "stable-1.x", number: 1, key: "BLOG-1", commits: ["c1"] };
+  const good = "BLOG-1: Bug\n\n(cherry picked from commit c1)\n";
+  assert.equal(problemWithFollow({ commit: good }, backport), undefined);
+  assert.match(problemWithFollow({ commit: "BLOG-1: Bug" }, backport), /cherry picked from commit c1/);
+  assert.equal(titleOf(backport, good), "[stable-1.x] BLOG-1: Bug");
+  assert.equal(headOf(backport, "BLOG-1"), "backport/stable-1.x/BLOG-1");
+  const revert = { ...backport, kind: "revert", branch: "master", number: 2 };
+  const texts = revertTexts({ ...revert, title: "Bug", url: "https://github.com/x/y/pull/3" });
+  assert.equal(problemWithFollow(texts, revert), undefined);
+  assert.match(problemWithFollow({ commit: good }, revert), /must start with `Revert "BLOG-1: `/);
+  assert.equal(titleOf(revert, texts.commit), 'Revert "BLOG-1: Bug"');
+  assert.equal(headOf(revert, "BLOG-1"), "BLOG-1-revert-2");
+});
