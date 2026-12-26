@@ -6,6 +6,7 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { commitOf, openTitles } from "./care.mjs";
+import { addFact } from "./knowledge.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
@@ -176,7 +177,7 @@ export const world = {
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, whoAmI, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
   commitOf, openTitles, openIssues, readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
-  isOpen, proveCorrection, replay, writeRules,
+  isOpen, proveCorrection, replay, writeRules, addFact,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
