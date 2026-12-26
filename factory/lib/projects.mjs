@@ -1,18 +1,22 @@
 // The repository of each project: the factory takes the issues of any of them in the organizations of XWiki.
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { keyOfProject } from "./openproject.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
+import { trackerOf } from "./trackers.mjs";
 
-/** The project of the issues that a pom.xml gives, `{ key }` in XWiki's JIRA or `{ url }` elsewhere. */
-export function trackerOf(pom) {
+/** The project of the issues that a pom.xml gives: `{ key }` in XWiki's JIRA or OpenProject, `{ url }` elsewhere. */
+export async function projectIn(pom, find = keyOfProject) {
   const text = pom.replace(/<!--[\s\S]*?-->/g, "");
   const key = /<xwiki\.issueManagement\.jira\.id>\s*([A-Z][A-Z0-9]*)\s*</.exec(text)?.[1];
   if (key) return { key };
   const url = (/<xwiki\.issueManagement\.url>([^<]+)</.exec(text)
     ?? /<issueManagement>[\s\S]*?<url>([^<]+)<\/url>/.exec(text))?.[1].trim();
   const inJira = /^https?:\/\/jira\.xwiki\.org\/(?:browse|projects)\/([A-Z][A-Z0-9]*)\/?$/.exec(url ?? "")?.[1];
-  return inJira ? { key: inJira } : { url };
+  const name = /^https?:\/\/op\.xwiki\.org\/projects\/([\w-]+)\/?$/.exec(url ?? "")?.[1];
+  const found = inJira ?? (name && await find(name));
+  return found ? { key: found } : { url };
 }
 
 /** The pom.xml at the root of a repository, on its main branch. */
@@ -22,8 +26,10 @@ export async function readPom(repository, runner = run) {
 }
 
 /** The repositories whose root pom.xml names `project`, among the public ones of XWiki that are not archived. */
-export async function searchRepositories(project, runner = run) {
-  const query = `${project} issueManagement filename:pom.xml org:xwiki-contrib org:xwiki`;
+export async function searchRepositories(project, runner = run, find = undefined) {
+  // An address in OpenProject has a name of the project that is not its key.
+  const words = trackerOf(project).name === "OpenProject" ? '"op.xwiki.org/projects"' : project;
+  const query = `${words} issueManagement filename:pom.xml org:xwiki-contrib org:xwiki`;
   const { items } = await gh(["-X", "GET", "search/code", "-f", `q=${query}`, "-f", "per_page=100"], {}, runner)
     .catch((error) => {
       throw /rate limit/.test(error.message)
@@ -33,8 +39,10 @@ export async function searchRepositories(project, runner = run) {
   const names = items.filter(({ path, repository }) => path === "pom.xml" && !repository.private)
     .map(({ repository }) => repository.full_name);
   // The word can be anywhere in the file.
-  const fits = await Promise.all(names.map(async (name) => trackerOf(await readPom(name, runner)).key === project
-    && !(await gh([`repos/${name}`], {}, runner)).archived));
+  const fits = await Promise.all(names.map(async (name) => {
+    const { key } = await projectIn(await readPom(name, runner), find);
+    return key === project && !(await gh([`repos/${name}`], {}, runner)).archived;
+  }));
   return names.filter((_, i) => fits[i]);
 }
 

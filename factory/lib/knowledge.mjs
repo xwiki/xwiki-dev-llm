@@ -8,6 +8,7 @@ import { quiet } from "./publish.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
+import { issueUrl } from "./trackers.mjs";
 
 export const BACKLOG = "eval/backlog.json";
 const KB_FILE = /^kb\/[a-z]+\/[a-z0-9-]+\.md$/;
@@ -55,7 +56,7 @@ export async function addFact(checkout, answer, runner = run) {
 /** The commit and the pull request of a fact. */
 export function factTexts({ finding, title: words, entry, proof, model }) {
   const title = `[Misc] KB backlog: ${oneLine(words)}`;
-  const issues = finding.issues.map((key) => `[${key}](https://jira.xwiki.org/browse/${key})`).join(", ");
+  const issues = finding.issues.map((key) => `[${key}](${issueUrl(key)})`).join(", ");
   const pages = entry.sources.map(({ url, version, sections }) =>
     `${url.replaceAll(" ", "+")} (version ${version}${sections.length > 0 ? `, ${sections.join(", ")}` : ""})`);
   return { title,

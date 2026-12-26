@@ -96,7 +96,7 @@ test("an answer without proof, or with a version that JIRA does not have, goes b
   const outside = world([found(finding("One", { proof: " " })), found(finding("One", { issue }))]);
   const care = await go(outside);
   assert.match(outside.seen.asked[1].prompt, /no proof of this: One/);
-  assert.match(care.stopped, /JIRA has no such released version or component: 9\.9/);
+  assert.match(care.stopped, /The tracker has no such released version or component: 9\.9/);
   assert.equal((await readCare(root))[0].findings.length, 0);
 });
 

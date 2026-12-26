@@ -4,26 +4,18 @@ import { join } from "node:path";
 import { gh } from "./pull-request.mjs";
 import { checkKey, finished } from "./record.mjs";
 import { run } from "./sbx.mjs";
+import { trackers } from "./trackers.mjs";
 
-const JIRA = "https://jira.xwiki.org";
 const WEEK_MS = 7 * 24 * 3600_000;
 
 /** What became of a merged fix: whether its issue was opened again since, and its commit reverted. */
-export async function readFate({ repository, key, merge }, get = fetch, runner = run) {
-  const [response, commits] = await Promise.all([
-    get(`${JIRA}/rest/api/2/issue/${key}?fields=resolution&expand=changelog`, { signal: AbortSignal.timeout(30_000) }),
+export async function readFate({ repository, key, merge }, reopened = trackers.wasReopened, runner = run) {
+  const [again, commits] = await Promise.all([reopened(key, merge.at),
     gh([`repos/${repository}/commits?sha=${encodeURIComponent(merge.base)}&since=${merge.at}&per_page=100`,
       "--paginate", "--slurp"], {}, runner),
   ]);
-  if (!response.ok) throw new Error(`JIRA answered ${response.status} for ${key}`);
-  const { changelog } = await response.json();
-  // JIRA writes the offset of a date without a colon.
-  const at = (date) => Date.parse(date.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
-  return {
-    reopened: changelog.histories.some(({ created, items }) => at(created) > Date.parse(merge.at)
-      && items.some((item) => item.field === "resolution" && item.to === null)),
-    reverted: commits.flat().some(({ commit }) => commit.message.includes(`This reverts commit ${merge.commit}`)),
-  };
+  return { reopened: again,
+    reverted: commits.flat().some(({ commit }) => commit.message.includes(`This reverts commit ${merge.commit}`)) };
 }
 
 /** The records of all the runs, those that were set aside included, by issue, the oldest first. */

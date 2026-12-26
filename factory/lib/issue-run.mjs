@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
-import { commitOf, openTitles } from "./care.mjs";
+import { commitOf } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
 import {
   CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithMistake, problemWithWork, splitMistake,
@@ -27,7 +27,6 @@ import {
 import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
-import { openIssues } from "./intake.mjs";
 import { findRepository, foundRepositories } from "./projects.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
@@ -67,16 +66,16 @@ import { TRY_ANSWER, hideCode, picturesTried, problemWithTry, tryPrompt } from "
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
+import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import { chooseJava, ensureTemplate, hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  CLOSE_ANSWER, ON_TRIAGE, askFields, attachToIssue, changesToResolve, correctIssue, createIssue, createVersion,
+  CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
   fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving,
-  readClosing, readProject, whoAmI,
 } from "./issue-fields.mjs";
 import { earlierFiles, folderOf, keepFiles, sendFiles, takeFiles } from "./made.mjs";
 import {
-  TRIAGE_ANSWER, openPullRequests, readIssue, proposalAdvice, refusalFromAnswer, refusalFromFacts,
+  TRIAGE_ANSWER, openPullRequests, proposalAdvice, refusalFromAnswer, refusalFromFacts,
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
@@ -169,16 +168,17 @@ const operator = async () =>
 /** `action`, while no other run uses the clone behind its checkout. */
 const inClone = (action) => (...args) => withClones(() => action(...args), factoryRoot());
 
-const JIRA_USER = join(factoryRoot(), "jira-user");
-/** The operator's name in JIRA, once they told it. */
-const jiraUser = async () => existsSync(JIRA_USER) ? (await readFile(JIRA_USER, "utf8")).trim() : undefined;
-const keepJiraUser = (name) => writeFile(JIRA_USER, `${name}\n`);
+const userFile = (key) => join(factoryRoot(), trackerOf(key).userFile);
+/** The operator's name in the tracker of `key`, once they told it. */
+const trackerUser = async (key) => existsSync(userFile(key)) ? (await readFile(userFile(key), "utf8")).trim()
+  : undefined;
+const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
-  now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, prepare,
+  now: Date.now, root: factoryRoot(), readConfig, allowAlways, ...trackers, openPullRequests, prepare,
   checkout: inClone(checkout),
-  readyTemplate, findRepository, foundRepositories,
+  readyTemplate, findRepository, foundRepositories, loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, checkRed, verify, problemWithNames, checkNewTests, comparePatches, limitPatch,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
@@ -187,9 +187,9 @@ export const world = {
   mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
-  startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles, attachToIssue,
-  jiraUser, keepJiraUser, readProject, correctIssue, whoAmI, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
-  commitOf, openTitles, openIssues, readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
+  startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
+  trackerUser, keepTrackerUser,
+  commitOf, readLanding, checkBranch, sendRuns,
   isOpen, proveCorrection, replay, writeRules, addFact,
 };
 
@@ -238,7 +238,7 @@ async function triage({ term, record, config }, outside) {
   const repository = data.repository;
   const issue = await outside.readIssue(data.key);
   const pullRequests = issue ? await outside.openPullRequests(data.key, repository) : [];
-  let me = await outside.jiraUser();
+  let me = await outside.trackerUser(data.key);
   // Asked only when nothing else refuses the issue.
   if (issue?.assignee && !me && !refusalFromFacts(issue, pullRequests, issue.assignee)) {
     const choice = await term.ask(`${data.key}: it is assigned to ${oneLine(issue.assignee)}. Is that you?`,
@@ -246,7 +246,7 @@ async function triage({ term, record, config }, outside) {
     if (choice === undefined) return { stopped: "It waits for your answer about who has the issue." };
     if (choice === "y") {
       me = issue.assignee;
-      await outside.keepJiraUser(me);
+      await outside.keepTrackerUser(data.key, me);
     }
   }
   const refusal = refusalFromFacts(issue, pullRequests, me);
@@ -267,7 +267,8 @@ const TRIAGE_SESSION = "triage-session.tar";
 
 /**
  * Has a session in the sandbox `name` judge the issue, or judge it again after a message of the operator: `from` is
- * then the session that did, when it can go on. Resolves as stageSession() does, with the `fields` to change in JIRA.
+ * then the session that did, when it can go on. Resolves as stageSession() does, with the `fields` to change in
+ * its tracker.
  */
 async function askTriageSession({ term, record, config, name, issue, project, me, prompt, talking, from }, outside) {
   const { data } = record;
@@ -317,7 +318,7 @@ async function discussTriage({ term, record, config }, message, outside) {
     const before = await readFile(record.path("issue.json"), "utf8");
     const issue = await outside.readIssue(data.key) ?? JSON.parse(before);
     const now = `${JSON.stringify(issue, null, 2)}\n`;
-    const [project, me] = [await outside.readProject(data.key.split("-")[0]), await outside.jiraUser()];
+    const [project, me] = [await outside.readProject(data.key.split("-")[0]), await outside.trackerUser(data.key)];
     const prompt = triageTalkPrompt({ message, ...from ? { issue: now === before ? undefined : issue }
       : { rules: await triagePrompt(issue, project, [], me), known: data.stages.triage.result.answer, said } });
     const folder = record.path("checkout");
@@ -703,25 +704,25 @@ async function critique({ term, record, config }, outside) {
 }
 
 /**
- * Assigns the issue to the operator in JIRA once work starts on it, so that the team sees that it is taken. With
+ * Assigns the issue to the operator once work starts on it, so that the team sees that it is taken. With
  * `back`, nobody has it any more, if the factory assigned it. A failure never stops the run.
  */
 async function assign({ term, record, back = false }, outside) {
   const { data } = record;
-  if (!outside.canCorrect() || Boolean(data.assigned) !== back) return;
+  if (!outside.canCorrect(data.key) || Boolean(data.assigned) !== back) return;
   try {
     const { assignee } = back ? {} : JSON.parse(await readFile(record.path("issue.json"), "utf8"));
     if (assignee) return;
-    const me = data.assigned ?? await outside.jiraUser() ?? await outside.whoAmI();
+    const me = data.assigned ?? await outside.trackerUser(data.key) ?? await outside.whoAmI(data.key);
     // The next Triage must not take it for the issue of someone else.
-    await outside.keepJiraUser(me);
+    await outside.keepTrackerUser(data.key, me);
     await outside.correctIssue(data.key, [{ field: "assignee", from: back ? [me] : [], to: back ? [] : [me],
       text: `Assignee: ${back ? "nobody" : me}` }]);
     data.assigned = back ? undefined : me;
     await record.save();
-    term.say(back ? `${data.key} is no longer assigned to you in JIRA.` : `${data.key} is assigned to you in JIRA.`);
+    term.say(back ? `${data.key} is no longer assigned to you.` : `${data.key} is assigned to you.`);
   } catch (error) {
-    term.say(`The assignee of ${data.key} could not be changed in JIRA: ${oneLine(error.message)}`);
+    term.say(`The assignee of ${data.key} could not be changed: ${oneLine(error.message)}`);
   }
 }
 
@@ -851,7 +852,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
 }
 
 /**
- * Corrects the issue in JIRA as the operator decides. Resolves to the exit code when they decide later, or, with
+ * Corrects the issue as the operator decides. Resolves to the exit code when they decide later, or, with
  * `talk`, to one of ON_TRIAGE: a wrong field never stops a run by itself.
  */
 async function correctFields({ term, record, agreed = false, talk }, outside) {
@@ -861,13 +862,14 @@ async function correctFields({ term, record, agreed = false, talk }, outside) {
   const reason = changes.some(({ field }) => field === "resolution") ? "resolve" : "correct";
   let problem;
   for (;;) {
-    const chosen = agreed && !problem && outside.canCorrect() ? changes
-      : await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(), problem, reason, talk });
+    const chosen = agreed && !problem && outside.canCorrect(data.key) ? changes
+      : await askFields({ term, key: data.key, changes, canWrite: outside.canCorrect(data.key), problem, reason,
+        talk, tracker: trackerOf(data.key) });
     if (!chosen) return 3;
     if (Object.hasOwn(ON_TRIAGE, chosen)) return chosen;
     try {
       if (chosen.length > 0) {
-        term.step(`Triage: ${reason === "resolve" ? "updating" : "correcting"} the issue in JIRA…`);
+        term.step(`Triage: ${reason === "resolve" ? "updating" : "correcting"} the issue…`);
         await outside.correctIssue(data.key, chosen);
       }
       data.corrected = chosen.map(({ text }) => text);
@@ -915,7 +917,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
     }
     // What is wrong in the issue can be corrected all the same, and an issue that needs no fix can be closed.
     let code = data.outcome ? undefined : await correctFields({ term, record, talk }, outside);
-    // Without anything to change in JIRA, the answer to their last message would not be read.
+    // Without anything to change in the issue, the answer to their last message would not be read.
     if (code === undefined && !data.outcome && data.triageTalk && !data.corrected) {
       const choice = await term.ask(`${data.key}: end here?`, { e: "end here", ...ON_TRIAGE, q: "decide later" },
         { view: "triage", write: talk });
@@ -1261,7 +1263,7 @@ async function publish({ term, record, config }, outside) {
     JSON.parse(await readFile(record.path("issue.json"), "utf8"))];
   const pullRequests = await outside.openPullRequests(data.key, repository);
   const mine = data.publish?.commit ? [] : pullRequests;
-  const refusal = refusalFromFacts(issue, mine, await outside.jiraUser() ?? before.assignee);
+  const refusal = refusalFromFacts(issue, mine, await outside.trackerUser(data.key) ?? before.assignee);
   if (refusal) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
@@ -1666,7 +1668,7 @@ async function closing({ term, record, config }, outside) {
   const url = await outside.checkout(data.repository, folder);
   const others = after.branches.flatMap(({ unreleased }) => unreleased);
   const { others: types, ...issue } = await outside.readClosing(data.key, others);
-  const me = await outside.jiraUser();
+  const me = await outside.trackerUser(data.key);
   const { change, effect, affects } = stages.fix.result.answer;
   const prompt = await closePrompt({ key: data.key, title: data.title, issue: issue.now, operator: me,
     project: { versions: issue.versions.slice(-30), released: issue.released.slice(-30), components: issue.components },
@@ -1688,17 +1690,18 @@ async function closing({ term, record, config }, outside) {
 
 /**
  * Settles the release that the fix goes in on `branch`, from what the Close stage `proposed`: asks when there is a
- * choice, or when JIRA does not have it. Resolves to its name in JIRA, to null when the issue stays open without it, or
- * to undefined when the operator decides later.
+ * choice, or when the tracker does not have it. Resolves to its name there, to null when the issue stays open without
+ * it, or to undefined when the operator decides later.
  */
 async function askVersion({ term, data, branch, proposed }, outside) {
   const [project] = data.key.split("-");
+  const { name: tracker } = trackerOf(project);
   const { version, other, why } = proposed;
   let problem;
   for (;;) {
     const issue = await outside.readClosing(data.key);
     const known = (one) => issue.versions.includes(one);
-    // The operator set it in JIRA already.
+    // The operator set it already.
     const chosen = [version, other].find((one) => one && issue.now.fix.includes(one));
     if (chosen) return chosen;
     if (known(version) && !other) return version;
@@ -1706,29 +1709,29 @@ async function askVersion({ term, data, branch, proposed }, outside) {
     term.block(version ? `${version} is proposed. ${why}` : `It could not be found. ${why}`);
     if (problem) term.block(`It was not created: ${problem}`);
     problem = undefined;
-    const canCreate = outside.canCorrect();
+    const canCreate = outside.canCorrect(data.key);
     const offered = [["b", version], ["o", other]].filter(([, one]) => one && (known(one) || canCreate));
     if (!version || !canCreate) {
-      term.block(`Create the version, then check again: https://jira.xwiki.org/projects/${project}`);
+      term.block(`Create the version, then check again: ${trackerOf(project).versions(project)}`);
     }
     const answer = await term.ask(`${data.key}: in which version will this fix be released?`, {
       ...Object.fromEntries(offered.map(([letter, one]) =>
-        [letter, known(one) ? one : `${one}, and create it in JIRA`])),
+        [letter, known(one) ? one : `${one}, and create it in ${tracker}`])),
       x: "another one", a: "check again", n: "go on without it, and leave the issue open", q: "decide later",
     }, { view: "after" });
     if (answer === "n") return null;
     if (answer === undefined || answer === "q") return undefined;
     if (answer === "a") continue;
     if (answer === "x") {
-      const typed = await term.line("\nIts name, as it is in JIRA: ", { cancel: true });
+      const typed = await term.line(`\nIts name, as it is in ${tracker}: `, { cancel: true });
       if (typed && known(typed)) return typed;
-      if (typed) problem = `JIRA has no version ${typed}`;
+      if (typed) problem = `${tracker} has no version ${typed}`;
       continue;
     }
     const picked = answer === "b" ? version : other;
     if (known(picked)) return picked;
     try {
-      term.step(`After the merge: creating the version ${picked} in JIRA…`);
+      term.step(`After the merge: creating the version ${picked} in ${tracker}…`);
       await outside.createVersion(project, picked);
       return picked;
     } catch (error) {
@@ -1738,7 +1741,7 @@ async function askVersion({ term, data, branch, proposed }, outside) {
 }
 
 /**
- * Fills in JIRA what is known once the fix is merged, and closes the issue, as the operator decides. Resolves to false
+ * Fills in the issue what is known once the fix is merged, and closes it, as the operator decides. Resolves to false
  * when they decide later, or when the session could not say what to do.
  */
 async function closeIssue({ term, record, config }, outside) {
@@ -1765,14 +1768,15 @@ async function closeIssue({ term, record, config }, outside) {
       return true;
     }
     // The operator agreed to it with the fix, as long as it replaces nothing that a person wrote.
-    const agreed = mayMerge(data) && !after.others && !problem && outside.canCorrect()
+    const agreed = mayMerge(data) && !after.others && !problem && outside.canCorrect(data.key)
       && changes.every(({ field, from }) => field === "fix" || from.length === 0);
     const chosen = agreed ? changes : await askFields({ term, key: data.key, changes, notes,
-      canWrite: outside.canCorrect(), problem, reason: "merged" });
+      canWrite: outside.canCorrect(data.key), problem, reason: "merged",
+      tracker: trackerOf(data.key) });
     if (!chosen) return false;
     try {
       if (chosen.length > 0) {
-        term.step("After the merge: updating the issue in JIRA…");
+        term.step(`After the merge: updating the issue in ${trackerOf(data.key).name}…`);
         await outside.correctIssue(data.key, chosen);
       }
       after.updated = [...after.updated ?? [], ...chosen.map(({ text }) => text)];
@@ -1962,7 +1966,7 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
       if (of.branch === after.merge.base) after.merge = { ...merged, at: after.merge.at, correctedAt: merged.at };
     } else if (of.kind === "revert") {
       after.branches.find(({ name }) => name === of.branch).verdict = { state: "reverted" };
-      after.notes = [...after.notes ?? [], `The fix was taken out of ${of.branch}: open ${data.key} again in JIRA, and `
+      after.notes = [...after.notes ?? [], `The fix was taken out of ${of.branch}: open ${data.key} again, and `
         + "correct its fix version."];
     }
   } else if (state !== "open") of.state = "closed";
@@ -1988,7 +1992,7 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
 }
 
 /**
- * What is left once the pull request is merged: the issue in JIRA, and CI on each branch that has the fix. A backport
+ * What is left once the pull request is merged: the issue, and CI on each branch that has the fix. A backport
  * made meanwhile is followed too. Resolves to the exit code.
  */
 async function closeOut({ term, record, config }, outside) {
@@ -2187,6 +2191,7 @@ export async function runIssue(key, given, { restart = false, careful = false, p
   checkKey(key);
   const end = await withLock(async () => {
     const config = await outer.readConfig();
+    await outer.loadTrackers();
     const repository = await outer.findRepository(key, config, outer.root);
     // What the factory proposes counts once the operator accepts it.
     const problem = proposed ? undefined : await tooMany(key, config.maxUnderWay, outer.root);
@@ -2235,7 +2240,7 @@ export async function runIssue(key, given, { restart = false, careful = false, p
       }
     };
     const code = await work();
-    // Closing the issue in JIRA chose who has it.
+    // Closing the issue chose who has it.
     if (data.outcome?.state === "refused" && !data.outcome.closed) await assign({ term, record, back: true }, outside);
     // What the board tells the operator, until they have seen it.
     if (!wasOver && finished(data)) {

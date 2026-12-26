@@ -10,11 +10,13 @@ import { checkKey, finished, keptRuns, openRecord, tooMany } from "./record.mjs"
 import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { notify } from "./terminal.mjs";
+import { trackerOf } from "./trackers.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
   const { root } = outside;
   const config = await outside.readConfig();
+  await outside.loadTrackers();
   const { repositories, maxUnderWay, learn: limits, intake } = config;
   const active = new Set();
 
@@ -168,9 +170,13 @@ export async function openBoard(options = {}, outside = world) {
     drop: (asked) => dropFinding(root, asked).catch((error) => {
       careProblem = error.message;
     }),
-    read: async () => ({ kinds: KINDS, caring,
-      projects: Object.keys({ ...repositories, ...await outside.foundRepositories(root) }), problem: careProblem,
-      canFile: outside.canCorrect(), done: await readCare(root) }) };
+    read: async () => {
+      const projects = Object.keys({ ...repositories, ...await outside.foundRepositories(root) });
+      return { kinds: KINDS, caring, problem: careProblem, projects, done: await readCare(root),
+        // The tokens that are missing, by project.
+        tokens: Object.fromEntries(projects.filter((key) => !outside.canCorrect(key))
+          .map((key) => [key, trackerOf(key).token])) };
+    } };
 
   const pages = await openPages({ ...options, start, care,
     ...intake && { propose: () => propose({ backlog: true }) },

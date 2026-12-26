@@ -9,7 +9,8 @@ import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
 import { picturesOf, shown } from "./show.mjs";
-import { brief, stageRules } from "./writing.mjs";
+import { CREDIT, brief, stageRules } from "./writing.mjs";
+import { trackerOf } from "./trackers.mjs";
 
 const text = { type: "string" };
 const object = (properties) =>
@@ -241,6 +242,7 @@ const replyFields = (data) => (data.respond?.replies ?? []).map(({ number, comme
 export async function askPublish({ term, record, repository, agreed = false }, outside) {
   const { data } = record;
   const { key, publish } = data;
+  const tracker = trackerOf(key);
   const checkout = record.path("checkout");
   const fix = await readFile(record.path("fix.patch"));
   const previous = publish.commits?.at(-1);
@@ -249,7 +251,8 @@ export async function askPublish({ term, record, repository, agreed = false }, o
   const what = previous
     ? `It adds a commit to ${publish.url}${replies.length > 0 ? ", and sends the replies" : ""}, under your name.`
     : `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.${
-      pictures.length > 0 ? " The screenshots go there and to the issue in JIRA." : ""}`;
+      pictures.length > 0 ? " The screenshots go there and to the issue." : ""}${tracker.linksPullRequests ? ""
+      : ` Its address is added to the issue, as a comment, since ${tracker.name} does not show it by itself.`}`;
   const { choice, texts } = agreed ? { choice: "go", texts: await readTexts(record) } : await askTexts({
     term, record, title: "publish the fix?", what, back: "back to the review",
     fields: [COMMIT, ...previous ? replies : [BODY]],
@@ -288,22 +291,35 @@ export async function askPublish({ term, record, repository, agreed = false }, o
   publish.sent = publish.fix;
   await record.save();
   if (pictures.length > 0) await attachPictures({ term, record, pictures }, outside);
+  if (!previous && !tracker.linksPullRequests) await linkPullRequest({ term, record }, outside);
   await sendReplies({ term, record, repository, texts }, outside);
   return "sent";
+}
+
+/** Adds the address of the pull request to the issue. The fix is out already: a failure is only told. */
+async function linkPullRequest({ term, record }, outside) {
+  const { key, publish } = record.data;
+  const text = `Pull request: ${publish.url}`;
+  try {
+    if (!outside.canCorrect(key)) throw new Error(`${trackerOf(key).token} is not set`);
+    await outside.correctIssue(key, [{ field: "comment", to: [`${text}\n\n${CREDIT}`], text }]);
+  } catch (error) {
+    term.say(`\nThe address of the pull request is not on ${key} (${oneLine(error.message)}). Add it yourself.`);
+  }
 }
 
 /** Puts the pictures on the issue. The fix is out already: a failure is only told. */
 async function attachPictures({ term, record, pictures }, outside) {
   const { key, publish } = record.data;
-  term.step("Publish: adding the screenshots to the issue in JIRA…");
+  term.step("Publish: adding the screenshots to the issue…");
   try {
-    if (!outside.canCorrect()) throw new Error("JIRA_API_TOKEN is not set");
+    if (!outside.canCorrect(key)) throw new Error(`${trackerOf(key).token} is not set`);
     for (const picture of pictures) {
       await outside.attachToIssue(key, `${key}-${picture}`, await readFile(record.path(inBody(picture))));
     }
     publish.pictures = { attached: pictures.length };
   } catch (error) {
-    publish.pictures = { problem: `The screenshots are not all on the issue in JIRA (${oneLine(error.message)}). `
+    publish.pictures = { problem: `The screenshots are not all on the issue (${oneLine(error.message)}). `
       + `Add them yourself, from ${record.path("shots")}` };
     term.say(`\n${publish.pictures.problem}`);
   }

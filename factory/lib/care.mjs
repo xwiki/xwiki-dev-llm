@@ -12,6 +12,7 @@ import { run } from "./sbx.mjs";
 import { PICTURE as PICTURE_NAME, keepPictures } from "./show.mjs";
 import { oneLine } from "./terminal.mjs";
 import { brief, stageRules } from "./writing.mjs";
+import { trackerOf, trackerRules } from "./trackers.mjs";
 
 /** What can be looked for. `site` is there when it needs an XWiki with the extension. */
 export const KINDS = {
@@ -98,7 +99,7 @@ async function inTurn(root, action) {
 }
 
 /**
- * Looks for problems of `kind` in the extension of the JIRA project `key`, and keeps the result in `care`. Resolves to
+ * Looks for problems of `kind` in the extension of the project `key`, and keeps the result in `care`. Resolves to
  * it. Only one is under way on a machine: another one fails with the code BUSY.
  */
 export async function careRun({ root, config, key, kind }, outside) {
@@ -122,7 +123,8 @@ export async function careRun({ root, config, key, kind }, outside) {
       const context = { costs: care, folder, checkout, url, tools: TOOLS, name: `factory-care-${kind}`, small: false,
         before: site };
       let pictures = {};
-      const rules = async (stage) => `${await stageRules(stage)}\n${await stageRules(`care-${kind}`, { alone: true })}`;
+      const rules = async (stage) => [await trackerRules(key), await stageRules(stage), "\n",
+        await stageRules(`care-${kind}`, { alone: true })].join("");
       await inTurn(root, () => outside.readyTemplate(repository, { say: () => {} }));
       const { answer } = await inTurn(root, async () => askSession({ ...context, limits: limits.read, file: "read",
         schema: careAnswer(limits.most),
@@ -168,15 +170,17 @@ async function withFinding(root, { started: at, number }, action) {
 }
 
 /**
- * Creates the issue of a finding in JIRA, under the operator's name, with its picture. `title` and `description` are
+ * Creates the issue of a finding, under the operator's name, with its picture. `title` and `description` are
  * the texts as the operator left them. Resolves to its key.
  */
 export const fileFinding = (root, { title, description, ...asked }, outside) =>
   withFinding(root, asked, async (finding, care) => {
     if (finding.issueKey) return finding.issueKey;
-    // JIRA shows a new issue to everyone.
+    // A tracker shows a new issue to everyone.
     if (finding.security) throw new Error("It may be a vulnerability: create it yourself, as a restricted issue.");
-    if (!outside.canCorrect()) throw new Error("JIRA_API_TOKEN is not set where you started the factory.");
+    if (!outside.canCorrect(care.key)) {
+      throw new Error(`${trackerOf(care.key).token} is not set where you started the factory.`);
+    }
     if (typeof title === "string" && title.trim()) finding.issue.title = oneLine(title, 255);
     if (typeof description === "string" && description.trim()) finding.issue.description = description.trim();
     finding.issueKey = checkKey(await outside.createIssue(care.key, finding.issue));

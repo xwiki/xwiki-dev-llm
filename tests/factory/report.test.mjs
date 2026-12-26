@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { wasReopened } from "../../factory/lib/issue-fields.mjs";
 import { earlierRuns, readFate, report } from "../../factory/lib/report.mjs";
 
 const MERGE = { commit: "abc123", base: "master", at: "2026-12-24T15:16:07Z" };
@@ -89,7 +90,8 @@ test("an issue is opened again when it loses its resolution after the merge", as
   const change = (created, to) => ({ created, items: [{ field: "resolution", to, toString: to && "Fixed" }] });
   const fate = async (histories, messages = [], ok = true) => readFate(
     { repository: "x/y", key: "BLOG-1", merge: MERGE },
-    async () => ({ ok, status: 503, json: async () => ({ changelog: { histories } }) }),
+    (key, at) => wasReopened(key, at,
+      async () => ({ ok, status: 503, json: async () => ({ changelog: { histories } }) })),
     async () => ({ code: 0, stdout: JSON.stringify([messages.map((message) => ({ commit: { message } }))]) }));
   const closed = change("2026-12-24T16:18:01.000+0100", "1");
   assert.deepEqual(await fate([closed]), { reopened: false, reverted: false });

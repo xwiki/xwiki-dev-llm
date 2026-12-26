@@ -90,7 +90,7 @@ const CREDIT = "🤖 Generated with [Claude Code](https://claude.com/claude-code
 export const revertTexts = ({ key, title, branch, undone, commits, build }) => ({
   outcome: "done", problem: "", needsAccess: [], watchOut: [], functionalTests: [],
   change: `Takes the fix of ${key} out of ${branch} again, with its tests.`,
-  effect: "The reported bug is back. The issue must be opened again in JIRA.",
+  effect: "The reported bug is back. The issue must be opened again.",
   commit: `Revert "${key}: ${oneLine(title)}"\n\n${commits.map((one) => `This reverts commit ${one}.`).join("\n")}\n`,
   body: `Reverts ${undone}: ${branch} is red since its merge${build ? ` (${build})` : ""}.\n\n${CREDIT}\n`,
 });

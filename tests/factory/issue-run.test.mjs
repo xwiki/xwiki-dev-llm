@@ -144,7 +144,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       ...issue },
     readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
       types: ["Bug"], priorities: ["Major"] }),
-    findRepository: async () => "xwiki-contrib/application-blog",
+    loadTrackers: async () => {}, findRepository: async () => "xwiki-contrib/application-blog",
     readyTemplate: async (repository) => seen.templates.push(repository),
     canCorrect: () => token, whoAmI: async () => "op",
     correctIssue: async (key, changes) => {
@@ -244,8 +244,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return comments.shift() ?? "";
     },
     operator: async () => "Op",
-    jiraUser: async () => seen.me ?? me,
-    keepJiraUser: async (name) => {
+    trackerUser: async () => seen.me ?? me,
+    keepTrackerUser: async (key, name) => {
       seen.me = name;
     },
     editor: () => editor,
@@ -717,7 +717,7 @@ test("the fix is published even when JIRA refuses the pictures", async () => {
   const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["a"], publishes: ["p"],
     unattached: ["JIRA answered 403."] });
   assert.equal(seen.published.length, 1);
-  assert.match(saved().publish.pictures.problem, /not all on the issue in JIRA \(JIRA answered 403\.\)\. Add them/);
+  assert.match(saved().publish.pictures.problem, /not all on the issue \(JIRA answered 403\.\)\. Add them/);
 });
 
 test("after the merge, it asks about a choice of version, and before it replaces what a person wrote", async () => {
@@ -817,7 +817,7 @@ test("a way to close an issue that JIRA cannot take goes back to the session", a
   const wrong = { ...SOLVED, closing: { ...SOLVED.closing, versions: ["9.0"] } };
   const { seen, go } = play({ sessions: [{ answer: wrong }, { answer: SOLVED }], me: "vmassol", answers: ["a"] });
   assert.equal(await go(), 0);
-  assert.match(seen.prompts[1], /JIRA has no version 9\.0/);
+  assert.match(seen.prompts[1], /The tracker has no version 9\.0/);
   assert.deepEqual(seen.corrected, RESOLVED);
   // Without a reason, it must not pass for an issue to fix.
   const silent = play({ sessions: [{ answer: { ...SOLVED, closing: { ...SOLVED.closing, why: " " } } },
@@ -837,7 +837,7 @@ test("the operator discusses the Triage, whose session then corrects its answer"
   assert.match(seen.restored[0], /-triage: session s1/);
   assert.match(seen.prompts[1], /before they decide:\n\nIt is a duplicate/);
   // It knows the issue and its rules already.
-  assert.doesNotMatch(seen.prompts[1], /You are the Triage stage|changed in JIRA since/);
+  assert.doesNotMatch(seen.prompts[1], /You are the Triage stage|changed since/);
   assert.ok(!seen.corrected.includes("fix"));
   assert.ok(seen.said.includes("You are right."));
   const { outcome, triageTalk, costUsd } = saved();
@@ -1546,7 +1546,7 @@ test("an issue that comes out of the discussion is created as the operator edite
   assert.equal(await go(), 0);
   assert.deepEqual(seen.created, [["BLOG", { ...PROPOSED, title: "Skip the empty months" }]]);
   assert.deepEqual(seen.corrected, ["link"]);
-  assert.match(seen.talks[1].prompt, /Created in JIRA since[^\n]*BLOG-300 "Skip the empty months"/);
+  assert.match(seen.talks[1].prompt, /Created since[^\n]*BLOG-300 "Skip the empty months"/);
   assert.doesNotMatch(seen.talks[1].prompt, /The operator edited/);
   assert.deepEqual([saved().talk.issues, saved().talk.created.map(({ key }) => key)], [[], ["BLOG-300"]]);
 });
@@ -2072,7 +2072,7 @@ test("a revert needs no session, and the operator is told to open the issue agai
   assert.ok(seen.told.some((text) => /the revert on master is yours to finish, as someone commented/.test(text)));
   const { after } = saved();
   assert.equal(after.branches[0].verdict.state, "reverted");
-  assert.ok(after.notes.some((note) => /open BLOG-272 again in JIRA/.test(note)));
+  assert.ok(after.notes.some((note) => /open BLOG-272 again/.test(note)));
 });
 
 test("what waits after the merge is asked again at the next start, and can be sent back with a remark", async () => {

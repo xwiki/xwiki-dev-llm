@@ -214,7 +214,7 @@ export async function limitPatch(checkout, base, patch, paths, runner = run) {
 }
 
 /** The button that creates the issue that the discussion prepared. `stages/discuss.md` tells Claude to name it. */
-export const CREATE_ISSUE = "create the new issue in JIRA, after you check its text";
+export const CREATE_ISSUE = "create the new issue, after you check its text";
 
 export const hash = (content) => createHash("sha256").update(content).digest("hex");
 

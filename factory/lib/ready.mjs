@@ -1,17 +1,16 @@
 // Whether the factory can take the issues of a repository, and how well it can work on them.
 import { buildSummaries, jobUrl } from "../../xwiki/scripts/jenkins.mjs";
 import { JENKINS_FOLDERS } from "./after-merge.mjs";
-import { openIssues } from "./intake.mjs";
-import { readProject } from "./issue-fields.mjs";
-import { readPom, trackerOf } from "./projects.mjs";
+import { projectIn, readPom } from "./projects.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { describeNeeds } from "./setup.mjs";
 import { testsOf } from "./template.mjs";
+import { trackerOf, trackers } from "./trackers.mjs";
 
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-const world = { readProject, openIssues, buildSummaries,
+const world = { ...trackers, buildSummaries,
   pom: readPom,
   paths: async (repository, runner = run) => {
     const { tree, truncated } = await gh([`repos/${repository}/git/trees/HEAD?recursive=1`], {}, runner);
@@ -37,7 +36,8 @@ export async function checkReady(repository, { types }, outside = world) {
   }
   const [pom, paths, branch] = await Promise.all([outside.pom(repository), outside.paths(repository),
     outside.branch(repository)]);
-  const { key, url } = trackerOf(pom);
+  const { key, url } = await projectIn(pom);
+  const tracker = key ? trackerOf(key).name : "JIRA or OpenProject";
   const tests = testsOf(paths);
   const [project, open, builds] = await Promise.all([
     // Only this answer says something of the project.
@@ -50,11 +50,12 @@ export async function checkReady(repository, { types }, outside = world) {
   ]);
   const last = builds.find(({ building, result }) => !building && result);
   const needs = [
-    { name: "Issues in JIRA", ok: Boolean(project), detail: key ? `JIRA has no project ${key} that everyone can read`
-      : `its pom.xml gives ${url ?? "no tracker"}, and the factory only knows jira.xwiki.org`,
+    { name: `Issues in ${tracker}`, ok: Boolean(project), detail: key
+      ? `${tracker} has no project ${key} that everyone can read`
+      : `its pom.xml gives ${url ?? "no tracker"}, and the factory only knows jira.xwiki.org and op.xwiki.org`,
     todo: ["The factory cannot take its issues yet"] },
     { name: "Bugs that nobody has", ok: open?.length > 0, optional: true,
-      detail: open ? "none is open" : "JIRA did not say", todo: ["There may be nothing to do in it"] },
+      detail: open ? "none is open" : `${tracker} did not say`, todo: ["There may be nothing to do in it"] },
     { name: "Builds on CI", ok: Boolean(last), optional: true, detail: "ci.xwiki.org has none of its main branch",
       todo: ["The factory cannot tell how a fix does after its merge"] },
     { name: "Green on CI", ok: !last || last.result === "SUCCESS", optional: true,

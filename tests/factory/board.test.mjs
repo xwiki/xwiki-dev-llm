@@ -40,7 +40,7 @@ function keep(key, data) {
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
 async function open({ learn, told = [], intake, issues = [], searches = [] } = {}) {
   const outside = {
-    now: Date.now, root, operator: async () => "Op", jiraUser: async () => undefined, canCorrect: () => false,
+    now: Date.now, root, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake,
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
@@ -48,7 +48,7 @@ async function open({ learn, told = [], intake, issues = [], searches = [] } = {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
       return "x/application-blog";
     },
-    foundRepositories: async () => ({}), readyTemplate: async () => {},
+    loadTrackers: async () => {}, foundRepositories: async () => ({}), readyTemplate: async () => {},
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
     openPullRequests: async () => [],
     openIssues: async (search) => {

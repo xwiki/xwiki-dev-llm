@@ -76,7 +76,7 @@ export async function replay({ root, config, finding, rules, folder, file, costs
   const [project] = key.split("-");
   const known = { issue: JSON.parse(await readFile(past("issue.json"), "utf8")),
     triage: stages.triage?.result?.answer, reproduce: stages.reproduce?.result?.answer,
-    ...stage === "triage" ? { project: await outside.readProject(project), me: await outside.jiraUser() } : {} };
+    ...stage === "triage" ? { project: await outside.readProject(project), me: await outside.trackerUser(key) } : {} };
   const { schema, tools, patch, prompt } = STAGES[stage];
   const url = await outside.checkout(repository, checkout);
   const name = `factory-learn-${file}`;
@@ -94,7 +94,8 @@ export async function replay({ root, config, finding, rules, folder, file, costs
     if (patch) await outside.sendPatch(name, await readFile(past(patch)));
     const { answer, log } = await ask("", config.stages[stage], { schema, tools,
       prompt: `${await withRules(rules, () => prompt(known))}\nThe issue is given as it was on ${started}, when a `
-        + "first session worked on it. Do as if nothing had happened since, in JIRA, on GitHub or elsewhere.\n" });
+        + "first session worked on it. Do as if nothing had happened since, in the issue tracker, on GitHub or "
+        + "elsewhere.\n" });
     const said = await mkdtemp(join(tmpdir(), "factory-replay-"));
     try {
       await writeFile(join(said, "session.txt"), transcript(log));

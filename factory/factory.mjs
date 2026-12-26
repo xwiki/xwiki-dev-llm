@@ -5,9 +5,10 @@ import { openBoard } from "./lib/board.mjs";
 import { checkIsolation } from "./lib/isolation.mjs";
 import { readConfig, readyTemplate, runIssue } from "./lib/issue-run.mjs";
 import { checkReady, describeReady } from "./lib/ready.mjs";
-import { checkKey } from "./lib/record.mjs";
+import { checkKey, factoryRoot } from "./lib/record.mjs";
 import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
 import { checkSetup, describeSetup } from "./lib/setup.mjs";
+import { loadTrackers } from "./lib/trackers.mjs";
 import { openPage } from "./lib/page.mjs";
 import { terminal } from "./lib/terminal.mjs";
 
@@ -21,7 +22,7 @@ const USAGE = `Usage: node factory/factory.mjs
   Without a command, open the board in your browser: every issue the factory works on, and where to start others. It
   picks up each run where it was, and asks before any work that costs something. Ctrl+C stops it.
 
-  run     Start the run on a JIRA issue, or go on with it, from the Triage to its merged pull request, which it opens
+  run     Start the run on an issue, or go on with it, from the Triage to its merged pull request, which it opens
           and merges only as you agreed. It is shown live in your browser, which also asks the questions.
           --restart sets the previous run aside. --terminal asks in the terminal instead.
           Exit code: 0 finished, 2 it could not run, 3 it stopped or waits for you.
@@ -98,6 +99,7 @@ try {
     console.log(describeSetup(needs).join("\n"));
     process.exitCode = needs.every(({ ok, optional }) => ok || optional) ? 0 : 1;
   } else if (positionals.length === 2 && positionals[0] === "ready") {
+    await loadTrackers(factoryRoot());
     const ready = await checkReady(positionals[1], (await readConfig()).intake);
     console.log(describeReady(ready).join("\n"));
     process.exitCode = ready.ready ? 0 : 1;

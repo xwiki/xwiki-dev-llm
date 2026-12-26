@@ -2,7 +2,7 @@
 
 A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points.
 
-> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It takes the issues of any repository of `xwiki` or `xwiki-contrib` whose issues are in JIRA, except Platform. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
+> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It takes the issues of any repository of `xwiki` or `xwiki-contrib` whose issues are in JIRA or on op.xwiki.org, except Platform. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
 **What works today:** from an issue to its merged fix. For a usual fix you decide once, on the finished result: see [One decision for a usual fix](#one-decision-for-a-usual-fix). The rest of this paragraph is about the others. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory merges only a fix that you told it to merge.
 
@@ -114,7 +114,7 @@ The sandboxes start from saved ones, the templates. A common one has Java, Maven
 
 ## Which repositories
 
-You give the key of an issue, and the factory finds the repository: the one of `xwiki` or `xwiki-contrib` whose root `pom.xml` names that JIRA project. It keeps the answer. When none does, or several do, give it in `repositories` in `config.json`; the projects there are also those whose issues it suggests by itself.
+You give the key of an issue, and the factory finds the repository: the one of `xwiki` or `xwiki-contrib` whose root `pom.xml` names that project of [JIRA](https://jira.xwiki.org) or of [OpenProject](https://op.xwiki.org). It keeps the answer. When none does, or several do, give it in `repositories` in `config.json`; the projects there are also those whose issues it suggests by itself.
 
 ```
 node factory/factory.mjs ready xwiki-contrib/application-faq
@@ -124,7 +124,8 @@ says how well the factory can work on a repository, before you give it an issue:
 
 What to expect:
 
-- Issues must be in [JIRA](https://jira.xwiki.org): those of OpenProject and GitHub are not supported.
+- Issues on GitHub are not supported.
+- For an issue of OpenProject, set `OPENPROJECT_API_TOKEN` where you start the factory, as `JIRA_API_TOKEN` for the others. Where this page says JIRA, it is then OpenProject. It does not show the pull requests of an issue, so the factory adds the address of its own as a comment. Each change is tried in a form of OpenProject first, which saves nothing, and nobody gets a mail.
 - A build only downloads from `nexus.xwiki.org`, `nexus-snapshots.xwiki.org` and Maven Central. When the template of a repository cannot be made, the factory names any other site that was refused.
 - A test that fails in a sandbox without any change, for example because it needs the network, is left out of the builds of its repository, at most ten of them. A module that lacks coverage without them is not checked for it; the others are. The checks of each fix name both.
 - Commons and Rendering are a part of XWiki, so the screenshots and the manual test run on the last snapshot of XWiki, with the built jars in place of its own.
@@ -239,6 +240,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/made.mjs`, `web/markdown.js` | What a session shows in a discussion, and its Markdown |
 | `lib/template.mjs`, `template/` | The templates that the sandboxes start from |
 | `lib/projects.mjs` | The repository of each project |
+| `lib/trackers.mjs`, `lib/openproject.mjs` | Which tracker an issue is in, and what the factory does in OpenProject |
 | `lib/ready.mjs` | How well the factory can work on a repository |
 | `lib/session.mjs` | A stage's Claude session, and how it ended |
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |

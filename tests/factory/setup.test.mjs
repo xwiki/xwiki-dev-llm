@@ -13,7 +13,8 @@ const READY = {
   "gh --version": "gh version 2.103.3 (2026-10-26)", "gh auth": "", "docker info": "29.9.3",
 };
 /** What a machine whose programs answer as `answers` lacks; one without an answer is not there. */
-const setup = (answers, options) => checkSetup({ env: { JIRA_API_TOKEN: "x" }, memory: 32 * 1024 ** 3,
+const setup = (answers, options) => checkSetup({
+  env: { JIRA_API_TOKEN: "x", OPENPROJECT_API_TOKEN: "x" }, memory: 32 * 1024 ** 3,
   runner: async (program, args) => {
     const answer = answers[`${program} ${args.filter((arg) => arg !== "--no-input")[0]}`];
     if (answer === undefined) throw new Error("ENOENT");
@@ -54,7 +55,8 @@ test("each thing that is missing comes with what to do", async () => {
   assert.match(await needs({ "gh auth": undefined }), /not logged in > gh auth login/);
   assert.match(await needs({ "sbx template": "[]" }), /not built yet > node factory\/factory\.mjs template/);
   // The factory starts without these.
-  const without = [[{ "gh --version": "gh version 2.80.0" }], [{}, { env: {} }], [{}, { memory: 2e10 }]];
+  const without = [[{ "gh --version": "gh version 2.80.0" }], [{}, { env: { JIRA_API_TOKEN: "x" } }],
+    [{}, { memory: 2e10 }]];
   for (const [more, options] of without) {
     await needs(more, options);
     assert.match(describeSetup(await setup({ ...READY, ...more }, options)).join("\n"), /\(optional\)[^]*can start/);
