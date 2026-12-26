@@ -28,13 +28,15 @@ const build = (fate = { reopened: false, reverted: false }) => report({ root, re
 test("the time of the operator is that of merged fixes, apart for the usual ones", async () => {
   keep("BLOG-1", merged({ started: "2026-12-01T00:00:00Z", look: [], operatorMs: 60_000 }));
   keep("BLOG-2", merged({ started: "2026-12-02T00:00:00Z", look: [], operatorMs: 180_000 }));
-  keep("BLOG-3", merged({ started: "2026-12-03T00:00:00Z", look: ["It is long."], operatorMs: 900_000 }));
+  keep("BLOG-3", merged({ started: "2026-12-03T00:00:00Z", look: ["It is long."], operatorMs: 900_000,
+    answers: [{ waitedMs: 60_000 }, {}, { waitedMs: 7_200_000 }] }));
   // From a version that did not measure it.
   keep("BLOG-4", merged({ started: "2026-12-04T00:00:00Z" }));
   keep("BLOG-5", { started: "2026-12-05T00:00:00Z", look: [], operatorMs: 9e9, stages: { fix: { attempts: 1 } } });
   const { issues, totals } = await build();
   assert.deepEqual(totals.usual, { count: 2, medianMs: 120_000 });
   assert.deepEqual(totals.full, { count: 1, medianMs: 900_000 });
+  assert.deepEqual(totals.waited, { count: 1, medianMs: 7_260_000 });
   assert.deepEqual([totals.merged, totals.lastWeek, totals.failed, totals.unknown], [4, 4, 0, 0]);
   assert.deepEqual(issues.map(({ key, state }) => `${key} ${state}`), ["BLOG-1 merged", "BLOG-2 merged",
     "BLOG-3 merged", "BLOG-4 merged"].reverse());

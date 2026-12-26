@@ -17,7 +17,10 @@ test("a session is done only with a structured answer", () => {
   const done = {
     subtype: "success", is_error: false, total_cost_usd: 0.08, session_id: "s", structured_output: { a: 1 },
   };
-  assert.deepEqual(readSession(event(done), 0), { id: "s", costUsd: 0.08, answer: { a: 1 }, status: "done" });
+  assert.deepEqual(readSession(event(done), 0), { id: "s", costUsd: 0.08, answer: { a: 1 }, workedAround: [],
+    status: "done" });
+  const told = readSession(event({ ...done, structured_output: { a: 1, workedAround: ["No `file`."] } }), 0);
+  assert.deepEqual([told.answer, told.workedAround], [{ a: 1 }, ["No `file`."]]);
   assert.equal(readSession(event({ ...done, structured_output: undefined }), 0).status, "failed");
   assert.equal(readSession(event({ ...done, is_error: true }), 0).status, "failed");
   assert.equal(readSession(event(done), 1).status, "failed");
@@ -151,17 +154,24 @@ test("a session that ends early or gives no answer is kept in the record, whatev
   try {
     const record = await openRecord("BLOG-1", root);
     record.data.stages.fix = { attempts: 1, refusals: [] };
-    const sessions = [{ status: "done", answer: {} }, { status: "time cap" }];
+    let asked;
+    const sessions = [{ status: "done", answer: {}, workedAround: ["No `file`."] }, { status: "time cap" }];
     const { stopped } = await stageSession({
-      term: { step() {} }, record, id: "fix", label: "Fix", name: "box", field: "fix", prompt: "Go", tools: [],
+      term: { step() {} }, record, id: "fix", label: "Fix", name: "box", field: "fix",
+      prompt: "Go", tools: [], schema: {},
       config: { allowedAccess: [], run: { budgetUsd: 9, activeMinutes: 9 },
         stages: { fix: { budgetUsd: 9, minutes: 9, attempts: 2 } } },
     }, { now: () => 0, takeRefusals: async () => [],
-      runSession: async () => ({ costUsd: 1, log: "", ...sessions.shift() }) });
+      runSession: async (_, options) => {
+        asked = options.schema;
+        return { costUsd: 1, log: "", ...sessions.shift() };
+      } });
+    assert.deepEqual(asked.required, ["workedAround"]);
     assert.match(stopped, /ended early/);
     const { data } = await openRecord("BLOG-1", root);
     assert.deepEqual(data.trouble, [{ stage: "fix", text: "The session gave no answer in fix." },
       { stage: "fix", text: "The session ended early (time cap)." }]);
+    assert.deepEqual(data.workedAround, [{ stage: "fix", text: "No `file`." }]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

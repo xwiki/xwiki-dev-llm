@@ -1,6 +1,7 @@
 // What every stage does: its Claude session, the caps, the sites it was refused, and the check of its result.
 import { writeFile } from "node:fs/promises";
 import { addAccess, covers } from "./access.mjs";
+import { withWorkedAround } from "./session.mjs";
 import { oneLine } from "./terminal.mjs";
 
 const MAX_ACCESS_ROUNDS = 4;
@@ -98,7 +99,7 @@ export async function stageSession(
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
     const session = await outside.runSession(name,
-      { prompt, schema, model: limits.model, budgetUsd, minutes, tools, resume, quiet });
+      { prompt, schema: withWorkedAround(schema), model: limits.model, budgetUsd, minutes, tools, resume, quiet });
     count(outside.now() - start);
     // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.
     const totalUsd = Math.max(session.costUsd ?? budgetUsd, spentUsd);
@@ -108,6 +109,9 @@ export async function stageSession(
     const refusals = await outside.takeRefusals(name);
     state.refusals.push(...refusals);
     data.pending = refusals.filter(({ kind }) => kind === "ask");
+    for (const text of session.workedAround ?? []) {
+      data.workedAround = [...data.workedAround ?? [], { stage: id, text: oneLine(text, 500) }];
+    }
     if (session.status !== "done") failed(`The session ended early (${session.status}).`);
     await record.save();
     if (session.status !== "done") {
