@@ -110,7 +110,7 @@ test("the fix is put on the code between the two builds, and each XWiki gets its
   const at = (step) => steps.findIndex((one) => one.startsWith(step));
   const project = "/home/agent/src/project";
   assert.ok(at(`build ${project} before`) < at(project) && at(project) < at(`build ${project} after`));
-  assert.ok(at("xwiki 14.10.20") > 0 && at("browser") > 0);
+  assert.ok(at("xwiki 14.10.20") > 0);
   assert.deepEqual(steps.slice(-3), ["serve 8080 8081", "install before 8080", "install after 8081"]);
 });
 

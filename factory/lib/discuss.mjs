@@ -3,14 +3,15 @@ import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { FIX_ANSWER } from "./fix.mjs";
 import { NEW_ISSUE } from "./issue-fields.mjs";
+import { HOW_TO_REPLY } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
 import { oneLine } from "./terminal.mjs";
-import { brief, stageRules } from "./writing.mjs";
+import { REPLY, brief, stageRules } from "./writing.mjs";
 
 const TALK_ANSWER = {
   type: "object",
-  properties: { reply: { type: "string", maxLength: 3000 }, toApply: { type: "array", items: brief, maxItems: 10 },
+  properties: { reply: REPLY, toApply: { type: "array", items: brief, maxItems: 10 },
     issues: { type: "array", items: NEW_ISSUE, maxItems: 5 } },
   required: ["reply", "toApply", "issues"],
   additionalProperties: false,
@@ -33,7 +34,7 @@ export const FIX_SESSION = {
 export async function discussPrompt({ message, comments, edits, since, known, said = [], created = [], edited }) {
   const parts = [];
   if (since) {
-    parts.push(await stageRules("discuss"));
+    parts.push(await stageRules("discuss"), HOW_TO_REPLY);
     // What it holds cannot close the block: it cannot know the marker.
     const marker = `DATA-${randomUUID()}`;
     const { reviewer, checks, project, seen } = since;

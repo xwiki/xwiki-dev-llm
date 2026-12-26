@@ -81,7 +81,7 @@ export async function startSites(name, patch, runner) {
     await sendPatch(name, patch, runner);
     await step("The build with the fix", "build", CHECKOUT, "after");
   };
-  await Promise.all([builds(), step("Installing the browser", "browser"), step("Getting XWiki", "xwiki", version)]);
+  await Promise.all([builds(), step("Getting XWiki", "xwiki", version)]);
   // It ends with the sandbox, so how it ends says nothing.
   execIn(name, 'exec bash -s "$@"', { args: ["serve", ...Object.values(PORTS).map(String)], input,
     timeout: 14_400_000 }, runner).catch(() => {});

@@ -85,6 +85,8 @@ The folder `review` of the run then holds the whole code with the fix applied, u
 
 **Discuss** (`d`) lets you talk about the fix before you decide: ask why it is done that way, or suggest something else. The session that wrote the fix answers, with all it knows, in as many messages as you want. It changes nothing meanwhile. The page lists what you agreed on, and **Apply what we agreed** (`y`) sends the fix back with that. The reviewer is told too. When something belongs in another issue, such as an improvement or an old defect, ask Claude to prepare it. **Create the new issue in JIRA, after you check its text** (`i`) shows its text, which you can edit. The factory then creates it in JIRA under your name and links it to this one, which needs `JIRA_API_TOKEN` as above. An answer is cheap within an hour of the previous one. After that, Claude reads the whole session again, which costs more.
 
+In both discussions, on the issue and on the fix, Claude can show you more than text. Ask for mockups, a diagram or a comparison: it makes them in its sandbox, looks at them in a browser, and the page shows the pictures and HTML pages under its reply. Other files can be downloaded. They are kept in the folder of the run, and Claude can change them when you ask. Because a session may have read texts that anyone can write, an HTML page is shown without its scripts, loads nothing from the web, and cannot reach the page of the factory. A mockup is a drawing: only the screenshots of the fix come from a running XWiki.
+
 Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. The session of the fix goes on from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
 
 ## After publishing
@@ -102,7 +104,7 @@ If someone else pushes to the branch, the factory stops and leaves it to you.
 
 Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
 
-The template is the saved sandbox that all the others start from: Java, Maven, Node, and a Maven repository filled by a build of each covered extension, with the XWiki that the functional tests in `templateTests` run on. Its name follows its content (`template/`, the repositories and those tests), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon.
+The template is the saved sandbox that all the others start from: Java, Maven, Node, a browser, and a Maven repository filled by a build of each covered extension, with the XWiki that the functional tests in `templateTests` run on. Its name follows its content (`template/`, the repositories and those tests), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon.
 
 ## After the merge
 
@@ -193,6 +195,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/issue-fields.mjs` | The fields of the issue in JIRA: what to correct, and closing it |
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
 | `lib/maven.mjs` | Maven builds, and reading their reports |
+| `lib/made.mjs`, `web/markdown.js` | What a session shows in a discussion, and its Markdown |
 | `lib/template.mjs`, `template/` | The template every sandbox starts from |
 | `lib/session.mjs` | A stage's Claude session, and how it ended |
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |

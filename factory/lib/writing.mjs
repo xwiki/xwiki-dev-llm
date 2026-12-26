@@ -8,6 +8,8 @@ import { oneLine } from "./terminal.mjs";
 export const CREDIT = "PS: This post was co-written with Claude Code.";
 /** A text that the operator reads before deciding. */
 export const brief = { type: "string", maxLength: 300 };
+/** Its answer in a discussion, in Markdown. */
+export const REPLY = { type: "string", maxLength: 12_000 };
 export const BACKGROUND = { type: "string", maxLength: 600 };
 
 const cell = { type: "string", maxLength: 80 };
