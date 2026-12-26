@@ -66,7 +66,7 @@ import { oneLine } from "./terminal.mjs";
 import {
   CLOSE_ANSWER, ON_TRIAGE, askFields, attachToIssue, changesToResolve, correctIssue, createIssue, createVersion,
   fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving,
-  readClosing, readProject,
+  readClosing, readProject, whoAmI,
 } from "./issue-fields.mjs";
 import { earlierFiles, folderOf, keepFiles, sendFiles, takeFiles } from "./made.mjs";
 import {
@@ -173,7 +173,7 @@ export const world = {
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles, attachToIssue,
-  jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
+  jiraUser, keepJiraUser, readProject, correctIssue, whoAmI, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
   openIssues, readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
   isOpen, proveCorrection, replay, writeRules,
 };
@@ -645,6 +645,29 @@ async function critique({ term, record, config }, outside) {
   }, outside);
 }
 
+/**
+ * Assigns the issue to the operator in JIRA once work starts on it, so that the team sees that it is taken. With
+ * `back`, nobody has it any more, if the factory assigned it. A failure never stops the run.
+ */
+async function assign({ term, record, back = false }, outside) {
+  const { data } = record;
+  if (!outside.canCorrect() || Boolean(data.assigned) !== back) return;
+  try {
+    const { assignee } = back ? {} : JSON.parse(await readFile(record.path("issue.json"), "utf8"));
+    if (assignee) return;
+    const me = data.assigned ?? await outside.jiraUser() ?? await outside.whoAmI();
+    // The next Triage must not take it for the issue of someone else.
+    await outside.keepJiraUser(me);
+    await outside.correctIssue(data.key, [{ field: "assignee", from: back ? [me] : [], to: back ? [] : [me],
+      text: `Assignee: ${back ? "nobody" : me}` }]);
+    data.assigned = back ? undefined : me;
+    await record.save();
+    term.say(back ? `${data.key} is no longer assigned to you in JIRA.` : `${data.key} is assigned to you in JIRA.`);
+  } catch (error) {
+    term.say(`The assignee of ${data.key} could not be changed in JIRA: ${oneLine(error.message)}`);
+  }
+}
+
 const triageScreen = (answer) => ({
   picture: answer.picture, watchOut: answer.watchOut,
   fields: [["Background", answer.background], ["Problem", answer.problem], ["Cause", answer.cause],
@@ -846,6 +869,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
   if (!data.outcome && !data.triageTalk && !data.proposed && startsAlone(config, result.answer)) {
     data.outcome = { state: "accepted", by: "factory" };
     await record.save();
+    await assign({ term, record }, outside);
   }
   if (!data.outcome) {
     const choice = await askTriage(term, record, result, talk);
@@ -866,6 +890,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
     data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
     await record.save();
+    if (data.outcome.state === "accepted") await assign({ term, record }, outside);
   }
   // What the operator has not seen yet is shown to them with the fix.
   if (data.outcome.by === "factory") return undefined;
@@ -902,6 +927,7 @@ async function prove({ term, record, config }, outside) {
     term.say("\nRun the same command to try again.");
   }
   await record.save();
+  if (choice === "e") await assign({ term, record, back: true }, outside);
   return choice === "e" ? 0 : 3;
 }
 
@@ -938,7 +964,10 @@ async function agreeOnPlan({ term, record, config }, outside) {
       return 3;
     }
     await record.save();
-    if (choice === "r") return 0;
+    if (choice === "r") {
+      await assign({ term, record, back: true }, outside);
+      return 0;
+    }
   }
   return undefined;
 }

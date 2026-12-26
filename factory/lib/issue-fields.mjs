@@ -337,6 +337,14 @@ export async function askFields({ term, key, changes, notes = [], canWrite, prob
   }
 }
 
+/** The name in JIRA of the owner of `token`. */
+export async function whoAmI({ token = process.env.JIRA_API_TOKEN, request = fetch } = {}) {
+  const response = await request(`${JIRA}/rest/api/2/myself`,
+    { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`JIRA answered ${response.status} to who you are`);
+  return (await response.json()).name;
+}
+
 /**
  * Makes `changes` to the issue as the owner of `token`, then reads them back. One that is already there is left alone,
  * so it can be called again after a failure. It writes nothing when a field is no longer what the operator saw.
@@ -374,7 +382,8 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
   const fields = Object.fromEntries(plainFields.map(({ field, to }) => {
     const { id, single, form = "name" } = ALL[field];
     const values = form === "text" ? to : to.map((value) => ({ [form]: value }));
-    return [id, single ? values[0] : values];
+    // Null empties it.
+    return [id, single ? values[0] ?? null : values];
   }));
   if (Object.keys(fields).length > 0) await call(`issue/${key}`, "PUT", { fields });
   for (const { relation, key: other } of todo.filter(({ field }) => field === "link")) {

@@ -108,7 +108,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
-    commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
+    commits: [], hidden: [], corrected: [], assigned: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
     shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [],
     moved: [], follows: [], branches: [], picks: [] };
@@ -144,8 +144,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       ...issue },
     readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
       types: ["Bug"], priorities: ["Major"] }),
-    canCorrect: () => token,
+    canCorrect: () => token, whoAmI: async () => "op",
     correctIssue: async (key, changes) => {
+      if (changes.length === 1 && changes[0].field === "assignee") return void seen.assigned.push(changes[0].to);
       if (unwritten.length > 0) throw new Error(unwritten.shift());
       seen.corrected.push(...changes.map(({ field }) => field));
     },
@@ -1178,6 +1179,21 @@ const PLANNED = { outcome: "done", problem: "", change: "Keeps the order", risk:
   needsAccess: [] };
 const RISKY = { ...DONE, tier: { level: "high", kinds: ["migration"], why: "It rewrites posts." } };
 const FIXED_AS_PLANNED = { ...FIXED, tier: PLANNED.tier };
+
+test("the issue is assigned to the operator once accepted, and to nobody when the run ends before a fix", async () => {
+  const sessions = () => [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
+  const { seen, go } = play({ sessions: sessions(), answers: ["a", "r", "Too much"] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.assigned, seen.me, saved().assigned], [[["op"], []], "op", undefined]);
+  rmSync(join(root, "runs"), { recursive: true });
+  // Someone has it already, or there is no token.
+  for (const options of [{ issue: { assignee: "op" }, me: "op" }, { token: false }]) {
+    const other = play({ sessions: sessions(), answers: ["a", "q"], ...options });
+    await other.go();
+    assert.deepEqual(other.seen.assigned, []);
+    rmSync(join(root, "runs"), { recursive: true });
+  }
+});
 
 test("a high-risk change is written only once its plan is approved", async () => {
   const sessions = [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
