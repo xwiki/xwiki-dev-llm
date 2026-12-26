@@ -146,6 +146,7 @@ What to expect:
 
 - **Tests that miss errors:** a wrong change to the code with which all the tests still pass.
 - **Code to simplify:** the same logic in several places, code that nothing uses, logic in a wiki page that only a browser can test.
+- **Architecture to improve:** classes and modules cut in the wrong place, with the past changes that it made harder, and the shape proposed instead.
 - **Problems of the pages:** what is wrong in an XWiki that runs the extension, with a picture.
 
 A second session does each proof again and tries to refute it. You then read what is left, at most five: have its issue created in JIRA, after you correct its text if needed, and fixed as any other when it is a bug or a missing test, or drop it and say why, so that it does not come back. What may be a vulnerability is only shown to you: its issue must be restricted, so you create it yourself. A search starts only when you ask, and waits for the issues under way. The next one starts with what the last one could not look at. `care` in `config.json` holds the models and the limits.
