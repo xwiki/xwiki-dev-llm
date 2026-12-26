@@ -48,7 +48,7 @@ async function open({ learn, told = [], intake, issues = [], searches = [] } = {
     openPullRequests: async () => [],
     openIssues: async (search) => {
       searches.push(search);
-      return issues;
+      return issues.filter((key) => !search.known.includes(key));
     },
     readProject: async () => ({ versions: [], components: [], types: [], priorities: [] }),
     checkout: async () => "url",
@@ -194,13 +194,24 @@ test("new issues get a Triage by themselves, as many as the operator can wait to
   keep("BLOG-1.2026-12-23T18-04-44-003Z", {});
   const searches = [];
   await open({ intake: INTAKE, issues: ["BLOG-1", "BLOG-2", "BLOG-3", "BLOG-4"], searches });
-  await board("BLOG-2 running, BLOG-3 queued");
+  // Either one can come first.
+  await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "queued,running");
   assert.equal(searches[0].since, JSON.parse(readFileSync(join(root, "intake.json"), "utf8")).since);
   assert.equal(saved("BLOG-2").proposed, "new");
   assert.equal(await (await post("propose", {})).text(), "Decide first on BLOG-2, BLOG-3.");
   await atWork();
   sessions.shift()();
   await atWork();
+  sessions.shift()();
+});
+
+test("an issue is suggested even when as many as allowed are under way", async () => {
+  const stopped = { respond: { stopped: true }, publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] } };
+  for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) keep(key, stopped);
+  await open({ intake: INTAKE, issues: ["BLOG-1", "BLOG-4"] });
+  await board("BLOG-1 stopped, BLOG-2 stopped, BLOG-3 stopped, BLOG-4 running");
+  await atWork();
+  assert.equal(saved("BLOG-4").proposed, "new");
   sessions.shift()();
 });
 

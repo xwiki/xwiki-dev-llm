@@ -1849,7 +1849,8 @@ export async function runIssue(key, given, { restart = false, careful = false, p
   const end = await withLock(async () => {
     const config = await outer.readConfig();
     if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
-    const problem = await tooMany(key, config.maxUnderWay, outer.root);
+    // What the factory proposes counts once the operator accepts it.
+    const problem = proposed ? undefined : await tooMany(key, config.maxUnderWay, outer.root);
     if (problem) throw new Error(problem);
     if (restart) await archiveRecord(key, outer.root);
     const record = await openRecord(key, outer.root);
