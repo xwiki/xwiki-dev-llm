@@ -113,6 +113,7 @@
       "attempts": 2,
       "rounds": {
         "check": 2,
+        "conflict": 3,
         "comment": 3,
         "read": 5
       }

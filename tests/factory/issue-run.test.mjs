@@ -104,13 +104,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
-  shown = [] } = {}) {
+  shown = [], marked = ["a.xml"] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
-    shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [] };
+    shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [],
+    moved: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -200,6 +201,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     sendReply: async ({ comment, text }) => {
       seen.replies.push([comment.id, text]);
       return `comment-reply-${seen.replies.length}`;
+    },
+    mergeIntoMain: async ({ patches: [fix, proof] }) => ({ onto: "m2", files: marked, said: "CONFLICT (content)",
+      patches: [Buffer.from(`${fix} on m2`), Buffer.from(`${proof} on m2`)] }),
+    moveOnto: async ({ onto, from, proof }) => {
+      seen.moved.push(onto);
+      writeFileSync(proof, readFileSync(from));
     },
     checkBase: async () => ({ base: "master", problem: conflicts.shift() ?? conflict }),
     sendPullRequest: async ({ bodyFile, checkout, pictures, ...sent }) => {
@@ -1522,12 +1529,10 @@ test("nothing is published when the fix is not the approved one, or the issue or
   assert.equal(await closed.go(), 3);
   const other = play({ pullRequests: ["https://github.com/x/y/pull/9"] });
   assert.equal(await other.go(), 3);
-  const moved = play({ conflict: "The fix no longer merges into master." });
-  assert.equal(await moved.go(), 3);
   writeFileSync(join(root, "runs", KEY, "fix.patch"), "something else");
   const changed = play();
   await assert.rejects(changed.go(), /not what you approved/);
-  for (const { seen } of [closed, other, moved, changed]) assert.equal(seen.published.length, 0);
+  for (const { seen } of [closed, other, changed]) assert.equal(seen.published.length, 0);
 });
 
 test("texts that would notify someone go back to the session, and one that fails publishes nothing", async () => {
@@ -1603,7 +1608,7 @@ test("a red build caused by the fix goes back by itself, and its correction wait
       { answer: { ...FIXED, replies: [{ comment: "1. Red build", reply: "Shortened the line." }] } }] });
   assert.equal(await go(), 0);
   assert.equal(seen.questions.length, 1);
-  assert.match(seen.prompts.at(-1), /this came up there[\s\S]*Checkstyle: line 3/);
+  assert.match(seen.prompts.at(-1), /This came up since the fix[\s\S]*Checkstyle: line 3/);
   assert.equal(seen.reviews.length, 2);
   assert.deepEqual(seen.pushed, [{ branch: KEY, commit: `next of ${FIRST}`, previous: FIRST }]);
   assert.match(seen.commits[1].message, /^BLOG-272: A bug\n\n\* Shortened the line\.\n/);
@@ -1727,13 +1732,61 @@ test("a red build that cannot be read is tried again, then judged without its lo
   assert.match(off.seen.judged[0], /could not be read: 503/);
 });
 
+test("a fix that conflicts with the main branch is merged with it, proven and reviewed again", async () => {
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "solved"],
+    reviews: ["a", "a"], publishes: ["p", "p"], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.moved, ["m2"]);
+  // The session gets the fix with its conflicts, and what to do about them.
+  assert.ok(seen.sent.includes("fix: the fix on m2"));
+  assert.match(seen.prompts.at(-1), /hold conflicts between markers, the main branch first: a\.xml/);
+  assert.equal(seen.checked, 2);
+  assert.equal(seen.critiques.length, 2);
+  assert.equal(seen.published.length, 1);
+  assert.equal(seen.pushed.length, 0);
+});
+
+test("a bug that the main branch no longer has stops the fix", async () => {
+  const gone = { problem: "It passes.", passed: true, failures: [], log: "" };
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1"],
+    verdicts: [RED, gone] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.said.some((text) => /does not seem to have the bug any more: It passes/.test(text)));
+  assert.equal(seen.published.length, 0);
+});
+
+test("a test of the bug that no longer builds on the main branch goes back to the session", async () => {
+  const broken = { problem: "It does not compile.", failures: [], log: "" };
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1", "2"],
+    verdicts: [RED, broken, RED], reviews: ["a", "a"], publishes: ["p", "p"] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.prompts.some((text) =>
+    /On the main branch as it is now, the Reproduce test no longer proves the bug/.test(text)));
+});
+
+test("a conflict of the open pull request is solved without waiting for its checks", async () => {
+  const { seen, go } = accepted({ conflicts: ["", "It no longer merges."], verdicts: [RED, RED],
+    pulls: [{ conflict: true, checks: [{ ...JENKINS, state: "pending" }] }], patches: ["the fix", "solved"],
+    reviews: ["a", "a"], publishes: ["p", "p"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.judged.length, 0);
+  assert.deepEqual([seen.moved, seen.pushed.length], [["m2"], 1]);
+  assert.deepEqual(saved().after.lessons.filter(({ text }) => /conflict/.test(text)), []);
+});
+
+test("GitHub can be late on a conflict, which then costs nothing", async () => {
+  const { seen, go } = accepted({ pulls: [{ conflict: true, checks: [] }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.moved, seen.pushed.length], [[], 0]);
+});
+
 test("a correction goes out even when the pull request conflicts with the main branch", async () => {
   const world = { pulls: [{ comments: [COMMENT] }], judged: [[decide("fix")]], patches: ["the fix", "better"],
     reviews: ["a", "a"], publishes: ["p", "p"], conflicts: ["", "It no longer merges."] };
   const { seen, go } = accepted(world);
   assert.equal(await go(), 0);
   assert.equal(seen.pushed.length, 1);
-  assert.ok(seen.said.some((line) => /must be solved before the merge/.test(line)));
+  assert.ok(seen.said.some((line) => /solves the conflict next/.test(line)));
 });
 
 test("once merged, the issue is updated and closed as the operator agrees, and CI is followed", async () => {

@@ -1,4 +1,5 @@
 // The checks of a fix: what its files may not do, then the builds and tests, in a sandbox where no session ran.
+import { stillMarked } from "./conflict.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { isHigh } from "./plan.mjs";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
@@ -73,6 +74,8 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   const now = new Map(changes.map((change) => [change.path, change]));
   const left = changes.find(({ added }) => added.some((line) => /\bREVIEW:/.test(line)));
   if (left) return `A REVIEW: comment is still in ${left.path}. Act on it, then remove it.`;
+  const marked = stillMarked(changes);
+  if (marked) return `A conflict is still marked in ${marked}. Solve it, then remove its markers.`;
   for (const { path, id, added } of proof) {
     if (!isTest(path)) continue;
     if (!now.has(path)) return `The Reproduce test is gone: ${path}. Restore it.`;

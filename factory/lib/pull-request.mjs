@@ -85,6 +85,8 @@ export async function readPullRequest({ repository, number }, runner = run) {
   return {
     state: pull.merged_at ? "merged" : pull.state, head,
     merge: pull.merged_at ? { commit: pull.merge_commit_sha, base: pull.base.ref, at: pull.merged_at } : undefined,
+    // GitHub says nothing of it while it tries the merge.
+    conflict: pull.mergeable === false,
     base: pull.base.ref, checks: readChecks(status, runs),
     comments: found.map(({ answered, ...comment }) => ({ ...comment,
       outsider: [comment.author, ...answered].find((one) => !trusted.get(one)) ?? quoted(comment.body, outsiders) })),

@@ -59,7 +59,9 @@ export async function openCopy({ checkout, folder, fix, sent, unsent }, runner =
     const { patch } = await readEdits(folder, Buffer.alloc(0), runner);
     kept = patch.length > 0 && !(sent && patch.equals(sent));
     if (kept) await writeFile(unsent, patch);
-    await git(folder, ["reset", "--quiet", "--hard", "HEAD"], {}, runner);
+    // The checkout moves when the fix is merged with a newer main branch.
+    const head = (await git(checkout, ["rev-parse", "HEAD"], {}, runner)).toString().trim();
+    await git(folder, ["reset", "--quiet", "--hard", head], {}, runner);
     await git(folder, ["clean", "-fdq", ...NOT_REVIEWED.flatMap((path) => ["-e", path])], {}, runner);
   } else {
     // The folder of a run set aside is no longer where git put it.
