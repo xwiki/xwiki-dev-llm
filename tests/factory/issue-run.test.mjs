@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { runIssue, setAside } from "../../factory/lib/issue-run.mjs";
+import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
 const KEY = "BLOG-272";
@@ -299,8 +299,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return verdicts.shift();
     },
     // Those of the Review, Publish and Close stages are not counted: they come with every fix and every merge.
-    prepare: async (name, { pullRequest }) => {
-      seen.hidden.push(pullRequest);
+    prepare: async (name, { hide }) => {
+      seen.hidden.push(hide);
       if (!/-(review|show|publish|close)$/.test(name)) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
     },
@@ -1893,11 +1893,15 @@ test("many strangers make one question, and can be ignored for good", async () =
   assert.equal(seen.judged.length, 0);
 });
 
+test("no session starts before it was said which pull requests it must not read", async () => {
+  await assert.rejects(prepare("s", { folder: root, url: "u" }), /Which pull requests to hide/);
+});
+
 test("the stages that follow the pull request cannot open it", async () => {
   const { seen, go } = accepted({ pulls: [{ comments: [COMMENT] }], says: ["i"], judged: [[decide("decline")]] });
   assert.equal(await go(), 0);
-  assert.equal(seen.hidden[0], undefined);
-  assert.match(seen.hidden.at(-1), /\/pull\/\d+$/);
+  assert.deepEqual(seen.hidden[0], []);
+  assert.match(seen.hidden.at(-1).join(), /\/pull\/\d+$/);
 });
 
 test("comments that change nothing also have a limit, then each session needs an answer", async () => {
@@ -2119,6 +2123,8 @@ test("a revert on an older branch names the pull request of its backport", async
     pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, { state: "merged" }, MERGED(3)] });
   await go();
   const [{ url }] = saved().after.followUps;
+  // Anyone can comment on each of them.
+  assert.deepEqual(seen.hidden.filter(Boolean).at(-1).slice(0, 2), [saved().publish.url, url]);
   assert.equal(seen.published.at(-1).base, "stable-1.x");
   assert.ok(seen.published.at(-1).body.startsWith(`Reverts ${url}: stable-1.x is red`));
 });

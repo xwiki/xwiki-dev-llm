@@ -123,8 +123,8 @@ export async function careRun({ root, config, key, kind }, outside) {
       const [project, issues] = await Promise.all([outside.readProject(key), outside.openTitles(key)]);
       const last = known.find((one) => one.kind === kind && one.ended);
       const site = KINDS[kind].site && ((sandbox) => outside.startSites(sandbox, undefined, repository));
-      const context = { costs: care, folder, checkout, url, tools: TOOLS, name: `factory-care-${kind}`, small: false,
-        before: site };
+      const context = { costs: care, folder, checkout, url, hide: [], tools: TOOLS,
+        name: `factory-care-${kind}`, small: false, before: site };
       let pictures = {};
       const rules = async (stage) => [await trackerRules(key), await stageRules(stage), "\n",
         await stageRules(`care-${kind}`, { alone: true })].join("");

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { FIX_ANSWER, fixPrompt } from "./fix.mjs";
 import { asData, transcript } from "./learn.mjs";
 import { onlyTests } from "./only-tests.mjs";
+import { pullRequestsOf } from "./policy.mjs";
 import { REPRODUCE_ANSWER, reproducePrompt } from "./reproduce.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
@@ -71,8 +72,8 @@ export async function replay({ root, config, finding, rules, folder, file, costs
   const checkout = past("checkout");
   const refusal = await whyNoReplay(root, finding);
   if (refusal) throw new Error(refusal);
-  const { stages, started, publish,
-    repository = config.repositories[key.split("-")[0]] } = JSON.parse(await readFile(past("run.json"), "utf8"));
+  const run = JSON.parse(await readFile(past("run.json"), "utf8"));
+  const { stages, started, repository = config.repositories[key.split("-")[0]] } = run;
   const [project] = key.split("-");
   const known = { issue: JSON.parse(await readFile(past("issue.json"), "utf8")),
     triage: stages.triage?.result?.answer, reproduce: stages.reproduce?.result?.answer,
@@ -80,7 +81,7 @@ export async function replay({ root, config, finding, rules, folder, file, costs
   const { schema, tools, patch, prompt } = STAGES[stage];
   const url = await outside.checkout(repository, checkout);
   const name = `factory-learn-${file}`;
-  await outside.prepare(name, { folder: checkout, url, small: true, pullRequest: publish?.url });
+  await outside.prepare(name, { folder: checkout, url, small: true, hide: pullRequestsOf(run) });
   const ask = async (suffix, { budgetUsd, minutes, model }, asked) => {
     const session = await outside.runSession(name, { ...asked, model, budgetUsd, minutes, quiet: true });
     costs.costUsd += session.costUsd ?? budgetUsd;
