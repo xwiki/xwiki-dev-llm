@@ -228,9 +228,8 @@ export async function correctFinding({ root, config, started, number }, outside)
             await writeFile(join(folder, "correction.patch"), patch);
             const problem = problemWithCorrection(changes, stage);
             if (problem) return problem;
-            if ([patch.toString(), JSON.stringify(given)].some((one) => one.includes(homedir()))) {
-              return `Leave out the operator's own folder, ${homedir()}: a pull request is public.`;
-            }
+            const told = tellsWhere(patch.toString(), JSON.stringify(given));
+            if (told) return told;
             const proof = await inProofSandbox({ checkout, url }, (other) =>
               outside.proveCorrection(other, { patch, changes }), outside);
             if (proof.problem) return proof.problem;
@@ -279,12 +278,17 @@ async function inProofSandbox({ checkout, url }, action, outside) {
   }
 }
 
+/** Why these texts cannot go out: they have the folder of the operator. Undefined when they can. */
+const tellsWhere = (...texts) => texts.some((one) => one.includes(homedir()))
+  ? `Leave out the operator's own folder, ${homedir()}: a pull request is public.` : undefined;
+
 /** Opens the pull request that adds a missing rule to those that the knowledge base will measure. */
 async function proposeFact({ costs, folder, checkout, url, limits, finding, id }, outside) {
   const entries = JSON.parse(await readFile(join(checkout, BACKLOG), "utf8"));
   const { answer, log } = await askSession({ costs, folder, checkout, url, limits, file: "knowledge",
     schema: KNOWLEDGE_ANSWER, prompt: `${await stageRules("learn-knowledge")}\n${asData(finding)}`,
-    problemWith: (given) => problemWithFact(given, entries) }, outside);
+    problemWith: (given) => problemWithFact(given, entries)
+      ?? (given.outcome === "done" ? tellsWhere(JSON.stringify(given)) : undefined) }, outside);
   if (answer.outcome === "blocked") throw new Error(answer.problem);
   const { patch, entry } = await outside.addFact(checkout, answer);
   const proof = await inProofSandbox({ checkout, url }, (name) =>

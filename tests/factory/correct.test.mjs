@@ -263,6 +263,10 @@ test("a missing rule is proposed for the knowledge base, or the operator is told
   assert.match(seen.asked[1].prompt, /sources need/);
   assert.equal(seen.sent.title, "[Misc] KB backlog: where a test goes");
   assert.match(seen.sent.body, /\(9 tests pass\)/);
+  const leak = { ...fact, note: `Fails in ${homedir()}/a` };
+  const leaking = correct(given([leak, leak], []));
+  assert.match((await leaking.go()).stopped, /Leave out the operator's own folder/);
+  assert.equal(leaking.seen.sent, undefined);
   const blocked = correct(given([{ ...fact, outcome: "blocked", problem: "No page says it" }], []));
   assert.match((await blocked.go()).stopped, /No page says it/);
   assert.equal(blocked.seen.sent, undefined);
