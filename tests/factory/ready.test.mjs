@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { checkReady, describeReady, testsOf, trackerOf } from "../../factory/lib/ready.mjs";
 import { chooseJava } from "../../factory/lib/template.mjs";
 
 const JIRA_ID = "<properties><xwiki.issueManagement.jira.id>FAQ</xwiki.issueManagement.jira.id></properties>";
 const FUNCTIONAL = "faq-test/faq-test-docker/src/test/it/org/xwiki/contrib/faq/test/ui";
+const JAVA = new URL("../../factory/template/java.sh", import.meta.url).pathname;
 const LIMITS = { types: ["Bug"] };
 const world = (more) => ({ pom: async () => JIRA_ID, branch: async () => "main",
   paths: async () => ["pom.xml", "faq-api/src/test/java/org/xwiki/contrib/faq/FAQTest.java",
@@ -49,6 +54,10 @@ test("without its issues in JIRA it cannot be added, and the rest only lowers wh
     `<parent><version>19.0.0-SNAPSHOT</version></parent>${JIRA_ID}` });
   assert.equal(core.add, undefined);
   assert.match(describeReady(core).join("\n"), /19\.0\.0-SNAPSHOT is only on nexus-snapshots/);
+  const missing = async () => {
+    throw new Error("JIRA answered 404");
+  };
+  assert.match(describeReady(await check({ readProject: missing })).join("\n"), /JIRA has no project FAQ/);
   await assert.rejects(checkReady("someone/else", LIMITS, world()), /not a repository of xwiki or xwiki-contrib/);
 });
 
@@ -57,4 +66,35 @@ test("a project whose Java the sandbox does not have stops there, and says why",
   await chooseJava("factory-x", answers(0, ""));
   await assert.rejects(chooseJava("factory-x", answers(1, "The sandbox has no Java 8, which builds this project\n")),
     /^Error: The sandbox has no Java 8, which builds this project$/);
+});
+
+test("a JIRA that does not answer says nothing of the repository", async () => {
+  const down = async () => {
+    throw new Error("JIRA answered 503");
+  };
+  await assert.rejects(check({ readProject: down }), /503/);
+  const { found, add } = await check({ openIssues: down });
+  assert.doesNotMatch(found, /open bug/);
+  assert.ok(add);
+});
+
+test("the Java of a project is the one its pom.xml asks for, or that of its XWiki before 16.0", () => {
+  const home = mkdtempSync(join(tmpdir(), "java-"));
+  const choose = (asked) => {
+    const answer = (name) => `*${name}) echo "${asked[name] ?? "null object or invalid expression"}" ;;`;
+    writeFileSync(join(home, "env.sh"), `mvn() { case "$*" in ${answer("xwiki.java.version")} ${
+      answer("commons.version")} esac; }\n`);
+    const { status, stderr } = spawnSync("bash", [JAVA, home], { env: { ...process.env, HOME: home } });
+    return status === 0 ? readFileSync(join(home, "java-version"), "utf8").trim() : stderr.toString().trim();
+  };
+  try {
+    writeFileSync(join(home, "pom.xml"), "<project/>");
+    for (const java of ["11", "17"]) mkdirSync(join(home, "tools", `java-${java}`), { recursive: true });
+    assert.equal(choose({ "xwiki.java.version": "17", "commons.version": "17.10.0" }), "17");
+    assert.equal(choose({ "commons.version": "15.10" }), "11");
+    assert.match(choose({ "commons.version": "13.10" }), /for XWiki 13\.10, is not known/);
+    assert.match(choose({ "xwiki.java.version": "21" }), /has no Java 21/);
+  } finally {
+    rmSync(home, { recursive: true });
+  }
 });

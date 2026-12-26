@@ -65,7 +65,11 @@ export async function checkReady(repository, { types }, outside = world) {
   const { key, url } = trackerOf(pom);
   const tests = testsOf(paths);
   const [project, open, builds] = await Promise.all([
-    key && outside.readProject(key).catch(() => undefined),
+    // Only this answer says something of the project.
+    key && outside.readProject(key).catch((error) => {
+      if (/\b404\b/.test(error.message)) return undefined;
+      throw error;
+    }),
     key && outside.openIssues({ projects: [key], types }).catch(() => undefined),
     outside.buildSummaries(jobUrl(JENKINS_FOLDERS[owner], name, branch), 5).catch(() => []),
   ]);
@@ -95,6 +99,6 @@ export async function checkReady(repository, { types }, outside = world) {
   const select = suite && other ? `AllIT$Nested${other.name}` : other?.name;
   const add = needs.every(({ ok, optional }) => ok || optional) ? { repositories: { [key]: repository },
     ...select ? { templateTests: { [key]: { module: other.module, select } } } : {} } : undefined;
-  return { needs, add, found: `${plural(open?.length ?? 0, "open bug")} that nobody has, ${
+  return { needs, add, found: `${open ? `${plural(open.length, "open bug")} that nobody has, ` : ""}${
     plural(tests.unit, "unit test")} and ${plural(tests.functional.length, "functional test")}, counted by class` };
 }
