@@ -71,7 +71,7 @@ const DESCRIPTION = { id: "description", label: "Description", file: "new-issue-
  * Creates the first issue that the discussion proposes, and links it to the one of the run, once the operator agrees
  * to its text. Resolves to "later" when they decide later.
  */
-export async function createProposed({ term, record }, outside) {
+export async function createProposed({ term, record, config }, outside) {
   const { data } = record;
   const { talk, key } = data;
   const tracker = trackerOf(key);
@@ -81,13 +81,15 @@ export async function createProposed({ term, record }, outside) {
     return undefined;
   }
   const project = key.split("-")[0];
+  term.step(`Discussion: looking in ${tracker.name} for an issue that says the same…`);
+  const reported = await outside.alreadyReported(project, issue, config.known);
   await writeFile(record.path(TITLE.file), `${oneLine(issue.title)}\n`);
   await writeFile(record.path(DESCRIPTION.file), `${issue.description.trim()}\n`);
   const { choice } = await askTexts({ term, record, title: `create this issue in ${tracker.name}?`, go: "create it",
     view: "decision", back: "back to the review",
     fields: [TITLE, { ...DESCRIPTION, label: `Description, in ${tracker.syntax}` }],
     what: `It creates this ${issue.type} in ${project}, under your name, and links it to ${key}. Affects version: ${
-      issue.affects.join(", ") || "none"}. Component: ${issue.components.join(", ") || "none"}.`,
+      issue.affects.join(", ") || "none"}. Component: ${issue.components.join(", ") || "none"}. ${reported}`,
     check: ({ title }) => title.trim() ? undefined : "An issue needs a title." });
   const title = oneLine(await readFile(record.path(TITLE.file), "utf8"));
   const description = (await readFile(record.path(DESCRIPTION.file), "utf8")).trim();

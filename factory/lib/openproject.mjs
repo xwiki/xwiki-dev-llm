@@ -139,6 +139,17 @@ export async function openIssues({ projects, types, since, known = [] }, request
 export const openTitles = async (project, request) =>
   (await search([project], [OPEN], request)).map(({ displayId, subject }) => `${displayId}: ${subject}`);
 
+/** The issues of a project that can say the same as another one: those that the owner of `token` can read. */
+export async function readLikely(project, _, { token = TOKEN(), request } = {}) {
+  const { id } = await need(`projects/${project}`, { token, request });
+  const filters = asParameter([{ project: { operator: "=", values: [String(id)] } },
+    { status: { operator: "*", values: [] } }]);
+  const found = elements(await need(`work_packages?pageSize=1000&filters=${filters}&sortBy=${
+    asParameter([["updatedAt", "desc"]])}`, { token, request }));
+  return found.map(({ displayId, subject, description, _links: { status } }) => ({ key: displayId, title: subject,
+    description: description?.raw ?? "", state: status.title, restricted: false }));
+}
+
 /** What a closing issue has and can have, as readClosing() of issue-fields.mjs says it. */
 export async function readClosing(key, others = [], request) {
   const [issue, { versions, unreleased, components }, ...found] = await Promise.all([

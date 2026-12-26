@@ -176,6 +176,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         merge: next.state === "merged" ? { commit: "m1", base: "master", at: new Date(0).toISOString() } : undefined,
         ...next };
     },
+    alreadyReported: async (project, { title }) => {
+      seen.searched = [project, title];
+      return `${project}-41 (restricted) says it`;
+    },
     createIssue: async (project, issue) => {
       if (uncreated.length > 0) throw new Error(uncreated.shift());
       seen.created.push([project, issue]);
@@ -1410,6 +1414,10 @@ test("a fix that turns out to be about a security problem stops", async () => {
   const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }] });
   assert.equal(await go(), 3);
   assert.ok(seen.said.some((text) => /security problem.*XSS/.test(text)));
+  // The files of a run are read by later sessions, so a restricted issue is only shown.
+  assert.deepEqual(seen.searched, ["BLOG", "It hides an XSS."]);
+  assert.ok(seen.said.includes("BLOG-41 (restricted) says it"));
+  assert.doesNotMatch(JSON.stringify(saved()), /BLOG-41/);
   assert.equal(seen.verified.length, 0);
 });
 
@@ -1612,6 +1620,9 @@ test("an issue that comes out of the discussion is created as the operator edite
   assert.match(seen.talks[1].prompt, /Created since[^\n]*BLOG-300 "Skip the empty months"/);
   assert.doesNotMatch(seen.talks[1].prompt, /The operator edited/);
   assert.deepEqual([saved().talk.issues, saved().talk.created.map(({ key }) => key)], [[], ["BLOG-300"]]);
+  assert.deepEqual(seen.searched, ["BLOG", PROPOSED.title]);
+  assert.ok(seen.said.some((text) => /BLOG-41/.test(text)));
+  assert.doesNotMatch(JSON.stringify(saved()) + seen.talks[1].prompt, /BLOG-41/);
 });
 
 test("only the issue that the operator edited is given back as theirs", async () => {
