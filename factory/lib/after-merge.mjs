@@ -10,7 +10,8 @@ import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { stageRules } from "./writing.mjs";
 
-const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
+/** The folder of ci.xwiki.org for the repositories of each GitHub organization. */
+export const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
 const MAX_TESTS = 20;
 const MAX_BRANCHES = 8;
 /** Builds without a verdict on the code: a later one has it. */

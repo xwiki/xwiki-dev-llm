@@ -115,12 +115,14 @@ export async function checkSetup(config, { runner = run, env = process.env, memo
   ];
 }
 
+/** A line for each of `needs`, `{ name, ok, optional, detail, todo }`, with what to do when it is not `ok`. */
+export const describeNeeds = (needs) => needs.flatMap(({ name, ok, optional, detail, todo }) => ok ? [`✓ ${name}`]
+  : [`${optional ? "–" : "✕"} ${name}: ${detail}${optional ? " (optional)" : ""}`,
+    ...todo.map((one) => `    ${one}`)]);
+
 /** The lines to print for `needs`, from checkSetup(). */
 export function describeSetup(needs) {
-  const lines = needs.flatMap(({ name, ok, optional, detail, todo }) => ok ? [`✓ ${name}`]
-    : [`${optional ? "–" : "✕"} ${name}: ${detail}${optional ? " (optional)" : ""}`,
-      ...todo.map((one) => `    ${one}`)]);
   const missing = needs.filter(({ ok, optional }) => !ok && !optional).length;
-  return [...lines, "", missing === 0 ? "The factory can start: node factory/factory.mjs"
+  return [...describeNeeds(needs), "", missing === 0 ? "The factory can start: node factory/factory.mjs"
     : `${missing} to do, from the top. Then run this again.`];
 }

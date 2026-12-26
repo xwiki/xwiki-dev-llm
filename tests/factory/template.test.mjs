@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { missingArtifacts } from "../../factory/lib/template.mjs";
+import { describeRefused, missingArtifacts, missingImages } from "../../factory/lib/template.mjs";
 
 test("the template downloads what XWiki did not find when it installed the extension", () => {
   const logs = `Could not transfer artifact org.apache.httpcomponents:httpasyncclient:pom:4.1.4 from/to apache.snapshots
@@ -13,4 +13,17 @@ test("the template downloads what XWiki did not find when it installed the exten
   assert.deepEqual(missingArtifacts("Could not find artifact a.b:c:jar:tests:1.0 in maven-local"),
     ["a.b:c:1.0:jar:tests"]);
   assert.deepEqual(missingArtifacts(""), []);
+});
+
+test("the Docker images that a test did not find are read from its output", () => {
+  const line = "Can't get Docker image: RemoteDockerImage(imageName=testcontainers/ryuk:0.9.0, imagePullPolicy=a())";
+  assert.deepEqual(missingImages(`${line}\n${line}`), ["testcontainers/ryuk:0.9.0"]);
+  assert.deepEqual(missingImages("BUILD SUCCESS"), []);
+});
+
+test("a build that fails names the closed sites, for the operator to decide", () => {
+  const said = describeRefused([{ kind: "ask", site: "nexus-snapshots.xwiki.org:443" },
+    { kind: "ask", site: "registry-1.docker.io:443" }, { kind: "never", site: "a.docker.internal:443" }]);
+  assert.match(said, /refused these sites, which may be the cause: nexus-snapshots\.xwiki\.org:443\. /);
+  assert.equal(describeRefused([{ kind: "ask", site: "registry-1.docker.io:443" }]), "");
 });

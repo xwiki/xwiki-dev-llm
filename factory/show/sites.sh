@@ -9,7 +9,11 @@ FLAVOR=xwiki-platform-distribution-flavor-jetty-hsqldb
 case "$1" in
   version)
     cd "$2"
-    mvn -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=platform.version
+    ask() { mvn -B -ntp -q -N -DforceStdout help:evaluate -Dexpression="$1"; }
+    version="$(ask platform.version)"
+    # An extension of Rendering alone only has the version of Commons, which is the same.
+    case "$version" in [0-9]*) ;; *) version="$(ask commons.version)" ;; esac
+    echo "$version"
     ;;
 
   xwiki)

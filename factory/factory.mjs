@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { openBoard } from "./lib/board.mjs";
 import { checkIsolation } from "./lib/isolation.mjs";
 import { readConfig, runIssue, world } from "./lib/issue-run.mjs";
+import { checkReady, describeReady } from "./lib/ready.mjs";
 import { checkKey, factoryRoot, withLock } from "./lib/record.mjs";
 import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
 import { checkSetup, describeSetup } from "./lib/setup.mjs";
@@ -14,6 +15,7 @@ import { terminal } from "./lib/terminal.mjs";
 const USAGE = `Usage: node factory/factory.mjs
        node factory/factory.mjs run <KEY> [--restart] [--terminal]
        node factory/factory.mjs setup
+       node factory/factory.mjs ready <owner/repository>
        node factory/factory.mjs template [--force]
        node factory/factory.mjs check [--template <name>]
 
@@ -26,6 +28,8 @@ const USAGE = `Usage: node factory/factory.mjs
           Exit code: 0 finished, 2 it could not run, 3 it stopped or waits for you.
   setup   Say what the factory needs on this machine, and how to get what is missing. It changes nothing.
           Exit code: 0 the factory can start, 1 something is missing.
+  ready   Say whether the factory can take the issues of another repository, and what to add for that.
+          Exit code: 0 it can, 1 it cannot.
   template  Build and save what every sandbox starts from, unless it is there already. --force builds it again.
   check   Create a sandbox, check that a stage could reach nothing it must not, and remove it.
           Exit code: 0 isolated, 1 not isolated, 2 the check could not run.`;
@@ -92,6 +96,10 @@ try {
     const needs = await checkSetup(await readConfig());
     console.log(describeSetup(needs).join("\n"));
     process.exitCode = needs.every(({ ok, optional }) => ok || optional) ? 0 : 1;
+  } else if (positionals.length === 2 && positionals[0] === "ready") {
+    const ready = await checkReady(positionals[1], (await readConfig()).intake);
+    console.log(describeReady(ready).join("\n"));
+    process.exitCode = ready.add ? 0 : 1;
   } else if (positionals.length === 1 && positionals[0] === "check") {
     process.exitCode = await check(values);
   } else if (positionals.length === 1 && positionals[0] === "template") {
