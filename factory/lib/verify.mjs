@@ -302,7 +302,8 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
   const unit = await build(["-Plegacy,quality", ...target], "surefire");
   const problem = problemWithBuild(unit, proofTests);
   if (problem) return { problem, log, checks, notRun };
-  checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass, the new ones included.`);
+  checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass${
+    proofTests.length > 0 ? ", the new ones included" : ""}.`);
 
   for (const { module, select } of functionalTests) {
     say(`Verify: functional test ${select}…`);
