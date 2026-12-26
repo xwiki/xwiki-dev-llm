@@ -2,10 +2,13 @@
 // whether it counts, by running it in a sandbox where no session ever ran.
 import { randomUUID } from "node:crypto";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
-import { only } from "./modules.mjs";
+import { browserClasses, inBrowser, isFunctional, only } from "./modules.mjs";
+import { withDownloads } from "./offline.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
-import { weakened } from "./verify.mjs";
+import {
+  functionalTestArgs, obstacleIn, problemWithBuild, problemWithGreen, testModulesArgs, weakened,
+} from "./verify.mjs";
 import { brief, stageRules } from "./writing.mjs";
 
 const text = { type: "string" };
@@ -37,7 +40,9 @@ export function problemWithFiles(answer, files) {
     if (!METHOD.test(method)) return `Not a method name: ${method}`;
   }
   if (files.length === 0) return "You changed no file.";
-  const outside = files.filter(({ path }) => !/(^|\/)src\/test\//.test(path) && !/(^|\/)pom\.xml$/.test(path));
+  // The page objects of the tests with a browser are not under src/test/.
+  const outside = files.filter(({ path }) => !/(^|\/)src\/test\//.test(path) && !/(^|\/)pom\.xml$/.test(path)
+    && !isFunctional(path));
   if (outside.length > 0) {
     return `Only tests can change in this stage, not ${outside.map(({ path }) => path).join(", ")}.`;
   }
@@ -49,7 +54,8 @@ export function problemWithFiles(answer, files) {
 /**
  * Judges a build of the unfixed code with the new tests, whose test failures do not stop Maven. Resolves to
  * `{ failures }` when every named test fails on an assertion and nothing else fails, or to `{ problem }`. The tests of
- * `others`, whole classes when they have no method, may fail too: they are judged elsewhere.
+ * `others`, whole classes when they have no method, may fail too: they are judged elsewhere. When only other tests
+ * are wrong, these are in `unexpected`.
  */
 export function judgeRed(tests, { code, reports, output }, others = []) {
   const errors = output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 30).join("\n");
@@ -71,16 +77,92 @@ export function judgeRed(tests, { code, reports, output }, others = []) {
   }
   const unexpected = reports.filter((result) => ["failed", "error"].includes(result.state)
     && ![...tests, ...others].some((test) => test.method ? isOf(test, result) : test.class === result.class));
-  if (unexpected.length > 0) return { problem: `Other tests fail too: ${unexpected.map(named).join(", ")}.` };
+  if (unexpected.length > 0) {
+    return { failures, unexpected: unexpected.map(named),
+      problem: `Other tests fail too: ${unexpected.map(named).join(", ")}.` };
+  }
   if (code !== 0) return { problem: `The tests fail as they should, but the build has another error.\n${errors}` };
   return { failures };
 }
 
+/** Judges two runs of a class of browser tests, where another test than those of the bug can fail once by chance. */
+function judgeTwice(tests, runs, others) {
+  const verdicts = runs.map((result) => judgeRed(tests, result, others));
+  const wrong = verdicts.find(({ problem, unexpected }) => problem && !unexpected);
+  if (wrong) return wrong;
+  const [first, second] = verdicts.map(({ unexpected = [] }) => unexpected);
+  const both = first.filter((test) => second.includes(test));
+  return both.length > 0 ? { problem: `Other tests fail too, twice: ${both.join(", ")}.` }
+    : { failures: verdicts[0].failures };
+}
+
 /**
- * Runs the new tests on the unfixed code, in the sandbox `name`: first with all the others of their modules,
- * then alone, since a test that fails only sometimes proves nothing.
+ * Runs twice, on the unfixed code, the classes of the `tests` that need a browser. They run whole, as such a test can
+ * need what an earlier one of its class did. Of the tests `added` beside them, one that passes must be in `guards`.
+ * Resolves to what checkRed() does.
  */
-export async function checkRed(name, tests, { others = [], alone = false } = {}, runner = run) {
+async function checkRedInBrowser(name, tests, { others, added, guards, alone, testModules, say }, runner) {
+  let log = "";
+  const build = async (args, module) => {
+    const result = await maven(name, CHECKOUT, args, "failsafe", runner, module);
+    log += `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`;
+    return result;
+  };
+  if (testModules.length > 0) {
+    const built = await build(testModulesArgs(testModules, alone));
+    if (built.code !== 0) {
+      return { problem: `The modules of the functional tests: ${problemWithBuild(built, [])}`, log };
+    }
+  }
+  const failures = [];
+  for (const { module, select } of browserClasses(tests)) {
+    const own = tests.filter((test) => test.module === module && test.class.split(".").at(-1) === select);
+    const runs = [];
+    for (const time of ["", ", a second time"]) {
+      say(`Functional test ${select} without the fix${time}…`);
+      const args = functionalTestArgs({ module, select }, { alone });
+      const result = await withDownloads({ name, say, build: () => build(args, module) }, runner);
+      const obstacle = obstacleIn(result);
+      if (obstacle) return { stop: `The test of the bug needs a browser and could not run here: ${obstacle}`, log };
+      // Maven stops on a red test, which is what is wanted: without any result, something else is wrong.
+      runs.push({ ...result, code: result.reports.length > 0 ? 0 : result.code });
+      const { problem, unexpected, passed } = judgeRed(own, runs.at(-1), others);
+      if (problem && !unexpected) {
+        return { problem: runs.length > 1 ? `On a second run: ${problem}` : problem, passed, log };
+      }
+    }
+    const verdict = judgeTwice(own, runs, others);
+    if (verdict.problem) return { ...verdict, log };
+    failures.push(...verdict.failures);
+    const problem = problemWithGreen(added.filter((test) => test.class === own[0].class
+      && runs[0].reports.some((result) => isOf(test, result) && result.state === "passed")), guards);
+    if (problem) return { problem, log };
+  }
+  return { failures, log };
+}
+
+/**
+ * Runs the new tests on the unfixed code, in the sandbox `name`. Those that need a browser run at the end, and `stop`
+ * says why when they cannot run here. `beside` are the other changes in their classes, from browserTestsBeside(),
+ * and `testModules` the changed modules that they are in.
+ */
+export async function checkRed(name, tests, { others = [], beside = { added: [], corrected: [] }, guards = [],
+  alone = false, testModules = [], say = () => {} } = {}, runner = run) {
+  const [unit, browser] = [tests.filter((test) => !inBrowser(test)), tests.filter(inBrowser)];
+  const first = unit.length > 0 ? await checkRedAlone(name, unit, { others, alone }, runner)
+    : { failures: [], log: "" };
+  if (first.problem || browser.length === 0) return first;
+  const second = await checkRedInBrowser(name, browser, { others: [...beside.added, ...beside.corrected],
+    added: beside.added, guards, alone, testModules, say }, runner);
+  const log = `${first.log}\n${second.log}`;
+  return second.failures ? { failures: [...first.failures, ...second.failures], log } : { ...second, log };
+}
+
+/**
+ * Runs the new unit tests: first with all the others of their modules, then alone, since a test that fails only
+ * sometimes proves nothing.
+ */
+async function checkRedAlone(name, tests, { others, alone }, runner) {
   const modules = [...new Set(tests.map(({ module }) => module))];
   const build = (...options) => maven(name, CHECKOUT,
     ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...only(modules, alone), ...options], "surefire", runner);
@@ -104,8 +186,17 @@ export function reproduceDetails({ why, laterChanges, tests }, failures) {
   ];
 }
 
-export async function reproducePrompt(issue, triage) {
-  const rules = await stageRules("reproduce");
+/**
+ * What a session is told to write or run a test with a browser itself, in a sandbox that got the Docker images. The
+ * modules are built `alone` in a large repository.
+ */
+export const browserRules = async (alone) => (await stageRules("browser", { alone: true })).replace("COMMAND",
+  `mvn clean install -B -ntp ${functionalTestArgs({ module: "MODULE", select: "SELECT" }, { alone })
+    .map((arg) => arg.includes("SELECT") ? `'${arg}'` : arg).join(" ")}`);
+
+/** `browser` is what browserRules() says, when only a test with a browser can show the bug. */
+export async function reproducePrompt(issue, triage, browser = "") {
+  const rules = `${await stageRules("reproduce")}${browser && `\n${browser}`}`;
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `DATA-${randomUUID()}`;
   return `${rules}\n${marker}\n${JSON.stringify({ issue, triage }, null, 2)}\n${marker}\n`;

@@ -33,7 +33,7 @@ import { hidePullRequest } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
 import {
-  REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
+  REPRODUCE_ANSWER, browserRules, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
   PUBLISH_ANSWER, askPublish, askReplies, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt,
@@ -79,11 +79,14 @@ import {
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
-  addedTests, checkNewTests, forbidden, functionalContent, judgeDependents, judgeFunctional, olderClasses,
-  problemWithFix, problemWithNames, buildDependents, redWithout,
+  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, judgeDependents, judgeFunctional,
+  olderClasses, problemWithFix, problemWithNames, buildDependents, redWithout,
   raisedRisk, releasedContent, runsByItself, testFiles, verify, weakened,
 } from "./verify.mjs";
-import { dependentsOf, isLarge, modulesOf, readModules, runningWith, testModulesOf } from "./modules.mjs";
+import {
+  dependentsOf, hasBrowserTests, inBrowser, isFunctional, isLarge, modulesOf, readModules, runningWith, testModulesOf,
+  withBrowserTests,
+} from "./modules.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
 /** How many of the modules that use the changed ones are built too. */
@@ -195,7 +198,7 @@ export const world = {
   readyTemplate, findRepository, foundRepositories, loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, dependentsOf, buildDependents,
-  redWithout, problemWithNames, checkNewTests, comparePatches, limitPatch,
+  redWithout, hasBrowserTests, problemWithNames, checkNewTests, comparePatches, limitPatch,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
@@ -308,7 +311,10 @@ async function askTriageSession({ term, record, config, name, issue, project, me
   if (result.stopped) return result;
   const { issueFields, closing } = result.answer;
   const { changes, notes } = fieldsToCorrect(issue, project, issueFields);
-  return { ...result, fields: { changes: [...changes, ...changesToResolve(issue, closing)], notes } };
+  const noBrowser = result.answer.failingCheck.needsUiTest
+    && !await outside.hasBrowserTests(record.path("checkout"));
+  return { ...result, ...noBrowser && { noBrowser },
+    fields: { changes: [...changes, ...changesToResolve(issue, closing)], notes } };
 }
 
 /**
@@ -381,6 +387,18 @@ async function inCleanSandbox({ record, folder, url, patch, logName, unfixed = f
   }
 }
 
+/** Puts in the sandbox `name` the Docker images that the tests with a browser start from. */
+const loadBrowser = async (name, config, outside) =>
+  outside.sendImages(name, [...new Set([...config.images, ...await outside.knownImages()])]);
+
+/** Proves in a clean sandbox that the `tests` of the bug fail on the unfixed code, where the `patch` puts them. */
+const proveRed = ({ term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) =>
+  inCleanSandbox({ record, folder, url, patch, logName, unfixed }, async (clean) => {
+    if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
+    return outside.checkRed(clean, tests, { ...more, testModules: testModulesOf(changes, poms(folder, changes)),
+      alone: isLarge(config, record.data.repository), say: term.step });
+  }, outside);
+
 /** Whether there is this pom.xml in the checkout `folder` with the `changes` that a fix makes in it. */
 const poms = (folder, changes) => (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
 
@@ -396,8 +414,7 @@ async function verifyChange({ term, record, config, folder, url, patch, changes,
   // Tests that change break no other module.
   const dependents = releasedContent(changes) === "[]" ? undefined
     : await outside.dependentsOf({ folder, modules, changes, most: MOST_DEPENDENTS });
-  const loadImages = async (clean) =>
-    outside.sendImages(clean, [...new Set([...config.images, ...await outside.knownImages()])]);
+  const loadImages = async (clean) => loadBrowser(clean, config, outside);
   const { used, red = [], ...result } = await inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
     if (asked.functionalTests.length > 0) await loadImages(clean);
     return outside.verify(clean, { modules, alone, dependents, testModules, ...asked, say: term.step });
@@ -433,9 +450,8 @@ async function checkOnlyTests({ term, record, config, folder, url, base, patch, 
   await writeFile(record.path("reproduce.patch"), proof);
   await writeFile(record.path(MISTAKE), await only(mistake));
   term.step("Test: checking in a clean sandbox that the new test catches the mistake…");
-  const red = await inCleanSandbox({ record, folder, url, patch: proof, unfixed: true,
-    logName: `reproduce-check-${round}.log` }, (clean) => outside.checkRed(clean, answer.tests,
-    { alone: isLarge(config, record.data.repository) }), outside);
+  const red = await proveRed({ term, record, config, folder, url, patch: proof, changes: tests, unfixed: true,
+    logName: `reproduce-check-${round}.log`, tests: answer.tests }, outside);
   if (red.problem) return { problem: `With your mistake in the code: ${red.problem}` };
   const { problem, checks, notRun } = await verifyChange({ term, record, config, folder, url, patch: proof,
     changes: tests, logName: `fix-check-${round}.log`,
@@ -453,23 +469,29 @@ async function reproduce({ term, record, config }, outside) {
   term.step(`${data.key}  ${oneLine(data.title)}\nReproduce: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-reproduce`;
   const forTests = onlyTests(data);
-  const prompt = await (forTests ? onlyTestsPrompt : reproducePrompt)(issue, data.stages.triage.result.answer);
-  return inSandbox(name, { record, config, folder, url }, (base) => stageSession({
-    term, record, config, id: "reproduce", label: "Reproduce", name, prompt, schema: REPRODUCE_ANSWER,
-    tools: WRITE_TOOLS,
-    check: async (answer, round) => {
-      if (answer.outcome !== "done") return undefined;
-      const { patch, changes } = await outside.takePatch(name, base, folder);
-      if (forTests) return checkOnlyTests({ term, record, config, folder, url, base, patch,
-        changes, answer, round }, outside);
-      await writeFile(record.path("reproduce.patch"), patch);
-      const problem = problemWithFiles(answer, changes);
-      if (problem) return { problem };
-      term.step("Reproduce: checking in a clean sandbox that the new test fails…");
-      return inCleanSandbox({ record, folder, url, patch, logName: `reproduce-check-${round}.log` },
-        (clean) => outside.checkRed(clean, answer.tests, { alone: isLarge(config, data.repository) }), outside);
-    },
-  }, outside), outside);
+  const triaged = data.stages.triage.result.answer;
+  const browser = !forTests && triaged.failingCheck.needsUiTest
+    ? await browserRules(isLarge(config, data.repository)) : undefined;
+  const prompt = forTests ? await onlyTestsPrompt(issue, triaged) : await reproducePrompt(issue, triaged, browser);
+  return inSandbox(name, { record, config, folder, url }, async (base) => {
+    if (browser) await loadBrowser(name, config, outside);
+    return stageSession({
+      term, record, config, id: "reproduce", label: "Reproduce", name, prompt, schema: REPRODUCE_ANSWER,
+      tools: WRITE_TOOLS,
+      check: async (answer, round) => {
+        if (answer.outcome !== "done") return undefined;
+        const { patch, changes } = await outside.takePatch(name, base, folder);
+        if (forTests) return checkOnlyTests({ term, record, config, folder, url, base, patch,
+          changes, answer, round }, outside);
+        await writeFile(record.path("reproduce.patch"), patch);
+        const problem = problemWithFiles(answer, changes);
+        if (problem) return { problem };
+        term.step("Reproduce: checking in a clean sandbox that the new test fails…");
+        return proveRed({ term, record, config, folder, url, patch, changes, tests: answer.tests,
+          logName: `reproduce-check-${round}.log` }, outside);
+      },
+    }, outside);
+  }, outside);
 }
 
 /** The approved plan, as the stages that follow it get it; undefined when the change needs none. */
@@ -548,29 +570,36 @@ async function fix({ term, record, config }, outside) {
   const byFactory = sent?.findings || sent?.items || sent?.seen;
   const asked = sent
     && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
+  const browser = reproduced.tests.some(inBrowser)
+    ? await browserRules(isLarge(config, data.repository)) : undefined;
   const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
     plan: approvedPlan(data), previous, ...await mistakeOf(record),
     // The operator's last review is in `sent`, unless the factory sent the fix back since.
-  }, asked);
+  }, asked, browser);
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
   // The main branch may not have the bug any more.
   let moved = Boolean(sent?.onto);
   const alone = isLarge(config, data.repository);
+  /** The files that prove the bug: a test with a browser can also use page objects that the fix changes. */
+  const proofIn = (changes) => changes.filter(({ path }) => proven.some((file) => file.path === path)
+    || (reproduced.tests.some(inBrowser) && isFunctional(path)));
   /**
    * Proves the bug again, on the unfixed code, when that code or the file of its test changed. Resolves to what is
    * wrong, if anything: a problem for the session, or what stops the stage.
    */
-  const proveAgain = async ({ base, patch, changes, round }) => {
-    const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
+  const proveAgain = async ({ base, patch, changes, guards, round }) => {
+    const files = proofIn(changes);
+    const tests = await outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
     term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
       : "Fix: checking that the test of the bug still fails without the fix…");
-    const logName = `fix-red-${round}.log`;
-    const { problem, passed } = await inCleanSandbox({ record, folder, url, patch: tests, logName, unfixed: true },
-      (clean) => outside.checkRed(clean, reproduced.tests,
-        { others: [...addedTests(changes, reproduced.tests), ...olderClasses(proven)], alone }), outside);
+    const { problem, passed, stop } = await proveRed({ term, record, config, folder, url, patch: tests, changes: files,
+      logName: `fix-red-${round}.log`, unfixed: true, tests: reproduced.tests, guards,
+      beside: browserTestsBeside(files, reproduced.tests),
+      others: [...addedTests(changes, reproduced.tests), ...olderClasses(proven)] }, outside);
+    if (stop) return { stop };
     if (problem && passed && moved && !proofChanged(changes, proven)) {
       return { stop: `The main branch does not seem to have the bug any more: ${problem} Someone may have fixed it.` };
     }
@@ -580,7 +609,7 @@ async function fix({ term, record, config }, outside) {
     }
     moved = false;
     await writeFile(record.path("reproduce.patch"), tests);
-    proven = changes.filter(({ path }) => proven.some((file) => file.path === path));
+    proven = files;
     return undefined;
   };
   const check = async (answer, { base, round }) => {
@@ -603,12 +632,14 @@ async function fix({ term, record, config }, outside) {
     if (answer.outcome === "cannot") {
       return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
     }
+    // Whatever comes next takes it from the answer.
+    answer.functionalTests = withBrowserTests(answer.functionalTests, reproduced.tests);
     const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data),
       testsOnly: onlyTests(data) })
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
-    if (moved || proofChanged(changes, proven)) {
-      const wrong = await proveAgain({ base, patch, changes, round });
+    if (moved || proofChanged(changes, proven) || proofIn(changes).length > proven.length) {
+      const wrong = await proveAgain({ base, patch, changes, guards: answer.guards ?? [], round });
       if (wrong) return wrong;
     }
     const hasPom = poms(folder, changes);
@@ -631,7 +662,7 @@ async function fix({ term, record, config }, outside) {
     const result = await verifyChange({ term, record, config, folder, url, patch, changes,
       logName: `fix-check-${round}.log`, modules: modulesOf(changes, hasPom, alone), proofTests: reproduced.tests,
       functionalTests }, outside);
-    if (!result.problem && !result.notRun?.length && !result.red) data.functional = { of };
+    if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
     return { ...result, checks: [onlyTests(data) ? CAUGHT : without.check, ...result.checks,
@@ -639,6 +670,7 @@ async function fix({ term, record, config }, outside) {
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
+    if (browser) await loadBrowser(name, config, outside);
     if (sent?.seen) {
       const { views = [], tried } = shown(data) ?? {};
       await outside.sendPictures(name, record.path("shots"), picturesOf(views));
@@ -962,7 +994,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await writePage(record, "triage.md", { ...triageScreen(result.answer),
       details: triageDetails(result.answer, result.fields) });
   }
-  const refusal = result.refusal ?? refusalFromAnswer(result.answer);
+  const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser);
   if (refusal) {
     // The operator's page shows it from the record.
     if (!term.page) {
@@ -1911,10 +1943,10 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   const check = async ({ patch, changes, answer, round }) => {
     const proofTests = revert ? [] : reproduced.tests;
     const modules = [...new Set([...modulesOf(changes, poms(folder, changes), alone),
-      ...proofTests.map(({ module }) => module)])];
+      ...proofTests.filter((test) => !inBrowser(test)).map(({ module }) => module)])];
     return verifyChange({ term, record, config, folder, url, patch, changes, logName: `follow-check-${round}.log`,
       modules: modules.length > 1 ? modules.filter((one) => one !== ".") : modules, proofTests,
-      functionalTests: answer.functionalTests }, outside);
+      functionalTests: withBrowserTests(answer.functionalTests, proofTests) }, outside);
   };
   if (revert && picked.files.length === 0 && !of.asked) {
     // git did it alone: no session has anything to add.

@@ -104,7 +104,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
-  shown = [], marked = ["a.xml"], follows = [], picked = [], asks = [], follow = [], lines = [] } = {}) {
+  shown = [], marked = ["a.xml"], follows = [], picked = [], asks = [], follow = [], lines = [],
+  noBrowser = false } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -256,6 +257,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.images += 1;
     },
     problemWithNames: async () => unnamed.shift(),
+    hasBrowserTests: async () => !noBrowser,
     dependentsOf: async ({ modules }) => {
       seen.dependents = modules;
       return { first: ["b"], more: 0 };
@@ -293,8 +295,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (unattached.length > 0) throw new Error(unattached.shift());
       seen.attached.push([key, name, content.toString()]);
     },
-    checkRed: async (name, tests, { alone }) => {
-      seen.alone = alone;
+    checkRed: async (name, tests, options) => {
+      seen.alone = options.alone;
+      seen.reds = [...seen.reds ?? [], options];
       seen.checked += 1;
       return verdicts.shift();
     },
@@ -376,7 +379,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (next instanceof Error) throw next;
       refusals = next.refusals ?? [];
       clock += next.ms ?? 60_000;
-      const { answer } = next;
+      // A check completes the answer.
+      const answer = structuredClone(next.answer);
       return { id: "s1", status: "done", costUsd: 1, log: "", ...next,
         answer: name.endsWith("-fix") ? { fix: answer } : answer };
     },
@@ -953,11 +957,11 @@ test("each question about the Triage can start the issue again, which sets the r
 
 test("the fields of an issue that the factory cannot take can be corrected too", async () => {
   const answer = { ...TO_CORRECT, failingCheck: { possible: true, how: "browser", needsUiTest: true } };
-  const { seen, go } = play({ sessions: [{ answer }], answers: ["a"] });
+  const { seen, go } = play({ sessions: [{ answer }], answers: ["a"], noBrowser: true });
   assert.equal(await go(), 0);
   assert.deepEqual(seen.questions, ["BLOG-272: correct the issue in JIRA?"]);
   assert.deepEqual(seen.corrected, ["affects", "link"]);
-  assert.match(saved().outcome.reason, /UI test/);
+  assert.match(saved().outcome.reason, /no functional test/);
 });
 
 test("the run goes on without the corrections, when the operator or JIRA does not want them", async () => {
@@ -1018,14 +1022,15 @@ test("an assigned issue is taken once the operator says it is theirs, which is r
 });
 
 test("the script refuses what this version does not take, whatever the session concludes", async () => {
-  for (const [change, reason] of [
+  for (const [change, reason, noBrowser = true] of [
     [{ tier: { level: "high", kinds: ["migration", "security"], why: "XSS" } }, /cannot do it: it is about a security/],
     [{ tier: { level: "high", kinds: ["repositories"], why: "" } }, /more than one repository/],
-    [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /UI test/],
+    [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /no functional test/],
+    [{ work: "test", failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /not yet/, false],
     [{ failingCheck: { possible: false, how: "none", needsUiTest: false } }, /No check/],
     [{ stillApplies: { answer: false, evidence: "fixed" } }, /no longer applies/],
   ]) {
-    const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }] });
+    const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }], noBrowser });
     assert.equal(await go({ restart: true }), 0);
     assert.match(saved().outcome.reason, reason);
     assert.deepEqual(seen.questions, []);
@@ -1157,6 +1162,56 @@ test("a test that does not pass its check goes back to the same session, three a
   assert.ok(never.seen.said.some((text) => /After 3 attempts.*does not fail/.test(text)));
   assert.equal(never.seen.removed, 5);
   assert.equal(saved().stages.reproduce.result, undefined);
+});
+
+const DOCKER = "blog-test/blog-test-docker";
+const IN_BROWSER = { ...REPRODUCED,
+  tests: [{ module: DOCKER, class: "a.AllIT$NestedPostIT", method: "height" }] };
+const NEW_IT = [change(`${DOCKER}/src/test/it/a/PostIT.java`, "M", { grows: true, added: ["  void height()"] }),
+  change("blog-test/blog-test-pageobjects/src/main/java/a/PostPage.java", "A")];
+/** A run whose test of the bug needs a browser, up to the fix. */
+const withBrowser = (options) => {
+  const all = play({ files: NEW_IT, fixes: [[...NEW_IT, FIX[1]]], answers: ["a"], ...options, sessions: [
+    { answer: { ...DONE, failingCheck: { possible: true, how: "browser", needsUiTest: true } } },
+    { answer: IN_BROWSER }, ...options?.sessions ?? []] });
+  all.outside.readChanges = async () => NEW_IT;
+  return all;
+};
+
+test("a test with a browser proves a bug that nothing else can show", async () => {
+  const { seen, go } = withBrowser();
+  assert.equal(await go(), 0);
+  for (const prompt of seen.prompts.slice(1, 3)) {
+    assert.match(prompt, /needs a browser[^]*-pl MODULE -am '-Dit\.test=SELECT'/);
+  }
+  // The checkout of the test has no pom.
+  assert.deepEqual([seen.reds[0].testModules, seen.reds[0].beside], [["."], undefined]);
+  // The sessions of both stages, and the sandboxes that check them.
+  assert.equal(seen.images, 4);
+  // Its class runs with the fix too, although the session did not name it.
+  const own = { module: DOCKER, select: "AllIT$NestedPostIT" };
+  assert.deepEqual(seen.verified[0].functionalTests, [...FIXED.functionalTests, own]);
+  assert.deepEqual(saved().stages.fix.result.answer.functionalTests, [...FIXED.functionalTests, own]);
+  assert.equal(seen.checked, 1);
+});
+
+test("a page object that the fix changes has the bug proven again", async () => {
+  const more = change("blog-test/blog-test-pageobjects/src/main/java/a/Other.java", "M");
+  const { seen, go } = withBrowser({ fixes: [[...NEW_IT, FIX[1], more]], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 2);
+  // An older test of its class can then have been corrected.
+  assert.deepEqual(seen.reds[1].beside, { added: [], corrected: [{ class: "a.AllIT$NestedPostIT" }] });
+});
+
+test("a test with a browser that cannot run stops the stage, as no session can solve it", async () => {
+  const stop = { stop: "It needs the Docker image x", log: "" };
+  const red = withBrowser({ verdicts: [stop] });
+  assert.equal(await red.go(), 3);
+  assert.equal(red.seen.checked, 1);
+  const green = withBrowser({ verified: [{ ...stop, checks: [], notRun: [] }] });
+  assert.equal(await green.go({ restart: true }), 3);
+  assert.deepEqual([green.seen.verified.length, saved().functional], [1, undefined]);
 });
 
 test("a change outside the tests is refused without running it", async () => {
