@@ -18,6 +18,7 @@ import { trackerOf, trackerRules } from "./trackers.mjs";
 export const KINDS = {
   tests: { name: "Tests that miss errors" },
   design: { name: "Code to simplify" },
+  architecture: { name: "Architecture to improve" },
   ui: { name: "Problems of the pages", site: true },
 };
 const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
