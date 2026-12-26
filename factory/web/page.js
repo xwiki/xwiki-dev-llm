@@ -698,7 +698,8 @@ import { markdown } from "./markdown.js";
       // The page of a single run stops with it.
       if (state.ended && !state.board) events.close();
     });
-    on("board", ({ runs }) => {
+    on("board", ({ runs, proposes }) => {
+      $("propose").hidden = !proposes;
       show(past ? "past" : "board");
       $("back").hidden = !past;
       $("key").textContent = "";
@@ -736,6 +737,16 @@ import { markdown } from "./markdown.js";
     } catch {
       $("problem").textContent = "The factory did not get it. Is it still running?";
     }
+  });
+  $("propose").addEventListener("click", async () => {
+    $("propose").disabled = true;
+    $("problem").textContent = "Looking in JIRA…";
+    try {
+      $("problem").textContent = await (await fetch("propose", { method: "POST", body: "{}" })).text();
+    } catch {
+      $("problem").textContent = "The factory did not get it. Is it still running?";
+    }
+    $("propose").disabled = false;
   });
   addEventListener("hashchange", connect);
   setInterval(tick, 1000);

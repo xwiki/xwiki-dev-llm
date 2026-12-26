@@ -31,13 +31,14 @@ export const mine = ({ operatorMs, answers }) =>
 /** Draws `runs` in `root`; `el` makes an element whose content is put there as text, and `see(key)` dismisses one. */
 export function drawBoard(root, runs, el, see) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
-  const card = ({ key, title, status, text, costUsd, column }, named) => {
+  const card = ({ key, title, status, text, costUsd, column, proposed }, named) => {
     // Its link covers the whole card, under the one to JIRA.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
+    const place = proposed ? "Suggested by the factory" : COLUMNS[column];
     return el("div", [
       toJira(el("a", "", "key"), key), page,
-      el("small", named ? COLUMNS[column] : STATUS[status], "status"), el("small", capital(text)),
+      el("small", named ? place : STATUS[status], "status"), el("small", capital(text)),
       !named && el("small", `$${costUsd.toFixed(2)}`),
     ], `card ${status}`);
   };

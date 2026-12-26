@@ -18,6 +18,7 @@ import {
 import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
+import { openIssues } from "./intake.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
@@ -168,7 +169,7 @@ export const world = {
   operator,
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
-  readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
+  openIssues, readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
   isOpen, proveCorrection, replay, writeRules,
 };
 
@@ -837,7 +838,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await record.save();
     return 0;
   }
-  if (!data.outcome && !data.triageTalk && startsAlone(config, result.answer)) {
+  if (!data.outcome && !data.triageTalk && !data.proposed && startsAlone(config, result.answer)) {
     data.outcome = { state: "accepted", by: "factory" };
     await record.save();
   }
@@ -847,6 +848,15 @@ async function decideOnce({ term, record, config, talk }, outside) {
     if (choice === undefined || choice === "q") {
       if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
+    }
+    if (choice === "a" && data.proposed) {
+      for (;;) {
+        const problem = await tooMany(data.key, config.maxUnderWay, outside.root, { accepting: true });
+        if (!problem) break;
+        const now = await term.ask(`${data.key}: ${problem}`, { a: "accept it now", q: "decide later" },
+          { view: "triage" });
+        if (now !== "a") return 3;
+      }
     }
     data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
@@ -1833,7 +1843,8 @@ function keepingAnswers(term, record, { onAnswer }) {
  * first work that costs something, unless the operator has answered it before that. Resolves to the exit code: 0 when
  * the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator.
  */
-export async function runIssue(key, given, { restart = false, careful = false } = {}, outer = world) {
+export async function runIssue(key, given, { restart = false, careful = false, proposed } = {},
+  outer = world) {
   checkKey(key);
   const end = await withLock(async () => {
     const config = await outer.readConfig();
@@ -1844,6 +1855,11 @@ export async function runIssue(key, given, { restart = false, careful = false } 
     const record = await openRecord(key, outer.root);
     const { data } = record;
     data.operator ??= await outer.operator();
+    // Kept now: what the factory proposes must not count as what the operator started.
+    if (proposed) {
+      data.proposed = proposed;
+      await record.save();
+    }
     given.follow?.(record);
     let agreed = !careful;
     const agree = () => {
