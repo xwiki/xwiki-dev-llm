@@ -6,12 +6,14 @@ import { checkIsolation } from "./lib/isolation.mjs";
 import { readConfig, runIssue, world } from "./lib/issue-run.mjs";
 import { checkKey, factoryRoot, withLock } from "./lib/record.mjs";
 import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
+import { checkSetup, describeSetup } from "./lib/setup.mjs";
 import { buildTemplate, hasTemplate, templateName } from "./lib/template.mjs";
 import { openPage } from "./lib/page.mjs";
 import { terminal } from "./lib/terminal.mjs";
 
 const USAGE = `Usage: node factory/factory.mjs
        node factory/factory.mjs run <KEY> [--restart] [--terminal]
+       node factory/factory.mjs setup
        node factory/factory.mjs template [--force]
        node factory/factory.mjs check [--template <name>]
 
@@ -22,6 +24,8 @@ const USAGE = `Usage: node factory/factory.mjs
           and merges only as you agreed. It is shown live in your browser, which also asks the questions.
           --restart sets the previous run aside. --terminal asks in the terminal instead.
           Exit code: 0 finished, 2 it could not run, 3 it stopped or waits for you.
+  setup   Say what the factory needs on this machine, and how to get what is missing. It changes nothing.
+          Exit code: 0 the factory can start, 1 something is missing.
   template  Build and save what every sandbox starts from, unless it is there already. --force builds it again.
   check   Create a sandbox, check that a stage could reach nothing it must not, and remove it.
           Exit code: 0 isolated, 1 not isolated, 2 the check could not run.`;
@@ -84,6 +88,10 @@ try {
     console.log(USAGE);
   } else if (positionals.length === 0) {
     await openBoard();
+  } else if (positionals.length === 1 && positionals[0] === "setup") {
+    const needs = await checkSetup(await readConfig());
+    console.log(describeSetup(needs).join("\n"));
+    process.exitCode = needs.every(({ ok, optional }) => ok || optional) ? 0 : 1;
   } else if (positionals.length === 1 && positionals[0] === "check") {
     process.exitCode = await check(values);
   } else if (positionals.length === 1 && positionals[0] === "template") {
