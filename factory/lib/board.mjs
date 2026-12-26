@@ -1,12 +1,11 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
-import { join } from "node:path";
 import { correctFinding, whyNot } from "./correct.mjs";
-import { runIssue, world } from "./issue-run.mjs";
+import { runIssue, setAside, world } from "./issue-run.mjs";
 import { toPropose } from "./intake.mjs";
 import { isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
-import { archiveRecord, checkKey, finished, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
+import { checkKey, finished, keptRuns, openRecord, tooMany } from "./record.mjs";
 import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { notify } from "./terminal.mjs";
@@ -69,7 +68,7 @@ export async function openBoard(options = {}, outside = world) {
     if (choice === "g") go(key);
     else if (choice === "x") {
       try {
-        await withLock(() => archiveRecord(key, root), root, join("runs", `${key}.lock`));
+        await setAside(key, page.term.say, outside);
         pages.drop(key);
       } catch (error) {
         stop(page, error);
