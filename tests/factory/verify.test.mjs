@@ -80,6 +80,7 @@ test("an older test beside the Reproduce test can be corrected, and the Reproduc
   assert.equal(fix(corrected), undefined);
   assert.match(fix(corrected, { changedTests: [] }), /without saying why/);
   assert.match(fix({ added: corrected.added.filter((line) => !/A,B", order/.test(line)) }), /Restore its lines/);
+  assert.equal(fix({ added: [...added, "    @Test"], grows: true }, { changedTests: [] }), undefined);
   // The same line written once does not count for two.
   assert.match(fix({ added }, undefined, { ...proof, added: [...added, added[3]] }), /Restore its lines/);
   // In a class that Reproduce created, a test can be added.
