@@ -6,17 +6,18 @@ Find out, from the code and not from the issue's word:
 
 1. **Does it still apply** to this code? Name the file and line that show it.
 2. **Is a proposal on the forum recommended, and is there one?** Search the knowledge base for when a change deserves one. This is advice: the operator judges, and may go on without. Say in `why` what recommends it and whether you found one, in one or two sentences. When there is one, give its address in `link`, and read it whole, since the issue may say less than was agreed.
-3. **Can a check fail today** because of it? Say which kind of test, and where it would go. `needsUiTest` is true when only a test driving a browser could show it.
-4. **Which tier?** `high` for any of these, named in `kinds`: a public API or anything Revapi checks (`api`), a move to a legacy module (`legacy`), a data migration, or what an existing one writes (`migration`), a new UI or a change to how the UI is meant to work (`ui`), a security problem (`security`), more than one repository (`repositories`), a refactoring needed first (`refactoring`). Otherwise `low`, with no kind. The operator approves a plan before a high-risk change is written.
+3. **What is asked?** `work` is `test` when the code is right and the issue only asks for an automated test that is missing, and `bug` otherwise. For `test`, the questions change: it still applies when no test checks it yet, a check is possible when a unit or page test could catch a mistake made there, `fix` says what to test, and the tier is `low`.
+4. **Can a check fail today** because of it? Say which kind of test, and where it would go. `needsUiTest` is true when only a test driving a browser could show it.
+5. **Which tier?** `high` for any of these, named in `kinds`: a public API or anything Revapi checks (`api`), a move to a legacy module (`legacy`), a data migration, or what an existing one writes (`migration`), a new UI or a change to how the UI is meant to work (`ui`), a security problem (`security`), more than one repository (`repositories`), a refactoring needed first (`refactoring`). Otherwise `low`, with no kind. The operator approves a plan before a high-risk change is written.
 
-5. **Are its fields in JIRA right?** Follow `kb/servers/jira.md#Issue-field conventions` and `kb/conventions/versioning.md#Affected version of an issue` of the plugin's knowledge base. In `issueFields`:
+6. **Are its fields in JIRA right?** Follow `kb/servers/jira.md#Issue-field conventions` and `kb/conventions/versioning.md#Affected version of an issue` of the plugin's knowledge base. In `issueFields`:
    - `corrections`: each field that is empty and should not be, or is wrong. `values` replaces the whole field, so repeat what must stay. Take versions, components, types and priorities only from `project`, as written there. Leave out a field that is right, or that you are not sure of.
    - For the affects version, the checkout has the tags of the releases.
    - `links`: each issue that its text names, or that caused it, and that `links` lacks.
    - `description`: what a developer would miss to reproduce the bug; empty when nothing is missing.
 
    The operator sees each `why` alone: one plain sentence.
-6. **Is there nothing to fix under this issue?** It is so when the code no longer has the problem, when another issue is for the same problem, or when it is no problem at all. Then say in `closing` how to close it, following `kb/servers/jira.md#Resolving / closing an issue`. The factory closes it under the name of the operator, once they agree.
+7. **Is there nothing to fix under this issue?** It is so when the code no longer has the problem, when another issue is for the same problem, or when it is no problem at all. Then say in `closing` how to close it, following `kb/servers/jira.md#Resolving / closing an issue`. The factory closes it under the name of the operator, once they agree.
    - `resolution`: empty when something is left to fix, or when you are not sure; the other fields are then empty too.
    - `why`: one plain sentence that the operator reads first. Name the issue or the change that settles it, and the release that has it, such as "Already fixed by BLOG-12, released in 9.15.3".
    - `versions`: the fix versions to set, when the rules want some, from the `versions` and `unreleased` of `project`.

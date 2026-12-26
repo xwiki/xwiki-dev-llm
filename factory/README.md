@@ -39,6 +39,8 @@ When there is nothing left to fix, for example because another issue already fix
 
 Once you accept, the factory assigns the issue to you in JIRA when nobody has it, with `JIRA_API_TOKEN`, so that the team sees it is taken. If you end the run before a fix, it is nobody's again. A second session then writes the test. The factory runs it on the unfixed code, in a clean sandbox where no session ran: with the other tests of its module, then alone. It counts only if it fails both times on an assertion, no other test fails, and only tests or a `pom.xml` changed. Otherwise the session gets the reason, up to three attempts. The run's folder then holds `reproduce.md` and the test, as `reproduce.patch`.
 
+An issue can also ask for **a test that is missing**, for code that is right. The second session then writes it, and makes a deliberate mistake in the code. The factory checks that the new test catches the mistake, that no other test of its module does, and that everything passes without it. The mistake is kept in `mistake.patch` and goes nowhere. There is nothing to fix, so the test goes straight to the review, then to you.
+
 A high-risk change then gets a plan, which you approve, send back or refuse before any code is written: one to a public API, a legacy module, a data migration, or how the UI is meant to work. The plan says what could go wrong and what protects from it, and is kept as `plan.md`. A security problem, or a change that needs several repositories or a refactoring first, is refused.
 
 The next session makes the fix, following the plan if there is one. The factory then checks, in this order, and sends what is wrong back to the session, up to five attempts:
@@ -126,7 +128,7 @@ The template is the saved sandbox that all the others start from: Java, Maven, N
 - **Code to simplify:** the same logic in several places, code that nothing uses, logic in a wiki page that only a browser can test.
 - **Problems of the pages:** what is wrong in an XWiki that runs the extension, with a picture.
 
-A second session does each proof again and tries to refute it. You then read what is left, at most five: have its issue created in JIRA, after you correct its text if needed, and fixed as any other when it is a bug, or drop it and say why, so that it does not come back. What may be a vulnerability is only shown to you: its issue must be restricted, so you create it yourself. A search starts only when you ask, and waits for the issues under way. The next one starts with what the last one could not look at. `care` in `config.json` holds the models and the limits.
+A second session does each proof again and tries to refute it. You then read what is left, at most five: have its issue created in JIRA, after you correct its text if needed, and fixed as any other when it is a bug or a missing test, or drop it and say why, so that it does not come back. What may be a vulnerability is only shown to you: its issue must be restricted, so you create it yourself. A search starts only when you ask, and waits for the issues under way. The next one starts with what the last one could not look at. `care` in `config.json` holds the models and the limits.
 
 ## Whether it is worth it
 
@@ -191,6 +193,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 |---|---|
 | `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in an extension |
 | `lib/knowledge.mjs`, `stages/learn-knowledge.md` | A missing rule, proposed for the knowledge base |
+| `lib/only-tests.mjs`, `stages/only-tests.md` | An issue that asks for a missing test |
 | `lib/setup.mjs` | What the factory needs on a machine, and how to get what is missing |
 | `lib/sbx.mjs` | The only code that starts `sbx` |
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |

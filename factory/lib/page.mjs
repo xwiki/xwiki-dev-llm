@@ -22,7 +22,7 @@ const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/j
   "care.js": ["care.js", "text/javascript"], "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"],
   "page.css": ["page.css", "text/css"] };
-const PATCHES = /^(?:fix|reproduce|follow-\d+)\.patch$/;
+const PATCHES = /^(?:fix|reproduce|mistake|follow-\d+)\.patch$/;
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
