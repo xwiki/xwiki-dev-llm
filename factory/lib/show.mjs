@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { CHECKOUT, sendPatch } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
+import { describeWrong } from "./try.mjs";
 import { isUi } from "./verify.mjs";
 import { brief, stageRules } from "./writing.mjs";
 
@@ -30,6 +31,10 @@ export const SHOW_ANSWER = object({
 
 const PORTS = { before: 8080, after: 8081 };
 
+/** Where the two XWikis are, for a session. */
+export const describeSites = (version) => `The two XWikis, in version ${version}:\n\n${Object.entries(PORTS)
+  .map(([state, port]) => `- \`${state}\`: http://localhost:${port}/xwiki/`).join("\n")}`;
+
 /**
  * What the session is asked, from the issue and what the Fix stage said. `told` is what an earlier session saw wrong,
  * and sent back to the Fix stage, and `replies` what its author answered then.
@@ -38,8 +43,7 @@ export async function showPrompt({ issue, fix, version, told = [], replies = [] 
   const { background, change, effect, watchOut, otherDefects } = fix;
   const earlier = told.length > 0 ? { sawWrong: told, authorSays: replies } : undefined;
   const marker = `DATA-${randomUUID()}`;
-  const sites = Object.entries(PORTS).map(([state, port]) => `- \`${state}\`: http://localhost:${port}/xwiki/`);
-  return `${await stageRules("show")}\nThe two XWikis, in version ${version}:\n\n${sites.join("\n")}\n\n${marker}\n${
+  return `${await stageRules("show")}\n${describeSites(version)}\n\n${marker}\n${
     JSON.stringify({ issue, fix: { background, change, effect, watchOut, otherDefects }, earlier }, null, 2)
   }\n${marker}\n`;
 }
@@ -47,6 +51,13 @@ export async function showPrompt({ issue, fix, version, told = [], replies = [] 
 /** Whether users may see the fix: it changes a page or a style, or needs a test in a browser. */
 export const mayShow = (changes, { functionalTests }) =>
   functionalTests.length > 0 || changes.some(({ path }) => isUi(path));
+
+/** Whether there is something to try in XWiki: code that an XWiki runs changed, even when no page did. */
+export const mayTry = (changes) => changes.some(({ path }) => /(^|\/)src\/main\//.test(path));
+
+/** What the Screenshots stage would say of a fix that no page shows. */
+export const NOTHING_TO_SHOW = { outcome: "nothing", problem: "The fix changes no page and no style.", views: [],
+  wrong: [], notThere: [], needsAccess: [] };
 
 const SITES = new URL("../show/sites.sh", import.meta.url);
 
@@ -90,10 +101,10 @@ const isPng = (content) => content.length > 24 && content.subarray(0, 8).equals(
 /** The names of the pictures of the views, each once. */
 export const picturesOf = (views) => [...new Set(views.flatMap(({ before, after }) => [before, after]))];
 
-/** The pictures of the views, by name, from the sandbox `name`. One that is missing or is no picture is left out. */
-export async function takePictures(name, views, runner) {
+/** The pictures `files`, by name, from the sandbox `name`. One that is missing or is no picture is left out. */
+export async function takePictures(name, files, runner) {
   const found = {};
-  for (const file of picturesOf(views)) {
+  for (const file of files) {
     const { code, stdout } = await execIn(name, `
       cd "$HOME/shots"
       [ -f "$1" ] && [ ! -L "$1" ] && head -c "$2" "$1"`, { args: [file, String(MAX_PICTURE + 1)] }, runner);
@@ -107,6 +118,8 @@ export function problemWithViews({ outcome, problem, views }, pictures) {
   if (outcome === "nothing") return problem.trim() ? undefined : "Say in `problem` why there is nothing to show.";
   if (views.length === 0) return "There is no view.";
   if (picturesOf(views).length !== views.length * 2) return "Each picture needs its own file name.";
+  // Those are of the Manual test stage, in the same folder.
+  if (picturesOf(views).some((file) => file.startsWith("tried-"))) return "No name of a picture starts with `tried-`.";
   for (const { title, before, after, foundBefore, foundAfter } of views) {
     const missing = [before, after].find((file) => !pictures[file]);
     if (missing) return `There is no PNG picture of less than 3 MB in \`~/shots/${missing}\`.`;
@@ -126,8 +139,8 @@ export async function keepPictures(folder, pictures) {
 }
 
 /** Puts the pictures kept in `folder` in `~/shots` of the sandbox `name`, for the session that corrects the fix. */
-export async function sendPictures(name, folder, views, runner) {
-  for (const file of picturesOf(views)) {
+export async function sendPictures(name, folder, files, runner) {
+  for (const file of files) {
     const { code, stderr } = await execIn(name, 'mkdir -p "$HOME/shots" && cat > "$HOME/shots/$1"',
       { args: [file], input: await readFile(join(folder, file)) }, runner);
     if (code !== 0) throw new Error(`A picture could not be sent to ${name}: ${stderr.trim()}`);
@@ -137,14 +150,20 @@ export async function sendPictures(name, folder, views, runner) {
 /**
  * What was shown of the fix that `data` has; undefined when not tried. `wrong` is what looked wrong because of the
  * fix, `old` what did without it too, and `notThere` the defects that the author of the fix supposed, and that XWiki
- * does not show.
+ * does not show. `tried` is what the Manual test stage did with it, and what it found is in
+ * `wrong` and `old` too: `looks` has only what the pictures show.
  */
 export function shown({ stages }) {
-  const { answer, failed } = stages?.show?.result ?? {};
+  const { answer, failed, of: fix } = stages?.show?.result ?? {};
   if (failed) return { views: [], wrong: [], old: [], failed };
   if (!answer) return undefined;
   const { outcome, problem, views, wrong = [], notThere = [] } = answer;
-  const of = (origin) => wrong.filter(({ cause }) => cause === origin).map(({ what }) => what);
-  return { views: outcome === "done" ? views : [], wrong: of("fix"), old: of("before"), notThere,
-    nothing: outcome === "nothing" ? problem : undefined };
+  const { result: test } = stages.try ?? {};
+  const tried = test?.of === fix ? test?.answer ?? test : undefined;
+  const of = (list, origin) => list.filter(({ cause }) => cause === origin);
+  const looks = (origin) => of(wrong, origin).map(({ what }) => what);
+  const all = (origin) => [...looks(origin), ...of(tried?.wrong ?? [], origin).map(describeWrong)];
+  return { views: outcome === "done" ? views : [], wrong: all("fix"), old: all("before"), notThere,
+    looks: { wrong: looks("fix"), old: looks("before") },
+    nothing: outcome === "nothing" ? problem : undefined, ...tried && { tried } };
 }

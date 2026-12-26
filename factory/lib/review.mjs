@@ -382,8 +382,8 @@ function showLines(term, text) {
 
 /**
  * What the Fix session is told about a review. The operator's words are instructions; `findings` come from the
- * reviewer, `seen` from the session that took the screenshots, and `open` are the findings that the operator has read.
- * `before` is what the operator asked in earlier reviews, and `items` what came up on the pull request.
+ * reviewer, `seen` from the sessions that used the fix in XWiki, and `open` are the findings that the operator has
+ * read. `before` is what the operator asked in earlier reviews, and `items` what came up on the pull request.
  */
 export function reviewPrompt({ comments, edits, more, findings = [], seen = [], open = [], before = [],
   items = [] }) {
@@ -393,9 +393,9 @@ export function reviewPrompt({ comments, edits, more, findings = [], seen = [], 
   }
   if (findings.length > 0) parts.push(`The reviewer's findings. Take care of each:\n\n${findingsText(findings)}`);
   if (seen.length > 0) {
-    parts.push("What looks wrong with the fix in a running XWiki, according to the session that took the screenshots. "
-      + "The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer each in "
-      + `\`replies\`:\n\n${seen.map((one) => `- ${oneLine(one)}`).join("\n")}`);
+    parts.push("What looks wrong with the fix in a running XWiki, according to the sessions that took the screenshots "
+      + "and tried it. The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer "
+      + `each in \`replies\`:\n\n${seen.map((one) => `- ${oneLine(one)}`).join("\n")}`);
   }
   if (items.length > 0) parts.push(itemsPrompt(items));
   if (comments || more || edits) parts.push("The rest is from the operator.");
