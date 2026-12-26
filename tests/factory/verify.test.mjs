@@ -131,11 +131,13 @@ test("a build counts only when it passes, with the proof of the bug among its te
 
 test("a red functional test is tried twice, and the second result is told apart", async () => {
   let output = "log";
+  let leftOut = "";
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
     const read = [];
     const runner = async (program, args) => {
+      if (args[5].startsWith("tail")) return { code: 0, stdout: Buffer.from(leftOut), stderr: "" };
       if (!args[5].includes("mvn")) read.push(args.slice(7).join(" "));
       if (args[5].includes("mvn")) builds.push(args.slice(7).join(" "));
       return { code: 0, stdout: Buffer.from(args[5].includes("mvn") ? output : reports.shift()), stderr: "" };
@@ -153,6 +155,15 @@ test("a red functional test is tried twice, and the second result is told apart"
   assert.deepEqual(good.read.map((args) => args.split(" ").slice(-2)),
     [["surefire", "*"], ["failsafe", "./blog-test/blog-test-docker"]]);
   assert.match((await play(red, green)).checks[1], /on the second try only/);
+  leftOut = "a/HTTPTest.java#proxy\n";
+  output = "Unmeasured: Link Checker\n[WARNING] Rule violated for bundle Link Checker: 0.6, not 0.7\n";
+  assert.match((await play(green)).checks[1], /Coverage not checked without them: Link Checker\.$/);
+  // Another module must keep its coverage, whatever a test prints.
+  output += "Unmeasured: Core\n[WARNING] Rule violated for bundle Core: 0.8, not 0.9\n";
+  assert.equal((await play(green)).problem, "Too little is covered by tests:\nCore: 0.8, not 0.9");
+  output = "log";
+  assert.match((await play(green)).checks[1], /^Not run, as they fail in a sandbox .*: a\.HTTPTest#proxy\.$/);
+  leftOut = "";
   const bad = await play(red, red);
   assert.match(bad.problem, /twice\. Tests fail/);
   assert.equal(bad.builds.length, 3);

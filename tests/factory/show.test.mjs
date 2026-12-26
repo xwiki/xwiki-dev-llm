@@ -93,7 +93,7 @@ test("the session is told of the defects that the author of the fix supposes, to
 });
 
 /** Plays the steps of the set-up: `results` holds what each one gives, by its first argument. */
-function sites(results = {}) {
+function sites(results = {}, repository = "xwiki-contrib/application-blog") {
   const steps = [];
   const runner = async (program, args) => {
     const [step, ...rest] = args.slice(args.indexOf("factory") + 1);
@@ -101,7 +101,7 @@ function sites(results = {}) {
     const stdout = step === "version" ? "14.10.20\n" : "";
     return { code: 0, stderr: "", ...results[step], stdout: Buffer.from(results[step]?.stdout ?? stdout) };
   };
-  return { steps, start: (patch = Buffer.from("fix")) => startSites("box", patch, runner) };
+  return { steps, start: (patch = Buffer.from("fix")) => startSites("box", patch, repository, runner) };
 }
 
 test("the fix is put on the code between the two builds, and each XWiki gets its own", async () => {
@@ -116,9 +116,19 @@ test("the fix is put on the code between the two builds, and each XWiki gets its
 
 test("without a fix, there is one XWiki, with the code as it is", async () => {
   const { steps, start } = sites();
-  assert.equal(await start(null), "14.10.20");
+  assert.equal(await start(""), "14.10.20");
   assert.deepEqual(steps.filter((step) => step.startsWith("build")), ["build /home/agent/src/project before"]);
   assert.deepEqual(steps.slice(-2), ["serve 8080", "install before 8080"]);
+});
+
+test("a build of XWiki's own modules takes the place of theirs before XWiki starts", async () => {
+  const results = { version: { stdout: "19.0.0-SNAPSHOT" }, replace: { stdout: "12\n" } };
+  const { steps, start } = sites(results, "xwiki/xwiki-rendering");
+  assert.equal(await start(), "19.0.0-SNAPSHOT");
+  assert.deepEqual(steps.slice(-5), ["replace before", "replace after", "serve 8080 8081", "install before 8080 part",
+    "install after 8081 part"]);
+  await assert.rejects(sites({ ...results, replace: { stdout: "0\n" } }, "xwiki/xwiki-rendering").start(),
+    /XWiki has none of the modules/);
 });
 
 test("a step that fails says which one, and why", async () => {

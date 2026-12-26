@@ -9,7 +9,7 @@ test("every rule is limited to the sandbox, and only the Maven sites are allowed
   for (const command of commands) assert.deepEqual(command.slice(-2), ["--sandbox", "box"]);
   const allowed = commands.filter(([, decision]) => decision === "allow");
   assert.deepEqual(allowed.filter((command) => !command.includes("--method")).map((command) => command[3]),
-    ["nexus.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"]);
+    ["nexus.xwiki.org:443", "nexus-snapshots.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"]);
   const limited = allowed.filter((command) => command.includes("--method"));
   assert.ok(limited.some((command) => command[3] === "**:443"));
   for (const command of limited) assert.equal(command[command.indexOf("--method") + 1], "GET,HEAD");
@@ -18,7 +18,7 @@ test("every rule is limited to the sandbox, and only the Maven sites are allowed
 test("a sandbox without the web only reaches the Maven sites", () => {
   const allowed = policyCommands("box", { web: false }).filter(([, decision]) => decision === "allow");
   assert.deepEqual(allowed.map((command) => command[3]),
-    ["nexus.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"]);
+    ["nexus.xwiki.org:443", "nexus-snapshots.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"]);
 });
 
 test("this machine and its networks are denied, since any site can be read", () => {

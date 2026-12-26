@@ -62,10 +62,11 @@ export const NOTHING_TO_SHOW = { outcome: "nothing", problem: "The fix changes n
 const SITES = new URL("../show/sites.sh", import.meta.url);
 
 /**
- * Starts the two XWikis in the sandbox `name`, which has the code without the fix, and leaves the fix in it. Resolves
- * to their version. They run until the sandbox is removed. Without a `patch`, there is only the first one.
+ * Starts the two XWikis in the sandbox `name`, which has the code of `repository` without the fix, and leaves the fix
+ * in it. Resolves to their version. They run until the sandbox is removed. Without a `patch`, there is only the first
+ * one.
  */
-export async function startSites(name, patch, runner) {
+export async function startSites(name, patch, repository, runner) {
   const input = await readFile(SITES);
   const step = async (what, ...args) => {
     const { code, stdout, stderr } = await execIn(name, 'exec bash -s "$@"',
@@ -84,12 +85,19 @@ export async function startSites(name, patch, runner) {
   };
   await Promise.all([builds(), step("Getting XWiki", "xwiki", version)]);
   const ports = Object.entries(PORTS).slice(0, patch ? 2 : 1);
+  // What is a part of XWiki cannot be installed as an extension.
+  const isPart = repository.startsWith("xwiki/");
+  for (const [state] of isPart ? ports : []) {
+    if (Number(await step("Putting the build in XWiki", "replace", state)) === 0) {
+      throw new Error("XWiki has none of the modules that were built");
+    }
+  }
   // It ends with the sandbox, so how it ends says nothing.
   execIn(name, 'exec bash -s "$@"', { args: ["serve", ...ports.map(([, port]) => String(port))], input,
     timeout: 14_400_000 }, runner).catch(() => {});
   await Promise.all(ports.map(([state, port]) =>
     step(`Installing the extension ${state === "before" ? "without" : "with"} the fix`, "install", state,
-      String(port))));
+      String(port), ...isPart ? ["part"] : [])));
   return version;
 }
 

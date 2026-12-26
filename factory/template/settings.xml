@@ -24,7 +24,7 @@
       <repositories>
         <repository>
           <id>xwiki-snapshots</id>
-          <url>https://nexus.xwiki.org/nexus/content/groups/public-snapshots</url>
+          <url>https://nexus-snapshots.xwiki.org/repository/snapshots/</url>
           <releases><enabled>false</enabled></releases>
           <snapshots><enabled>true</enabled></snapshots>
         </repository>
@@ -38,7 +38,7 @@
       <pluginRepositories>
         <pluginRepository>
           <id>xwiki-snapshots</id>
-          <url>https://nexus.xwiki.org/nexus/content/groups/public-snapshots</url>
+          <url>https://nexus-snapshots.xwiki.org/repository/snapshots/</url>
           <releases><enabled>false</enabled></releases>
           <snapshots><enabled>true</enabled></snapshots>
         </pluginRepository>

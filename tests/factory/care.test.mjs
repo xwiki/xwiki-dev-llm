@@ -30,6 +30,8 @@ function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = t
       mkdirSync(folder);
       return "url";
     },
+    findRepository: async (key, { repositories }) => repositories[key],
+    readyTemplate: async (repository) => assert.equal(repository, config.repositories.BLOG),
     commitOf: async () => "c1",
     readProject: async () => ({ versions: ["1.0"], components: [] }),
     openTitles: async () => ["BLOG-9: Known already"],
@@ -39,8 +41,8 @@ function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = t
     removeSandbox: async () => {
       seen.sandboxes -= 1;
     },
-    startSites: async (name, patch) => {
-      assert.equal(patch, undefined);
+    startSites: async (name, patch, repository) => {
+      assert.deepEqual([patch, repository], [undefined, config.repositories.BLOG]);
       seen.sites += 1;
     },
     takePictures: async (_, names) => Object.fromEntries(names.filter((name) => pictures[name])

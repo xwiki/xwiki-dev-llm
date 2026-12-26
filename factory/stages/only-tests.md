@@ -20,7 +20,7 @@ The operator reads these fields first, written as the last section says, in one 
 - `problem`: empty, unless `outcome` is not `done`: then what stops you, or which test catches it already.
 - `scenario`: what the test does and checks. It is also the first point of the commit message.
 - `result`: which mistake it would catch from now on, and what users would have seen.
-- `watchOut`: up to three things a reviewer should know. Leave it empty when there is none.
+- `watchOut`: up to three things a reviewer should know. Leave it empty when there is none. It goes in the public pull request: leave out a possible vulnerability, and tell it in `why`.
 
 The other fields are the evidence, for a developer. Keep them short too:
 

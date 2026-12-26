@@ -1,7 +1,11 @@
 // What a stage's sandbox can reach, and the `sbx` settings the factory relies on.
 
-/** Where the builds download from. */
-export const MAVEN_SITES = ["nexus.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"];
+/**
+ * Where the builds download from. The snapshots of XWiki are only on nexus-snapshots.xwiki.org, and the test framework
+ * of XWiki 16.10 and later downloads everything from there.
+ */
+export const MAVEN_SITES = ["nexus.xwiki.org:443", "nexus-snapshots.xwiki.org:443", "repo.maven.apache.org:443",
+  "repo1.maven.org:443"];
 
 const READ_ONLY = ["--method", "GET,HEAD", "--path", "/**"];
 

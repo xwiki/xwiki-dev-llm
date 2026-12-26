@@ -102,8 +102,9 @@ async function inTurn(root, action) {
  * it. Only one is under way on a machine: another one fails with the code BUSY.
  */
 export async function careRun({ root, config, key, kind }, outside) {
-  const { care: limits, repositories } = config;
-  if (!Object.hasOwn(KINDS, kind) || !Object.hasOwn(repositories, key)) throw new Error("There is no such care run");
+  const { care: limits } = config;
+  if (!Object.hasOwn(KINDS, kind)) throw new Error("There is no such care run");
+  const repository = await outside.findRepository(key, config, root);
   return withLock(async () => {
     const known = (await readCare(root)).filter((one) => one.key === key);
     const care = { started: new Date(outside.now()).toISOString(), key, kind, costUsd: 0, looked: [], notLooked: [],
@@ -113,15 +114,16 @@ export async function careRun({ root, config, key, kind }, outside) {
     await mkdir(folder, { recursive: true });
     const checkout = join(folder, "checkout");
     try {
-      const url = await outside.checkout(repositories[key], checkout);
+      const url = await outside.checkout(repository, checkout);
       care.commit = await outside.commitOf(checkout);
       const [project, issues] = await Promise.all([outside.readProject(key), outside.openTitles(key)]);
       const last = known.find((one) => one.kind === kind && one.ended);
-      const site = KINDS[kind].site && ((sandbox) => outside.startSites(sandbox));
+      const site = KINDS[kind].site && ((sandbox) => outside.startSites(sandbox, undefined, repository));
       const context = { costs: care, folder, checkout, url, tools: TOOLS, name: `factory-care-${kind}`, small: false,
         before: site };
       let pictures = {};
       const rules = async (stage) => `${await stageRules(stage)}\n${await stageRules(`care-${kind}`, { alone: true })}`;
+      await inTurn(root, () => outside.readyTemplate(repository, { say: () => {} }));
       const { answer } = await inTurn(root, async () => askSession({ ...context, limits: limits.read, file: "read",
         schema: careAnswer(limits.most),
         prompt: `${await rules("care")}\n${asData({ project: { key, ...project }, most: limits.most,

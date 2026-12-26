@@ -111,7 +111,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     commits: [], hidden: [], corrected: [], assigned: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
     shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [],
-    moved: [], follows: [], branches: [], picks: [] };
+    moved: [], follows: [], branches: [], picks: [], templates: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -144,6 +144,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       ...issue },
     readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
       types: ["Bug"], priorities: ["Major"] }),
+    findRepository: async () => "xwiki-contrib/application-blog",
+    readyTemplate: async (repository) => seen.templates.push(repository),
     canCorrect: () => token, whoAmI: async () => "op",
     correctIssue: async (key, changes) => {
       if (assignFails && changes[0].field === "assignee") throw new Error("JIRA answered 403");
@@ -257,8 +259,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.verified.push(options);
       return verified.shift() ?? GREEN;
     },
-    startSites: async (name, patch) => {
-      assert.equal(name, "factory-blog-272-show");
+    startSites: async (name, patch, repository) => {
+      assert.deepEqual([name, repository], ["factory-blog-272-show", "xwiki-contrib/application-blog"]);
       seen.sites.push(patch.toString());
       if (broken.length > 0) throw new Error(broken.shift());
       return "14.10.20";

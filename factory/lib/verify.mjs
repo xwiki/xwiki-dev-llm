@@ -3,7 +3,7 @@ import { stillMarked } from "./conflict.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { isHigh } from "./plan.mjs";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
-import { run } from "./sbx.mjs";
+import { execIn, run } from "./sbx.mjs";
 
 const isTest = (path) => /(^|\/)src\/test\//.test(path);
 const isPom = (path) => /(^|\/)pom\.xml$/.test(path);
@@ -250,13 +250,16 @@ const errorsOf = (output) => output.split("\n").filter((line) => line.startsWith
 const describe = (result) => `${named(result)}: ${result.type} ${result.message}`;
 
 /** What is wrong with a build where everything must pass; undefined when nothing is. */
-export function problemWithBuild({ code, reports, output }, wanted) {
+export function problemWithBuild({ code, reports, output, uncovered = [] }, wanted) {
   const red = reports.filter(failed);
   if (red.length > 0) {
     const cause = red.some(({ state }) => state === "error") && output.match(/^Caused by: .*$/gm)?.at(-1);
     return `Tests fail:\n${red.slice(0, 10).map(describe).join("\n")}${cause ? `\n${cause.slice(0, 1000)}` : ""}`;
   }
   if (code !== 0) return `The build fails:\n${errorsOf(output)}`;
+  if (uncovered.length > 0) {
+    return `Too little is covered by tests:\n${uncovered.map(({ module, why }) => `${module}: ${why}`).join("\n")}`;
+  }
   const passed = reports.filter(({ state }) => state === "passed");
   const absent = wanted.filter((test) => !passed.some((result) => isOf(test, result)));
   if (absent.length > 0) return `These did not run: ${absent.map(named).join(", ")}`;
@@ -306,6 +309,12 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
   if (problem) return { problem, log, checks, notRun };
   checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass${
     proofTests.length > 0 ? ", the new ones included" : ""}.`);
+  // The first line is not a test.
+  const { stdout: left } = await execIn(name, 'tail -n +2 "$HOME/left-out" 2>/dev/null || true', {}, runner);
+  const unrun = left.toString().split("\n").filter(Boolean)
+    .map((line) => line.replace(".java", "").replaceAll("/", "."));
+  if (unrun.length > 0) checks.push(`Not run, as they fail in a sandbox without any change: ${unrun.join(", ")}.${
+    unit.unmeasured.length > 0 ? ` Coverage not checked without them: ${unit.unmeasured.join(", ")}.` : ""}`);
 
   for (const { module, select } of functionalTests) {
     say(`Verify: functional test ${select}…`);

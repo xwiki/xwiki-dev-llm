@@ -71,13 +71,14 @@ export async function replay({ root, config, finding, rules, folder, file, costs
   const checkout = past("checkout");
   const refusal = await whyNoReplay(root, finding);
   if (refusal) throw new Error(refusal);
-  const { stages, started, publish } = JSON.parse(await readFile(past("run.json"), "utf8"));
+  const { stages, started, publish,
+    repository = config.repositories[key.split("-")[0]] } = JSON.parse(await readFile(past("run.json"), "utf8"));
   const [project] = key.split("-");
   const known = { issue: JSON.parse(await readFile(past("issue.json"), "utf8")),
     triage: stages.triage?.result?.answer, reproduce: stages.reproduce?.result?.answer,
     ...stage === "triage" ? { project: await outside.readProject(project), me: await outside.jiraUser() } : {} };
   const { schema, tools, patch, prompt } = STAGES[stage];
-  const url = await outside.checkout(config.repositories[project], checkout);
+  const url = await outside.checkout(repository, checkout);
   const name = `factory-learn-${file}`;
   await outside.prepare(name, { folder: checkout, url, small: true, pullRequest: publish?.url });
   const ask = async (suffix, { budgetUsd, minutes, model }, asked) => {

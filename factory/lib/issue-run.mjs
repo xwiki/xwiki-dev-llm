@@ -28,6 +28,7 @@ import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { openIssues } from "./intake.mjs";
+import { findRepository, foundRepositories } from "./projects.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
@@ -66,7 +67,7 @@ import { TRY_ANSWER, hideCode, picturesTried, problemWithTry, tryPrompt } from "
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
-import { chooseJava, hasTemplate, templateName } from "./template.mjs";
+import { chooseJava, ensureTemplate, hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
   CLOSE_ANSWER, ON_TRIAGE, askFields, attachToIssue, changesToResolve, correctIssue, createIssue, createVersion,
@@ -131,8 +132,10 @@ export async function checkout(repository, target) {
  * `pullRequest` is the address of the one to hide. A `small` one leaves room for another that works.
  */
 async function prepare(name, { folder, url, plugin = true, pullRequest, small = false }) {
-  const template = await templateName(await readConfig());
-  if (!await hasTemplate(template)) {
+  const own = await templateName(/^https:\/\/github\.com\/(.+?)(?:\.git)?$/.exec(url)[1]);
+  // The common one is enough to read the code of a repository that was never built here.
+  const template = await hasTemplate(own) ? own : await templateName();
+  if (template !== own && !await hasTemplate(template)) {
     throw new Error("The sandboxes' template is missing or out of date: run `node factory/factory.mjs template`");
   }
   const existing = JSON.parse(await sbx(["ls", "--json"]));
@@ -155,6 +158,10 @@ async function prepare(name, { folder, url, plugin = true, pullRequest, small = 
   }
 }
 
+/** Has the template of a repository ready, as ensureTemplate() does. */
+export const readyTemplate = async (repository, options) => ensureTemplate(repository, { root: factoryRoot(),
+  checkout: inClone(checkout), images: (await readConfig()).images, ...options });
+
 /** Who answers for the run: the name their commits have. */
 const operator = async () =>
   (await run("git", ["config", "user.name"])).stdout.toString().trim() || userInfo().username;
@@ -171,6 +178,7 @@ const keepJiraUser = (name) => writeFile(JIRA_USER, `${name}\n`);
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, readIssue, openPullRequests, prepare,
   checkout: inClone(checkout),
+  readyTemplate, findRepository, foundRepositories,
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, checkRed, verify, problemWithNames, checkNewTests, comparePatches, limitPatch,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
@@ -227,7 +235,7 @@ function printReply({ term, record }, of, { text, files }, at) {
 
 async function triage({ term, record, config }, outside) {
   const { data } = record;
-  const repository = config.repositories[data.key.split("-")[0]];
+  const repository = data.repository;
   const issue = await outside.readIssue(data.key);
   const pullRequests = issue ? await outside.openPullRequests(data.key, repository) : [];
   let me = await outside.jiraUser();
@@ -313,7 +321,7 @@ async function discussTriage({ term, record, config }, message, outside) {
     const prompt = triageTalkPrompt({ message, ...from ? { issue: now === before ? undefined : issue }
       : { rules: await triagePrompt(issue, project, [], me), known: data.stages.triage.result.answer, said } });
     const folder = record.path("checkout");
-    const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+    const url = await outside.checkout(data.repository, folder);
     ({ result, shown } = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
       if (from) await outside.restoreSession(name, await readFile(record.path(TRIAGE_SESSION)));
       return withFiles({ record, name, of: "triage", said }, () => askTriageSession(
@@ -382,7 +390,7 @@ async function reproduce({ term, record, config }, outside) {
   const { data } = record;
   const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const folder = record.path("checkout");
-  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const url = await outside.checkout(data.repository, folder);
   term.step(`${data.key}  ${oneLine(data.title)}\nReproduce: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-reproduce`;
   const forTests = onlyTests(data);
@@ -415,7 +423,7 @@ const approvedPlan = ({ plan, stages }) => {
 async function plan({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
-  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const url = await outside.checkout(data.repository, folder);
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const prompt = await planPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
@@ -464,7 +472,7 @@ const authorLog = ({ data: { stages: { fix: { attempts }, reproduce } }, path })
 async function fix({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
-  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const url = await outside.checkout(data.repository, folder);
   // After a review, the session starts from the reviewed fix, with what the operator changed in it.
   const { sent, sentPatch, previous } = data.review ?? {};
   if (sent?.onto) {
@@ -616,7 +624,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   let made;
   try {
     const folder = record.path("checkout");
-    const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+    const url = await outside.checkout(data.repository, folder);
     ({ result, shown: made } = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
       await outside.sendPatch(name, await readFile(record.path("fix.patch")));
       if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
@@ -656,7 +664,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
 async function critique({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
-  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const url = await outside.checkout(data.repository, folder);
   const patch = await readFile(record.path("fix.patch"));
   const { reproduce: { result: proof }, fix: { result: { answer: fixed, checked } } } = data.stages;
   const reviewer = data.reviewer ??= { findings: [], rounds: 0 };
@@ -808,6 +816,9 @@ async function showFix(term, record, { answer, checked }) {
   }
 }
 
+/** The stages that build nothing. */
+const READERS = ["triage", "publish", "close"];
+
 /** Has the stage run to its end? Resolves to false when it stopped or waits for the operator. */
 async function finishStage({ term, record, config, id, label, run: stage }, outside) {
   const { data } = record;
@@ -824,6 +835,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
   const result = await atWork(async () => {
     state.attempts += 1;
     await record.save();
+    if (!READERS.includes(id)) await outside.readyTemplate(data.repository, { say: (text) => term.step(text) });
     return stage({ term, record, config }, outside);
   }, { term, label, turn: turnOf(id, data) }, outside);
   if (!result.stopped) state.result = result;
@@ -1056,7 +1068,7 @@ async function reviewAlone({ term, record, config }, outside) {
 async function show({ term, record, config, of, visible }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
-  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const url = await outside.checkout(data.repository, folder);
   const patch = await readFile(record.path("fix.patch"));
   const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const fixed = data.stages.fix.result.answer;
@@ -1067,7 +1079,7 @@ async function show({ term, record, config, of, visible }, outside) {
   try {
     result = await inSandbox(name, { record, config, folder, url }, async () => {
       term.step(`${label}: building and starting XWiki without the fix, and with it…`);
-      const version = await outside.startSites(name, patch);
+      const version = await outside.startSites(name, patch, data.repository);
       // Those of the builds.
       await outside.takeRefusals(name);
       const looked = !visible ? { answer: NOTHING_TO_SHOW } : await stageSession({
@@ -1185,7 +1197,7 @@ async function compose({ term, record, config }, outside) {
   const { data } = record;
   const { key, title } = data;
   const folder = record.path("checkout");
-  const source = await outside.checkout(config.repositories[key.split("-")[0]], folder);
+  const source = await outside.checkout(record.data.repository, folder);
   const patch = await readFile(record.path("fix.patch"));
   const { fix: { result: { answer, checked } }, reproduce } = data.stages;
   const log = await authorLog(record);
@@ -1235,7 +1247,7 @@ async function writeUp({ term, record, config }, outside) {
  */
 async function publish({ term, record, config }, outside) {
   const { data } = record;
-  const repository = config.repositories[data.key.split("-")[0]];
+  const repository = data.repository;
   const fix = await readFile(record.path("fix.patch"));
   if (hash(fix) !== data.review.approved.fix) throw new Error("fix.patch is not what you approved: review it again");
   if (data.publish?.url) {
@@ -1301,7 +1313,7 @@ async function sendToMain({ term, record, items, more }, outside) {
 async function judge({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
-  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const url = await outside.checkout(data.repository, folder);
   const patch = await readFile(record.path("fix.patch"));
   const { answer: { change, effect, approach } } = data.stages.fix.result;
   const items = data.respond.items.filter(({ decision }) => !decision);
@@ -1421,7 +1433,7 @@ const isPublished = ({ publish }) => Boolean(publish?.url) && publish.sent === p
  */
 async function repair({ term, record, config }, outside) {
   const { data } = record;
-  const repository = config.repositories[data.key.split("-")[0]];
+  const repository = data.repository;
   const later = () => {
     if (!term.page) term.say("\nRun the same command when you want to answer.");
     return 3;
@@ -1532,7 +1544,7 @@ async function merge({ term, record, repository, number, commit }, outside) {
  */
 async function watch({ term, record, config }, outside) {
   const { data } = record;
-  const repository = config.repositories[data.key.split("-")[0]];
+  const repository = data.repository;
   const { publish: published } = data;
   const number = Number(/\/pull\/(\d+)$/.exec(published.url)[1]);
   const state = data.respond ??= { handled: [], rounds: {} };
@@ -1651,7 +1663,7 @@ async function closing({ term, record, config }, outside) {
   const { data } = record;
   const { after, stages } = data;
   const folder = record.path("checkout");
-  const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
+  const url = await outside.checkout(data.repository, folder);
   const others = after.branches.flatMap(({ unreleased }) => unreleased);
   const { others: types, ...issue } = await outside.readClosing(data.key, others);
   const me = await outside.jiraUser();
@@ -1805,7 +1817,7 @@ function undoneOn({ publish, after }, branch) {
 async function prepareFollowUp({ term, record, config, of }, outside) {
   const { data } = record;
   const { key, title } = data;
-  const url = `https://github.com/${config.repositories[key.split("-")[0]]}.git`;
+  const url = `https://github.com/${data.repository}.git`;
   const folder = record.path(`follow-${of.number}`);
   term.step(`${key}  ${oneLine(title)}\nFollow: preparing ${nameOf(of)}…`);
   await outside.openBranch({ clone: record.path("checkout"), folder, branch: of.branch,
@@ -1982,7 +1994,7 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
 async function closeOut({ term, record, config }, outside) {
   const { data } = record;
   const { after } = data;
-  const repository = config.repositories[data.key.split("-")[0]];
+  const repository = data.repository;
   const number = Number(/\/pull\/(\d+)$/.exec(data.publish.url)[1]);
   const expected = expectedTests(data.stages);
   const final = ({ verdict }) => ["green", "none", "reverted"].includes(verdict?.state) || verdict?.left;
@@ -2175,7 +2187,7 @@ export async function runIssue(key, given, { restart = false, careful = false, p
   checkKey(key);
   const end = await withLock(async () => {
     const config = await outer.readConfig();
-    if (!config.repositories[key.split("-")[0]]) throw new Error(`The factory does not cover ${key}`);
+    const repository = await outer.findRepository(key, config, outer.root);
     // What the factory proposes counts once the operator accepts it.
     const problem = proposed ? undefined : await tooMany(key, config.maxUnderWay, outer.root);
     if (problem) throw new Error(problem);
@@ -2188,6 +2200,7 @@ export async function runIssue(key, given, { restart = false, careful = false, p
       data.assigned = assigned;
       await record.save();
     }
+    data.repository = repository;
     data.operator ??= await outer.operator();
     // Kept now: what the factory proposes must not count as what the operator started.
     if (proposed) {

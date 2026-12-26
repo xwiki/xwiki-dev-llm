@@ -135,8 +135,10 @@ export async function openBoard(options = {}, outside = world) {
     } catch (error) {
       return error.message;
     }
-    if (!repositories[key.split("-")[0]]) {
-      return `The factory does not cover ${key}, only the projects ${Object.keys(repositories).join(", ")}.`;
+    try {
+      await outside.findRepository(key, config, root);
+    } catch (error) {
+      return error.message;
     }
     const problem = await tooMany(key, maxUnderWay, root);
     if (problem) return problem;
@@ -166,7 +168,8 @@ export async function openBoard(options = {}, outside = world) {
     drop: (asked) => dropFinding(root, asked).catch((error) => {
       careProblem = error.message;
     }),
-    read: async () => ({ kinds: KINDS, projects: Object.keys(repositories), caring, problem: careProblem,
+    read: async () => ({ kinds: KINDS, caring,
+      projects: Object.keys({ ...repositories, ...await outside.foundRepositories(root) }), problem: careProblem,
       canFile: outside.canCorrect(), done: await readCare(root) }) };
 
   const pages = await openPages({ ...options, start, care,
@@ -179,7 +182,7 @@ export async function openBoard(options = {}, outside = world) {
       }
       return { ...found, learning, correcting, refused };
     } },
-    report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }),
+    report: () => report({ root, now: outside.now, fateOf: outside.readFate }),
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
       notes: over ? await notesOf(root, key) : [] }) });

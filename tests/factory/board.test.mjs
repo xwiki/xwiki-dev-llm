@@ -44,6 +44,11 @@ async function open({ learn, told = [], intake, issues = [], searches = [] } = {
     readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake,
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
+    findRepository: async (key) => {
+      if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
+      return "x/application-blog";
+    },
+    foundRepositories: async () => ({}), readyTemplate: async () => {},
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
     openPullRequests: async () => [],
     openIssues: async (search) => {
@@ -121,7 +126,7 @@ test("the runs that were kept go on where they were, and none works before the o
 test("issues are started from the page, and work one after the other", async () => {
   await open();
   assert.equal(await (await post("start", { key: "nothing" })).text(), "Not an issue key: NOTHING");
-  assert.match(await (await post("start", { key: "XWIKI-1" })).text(), /does not cover XWIKI-1.*BLOG/);
+  assert.match(await (await post("start", { key: "XWIKI-1" })).text(), /No repository names the project of XWIKI-1/);
   assert.equal((await post("start", { key: " blog-1 " })).status, 204);
   await board("BLOG-1 running");
   assert.equal((await post("start", { key: "BLOG-2" })).status, 204);
