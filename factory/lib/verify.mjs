@@ -84,12 +84,12 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
   if (!mine.some(({ path }) => !isTest(path) && !isPom(path))) return "Nothing but tests changed.";
   for (const change of mine) {
-    const { path, status } = change;
+    const { path, status, grows } = change;
     if (PROTECTED.test(path)) return `${path} cannot change in a fix.`;
     // The Reproduce stage already refused such a change in its own files.
     const weaker = weakened(change);
     if (weaker) return weaker;
-    if (isTest(path) && status === "M" && !answer.changedTests.some((test) => test.path === path)) {
+    if (isTest(path) && status === "M" && !grows && !answer.changedTests.some((test) => test.path === path)) {
       return `You changed an existing test without saying why in changedTests: ${path}.`;
     }
   }
@@ -184,8 +184,11 @@ export function addedTests(changes, proven) {
   return changes.flatMap(({ path, status, added, removed }) => {
     const name = /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".");
     if (!name || status === "D" || isFunctional(path)) return [];
-    const older = methodsOf(removed);
-    return [...new Set(methodsOf(added))].filter((method) => !older.includes(method))
+    const [older, newer] = [methodsOf(removed), methodsOf(added)];
+    const times = (methods, method) => methods.filter((one) => one === method).length;
+    // One that is there as often as before only changed its signature. Once more, and it is an overload. The
+    // reports do not tell overloads apart: they are judged together.
+    return [...new Set(newer)].filter((method) => times(newer, method) > times(older, method))
       .map((method) => ({ class: name, method }));
   }).filter((test) => !proven.some(({ class: name, method }) => name.split("$")[0] === test.class
     && method === test.method));
@@ -260,10 +263,12 @@ export const functionalTestArgs = ({ module, select }, { offline = true } = {}) 
 
 /**
  * Runs the checks in the sandbox `name`, the cheapest first, and stops at the first that is red. Resolves to
- * `{ log, checks }`, plus `problem` when one is. A functional test gets a second chance, and the check then says so.
+ * `{ log, checks, notRun }`, plus `problem` when one is. A functional test gets a second chance, and the check then
+ * says so. `notRun` are the functional tests that say nothing about the fix, as a Docker image is missing here.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say }, runner = run) {
   const checks = [];
+  const notRun = [];
   let log = "";
   const build = async (args, reports, module) => {
     const result = await maven(name, CHECKOUT, args, reports, runner, module);
@@ -274,7 +279,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
   say("Verify: build, unit tests and quality checks…");
   const unit = await build(["-Plegacy,quality", ...target], "surefire");
   const problem = problemWithBuild(unit, proofTests);
-  if (problem) return { problem, log, checks };
+  if (problem) return { problem, log, checks, notRun };
   checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass, the new ones included.`);
 
   for (const { module, select } of functionalTests) {
@@ -283,6 +288,13 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
     // The reports of another functional test are still in its module, and say nothing about this one.
     let result = await build(args, "failsafe", module);
     let red = problemWithBuild(result, []);
+    const image = red && /failed to resolve reference \\?"([^"\\]+)/.exec(result.output)?.[1];
+    if (image) {
+      notRun.push(select);
+      checks.push(`Functional test ${select} could not run here: it needs the Docker image ${
+        image.replace(/^docker\.io\//, "")}, which is not in \`images\` in factory/config.json.`);
+      continue;
+    }
     let tries = 1;
     // Nothing ran: it would be the same again.
     if (red && !/No tests were executed!/.test(result.output)) {
@@ -291,9 +303,9 @@ export async function verify(name, { modules, proofTests, functionalTests, say }
       result = await build(args, "failsafe", module);
       red = problemWithBuild(result, []);
     }
-    if (red) return { problem: `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`, log, checks };
+    if (red) return { problem: `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`, log, checks, notRun };
     checks.push(`Functional test ${select} passes${tries > 1 ? " on the second try only" : ""} (${
       result.reports.length} tests).`);
   }
-  return { log, checks };
+  return { log, checks, notRun };
 }

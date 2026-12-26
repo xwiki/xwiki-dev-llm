@@ -6,7 +6,7 @@ The facts are between the two marker lines at the end: the issue, what the stage
 
 - `commit`: the whole commit message. `commitDoes` says what this commit changes. When `pullRequest` has an address, the commit is added to that pull request, and corrects the fix as `commitDoes` says.
 - `body`: the text of the pull request; empty when `pullRequest` has an address.
-- Say only what the facts or the diff show. `checks` and `commands` are what was really run, and `provenBy` the tests that fail without the fix: claim nothing else, and nothing that you ran yourself.
+- Say only what the facts or the diff show. `checks` and `commands` are what was really run, and `provenBy` the tests that fail without the fix: claim nothing else, and nothing that you ran yourself. `triedByHand` is what a Claude session that had not seen the code tried in a running XWiki with the fix: when it is not empty, sum it up in one or two lines with the tests that were run, and say who did it.
 - `screenshots` are pictures of XWiki without the fix and with it. Show each of them in `body`, where the template asks for them, as `![what it shows](shots/name.png)` with its own address, under `look`, which says what to look at. They are uploaded with the text.
 - `writtenBy` is the model that wrote the fix, and `how` says in what setting: use them where the rules ask for an AI attribution.
 - A committer reads this in a minute: plain, short, no praise, no name of a stage of the factory.

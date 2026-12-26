@@ -16,7 +16,7 @@ What must hold:
 When an earlier fix was reviewed, the review is after these rules, and that fix is already in your files; `previous` is what you said about it. Then:
 
 - Do all the operator asks, and nothing they did not ask. If a request is wrong or impossible, leave the code as it was and say why in `replies`.
-- A finding of the reviewer, or what looked wrong in the screenshots, can be wrong: check it in the code. Solve it, or say why not in `replies`.
+- A finding of the reviewer, what looked wrong in the screenshots, or what a tester saw, can be wrong: check it in the code. Solve it, or say why not in `replies`.
 - You may change the Reproduce test when the review asks for it. Keep its class and method names: the factory runs it again on the unfixed code, where it must still fail on an assertion. New tests can then go in its class.
 - Update every other field for the fix as a whole.
 
@@ -29,8 +29,8 @@ The operator reads these fields first, written as the last section says, in one 
 - `background` and `picture`, for the fix as it is now.
 - `problem`: empty, unless `outcome` is not `done`: then what stops you.
 - `change`: what you changed. It is also the first point of the commit message, so it must make sense without `background`.
-- `effect`: what users get now, and what stays as it was.
-- `watchOut`: up to three things a reviewer should know. Leave it empty when there is none. Do not say what you could not run: the factory runs it and reports it.
+- `effect`: what users get now, who among them can notice the change, and what stays as it was.
+- `watchOut`: up to three things a reviewer should know. Leave it empty when there is none. Say there when reverting the fix would not restore everything, such as data that it changed. Do not say what you could not run: the factory runs it and reports it.
 
 The other fields are the evidence, for a developer. Keep them short too:
 

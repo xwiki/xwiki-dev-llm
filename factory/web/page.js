@@ -5,7 +5,7 @@ import { markdown } from "./markdown.js";
 {
   const $ = (id) => document.getElementById(id);
   const NAMES = { triage: "Triage", reproduce: "Reproduce", plan: "Plan", fix: "Fix and checks",
-    review: "Second opinion", show: "Screenshots", decision: "Your review", publish: "Publish", respond: "Pull request",
+    review: "Second opinion", show: "In XWiki", decision: "Your review", publish: "Publish", respond: "Pull request",
     after: "After the merge" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
@@ -70,19 +70,38 @@ import { markdown } from "./markdown.js";
         el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, changes(i) ? mark : ""))]))),
     ])], "picture");
   }
+  const shot = (name, title, text) => {
+    const image = el("img");
+    image.src = `${name}?run=${encodeURIComponent(state.key)}&of=${encodeURIComponent(state.results.show.of)}`;
+    image.alt = `${title}, ${text}`;
+    const full = el("a", [image]);
+    full.href = image.src;
+    full.target = "_blank";
+    return el("figure", [el("figcaption", capital(text)), full]);
+  };
+  /** What a session that has not seen the code tried in XWiki with the fix. */
+  function tried() {
+    const { tried: test } = state.shown ?? {};
+    if (!test) return [];
+    if (test.failed) return part("Tried by hand in XWiki", el("p", `It could not be done. ${test.failed}`));
+    const row = ({ what, result }) => el("tr", [el("td", result === "right" ? "✓ Right" : "✕ Wrong", result),
+      el("td", what)]);
+    const caused = { fix: "Because of the fix", before: "Without the fix too" };
+    return part("Tried by hand in XWiki, by a session that has not seen the code",
+      ...test.wrong.map(({ title, what, steps, cause, picture: file }) => {
+        const node = el("details", [el("summary", `${caused[cause]}: ${title}`), el("p", what), el("p", "To see it:"),
+          ...steps.split("\n").filter((line) => line.trim()).map((line) => el("p", line)),
+          file && el("div", [shot(file, title, "what was seen")], "shots")]);
+        node.open = cause === "fix";
+        return node;
+      }), el("div", [el("table", test.checks.map(row))], "picture"),
+      ...test.notTried.length > 0 ? [el("p", "Not tried:"), list(test.notTried)] : []);
+  }
   /** XWiki without the fix, and with it. */
   function pictures() {
-    const { views = [], wrong = [], old = [], notThere = [], nothing, failed } = state.shown ?? {};
+    const { views = [], looks: { wrong, old } = { wrong: [], old: [] }, notThere = [], nothing, failed }
+      = state.shown ?? {};
     if (!state.shown) return [];
-    const shot = (name, title, text) => {
-      const image = el("img");
-      image.src = `${name}?run=${encodeURIComponent(state.key)}&of=${encodeURIComponent(state.results.show.of)}`;
-      image.alt = `${title}, ${text}`;
-      const full = el("a", [image]);
-      full.href = image.src;
-      full.target = "_blank";
-      return el("figure", [el("figcaption", capital(text)), full]);
-    };
     return part("What users see",
       failed && el("p", `No screenshot could be taken. ${failed}`), nothing && el("p", `No screenshot. ${nothing}`),
       ...views.flatMap(({ title, look, before, after }) => [el("p", look),
@@ -369,7 +388,7 @@ import { markdown } from "./markdown.js";
       state.proof && el("p",
         `${state.proof.matches ? "The test shows the reported bug." : "It doubts the test."} ${state.proof.why}`),
     ],
-    show: (result) => result && [el("h2", "The fix in XWiki"), ...pictures(),
+    show: (result) => result && [el("h2", "The fix in XWiki"), ...pictures(), ...tried(),
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     decision: () => {
@@ -382,7 +401,7 @@ import { markdown } from "./markdown.js";
         ...state.look?.length > 0 ? part("Why it needs your full review", list(state.look)) : [],
         ...explain("Background", answer.background),
         ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
-        picture(answer.picture), ...pictures(), ...covered(),
+        picture(answer.picture), ...pictures(), ...tried(), ...covered(),
         ...watchOut(answer.watchOut), ...once ? part("What proves it", list([...proofs(), ...checked.checks])) : [],
         ...part("The reviewer", ...findings()), ...discussion("decision"), el("div", [], "ask"),
         ...texts ? next(texts) : [],

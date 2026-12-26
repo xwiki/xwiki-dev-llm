@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  mayShow, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
+  PICTURE, mayShow, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
 } from "../../factory/lib/show.mjs";
+import { TRY_ANSWER, problemWithTry } from "../../factory/lib/try.mjs";
 
 const HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const png = (text) => Buffer.concat([HEADER, Buffer.from(text.padEnd(9))]);
@@ -27,11 +28,26 @@ test("views that do not show the fix are refused", () => {
   assert.equal(check({}), undefined);
   assert.match(check({ views: [] }), /no view/);
   assert.match(check({ views: [VIEW, VIEW] }), /its own file name/);
+  assert.match(check({ views: [{ ...VIEW, after: "tried-x.png" }] }), /starts with `tried-`/);
   assert.match(check({}, { "before.png": png("one") }), /no PNG picture .*after\.png/);
   assert.match(check({}, { "before.png": png("one"), "after.png": png("one") }), /are the same/);
   assert.match(check({ views: [{ ...VIEW, foundAfter: "A button " }] }), /the same thing in both/);
   assert.match(check({ outcome: "nothing", views: [] }), /Say in `problem`/);
   assert.equal(check({ outcome: "nothing", problem: "Only in the logs.", views: [] }), undefined);
+});
+
+test("what the tester answers can be shown", () => {
+  const wrong = { title: "It is cut.", what: "The title.", cause: "fix", steps: "Open the page.",
+    picture: "tried-x.png" };
+  const checks = [{ what: "The page.", result: "wrong" }];
+  assert.equal(problemWithTry({ checks, wrong: [wrong] }, { "tried-x.png": png("one") }), undefined);
+  assert.match(problemWithTry({ checks, wrong: [wrong] }, {}), /no PNG picture/);
+  assert.match(problemWithTry({ checks, wrong: [{ ...wrong, picture: "", steps: " " }] }, {}),
+    /how to see this: It is cut/);
+  const { pattern } = TRY_ANSWER.properties.wrong.items.properties.picture;
+  const longest = `tried-${"a".repeat(30)}.png`;
+  assert.ok(new RegExp(pattern).test(longest) && PICTURE.test(longest));
+  assert.ok(!new RegExp(pattern).test(`tried-${"a".repeat(31)}.png`));
 });
 
 test("only PNG pictures of a reasonable size leave the sandbox", async () => {
@@ -40,10 +56,10 @@ test("only PNG pictures of a reasonable size leave the sandbox", async () => {
     const file = args.at(-2);
     return { code: files[file] ? 0 : 1, stdout: files[file] ?? Buffer.alloc(0), stderr: "" };
   };
-  assert.deepEqual(Object.keys(await takePictures("box", [VIEW], runner)), ["before.png"]);
+  assert.deepEqual(Object.keys(await takePictures("box", ["before.png", "after.png"], runner)), ["before.png"]);
   files["before.png"] = Buffer.concat([png("one"), Buffer.alloc(3 * 1024 * 1024)]);
-  assert.deepEqual(await takePictures("box", [VIEW], runner), {});
-  assert.deepEqual(await takePictures("box", [{ ...VIEW, before: "none.png" }], runner), {});
+  assert.deepEqual(await takePictures("box", ["before.png", "after.png"], runner), {});
+  assert.deepEqual(await takePictures("box", ["none.png"], runner), {});
 });
 
 test("the pictures go in the sandbox that corrects the fix", async () => {
@@ -55,7 +71,7 @@ test("the pictures go in the sandbox that corrects the fix", async () => {
       sent.push([args.at(-1), input.equals(PICTURES[args.at(-1)])]);
       return { code: 0, stdout: Buffer.alloc(0), stderr: "" };
     };
-    await sendPictures("box", folder, [VIEW], runner);
+    await sendPictures("box", folder, ["before.png", "after.png"], runner);
     assert.deepEqual(sent, [["before.png", true], ["after.png", true]]);
   } finally {
     rmSync(folder, { recursive: true, force: true });

@@ -63,6 +63,33 @@ test("comments, corrections and new files are seen, whatever is staged; an edito
   assert.deepEqual(changes.map(({ path }) => path), ["New.java", "Page.xml", "PageTest.java"]);
 });
 
+test("a test class that only gets more tests is told from one whose older tests change", async () => {
+  const path = "a/src/test/java/ATest.java";
+  const method = (name, ...body) => ["    @Test", `    void ${name}()`, "    {", ...body, "    }"];
+  const type = (...members) => `${["class ATest", "{", "    private int a;", "", ...members, "}"].join("\n")}\n`;
+  const write = (text) => {
+    mkdirSync(join(checkout, "a/src/test/java"), { recursive: true });
+    writeFileSync(join(checkout, path), text);
+  };
+  write(type(...method("one", "        a();", "", "        b();"), "", ...method("two", "        c();")));
+  git(checkout, "add", path);
+  git(checkout, "commit", "-qm", "test");
+  const grows = async (text) => {
+    write(text);
+    const patch = git(checkout, "diff", "--", path);
+    git(checkout, "checkout", "-q", "--", path);
+    return (await readChanges(checkout, "HEAD", patch))[0].grows ?? false;
+  };
+  const [one, two] = [method("one", "        a();", "", "        b();"), method("two", "        c();")];
+  const three = method("three", "        a();");
+  assert.equal(await grows(type(...one, "", ...three, "", ...two)), true);
+  assert.equal(await grows(type("    private int b;", "", ...one, "", ...two, "", ...three)), true);
+  // Older tests that do more, that no longer run, or that are gone.
+  assert.equal(await grows(type(...one, "", ...method("two", "        c();", "        d();"), "", ...three)), false);
+  assert.equal(await grows(type("    @Disabled", ...one, "", ...two)), false);
+  assert.equal(await grows(type(...one, "", ...three)), false);
+});
+
 test("the next fix replaces the copy in place, and work that was not sent is kept", async () => {
   await open();
   writeFileSync(join(folder, "Page.xml"), "sent\n");

@@ -40,7 +40,7 @@ const inBody = (picture) => `shots/${picture}`;
 
 /** What the session is asked, from what the stages said of the fix and what the factory measured. */
 export async function publishPrompt(
-  { key, title, type, url, fix, commitDoes, checks, proof, modules, model, views = [] }) {
+  { key, title, type, url, fix, commitDoes, checks, proof, modules, model, views = [], tried = [] }) {
   const { change, effect, watchOut, changedTests, functionalTests } = fix;
   const marker = `DATA-${randomUUID()}`;
   const facts = { issue: { key, title, type }, pullRequest: url ?? "", commitDoes,
@@ -50,6 +50,8 @@ export async function publishPrompt(
         `mvn clean install -Plegacy,docker,integration-tests -pl ${module} -am '-Dit.test=${select}'`)],
     screenshots: views.map(({ title, look, before, after }) =>
       ({ title, look, before: inBody(before), after: inBody(after) })),
+    // The text is public: a defect that was there before, a security problem perhaps, is for the operator alone.
+    triedByHand: tried.filter(({ result }) => result === "right").map(({ what }) => what),
     writtenBy: model, how: "in a run of the XWiki software factory, reviewed by its operator" };
   return `${await stageRules("publish")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
 }

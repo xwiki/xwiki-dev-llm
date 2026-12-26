@@ -60,16 +60,32 @@ async function inside(name, script, options) {
     const output = `${stderr.trim()}\n${stdout.toString().slice(-3000)}`;
     throw new Error(`The template could not be built (${code}): ${output}`);
   }
+  return stdout.toString();
 }
 
 // Maven's memory of where each file came from breaks an offline build.
 const FORGET_ORIGINS = 'find "$HOME/.m2" -name _remote.repositories -delete';
+
+/**
+ * The artifacts that XWiki did not find when it installed the extension under test, from the logs of its jobs, written
+ * as `dependency:get` wants them. Its extension manager and Maven do not always pick the same version of a library.
+ */
+export const missingArtifacts = (logs) => [...new Set(
+  [...logs.matchAll(/Could not (?:transfer|find) artifact ([\w.-]+(?::[\w.-]+){3,4}) (?:from|in)\b/g)]
+    .map(([, name]) => {
+      const [group, artifact, type, ...rest] = name.split(":");
+      // A classifier comes before the version.
+      return [group, artifact, rest.at(-1), type, ...rest.slice(0, -1)].join(":");
+    }))];
 
 // What the builds leave that a stage must not start from: the extensions' own artifacts, which would hide its changes.
 const CLEAN = `
   rm -rf "$HOME/src"
   find "$HOME/.m2/repository/org/xwiki/contrib" -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} +
   ${FORGET_ORIGINS}`;
+
+const JOB_LOGS = `find "${CHECKOUT}" -path "*/data/jobs/status/*" -name log.xml -exec cat {} +`;
+const DOWNLOAD = '. "$HOME/env.sh"; mvn -B -ntp -q dependency:get -Dartifact="$1" -Dtransitive=false';
 
 /**
  * Builds and saves the template. The functional test of each repository in `templateTests` runs once: it downloads the
@@ -113,9 +129,10 @@ export async function buildTemplate(config, { root, say, checkout }) {
         await appendFile(log, `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`);
         return result;
       };
+      const failure = (problem) => `The template could not be built from ${repository}. ${problem}\nLog: ${log}`;
       const build = async (args, reports) => {
         const problem = problemWithBuild(await logged(args, reports), []);
-        if (problem) throw new Error(`The template could not be built from ${repository}. ${problem}\nLog: ${log}`);
+        if (problem) throw new Error(failure(problem));
       };
       await build(["-Plegacy,quality"], "surefire");
       const functional = config.templateTests?.[project];
@@ -127,8 +144,18 @@ export async function buildTemplate(config, { root, say, checkout }) {
           const { output } = await logged(functionalTestArgs(functional, { offline: false }), "failsafe");
           complete = output.includes("registry-1.docker.io");
         }
-        await inside(name, FORGET_ORIGINS);
-        await build(functionalTestArgs(functional), "failsafe");
+        // Each try can show one more artifact that XWiki needs and Maven did not download.
+        for (let known = []; ;) {
+          await inside(name, FORGET_ORIGINS);
+          const problem = problemWithBuild(await logged(functionalTestArgs(functional), "failsafe"), []);
+          if (!problem) break;
+          const missing = missingArtifacts(await inside(name, JOB_LOGS))
+            .filter((artifact) => !known.includes(artifact));
+          if (missing.length === 0) throw new Error(failure(problem));
+          say(`Downloading what XWiki did not find: ${missing.join(", ")}…`);
+          for (const artifact of missing) await inside(name, DOWNLOAD, { args: [artifact] });
+          known = [...known, ...missing];
+        }
       }
     }
     say("Saving…");

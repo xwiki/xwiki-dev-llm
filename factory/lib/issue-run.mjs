@@ -19,7 +19,7 @@ import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
-import { takeTurn, withClones } from "./queue.mjs";
+import { takeTurn, turnOf, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
@@ -48,9 +48,10 @@ import {
 } from "./sandbox.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import {
-  SHOW_ANSWER, keepPictures, mayShow, picturesOf, problemWithViews, sendPictures, showPrompt, shown,
-  startSites, takePictures,
+  NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, keepPictures, mayShow, mayTry, picturesOf, problemWithViews,
+  sendPictures, showPrompt, shown, startSites, takePictures,
 } from "./show.mjs";
+import { TRY_ANSWER, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
@@ -163,7 +164,7 @@ export const world = {
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
-  startSites, takePictures, sendPictures, sendFiles, takeFiles, attachToIssue,
+  startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
   readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
   isOpen, proveCorrection, replay, writeRules,
@@ -489,14 +490,18 @@ async function fix({ term, record, config }, outside) {
         return outside.verify(clean,
           { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.step });
       }, outside);
-    if (!result.problem) data.functional = { of };
+    if (!result.problem && !result.notRun?.length) data.functional = { of };
     return { ...result, checks: [without.check, ...result.checks, ...known ? answer.functionalTests.map(({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`) : []]
       .filter(Boolean) };
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
-    if (sent?.seen) await outside.sendPictures(name, record.path("shots"), shown(data)?.views ?? []);
+    if (sent?.seen) {
+      const { views = [], tried } = shown(data) ?? {};
+      await outside.sendPictures(name, record.path("shots"), picturesOf(views));
+      if (tried?.wrong) await outside.sendPictures(name, record.path("tried"), picturesTried(tried));
+    }
     proven = await outside.readChanges(folder, base, proof);
     if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
     return stageSession({
@@ -654,12 +659,14 @@ async function showReproduce(term, record, { answer, checked }) {
 
 async function showFix(term, record, { answer, checked }) {
   const { reviewer } = record.data;
-  const { views = [], wrong = [], old = [], nothing, failed } = shown(record.data) ?? {};
+  const { views = [], wrong = [], old = [], nothing, failed, tried } = shown(record.data) ?? {};
   const screen = {
     picture: answer.picture,
     fields: [["Background", answer.background], ["Change", answer.change], ["Effect", answer.effect],
       ["Checked", checked.checks.join(" ")],
-      ["Screenshots", failed ? `None could be taken: ${failed}` : nothing && `None: ${nothing}`]],
+      ["Screenshots", failed ? `None could be taken: ${failed}` : nothing && `None: ${nothing}`],
+      ["Tried by hand", tried?.failed ? `It could not be done: ${tried.failed}`
+        : tried && `${tried.checks.length} checks, ${tried.wrong.length} of them wrong.`]],
     watchOut: [
       ...wrong.map((text) => `In XWiki: ${text}`),
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
@@ -685,6 +692,10 @@ async function showFix(term, record, { answer, checked }) {
   if (answer.replies?.length > 0) {
     term.say("\n  What was asked");
     for (const { comment, reply } of answer.replies) term.item(`${comment}: ${reply}`);
+  }
+  if (tried?.checks) {
+    term.say("\n  What was tried in XWiki");
+    for (const { what, result } of tried.checks) term.item(`${result}: ${what}`);
   }
   if (reviewer) {
     const open = openFindings(reviewer.findings);
@@ -713,7 +724,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     state.attempts += 1;
     await record.save();
     return stage({ term, record, config }, outside);
-  }, { term, label }, outside);
+  }, { term, label, turn: turnOf(id, data) }, outside);
   if (!result.stopped) state.result = result;
   await record.save();
   if (result.stopped && id === "fix" && mustPlan(data)) term.step(`Fix: ${result.stopped}`);
@@ -924,34 +935,41 @@ async function reviewAlone({ term, record, config }, outside) {
  * The Screenshots stage: the same page without the fix and with it. What goes wrong here never stops the run: the
  * operator is told, and decides without pictures.
  */
-async function show({ term, record, config, of }, outside) {
+async function show({ term, record, config, of, visible }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
   const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
   const patch = await readFile(record.path("fix.patch"));
   const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const fixed = data.stages.fix.result.answer;
-  term.step(`${data.key}  ${oneLine(data.title)}\nScreenshots: preparing the sandbox…`);
+  const label = visible ? "Screenshots" : "Manual test";
+  term.step(`${data.key}  ${oneLine(data.title)}\n${label}: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-show`;
   let result;
   try {
     result = await inSandbox(name, { record, config, folder, url }, async () => {
-      term.step("Screenshots: building and starting XWiki without the fix, and with it…");
+      term.step(`${label}: building and starting XWiki without the fix, and with it…`);
       const version = await outside.startSites(name, patch);
       // Those of the builds.
       await outside.takeRefusals(name);
-      return stageSession({
+      const looked = !visible ? { answer: NOTHING_TO_SHOW } : await stageSession({
         term, record, config, id: "show", label: "Screenshots", name, schema: SHOW_ANSWER, tools: READ_TOOLS,
         prompt: await showPrompt({ issue, fix: fixed, version, ...data.seen }),
         check: async (answer) => {
           if (answer.outcome === "blocked") return undefined;
-          const pictures = answer.outcome === "done" ? await outside.takePictures(name, answer.views) : {};
+          const pictures = answer.outcome === "done" ? await outside.takePictures(name, picturesOf(answer.views)) : {};
           const problem = problemWithViews(answer, pictures);
           if (problem) return { problem };
           await keepPictures(record.path("shots"), pictures);
           return undefined;
         },
       }, outside);
+      // What goes back changes the fix: it is tried once it looks right.
+      const back = looked.answer?.wrong?.some(({ cause }) => cause === "fix") && mayGoBack(data, config);
+      if (!looked.stopped && !back && config.stages.try) {
+        await tryFix({ term, record, config, name, of, issue, sites: describeSites(version) }, outside);
+      }
+      return looked;
     }, outside);
   } catch (error) {
     result = { stopped: error.message };
@@ -959,7 +977,45 @@ async function show({ term, record, config, of }, outside) {
   if (!result.stopped) return { ...result, of };
   // A site that the operator did not answer about is not asked again.
   data.pending = [];
-  return { failed: oneLine(result.stopped, 500), of: hash(patch) };
+  const failed = oneLine(result.stopped, 500);
+  if (visible) return { failed, of: hash(patch) };
+  data.stages.try = { attempts: 1, refusals: [], result: { failed, of } };
+  return { answer: NOTHING_TO_SHOW, of };
+}
+
+const mayGoBack = ({ seen }, { stages }) => (seen?.rounds ?? 0) < stages.show.rounds;
+
+/**
+ * The Manual test stage, in the sandbox `name` where the two XWikis run. As for the pictures, what goes wrong here
+ * never stops the run.
+ */
+async function tryFix({ term, record, config, name, of, issue, sites }, outside) {
+  const { data } = record;
+  const { answer: last } = data.stages.try?.result ?? {};
+  const state = data.stages.try = { attempts: (data.stages.try?.attempts ?? 0) + 1, refusals: [] };
+  const { told = [], replies = [] } = data.seen ?? {};
+  const earlier = last && { tried: last.checks, sawWrong: told, authorSays: replies };
+  term.step(`${data.key}  ${oneLine(data.title)}\nManual test: preparing…`);
+  let result;
+  try {
+    await outside.hideCode(name);
+    result = await stageSession({
+      term, record, config, id: "try", label: "Manual test", name, schema: TRY_ANSWER, tools: READ_TOOLS,
+      prompt: await tryPrompt({ issue, fix: data.stages.fix.result.answer, sites, earlier }),
+      check: async (answer) => {
+        const pictures = await outside.takePictures(name, picturesTried(answer));
+        const problem = problemWithTry(answer, pictures);
+        if (problem) return { problem };
+        await keepPictures(record.path("tried"), pictures);
+        return undefined;
+      },
+    }, outside);
+  } catch (error) {
+    result = { stopped: error.message };
+  }
+  if (result.stopped) data.pending = [];
+  state.result = result.stopped ? { failed: oneLine(result.stopped, 500), of } : { ...result, of };
+  await record.save();
 }
 
 /**
@@ -973,7 +1029,7 @@ async function showAlone({ term, record, config }, outside) {
   const { result } = data.stages.show ?? {};
   const seen = data.seen ??= { rounds: 0, told: [] };
   // One that is `sent` already is for a fix whose released files did not change since: its author says why.
-  if (wrong.length === 0 || result.sent || seen.rounds >= config.stages.show.rounds) return "ready";
+  if (wrong.length === 0 || result.sent || !mayGoBack(data, config)) return "ready";
   term.step("Screenshots: something looks wrong with the fix, so it goes back…");
   for (const one of wrong) term.item(one);
   seen.rounds += 1;
@@ -996,13 +1052,14 @@ async function takeShots({ term, record, config }, outside) {
   // What failed is tried again for any new fix. An answer without `wrong` comes from an older version of the factory.
   if (failed ? last === hash(patch) : last === of && answer.wrong) return true;
   if (data.stages.show) delete data.stages.show.result;
-  if (!mayShow(changes, data.stages.fix.result.answer)) {
+  const visible = mayShow(changes, data.stages.fix.result.answer);
+  if (!visible && !(config.stages.try && mayTry(changes))) {
     delete data.stages.show;
     await record.save();
     return true;
   }
-  return finishStage({ term, record, config, id: "show", label: "Screenshots",
-    run: (given, world) => show({ ...given, of }, world) }, outside);
+  return finishStage({ term, record, config, id: "show", label: visible ? "Screenshots" : "Manual test",
+    run: (given, world) => show({ ...given, of, visible }, world) }, outside);
 }
 
 /** The session that writes the texts of the commit and of the pull request, with the fix at hand. */
@@ -1021,7 +1078,8 @@ async function compose({ term, record, config }, outside) {
   const model = modelName(log);
   const prompt = await publishPrompt({ key, title, type, url, fix: answer, checks: checked.checks,
     commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,
-    modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))), model, views });
+    modules: modulesOf(changes, (pom) => existsSync(join(folder, pom))), model, views,
+    tried: shown(data)?.tried?.checks });
   term.step(`${key}  ${oneLine(title)}\nPublish: preparing the sandbox…`);
   const name = `factory-${key.toLowerCase()}-publish`;
   return inSandbox(name, { record, config, folder, url: source }, async () => {
@@ -1652,7 +1710,7 @@ async function closeOut({ term, record, config }, outside) {
 }
 
 /** Does the work of a stage when its turn comes. */
-async function atWork(action, { term, label }, outside) {
+async function atWork(action, { term, label, turn }, outside) {
   let told = false;
   const { result, left } = await takeTurn(async () => {
     term.working?.(true);
@@ -1661,7 +1719,7 @@ async function atWork(action, { term, label }, outside) {
     } finally {
       term.working?.(false);
     }
-  }, { root: outside.root, wait: async (ready) => {
+  }, { root: outside.root, stage: turn, wait: async (ready) => {
     if (!told) term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
     told = true;
     return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
@@ -1669,23 +1727,35 @@ async function atWork(action, { term, label }, outside) {
   return left ? { stopped: "You stopped it before its turn came." } : result;
 }
 
-/** The same `term`, which keeps in the record who answered what, and when. */
+/** The same `term`, which keeps in the record who answered what, when, and how long the question waited for them. */
 function keepingAnswers(term, record, { onAnswer }) {
-  const keep = async (question, answer) => {
+  const { data } = record;
+  /** A question that is asked again, by a factory started again for instance, waits since the first time. */
+  const asked = async (question) => {
+    if (Object.hasOwn(data.waiting ?? {}, question)) return;
+    data.waiting = { ...data.waiting, [question]: new Date().toISOString() };
+    await record.save();
+  };
+  const keep = async (question, answer, later) => {
     if (answer === undefined) return answer;
     onAnswer();
-    record.data.answers = [...record.data.answers ?? [],
-      { question: oneLine(question), answer: oneLine(answer), by: record.data.operator, at: new Date().toISOString() }];
+    data.answers = [...data.answers ?? [], { question: oneLine(question), answer: oneLine(answer), by: data.operator,
+      at: new Date().toISOString(), waitedMs: later ? undefined : Date.now() - Date.parse(data.waiting[question]) }];
+    if (!later) delete data.waiting[question];
     await record.save();
     return answer;
   };
   return { ...term,
     ask: async (title, choices, ...rest) => {
+      await asked(title);
       const choice = await term.ask(title, choices, ...rest);
-      await keep(title, choices[choice]);
+      await keep(title, choices[choice], choice === "q");
       return choice;
     },
-    line: async (prompt, ...rest) => keep(prompt, await term.line(prompt, ...rest)) };
+    line: async (prompt, ...rest) => {
+      await asked(prompt);
+      return keep(prompt, await term.line(prompt, ...rest));
+    } };
 }
 
 /**

@@ -6,6 +6,16 @@ A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pul
 
 **What works today:** from an issue to its merged fix. For a usual fix you decide once, on the finished result: see [One decision for a usual fix](#one-decision-for-a-usual-fix). The rest of this paragraph is about the others. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory merges only a fix that you told it to merge.
 
+## Set up your machine
+
+```
+node factory/factory.mjs setup
+```
+
+It looks at what the factory needs here, and says how to get what is missing, from the top: Docker Sandboxes, its settings and its closed network, Claude's login for the sandboxes, `gh`, Docker and the template. **It changes nothing itself**, as those settings also apply to the other sandboxes of your machine. Run it again after each step.
+
+You need a Docker account, even though everything runs on your machine, and about 20 GB of disk. Refuse to import secrets when `sbx` offers it. Then check once that a sandbox is really closed: see [Check the isolation](#check-the-isolation).
+
 ## Run an issue
 
 ```
@@ -15,7 +25,7 @@ node factory/factory.mjs
 
 A board opens in your browser, with every issue in the column of its stage and those that wait for you on top. Type an issue's key to start it. Click a card for its page: each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons. A notification tells you when one needs you.
 
-Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a discussion, on the issue or on [the fix](#review-the-fix), come at once. The others wait for their turn, for you or for their pull request. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
+Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a discussion, on the issue or on [the fix](#review-the-fix), come at once. The others wait for their turn, for you or for their pull request. A Triage goes first, then the issue that is nearest to its end. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
 
 `node factory/factory.mjs run BLOG-272` shows that issue alone. With `--terminal`, it asks in the terminal instead, with a letter for each answer.
 
@@ -34,7 +44,7 @@ The next session makes the fix, following the plan if there is one. The factory 
 1. **No check got weaker.** It refuses a change to the test that proves the bug, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
 2. **Each new unit test fails without the fix.** One that passes there says nothing about the fix. It is refused, unless the session says what existing behaviour it keeps, which you see.
 3. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
-4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more. It is not run again when a correction only changes unit tests.
+4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more. One that needs a Docker image missing from `images` in `config.json` cannot run: the fix then needs your full review. It is not run again when a correction only changes unit tests.
 
 A change that only now turns out to be high risk goes back to a plan, and so does one whose approved plan did not work. At the end, the folder holds `fix.md` and `fix.patch`.
 
@@ -46,7 +56,7 @@ Your time is what limits how many issues get fixed, so a usual fix asks for it o
 2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A red check, a comment or a commit by someone else cancels this. Once that is dealt with, you merge it yourself or click *Merge it once its checks pass* again. *Leave the merge to me* cancels it too.
 3. It fills in the issue in JIRA and closes it. It still asks when there is a choice of version, when JIRA lacks the version, or before replacing what a person wrote.
 
-**Approve, and ask me before each next step** keeps the steps described below. You also get those, with the reasons, for a fix that is not usual: high risk, more than `codeLines` lines outside the tests, a changed existing test or build file, an important finding that is still open, a visible change without a screenshot, something that still looks wrong in XWiki, or replies to people. Remove `oneDecision` from `config.json` to be asked every time.
+**Approve, and ask me before each next step** keeps the steps described below. You also get those, with the reasons, for a fix that is not usual: high risk, more than `codeLines` lines outside the tests, a changed existing test or build file (new tests in an existing class and a higher coverage ratio do not count), an important finding that is still open, a visible change without a screenshot, something that still looks wrong in XWiki, or replies to people. Remove `oneDecision` from `config.json` to be asked every time.
 
 The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) wants a human to review and merge what an automated agent proposes. This button is your decision to merge one commit that you have reviewed, carried out later under your account, so read what the page shows before you click. The policy does not say whether such a delayed merge is enough: if you doubt it, use *Approve, and ask me before each next step* and merge on GitHub.
 
@@ -63,6 +73,8 @@ The page also has a table of **what the reviewer checked**: behaviour, tests, se
 When users may see the change, the page also shows **screenshots without the fix and with it**. In one more sandbox, the factory builds the extension both ways, installs each in an XWiki of the version it is made for, and checks that each XWiki has the right build. A session then creates the same content in both and takes the same picture, after reading in the page that what must differ does. This takes about four minutes.
 
 The session also looks at each picture for anything wrong, and compares with the XWiki without the fix. What the fix causes goes back to the session that wrote it, with the pictures. The corrected fix is then checked, reviewed and shown again, up to `rounds` times (two by default). You only see what is left, with the author's answer. What was already wrong is not corrected in the same pull request: the page lists it, and you can create an issue for it from the discussion.
+
+In the same sandbox, once the pictures look right, or at once for a fix that changes no page, a session that has never seen the code then **tries the fix by hand**, as an expert tester would: first what the issue says, then what the fix may have broken around it. The code is removed from the sandbox first. The page lists each thing it tried and what it saw, what it did not try, and what is wrong with the steps to see it. What the fix causes goes back to its author, as for the pictures. It is set by `try` in `config.json`; without that part, nothing is tried by hand.
 
 Without a picture, for example because the build failed, the page says why and the fix gets your full review. Publishing adds the screenshots to the pull request, which needs `gh` 2.99 or later, and to the issue in JIRA, which needs `JIRA_API_TOKEN`. They are taken again when a correction changes more than tests, but the pull request and the issue keep the first ones.
 
@@ -103,7 +115,7 @@ The template is the saved sandbox that all the others start from: Java, Maven, N
 
 ## Whether it is worth it
 
-The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it, and *What failed in the sessions*: work that did not pass a check, sites that were closed, web requests that were refused and commands that are missing. A script finds these in the files of the run, without Claude. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it.
+The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it, and *What failed in the sessions*: work that did not pass a check, sites that were closed, web requests that were refused, commands that are missing, and what the sessions say that they worked around. A script finds these in the files of the run, without Claude. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it. How long a fix waited for your answers is apart: from the moment a question is asked to its answer.
 
 ## What the factory learns
 
@@ -160,6 +172,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 
 | File | Holds |
 |---|---|
+| `lib/setup.mjs` | What the factory needs on a machine, and how to get what is missing |
 | `lib/sbx.mjs` | The only code that starts `sbx` |
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |
 | `lib/sandbox.mjs` | Creating a sandbox, commits in, patch out |
@@ -174,6 +187,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
 | `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
 | `lib/show.mjs`, `stages/show.md`, `show/` | The screenshots: XWiki without the fix and with it, and what counts as a picture of the fix |
+| `lib/try.mjs`, `stages/try.md` | The manual test: what a session that has not seen the code tries in that XWiki |
 | `lib/publish.mjs`, `stages/publish.md` | The texts that go out, and the commit |
 | `lib/respond.mjs`, `stages/respond.md` | The Respond stage: what came up on the pull request, and what to do |
 | `lib/pull-request.mjs` | Reading the pull request and its builds, adding a commit, replying |

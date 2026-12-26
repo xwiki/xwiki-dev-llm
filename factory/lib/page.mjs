@@ -13,6 +13,7 @@ import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, picturesOf, shown } from "./show.mjs";
 import { notify, oneLine, plain } from "./terminal.mjs";
+import { picturesTried } from "./try.mjs";
 import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
@@ -244,8 +245,12 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     },
     summary: () => summary({ ...data(), key }, { question, ended, phase, offer }),
     /** A picture of the fix as it is now; undefined for any other name. */
-    picture: (name) => record && picturesOf(shown(record.data)?.views ?? []).includes(name)
-      ? readFile(record.path(`shots/${name}`)).catch(() => undefined) : undefined,
+    picture(name) {
+      const { views = [], tried } = record && shown(record.data) || {};
+      const folder = picturesOf(views).includes(name) && "shots"
+        || tried?.wrong && picturesTried(tried).includes(name) && "tried";
+      return folder ? readFile(record.path(`${folder}/${name}`)).catch(() => undefined) : undefined;
+    },
     /** What a session showed in a discussion. */
     made: (asked) => record && madeFile(record, asked),
     file: (name) => record && readFile(record.path(name)).catch(() => ""),

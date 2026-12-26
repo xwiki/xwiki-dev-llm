@@ -90,6 +90,22 @@ export async function takePatch(name, base, checkout, runner = run) {
   return { patch, changes: await readChanges(checkout, base, patch, runner) };
 }
 
+/** The methods of a Java class, each with what is right above it, as the code style of XWiki lays them out. */
+function methodsIn(lines) {
+  return lines.flatMap((line, open) => {
+    if (line !== "    {") return [];
+    const above = lines.slice(0, open).findLastIndex((one) => one.trim() === "" || /^ {0,4}[{}]$/.test(one));
+    return [lines.slice(above + 1, lines.indexOf("    }", open) + 1).join("\n")];
+  });
+}
+/** Whether a diff with the whole file only adds to it: nothing is removed, and each older method is there as it was. */
+function onlyAdds(lines) {
+  const without = (sign) => lines.filter((line) => line[0] && line[0] !== sign).map((line) => line.slice(1));
+  const [before, after] = [methodsIn(without("+")), methodsIn(without("-"))];
+  return !lines.some((line) => line.startsWith("-")) && before.length > 0
+    && before.every((method) => after.includes(method));
+}
+
 /**
  * What a patch does to the tree `base` of `checkout`: `{ status, path, id, added, removed }` per file, a renamed one
  * being deleted and added, `id` its new content's and the last two its lines. A stage controls the patch's text, and
@@ -97,6 +113,7 @@ export async function takePatch(name, base, checkout, runner = run) {
  *
  * Refuses a patch that adds, changes or removes a symbolic link or a submodule. A link can point at any file of this
  * machine, and whatever later reads the checkout here would follow it.
+ * `grows` tells that a Java test class only got more tests: no older one changed.
  */
 export async function readChanges(checkout, base, patch, runner = run) {
   if (patch.length === 0) return [];
@@ -116,12 +133,17 @@ export async function readChanges(checkout, base, patch, runner = run) {
     if (files.length === 0 || files.length * 2 !== raw.split("\0").length - 1 || texts.length !== files.length) {
       throw new Error("The files of the patch could not be read");
     }
+    const grows = async ({ path, status }) => status === "M" && /(^|\/)src\/test\/.*\.java$/.test(path)
+      && onlyAdds((await git(checkout, ["diff-index", "--cached", "--no-renames", "--patch", "--unified=1000000",
+        "--no-ext-diff", "--no-textconv", "--no-color", base, "--", `:(top,literal)${path}`], { env }, runner))
+        .toString().split(/^@@ .*\n/m).slice(1).join("").split("\n"));
+    const growing = await Promise.all(files.map(grows));
     return files.map(({ modes, id, status, path }, i) => {
       if (modes.includes("120000")) throw new Error("The patch touches a symbolic link");
       if (modes.includes("160000")) throw new Error("The patch touches a submodule");
       const hunks = texts[i].slice(texts[i].search(/^@@ /m) >>> 0).split("\n");
       const lines = (sign) => hunks.filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
-      return { status, path, id, added: lines("+"), removed: lines("-") };
+      return { status, path, id, added: lines("+"), removed: lines("-"), ...growing[i] && { grows: true } };
     });
   } finally {
     await rm(folder, { recursive: true, force: true });

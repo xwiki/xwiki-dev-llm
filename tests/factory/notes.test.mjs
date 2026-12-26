@@ -41,6 +41,7 @@ test("the notes of a run come from its record and from the logs of all its sessi
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "run.json"), JSON.stringify({
     trouble: [{ stage: "fix", text: "Tests fail" }, { stage: "fix", text: "Tests fail" }],
+    workedAround: [{ stage: "show", text: "No `file`: I read the first bytes." }],
     stages: { triage: {}, show: {}, fix: {
       refusals: [{ kind: "ask", site: "x.org:443" }, { kind: "noise", site: "google.com:80" }],
       result: { checked: { checks: [
@@ -51,6 +52,7 @@ test("the notes of a run come from its record and from the logs of all its sessi
   writeFileSync(join(folder, "show-2-1.jsonl"), output("HTTP Error 403"));
   writeFileSync(join(folder, "fix-check-1-1.log"), output("HTTP Error 404"));
   assert.deepEqual((await notesOf(root, "BLOG-1")).map(({ stage, text, times }) => [stage, text, times]), [
-    ["triage", "file", 1], ["show", "HTTP 403", 2], ["fix", "Tests fail", 2], ["fix", "x.org:443", 1],
+    ["triage", "file", 1], ["show", "No `file`: I read the first bytes.", 1],
+    ["show", "HTTP 403", 2], ["fix", "Tests fail", 2], ["fix", "x.org:443", 1],
     ["fix", "Functional test A passes on the second try only (1 tests).", 1]]);
 });

@@ -80,6 +80,7 @@ test("an older test beside the Reproduce test can be corrected, and the Reproduc
   assert.equal(fix(corrected), undefined);
   assert.match(fix(corrected, { changedTests: [] }), /without saying why/);
   assert.match(fix({ added: corrected.added.filter((line) => !/A,B", order/.test(line)) }), /Restore its lines/);
+  assert.equal(fix({ added: [...added, "    @Test"], grows: true }, { changedTests: [] }), undefined);
   // The same line written once does not count for two.
   assert.match(fix({ added }, undefined, { ...proof, added: [...added, added[3]] }), /Restore its lines/);
   // In a class that Reproduce created, a test can be added.
@@ -160,6 +161,12 @@ test("a red functional test is tried twice, and the second result is told apart"
   const none = await play("");
   assert.match(none.problem, /^Functional test AllIT\$NestedBlogCategoriesIT\. No test ran/);
   assert.equal(none.builds.length, 2);
+  // A missing Docker image says nothing about the fix.
+  output = 'InternalServerErrorException: Status 500: {"message":"unknown: failed to resolve reference '
+    + '\\"docker.io/testcontainers/ryuk:0.6.0\\": 403 Forbidden"}';
+  const { problem, builds, checks, notRun } = await play(red);
+  assert.deepEqual([problem, builds.length, notRun], [undefined, 2, ["AllIT$NestedBlogCategoriesIT"]]);
+  assert.match(checks[1], /could not run here: it needs the Docker image testcontainers\/ryuk:0\.6\.0, which/);
 });
 
 test("a pipe fails when either side does", async () => {
@@ -196,6 +203,9 @@ test("a test whose signature changed is not a new one", () => {
   const lines = { removed: ["    void one(String a) throws Exception"],
     added: ["    void one(String a, String b) throws Exception", "    void two()"] };
   assert.deepEqual(addedTests([change("ui/src/test/java/a/B.java", lines)], []), [{ class: "a.B", method: "two" }]);
+  lines.added.push("    void one(int a)");
+  assert.deepEqual(addedTests([change("ui/src/test/java/a/B.java", lines)], []).map(({ method }) => method),
+    ["one", "two"]);
 });
 
 test("each new test must fail without the fix, or say what it keeps", async () => {
