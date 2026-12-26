@@ -2,7 +2,7 @@
 
 A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points.
 
-> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, and covers only the Blog and JIRA extensions. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
+> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It covers those of `repositories` in `config.json`. It has run only on a Mac with Apple silicon: the tools and the Firefox image it installs are for ARM processors. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
 **What works today:** from an issue to its merged fix. For a usual fix you decide once, on the finished result: see [One decision for a usual fix](#one-decision-for-a-usual-fix). The rest of this paragraph is about the others. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory merges only a fix that you told it to merge.
 
@@ -110,7 +110,20 @@ If someone else pushes to the branch, the factory stops and leaves it to you.
 
 Everything about the run is kept in its own folder of the plugin's work directory; the command prints the path. Models, caps and the repositories covered are in `config.json`.
 
-The template is the saved sandbox that all the others start from: Java, Maven, Node, a browser, and a Maven repository filled by a build of each covered extension, with the XWiki that the functional tests in `templateTests` run on. Its name follows its content (`template/`, the repositories and those tests), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon.
+The template is the saved sandbox that all the others start from: Java, Maven, Node, a browser, and a Maven repository filled by a build of each covered extension, with the XWiki that the functional tests in `templateTests` run on. Its name follows its content (`template/`, the repositories and those tests), so a change there asks for a new one. Tools are pinned by checksum in `template/tools.json`, for Apple Silicon. It has several versions of Java: each sandbox uses the one that the branch in it is built with, which `template/java.sh` asks its `pom.xml`, as `xmvn` of [xwiki-dev-tools](https://github.com/xwiki/xwiki-dev-tools) does.
+
+## Add a repository
+
+```
+node factory/factory.mjs ready xwiki-contrib/application-faq
+```
+
+It says whether the factory can take the issues of a repository of `xwiki` or `xwiki-contrib`: where its issues are, how many bugs nobody has, how it does on CI, and which tests it has. When it can, it prints what to add to `config.json`. Then build the template again: it builds the repository and runs its functional test in a sandbox, so a repository that passes there can be worked on.
+
+What to expect:
+
+- Issues must be in [JIRA](https://jira.xwiki.org): those of OpenProject and GitHub are not supported.
+- A build only downloads from `nexus.xwiki.org` and Maven Central. Snapshots of XWiki are on `nexus-snapshots.xwiki.org`, so Commons, Rendering and Platform are not covered. The test framework of XWiki 16.10 and later also downloads from there: the functional tests of an extension on such a parent fail, and the template says which site was refused.
 
 ## After the merge
 
@@ -219,6 +232,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/made.mjs`, `web/markdown.js` | What a session shows in a discussion, and its Markdown |
 | `lib/template.mjs`, `template/` | The template every sandbox starts from |
+| `lib/ready.mjs` | Whether another repository can be added |
 | `lib/session.mjs` | A stage's Claude session, and how it ended |
 | `lib/access.mjs` | The requests `sbx` refused, and opening a site |
 | `lib/record.mjs` | The run's files, and the locks |

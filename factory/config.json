@@ -1,7 +1,8 @@
 {
   "repositories": {
     "BLOG": "xwiki-contrib/application-blog",
-    "JIRA": "xwiki-contrib/jira"
+    "JIRA": "xwiki-contrib/jira",
+    "MARKDOWN": "xwiki-contrib/syntax-markdown"
   },
   "templateTests": {
     "BLOG": {

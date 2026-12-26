@@ -3,14 +3,15 @@
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { allowAccess } from "./access.mjs";
+import { allowAccess, takeRefusals } from "./access.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import { CHECKOUT, createSandbox, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 import { maven } from "./maven.mjs";
+import { oneLine } from "./terminal.mjs";
 import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
 
-const FILES = ["tools.json", "env.sh", "settings.xml", "browser.sh"];
+const FILES = ["tools.json", "env.sh", "java.sh", "settings.xml", "browser.sh"];
 /** Where the packages of the browser come from. */
 const BROWSER_SITES = ["deb.debian.org", "dhi.io", "registry.npmjs.org"];
 const read = (file) => readFile(new URL(`../template/${file}`, import.meta.url));
@@ -78,11 +79,37 @@ export const missingArtifacts = (logs) => [...new Set(
       return [group, artifact, rest.at(-1), type, ...rest.slice(0, -1)].join(":");
     }))];
 
-// What the builds leave that a stage must not start from: the extensions' own artifacts, which would hide its changes.
+/** What to say of the sites that the sandbox was refused, `refusals` as takeRefusals() gives them; empty for none. */
+export function describeRefused(refusals) {
+  // Docker Hub is closed on purpose: the images are loaded from this machine.
+  const sites = refusals.filter(({ kind, site }) => kind === "ask" && !/(^|\.)docker\.(io|com):/.test(site))
+    .map(({ site }) => site);
+  return sites.length > 0 ? `\nIt was refused these sites, which may be the cause: ${sites.join(", ")}. Opening one is `
+    + "for you to decide, in `MAVEN_SITES` in factory/lib/policy.mjs." : "";
+}
+
+/** The Docker images that a functional test asked for and that the sandbox does not have, from its output. */
+export const missingImages = (output) =>
+  [...new Set([...output.matchAll(/Can't get Docker image: RemoteDockerImage\(imageName=([^,\s)]+)/g)]
+    .map(([, image]) => image))];
+
+// What a build leaves that the next one and the stages must not start from: what it installed, which would hide their
+// changes. Maven keeps the file maven-metadata-local.xml beside it.
 const CLEAN = `
-  rm -rf "$HOME/src"
-  find "$HOME/.m2/repository/org/xwiki/contrib" -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} +
+  rm -rf "$HOME/src" "$HOME/java-version"
+  mkdir -p "$HOME/.m2/repository"
+  find "$HOME/.m2/repository" -path '*-SNAPSHOT/maven-metadata-local.xml' | while read -r file; do
+    rm -rf "$(dirname "$file")"
+  done
   ${FORGET_ORIGINS}`;
+
+/** Has the sandbox `name` use the Java that its project is built with. */
+export async function chooseJava(name, runner = run) {
+  const { code, stdout, stderr } = await execIn(name, 'exec bash -s -- "$1"',
+    { args: [CHECKOUT], input: await read("java.sh"), timeout: 600_000 }, runner);
+  // Maven says what it could not do in its output.
+  if (code !== 0) throw new Error(oneLine(stderr.trim() || stdout.toString().slice(-1000), 500));
+}
 
 const JOB_LOGS = `find "${CHECKOUT}" -path "*/data/jobs/status/*" -name log.xml -exec cat {} +`;
 const DOWNLOAD = '. "$HOME/env.sh"; mvn -B -ntp -q dependency:get -Dartifact="$1" -Dtransitive=false';
@@ -101,6 +128,7 @@ export async function buildTemplate(config, { root, say, checkout }) {
   const archives = await Promise.all(tools.map(([name, tool]) => archive(name, tool, downloads)));
 
   const name = "factory-template";
+  const unlisted = [];
   const existing = JSON.parse(await sbx(["ls", "--json"]));
   if (existing.some((sandbox) => sandbox.name === name)) await removeSandbox(name);
   await createSandbox(name, { web: false });
@@ -112,6 +140,8 @@ export async function buildTemplate(config, { root, say, checkout }) {
     }
     await inside(name, 'cat > "$HOME/env.sh"', { input: await read("env.sh") });
     await inside(name, 'mkdir -p "$HOME/.m2"; cat > "$HOME/.m2/settings.xml"', { input: await read("settings.xml") });
+    // The Testcontainers of older branches would ask Docker for a version of its API that it no longer has.
+    await inside(name, 'echo "api.version=1.44" > "$HOME/.docker-java.properties"');
     say("Installing the browser…");
     for (const site of BROWSER_SITES) await allowAccess(name, { site: `${site}:443`, methods: ["GET", "HEAD"] });
     await inside(name, "exec bash -s", { input: await read("browser.sh"), timeout: 600_000 });
@@ -120,8 +150,9 @@ export async function buildTemplate(config, { root, say, checkout }) {
       const folder = join(root, "template", repository.split("/")[1]);
       await rm(folder, { recursive: true, force: true });
       const url = await checkout(repository, folder);
-      await inside(name, 'rm -rf "$HOME/src"');
+      await inside(name, CLEAN);
       await sendCommits(name, folder, url);
+      await chooseJava(name);
       const log = `${folder}.log`;
       await writeFile(log, "");
       const logged = async (args, reports) => {
@@ -129,10 +160,11 @@ export async function buildTemplate(config, { root, say, checkout }) {
         await appendFile(log, `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`);
         return result;
       };
-      const failure = (problem) => `The template could not be built from ${repository}. ${problem}\nLog: ${log}`;
+      const failure = async (problem) => new Error(`The template could not be built from ${repository}. ${problem}${
+        describeRefused(await takeRefusals(name))}\nLog: ${log}`);
       const build = async (args, reports) => {
         const problem = problemWithBuild(await logged(args, reports), []);
-        if (problem) throw new Error(failure(problem));
+        if (problem) throw await failure(problem);
       };
       await build(["-Plegacy,quality"], "surefire");
       const functional = config.templateTests?.[project];
@@ -147,16 +179,28 @@ export async function buildTemplate(config, { root, say, checkout }) {
         // Each try can show one more artifact that XWiki needs and Maven did not download.
         for (let known = []; ;) {
           await inside(name, FORGET_ORIGINS);
-          const problem = problemWithBuild(await logged(functionalTestArgs(functional), "failsafe"), []);
+          const tested = await logged(functionalTestArgs(functional), "failsafe");
+          const problem = problemWithBuild(tested, []);
           if (!problem) break;
+          const images = missingImages(tested.output).filter((image) => !unlisted.includes(image));
+          if (images.length > 0) {
+            say(`Loading the Docker images that it asks for: ${images.join(", ")}…`);
+            await sendImages(name, images);
+            unlisted.push(...images);
+            continue;
+          }
           const missing = missingArtifacts(await inside(name, JOB_LOGS))
             .filter((artifact) => !known.includes(artifact));
-          if (missing.length === 0) throw new Error(failure(problem));
+          if (missing.length === 0) throw await failure(problem);
           say(`Downloading what XWiki did not find: ${missing.join(", ")}…`);
           for (const artifact of missing) await inside(name, DOWNLOAD, { args: [artifact] });
           known = [...known, ...missing];
         }
       }
+    }
+    if (unlisted.length > 0) {
+      say(`Add these to "images" in factory/config.json, or the functional tests of the runs fail: ${
+        unlisted.join(", ")}`);
     }
     say("Saving…");
     await inside(name, CLEAN);

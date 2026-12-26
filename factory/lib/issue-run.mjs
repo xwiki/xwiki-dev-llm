@@ -66,7 +66,7 @@ import { TRY_ANSWER, hideCode, picturesTried, problemWithTry, tryPrompt } from "
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
-import { hasTemplate, templateName } from "./template.mjs";
+import { chooseJava, hasTemplate, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
   CLOSE_ANSWER, ON_TRIAGE, askFields, attachToIssue, changesToResolve, correctIssue, createIssue, createVersion,
@@ -146,7 +146,9 @@ async function prepare(name, { folder, url, plugin = true, pullRequest, small = 
     if (!ok) throw new Error(`The sandbox is not isolated: ${open.join(", ")}`);
     for (const rule of pullRequest ? hidePullRequest(name, pullRequest) : []) await sbx(rule);
     if (plugin) await sendPlugin(name);
-    return await sendCommits(name, folder, url);
+    const head = await sendCommits(name, folder, url);
+    await chooseJava(name);
+    return head;
   } catch (error) {
     await removeSandbox(name).catch(() => {});
     throw error;
