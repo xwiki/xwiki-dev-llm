@@ -1,6 +1,6 @@
 ## What to look for: architecture to improve
 
-Where the code is cut in the wrong place: a change that should be made once has to follow several classes, a class that callers can only use by knowing what is inside it, a class or a component that only passes calls on, an extension point that nothing varies across, a module that needs another one's internals, logic that no test can reach without building half of XWiki around it. Duplicated or unused code is another kind of search: leave it out, unless it comes from such a cut.
+Where the code is cut in the wrong place: a change that should be made once has to follow several classes, a class or a page that does several unrelated things, a class that callers can only use by knowing what is inside it, a class or a component that only passes calls on, an extension point that nothing varies across, a module that needs another one's internals, Java logic that no test can reach without building half of XWiki around it. Duplicated or unused code, and logic in a wiki page, are another kind of search: leave it out, unless it comes from such a cut.
 
 Judge with the questions of `kb/architecture/module-design.md` in the plugin's knowledge base, and with what it says of components, modules and backward compatibility. That file keeps a review of a change to what the change adds: here, the person asked for the whole extension, so apply its questions everywhere.
 
