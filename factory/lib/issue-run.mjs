@@ -927,7 +927,6 @@ async function prove({ term, record, config }, outside) {
     term.say("\nRun the same command to try again.");
   }
   await record.save();
-  if (choice === "e") await assign({ term, record, back: true }, outside);
   return choice === "e" ? 0 : 3;
 }
 
@@ -964,10 +963,7 @@ async function agreeOnPlan({ term, record, config }, outside) {
       return 3;
     }
     await record.save();
-    if (choice === "r") {
-      await assign({ term, record, back: true }, outside);
-      return 0;
-    }
+    if (choice === "r") return 0;
   }
   return undefined;
 }
@@ -2100,6 +2096,19 @@ function keepingAnswers(term, record, { onAnswer }) {
     } };
 }
 
+/** The record of `key`; undefined when there is none or it is damaged, which must not keep it from being set aside. */
+const readable = async (key, root) => existsSync(join(root, "runs", key))
+  ? openRecord(key, root).catch(() => undefined) : undefined;
+
+/** Sets the run on `key` aside for good. The issue is nobody's again, unless its pull request is there. */
+export async function setAside(key, say, outside = world) {
+  await withLock(async () => {
+    const record = await readable(key, outside.root);
+    if (record && !record.data.publish?.url) await assign({ term: { say }, record, back: true }, outside);
+    await archiveRecord(key, outside.root);
+  }, outside.root, join("runs", `${key}.lock`));
+}
+
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. With `careful`, it asks before the
  * first work that costs something, unless the operator has answered it before that. Resolves to the exit code: 0 when
@@ -2114,9 +2123,15 @@ export async function runIssue(key, given, { restart = false, careful = false, p
     // What the factory proposes counts once the operator accepts it.
     const problem = proposed ? undefined : await tooMany(key, config.maxUnderWay, outer.root);
     if (problem) throw new Error(problem);
+    // The new run answers for the issue that the previous one took.
+    const { assigned } = restart ? (await readable(key, outer.root))?.data ?? {} : {};
     if (restart) await archiveRecord(key, outer.root);
     const record = await openRecord(key, outer.root);
     const { data } = record;
+    if (assigned) {
+      data.assigned = assigned;
+      await record.save();
+    }
     data.operator ??= await outer.operator();
     // Kept now: what the factory proposes must not count as what the operator started.
     if (proposed) {
@@ -2151,6 +2166,8 @@ export async function runIssue(key, given, { restart = false, careful = false, p
       }
     };
     const code = await work();
+    // Closing the issue in JIRA chose who has it.
+    if (data.outcome?.state === "refused" && !data.outcome.closed) await assign({ term, record, back: true }, outside);
     // What the board tells the operator, until they have seen it.
     if (!wasOver && finished(data)) {
       data.endedAt = new Date(outer.now()).toISOString();

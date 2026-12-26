@@ -40,7 +40,7 @@ function keep(key, data) {
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
 async function open({ learn, told = [], intake, issues = [], searches = [] } = {}) {
   const outside = {
-    now: Date.now, root, operator: async () => "Op", jiraUser: async () => undefined,
+    now: Date.now, root, operator: async () => "Op", jiraUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake,
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),

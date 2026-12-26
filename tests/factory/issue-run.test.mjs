@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { runIssue } from "../../factory/lib/issue-run.mjs";
+import { runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
 const KEY = "BLOG-272";
@@ -97,7 +97,7 @@ const TO_FILL = { fields: ["documentation", "releaseNotes"].map((field) =>
 const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"), "utf8"));
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
-function play({ sessions = [], answers = [], issue = {}, pullRequests = [], mentions = [], me, config = {},
+function play({ sessions = [], answers = [], issue = {}, pullRequests = [], mentions = [], me, assignFails, config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], unnamed = [], reviews = ["a"], edits = "",
   comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
@@ -146,6 +146,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       types: ["Bug"], priorities: ["Major"] }),
     canCorrect: () => token, whoAmI: async () => "op",
     correctIssue: async (key, changes) => {
+      if (assignFails && changes[0].field === "assignee") throw new Error("JIRA answered 403");
       if (changes.length === 1 && changes[0].field === "assignee") return void seen.assigned.push(changes[0].to);
       if (unwritten.length > 0) throw new Error(unwritten.shift());
       seen.corrected.push(...changes.map(({ field }) => field));
@@ -887,6 +888,11 @@ test("a discussion can change the verdict, and the operator then decides on the 
     answers: ["a", "t", "Is it?", "q"] });
   assert.equal(await back.go({ restart: true }), 3);
   assert.equal(saved().outcome, undefined);
+  // The issue was assigned to them when they accepted it.
+  const refused = play({ me: "vmassol", sessions: [{ answer: TO_CORRECT }, { answer: taken }],
+    answers: ["a", "t", "Is it?", "r", "No"] });
+  assert.equal(await refused.go({ restart: true }), 0);
+  assert.deepEqual(refused.seen.assigned.at(-1), []);
 });
 
 test("a discussion that fails leaves the Triage as it was", async () => {
@@ -1193,6 +1199,32 @@ test("the issue is assigned to the operator once accepted, and to nobody when th
     assert.deepEqual(other.seen.assigned, []);
     rmSync(join(root, "runs"), { recursive: true });
   }
+});
+
+test("an issue that the factory assigned is nobody's again however its run ends without a fix", async () => {
+  const sessions = () => [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
+  // Started again, then refused: the new run finds the issue assigned to the operator.
+  const first = play({ sessions: sessions(), answers: ["a", "q"] });
+  await first.go();
+  assert.equal(saved().assigned, "op");
+  const again = play({ sessions: sessions(), answers: ["r", "Too much"], issue: { assignee: "op" }, me: "op" });
+  assert.equal(await again.go({ restart: true }), 0);
+  assert.deepEqual([again.seen.assigned, saved().assigned], [[[]], undefined]);
+  rmSync(join(root, "runs"), { recursive: true });
+  // Taken off the board.
+  await play({ sessions: sessions(), answers: ["a", "q"] }).go();
+  const gone = play({});
+  await setAside(KEY, () => {}, gone.outside);
+  assert.deepEqual(gone.seen.assigned, [[]]);
+  assert.equal(existsSync(join(root, "runs", KEY)), false);
+});
+
+test("a JIRA that refuses the assignee does not stop the run", async () => {
+  const { seen, go } = play({ sessions: [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }],
+    answers: ["a", "q"], assignFails: true });
+  assert.equal(await go(), 3);
+  assert.equal(seen.prompts.length, 3);
+  assert.equal(saved().assigned, undefined);
 });
 
 test("a high-risk change is written only once its plan is approved", async () => {
