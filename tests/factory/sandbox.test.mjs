@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { run } from "../../factory/lib/sbx.mjs";
+import { pipe, run } from "../../factory/lib/sbx.mjs";
 import {
   CHECKOUT, applyPatch, createSandbox, sendCommits, sendPatch, takePatch,
 } from "../../factory/lib/sandbox.mjs";
@@ -16,10 +16,19 @@ let project;
 const git = (cwd, ...args) => execFileSync("git",
   ["-c", "user.name=a", "-c", "user.email=a@example.org", "-c", "commit.gpgsign=false", ...args], { cwd }).toString();
 
+/** The home folder of the sandbox `name`. */
+const homeOf = (name) => {
+  const home = join(root, "homes", name);
+  mkdirSync(home, { recursive: true });
+  return home;
+};
+
 /** Runs the sandbox's scripts here, with `<root>/<name>` as the checkout: the scripts are what is tested. */
 const local = (program, args, options) => program === "sbx"
-  ? run("bash", args.slice(4).map((arg) => arg === CHECKOUT ? join(root, args[2]) : arg), options)
+  ? run("bash", args.slice(4).map((arg) => arg === CHECKOUT ? join(root, args[2]) : arg),
+    { ...options, env: { HOME: homeOf(args[2]) } })
   : run(program, args, options);
+const send = (from, [, , , name, ...script]) => pipe(from, ["env", `HOME=${homeOf(name)}`, ...script]);
 
 before(async () => {
   root = mkdtempSync(join(tmpdir(), "factory-sandbox-"));
@@ -40,7 +49,7 @@ before(async () => {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 test("commits go in without the untracked files", async () => {
-  const head = await sendCommits("in", project, URL, local);
+  const head = await sendCommits("in", project, URL, local, send);
   assert.equal(git(join(root, "in"), "rev-parse", "HEAD").trim(), head);
   assert.equal(git(join(root, "in"), "remote", "get-url", "origin").trim(), URL);
   assert.equal(existsSync(join(root, "in", ".env")), false);
@@ -48,9 +57,35 @@ test("commits go in without the untracked files", async () => {
   assert.equal(git(join(root, "in"), "show", "--no-patch", "--format=%s", "app-1.0").trim(), "Release");
 });
 
+test("only what the template lacks is sent, with the same result", async () => {
+  const sent = [];
+  const watched = (program, args, options) => {
+    if (args.includes("bundle")) sent.push(args.at(-1));
+    return local(program, args, options);
+  };
+  const titles = (name) => git(join(root, name), "log", "--format=%s", "--tags", "HEAD").trim().split("\n").sort();
+  const never = async () => assert.fail("the history is there");
+  try {
+    execFileSync("git", ["clone", "--quiet", "--bare", project, join(homeOf("same"), "history")]);
+    execFileSync("git", ["clone", "--quiet", "--bare", project, join(homeOf("later"), "history")]);
+    // The template is as recent as the checkout: git would refuse to bundle nothing.
+    await sendCommits("same", project, URL, watched, never);
+    assert.deepEqual([titles("same"), sent], [["Release", "Start"], []]);
+    git(project, "commit", "--quiet", "--allow-empty", "-m", "Later");
+    git(project, "tag", "app-2.0");
+    const head = await sendCommits("later", project, URL, watched, never);
+    assert.equal(git(join(root, "later"), "rev-parse", "HEAD", "app-2.0").trim(), `${head}\n${head}`);
+    assert.deepEqual([titles("later"), sent], [["Later", "Release", "Start"], ["--stdin"]]);
+    assert.equal(git(join(root, "later"), "remote", "get-url", "origin").trim(), URL);
+  } finally {
+    git(project, "tag", "-d", "app-2.0");
+    git(project, "reset", "--quiet", "--hard", "HEAD~1");
+  }
+});
+
 test("the patch holds committed, uncommitted, new and binary files, and applies elsewhere", async () => {
-  const base = await sendCommits("work", project, URL, local);
-  await sendCommits("checks", project, URL, local);
+  const base = await sendCommits("work", project, URL, local, send);
+  await sendCommits("checks", project, URL, local, send);
   const work = join(root, "work");
   assert.equal((await takePatch("work", base, project, local)).patch.length, 0);
   writeFileSync(join(work, "pom.xml"), "<project>1</project>\n");
@@ -75,7 +110,7 @@ test("the patch holds committed, uncommitted, new and binary files, and applies 
 });
 
 test("a patch with a new or changed symbolic link is refused", async () => {
-  const base = await sendCommits("links", project, URL, local);
+  const base = await sendCommits("links", project, URL, local, send);
   const links = join(root, "links");
   symlinkSync("/etc/passwd", join(links, "added"));
   await assert.rejects(takePatch("links", base, project, local), /symbolic link/);

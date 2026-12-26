@@ -125,7 +125,6 @@ test("the repository of an issue is the one whose root pom.xml names its project
       ["xwiki-contrib/figure", "xwiki-contrib/figure"]);
     assert.equal(searches, 1);
     await assert.rejects(find("NONE-1"), /No repository of xwiki or xwiki-contrib names the project NONE/);
-    await assert.rejects(find("XWIKI-1", { notYet: { XWIKI: "too long" } }), /issues of XWIKI: too long/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

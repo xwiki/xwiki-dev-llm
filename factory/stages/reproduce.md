@@ -10,7 +10,7 @@ What must hold:
 - Only files under `src/test/` change, and a `pom.xml` when a test needs a dependency. Extend an existing test class when one fits. Delete nothing, and leave alone an existing test that expects today's wrong result: name it in `laterChanges`.
 - It is a unit or page test. Tests that need a browser cannot run here.
 
-Load the `xwiki-test-guidelines` and `xwiki-build` skills first. Source `~/env.sh` before running Maven, and build with `-am`: the modules of this repository are not in the local Maven repository. Run your test and see it fail before you answer. The factory then runs it again elsewhere, with the module's other tests and Checkstyle, and tells you if something does not hold. Do not commit.
+Load the `xwiki-test-guidelines` and `xwiki-build` skills first. Source `~/env.sh` before running Maven, and build as `~/build.md` says. Run your test and see it fail before you answer. The factory then runs it again elsewhere, with the module's other tests and Checkstyle, and tells you if something does not hold. Do not commit.
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If the bug no longer happens or no test can show it, set `outcome` to `not reproducible`, and undo your changes.
 

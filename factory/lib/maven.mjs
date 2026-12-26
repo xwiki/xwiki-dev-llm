@@ -58,11 +58,13 @@ export function readCoverage(output) {
 /**
  * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
  * and the results in the `reports` of `surefire` or `failsafe`, those of `module` alone when it is given. The
- * functional tests look for the modules under test in the local Maven repository, hence `install`.
+ * functional tests look for the modules under test in the local Maven repository, hence `install`. A sandbox has the
+ * time zone of this machine, unlike the containers that these tests start, which some of them do not expect.
  */
 export async function maven(name, folder, args, reports, runner, module) {
   const { code, stdout } = await execIn(name, `
     . "$HOME/env.sh"
+    export TZ=UTC
     cd "$1"
     shift
     if [ -s "$HOME/left-out" ]; then

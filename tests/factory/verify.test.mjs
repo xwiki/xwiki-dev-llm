@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
-  addedTests, checkNewTests, functionalContent, modulesOf, olderClasses, problemWithBuild, problemWithFix,
-  problemWithNames, raisedRisk, releasedContent, testFiles, verify,
+  addedTests, checkNewTests, functionalContent, judgeDependents, judgeFunctional, olderClasses, problemWithBuild,
+  problemWithFix, problemWithNames, raisedRisk, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -106,13 +106,6 @@ test("the files can raise the tier, whatever the session says", () => {
   assert.equal(risk([known], ANSWER.tier, ["api"]), "migration");
 });
 
-test("the modules built are the closest ones with a pom, without those of the functional tests", () => {
-  const poms = ["pom.xml", "ui/pom.xml", "api/pom.xml"];
-  const exists = (path) => poms.includes(path);
-  assert.deepEqual(modulesOf([PROOF, PAGE, change(IT), change("api/pom.xml")], exists), ["api", "ui"]);
-  assert.deepEqual(modulesOf([PAGE, change("pom.xml")], exists), ["."]);
-});
-
 const passed = (method) => ({ class: "a.ManagePageTest", method, state: "passed", type: "", message: "" });
 const WANTED = [{ class: "a.ManagePageTest", method: "delete" }];
 
@@ -132,18 +125,27 @@ test("a build counts only when it passes, with the proof of the bug among its te
 test("a red functional test is tried twice, and the second result is told apart", async () => {
   let output = "log";
   let leftOut = "";
+  let code = 0;
+  let testModules = [];
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
     const read = [];
+    const downloads = [];
     const runner = async (program, args) => {
       if (args[5].startsWith("tail")) return { code: 0, stdout: Buffer.from(leftOut), stderr: "" };
-      if (!args[5].includes("mvn")) read.push(args.slice(7).join(" "));
-      if (args[5].includes("mvn")) builds.push(args.slice(7).join(" "));
-      return { code: 0, stdout: Buffer.from(args[5].includes("mvn") ? output : reports.shift()), stderr: "" };
+      if (/dependency:get|_remote\.repositories|jobs\/status/.test(args[5])) {
+        if (args.length > 7) downloads.push(args.slice(7).join(" "));
+        return { code: 0, stdout: Buffer.from(""), stderr: "" };
+      }
+      const isBuild = args[5].includes("mvn");
+      (isBuild ? builds : read).push(args.slice(7).join(" "));
+      return { code: args.some((arg) => arg.startsWith("-Dit.test")) ? code : 0,
+        stdout: Buffer.from(isBuild ? output : reports.shift()), stderr: "" };
     };
-    const options = { modules: ["ui"], proofTests: WANTED, functionalTests: ANSWER.functionalTests, say: () => {} };
-    return { builds, read, ...await verify("box", options, runner) };
+    const options = { modules: ["ui"], proofTests: WANTED, functionalTests: ANSWER.functionalTests, say: () => {},
+      testModules };
+    return { builds, read, downloads, ...await verify("box", options, runner) };
   };
   const red = '<testcase name="t" classname="a.IT"><failure message="m" type="t"></failure></testcase>';
   const green = '<testcase name="t" classname="a.IT"/>';
@@ -155,6 +157,12 @@ test("a red functional test is tried twice, and the second result is told apart"
   assert.deepEqual(good.read.map((args) => args.split(" ").slice(-2)),
     [["surefire", "*"], ["failsafe", "./blog-test/blog-test-docker"]]);
   assert.match((await play(red, green)).checks[1], /on the second try only/);
+  // The page objects that a fix changes are in no snapshot, and only their own build checks their code.
+  testModules = ["objects"];
+  const changed = await play("", green);
+  assert.match(changed.builds[1], /-pl objects .*-DskipTests$/);
+  assert.match(changed.builds[2], /-Dit\.test=.* -Dxwiki\.checkstyle\.skip=true .*-Dxwiki\.spoon\.skip=true/);
+  testModules = [];
   leftOut = "a/HTTPTest.java#proxy\n";
   output = "Unmeasured: Link Checker\n[WARNING] Rule violated for bundle Link Checker: 0.6, not 0.7\n";
   assert.match((await play(green)).checks[1], /Coverage not checked without them: Link Checker\.$/);
@@ -165,8 +173,20 @@ test("a red functional test is tried twice, and the second result is told apart"
   assert.match((await play(green)).checks[1], /^Not run, as they fail in a sandbox .*: a\.HTTPTest#proxy\.$/);
   leftOut = "";
   const bad = await play(red, red);
-  assert.match(bad.problem, /twice\. Tests fail/);
-  assert.equal(bad.builds.length, 3);
+  assert.deepEqual([bad.problem, bad.builds.length], [undefined, 3]);
+  assert.match(bad.red[0].problem, /twice\. Tests fail/);
+  // It is only the fault of a change that touches none of it when it passes without the change.
+  assert.match(judgeFunctional(bad.red, [[]]).problem, /^Functional test AllIT\$NestedBlogCategoriesIT, twice/);
+  assert.match(judgeFunctional(bad.red, [["a.IT#t: other"]]).checks[0],
+    /0 tests pass\. These fail without .*: a\.IT#t\.$/);
+  // When XWiki does not start without the change, for whatever reason, there is nothing to compare with.
+  const unsure = judgeFunctional(bad.red, [["a.IT#: Timeout"]]);
+  assert.deepEqual([unsure.problem, unsure.notRun], [undefined, ["AllIT$NestedBlogCategoriesIT"]]);
+  const stops = [{ ...bad.red[0], tests: ["a.IT#: NullPointerException"] }];
+  assert.match(judgeFunctional(stops, [["a.IT#t: m"]]).problem, /twice/);
+  testModules = ["objects"];
+  assert.match((await play("", red, red)).problem, /twice\. Tests fail/);
+  testModules = [];
   // When nothing ran, a second try would be the same.
   output = "[ERROR] No tests were executed!  (Set -DfailIfNoTests=false to ignore this error.)";
   const none = await play("");
@@ -175,16 +195,67 @@ test("a red functional test is tried twice, and the second result is told apart"
   // A missing Docker image says nothing about the fix.
   output = 'InternalServerErrorException: Status 500: {"message":"unknown: failed to resolve reference '
     + '\\"docker.io/testcontainers/ryuk:0.6.0\\": 403 Forbidden"}';
-  const { problem, builds, checks, notRun } = await play(red);
+  // But a test that ran does, whatever the output says.
+  assert.match((await play(red, red)).red[0].problem, /twice/);
+  const stopped = '<testcase name="" classname="a.IT"><error message="m" type="t"></error></testcase>';
+  const { problem, builds, checks, notRun } = await play(stopped);
   assert.deepEqual([problem, builds.length, notRun], [undefined, 2, ["AllIT$NestedBlogCategoriesIT"]]);
   assert.match(checks[1], /could not run here: it needs the Docker image testcontainers\/ryuk:0\.6\.0, which/);
+  // Nor does what XWiki needs and that no earlier test downloaded, when no site has it.
+  output = "ArtifactResolutionException: The following artifacts could not be resolved: a.b:c:jar:1.0, "
+    + "d:e:jar:tests:2: Cannot access xwiki (https://nexus) in offline mode "
+    + "and the artifact a.b:c:jar:1.0 has not been downloaded";
+  output += "\nNo versions available for f:g:jar:[1,2) within specified range";
+  code = 1;
+  const away = await play(stopped, stopped);
+  assert.deepEqual([away.problem, away.builds.length], [undefined, 3]);
+  assert.deepEqual(away.downloads, ["f g [1,2)", "a.b:c:1.0:jar d:e:2:jar:tests"]);
+  assert.match(away.checks[1], /could not run here: it needs f:g:\[1,2\) and 2 more, which could not/);
+  code = 0;
   // Nor does a Docker that the test is too old for.
   output = "Could not find a valid Docker environment.\n\tUnixSocketClientProviderStrategy: failed with exception "
     + 'BadRequestException (Status 400: {"message":"client version 1.32 is too old"}\n)';
-  const old = await play(red);
+  const old = await play(stopped);
   assert.deepEqual([old.problem, old.builds.length], [undefined, 2]);
   assert.match(old.checks[1],
     /could not run here: its version of Testcontainers cannot use Docker.*1\.32 is too old\.$/);
+});
+
+test("the modules that use the change are built with it, or after it when modules are built alone", async () => {
+  const play = async (options, reports, code = 0) => {
+    const builds = [];
+    const runner = async (program, args) => {
+      if (args[5].startsWith("tail")) return { code: 0, stdout: Buffer.from(""), stderr: "" };
+      const isBuild = args[5].includes("mvn");
+      if (isBuild) builds.push(args.slice(8).join(" "));
+      return { code: isBuild && builds.length > 1 ? code : 0, stderr: "",
+        stdout: Buffer.from(isBuild ? "[ERROR] No symbol" : reports.shift()) };
+    };
+    return { builds, ...await verify("box", { modules: ["core"], proofTests: [], functionalTests: [], say: () => {},
+      dependents: { first: ["rest", "ui"], more: 3 }, ...options }, runner) };
+  };
+  const green = '<testcase name="t" classname="a.T"/>';
+  const red = '<testcase name="t" classname="a.T"><failure message="m" type="t"></failure></testcase>';
+  const together = await play({}, [green]);
+  assert.deepEqual(together.builds, ["-Plegacy,quality -pl core,rest,ui -am"]);
+  assert.match(together.checks[0], /with those of the 2 modules that use it directly, 3 others being left out\.$/);
+  const after = await play({ alone: true }, [green, green]);
+  assert.deepEqual(after.builds, ["-Plegacy,quality -pl core",
+    "-Plegacy -fae -nsu -Dmaven.test.failure.ignore=true -pl rest,ui"]);
+  assert.match(after.checks[1], /1 unit tests pass in the 2 modules/);
+  const broken = await play({ alone: true }, [green, red]);
+  assert.deepEqual([broken.problem, broken.used.red], [undefined, ["a.T#t: t m"]]);
+  assert.equal((await play({ alone: true }, [green, ""], 1)).used.fails, "[ERROR] No symbol");
+});
+
+test("a change is only blamed for what passes without it", () => {
+  const judge = (after, before) => judgeDependents({ red: [], ...after }, { red: [], ...before });
+  assert.match(judge({ red: ["a.T#t: t m", "a.T#old: t m"] }, { red: ["a.T#old: t other"] }).problem,
+    /fail with it:\na\.T#t: t m$/);
+  assert.match(judge({ red: ["a.T#old: t m"] }, { red: ["a.T#old: t other"] }).check,
+    /without the change too: a\.T#old/);
+  assert.match(judge({ fails: "[ERROR] No symbol" }, {}).problem, /no longer build:\n\[ERROR\] No symbol/);
+  assert.match(judge({ fails: "[ERROR] a" }, { fails: "[ERROR] a" }).check, /without the change either/);
 });
 
 test("a pipe fails when either side does", async () => {
