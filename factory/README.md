@@ -25,7 +25,9 @@ node factory/factory.mjs
 
 A board opens in your browser, with every issue in the column of its stage and those that wait for you on top. Type an issue's key to start it. Click a card for its page: each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons. A notification tells you when one needs you.
 
-Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a discussion, on the issue or on [the fix](#review-the-fix), come at once. The others wait for their turn, for you or for their pull request. A Triage goes first, then the issue that is nearest to its end. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
+**The factory also suggests issues.** While it runs, it looks in JIRA every hour for new bugs that nobody has, in the projects of `config.json`, and gives each one a Triage. *Suggest issues* does the same with some of the backlog, starting with those that people voted for. A suggested issue then waits for your decision, whatever its risk, and only counts as under way once you accept it. At most three wait at once, so nothing is spent on what nobody reads. `intake` in `config.json` sets this; without it, the factory only takes the issues you type.
+
+Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a discussion, on the issue or on [the fix](#review-the-fix), come at once. The others wait for their turn, for you or for their pull request. The Triage of an issue you started goes first, then the issue that is nearest to its end, and the suggested ones last. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
 
 `node factory/factory.mjs run BLOG-272` shows that issue alone. With `--terminal`, it asks in the terminal instead, with a letter for each answer.
 

@@ -71,7 +71,7 @@ const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "f
  * "done", "waiting" (for the operator), "stopped", "queued", "watching" (its pull request, or CI) or "running".
  */
 export function summary(data, { question, ended, phase, offer }) {
-  const { key, title, costUsd, outcome, publish, operator } = data;
+  const { key, title, costUsd, outcome, publish, operator, proposed } = data;
   const at = steps(data, "running")
     .find(({ state }) => !["done", "todo"].includes(state));
   let status = "running";
@@ -91,7 +91,8 @@ export function summary(data, { question, ended, phase, offer }) {
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
   return { key, title, costUsd, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
-    operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,
+    operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
+    column: COLUMNS[at?.id] ?? "pull", status, text,
     reason, closed: outcome?.closed, unseen: isUnseen(data),
     endedAt: data.endedAt,
     since: phase.since };
@@ -315,13 +316,14 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
 /**
  * Starts the pages, which only this machine can reach, and only with the secret in their address, which other pages of
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
- * operator types, and resolves to what is wrong with one; `report()` resolves to the past issues with their
+ * operator types, and resolves to what is wrong with one; `propose()` has the factory look for issues to take, and
+ * resolves to what it found; `report()` resolves to the past issues with their
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
  * in the last one when it is `over`. `learn()` has the factory review its past runs, `correct({ started, number })`
  * corrects what one of these reviews found, and `learned()` resolves to all they found. `log` prints in the terminal.
  */
-export async function openPages({ single, start, report, past, learn, correct, learned, log = console.log,
-  tell = notify, show = openBrowser } = {}) {
+export async function openPages({ single, start, propose, report, past, learn, correct, learned,
+  log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
@@ -329,7 +331,8 @@ export async function openPages({ single, start, report, past, learn, correct, l
 
   const send = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
-  const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now() });
+  const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
+    proposes: Boolean(propose) });
   const stateOf = (key) => ({ ...runs.get(key).state(), board: !single });
   const changed = (key) => {
     if (runs.has(key)) for (const client of showing(key)) send(client, "state", stateOf(key));
@@ -353,6 +356,10 @@ export async function openPages({ single, start, report, past, learn, correct, l
       const problem = await start(String(body.key ?? "").trim().toUpperCase());
       return response.writeHead(problem ? 400 : 204, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" })
         .end(problem);
+    }
+    if (name === "propose" && propose) {
+      const said = await propose();
+      return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(said);
     }
     if (name === "seen") {
       await runs.get(body.run)?.see();

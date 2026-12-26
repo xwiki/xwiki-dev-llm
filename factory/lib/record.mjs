@@ -136,18 +136,27 @@ export async function keptRuns(root) {
   }).sort();
 }
 
+/** The kept runs, each with whether it is over, and whether the factory proposed it and the operator did not decide. */
+const statesOf = async (root) => Promise.all((await keptRuns(root)).map(async (name) => {
+  const { outcome, publish, proposed } = await readFile(join(root, "runs", name, "run.json"), "utf8").then(JSON.parse)
+    .catch(() => ({}));
+  return { name, over: outcome?.state === "refused" || Boolean(publish?.ended), open: Boolean(proposed) && !outcome };
+}));
+
+/** The issues that the factory proposed and that the operator did not decide on. */
+export const undecided = async (root = factoryRoot()) =>
+  (await statesOf(root)).filter(({ open }) => open).map(({ name }) => name);
+
 /**
  * Why no run can start on `key`: as many issues as `most` are under way, and each one takes the operator's attention
- * until it is merged. Undefined when it can, or when it is under way itself.
+ * until it is merged. Undefined when it can, or when it is under way itself. One that the factory proposed counts once
+ * the operator accepts it, which they are about to do when `accepting`.
  */
-export async function tooMany(key, most, root = factoryRoot()) {
+export async function tooMany(key, most, root = factoryRoot(), { accepting = false } = {}) {
   if (!most) return undefined;
-  const states = await Promise.all((await keptRuns(root)).map(async (name) => {
-    const { outcome, publish } = await readFile(join(root, "runs", name, "run.json"), "utf8").then(JSON.parse)
-      .catch(() => ({}));
-    return { name, over: outcome?.state === "refused" || Boolean(publish?.ended) };
-  }));
-  const going = states.filter(({ over }) => !over).map(({ name }) => name);
+  const states = await statesOf(root);
+  if (!accepting && states.some(({ name, open }) => open && name === key)) return undefined;
+  const going = states.filter(({ over, open }) => !over && !open).map(({ name }) => name);
   return going.length < most || going.includes(key) ? undefined
     : `${going.length} issues are under way (${going.join(", ")}), the most that the factory takes at once. Get one `
       + "merged, or take it off the board, before you start another.";

@@ -9,10 +9,15 @@ const line = [];
  * Whose turn comes first. Triage is short, and the operator may be waiting for its question. Then the nearer to its end
  * an issue is, the sooner it is done: otherwise each one waits behind all those that were started after it.
  */
-const ORDER = ["triage", "close", "respond", "publish", "show", "review", "fix", "plan", "reproduce"];
-/** Whose turn an issue takes to do `stage`: a fix that was sent back is as near to its end as what sent it. */
-export const turnOf = (stage, { reviewer, publish }) =>
-  stage !== "fix" ? stage : publish?.url ? "respond" : reviewer?.rounds > 0 ? "review" : stage;
+const ORDER = ["triage", "close", "respond", "publish", "show", "review", "fix", "plan", "reproduce", "proposed"];
+/**
+ * Whose turn an issue takes to do `stage`: a fix that was sent back is as near to its end as what sent it, and nobody
+ * waits for the Triage of an issue that the factory proposes.
+ */
+export const turnOf = (stage, { reviewer, publish, proposed }) => {
+  if (stage === "triage" && proposed) return "proposed";
+  return stage !== "fix" ? stage : publish?.url ? "respond" : reviewer?.rounds > 0 ? "review" : stage;
+};
 const rankOf = (stage) => (ORDER.includes(stage) ? ORDER.indexOf(stage) : ORDER.length);
 
 /**

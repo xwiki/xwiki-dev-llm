@@ -38,14 +38,18 @@ function keep(key, data) {
 }
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
-async function open({ learn, told = [] } = {}) {
+async function open({ learn, told = [], intake, issues = [], searches = [] } = {}) {
   const outside = {
     now: Date.now, root, operator: async () => "Op", jiraUser: async () => undefined,
     readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
-      allowedAccess: [], images: [], learn,
+      allowedAccess: [], images: [], learn, intake,
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
     openPullRequests: async () => [],
+    openIssues: async (search) => {
+      searches.push(search);
+      return issues.filter((key) => !search.known.includes(key));
+    },
     readProject: async () => ({ versions: [], components: [], types: [], priorities: [] }),
     checkout: async () => "url",
     sendRuns: async () => {},
@@ -184,12 +188,67 @@ test("a run open in another window is shown, and left alone", async () => {
   assert.equal(existsSync(folder("BLOG-1")), true);
 });
 
+const INTAKE = { everyMinutes: 60, most: 2, types: ["Bug"] };
+
+test("new issues get a Triage by themselves, as many as the operator can wait to read", async () => {
+  keep("BLOG-1.2026-12-23T18-04-44-003Z", {});
+  const searches = [];
+  await open({ intake: INTAKE, issues: ["BLOG-1", "BLOG-2", "BLOG-3", "BLOG-4"], searches });
+  // Either one can come first.
+  await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "queued,running");
+  assert.equal(searches[0].since, JSON.parse(readFileSync(join(root, "intake.json"), "utf8")).since);
+  assert.equal(saved("BLOG-2").proposed, "new");
+  assert.equal(await (await post("propose", {})).text(), "Decide first on BLOG-2, BLOG-3.");
+  await atWork();
+  sessions.shift()();
+  await atWork();
+  sessions.shift()();
+});
+
+test("an issue is suggested even when as many as allowed are under way", async () => {
+  const stopped = { respond: { stopped: true }, publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] } };
+  for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) keep(key, stopped);
+  await open({ intake: INTAKE, issues: ["BLOG-1", "BLOG-4"] });
+  await board("BLOG-1 stopped, BLOG-2 stopped, BLOG-3 stopped, BLOG-4 running");
+  await atWork();
+  assert.equal(saved("BLOG-4").proposed, "new");
+  sessions.shift()();
+});
+
+test("the operator can have some of the backlog looked at", async () => {
+  keep("BLOG-1", { proposed: "new", stages: { triage: TRIAGED } });
+  const searches = [];
+  await open({ intake: INTAKE, searches });
+  await board("BLOG-1 waiting");
+  await first("board", (data) => data.proposes && data.runs[0].proposed);
+  assert.match(await (await post("propose", {})).text(), /There is no other open issue/);
+  assert.deepEqual(searches.map(({ since }) => Boolean(since)), [true, false]);
+});
+
+test("an issue that the factory suggests counts once it is accepted", async () => {
+  const stopped = { respond: { stopped: true }, publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] } };
+  for (const key of ["BLOG-1", "BLOG-2"]) keep(key, stopped);
+  keep("BLOG-3", { proposed: "new", stages: { triage: TRIAGED } });
+  keep("BLOG-4", { proposed: "new", stages: { triage: TRIAGED } });
+  await open();
+  const answer = async (key, passes, choice) => {
+    const { question } = await first("state", (state) => state.question && passes(state.question), key);
+    await post("answer", { run: key, id: question.id, choice });
+  };
+  await answer("BLOG-3", ({ title }) => /may the factory take/.test(title), "a");
+  await first("state", ({ outcome }) => outcome?.state === "accepted", "BLOG-3");
+  await answer("BLOG-4", ({ title }) => /may the factory take/.test(title), "a");
+  await answer("BLOG-4", ({ title }) => /3 issues are under way/.test(title), "q");
+  await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-4").status === "stopped");
+  assert.equal(saved("BLOG-4").outcome, undefined);
+});
+
 test("the board has what others may see, and nothing else", () => {
   const data = { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", stages: { triage: { result: {} } },
     outcome: { state: "accepted" }, review: { comments: "private" } };
   const phase = { text: "Reproduce: Claude is working…", since: 5 };
   assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
-    operatorMs: 0, answers: 0,
+    operatorMs: 0, answers: 0, proposed: false,
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5,
     reason: undefined, closed: undefined,
     unseen: false, endedAt: undefined });

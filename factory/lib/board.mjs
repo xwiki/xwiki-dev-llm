@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { correctFinding, whyNot } from "./correct.mjs";
 import { runIssue, world } from "./issue-run.mjs";
+import { toPropose } from "./intake.mjs";
 import { isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
@@ -14,7 +15,7 @@ import { notify } from "./terminal.mjs";
 export async function openBoard(options = {}, outside = world) {
   const { root } = outside;
   const config = await outside.readConfig();
-  const { repositories, maxUnderWay, learn: limits } = config;
+  const { repositories, maxUnderWay, learn: limits, intake } = config;
   const active = new Set();
 
   let learning = false;
@@ -112,7 +113,26 @@ export async function openBoard(options = {}, outside = world) {
     return undefined;
   };
 
+  let looking = false;
+  /** Has a Triage look at new issues, or at some of the backlog. Resolves to what it does, for the operator. */
+  const propose = async ({ backlog = false } = {}) => {
+    if (looking) return "The factory is looking already.";
+    looking = true;
+    try {
+      const { keys, full } = await toPropose({ root, projects: Object.keys(repositories), limits: intake, backlog },
+        outside);
+      for (const key of keys) go(key, { proposed: backlog ? "backlog" : "new" });
+      if (keys.length > 0) return `Reading ${keys.join(", ")}. Each one then waits for your decision.`;
+      return full ? `Decide first on ${full.join(", ")}.` : "There is no other open issue that nobody has.";
+    } catch (error) {
+      return `The issues could not be read: ${error.message}`;
+    } finally {
+      looking = false;
+    }
+  };
+
   const pages = await openPages({ ...options, start,
+    ...intake && { propose: () => propose({ backlog: true }) },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       const found = await learned(root, limits);
       for (const one of found.done.flatMap(({ findings }) => findings)) {
@@ -142,5 +162,11 @@ export async function openBoard(options = {}, outside = world) {
       stop(page, error);
     }
   }
-  return pages;
+  if (!intake) return pages;
+  propose();
+  const timer = setInterval(propose, intake.everyMinutes * 60_000);
+  return { ...pages, close: () => {
+    clearInterval(timer);
+    return pages.close();
+  } };
 }

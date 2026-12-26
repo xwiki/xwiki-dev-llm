@@ -28,6 +28,11 @@
     "activeMinutes": 180
   },
   "maxUnderWay": 5,
+  "intake": {
+    "everyMinutes": 60,
+    "most": 3,
+    "types": ["Bug"]
+  },
   "oneDecision": {
     "codeLines": 40
   },
