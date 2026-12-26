@@ -248,6 +248,63 @@ test("the modules that use the change are built with it, or after it when module
   assert.equal((await play({ alone: true }, [green, ""], 1)).used.fails, "[ERROR] No symbol");
 });
 
+const RED_SCRIPT = "[ERROR]  FAIL  src/a.test.ts > A > old > one\n[ERROR] AssertionError: expected 1 to be 2\n"
+  + "[INFO]  Test Files  1 failed (1)\n";
+
+/** Runs verify() on modules made with Node.js, whose builds exit with `codes` and print `outputs`. */
+async function playScripts(options, codes, outputs = []) {
+  const builds = [];
+  const runner = async (program, args) => {
+    const isBuild = args[5].includes("mvn");
+    if (isBuild) builds.push(`${args[5].includes("mvn clean package") ? "package " : ""}${args.slice(8).join(" ")}`);
+    return { code: isBuild ? codes.shift() : 0, stderr: "", stdout: Buffer.from(isBuild ? outputs.shift() ?? "" : "") };
+  };
+  return { builds, ...await verify("box", { modules: ["web"], proofTests: [], functionalTests: [], say: () => {},
+    alone: true, scripts: { packages: ["node", "ui"], only: true }, ...options }, runner) };
+}
+
+test("the JavaScript packages of others are built first, and a module of them needs no Java test", async () => {
+  const green = await playScripts({}, [0, 0]);
+  assert.deepEqual([green.problem, green.builds], [undefined, ["package node,ui", "-Plegacy,quality -pl web"]]);
+  assert.match(green.checks[0], /^Build, quality checks and the JavaScript tests pass\.$/);
+  const broken = await playScripts({}, [1],
+    ["[INFO] src/a.ts(3,4): error TS2307: Cannot find module 'b'.\n[ERROR] $ tsc"]);
+  assert.equal(broken.problem,
+    "The JavaScript packages do not build:\nsrc/a.ts(3,4): error TS2307: Cannot find module 'b'.");
+  const other = await playScripts({ scripts: { packages: [], only: false } }, [0]);
+  assert.equal(other.problem, "No test ran.");
+});
+
+test("the JavaScript tests that only a report names are read from it", async () => {
+  const runner = async (program, args) => {
+    const isBuild = args[5].includes("mvn");
+    const report = args[5].startsWith("cat") && args.at(-1) === "/p/target/unit-tests.xml";
+    return { code: isBuild ? 1 : 0, stderr: "", stdout: Buffer.from(isBuild
+      ? "[INFO] JUNIT report written to /p/target/unit-tests.xml\n[ERROR] Failed tasks:\n"
+      : report ? '<testcase classname="src/a.test.ts" name="A &gt; b"><failure message="not 2" type="E"></failure>'
+        + "</testcase>"
+        + '<testcase classname="src/a.test.ts" name="A &gt; c"/>' : "") };
+  };
+  const { problem, redScripts } = await verify("box", { modules: ["web"], proofTests: [], functionalTests: [],
+    say: () => {}, alone: true, scripts: { packages: [], only: true } }, runner);
+  assert.deepEqual(redScripts, ["src/a.test.ts > A > b"]);
+  assert.equal(problem, "JavaScript tests fail:\n FAIL  src/a.test.ts > A > b\nnot 2");
+});
+
+test("a JavaScript test that fails without the change too does not stop the other checks", async () => {
+  const red = await playScripts({}, [0, 1], ["", RED_SCRIPT]);
+  assert.deepEqual(red.redScripts, ["src/a.test.ts > A > old > one"]);
+  assert.match(red.problem, /^JavaScript tests fail:\n FAIL .*\nAssertionError: expected 1 to be 2/);
+  const known = await playScripts({ knownRed: red.redScripts }, [0, 1, 0], ["", RED_SCRIPT]);
+  assert.equal(known.problem, undefined);
+  assert.match(known.builds[2], /-DskipTests/);
+  assert.match(known.checks[0], /fail without the change too: src\/a\.test\.ts > A > old > one\.$/);
+  const unclean = await playScripts({ knownRed: red.redScripts }, [0, 1, 1],
+    ["", RED_SCRIPT, "  3:4  error  Unused  x"]);
+  assert.equal(unclean.problem, "The build fails:\n  3:4  error  Unused  x");
+  assert.match((await playScripts({ knownRed: ["another"] }, [0, 1], ["", RED_SCRIPT])).problem, /tests fail/);
+});
+
 test("a change is only blamed for what passes without it", () => {
   const judge = (after, before) => judgeDependents({ red: [], ...after }, { red: [], ...before });
   assert.match(judge({ red: ["a.T#t: t m", "a.T#old: t m"] }, { red: ["a.T#old: t other"] }).problem,

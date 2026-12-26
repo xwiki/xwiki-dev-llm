@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import {
-  dependentsOf, modulesOf, only, readModules, runningWith, testModulesOf, weaving,
+  dependentsOf, modulesOf, only, packagesFor, readModules, runningWith, testModulesOf, weaving,
 } from "../../factory/lib/modules.mjs";
 
 const change = (path) => ({ path, status: "M" });
@@ -36,6 +36,16 @@ test("an XWiki runs a change with the legacy module of it, the pages of the same
     ["far/ui", module("far", "xar", "api")], ["old/api", { ...module("old", "jar", "api"), weaves: ["api"] }]]);
   assert.deepEqual(runningWith(["repo/api"], known), [".", "repo", "old", "repo/api", "old/api", "repo/ui"]);
   assert.deepEqual(runningWith(["far/ui"], known), [".", "far", "far/ui"]);
+});
+
+test("the JavaScript packages that a module is built from are built before it", () => {
+  const module = (id, node, ...uses) => ({ id, node, uses, weaves: [] });
+  const known = new Map([["a/node", module("node", true, "core")], ["a/core", module("core", false)],
+    ["a/ui", module("ui", true, "node", "core")], ["a/web", module("web", true, "ui")],
+    ["a/war", module("war", false, "web")]]);
+  assert.deepEqual(packagesFor(["a/web"], known), ["a/node", "a/ui"]);
+  assert.deepEqual(packagesFor(["a/web", "a/node"], known), ["a/node", "a/ui"]);
+  assert.deepEqual(packagesFor(["a/war", "a/node"], known), []);
 });
 
 let folder;

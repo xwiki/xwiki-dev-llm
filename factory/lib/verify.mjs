@@ -2,7 +2,7 @@
 import { stillMarked } from "./conflict.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { isHigh } from "./plan.mjs";
-import { MODULE, isOf, maven, named } from "./maven.mjs";
+import { MODULE, buildPackages, failedScripts, isOf, maven, named, scriptErrors } from "./maven.mjs";
 import { missingArtifacts, missingRanges, withDownloads } from "./offline.mjs";
 import { isFunctional, only } from "./modules.mjs";
 import { execIn, run } from "./sbx.mjs";
@@ -231,12 +231,16 @@ export async function checkNewTests(name, { tests, modules, guards, alone }, run
 }
 
 const failed = ({ state }) => state === "failed" || state === "error";
-const errorsOf = (output) => output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 40).join("\n");
+const errorsOf = (output) => scriptErrors(output)
+  || output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 40).join("\n");
 
 const describe = (result) => `${named(result)}: ${result.type} ${result.message}`;
 
-/** What is wrong with a build where everything must pass; undefined when nothing is. */
-export function problemWithBuild({ code, reports, output, uncovered = [] }, wanted) {
+/**
+ * What is wrong with a build where everything must pass; undefined when nothing is. One of `scripts` alone, the modules
+ * made with Node.js, reports no test: it fails when one does.
+ */
+export function problemWithBuild({ code, reports, output, uncovered = [] }, wanted, scripts = false) {
   const red = reports.filter(failed);
   if (red.length > 0) {
     const cause = red.some(({ state }) => state === "error") && output.match(/^Caused by: .*$/gm)?.at(-1);
@@ -249,7 +253,7 @@ export function problemWithBuild({ code, reports, output, uncovered = [] }, want
   const passed = reports.filter(({ state }) => state === "passed");
   const absent = wanted.filter((test) => !passed.some((result) => isOf(test, result)));
   if (absent.length > 0) return `These did not run: ${absent.map(named).join(", ")}`;
-  return passed.length === 0 ? "No test ran." : undefined;
+  return passed.length === 0 && !scripts ? "No test ran." : undefined;
 }
 
 /**
@@ -338,6 +342,14 @@ export async function redWithout(name, { red, alone, say }, runner = run) {
   return { log, without };
 }
 
+/** The JavaScript tests of `modules` that fail in the sandbox `name`, without the change: `{ log, without }`. */
+export async function scriptsWithout(name, modules, scripts, runner = run) {
+  const first = scripts.packages.length > 0 ? await buildPackages(name, CHECKOUT, scripts.packages, runner)
+    : { output: "" };
+  const { output } = await maven(name, CHECKOUT, ["-Plegacy", "-fae", ...only(modules, true)], "surefire", runner);
+  return { log: `${first.output}\n${output}`, without: failedScripts(output) };
+}
+
 /**
  * Judges the functional tests that are `red` with the change by what fails `without` it, in the same order. `notRun`
  * are those that nothing can be said of: XWiki did not start without the change, for what may be another reason.
@@ -370,10 +382,12 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
  * says so. `notRun` are the functional tests that say nothing about the fix, as they could not run here.
  * `dependents`, from dependentsOf(), are built too: with the `modules`, or, when these are built `alone`, at the end,
  * in which case `used` has what buildDependents() says when something is wrong there. `red` are the functional tests
- * that fail and that the change did not touch: whether they are its fault is only known by a run without it.
+ * that fail and that the change did not touch: whether they are its fault is only known by a run without it. `scripts`
+ * comes from scriptModules(): its packages are built first. When JavaScript tests fail that are not `knownRed`, to fail
+ * without the change too, `redScripts` are their names.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say, alone = false,
-  testModules = [], dependents = { first: [], more: 0 } }, runner = run) {
+  testModules = [], dependents = { first: [], more: 0 }, scripts, knownRed = [] }, runner = run) {
   const checks = [];
   const notRun = [];
   const unsure = [];
@@ -385,12 +399,32 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   };
   const users = dependents.first.length > 0 && describeUsers(dependents);
   const target = only(alone || modules[0] === "." ? modules : [...modules, ...dependents.first], alone);
+  if (scripts?.packages.length > 0) {
+    say("Verify: the JavaScript packages that the modules are built from…");
+    const first = await buildPackages(name, CHECKOUT, scripts.packages, runner);
+    log += `\n===== JavaScript packages: ${scripts.packages.join(", ")} =====\n\n${first.output}`;
+    if (first.code !== 0) {
+      return { problem: `The JavaScript packages do not build:\n${errorsOf(first.output)}`, log, checks, notRun };
+    }
+  }
   say("Verify: build, unit tests and quality checks…");
-  const unit = await build(["-Plegacy,quality", ...target], "surefire");
-  const problem = problemWithBuild(unit, proofTests);
+  let unit = await build(["-Plegacy,quality", ...knownRed.length > 0 ? ["-fae"] : [], ...target], "surefire");
+  const redScripts = failedScripts(unit.output);
+  if (redScripts.length > 0 && redScripts.every((one) => knownRed.includes(one))) {
+    // They stopped the build of their modules before its last checks.
+    const { reports } = unit;
+    unit = { ...await build(["-Plegacy,quality", "-DskipTests", "-Dxwiki.jacoco.skip=true", ...target], "surefire"),
+      reports };
+    checks.push(`These JavaScript tests fail without the change too: ${redScripts.join(", ")}.`);
+  } else if (redScripts.length > 0) {
+    return { problem: `JavaScript tests fail:\n${errorsOf(unit.output)}`, redScripts, log, checks, notRun };
+  }
+  const problem = problemWithBuild(unit, proofTests, scripts?.only);
   if (problem) return { problem, log, checks, notRun };
-  checks.push(`Build, quality checks and ${unit.reports.length} unit tests pass${
-    proofTests.length > 0 ? ", the new ones included" : ""}${users && !alone ? `, with those of ${users}` : ""}.`);
+  const ran = scripts?.only ? `the ${redScripts.length > 0 ? "other " : ""}JavaScript tests`
+    : `${unit.reports.length} unit tests`;
+  checks.push(`Build, quality checks and ${ran} pass${proofTests.length > 0 ? ", the new ones included" : ""}${
+    users && !alone ? `, with those of ${users}` : ""}.`);
   // The first line is not a test.
   const { stdout: left } = await execIn(name, 'tail -n +2 "$HOME/left-out" 2>/dev/null || true', {}, runner);
   const unrun = left.toString().split("\n").filter(Boolean)

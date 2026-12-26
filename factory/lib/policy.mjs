@@ -7,6 +7,9 @@
 export const MAVEN_SITES = ["nexus.xwiki.org:443", "nexus-snapshots.xwiki.org:443", "repo.maven.apache.org:443",
   "repo1.maven.org:443"];
 
+/** Where the modules made with Node.js download their packages from. Read only, so that none can be published. */
+export const NPM_SITE = "registry.npmjs.org:443";
+
 const READ_ONLY = ["--method", "GET,HEAD", "--path", "/**"];
 
 /** The `sbx policy` arguments to read any site on `port`: research needs that. Only GET and HEAD pass. */
@@ -80,6 +83,7 @@ export function policyCommands(name, { web = true } = {}) {
     ...ACCOUNT_PATHS.flatMap((path) => [path, `${path}/**`])
       .map((path) => rule("deny", CLAUDE_API, "--method", "POST", "--path", path)),
     ...MAVEN_SITES.map((site) => rule("allow", site)),
+    rule("allow", NPM_SITE, ...READ_ONLY),
     ...web ? [["policy", ...readAnySite(443), "--sandbox", name]] : [],
   ];
 }

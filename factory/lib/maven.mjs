@@ -55,6 +55,47 @@ export function readCoverage(output) {
   return { unmeasured, uncovered };
 }
 
+const MARK = /^\[(?:ERROR|INFO|WARNING)\] ?/;
+
+/** The JavaScript tests that failed, from the output of a build: each by its file and its name. */
+export const failedScripts = (output) => [...new Set(output.split("\n").map((line) => line.replace(MARK, ""))
+  .map((line) => /^\s*FAIL\s+(\S.*? > .*)$/.exec(line)?.[1] ?? /^\s+\[\w+\] › (.*?)[\s─]*$/.exec(line)?.[1])
+  .filter(Boolean))];
+
+/**
+ * The tests that failed in the JavaScript packages whose reports a build says that it wrote, as it prints those of the
+ * others: these packages show nothing else.
+ */
+async function scriptReports(name, output, runner) {
+  const files = [...output.matchAll(/JUNIT report written to (\/\S+\.xml)$/gm)].map(([, file]) => file);
+  if (files.length === 0) return "";
+  const { stdout } = await execIn(name, 'cat -- "$@"', { args: files }, runner);
+  return readReports(stdout.toString()).filter(({ state }) => state === "failed" || state === "error")
+    .map(({ class: file, method, message }) => `\n FAIL  ${file} > ${method}\n${message}`).join("\n");
+}
+
+/** What went wrong in the JavaScript packages, from the output of a build; empty when nothing says so. */
+export function scriptErrors(output) {
+  const lines = output.split("\n").map((line) => line.replace(MARK, ""));
+  const at = lines.findIndex((line) => /^\s*FAIL\s+\S.* > /.test(line));
+  return [...lines.filter((line) => /: error TS\d+: |^\s+\d+:\d+\s+error\s/.test(line)),
+    ...at < 0 ? failedScripts(output) : lines.slice(at, at + 40)].slice(0, 40).join("\n");
+}
+
+/**
+ * Builds the JavaScript packages that the modules `first`, from packagesFor(), have for others. They are used from
+ * their folders, so nothing is installed, and their own checks wait for a build of these modules.
+ */
+export async function buildPackages(name, folder, first, runner) {
+  const { code, stdout } = await execIn(name, `
+    . "$HOME/env.sh"
+    export TZ=UTC
+    cd "$1"
+    exec mvn clean package -B -ntp -Plegacy -DskipTests -Dxwiki.enforcer.skip=true -pl "$2"`,
+  { args: [folder, first.join(",")], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
+  return { code, output: stdout.toString() };
+}
+
 /**
  * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
  * and the results in the `reports` of `surefire` or `failsafe`, those of `module` alone when it is given. The
@@ -78,6 +119,7 @@ export async function maven(name, folder, args, reports, runner, module) {
     find . -path "$3/target/$2-reports/TEST-*.xml" -exec cat {} +`,
   { args: [folder, reports, module && module !== "." ? `./${module}` : module ?? "*"] }, runner);
   if (found.code !== 0) throw new Error(`The test reports could not be read: ${found.stderr.trim()}`);
-  const output = stdout.toString();
-  return { code, output, reports: readReports(found.stdout.toString()), ...readCoverage(output) };
+  const printed = stdout.toString();
+  return { code, output: printed + await scriptReports(name, printed, runner),
+    reports: readReports(found.stdout.toString()), ...readCoverage(printed) };
 }
