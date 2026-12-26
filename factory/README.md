@@ -96,7 +96,9 @@ The factory reads the pull request, without Claude, until it is merged or closed
 - **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then you publish it as one more commit.
 - **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. You see the evidence and the reply first.
 
-A build whose failing tests all fail on the main branch too is reported without a session. The factory cannot restart a build on Jenkins. After two corrections for red checks, or three for comments, it asks you before making another.
+**A conflict with the main branch** is solved the same way, before the pull request opens or while it is open. The factory merges the main branch into the fix, the session that wrote it solves what git could not, and the fix passes every check again: also that the bug still exists on the main branch without it. You then review it once more, and it goes out as a merge commit, which the final squash removes.
+
+A build whose failing tests all fail on the main branch too is reported without a session. The factory cannot restart a build on Jenkins. After two corrections for red checks, or three for comments or conflicts, it asks you before making another.
 
 Anyone can comment on a public pull request, so Claude reads only the comments of people who can commit there. You get the others as one list, and choose which ones it may read, if any; you can also ignore all of them for good. A committer's comment that quotes or answers one is in that list too, since it carries it. The pages of the pull request are closed to the sandbox, but a web search or another page could still show parts of them, so your review of each commit and reply remains the real protection. After five sessions that read what is new, the factory asks before each other one.
 

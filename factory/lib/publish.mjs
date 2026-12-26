@@ -93,7 +93,11 @@ export async function makeCommit({ checkout, fix, message, parent = "HEAD" }, ru
     await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: fix }, runner);
     const tree = await text(["write-tree"], { env });
     const signed = await text(["config", "--type=bool", "--default=false", "commit.gpgsign"]);
-    return await text(["commit-tree", ...signed === "true" ? ["-S"] : [], "-p", parent, "-F", "-", tree],
+    // The fix moved to a newer main branch since the parent: the commit is then also their merge.
+    const { code } = await runner("git", ["merge-base", "--is-ancestor", "HEAD", parent], { cwd: checkout });
+    if (code > 1) throw new Error("git could not compare the commit with the main branch");
+    const main = code === 1 ? ["-p", await text(["rev-parse", "HEAD"])] : [];
+    return await text(["commit-tree", ...signed === "true" ? ["-S"] : [], "-p", parent, ...main, "-F", "-", tree],
       { input: message });
   } finally {
     await rm(temporary, { recursive: true, force: true });
@@ -229,8 +233,8 @@ const replyFields = (data) => (data.respond?.replies ?? []).map(({ number, comme
 
 /**
  * Publishes the fix, or its next commit when the pull request is open, and the replies that go with it, once the
- * operator says so, or at once when they `agreed` to the texts already. Resolves to "sent", "later", or "back" to the
- * review.
+ * operator says so, or at once when they `agreed` to the texts already. Resolves to "sent", "later", "back" to the
+ * review, or "conflict" when the fix must first be merged with the main branch.
  */
 export async function askPublish({ term, record, repository, agreed = false }, outside) {
   const { data } = record;
@@ -260,12 +264,9 @@ export async function askPublish({ term, record, repository, agreed = false }, o
     await record.save();
   }
   const { base, problem } = await outside.checkBase({ checkout, commit: publish.commit });
-  if (problem && !previous) {
-    term.say(`\n${problem} Start the run again with --restart.`);
-    return "later";
-  }
-  // A pull request that is open can be corrected all the same: whoever merges it solves the conflict.
-  if (problem) term.say(`\n${problem} The commit goes out, but the conflict must be solved before the merge.`);
+  if (problem && !previous) return "conflict";
+  // A pull request that is open gets it all the same, with its replies: the conflict is solved next.
+  if (problem) term.say(`\n${problem} The commit goes out, and the factory solves the conflict next.`);
   if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous });
   else {
     const { url, problem: failed } = await outside.sendPullRequest({

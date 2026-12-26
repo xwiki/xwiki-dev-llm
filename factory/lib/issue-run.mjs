@@ -8,6 +8,7 @@ import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
+import { conflictItem, conflictText, mergeIntoMain, moveOnto } from "./conflict.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
 import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
@@ -162,6 +163,7 @@ export const world = {
   sendImages, checkRed, verify, problemWithNames, checkNewTests, comparePatches, limitPatch,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
+  mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles, attachToIssue,
@@ -414,9 +416,13 @@ async function fix({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
   const url = await outside.checkout(config.repositories[data.key.split("-")[0]], folder);
-  const proof = await readFile(record.path("reproduce.patch"));
   // After a review, the session starts from the reviewed fix, with what the operator changed in it.
   const { sent, sentPatch, previous } = data.review ?? {};
+  if (sent?.onto) {
+    await outside.moveOnto({ checkout: folder, onto: sent.onto.commit, from: record.path(sent.onto.proof),
+      proof: record.path("reproduce.patch") });
+  }
+  const proof = await readFile(record.path("reproduce.patch"));
   const start = sent ? await readFile(record.path(sentPatch)) : proof;
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const from = sent && fixSession(record);
@@ -433,14 +439,23 @@ async function fix({ term, record, config }, outside) {
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
-  /** Proves the bug again, on the unfixed code, when the file of its test changed. Resolves to the problem, if any. */
+  // The main branch may not have the bug any more.
+  let moved = Boolean(sent?.onto);
+  /**
+   * Proves the bug again, on the unfixed code, when that code or the file of its test changed. Resolves to the problem,
+   * if any.
+   */
   const proveAgain = async ({ base, patch, changes, round }) => {
     const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
-    term.step("Fix: checking that the changed test of the bug still fails without the fix…");
+    term.step("Fix: checking that the test of the bug still fails without the fix…");
     const { problem } = await inCleanSandbox({ record, folder, url, patch: tests, logName: `fix-red-${round}.log` },
       (clean) => outside.checkRed(clean, reproduced.tests,
         [...addedTests(changes, reproduced.tests), ...olderClasses(proven)]), outside);
-    if (problem) return `You changed the file of the Reproduce test, and it no longer proves the bug. ${problem}`;
+    if (problem) {
+      return `${moved ? "On the main branch as it is now, the Reproduce test"
+        : "You changed the file of the Reproduce test, and it"} no longer proves the bug. ${problem}`;
+    }
+    moved = false;
     await writeFile(record.path("reproduce.patch"), tests);
     proven = changes.filter(({ path }) => proven.some((file) => file.path === path));
     return undefined;
@@ -466,7 +481,7 @@ async function fix({ term, record, config }, outside) {
     }
     const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data) })
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes })
-      ?? (proofChanged(changes, proven) ? await proveAgain({ base, patch, changes, round }) : undefined);
+      ?? (moved || proofChanged(changes, proven) ? await proveAgain({ base, patch, changes, round }) : undefined);
     if (problem) return { problem };
     const hasPom = (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
     const tests = addedTests(changes, reproduced.tests);
@@ -1149,6 +1164,33 @@ async function publish({ term, record, config }, outside) {
   return askPublish({ term, record, repository, agreed }, outside);
 }
 
+/**
+ * Moves the fix to the main branch as it is now, and sends it back to the Fix stage to solve the conflicts, along with
+ * the other `items`. The checkout itself moves when that stage starts, so that a run stopped in between goes on.
+ */
+async function sendToMain({ term, record, items, more }, outside) {
+  const { data } = record;
+  const { review } = data;
+  term.step("Merging the main branch into the fix…");
+  const fix = await readFile(record.path("fix.patch"));
+  const { onto, patches: [patch, proof], ...found } = await outside.mergeIntoMain({ checkout: record.path("checkout"),
+    patches: [fix, await readFile(record.path("reproduce.patch"))] });
+  const file = `review-${review.round}-proof.patch`;
+  await writeFile(record.path(file), proof);
+  // The operator's copy still holds the fix as it was.
+  review.operatorPatch = `review-${review.round}-before.patch`;
+  await writeFile(record.path(review.operatorPatch), fix);
+  // What the reviewer reads next is compared with a fix for the same main branch.
+  if (data.reviewer) {
+    data.reviewer.rounds = 0;
+    if (data.reviewer.last) data.reviewer.last = `review-${review.round}.patch`;
+  }
+  delete review.approved;
+  delete data.seen;
+  await sendBack(record, patch, { more, onto: { commit: onto, proof: file },
+    items: items.map((item) => item.kind === "conflict" ? { ...item, ...conflictText(found) } : item) });
+}
+
 /** The session that judges what came up on the pull request, with the fix at hand. */
 async function judge({ term, record, config }, outside) {
   const { data } = record;
@@ -1237,7 +1279,7 @@ async function respond({ term, record, config }, outside) {
     .map(({ number, decision, reply, id, author, body, thread }) =>
       ({ number, fixed: decision === "fix", draft: reply ?? "", comment: { id, author, body, thread } }));
   // Kept for the lessons, without the words of anyone who cannot commit, nor of a session that read them.
-  state.corrected = [...state.corrected ?? [], ...toFix.filter(({ outsider }) => !outsider)
+  state.corrected = [...state.corrected ?? [], ...toFix.filter(({ kind, outsider }) => kind !== "conflict" && !outsider)
     .map(({ kind, title, body, url }) => ({ kind, title, body, url }))];
   state.handled.push(...items.map(({ id }) => id));
   state.last = items.map(({ number, kind, title, url, decision, why, evidence }) =>
@@ -1252,6 +1294,10 @@ async function respond({ term, record, config }, outside) {
   state.correcting = true;
   delete review.approved;
   if (more) review.asked = [...review.asked ?? [], { comments: "", edits: "", more: `On the pull request: ${more}` }];
+  if (toFix.some(({ kind }) => kind === "conflict")) {
+    await sendToMain({ term, record, items: toFix, more }, outside);
+    return "fix";
+  }
   if (data.reviewer) data.reviewer.rounds = 0;
   delete data.seen;
   await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more });
@@ -1321,6 +1367,13 @@ async function repair({ term, record, config }, outside) {
     }
     if (decision === "approved") {
       decision = await publish({ term, record, config }, outside);
+      if (decision === "conflict") {
+        await term.tell(`${data.key}: the main branch changed, and the fix conflicts with it. The factory solves it, `
+          + "then shows it to you again");
+        await sendToMain({ term, record, items: [{ number: 1, ...conflictItem({ base: "the main branch" }) }] },
+          outside);
+        continue;
+      }
       if (decision === "back") {
         delete data.review.approved;
         await record.save();
@@ -1423,7 +1476,14 @@ async function watch({ term, record, config }, outside) {
         return 3;
       }
       const news = findNews({ checks, comments }, state);
-      if (news.red.length + news.comments.length > 0) {
+      const id = `conflict-${head}`;
+      // GitHub can be late: only git says whether there is one now.
+      const conflicts = pull.conflict && !state.handled.includes(id)
+        && (await outside.checkBase({ checkout: record.path("checkout"), commit: head })
+          .catch(({ message }) => show(`Watching the pull request: the main branch could not be read (${
+            oneLine(message)})`, undefined, "unread")))?.problem;
+      const conflict = conflicts ? [conflictItem({ id, base })] : [];
+      if (news.red.length + news.comments.length + conflict.length > 0) {
         if (mayMerge(data)) {
           // They agreed to the merge without knowing this.
           delete data.review.approved.merge;
@@ -1442,7 +1502,7 @@ async function watch({ term, record, config }, outside) {
           return news.red.map((check) => ({ ...check, explained: { tests: [], everywhere: false, summary } }));
         });
         if (red) {
-          state.items = toItems({ red, comments: news.comments });
+          state.items = toItems({ red, comments: news.comments, conflict });
           await record.save();
           return undefined;
         }
