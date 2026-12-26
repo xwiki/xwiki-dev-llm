@@ -6,7 +6,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { notesOf } from "./notes.mjs";
-import { finished, keptRuns, withLock } from "./record.mjs";
+import { finished, keptRuns, pullRequestsOf, withLock } from "./record.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
 import { stageRules } from "./writing.mjs";
@@ -33,8 +33,7 @@ export const LEARN_ANSWER = object({ findings: { type: "array", maxItems: 5, ite
   evidence: text(1500),
   where: { type: "string", enum: ["rules", "program", "knowledge"] },
   stage: { type: "string", enum: ["", "triage", "reproduce", "plan", "fix", "discuss", "review", "show", "try",
-    "publish",
-    "respond", "close"] },
+    "publish", "respond", "close", "follow"] },
   change: text(1000),
   proof: text(600),
 }) } });
@@ -146,12 +145,19 @@ export async function isDue(root, { every } = {}) {
   return Boolean(every) && !reviews[0]?.stopped && (await toReview(root, reviews)).length >= every;
 }
 
-/** Runs `action` with a folder that has what the sessions read of the runs on `keys`. */
+/** The pull requests of the runs on `keys`, which a session on these runs must not read. */
+export const pullRequestsOn = async (root, keys) => (await Promise.all(keys.map(async (key) =>
+  pullRequestsOf(JSON.parse(await readFile(join(root, "runs", key, "run.json"), "utf8")))))).flat();
+
+/**
+ * Runs `action` with a folder that has what the sessions read of the runs on `keys`, and the pull requests of these
+ * runs, to hide.
+ */
 export async function copyRuns(root, keys, action) {
   const copies = await mkdtemp(join(tmpdir(), "factory-learn-"));
   try {
     for (const key of keys) await writeRun(root, key, copies);
-    return await action(copies);
+    return await action(copies, await pullRequestsOn(root, keys));
   } finally {
     await rm(copies, { recursive: true, force: true });
   }
@@ -162,14 +168,14 @@ export const withReviews = (root, action) => withLock(action, root, join("review
 
 /**
  * Runs a session on the code in `checkout`, with the runs in `copies` if any, after `before(name)`, and resolves to its
- * `answer` and its `log`. It is
- * asked again, `limits.rounds` times in all, when `problemWith(answer, { name, base })` says why, from the sandbox
- * `name` made at the commit `base`. Its cost is added to `costs.costUsd`.
+ * `answer` and its `log`. It cannot read the pull requests in `hide`. It is asked again, `limits.rounds` times in all,
+ * when `problemWith(answer, { name, base })` says why, from the sandbox `name` made at the commit `base`. Its cost is
+ * added to `costs.costUsd`.
  */
 export async function askSession(
-  { costs, folder, copies, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith,
+  { costs, folder, copies, hide, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith,
     name = "factory-learn", small = true, before }, outside) {
-  const base = await outside.prepare(name, { folder: checkout, url, small });
+  const base = await outside.prepare(name, { folder: checkout, url, small, hide });
   try {
     if (copies) await outside.sendRuns(name, copies);
     await before?.(name);
@@ -218,8 +224,8 @@ export async function reviewRuns({ root, limits }, outside) {
     try {
       const url = await outside.checkout(FACTORY, checkout);
       const keys = runs.map(({ key }) => key);
-      review.findings = await copyRuns(root, keys, async (copies) => {
-        const context = { costs: review, folder, copies, checkout, url };
+      review.findings = await copyRuns(root, keys, async (copies, hide) => {
+        const context = { costs: review, folder, copies, hide, checkout, url };
         const { answer: { findings } } = await askSession({ ...context, limits: limits.read, file: "read",
           schema: LEARN_ANSWER, prompt: `${await stageRules("learn")}\n${asData({ issues: keys, known })}` }, outside);
         if (findings.length === 0) return [];

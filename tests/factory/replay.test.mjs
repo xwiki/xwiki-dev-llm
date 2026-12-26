@@ -54,9 +54,9 @@ async function again(finding, answers, data = {}) {
   const limits = { model: "m", budgetUsd: 2, minutes: 1 };
   const outside = {
     readProject: async () => ({ versions: ["1.0"] }), trackerUser: async () => "me", checkout: async () => "url",
-    prepare: async (_, { pullRequest }) => {
+    prepare: async (_, { hide }) => {
       seen.sandboxes += 1;
-      seen.hidden = pullRequest;
+      seen.hidden = hide;
     },
     removeSandbox: async () => {
       seen.sandboxes -= 1;
@@ -91,7 +91,7 @@ test("a stage is asked again with the changed rules, and judged without being to
   assert.equal(judge.resume, undefined);
   assert.match(judge.prompt, /It asks for a plugin[^]*"cause": "D"/);
   assert.doesNotMatch(judge.prompt, /Tell it to look|Changed/);
-  assert.deepEqual([costs.costUsd, hidden, said, patches], [2, "https://github.com/x/y/pull/1", ["session.txt"], []]);
+  assert.deepEqual([costs.costUsd, hidden, said, patches], [2, ["https://github.com/x/y/pull/1"], ["session.txt"], []]);
 });
 
 test("the Fix stage starts from the test of the bug, and what cannot be run again says why", async () => {

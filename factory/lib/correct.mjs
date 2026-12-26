@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { BACKLOG, KNOWLEDGE_ANSWER, factTexts, problemWithFact } from "./knowledge.mjs";
-import { FACTORY, askSession, asData, copyRuns, readReviews, withReviews } from "./learn.mjs";
+import { FACTORY, askSession, asData, copyRuns, pullRequestsOn, readReviews, withReviews } from "./learn.mjs";
 import { gh } from "./pull-request.mjs";
 import { modelName, quiet } from "./publish.mjs";
 import { REPLAYED, replay, writeRules } from "./replay.mjs";
@@ -31,10 +31,10 @@ const CLOSED =
 /** The same, in the lines of a file that has much else. */
 const OPENS = new RegExp("\\b(createSandbox|allowAccess|allowAlways|allowedAccess|checkIsolation|hidePullRequest"
   + "|prepare)\\b|\\b(web|plugin)\\s*[:=]");
-const HAS_SUCH_LINES = /^factory\/lib\/(issue-run|stage)\.mjs$/;
-/** What judges the work of the sessions. */
-const JUDGES = new RegExp("^factory/lib/(correct|issue-fields|issue-run|learn|maven|one-decision|plan|publish|reproduce"
-  + "|replay|respond|review|reviewer|stage|triage|verify)\\.mjs$");
+const HAS_SUCH_LINES = /^factory\/lib\/(correct|issue-run|learn|replay|stage)\.mjs$/;
+/** The program, whose files can all judge the work of the sessions or act on it, but for those that only show it. */
+const PROGRAM = /^factory\/lib\//;
+const ONLY_SHOWS = /^factory\/lib\/(live|notes|report|screens)\.mjs$/;
 
 /** The files that say what the session of `stage` is told. The last one is for every stage. */
 const rulesOf = (stage) => [`factory/stages/${stage}.md`, "factory/stages/writing.md"];
@@ -69,13 +69,13 @@ export function problemWithCorrection(changes, stage) {
 export function cautions(changes, stage) {
   const paths = (passes) => changes.filter(passes).map(({ path }) => `\`${path}\``).join(", ");
   const opens = paths(({ path }) => HAS_SUCH_LINES.test(path));
-  const judges = paths(({ path }) => JUDGES.test(path));
+  const judges = paths(({ path }) => PROGRAM.test(path) && !ONLY_SHOWS.test(path));
   const older = paths(({ path, removed }) => TESTS.test(path) && removed.some((line) => line.trim()));
   const rules = paths(({ path }) => path.startsWith("factory/stages/") && path !== rulesOf(stage)[0]);
   return [
     opens && `**It changes a file that also opens the sandboxes** (${opens}): check that they stay as closed.`,
-    judges && `**It changes how the factory judges its own work** (${judges}): check that it lets nothing more `
-      + "through.",
+    judges && `**It changes how the factory works, or judges its own work** (${judges}): check that it lets `
+      + "nothing more through.",
     older && `**It changes older tests** (${older}): check that they still test as much.`,
     rules && `**It changes what a session is told** (${rules}), beyond what was run again.`,
   ].filter(Boolean);
@@ -210,18 +210,19 @@ export async function correctFinding({ root, config, started, number }, outside)
           outside);
       };
       if (finding.where === "knowledge") {
-        correction.url = await proposeFact({ costs: correction, folder, checkout, url, limits, finding, id }, outside);
+        correction.url = await proposeFact({ costs: correction, folder, checkout, url, limits, finding, id,
+          hide: await pullRequestsOn(root, finding.issues) }, outside);
       }
       const without = stage && await again("without", "HEAD");
       if (without && without.again !== "yes") {
         throw new Error(`Nothing would prove a correction: run again on ${finding.issues[0]} as it is, the stage did `
           + `not make this error. ${without.why}`);
       }
-      correction.url ??= await copyRuns(root, finding.issues, async (copies) => {
+      correction.url ??= await copyRuns(root, finding.issues, async (copies, hide) => {
         let ready;
         let round = 0;
-        const { answer, log } = await askSession({ costs: correction, folder, copies, checkout, url, limits,
-          tools: TOOLS, file: "correct", schema: CORRECT_ANSWER,
+        const { answer, log } = await askSession({ costs: correction, folder, copies, hide, checkout, url,
+          limits, tools: TOOLS, file: "correct", schema: CORRECT_ANSWER,
           prompt: `${await stageRules("learn-correct")}\n${asData(finding)}`,
           problemWith: async (given, { name, base }) => {
             if (given.outcome === "blocked") return undefined;
@@ -284,9 +285,9 @@ const tellsWhere = (...texts) => texts.some((one) => one.includes(homedir()))
   ? `Leave out the operator's own folder, ${homedir()}: a pull request is public.` : undefined;
 
 /** Opens the pull request that adds a missing rule to those that the knowledge base will measure. */
-async function proposeFact({ costs, folder, checkout, url, limits, finding, id }, outside) {
+async function proposeFact({ costs, folder, hide, checkout, url, limits, finding, id }, outside) {
   const entries = JSON.parse(await readFile(join(checkout, BACKLOG), "utf8"));
-  const { answer, log } = await askSession({ costs, folder, checkout, url, limits, file: "knowledge",
+  const { answer, log } = await askSession({ costs, folder, checkout, url, limits, hide, file: "knowledge",
     schema: KNOWLEDGE_ANSWER, prompt: `${await stageRules("learn-knowledge")}\n${asData(finding)}`,
     problemWith: (given) => problemWithFact(given, entries)
       ?? (given.outcome === "done" ? tellsWhere(JSON.stringify(given)) : undefined) }, outside);

@@ -31,7 +31,9 @@ import { findRepository, foundRepositories } from "./projects.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { hidePullRequest } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
-import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
+import {
+  archiveRecord, checkKey, factoryRoot, finished, openRecord, pullRequestsOf, tooMany, withLock,
+} from "./record.mjs";
 import {
   REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
@@ -132,9 +134,11 @@ export async function checkout(repository, target) {
 /**
  * Creates the sandbox of a stage, proves that it is isolated, and only then puts anything in it. Resolves to the
  * commit it has. `plugin` is false for one that runs checks and no session: it cannot read the web either.
- * `pullRequest` is the address of the one to hide. A `small` one leaves room for another that works.
+ * `hide` has the addresses of the pull requests that a session must not read, as anyone can comment there: who opens
+ * the web to one says which, or that there is none. A `small` one leaves room for another that works.
  */
-async function prepare(name, { folder, url, plugin = true, pullRequest, small = false }) {
+export async function prepare(name, { folder, url, plugin = true, hide, small = false }) {
+  if (plugin && !hide) throw new Error("Which pull requests to hide from the session was not said");
   const [, repository] = /^https:\/\/github\.com\/(.+?)(?:\.git)?$/.exec(url);
   const own = await templateName(repository);
   // The common one is enough to read the code of a repository that was never built here.
@@ -151,7 +155,7 @@ async function prepare(name, { folder, url, plugin = true, pullRequest, small = 
     const open = findings.filter(({ state, accepted }) => state !== "closed" && !accepted).map(({ route }) => route);
     if (!control) throw new Error("The isolation check could not see its own server");
     if (!ok) throw new Error(`The sandbox is not isolated: ${open.join(", ")}`);
-    for (const rule of pullRequest ? hidePullRequest(name, pullRequest) : []) await sbx(rule);
+    for (const rule of (hide ?? []).flatMap((one) => hidePullRequest(name, one))) await sbx(rule);
     if (plugin) {
       await sendPlugin(name);
       await sayHowToBuild(name, isLarge(await readConfig(), repository));
@@ -210,7 +214,7 @@ export const world = {
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
 async function inSandbox(name, { record, config, folder, url, small }, action, outside) {
-  const base = await outside.prepare(name, { folder, url, small, pullRequest: record.data.publish?.url });
+  const base = await outside.prepare(name, { folder, url, small, hide: pullRequestsOf(record.data) });
   try {
     for (const entry of [...config.allowedAccess, ...record.data.allowed]) await outside.allowAccess(name, entry);
     // Those of the isolation check, which are not the stage's.
@@ -1151,7 +1155,7 @@ async function show({ term, record, config, of, visible }, outside) {
       await outside.takeRefusals(name);
       const looked = !visible ? { answer: NOTHING_TO_SHOW } : await stageSession({
         term, record, config, id: "show", label: "Screenshots", name, schema: SHOW_ANSWER, tools: READ_TOOLS,
-        prompt: await showPrompt({ issue, fix: fixed, version, ...data.seen }),
+        prompt: await showPrompt({ issue, fix: fixed, version, ...data.pictured }),
         check: async (answer) => {
           if (answer.outcome === "blocked") return undefined;
           const pictures = answer.outcome === "done" ? await outside.takePictures(name, picturesOf(answer.views)) : {};
@@ -1181,7 +1185,7 @@ async function show({ term, record, config, of, visible }, outside) {
   return { answer: NOTHING_TO_SHOW, of };
 }
 
-const mayGoBack = ({ seen }, { stages }) => (seen?.rounds ?? 0) < stages.show.rounds;
+const mayGoBack = ({ pictured }, { stages }) => (pictured?.rounds ?? 0) < stages.show.rounds;
 
 /**
  * The Manual test stage, in the sandbox `name` where the two XWikis run. As for the pictures, what goes wrong here
@@ -1191,7 +1195,7 @@ async function tryFix({ term, record, config, name, of, fix, issue, sites }, out
   const { data } = record;
   const { answer: last } = data.stages.try?.result ?? {};
   const state = data.stages.try = { attempts: (data.stages.try?.attempts ?? 0) + 1, refusals: [] };
-  const { told = [], replies = [] } = data.seen ?? {};
+  const { told = [], replies = [] } = data.pictured ?? {};
   const earlier = last && { tried: last.checks, sawWrong: told, authorSays: replies };
   term.step(`${data.key}  ${oneLine(data.title)}\nManual test: preparing…`);
   let result;
@@ -1225,14 +1229,14 @@ async function showAlone({ term, record, config }, outside) {
   if (!await takeShots({ term, record, config }, outside)) return "stopped";
   const { wrong } = shown(data) ?? { wrong: [] };
   const { result } = data.stages.show ?? {};
-  const seen = data.seen ??= { rounds: 0, told: [] };
+  const pictured = data.pictured ??= { rounds: 0, told: [] };
   // One that is `sent` already is for a fix whose released files did not change since: its author says why.
   if (wrong.length === 0 || result.sent || !mayGoBack(data, config)) return "ready";
   term.step("Screenshots: something looks wrong with the fix, so it goes back…");
   for (const one of wrong) term.item(one);
-  seen.rounds += 1;
-  seen.told = wrong;
-  delete seen.replies;
+  pictured.rounds += 1;
+  pictured.told = wrong;
+  delete pictured.replies;
   result.sent = true;
   data.review ??= { round: 1, comments: "" };
   await sendBack(record, await readFile(record.path("fix.patch")), { seen: wrong });
@@ -1377,7 +1381,7 @@ async function sendToMain({ term, record, items, more }, outside) {
     if (data.reviewer.last) data.reviewer.last = `review-${review.round}.patch`;
   }
   delete review.approved;
-  delete data.seen;
+  delete data.pictured;
   await sendBack(record, patch, { more, onto: { commit: onto, proof: file },
     items: items.map((item) => item.kind === "conflict" ? { ...item, ...conflictText(found) } : item) });
 }
@@ -1490,7 +1494,7 @@ async function respond({ term, record, config }, outside) {
     return "fix";
   }
   if (data.reviewer) data.reviewer.rounds = 0;
-  delete data.seen;
+  delete data.pictured;
   await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more });
   // The operator's copy holds this fix: nothing in it is unsent.
   review.operatorPatch = review.sentPatch;
@@ -1521,7 +1525,7 @@ async function repair({ term, record, config }, outside) {
     }
     keepAnswers(data.respond, data.stages.fix.result.answer);
     // The reviewer can send the fix back before the next pictures, and the author then answers something else.
-    if (data.seen) data.seen.replies ??= data.stages.fix.result.answer.replies;
+    if (data.pictured) data.pictured.replies ??= data.stages.fix.result.answer.replies;
     await record.save();
     if (!data.review?.approved) {
       let verdict = await reviewAlone({ term, record, config }, outside);
