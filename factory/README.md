@@ -25,7 +25,7 @@ node factory/factory.mjs
 
 A board opens in your browser, with every issue in the column of its stage and those that wait for you on top. Type an issue's key to start it. Click a card for its page: each step of the run, what Claude and the builds are doing at this moment, and the questions as buttons. A notification tells you when one needs you.
 
-Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a discussion, on the issue or on [the fix](#review-the-fix), come at once. The others wait for their turn, for you or for their pull request. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
+Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a discussion, on the issue or on [the fix](#review-the-fix), come at once. The others wait for their turn, for you or for their pull request. A Triage goes first, then the issue that is nearest to its end. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
 
 `node factory/factory.mjs run BLOG-272` shows that issue alone. With `--terminal`, it asks in the terminal instead, with a letter for each answer.
 
