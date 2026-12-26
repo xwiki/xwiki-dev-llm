@@ -1262,6 +1262,16 @@ test("a test that catches nothing, or comes without a mistake, goes back to its 
     verified: [{ problem: "Tests fail: a.B", checks: [], log: "" }] }), /Without your mistake: Tests fail/);
 });
 
+test("an issue that only asks for tests never needs a plan", async () => {
+  const risky = { level: "high", kinds: ["ui"], why: "It is about the UI" };
+  const { seen, go } = play({ files: WITH_MISTAKE, answers: ["a"], reviews: ["s", "Rename it", "a"],
+    sessions: [{ answer: { ...FOR_TESTS, tier: risky } }, { answer: FOR_TESTS }, { answer: REPRODUCED },
+      { answer: { ...FIXED, tier: risky } }], fixes: [[{ ...NEW_TEST[0], id: "renamed" }]], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[1], /its `tier` is `low`, without `kinds`/);
+  assert.equal(saved().stages.plan, undefined);
+});
+
 test("a test sent back for a correction must still catch the mistake, and changes nothing else", async () => {
   const back = { files: WITH_MISTAKE, answers: ["a"], reviews: ["s", "Rename it", "a"] };
   const { seen, go } = play({ ...back, sessions: [{ answer: FOR_TESTS }, { answer: REPRODUCED }, { answer: FIXED }],

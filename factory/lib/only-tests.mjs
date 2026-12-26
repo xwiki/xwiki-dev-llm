@@ -2,6 +2,7 @@
 // makes a deliberate mistake in the code, which no test catches so far. That code then stands for the "unfixed" one:
 // the new tests must fail there, alone, and everything must pass without the mistake, which goes nowhere else.
 import { asData } from "./learn.mjs";
+import { isHigh } from "./plan.mjs";
 import { stageRules } from "./writing.mjs";
 
 /** The file of the run that has the mistake. */
@@ -13,6 +14,11 @@ export const CAUGHT = "With a deliberate mistake in the code, each new test fail
 
 /** Whether the issue of the run asks for tests only, as the Triage says. */
 export const onlyTests = ({ stages }) => stages?.triage?.result?.answer?.work === "test";
+
+/** Why the Triage cannot say so of an issue of this `tier`; undefined when it can. */
+export const problemWithWork = (work, tier) => work === "test" && isHigh(tier)
+  ? "An issue that only asks for tests changes no other code: its `tier` is `low`, without `kinds`. When other code "
+    + "must change, `work` is `bug`." : undefined;
 
 const isTest = ({ path }) => /(^|\/)src\/test\//.test(path) || /(^|\/)pom\.xml$/.test(path);
 

@@ -8,7 +8,7 @@ import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { commitOf, openTitles } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
 import {
-  CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithMistake, splitMistake,
+  CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithMistake, problemWithWork, splitMistake,
 } from "./only-tests.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
@@ -264,8 +264,8 @@ async function askTriageSession({ term, record, config, name, issue, project, me
   const result = await stageSession({
     term, record, config, id: "triage", label: talking ? "Discussion" : "Triage", name, prompt, schema: TRIAGE_ANSWER,
     tools: READ_TOOLS, from, quiet: talking,
-    check: ({ closing, reply }) => {
-      const problem = problemWithResolving(closing, project, me)
+    check: ({ closing, reply, work, tier }) => {
+      const problem = problemWithResolving(closing, project, me) ?? problemWithWork(work, tier)
         ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined);
       return problem && { problem };
     },
@@ -518,12 +518,13 @@ async function fix({ term, record, config }, outside) {
       reopenPlan(data, risk);
       return { stop: `It needs a plan that you approve. ${risk.why}` };
     };
-    if (answer.outcome === "cannot" && !allowed && !isHigh(answer.tier)) {
+    if (answer.outcome === "cannot" && !allowed && (onlyTests(data) || !isHigh(answer.tier))) {
       return { stop: `It could not be fixed: ${answer.problem}` };
     }
     const { patch, changes } = await outside.takePatch(name, base, folder);
     await writeFile(record.path("fix.patch"), patch);
-    const raised = raisedRisk({ changes, answer, allowed });
+    // There is no code to plan: problemWithFix() refuses any other change.
+    const raised = onlyTests(data) ? undefined : raisedRisk({ changes, answer, allowed });
     if (raised) {
       const cannot = notTaken(raised.kinds);
       return cannot ? { stop: `${cannot} ${raised.why}` } : replan(raised);
@@ -563,10 +564,10 @@ async function fix({ term, record, config }, outside) {
           { modules: modulesOf(changes, hasPom), proofTests: reproduced.tests, functionalTests, say: term.step });
       }, outside);
     if (!result.problem && !result.notRun?.length) data.functional = { of };
+    const earlier = ({ select }) =>
+      `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
     return { ...result, checks: [onlyTests(data) ? CAUGHT : without.check, ...result.checks,
-      ...known ? answer.functionalTests.map(({ select }) => `Functional test ${select} passed on an earlier version of this fix: only unit `
-        + "tests changed since.") : []]
-      .filter(Boolean) };
+      ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
