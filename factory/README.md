@@ -153,7 +153,7 @@ The factory never opens such a pull request without your click. The project's [A
 
 ## When a stage needs a site that is closed
 
-`sbx` records each request it refuses, outside the sandbox, so a stage can neither hide nor invent one. At the end of the stage you are asked about each site: allow for this run, always allow, or refuse. Only the methods that were refused are opened. A stage that cannot go on without the site then continues where it was.
+`sbx` records each request it refuses, outside the sandbox, so a stage can neither hide nor invent one. When a stage cannot go on without a site, or says that it needs it, you are asked: allow for this run, always allow, or refuse. A site that it did without is only listed in *What failed in the sessions*, such as the one to which `npm install` sends the list of its packages. Only the methods that were refused are opened. A stage that cannot go on without the site then continues where it was.
 
 *Always allow* adds the site to `allowedAccess` in `config.json`: commit it so that others can review it. Your machine, its network and Claude's own sites are never offered. Requests that Chrome makes by itself are only recorded.
 
