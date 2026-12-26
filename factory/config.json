@@ -61,6 +61,19 @@
       "minutes": 15
     }
   },
+  "care": {
+    "most": 5,
+    "read": {
+      "model": "opus",
+      "budgetUsd": 8,
+      "minutes": 60
+    },
+    "check": {
+      "model": "opus",
+      "budgetUsd": 5,
+      "minutes": 45
+    }
+  },
   "stages": {
     "triage": {
       "model": "opus",

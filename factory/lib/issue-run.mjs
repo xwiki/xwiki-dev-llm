@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
+import { commitOf, openTitles } from "./care.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
@@ -174,7 +175,7 @@ export const world = {
   operator,
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles, attachToIssue,
   jiraUser, keepJiraUser, readProject, correctIssue, whoAmI, canCorrect: () => Boolean(process.env.JIRA_API_TOKEN),
-  openIssues, readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
+  commitOf, openTitles, openIssues, readClosing, createIssue, createVersion, readLanding, checkBranch, sendRuns,
   isOpen, proveCorrection, replay, writeRules,
 };
 

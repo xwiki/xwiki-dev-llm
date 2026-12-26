@@ -1,0 +1,215 @@
+// Care runs: a session looks for one kind of problem in a whole extension, with a proof of each, and another one tries
+// to refute them. Nothing changes in the extension: the operator reads what is left, and has an issue created for what
+// is worth it, which then goes through the factory as any other.
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { NEW_ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
+import { CHECK_ANSWER, asData, askSession, problemWithChecks } from "./learn.mjs";
+import { takeTurn } from "./queue.mjs";
+import { checkKey, withLock } from "./record.mjs";
+import { git } from "./sandbox.mjs";
+import { run } from "./sbx.mjs";
+import { PICTURE as PICTURE_NAME, keepPictures } from "./show.mjs";
+import { oneLine } from "./terminal.mjs";
+import { brief, stageRules } from "./writing.mjs";
+
+/** What can be looked for. `site` is there when it needs an XWiki with the extension. */
+export const KINDS = {
+  tests: { name: "Tests that miss errors" },
+  design: { name: "Code to simplify" },
+  ui: { name: "Problems of the pages", site: true },
+};
+const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
+
+const text = (maxLength) => ({ type: "string", maxLength });
+const list = (items, maxItems) => ({ type: "array", items, maxItems });
+const object = (properties) =>
+  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+
+/** What a session answers; at most `most` findings. */
+export const careAnswer = (most) => object({
+  looked: list(object({ what: text(200), result: text(300) }), 60),
+  notLooked: list(text(300), 20),
+  findings: list(object({
+    title: text(200), why: brief, proof: text(2500), places: list(text(300), 12),
+    size: { type: "string", enum: ["small", "medium", "large"] },
+    security: { type: "boolean" },
+    picture: text(45),
+    issue: NEW_ISSUE,
+  }), most),
+});
+
+/** What the second session answers: with the texts of an issue that must say something else, empty otherwise. */
+const CARE_CHECK = object({ checks: { type: "array", items: object({
+  ...CHECK_ANSWER.properties.checks.items.properties,
+  issue: object({ title: NEW_ISSUE.properties.title, description: NEW_ISSUE.properties.description }),
+}) } });
+
+/** The finding with what the second session said of it, and its issue as that session corrected it. */
+function withCheck(finding, { issue: { title, description }, ...check }) {
+  const right = { ...title.trim() ? { title: oneLine(title, 255) } : {},
+    ...description.trim() ? { description: description.trim() } : {} };
+  return { ...finding, issue: { ...finding.issue, ...right }, check };
+}
+
+const started = /^\d{4}-\d\d-\d\dT[\d-]+Z$/;
+const folderOf = (root, name) => {
+  if (!started.test(name)) throw new Error("There is no such care run");
+  return join(root, "care", name);
+};
+async function save(root, name, care) {
+  const file = join(folderOf(root, name), "care.json");
+  await writeFile(`${file}.new`, `${JSON.stringify(care, null, 2)}\n`);
+  await rename(`${file}.new`, file);
+}
+const nameOf = ({ started: at }) => at.replace(/[:.]/g, "-");
+
+/** The care runs of this machine, the last one first. */
+export async function readCare(root) {
+  const names = (await readdir(join(root, "care")).catch(() => [])).filter((name) => started.test(name));
+  const all = await Promise.all(names.map((name) => readFile(join(root, "care", name, "care.json"), "utf8")
+    .then(JSON.parse).catch(() => undefined)));
+  return all.filter(Boolean).sort((one, other) => Date.parse(other.started) - Date.parse(one.started));
+}
+
+/** What is wrong with an answer, whose `pictures` were taken from the sandbox; undefined when it can be used. */
+function problemWithCare({ looked, findings }, { project, kind, pictures }) {
+  if (looked.length === 0) return "`looked` does not say what you looked at.";
+  const empty = findings.find(({ proof }) => !proof.trim());
+  if (empty) return `There is no proof of this: ${oneLine(empty.title)}`;
+  if (KINDS[kind].site) {
+    const missing = findings.find(({ picture }) => !pictures[picture]);
+    if (missing) return `There is no PNG picture of less than 3 MB in \`~/shots/${oneLine(missing.picture)}\`.`;
+  }
+  return problemWithNewIssues(findings.map(({ issue }) => issue), project);
+}
+
+/** Waits for the machine: an issue that is under way comes first. */
+async function inTurn(root, action) {
+  const { result } = await takeTurn(action, { root, stage: "care", wait: async (ready) => {
+    let timer;
+    await Promise.race([ready, new Promise((resolve) => {
+      timer = setTimeout(resolve, 10_000);
+    })].filter(Boolean));
+    clearTimeout(timer);
+    return false;
+  } });
+  return result;
+}
+
+/**
+ * Looks for problems of `kind` in the extension of the JIRA project `key`, and keeps the result in `care`. Resolves to
+ * it. Only one is under way on a machine: another one fails with the code BUSY.
+ */
+export async function careRun({ root, config, key, kind }, outside) {
+  const { care: limits, repositories } = config;
+  if (!Object.hasOwn(KINDS, kind) || !Object.hasOwn(repositories, key)) throw new Error("There is no such care run");
+  return withLock(async () => {
+    const known = (await readCare(root)).filter((one) => one.key === key);
+    const care = { started: new Date(outside.now()).toISOString(), key, kind, costUsd: 0, looked: [], notLooked: [],
+      findings: [] };
+    const name = nameOf(care);
+    const folder = folderOf(root, name);
+    await mkdir(folder, { recursive: true });
+    const checkout = join(folder, "checkout");
+    try {
+      const url = await outside.checkout(repositories[key], checkout);
+      care.commit = await outside.commitOf(checkout);
+      const [project, issues] = await Promise.all([outside.readProject(key), outside.openTitles(key)]);
+      const last = known.find((one) => one.kind === kind && one.ended);
+      const site = KINDS[kind].site && ((sandbox) => outside.startSites(sandbox));
+      const context = { costs: care, folder, checkout, url, tools: TOOLS, name: `factory-care-${kind}`, small: false,
+        before: site };
+      let pictures = {};
+      const rules = async (stage) => `${await stageRules(stage)}\n${await stageRules(`care-${kind}`, { alone: true })}`;
+      const { answer } = await inTurn(root, async () => askSession({ ...context, limits: limits.read, file: "read",
+        schema: careAnswer(limits.most),
+        prompt: `${await rules("care")}\n${asData({ project: { key, ...project }, most: limits.most,
+          openIssues: issues, notLookedLastTime: last?.notLooked ?? [],
+          known: known.flatMap(({ findings }) => findings)
+            .map(({ title, check, dropped }) => ({ title, refuted: check?.verdict === "refuted", dropped })) })}`,
+        problemWith: async (found, { name: sandbox }) => {
+          const wanted = found.findings.map(({ picture }) => picture).filter((one) => PICTURE_NAME.test(one));
+          pictures = wanted.length > 0 ? await outside.takePictures(sandbox, wanted) : {};
+          return problemWithCare(found, { project, kind, pictures });
+        } }, outside));
+      Object.assign(care, { looked: answer.looked, notLooked: answer.notLooked });
+      if (answer.findings.length > 0) {
+        await keepPictures(join(folder, "shots"), pictures);
+        const numbered = answer.findings.map((one, i) => ({ number: i + 1, ...one }));
+        const { answer: { checks } } = await inTurn(root, async () => askSession({ ...context, limits: limits.check,
+          file: "check", schema: CARE_CHECK, prompt: `${await rules("care-check")}\n${asData(numbered)}`,
+          problemWith: (found) => problemWithChecks(found, numbered.length) }, outside));
+        care.findings = numbered.map((one) => withCheck(one, checks.find(({ number }) => number === one.number)));
+      }
+      care.ended = new Date(outside.now()).toISOString();
+    } catch (error) {
+      care.stopped = oneLine(error.message);
+    } finally {
+      await rm(checkout, { recursive: true, force: true });
+    }
+    await save(root, name, care);
+    return care;
+  }, root, join("care", "lock"));
+}
+
+/** Runs `action` with a care run and one of its findings, then keeps what it changed. */
+async function withFinding(root, { started: at, number }, action) {
+  return withLock(async () => {
+    const care = (await readCare(root)).find((one) => one.started === at);
+    const finding = care?.findings.find((one) => one.number === number);
+    if (!finding) throw new Error("There is no such finding");
+    const result = await action(finding, care);
+    await save(root, nameOf(care), care);
+    return result;
+  }, root, join("care", "answer.lock"));
+}
+
+/**
+ * Creates the issue of a finding in JIRA, under the operator's name, with its picture. `title` and `description` are
+ * the texts as the operator left them. Resolves to its key.
+ */
+export const fileFinding = (root, { title, description, ...asked }, outside) =>
+  withFinding(root, asked, async (finding, care) => {
+    if (finding.issueKey) return finding.issueKey;
+    // JIRA shows a new issue to everyone.
+    if (finding.security) throw new Error("It may be a vulnerability: create it yourself, as a restricted issue.");
+    if (!outside.canCorrect()) throw new Error("JIRA_API_TOKEN is not set where you started the factory.");
+    if (typeof title === "string" && title.trim()) finding.issue.title = oneLine(title, 255);
+    if (typeof description === "string" && description.trim()) finding.issue.description = description.trim();
+    finding.issueKey = checkKey(await outside.createIssue(care.key, finding.issue));
+    if (finding.picture) {
+      try {
+        await outside.attachToIssue(finding.issueKey, finding.picture,
+          await readFile(join(folderOf(root, nameOf(care)), "shots", finding.picture)));
+      } catch (error) {
+        finding.noPicture = oneLine(error.message);
+      }
+    }
+    return finding.issueKey;
+  });
+
+/** Leaves a finding out for good: the next runs are told why. */
+export const dropFinding = (root, { reason, ...asked }) => withFinding(root, asked, (finding) => {
+  finding.dropped = oneLine(String(reason ?? ""), 300) || "The operator did not say why";
+});
+
+/** The picture `file` of a care run; undefined when it has no such one. */
+export async function carePicture(root, at, file) {
+  const care = (await readCare(root)).find((one) => one.started === at);
+  if (!PICTURE_NAME.test(file) || !care?.findings.some(({ picture }) => picture === file)) return undefined;
+  return readFile(join(folderOf(root, nameOf(care)), "shots", file)).catch(() => undefined);
+}
+
+/** The open issues of a project that everyone can read, as `KEY: title`, the last ones first. */
+export async function openTitles(project, get = fetch) {
+  const jql = encodeURIComponent(`project = "${project}" AND resolution is EMPTY ORDER BY created DESC`);
+  const response = await get(`https://jira.xwiki.org/rest/api/2/search?maxResults=300&fields=summary&jql=${jql}`,
+    { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`JIRA answered ${response.status} for the open issues of ${project}`);
+  return (await response.json()).issues.map(({ key, fields }) => `${key}: ${fields.summary}`);
+}
+
+/** The commit checked out in `checkout`. */
+export const commitOf = async (checkout, runner = run) =>
+  (await git(checkout, ["rev-parse", "HEAD"], {}, runner)).toString().trim();

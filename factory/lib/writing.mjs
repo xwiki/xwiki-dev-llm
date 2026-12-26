@@ -31,8 +31,9 @@ export const withRules = (folder, action) => rulesFolder.run(pathToFileURL(`${fo
 const read = (name) =>
   readFile(new URL(`${name}.md`, rulesFolder.getStore() ?? new URL("../stages/", import.meta.url)), "utf8");
 
-/** What the session of a stage is told, before its data. */
-export const stageRules = async (stage) => (await Promise.all([read(stage), read("writing")])).join("");
+/** What the session of a stage is told, before its data: with how to write for the operator, unless it is `alone`. */
+export const stageRules = async (stage, { alone = false } = {}) =>
+  (await Promise.all([read(stage), ...alone ? [] : [read("writing")]])).join("");
 
 /** The picture as lines of text; none when there is nothing to draw. */
 export function pictureLines({ kind, columns, rows } = { kind: "none" }) {

@@ -1,0 +1,135 @@
+// The page that looks for problems in an extension: what to look for and where, then what was found.
+const VERDICTS = { confirmed: "A second session saw it too", unsure: "A second session could not tell" };
+const SIZES = { small: "a few lines", medium: "a few files", large: "a big change" };
+const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/**
+ * Draws the page in `root`. `explain(title, text)` makes a part of a text, and `ask(name, body)` sends what the
+ * operator wants.
+ */
+export function drawCare(root, { kinds, projects, caring, problem, canFile, done }, { el, explain, ask }) {
+  // Drawn again while something is under way: what the operator opened, chose or wrote stays.
+  const opened = new Set([...root.querySelectorAll("details[open]")].map(({ id }) => id));
+  const written = Object.fromEntries([...root.querySelectorAll("select, input, textarea")]
+    .map(({ id, value }) => [id, value]));
+  const button = (name, act, main) => {
+    const node = el("button", name, main ? "main" : "");
+    node.type = "button";
+    node.addEventListener("click", () => {
+      node.disabled = true;
+      act();
+    });
+    return node;
+  };
+  const choose = (id, name, options) => {
+    const label = el("label", name);
+    label.htmlFor = id;
+    const node = el("select", options.map(([value, text]) => {
+      const option = el("option", text);
+      option.value = value;
+      return option;
+    }));
+    node.id = id;
+    if (written[id]) node.value = written[id];
+    return [label, node];
+  };
+  const link = (key) => {
+    const a = el("a", key);
+    Object.assign(a, { href: `https://jira.xwiki.org/browse/${encodeURIComponent(key)}`, target: "_blank",
+      rel: "noreferrer" });
+    return a;
+  };
+
+  /** What the operator can do with a finding, or what they did. */
+  const decide = (started, { number, issue, issueKey, noPicture, dropped, security }) => {
+    if (issueKey) {
+      return [el("p", ["Its issue: ", link(issueKey),
+        noPicture ? `. The picture could not be added: ${noPicture}` : ""])];
+    }
+    if (dropped) return [el("p", `Dropped: ${dropped}`)];
+    const field = (tag, name, id, value = "") => {
+      const label = el("label", name);
+      const node = el(tag, "");
+      label.htmlFor = `${id}-${started}-${number}`;
+      Object.assign(node, { id: label.htmlFor, value: written[label.htmlFor] ?? value, autocomplete: "off" });
+      return [label, node];
+    };
+    const [whyLabel, why] = field("input", "Why drop it", "why");
+    const [titleLabel, title] = field("input", `The issue to create, a ${issue.type}`, "title", issue.title);
+    const [textLabel, text] = field("textarea", "Its description, in JIRA's syntax", "text", issue.description);
+    text.rows = 12;
+    const canCreate = canFile && !security;
+    if (!canCreate) for (const node of [title, text]) node.readOnly = true;
+    const of = { started, number };
+    const create = (more) => ask("care-file", { ...of, title: title.value, description: text.value, ...more });
+    return [
+      titleLabel, title, textLabel, text,
+      security && el("p", "It may be a vulnerability, so the factory does not create its issue, which everyone could "
+        + "read: create it yourself, as a restricted one."),
+      !security && !canFile && el("p", "The factory cannot create the issue, as JIRA_API_TOKEN is not set where you "
+        + "started it."),
+      // A run needs a test that fails because of a bug.
+      canCreate && issue.type !== "Bug" && el("p", "The factory only fixes bugs so far: this one is for you once its "
+        + "issue is created."),
+      canCreate && el("div", issue.type === "Bug" ? [
+        button("Create the issue and fix it", () => create({ fix: true }), true),
+        button("Only create the issue", () => create())] : [
+        button("Create the issue", () => create(), true)], "actions"),
+      el("div", [whyLabel, why, button("Drop it", () => ask("care-drop", { ...of, reason: why.value }))], "actions"),
+    ].filter(Boolean);
+  };
+  const finding = (started, one) => {
+    const { number, title, why, proof, places, size, picture, check, issueKey, dropped } = one;
+    const state = (issueKey && ` (${issueKey})`) || (dropped && " (dropped)") || "";
+    const image = picture && el("img", "");
+    if (image) {
+      image.src = `care-picture?of=${encodeURIComponent(started)}&file=${encodeURIComponent(picture)}`;
+      image.alt = title;
+    }
+    const shows = el("details", [el("summary", "The proof, and where it is"), ...explain("What shows it", proof),
+      ...explain("Where", places.map((place) => `- ${place}`).join("\n"))]);
+    shows.id = `${started} ${number} proof`;
+    shows.open = opened.has(shows.id);
+    const node = el("details", [
+      el("summary", title.replaceAll("`", "") + state), el("p", why), image && el("figure", [image]),
+      ...explain(VERDICTS[check.verdict], check.why), ...explain("What it corrected", check.better),
+      ...explain("Size of the change", SIZES[size]), shows, ...decide(started, one),
+    ].filter(Boolean));
+    node.id = `${started} ${number}`;
+    node.open = opened.has(node.id);
+    return node;
+  };
+  const search = ({ started, key, kind, costUsd, looked, notLooked, findings, stopped }) => {
+    const kept = findings.filter(({ check }) => check.verdict !== "refuted");
+    const refuted = findings.length - kept.length;
+    const covered = el("details", [el("summary", `What was looked at (${looked.length})`),
+      el("ul", looked.map(({ what, result }) => el("li", `${what}: ${result}`))),
+      ...explain("Left for the next time", notLooked.map((one) => `- ${one}`).join("\n"))]);
+    covered.id = `${started} looked`;
+    covered.open = opened.has(covered.id);
+    const result = stopped ? `It stopped: ${stopped}`
+      : `${kept.length === 0 ? "Nothing to correct" : plural(kept.length, "problem")}${
+        refuted > 0 ? `, ${refuted} left out because the second session refuted them` : ""}.`;
+    return [
+      el("h2", `${key}: ${kinds[kind].name}`),
+      el("p", `${new Date(started).toLocaleDateString()}, $${costUsd.toFixed(2)}. ${result}`),
+      ...kept.map((one) => finding(started, one)), looked.length > 0 && covered,
+    ].filter(Boolean);
+  };
+
+  const start = el("form", [
+    ...choose("care-key", "Look in", projects.map((key) => [key, key])),
+    ...choose("care-kind", "for", Object.entries(kinds).map(([id, { name }]) => [id, name])),
+    button("Start", () => ask("care-start", { key: root.querySelector("#care-key").value,
+      kind: root.querySelector("#care-kind").value }), true),
+  ]);
+  start.addEventListener("submit", (event) => event.preventDefault());
+  const alert = problem && el("p", problem);
+  if (alert) alert.setAttribute("role", "alert");
+  root.replaceChildren(...[
+    el("p", "A Claude session looks for one kind of problem in a whole extension, and proves each one. Another session "
+      + "then tries to refute them. Nothing changes until you decide."),
+    caring ? el("p", `Looking in ${caring.key}: ${kinds[caring.kind].name.toLowerCase()}. It can take an hour or more, `
+      + "as it waits for the issues under way. You get a notification at the end.") : start,
+    alert, ...done.flatMap(search)].filter(Boolean));
+}

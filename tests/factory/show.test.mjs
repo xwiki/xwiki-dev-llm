@@ -101,7 +101,7 @@ function sites(results = {}) {
     const stdout = step === "version" ? "14.10.20\n" : "";
     return { code: 0, stderr: "", ...results[step], stdout: Buffer.from(results[step]?.stdout ?? stdout) };
   };
-  return { steps, start: () => startSites("box", Buffer.from("fix"), runner) };
+  return { steps, start: (patch = Buffer.from("fix")) => startSites("box", patch, runner) };
 }
 
 test("the fix is put on the code between the two builds, and each XWiki gets its own", async () => {
@@ -112,6 +112,13 @@ test("the fix is put on the code between the two builds, and each XWiki gets its
   assert.ok(at(`build ${project} before`) < at(project) && at(project) < at(`build ${project} after`));
   assert.ok(at("xwiki 14.10.20") > 0);
   assert.deepEqual(steps.slice(-3), ["serve 8080 8081", "install before 8080", "install after 8081"]);
+});
+
+test("without a fix, there is one XWiki, with the code as it is", async () => {
+  const { steps, start } = sites();
+  assert.equal(await start(null), "14.10.20");
+  assert.deepEqual(steps.filter((step) => step.startsWith("build")), ["build /home/agent/src/project before"]);
+  assert.deepEqual(steps.slice(-2), ["serve 8080", "install before 8080"]);
 });
 
 test("a step that fails says which one, and why", async () => {

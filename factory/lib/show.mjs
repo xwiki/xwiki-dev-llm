@@ -63,7 +63,7 @@ const SITES = new URL("../show/sites.sh", import.meta.url);
 
 /**
  * Starts the two XWikis in the sandbox `name`, which has the code without the fix, and leaves the fix in it. Resolves
- * to their version. They run until the sandbox is removed.
+ * to their version. They run until the sandbox is removed. Without a `patch`, there is only the first one.
  */
 export async function startSites(name, patch, runner) {
   const input = await readFile(SITES);
@@ -78,14 +78,16 @@ export async function startSites(name, patch, runner) {
   if (!/^\d+(\.\d+)+[\w.-]*$/.test(version)) throw new Error(`Not a version of XWiki: ${oneLine(version, 80)}`);
   const builds = async () => {
     await step("The build without the fix", "build", CHECKOUT, "before");
+    if (!patch) return;
     await sendPatch(name, patch, runner);
     await step("The build with the fix", "build", CHECKOUT, "after");
   };
   await Promise.all([builds(), step("Getting XWiki", "xwiki", version)]);
+  const ports = Object.entries(PORTS).slice(0, patch ? 2 : 1);
   // It ends with the sandbox, so how it ends says nothing.
-  execIn(name, 'exec bash -s "$@"', { args: ["serve", ...Object.values(PORTS).map(String)], input,
+  execIn(name, 'exec bash -s "$@"', { args: ["serve", ...ports.map(([, port]) => String(port))], input,
     timeout: 14_400_000 }, runner).catch(() => {});
-  await Promise.all(Object.entries(PORTS).map(([state, port]) =>
+  await Promise.all(ports.map(([state, port]) =>
     step(`Installing the extension ${state === "before" ? "without" : "with"} the fix`, "install", state,
       String(port))));
   return version;
