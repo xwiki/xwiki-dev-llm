@@ -111,8 +111,8 @@ export async function offerProposal({ term, record }, outside) {
   const lacking = (body) => picturesIn(body).filter((name) => !Object.hasOwn(files, name));
   const { choice, texts } = await askTexts({ term, record, title: "post this proposal on the forum?", go: "post it",
     view: "triage", back: "back to the Triage", fields: [TITLE, TAGS, BODY],
-    what: `It posts this topic on forum.xwiki.org under your name, in the category ${proposal.category}. The pictures `
-      + "are those of the discussion above, and take the place of their names in the text.",
+    what: `It posts this topic on forum.xwiki.org under your name, in the category ${proposal.category}. Its `
+      + "pictures are shown below, and take the place of their names in the text.",
     check: ({ title, tags, body }) => !title.trim() && "A topic needs a title."
       || !tagsIn(tags).includes("proposal") && "Its tags must have `proposal`."
       || lacking(body).length > 0 && `The discussion has no such picture: ${lacking(body).join(", ")}.` || undefined });

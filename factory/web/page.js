@@ -200,8 +200,11 @@ await loadTrackers();
     area.value = state.question.texts[id];
     return [label, area];
   });
-  const publishing = (title) =>
-    [el("h2", title), el("p", state.question.texts.what), el("div", [], "ask"), ...fields()];
+  /** The question of the operator without its issue, which the page already names. */
+  const asks = ({ title }) => capital(title.trim().replace(`${state.key}: `, ""));
+  /** What a question sends out: the operator must see all of it, whatever the step. */
+  const publishing = () => [el("h2", asks(state.question)), el("p", state.question.texts.what), el("div", [], "ask"),
+    ...fields(), ...picturesOf(state.question)];
 
   /** What came up on the pull request: each with what is proposed, or was decided. */
   const items = () => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply, body }) => [
@@ -318,6 +321,14 @@ await loadTrackers();
       return el("figure", [caption, frame]);
     });
     return [...shows, left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`)];
+  }
+
+  /** The files of the discussion that the text of a question names, each as it was last shown. */
+  function picturesOf({ view, texts: { body = "" } }) {
+    const { said = [] } = Object.hasOwn(TALKS, view) ? talkOf(view) : {};
+    const seenLater = (name, at) => said.slice(at + 1).some(({ files = [] }) => files.includes(name));
+    return said.flatMap(({ files = [] }, at) =>
+      made(view, at, { files: files.filter((name) => body.includes(name) && !seenLater(name, at)) }));
   }
 
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
@@ -450,7 +461,6 @@ await loadTrackers();
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     decision: () => {
-      if (state.question?.fields) return publishing("Create this issue?");
       const { answer, checked } = state.results.fix ?? {};
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
@@ -468,13 +478,11 @@ await loadTrackers();
       ];
     },
     publish: () => {
-      if (state.question?.fields && current() === "publish") return publishing("Publish this fix?");
       return state.url && [el("h2", "Published"), link(state.url),
         state.notUploaded && el("p", state.notUploaded), state.pictures && el("p",
         state.pictures.problem ?? `Its ${state.pictures.attached} screenshots are on the issue too.`)];
     },
     respond: () => {
-      if (state.question?.fields) return publishing("Send these replies?");
       const asked = state.question?.view === "respond";
       return state.url && [
         asked && el("h2", "What to do about this?"), link(state.url), asked && el("div", [], "ask"),
@@ -559,7 +567,7 @@ await loadTrackers();
     };
     const place = question.view && view.querySelector(".ask");
     const box = el("div", place ? []
-      : [el("h2", capital(question.title.trim().replace(`${state.key}: `, ""))), notes()]);
+      : [el("h2", asks(question)), notes()]);
     if (question.choices) {
       const main = question.main ?? Object.keys(question.choices)[0];
       box.append(el("div", Object.entries(question.choices).map(([choice, text]) =>
@@ -627,7 +635,8 @@ await loadTrackers();
     const view = $("view");
     // While the pull request or CI is watched, what is there stays in view.
     const kept = ["respond", "after"].includes(shown) || (Object.hasOwn(TALKS, shown) && answering(shown));
-    const content = running && !kept ? [] : VIEWS[shown](results[shown]) || [];
+    let content = shown === now && question?.fields && publishing();
+    content ||= running && !kept ? [] : VIEWS[shown](results[shown]) || [];
     view.replaceChildren(...content.filter(Boolean));
     if (shown === now && question) ask(view);
     else if (shown === now && !running && state.notes.length > 0) view.prepend(notes());
