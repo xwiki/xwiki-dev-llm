@@ -71,7 +71,8 @@ export async function withDownloads({ name, build, say, also = async () => false
     if (result.code === 0) return result;
     if (await also(result)) continue;
     const images = await load(name, result.output, runner);
-    if (images.length > 0) {
+    if (images.some((image) => !tried.includes(image))) {
+      tried.push(...images);
       say(`Its new Docker images were loaded, running it again: ${images.join(", ")}…`);
       continue;
     }
