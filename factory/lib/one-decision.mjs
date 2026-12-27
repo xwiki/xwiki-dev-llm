@@ -12,17 +12,19 @@ export const startsAlone = ({ oneDecision }, { tier, agreement }) =>
 
 const RATIO = /^\s*<xwiki\.jacoco\.instructionRatio>([\d.]+)<\/xwiki\.jacoco\.instructionRatio>\s*$/;
 const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]) : NaN;
-// Another module of the same project, that only the tests use.
+// A module that only the tests use, of the same project or of one that is released with it.
 const TEST_MODULE = new RegExp("^(<dependency><groupId>org\\.xwiki\\.[\\w.]+</groupId><artifactId>[\\w.-]+</artifactId>"
-  + "<version>\\$\\{project\\.version}</version>(<type>test-jar</type>)?<scope>test</scope>(<type>test-jar</type>)?"
+  + "<version>\\$\\{(?:project|commons|rendering|platform)\\.version}</version>(<type>test-jar</type>)?"
+  + "<scope>test</scope>(<type>test-jar</type>)?"
   + "</dependency>)*$");
 /**
  * Whether what changes in the file only comes with the tests of the fix: a higher test coverage to reach, and modules
- * of the same project that only the tests use. Anything else, such as a comment, makes it false.
+ * of XWiki that only the tests use, each with a comment or not. Anything else makes it false.
  */
 const onlyForTests = ({ added, removed }) => {
   const ratios = added.filter((line) => RATIO.test(line));
-  const rest = added.filter((line) => !RATIO.test(line)).map((line) => line.trim()).join("");
+  const rest = added.filter((line) => !RATIO.test(line))
+    .map((line) => line.trim().replace(/^<!--(?:(?!--).)*-->$/, "")).join("");
   if (ratios.length + removed.length > 0 && !(ratioIn(ratios) > ratioIn(removed))) return false;
   return added.length > 0 && TEST_MODULE.test(rest);
 };

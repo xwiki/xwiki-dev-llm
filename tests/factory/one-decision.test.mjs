@@ -41,6 +41,9 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   const forTests = [...module, "      <scope>test</scope>", "    </dependency>"];
   assert.equal(pom([], forTests), "");
   assert.equal(pom([ratio("0.57")], [ratio("0.91"), ...forTests, ...forTests]), "");
+  const commented = ["    <!-- Test dependencies. -->", ...forTests];
+  assert.equal(pom([], commented.map((line) => line.replace("project.version", "commons.version"))), "");
+  assert.match(pom([], ["<!-- a --><module>b</module><!-- c -->", ...forTests]), /how the project is built/);
   for (const [removed, added] of [[[], [...module, "    </dependency>"]], [[], [...forTests, "<module>b</module>"]],
     [[], forTests.map((line) => line.replace("org.xwiki.rendering", "org.other"))], [[], []], [[], [ratio("0.91")]],
     [[], forTests.map((line) => line.replace("${project.version}", "1.0"))], [["<scope>test</scope>"], forTests],

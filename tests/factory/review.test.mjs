@@ -134,7 +134,14 @@ test("JavaScript tests that are only added are told from a change that can reach
   assert.equal(await grows(file('import { b } from "b";', ...group("A", ...one, "", ...two), "",
     "// Why.", ...group("B", ...setUp, ...three))), true);
   assert.equal(await grows(file(...group("A", ...one, "", ...two, '  it("short", () => expect(a()).toBe(3));'))), true);
+  const older = group("A", ...one, "", ...two);
+  const shared = (name) => [`async function ${name}(): Promise<void> {`, "  await a();", "}", ""];
+  assert.equal(await grows(file("type B = {", "  b?: string;", "};", "", ...shared("b"), ...older)), true);
   // What runs before the older tests, in place of what they use, or instead of them.
+  assert.equal(await grows(file(...older, "", ...shared("expect"))), false);
+  assert.equal(await grows(file(...shared("b").with(1, '  vi.mock("a");'), ...older)), false);
+  assert.equal(await grows(file("function b() {} beforeEach(() => a()); {", "}", "", ...older)), false);
+  assert.equal(await grows(file("const b = {", "  b: a(),", "};", "", ...older)), false);
   assert.equal(await grows(file(...group("A", ...setUp, ...one, "", ...two))), false);
   assert.equal(await grows(file('vi.mock("a");', ...group("A", ...one, "", ...two))), false);
   assert.equal(await grows(file(...group("A", ...one, "", ...two), ...group("B", '  vi.mock("a");', ...three))), false);
@@ -149,6 +156,14 @@ test("JavaScript tests that are only added are told from a change that can reach
   assert.equal(await grows(file(...group("A", ...it("one", "expect(a()).toBe(1);", "a();"), "", ...two))), false);
   assert.equal(await grows(file(...group("A", ...it("one", "expect(a()).toBe(4);"), "", ...two))), false);
   assert.equal(await grows(file(...group("A", ...one, "", ...three))), false);
+
+  const typed = (...members) => file("type Options = {", "  a: string;", ...members, "};", "const options = {",
+    "  a: 1,", "};", ...older);
+  write(typed());
+  git(checkout, "commit", "-qam", "typed script test");
+  assert.equal(await grows(typed("  b?: (text: string) => void;")), true);
+  assert.equal(await grows(typed('  }; vi.mock("a"); type Other = {')), false);
+  assert.equal(await grows(typed().replace("  a: 1,", "  a: 1,\n  b: 2,")), false);
 });
 
 test("the next fix replaces the copy in place, and work that was not sent is kept", async () => {
