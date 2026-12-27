@@ -87,7 +87,8 @@ import {
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
-  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, olderClasses, problemWithFix,
+  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, newBrowserTests, olderClasses,
+  problemWithFix,
   problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
   checkWithout, renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
 } from "./verify.mjs";
@@ -672,8 +673,10 @@ async function fix({ term, record, config }, outside) {
       result = { ...result, problem: result.problem + unpublishedText(await outside.unpublished(folder)) };
     }
     if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
-    const texts = onlyTests(data) ? [] : renderingTests(changes, proven);
-    const unproven = texts.length > 0 && `Not checked without the fix, so they may not test it: ${texts.join(", ")}.`;
+    const texts = onlyTests(data) ? [] : [...renderingTests(changes, proven),
+      ...isFeature(data) ? newBrowserTests(changes) : []];
+    const unproven = texts.length > 0 && `Not run without the ${isFeature(data) ? "change" : "fix"}, `
+      + `so they may not test it: ${texts.join(", ")}.`;
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
     const shows = isFeature(data) && without.unbuilt ? NEEDS_NEW_CODE : without.check;

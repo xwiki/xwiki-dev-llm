@@ -58,6 +58,15 @@ test("every way to weaken a check is refused", () => {
   const api = { changes: [PROOF, change("api/src/main/java/A.java")], proof: [PROOF],
     answer: { ...ANSWER, functionalTests: [] } };
   assert.equal(problemWithFix(api), undefined);
+  // Something new comes with a test: to name one that is there already is not enough.
+  const named = [{ module: "it", select: "OldIT" }];
+  const built = (...tests) => problemWithFix({ changes: [PAGE, ...tests], proof: [], feature: true,
+    answer: { ...ANSWER, functionalTests: named } });
+  const it = (added) => ({ ...PROOF, path: "a-test-docker/src/test/it/org/xwiki/OldIT.java", status: "M", id: "it",
+    removed: [], grows: true, added });
+  assert.match(built(), /Nothing tests what is new/);
+  assert.match(built(it(["  // More."])), /Nothing tests what is new/);
+  assert.equal(built(it(["  void shows(TestUtils setup)"])), undefined);
   assert.match(problemWithFix({ ...api, high: true }), /is high risk: name in functionalTests/);
 });
 
