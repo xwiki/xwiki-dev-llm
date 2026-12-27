@@ -682,6 +682,25 @@ test("the next pictures come with the author's answer, even when the reviewer se
   assert.doesNotMatch(seen.shows[1].prompt, /About the name/);
 });
 
+test("code written because of what the tester saw gets one more review for something important", async () => {
+  const reviewed = async (severity) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen } = await looked(["one", "two", "three"], [{ wrong: [CUT] }, {}],
+      { critiques: [{}, { findings: [finding(severity, "Slow query")] }, {}] });
+    return seen.critiques.length;
+  };
+  assert.deepEqual([await reviewed("important"), await reviewed("nit")], [3, 2]);
+});
+
+test("the author gets every step to see what is wrong, and the operator its title", async () => {
+  const steps = `1. Open the page.\n2. ${"Click. ".repeat(80)}\n3. Look at the end.`;
+  const { seen } = await looked(["one", "two"], [{}, {}], { tries: [{ wrong: [{ ...LOST, steps }] },
+    { wrong: [{ ...LOST, cause: "before", steps }] }] });
+  assert.match(seen.prompts.at(-1), /1\. Open the page\.\n {2}2\. Click[^]*\n {2}3\. Look at the end\./);
+  assert.ok(seen.said.includes("In XWiki, without the fix too: The filter is lost."));
+  assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /how to see it\n\n[^]*3\. Look at the end\./);
+});
+
 test("what the operator sends back can be corrected as often again", async () => {
   const wrong = { wrong: [CUT] };
   const { seen } = await looked(["1", "2", "3", "4", "5"], [wrong, wrong, wrong, wrong, {}],
