@@ -788,6 +788,18 @@ test("pictures that failed are tried again even when only tests changed", async 
   assert.deepEqual([again.seen.sites, again.seen.tries.length], [["the fix", "the fix and a test"], 1]);
 });
 
+test("the operator can have a fix tried in XWiki again when it could not be", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["t", "q"],
+    broken: ["The machine slept"] });
+  assert.deepEqual(seen.sites, ["the fix", "the fix"]);
+  assert.equal(seen.critiques.length, 1);
+  assert.equal(saved().stages.show.result.answer.outcome, "done");
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const { seen: { sites, tries } } = await looked(["one"], [{}, {}], { reviews: ["t", "q"],
+    tries: [new Error("The machine slept"), {}] });
+  assert.deepEqual([sites, tries.length, saved().stages.try.result.failed], [["one", "one"], 2, undefined]);
+});
+
 test("the operator is told when the pull request lacks a picture", async () => {
   const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["a"], publishes: ["p"],
     unloaded: "after.png: HTTP 502" });

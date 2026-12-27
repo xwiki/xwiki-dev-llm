@@ -201,10 +201,11 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
   [comments, more, edits].filter(Boolean).join("\n\n"));
 
 /**
- * Asks the operator about the fix until they decide. Resolves to "approved", "later", or "sent": the Fix
- * stage then has no result any more, and `record.data.review.sent` says what the operator wants. With the `texts` of
- * the pull request, they can also let the factory do all that follows, up to the merge. `discuss` has what they say
- * answered, and keeps in `record.data.talk` what they agree on. `create` creates an issue that came out of it.
+ * Asks the operator about the fix until they decide. Resolves to "approved", "later", "again" when what failed in a
+ * running XWiki has to be done again, or "sent": the Fix stage then has no result any more, and
+ * `record.data.review.sent` says what the operator wants. With the `texts` of the pull request, they can also let the
+ * factory do all that follows, up to the merge. `discuss` has what they say answered, and keeps in `record.data.talk`
+ * what they agree on. `create` creates an issue that came out of it.
  */
 export async function reviewFix({ term, record, texts, discuss, create }, outside) {
   const { data } = record;
@@ -298,6 +299,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     term.say("\n  What goes out with it\n");
     for (const text of Object.values(texts)) term.block(text);
   }
+  const { show, try: tried } = data.stages;
   for (;;) {
     let message;
     const choice = await term.ask(`${data.key}: review the fix`,
@@ -305,6 +307,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
         e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
         d: "discuss", ...data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
+        ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
       { view: "decision", main: texts ? "m" : "a", beside: ["v", "e"], texts, write: { choice: "d", take: (text) => {
         message = text;
@@ -317,6 +320,11 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
       if (message) await discuss({ message, comments: review.comments, edits: edits.toString() });
     } else if (choice === "i") {
       if (await create() === "later") return "later";
+    } else if (choice === "t") {
+      delete data.stages.show;
+      delete data.stages.try;
+      await record.save();
+      return "again";
     } else if (choice === "y") {
       if (await send(await wishes(), { asking: false })) return "sent";
     } else if (choice === "s") {
