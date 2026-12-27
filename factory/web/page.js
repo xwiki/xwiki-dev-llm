@@ -209,8 +209,11 @@ await loadTrackers();
   };
 
   /** What the fix says of a new test that passes without it too; undefined for any other. */
-  const guardOf = (path, name) => state.results.fix?.answer?.guards?.find(({ test }) =>
-    test.endsWith(` > ${name}`) || test === name || test.endsWith(`${path.split("/").at(-1).split(".")[0]}#${name}`));
+  const guardOf = (path, name) => {
+    const ofJava = `${path.split("/").at(-1).split(".")[0]}#${name}`;
+    return state.results.fix?.answer?.guards?.find(({ test }) => test === ofJava || test.endsWith(`.${ofJava}`)
+      || test === name || test.endsWith(` > ${name}`));
+  };
 
   /** A file of a patch, which is drawn once opened. The name of a file says more than its folders. */
   function changedFile({ path, name, module, added, removed, lines, test }) {
@@ -248,8 +251,9 @@ await loadTrackers();
       for (const { line, note } of noted) line.before(note);
     };
     node.addEventListener("toggle", drawLines);
-    // What an existing test loses is what can hide a mistake.
-    node.open = !test || outline.length > 0 || removed > 0 || places().some((place) => place.path === path);
+    // What changes in an existing test is what can hide a mistake.
+    const isNew = /^@@ -0,0 /.test(lines[0] ?? "");
+    node.open = !test || outline.length > 0 || !isNew || places().some((place) => place.path === path);
     drawLines();
     return node;
   }

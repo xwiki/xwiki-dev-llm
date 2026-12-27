@@ -175,7 +175,7 @@ test("a new class of tests is told by the names of its tests", () => {
     }
 }`)];
   assert.deepEqual(told(lines, "src/test/java/ATest.java"), [["What is around the tests", 6],
-    ["Renaming a category keeps the HTML", 8], ["Get value", 8], ["What is around the tests", 1]].slice(0, 3));
+    ["Renaming a category keeps the HTML", 8], ["Get value", 8]]);
 });
 
 test("what changes in an existing test is not folded", () => {
