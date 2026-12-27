@@ -154,6 +154,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (unwritten.length > 0) throw new Error(unwritten.shift());
       seen.corrected.push(...changes.map(({ field }) => field));
     },
+    isOpen: async () => true,
     openPullRequests: async () => pullRequests.map((url) => ({ url, elsewhere: mentions.includes(url) })),
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
     takePatch: async (name) => name.endsWith("-follow") ? { patch: "followed", changes: follow.shift() ?? FIX.slice(1) }
@@ -2384,4 +2385,125 @@ test("an issue is not closed when the operator leaves out its fix version", asyn
   assert.equal(await go(), 0);
   assert.ok(seen.said.some((text) => /cannot be closed without its fix version/.test(text)));
   assert.deepEqual(seen.corrected, ["fix", "resolution"]);
+});
+
+test("a correction is given up when the pull request is merged or closed meanwhile", async () => {
+  const { seen, outside, go } = accepted({ pulls: [{ checks: [JENKINS] }, { state: "merged" }],
+    judged: [[decide("fix")]] });
+  outside.isOpen = async () => false;
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.pushed.length, saved().publish.ended], [0, "merged"]);
+  assert.ok(seen.told.some((text) => /merged or closed before its correction/.test(text)));
+});
+
+test("nothing is published once the issue changed while the texts waited for the operator", async () => {
+  const theirs = { url: "https://github.com/x/y/pull/9", branch: "other", elsewhere: false };
+  const own = { ...theirs, branch: KEY };
+  for (const [change, published] of [
+    [{ readIssue: async () => undefined }, 0],
+    [{ readIssue: async () => ({ key: KEY, title: "A bug", status: "Closed", resolution: "Fixed" }) }, 0],
+    [{ openPullRequests: async () => [theirs] }, 0],
+    // Before the factory made its commit, that branch is someone else's.
+    [{ openPullRequests: async () => [own] }, 0],
+    [{}, 1],
+  ]) {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    let waited = false;
+    const { seen, outside, go } = accepted({ publishes: [() => {
+      waited = true;
+      return "p";
+    }] });
+    for (const [name, now] of Object.entries(change)) {
+      const before = outside[name];
+      outside[name] = (...given) => (waited ? now : before)(...given);
+    }
+    assert.equal(await go(), published ? 0 : 3);
+    assert.equal(seen.published.length, published);
+  }
+});
+
+test("after a conflict, the pull request of someone else is still seen, and the factory's own is not", async () => {
+  for (const [branch, published] of [["other", 0], [KEY, 1]]) {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen, outside, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "solved"],
+      reviews: ["a", "a"], publishes: ["p", "p"], verdicts: [RED, RED] });
+    outside.openPullRequests = async () => saved().publish?.commit
+      ? [{ url: "https://github.com/x/y/pull/9", branch, elsewhere: false }] : [];
+    assert.equal(await go(), published ? 0 : 3);
+    assert.equal(seen.published.length, published);
+  }
+});
+
+test("an issue closed while its Triage waited is refused when the operator accepts it", async () => {
+  const waits = play({ sessions: [{ answer: DONE }] });
+  assert.equal(await waits.go(), 3);
+  const { seen, go } = play({ answers: ["a"], issue: { status: "Closed", resolution: "Fixed" } });
+  assert.equal(await go(), 0);
+  assert.deepEqual(saved().outcome, { state: "refused", by: "factory", reason: "The issue is Closed." });
+  assert.equal(seen.prompts.length, 0);
+});
+
+test("a commit that GitHub does not show yet is waited for, and is not someone else's", async () => {
+  const { seen, go } = accepted({ pulls: [{ checks: [JENKINS] }, { head: FIRST, checks: [JENKINS] },
+    { state: "merged" }], judged: [[decide("fix")]], reviews: ["a", "a"], publishes: ["p", "p"],
+  patches: ["the fix", "better"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.judged.length, 1);
+  assert.ok(seen.said.some((text) => /GitHub does not show its last commit yet/.test(text)));
+});
+
+test("an issue that someone reopened is not closed again without asking", async () => {
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const { seen, go } = once({ pulls: [{ checks: [BUILT] }, { state: "merged" }],
+    landings: [[MASTER], [MASTER], [MASTER, stable]].map((branches) => ({ files: [], branches })),
+    closing: [OPEN, { ...CLOSED, resolution: [] }], builds: { master: [{ state: "pending" }] } });
+  assert.equal(await go(), 3);
+  assert.equal(seen.corrected.filter((field) => field === "resolution").length, 1);
+  assert.deepEqual(seen.questions, [`${KEY}: update the issue in JIRA?`]);
+});
+
+test("a build that the operator waits for has no time limit, and holds the backports", async () => {
+  const { seen, go } = accepted({ says: ["w"], follows: [{}], pauses: [undefined, "q"],
+    landings: [{ files: [], without: ["stable-1.x"], branches: [MASTER] }],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    pulls: [{ state: "merged",
+      merge: { commit: "m1", base: "master", at: new Date(-49 * 3_600_000).toISOString() } }],
+    builds: { master: [RED_MASTER, { state: "pending" }] } });
+  assert.equal(await go(), 3);
+  assert.deepEqual([saved().after.branches[0].verdict.state, seen.picks.length], ["pending", 0]);
+});
+
+test("a run that reached its cap goes on when the operator says so, its last steps included", async () => {
+  const first = accepted({ pulls: [{}], pauses: ["q"] });
+  assert.equal(await first.go(), 3);
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify({ ...saved(), activeMs: 181 * 60_000 }));
+  const later = play({ pulls: [{ state: "merged" }], answers: ["q"] });
+  assert.equal(await later.go(), 3);
+  assert.deepEqual([later.seen.closes.length, later.seen.told], [0, []]);
+  const on = play({ answers: ["g"] });
+  assert.equal(await on.go(), 0);
+  assert.deepEqual([on.seen.closes.length, saved().extended], [1, 1]);
+});
+
+test("the screenshots reach the issue even when the factory stopped just after the pull request opened", async () => {
+  const { seen, outside, go } = accepted();
+  let sent = 0;
+  outside.attachToIssue = async () => {
+    sent += 1;
+    if (sent === 2) await new Promise(() => {});
+  };
+  go();
+  while (sent < 2) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(seen.published.length, 1);
+  rmSync(join(root, "runs", `${KEY}.lock`), { force: true });
+  const again = play();
+  assert.equal(await again.go(), 0);
+  assert.deepEqual([again.seen.attached.map(([, name]) => name), saved().publish.pictures, saved().publish.left],
+    [[`${KEY}-after.png`], { attached: 2 }, undefined]);
+});
+
+test("the operator is told when a stage stops, and not when they stopped it", async () => {
+  const failed = play({ sessions: [{ answer: DONE, status: "failed" }] });
+  assert.equal(await failed.go(), 3);
+  assert.deepEqual(failed.seen.told, [`${KEY}: Triage stopped`]);
 });

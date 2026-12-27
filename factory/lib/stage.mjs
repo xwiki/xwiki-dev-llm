@@ -73,7 +73,7 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
  * it ends the stage at once.
  * `from` is the session `{ id, costUsd }` to go on with, already in the sandbox, and `keep` gets this one once it is
  * done. `field` is the one of the answer to read, when the session can be asked for several things.
- * Resolves to `{ answer, checked }` or `{ stopped }`.
+ * Resolves to `{ answer, checked }` or `{ stopped }`, with `asked` when the operator chose that.
  */
 export async function stageSession(
   { term, record, config, id, label, name, schema, tools, check, field, from, keep, quiet, ...first }, outside) {
@@ -96,10 +96,24 @@ export async function stageSession(
   const failed = (text) => {
     data.trouble = [...data.trouble ?? [], { stage: id, text: oneLine(text, 500) }];
   };
+  /** What is left of the caps of the whole run. */
+  const left = () => {
+    const times = 1 + (data.extended ?? 0);
+    return { usd: config.run.budgetUsd * times - data.costUsd,
+      minutes: config.run.activeMinutes * times - data.activeMs / 60_000 };
+  };
   for (let round = 1; ; round += 1) {
-    const budgetUsd = Math.min(limits.budgetUsd + alreadyUsd, config.run.budgetUsd - data.costUsd + spentUsd);
-    const minutes = Math.min(limits.minutes - spentMs / 60_000, config.run.activeMinutes - data.activeMs / 60_000);
-    if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap is reached." };
+    while (left().usd <= 0 || left().minutes <= 0) {
+      const choice = await term.ask(`${data.key}: the run reached its cap, after $${data.costUsd.toFixed(2)} and ${
+        Math.round(data.activeMs / 60_000)} minutes of work. Go on?`,
+      { g: "go on, up to as much again", q: "decide later" });
+      if (choice !== "g") return { stopped: "The cost or time cap of the run is reached.", asked: true };
+      data.extended = (data.extended ?? 0) + 1;
+      await record.save();
+    }
+    const budgetUsd = Math.min(limits.budgetUsd + alreadyUsd, left().usd + spentUsd);
+    const minutes = Math.min(limits.minutes - spentMs / 60_000, left().minutes);
+    if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap of the stage is reached." };
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
     const session = await outside.runSession(name,
@@ -159,7 +173,7 @@ export async function stageSession(
           + "answer `blocked` and list it in `needsAccess`." : "");
       continue;
     }
-    if (review.left.length > 0) return { stopped: "It waits for your answer about a site." };
+    if (review.left.length > 0) return { stopped: "It waits for your answer about a site.", asked: true };
     accessRounds += 1;
     if (accessRounds >= MAX_ACCESS_ROUNDS || review.opened.length + review.refused.length === 0) {
       return { stopped: `It is blocked: ${answer.problem}` };

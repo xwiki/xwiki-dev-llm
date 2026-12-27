@@ -36,8 +36,8 @@ import {
   REPRODUCE_ANSWER, browserRules, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
-  PUBLISH_ANSWER, askPublish, askReplies, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt,
-  readTexts, sendPullRequest, writeReplies, writeTexts,
+  PUBLISH_ANSWER, askPublish, askReplies, checkBase, finishPublishing, makeCommit, modelName, problemWithTexts,
+  publishPrompt, readTexts, sendPullRequest, writeReplies, writeTexts,
 } from "./publish.mjs";
 import {
   explainCheck, jenkinsBuild, mergePullRequest, pushCommit, readPullRequest, sendReply,
@@ -68,7 +68,9 @@ import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
-import { chooseJava, giveXWiki, sayHowToBuild, ensureTemplate, hasTemplate, knownImages, templateName } from "./template.mjs";
+import {
+  chooseJava, ensureTemplate, giveXWiki, hasTemplate, knownImages, sayHowToBuild, templateName,
+} from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
   CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
@@ -248,12 +250,26 @@ async function withFiles({ record, name, of, said }, answer, outside) {
   }
 }
 
+const numberOf = (pullRequest) => Number(/\/pull\/(\d+)$/.exec(pullRequest)[1]);
+
 /** Shows a reply where there is no page. */
 function printReply({ term, record }, of, { text, files }, at) {
   if (term.page) return;
   term.say();
   term.block(text);
   for (const file of files) term.item(record.path(folderOf(of, at), file));
+}
+
+/** The issue as it is now, and why the factory may not work on it any more, if so. */
+async function readFacts(record, outside) {
+  const { data } = record;
+  const issue = await outside.readIssue(data.key);
+  const before = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
+  const pullRequests = (await outside.openPullRequests(data.key, data.repository))
+    // A run stopped while it opened its own finds it there.
+    .filter(({ branch }) => !data.publish?.commit || branch !== data.key);
+  return { issue, refusal: refusalFromFacts(issue, pullRequests,
+    await outside.trackerUser(data.key) ?? before.assignee) };
 }
 
 async function triage({ term, record, config }, outside) {
@@ -266,7 +282,7 @@ async function triage({ term, record, config }, outside) {
   if (issue?.assignee && !me && !refusalFromFacts(issue, pullRequests, issue.assignee)) {
     const choice = await term.ask(`${data.key}: it is assigned to ${oneLine(issue.assignee)}. Is that you?`,
       { y: "yes, remember it", n: "no" });
-    if (choice === undefined) return { stopped: "It waits for your answer about who has the issue." };
+    if (choice === undefined) return { stopped: "It waits for your answer about who has the issue.", asked: true };
     if (choice === "y") {
       me = issue.assignee;
       await outside.keepTrackerUser(data.key, me);
@@ -858,6 +874,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
         { title: result.vulnerability, description: "" }, config.known, { except: data.key }));
     }
     term.say(`\n  Run the same command to start it again. Its files:\n  ${record.folder}`);
+    if (!result.asked) await term.tell(`${data.key}: ${label} stopped`);
   }
   return !result.stopped;
 }
@@ -960,6 +977,16 @@ async function decideOnce({ term, record, config, talk }, outside) {
         const now = await term.ask(`${data.key}: ${problem}`, { a: "accept it now", q: "decide later" },
           { view: "triage" });
         if (now !== "a") return 3;
+      }
+    }
+    if (choice === "a") {
+      // Days can pass before the operator answers.
+      const { refusal: now } = await readFacts(record, outside);
+      if (now) {
+        term.say(`\nThe factory cannot take it any more. ${now}`);
+        data.outcome = { state: "refused", by: "factory", reason: now };
+        await record.save();
+        return 0;
       }
     }
     data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
@@ -1288,11 +1315,7 @@ async function publish({ term, record, config }, outside) {
   }
   term.step("Publish: checking that nothing changed since…");
   // Days can pass before the operator answers.
-  const [issue, before] = [await outside.readIssue(data.key),
-    JSON.parse(await readFile(record.path("issue.json"), "utf8"))];
-  const pullRequests = await outside.openPullRequests(data.key, repository);
-  const mine = data.publish?.commit ? [] : pullRequests;
-  const refusal = refusalFromFacts(issue, mine, await outside.trackerUser(data.key) ?? before.assignee);
+  const { issue, refusal } = await readFacts(record, outside);
   if (refusal) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
@@ -1310,7 +1333,8 @@ async function publish({ term, record, config }, outside) {
   const agreed = mayMerge(data);
   if (await correctFields({ term, record, agreed }, outside) === 3) return "later";
   if (!await writeUp({ term, record, config }, outside)) return "later";
-  return askPublish({ term, record, repository, agreed }, outside);
+  return askPublish({ term, record, repository, agreed,
+    refuse: async () => (await readFacts(record, outside)).refusal }, outside);
 }
 
 /**
@@ -1451,6 +1475,20 @@ async function respond({ term, record, config }, outside) {
 
 const isPublished = ({ publish }) => Boolean(publish?.url) && publish.sent === publish.fix;
 
+/** Whether the pull request was merged or closed before its correction was sent, which is then given up. */
+async function endedMeanwhile({ term, record }, outside) {
+  const { data } = record;
+  if (!data.publish?.url || (data.review?.approved && isPublished(data))) return false;
+  // One that cannot be read now is read again before anything is sent.
+  if (await outside.isOpen(data.publish.url).catch(() => true)) return false;
+  // What follows the merge is about the fix that was sent.
+  data.stages.fix.result ??= { answer: data.review.previous, checked: { checks: [] } };
+  await record.save();
+  term.say("\nThe pull request was merged or closed meanwhile: the correction is not sent.");
+  await term.tell(`${data.key}: the pull request was merged or closed before its correction was sent`);
+  return true;
+}
+
 /**
  * The Fix stage, its checks and its reviews, as often as it is sent back, then its publication and what comes up on
  * the pull request. Resolves to the exit code, or to undefined when there is nothing to do but watch it.
@@ -1464,6 +1502,7 @@ async function repair({ term, record, config }, outside) {
   };
   for (;;) {
     if (data.respond?.items && await respond({ term, record, config }, outside) === "later") return later();
+    if (await endedMeanwhile({ term, record }, outside)) return undefined;
     const stopped = await agreeOnPlan({ term, record, config }, outside);
     if (stopped !== undefined) return stopped;
     if (!await finishStage({ term, record, config, id: "fix", label: "Fix", run: fix }, outside)) {
@@ -1508,6 +1547,7 @@ async function repair({ term, record, config }, outside) {
       continue;
     }
     if (decision === "approved") {
+      if (await endedMeanwhile({ term, record }, outside)) return undefined;
       decision = await publish({ term, record, config }, outside);
       if (decision === "conflict") {
         await term.tell(`${data.key}: the main branch changed, and the fix conflicts with it. The factory solves it, `
@@ -1570,9 +1610,10 @@ async function watch({ term, record, config }, outside) {
   const { data } = record;
   const repository = data.repository;
   const { publish: published } = data;
-  const number = Number(/\/pull\/(\d+)$/.exec(published.url)[1]);
+  const number = numberOf(published.url);
   const state = data.respond ??= { handled: [], rounds: {} };
   delete state.stopped;
+  await finishPublishing({ term, record }, outside);
   let shown;
   let merged;
   let unread = 0;
@@ -1613,14 +1654,17 @@ async function watch({ term, record, config }, outside) {
         term.say(`\nThe pull request is ${at}: ${published.url}`);
         return at === "merged" ? closeOut({ term, record, config }, outside) : 0;
       }
-      if (head !== published.commits.at(-1)) {
+      // GitHub can still give the commit before the one that was just sent.
+      const late = published.commits.slice(0, -1).includes(head);
+      if (!late && head !== published.commits.at(-1)) {
         term.say(`\nSomeone else changed the branch of ${published.url}. The factory leaves it to you from here.`);
+        await term.tell(`${data.key}: someone else changed the branch of the pull request`);
         return 3;
       }
-      const news = findNews({ checks, comments }, state);
+      const news = late ? { red: [], comments: [] } : findNews({ checks, comments }, state);
       const id = `conflict-${head}`;
       // GitHub can be late: only git says whether there is one now.
-      const conflicts = pull.conflict && !state.handled.includes(id)
+      const conflicts = !late && pull.conflict && !state.handled.includes(id)
         && (await outside.checkBase({ checkout: record.path("checkout"), commit: head })
           .catch(({ message }) => show(`Watching the pull request: the main branch could not be read (${
             oneLine(message)})`, undefined, "unread")))?.problem;
@@ -1648,6 +1692,8 @@ async function watch({ term, record, config }, outside) {
           await record.save();
           return undefined;
         }
+      } else if (late) {
+        await show("Watching the pull request: GitHub does not show its last commit yet…");
       } else {
         const now = overall(checks);
         const mine = mayMerge(data);
@@ -1791,6 +1837,8 @@ async function closeIssue({ term, record, config }, outside) {
     }
     // The operator agreed to it with the fix, as long as it replaces nothing that a person wrote.
     const agreed = mayMerge(data) && !after.others && !problem && outside.canCorrect(data.key)
+      // Someone reopened it since.
+      && !(after.closed && changes.some(({ field }) => field === "resolution"))
       && changes.every(({ field, from }) => field === "fix" || from.length === 0);
     const chosen = agreed ? changes : await askFields({ term, key: data.key, changes, notes,
       canWrite: outside.canCorrect(data.key), problem, reason: "merged",
@@ -1802,6 +1850,7 @@ async function closeIssue({ term, record, config }, outside) {
         await outside.correctIssue(data.key, chosen);
       }
       after.updated = [...after.updated ?? [], ...chosen.map(({ text }) => text)];
+      after.closed ||= chosen.some(({ field }) => field === "resolution");
       after.notes = [...notes, ...changes.filter((change) => !chosen.includes(change))
         .map(({ text }) => `Not done by the factory: ${text}`)];
       return true;
@@ -2031,7 +2080,7 @@ async function closeOut({ term, record, config }, outside) {
   const { data } = record;
   const { after } = data;
   const repository = data.repository;
-  const number = Number(/\/pull\/(\d+)$/.exec(data.publish.url)[1]);
+  const number = numberOf(data.publish.url);
   const expected = expectedTests(data.stages);
   const final = ({ verdict }) => ["green", "none", "reverted"].includes(verdict?.state) || verdict?.left;
   const followUps = after.followUps ??= [];
@@ -2089,7 +2138,10 @@ async function closeOut({ term, record, config }, outside) {
         const since = Date.parse(branch.at ?? after.merge.at);
         branch.verdict = await outside.checkBranch({ repository, branch: branch.name, commit: branch.commit, since,
           expected, after: branch.skipped });
-        if (branch.verdict.state === "pending" && outside.now() - since > BUILD_WAIT_MS) branch.verdict.state = "none";
+        // After a red build that had the fix, the operator chose to wait for another one.
+        if (branch.verdict.state === "pending" && !branch.skipped && outside.now() - since > BUILD_WAIT_MS) {
+          branch.verdict.state = "none";
+        }
         await record.save();
         if (branch.verdict.state !== "red") continue;
         const { build, url } = branch.verdict;
@@ -2166,7 +2218,7 @@ async function atWork(action, { term, label, turn }, outside) {
     told = true;
     return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
   } });
-  return left ? { stopped: "You stopped it before its turn came." } : result;
+  return left ? { stopped: "You stopped it before its turn came.", asked: true } : result;
 }
 
 /** The same `term`, which keeps in the record who answered what, when, and how long the question waited for them. */
