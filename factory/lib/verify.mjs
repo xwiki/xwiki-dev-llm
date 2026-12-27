@@ -26,9 +26,12 @@ const ratioOf = (lines) => lines.map((line) => /<xwiki\.jacoco\.instructionRatio
 // Each of these makes a check weaker or silent.
 const WEAKER = [
   [isTest, /@Disabled|@Ignore\b|\bassum(e|ing)\w*\(/, "turns a test off"],
-  [isScriptTest, /\b(it|test|describe|suite)(\.\w+)*\.(skip|skipIf|runIf|todo|fails|fixme)\b|\b(xit|xtest|xdescribe)\(/,
+  // Not after a dot: `editor.fit()` is a call of the code under test.
+  [isScriptTest,
+    /(?<![\w$.])((it|test|describe|suite)(\.\w+)*\.(skip|skipIf|runIf|todo|fails|fixme)\b|(xit|xtest|xdescribe)\()/,
     "turns a test off"],
-  [isScriptTest, /\b(it|test|describe|suite)(\.\w+)*\.only\b|\b(fit|fdescribe)\(/, "turns the other tests off"],
+  [isScriptTest, /(?<![\w$.])((it|test|describe|suite)(\.\w+)*\.only\b|(fit|fdescribe)\()/,
+    "turns the other tests off"],
   [isPom, /<(\w+\.)*skip\w*>\s*true|\.skip>\s*true|<skipTests>|<testFailureIgnore>/, "skips a check"],
   [isPom, /<(ex|in)cludes?>|<test>|<(excludedG|g)roups>/, "chooses which tests run"],
   [isPom, /revapi/i, "changes what Revapi accepts"],

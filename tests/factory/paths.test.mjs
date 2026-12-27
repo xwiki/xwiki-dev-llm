@@ -29,6 +29,10 @@ test("a JavaScript test is not turned off, deleted nor emptied", () => {
   for (const line of ['  it.only("works", () => {', '  fdescribe("x", () => {']) {
     assert.match(change({ added: [line] }), /turns the other tests off/, line);
   }
+  for (const line of ["  editor.fit();", "  expect(view.fit()).toBe(1);", "  this.test.skip = true;",
+    "  $it.only(1);"]) {
+    assert.equal(change({ added: [line] }), undefined, line);
+  }
   assert.match(change({ status: "D" }), /A test was deleted/);
   assert.match(change({ removed: ['  it("works", () => {', "  test.each([1, 2])("] }), /fewer tests/);
   const moved = { removed: ['  it("works", () => {'], added: ['  it("works well", async () => {'] };
