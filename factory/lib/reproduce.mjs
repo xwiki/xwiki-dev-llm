@@ -13,7 +13,6 @@ import {
 } from "./verify.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
-
 export const REPRODUCE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked", "not reproducible"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.

@@ -25,7 +25,6 @@ export const KINDS = {
 };
 const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
 
-
 /** What a session answers; at most `most` findings. */
 export const careAnswer = (most) => object({
   looked: list(object({ what: upTo(200), result: upTo(300) }), 60),

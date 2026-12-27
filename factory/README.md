@@ -227,6 +227,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/only-tests.mjs`, `stages/only-tests.md` | An issue that asks for a missing test |
 | `lib/setup.mjs` | What the factory needs on a machine, and how to get what is missing |
 | `lib/sbx.mjs` | The only code that starts `sbx` |
+| `lib/patches.mjs` | Work on patches without touching the files of a checkout |
 | `lib/schema.mjs` | The parts of what a session may answer |
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |
 | `lib/sandbox.mjs` | Creating a sandbox, commits in, patch out |

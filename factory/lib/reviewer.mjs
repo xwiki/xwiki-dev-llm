@@ -3,7 +3,6 @@ import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
-
 /** What a fix is checked for, as the operator reads it. */
 const DOMAINS = {
   behaviour: "Behaviour", tests: "Tests", security: "Security", performance: "Performance",

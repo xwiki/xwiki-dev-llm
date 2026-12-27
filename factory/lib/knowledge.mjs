@@ -14,7 +14,6 @@ import { issueUrl } from "./trackers.mjs";
 export const BACKLOG = "eval/backlog.json";
 const KB_FILE = /^kb\/[a-z]+\/[a-z0-9-]+\.md$/;
 
-
 export const KNOWLEDGE_ANSWER = object({ outcome: { type: "string", enum: ["done", "blocked"] }, problem: upTo(800),
   title: upTo(100), fact: upTo(900), sources: { type: "array", maxItems: 3, items: object({ url: upTo(300),
     version: upTo(20), sections: { type: "array", items: upTo(150), maxItems: 5 } }) },

@@ -2,7 +2,6 @@
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
 
-
 /** What each kind of risk is, for the operator. */
 const KINDS = {
   api: "it changes a public API",

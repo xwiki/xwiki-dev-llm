@@ -1,18 +1,16 @@
 // The Publish stage: the commit and the pull request, sent only as the operator approved them. A session writes their
 // texts by the rules of the plugin, from what the earlier stages said and the checks measured.
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
 import { only } from "./modules.mjs";
+import { withIndex } from "./patches.mjs";
 import { NEEDS_ACCESS, object, text } from "./schema.mjs";
 import { picturesOf, shown } from "./show.mjs";
 import { CREDIT, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
-
 
 export const PUBLISH_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
@@ -83,26 +81,21 @@ export function problemWithTexts({ commit, body }, { key, title, model, url, pic
  * git knows them. Resolves to its id.
  */
 export async function makeCommit({ checkout, fix, message, parent = "HEAD" }, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-commit-"));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    const text = async (args, options = {}) => (await git(checkout, args, options, runner)).toString().trim();
-    // The clone may have been made again since the parent was pushed.
-    const known = await runner("git", ["cat-file", "-e", `${parent}^{commit}`], { cwd: checkout });
-    if (known.code !== 0) await git(checkout, ["fetch", "--quiet", "origin", parent], { timeout: 600_000 }, runner);
-    await git(checkout, ["read-tree", "HEAD"], { env }, runner);
-    await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: fix }, runner);
-    const tree = await text(["write-tree"], { env });
-    const signed = await text(["config", "--type=bool", "--default=false", "commit.gpgsign"]);
-    // The fix moved to a newer main branch since the parent: the commit is then also their merge.
-    const { code } = await runner("git", ["merge-base", "--is-ancestor", "HEAD", parent], { cwd: checkout });
-    if (code > 1) throw new Error("git could not compare the commit with the main branch");
-    const main = code === 1 ? ["-p", await text(["rev-parse", "HEAD"])] : [];
-    return await text(["commit-tree", ...signed === "true" ? ["-S"] : [], "-p", parent, ...main, "-F", "-", tree],
-      { input: message });
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
+  const text = async (args, options = {}) => (await git(checkout, args, options, runner)).toString().trim();
+  // The clone may have been made again since the parent was pushed.
+  const known = await runner("git", ["cat-file", "-e", `${parent}^{commit}`], { cwd: checkout });
+  if (known.code !== 0) await git(checkout, ["fetch", "--quiet", "origin", parent], { timeout: 600_000 }, runner);
+  const tree = await withIndex(checkout, async (index) => {
+    await index.put("HEAD", fix);
+    return index.tree();
+  }, runner);
+  const signed = await text(["config", "--type=bool", "--default=false", "commit.gpgsign"]);
+  // The fix moved to a newer main branch since the parent: the commit is then also their merge.
+  const { code } = await runner("git", ["merge-base", "--is-ancestor", "HEAD", parent], { cwd: checkout });
+  if (code > 1) throw new Error("git could not compare the commit with the main branch");
+  const main = code === 1 ? ["-p", await text(["rev-parse", "HEAD"])] : [];
+  return text(["commit-tree", ...signed === "true" ? ["-S"] : [], "-p", parent, ...main, "-F", "-", tree],
+    { input: message });
 }
 
 /**

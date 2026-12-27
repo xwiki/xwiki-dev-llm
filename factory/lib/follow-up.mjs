@@ -2,10 +2,10 @@
 // be taken out again. Each one is prepared, checked, then sent as a pull request of its own once the operator agrees.
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
+import { diffTrees } from "./patches.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
-
 
 export const FOLLOW_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked", "cannot"] },
@@ -59,9 +59,7 @@ export async function pickCommits({ checkout, commits, revert = false }, runner 
     }
     mine = await text([...NAME, "commit-tree", "-p", mine, "-m", "Picked", tree]);
   }
-  const patch = await git(checkout, ["diff-tree", "-r", "--patch", "--binary", "--no-renames", "--no-ext-diff",
-    "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "HEAD", mine], {}, runner);
-  return { patch, files: [...files], said: said.join("\n\n") };
+  return { patch: await diffTrees(checkout, "HEAD", mine, runner), files: [...files], said: said.join("\n\n") };
 }
 
 /** Puts the tip of `branch` in `folder`, or keeps what is there. `clone` is a checkout of the same clone. */

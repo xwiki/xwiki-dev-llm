@@ -3,7 +3,6 @@ import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
-
 export const RESPOND_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   problem: brief,

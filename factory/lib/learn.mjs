@@ -22,7 +22,6 @@ const MAX_KNOWN = 30;
 const KEPT = ["issue.json", "lessons.md", "triage.md", "reproduce.md", "plan.md", "fix.md", "pull-request.md",
   "commit-message.txt", "fix.patch", "reproduce.patch", "shots"];
 
-
 /** What is looked for in the factory's own code, each in its turn. */
 const OWN_KINDS = ["bug", "design", "architecture"];
 

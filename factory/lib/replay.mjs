@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { FIX_ANSWER, fixPrompt } from "./fix.mjs";
 import { runsOf, transcript } from "./learn.mjs";
 import { onlyTests } from "./only-tests.mjs";
+import { withIndex } from "./patches.mjs";
 import { pullRequestsOf } from "./policy.mjs";
 import { REPRODUCE_ANSWER, reproducePrompt } from "./reproduce.mjs";
-import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { READ_TOOLS, WRITE_TOOLS } from "./stage.mjs";
 import { TRIAGE_ANSWER, triagePrompt } from "./triage.mjs";
@@ -34,23 +34,15 @@ export const JUDGE_ANSWER = { type: "object", additionalProperties: false, requi
  * Writes in `folder` what the sessions are told, as the commit `base` of `checkout` has it once `patch` is applied.
  * Read with git, without touching the files of the checkout.
  */
-export async function writeRules({ checkout, base, patch, folder }, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-rules-"));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    await git(checkout, ["read-tree", base], { env }, runner);
-    if (patch) await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
-    const files = (await git(checkout, ["ls-files", "-z", "factory/stages/*.md"], { env }, runner)).toString()
-      .split("\0").filter(Boolean);
+export const writeRules = ({ checkout, base, patch, folder }, runner = run) =>
+  withIndex(checkout, async (index) => {
+    await index.put(base, patch);
+    const files = (await index.git(["ls-files", "-z", "factory/stages/*.md"])).toString().split("\0").filter(Boolean);
     await mkdir(folder, { recursive: true });
     for (const file of files) {
-      await writeFile(join(folder, file.slice("factory/stages/".length)),
-        await git(checkout, ["show", `:${file}`], { env }, runner));
+      await writeFile(join(folder, file.slice("factory/stages/".length)), await index.git(["show", `:${file}`]));
     }
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-}
+  }, runner);
 
 /** Why the stage of `finding` cannot run again on its first run; undefined when it can. */
 export async function whyNoReplay(root, { stage, ...finding }) {

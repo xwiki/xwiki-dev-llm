@@ -4,7 +4,6 @@ import { reviewPrompt } from "./review.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
 
-
 export const FIX_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked", "cannot"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.

@@ -1,8 +1,7 @@
 // A fix that no longer merges into the main branch: it moves there, with the conflicts marked in its files, and the
 // Fix stage solves them as it takes care of anything else that is asked of it.
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { copyFile } from "node:fs/promises";
+import { diffTrees, withIndex } from "./patches.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 
@@ -15,34 +14,27 @@ const NAME = ["-c", "user.name=XWiki software factory", "-c", "user.email=factor
  */
 export async function mergeIntoMain({ checkout, patches }, runner = run) {
   await git(checkout, ["fetch", "--quiet", "origin"], { timeout: 600_000 }, runner);
-  const text = async (args, options = {}) => (await git(checkout, args, options, runner)).toString().trim();
+  const text = async (args) => (await git(checkout, args, {}, runner)).toString().trim();
   const onto = await text(["rev-parse", "refs/remotes/origin/HEAD"]);
-  const temporary = await mkdtemp(join(tmpdir(), "factory-index-"));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
+  return withIndex(checkout, async ({ put, tree: written }) => {
     const merged = [];
     for (const patch of patches) {
       if (patch.length === 0) {
         merged.push({ patch, files: [], said: "" });
         continue;
       }
-      await git(checkout, ["read-tree", "HEAD"], { env }, runner);
-      await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
-      const mine = await text([...NAME, "commit-tree", "-p", "HEAD", "-m", "The fix",
-        await text(["write-tree"], { env })]);
+      await put("HEAD", patch);
+      const mine = await text([...NAME, "commit-tree", "-p", "HEAD", "-m", "The fix", await written()]);
       const { code, stdout, stderr } = await runner("git", ["merge-tree", "--write-tree", "--name-only", onto, mine],
         { cwd: checkout });
       if (code > 1) throw new Error(`git could not merge the fix: ${stderr.trim()}`);
       const [names, ...said] = stdout.toString().trim().split("\n\n");
       const [tree, ...files] = names.split("\n");
       merged.push({ files: code === 1 ? files : [], said: code === 1 ? said.join("\n\n") : "",
-        patch: await git(checkout, ["diff-tree", "-r", "--patch", "--binary", "--no-renames", "--no-ext-diff",
-          "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", onto, tree], {}, runner) });
+        patch: await diffTrees(checkout, onto, tree, runner) });
     }
     return { onto, patches: merged.map(({ patch }) => patch), files: merged[0].files, said: merged[0].said };
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
+  }, runner);
 }
 
 /** Puts the commit `onto` in the checkout, and the proof of the bug for it, `from`, in its place. Twice is fine. */
