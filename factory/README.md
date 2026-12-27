@@ -143,6 +143,16 @@ What to expect:
 - **A backport, a correction or a revert** is prepared on the tip of its branch and checked in a clean sandbox, like a fix. git alone makes a revert without conflict: no session is used. The new tests of a correction must also fail without it, and you read first whether it changes older tests, a legacy module or a data migration that you had not approved. You then decide once, with the change, its checks and its texts in front of you: send it, and merge it once its checks pass or leave the merge to you, say what to change, or drop it. Each one is a pull request of its own. A red check, a comment or a conflict there is told to you, and yours to finish. After a revert, the factory reminds you to open the issue again.
 - **Lessons**: `lessons.md` lists what had to be corrected during the run, by you, the reviewer, a check or someone who can commit. Comments of anyone else are left out. The [review of the past issues](#what-the-factory-learns) reads it.
 
+## Write a spec
+
+For something that has no issue yet, open **Write a spec** on the board, say what you want and for whom, and choose the project. Nothing is created before you say so.
+
+1. A Claude session, beside the issues under way, reads the code, the knowledge base, the documentation and the forum, then asks you what only you can decide. Each question has two to four options, the one that it recommends first, with what each brings and costs, and a mockup when users would see it. Choose, or answer in your own words. One button takes what it recommends where you chose nothing.
+2. Your answers bring the next questions, until nothing is left to decide. The page keeps what is decided and why, what comes later and what was left out.
+3. It then writes the spec, which you can download, and the issues that make it, in the order to do them. Correct their texts, create them one by one or all at once, under your name, each linked to those it needs, and start one in the factory at once. You can also ask for something else: it asks again, or writes the spec anew.
+
+It is the way of working of the `grilling`, `wayfinder` and `to-tickets` skills, without having to install them. An issue whose text may tell of a vulnerability is only shown to you. `spec` in `config.json` holds the model and the limits of each round, and the files are in `specs/`, beside the runs.
+
 ## Look for problems
 
 *Look for problems*, on the board, has a Claude session search a whole extension for one kind of problem, each with a proof:
@@ -229,6 +239,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/known-issues.mjs`, `stages/known.md` | The issues that already say the same, before one is proposed |
 | `lib/waiting.mjs`, `stages/waiting.md`, `web/waiting.js` | What waits for the operator everywhere |
 | `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in an extension |
+| `lib/spec.mjs`, `stages/spec.md`, `web/spec.js` | The specs of what has no issue yet: the rounds of questions, the spec and its issues |
 | `stages/learn-code.md` | The review of the factory's own code |
 | `lib/knowledge.mjs`, `stages/learn-knowledge.md` | A missing rule, proposed for the knowledge base |
 | `lib/only-tests.mjs`, `stages/only-tests.md` | An issue that asks for a missing test |

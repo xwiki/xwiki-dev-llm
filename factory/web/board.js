@@ -4,7 +4,7 @@ import { trackerOf } from "./trackers.js";
 const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
   pull: "Pull request", after: "After the merge" };
 const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the queue", watching: "Watching",
-  stopped: "Stopped" };
+  later: "For later", stopped: "Stopped" };
 const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const ENDS = { merged: "Merged", closed: "Pull request closed", refused: "Not taken",

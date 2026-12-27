@@ -10,6 +10,9 @@ import { checkKey, finished, keptRuns, openRecord, tooMany } from "./record.mjs"
 import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { notify } from "./terminal.mjs";
+import {
+  answerSpec, closeSpec, createFromSpec, isClaudes, newSpec, readSpecs, specFile, thinkSpec,
+} from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { isOld, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 
@@ -217,7 +220,67 @@ export async function openBoard(options = {}, outside = world) {
           .map((key) => [key, trackerOf(key).token])) };
     } };
 
-  const pages = await openPages({ ...options, start, care, waiting,
+  // The specs that Claude works on, and what is wrong with what was last asked.
+  const thinking = new Set();
+  let before = Promise.resolve();
+  let specProblem;
+  /** Has Claude go on with a spec, one at a time, and tells the operator when it has something for them. */
+  const think = (started) => {
+    if (thinking.has(started)) return;
+    thinking.add(started);
+    before = before.then(() => thinkNow(started)).catch(() => {});
+  };
+  const thinkNow = async (started) => {
+    let end;
+    try {
+      const { stopped, idea, rounds } = await thinkSpec({ root, config, started }, outside);
+      const { title = idea.split("\n")[0].slice(0, 80), questions = [] } = rounds.at(-1)?.answer ?? {};
+      end = stopped ? `The spec "${title}" stopped. See Write a spec.`
+        : `${title}: ${questions.length > 0 ? "questions for you" : "the spec is written"}. See Write a spec.`;
+    } catch (error) {
+      specProblem = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
+    } finally {
+      thinking.delete(started);
+    }
+    if (end) await (options.tell ?? notify)(end);
+  };
+  /** Runs what the operator asks of a spec: what is wrong with it is shown on the page. */
+  const asked = (action) => async (body) => {
+    specProblem = undefined;
+    try {
+      await action(body);
+    } catch (error) {
+      specProblem = error.message;
+    }
+  };
+  const specs = config.spec && {
+    start: asked(async ({ key, idea }) => {
+      think(await newSpec({ root, config, key, idea }, outside));
+    }),
+    answer: asked(async (body) => {
+      await answerSpec(root, body);
+      think(body.started);
+    }),
+    again: asked(async ({ started }) => {
+      think(started);
+    }),
+    create: asked(async ({ fix, ...body }) => {
+      const [key] = await createFromSpec(root, body, outside);
+      if (fix) specProblem = await start(key);
+    }),
+    close: asked((body) => closeSpec(root, body)),
+    file: (of) => specFile(root, of),
+    read: async () => {
+      const projects = Object.keys({ ...repositories, ...await outside.foundRepositories(root) });
+      const all = await readSpecs(root);
+      return { projects, problem: specProblem,
+        tokens: Object.fromEntries(projects.filter((key) => !outside.canCorrect(key))
+          .map((key) => [key, trackerOf(key).token])),
+        specs: all.map(({ session, ...spec }) =>
+          ({ ...spec, thinking: thinking.has(spec.started), waits: !isClaudes(spec) })) };
+    } };
+
+  const pages = await openPages({ ...options, start, care, waiting, specs,
     ...intake && { propose: () => propose({ backlog: true }) },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       const found = await learned(root, limits);
