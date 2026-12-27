@@ -82,6 +82,14 @@ const LATER = "decide later";
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
   show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
 
+/** What a fix that waits for its operator does, at a glance. */
+function glance(data) {
+  const { views: [view] = [], tried } = shown(data) ?? {};
+  const marks = expectations(data, tried).map(({ mark }) => mark);
+  return { effect: oneLine(data.stages.fix.result.answer.effect).split(/(?<=[.!?]) (?=[A-Z])/)[0], marks,
+    view: view && { ...view, of: data.stages.show.result.of } };
+}
+
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
  * "done", "waiting" (for the operator), "later" (they `put` it off), "stopped", "queued", "watching" (its pull request,
@@ -108,7 +116,8 @@ export function summary(data, { question, ended, phase, offer, put }) {
     if (put) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
-  return { key, title, costUsd, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
+  const ready = status === "waiting" && at?.id === "decision";
+  return { key, title, costUsd, ...ready && { glance: glance(data) }, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
     column: COLUMNS[at?.id] ?? "pull", status, text,
     reason, closed: outcome?.closed, unseen: isUnseen(data),

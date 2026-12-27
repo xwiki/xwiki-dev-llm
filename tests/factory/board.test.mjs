@@ -267,6 +267,20 @@ test("an issue that the factory suggests counts once it is accepted", async () =
   assert.equal(saved("BLOG-4").outcome, undefined);
 });
 
+test("a fix that waits for its operator shows on the board what it does", () => {
+  const fix = { result: { answer: { effect: "Users see why. In XWiki 18.10, too." } } };
+  const view = { title: "Comments", before: "before-a.png", after: "after-a.png" };
+  const stages = { triage: { result: { answer: { expected: ["A", "B"] } } }, fix, review: { result: {} },
+    reproduce: { result: { answer: { outcome: "done" } } },
+    show: { result: { of: "f", answer: { outcome: "done", views: [view, view] } } } };
+  const data = { key: "BLOG-1", stages, outcome: { state: "accepted" }, reviewer: { expected: [
+    { holds: true, how: "read" }, { holds: false, how: "notChecked" }] } };
+  const phase = { text: "" };
+  assert.deepEqual(summary(data, { phase, question: { title: "BLOG-1: review the fix" } }).glance,
+    { effect: "Users see why.", marks: ["right", "unknown"], view: { ...view, of: "f" } });
+  assert.equal(summary(data, { phase }).glance, undefined);
+});
+
 test("the board has what others may see, and nothing else", () => {
   const data = { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", stages: { triage: { result: {} } },
     outcome: { state: "accepted" }, review: { comments: "private" } };

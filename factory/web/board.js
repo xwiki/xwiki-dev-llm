@@ -1,4 +1,5 @@
 // The board: every run as a card, in the column of its stage. A card moves when its run does, so none can be dragged.
+import { changeIn } from "./compare.js";
 import { trackerOf } from "./trackers.js";
 
 const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
@@ -31,17 +32,41 @@ export const mentions = (text) => text.split(MENTION);
 export const mine = ({ operatorMs, answers }) =>
   `${Math.ceil(operatorMs / 60_000)} min of yours, ${answers} ${answers === 1 ? "answer" : "answers"}`;
 
+/** What the fixes that wait change on the screen: the board is drawn again at each step of any issue. */
+const changes = new Map();
+function changeOf({ key, glance: { view } }) {
+  const url = (name) => `${name}?run=${encodeURIComponent(key)}&of=${encodeURIComponent(view.of)}`;
+  const id = url(view.after);
+  if (!changes.has(id)) {
+    const place = document.createElement("div");
+    place.className = "change";
+    changes.set(id, place);
+    changeIn([view.before, view.after].map((name) => Object.assign(new Image(), { src: url(name), alt: view.title })))
+      .then((canvas) => canvas && place.append(canvas));
+  }
+  return changes.get(id);
+}
+/** How many of the things expected are true, and whether one is not. */
+const ticks = (marks) => {
+  const wrong = marks.includes("wrong");
+  return `${wrong ? "✕" : marks.includes("unknown") ? "?" : "✓"} ${
+    marks.filter((mark) => mark === "right").length} of ${marks.length} expected`;
+};
+
 /** Draws `runs` in `root`; `el` makes an element whose content is put there as text, and `see(key)` dismisses one. */
 export function drawBoard(root, runs, el, see) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
-  const card = ({ key, title, status, text, costUsd, column, proposed }, named) => {
+  const card = (run, named) => {
+    const { key, title, status, text, costUsd, column, proposed, glance } = run;
     // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
     const place = proposed ? "Suggested by the factory" : COLUMNS[column];
     return el("div", [
       toIssue(el("a", "", "key"), key), page,
-      el("small", named ? place : STATUS[status], "status"), el("small", capital(text)),
+      el("small", [named ? place : STATUS[status], named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
+        "status"),
+      named && glance ? el("p", glance.effect) : el("small", capital(text)), named && glance?.view && changeOf(run),
       !named && el("small", `$${costUsd.toFixed(2)}`),
     ], `card ${status}`);
   };

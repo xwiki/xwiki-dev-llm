@@ -80,6 +80,9 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
 .card .page { color: inherit; text-decoration: none; }
 .card .page::after { content: ""; position: absolute; inset: 0; }
 .card:hover { border-color: var(--main); }
+.card p { margin: 0; }
+.change canvas { display: block; width: 100%; max-height: 240px; object-fit: cover; object-position: top left;
+  border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; background: #fff; }
 .card small { color: var(--soft); font-size: 14px; }
 .card .status { font-weight: 600; }
 .card.waiting { border: 2px solid var(--main); }
