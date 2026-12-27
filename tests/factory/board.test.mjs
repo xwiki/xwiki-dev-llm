@@ -77,7 +77,7 @@ async function first(event, passes = () => true, run = undefined) {
   const { body } = await fetch(`${pages.url}events${run ? `?run=${run}` : ""}`, { signal: stop.signal });
   let text = "";
   let last = "nothing";
-  const timer = setTimeout(() => stop.abort(new Error(`No such ${event}. The last one: ${last}`)), 15_000);
+  const timer = setTimeout(() => stop.abort(new Error(`No such ${event}. The last one: ${last}`)), 5_000);
   for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
     const parts = (text + chunk).split("\n\n");
     text = parts.pop();
@@ -96,7 +96,7 @@ const post = (name, body) => fetch(pages.url + name,
   { method: "POST", headers: { Origin: new URL(pages.url).origin }, body: JSON.stringify(body) });
 async function atWork() {
   for (let i = 0; sessions.length === 0; i += 1) {
-    assert.ok(i < 1500, "No session started");
+    assert.ok(i < 500, "No session started");
     await new Promise((resolve) => {
       setTimeout(resolve, 10);
     });
@@ -148,10 +148,10 @@ test("issues are started from the page, and work one after the other", async () 
   assert.equal(await (await post("start", { key: "nothing" })).text(), "Not an issue key: NOTHING");
   assert.match(await (await post("start", { key: "XWIKI-1" })).text(), /No repository names the project of XWIKI-1/);
   assert.equal((await post("start", { key: " blog-1 " })).status, 204);
-  await board("BLOG-1 running");
+  // It runs before it is in line, where the next one could come first.
+  await atWork();
   assert.equal((await post("start", { key: "BLOG-2" })).status, 204);
   await board("BLOG-1 running, BLOG-2 queued");
-  await atWork();
   live.emit("activity", { kind: "does", text: "Reads A.java" });
   const read = (activity) => activity.some(({ text }) => text === "Reads A.java");
   assert.equal(read(await first("start", () => true, "BLOG-1")), true);
