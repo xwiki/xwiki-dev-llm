@@ -199,8 +199,9 @@ figcaption { font-weight: 600; margin: 0 0 6px; }
 .expected b.unknown { color: var(--warn); }
 .expected small { color: var(--soft); white-space: nowrap; }
 .expected p { margin: 4px 0 8px 26px; }
-/* What needs care stands out from the rest, whatever its text. */
-.careful { border-left: 4px solid var(--warn); padding: 2px 0 2px 14px; margin: 16px 0; }
+/* Orange is for what the operator has to decide: what is only good to know has the same place without it. */
+.careful, .known { border-left: 4px solid var(--warn); padding: 2px 0 2px 14px; margin: 16px 0; }
+.known { border-color: var(--line); }
 .careful b { color: var(--warn); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; align-items: flex-start; }
 .chips > details { border: 1px solid var(--warn); border-radius: 18px; padding: 5px 14px; max-width: 100%; }

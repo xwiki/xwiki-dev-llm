@@ -9,7 +9,7 @@ import { checkVersion, giveNode, nodeArchive } from "../../factory/lib/node.mjs"
 const folder = mkdtempSync(join(tmpdir(), "factory-node-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
-const FILE = "node-v26.15.0-linux-arm64.tar.gz";
+const FILE = `node-v26.15.0-linux-${process.arch}.tar.gz`;
 const site = (bytes, sum = createHash("sha256").update(bytes).digest("hex")) => {
   const asked = [];
   return { asked, read: async (url) => {

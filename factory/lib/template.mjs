@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { allowAccess, takeRefusals } from "./access.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import { withLock } from "./record.mjs";
-import { CHECKOUT, createSandbox, git, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
+import { CHECKOUT, createSandbox, git, imagesFor, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 import { maven, named } from "./maven.mjs";
 import { FORGET_ORIGINS, withDownloads } from "./offline.mjs";
@@ -21,13 +21,26 @@ const FILES = ["tools.json", "env.sh", "java.sh", "settings.xml", "browser.sh"];
 const BROWSER_SITES = ["deb.debian.org", "dhi.io", "registry.npmjs.org"];
 const read = (file) => readFile(new URL(`../template/${file}`, import.meta.url));
 
+/** What differs from `tools.json`, which is for ARM, on a machine whose processor is `arch`; empty for ARM. */
+async function otherTools(arch) {
+  if (arch === "arm64") return "";
+  return read(`tools.${arch}.json`).catch(() => {
+    throw new Error(`The factory has no Java and no Node for the processor of this machine (${arch})`);
+  });
+}
+
+/** The tools to download, by name, for a machine whose processor is `arch`. */
+export const toolsFor = async (arch = process.arch) =>
+  ({ ...JSON.parse(await read("tools.json")), ...JSON.parse(await otherTools(arch) || "{}") });
+
 /**
  * The name of the template of `repository`, or of the common one without it. It changes with what the template is made
  * from, so that a stage cannot start from one made otherwise.
  */
-export async function templateName(repository) {
+export async function templateName(repository, arch = process.arch) {
   const hash = createHash("sha256");
   for (const file of FILES) hash.update(await read(file)).update("\0");
+  hash.update(await otherTools(arch));
   if (repository) hash.update(repository);
   return `xwiki-factory:${repository ? `${repository.split("/")[1].toLowerCase()}-` : ""}${
     hash.digest("hex").slice(0, 12)}`;
@@ -149,7 +162,7 @@ async function make(template, from, fill) {
 async function buildTools({ root, say }) {
   const downloads = join(root, "downloads");
   await mkdir(downloads, { recursive: true });
-  const tools = Object.entries(JSON.parse(await read("tools.json")));
+  const tools = Object.entries(await toolsFor());
   say("Downloading Java, Maven and Node…");
   const archives = await Promise.all(tools.map(([name, tool]) => archive(name, tool, downloads)));
   await make(await templateName(), undefined, async (name) => {
@@ -258,7 +271,7 @@ async function buildFor(repository, { root, say, checkout, images, large }) {
     // The checks of a fix do not build these modules, unless it changes them: the published ones must be there.
     if (alone) await inside(name, FORGET_BUILT);
     const known = await knownImages(root);
-    const asked = [...new Set([...images, ...known])];
+    const asked = [...new Set([...imagesFor(images), ...known])];
     await sendImages(name, asked);
     const load = async (images) => {
       say(`Loading the Docker images that it asks for: ${images.join(", ")}…`);

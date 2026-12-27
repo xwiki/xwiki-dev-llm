@@ -7,6 +7,7 @@ The data between the two marker lines at the end has the `repository`, its `proj
 - First list what there is to look at for this kind of problem, in all of it. Start with `notLookedLastTime`, then with what users depend on most. `looked` says what you looked at and what it showed, one line for each. `notLooked` says what is left for the next run.
 - Prove each problem by running something, or by what the kind below asks for. Leave out what you only suppose.
 - Leave out what `openIssues` or `known` has already, even in other words.
+- When `openIssuesPartial` is there, the project has more open issues than `openIssues`, which only has the last ones or, with `only`, those that name that part. Before you report a problem, search the project's tracker on the web for it.
 - Report at most `most` problems, the ones most worth fixing first. One finding for one cause: places that need the same change are one finding.
 - You may change files and build to prove something: your files are thrown away. Source `~/env.sh` before running Maven, and build as `~/build.md` says. You may read any website over https, but not with `gh`, which cannot log in here.
 

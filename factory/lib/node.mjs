@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { execIn, run } from "./sbx.mjs";
 
 const SITE = "https://nodejs.org/dist";
+/** What the archives for the sandboxes end with: they have the processor of this machine. */
+const ARCHIVE = `linux-${process.arch}.tar.gz`;
 
 /** The version comes from the pom.xml of a repository, and becomes a part of an address and of a path. */
 export function checkVersion(version) {
@@ -21,7 +23,7 @@ async function read(url) {
 
 /** Resolves to the archive of the Node.js `version`, downloaded once in `folder` and as its own site describes it. */
 export async function nodeArchive(version, folder, fetchFrom = read) {
-  const file = `node-${checkVersion(version)}-linux-arm64.tar.gz`;
+  const file = `node-${checkVersion(version)}-${ARCHIVE}`;
   const kept = await readFile(join(folder, file)).catch(() => undefined);
   if (kept) return kept;
   const [bytes, sums] = await Promise.all([file, "SHASUMS256.txt"]
@@ -50,7 +52,7 @@ export async function giveNode(name, checkout, folder, { runner = run, archive =
     git grep -qE "frontend-maven-plugin|<packaging>webjar-node<" -- "*pom.xml" || exit 0
     version="$(mvn -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=node.version </dev/null | tail -n 1)"
     plain="\${version#v}"
-    [ -f "$HOME/.m2/repository/com/github/eirslett/node/$plain/node-$plain-linux-arm64.tar.gz" ] || echo "$version"`,
+    [ -f "$HOME/.m2/repository/com/github/eirslett/node/$plain/node-$plain-${ARCHIVE}" ] || echo "$version"`,
   { args: [checkout], timeout: 300_000 }, runner);
   if (asked.code !== 0) throw new Error(`The Node.js of the build is not known: ${asked.stderr.trim()}`);
   const browser = await execIn(name, 'exec bash -s -- "$1"',
@@ -63,6 +65,6 @@ export async function giveNode(name, checkout, folder, { runner = run, archive =
   const { code, stderr } = await execIn(name, `
     folder="$HOME/.m2/repository/com/github/eirslett/node/$1"
     mkdir -p "$folder"
-    cat > "$folder/node-$1-linux-arm64.tar.gz"`, { args: [version.slice(1)], input, timeout: 300_000 }, runner);
+    cat > "$folder/node-$1-${ARCHIVE}"`, { args: [version.slice(1)], input, timeout: 300_000 }, runner);
   if (code !== 0) throw new Error(`Node.js ${version} could not be put in the sandbox: ${stderr.trim()}`);
 }
