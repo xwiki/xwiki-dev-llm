@@ -1,18 +1,22 @@
 #!/usr/bin/env node
 /**
- * Gathers a developer's open work — GitHub pull requests, JIRA issues, forum topics they started —
- * applies the deterministic "how close is it to done" rules of the xwiki-daily-close skill, and
- * ranks what is worth closing today.
+ * Gathers a developer's open work — GitHub pull requests, JIRA issues, OpenProject work packages, forum
+ * topics they started — applies the deterministic "how close is it to done" rules of the
+ * xwiki-daily-close skill, and ranks what is worth closing today.
  *
  * The rules live here rather than in the skill's prose so that "ready" means the same thing every
  * day and for every developer, and can be reviewed in a pull request. What code cannot decide (did
  * this thread reach a conclusion, does this comment ask something of you) is left as questions for
  * the session's model, which answers them into a file that `rank` merges back.
  *
- *   node daily-close.mjs collect [--only gh|jira|forum]   gather + classify, write today's run file
- *   node daily-close.mjs pending                           items still waiting for a judgement
+ *   node daily-close.mjs collect [--only gh|jira|op|forum] [--full]
+ *                                                          gather + classify, write today's run file; reads again only
+ *                                                          what changed since the last run, unless --full
+ *   node daily-close.mjs pending [--json]                  items still waiting for a judgement, whole with --json
  *   node daily-close.mjs show <itemId>                     one item's facts, questions and evidence
- *   node daily-close.mjs rank [--budget N] [--others-budget N]   merge the answers, rank, print the report
+ *   node daily-close.mjs rank [--budget N] [--others-budget N] [--json]
+ *                                                          merge the answers, rank, print the report, or all the ranked
+ *                                                          work as JSON for a program that shows it
  *   node daily-close.mjs accept <topicId> <postNumber>      mark a forum post as the solution (writes)
  *   node daily-close.mjs done <itemId> <action>            record an action taken through the skill
  *   node daily-close.mjs config [key=value ...]            show or set github/jira/forum/budget/othersBudget
@@ -30,12 +34,14 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { carryOver, remember } from "./daily-close-answers.mjs";
+import { MOST_FOUND, keysIn, lastRunWith, reusableIssue, reusableTopic, sinceDay } from "./daily-close-reuse.mjs";
 import { workRoot } from "./state-dir.mjs";
 
 const JIRA = "https://jira.xwiki.org";
+const OPENPROJECT = "https://op.xwiki.org";
 const FORUM = "https://forum.xwiki.org";
 const DAY = 864e5;
 // Past this much time without human activity an item is stale: counted in the stats, never offered.
@@ -99,7 +105,15 @@ function gh(argv, { search = false, json = true } = {}) {
 
 async function http(url, headers = {}) {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, { headers: { Accept: "application/json", ...headers } });
+    // `gh` blocks this process, which then misses that the server closed a connection: a new one for each request.
+    const res = await fetch(url, { headers: { Accept: "application/json", Connection: "close", ...headers },
+      signal: AbortSignal.timeout(60_000) }).catch((error) => {
+      if (attempt >= 4) throw new Error(`${url.split("?")[0]}: ${error.cause?.message ?? error.message}`);
+    });
+    if (!res) {
+      sleep(5000 * (attempt + 1));
+      continue;
+    }
     if (res.ok) return res.json();
     if (attempt < 4 && (res.status === 429 || res.status >= 502)) {
       sleep((Number(res.headers.get("retry-after")) || 5 * (attempt + 1)) * 1000);
@@ -111,6 +125,8 @@ async function http(url, headers = {}) {
 
 const jiraHeaders = () => (process.env.JIRA_API_TOKEN ? { Authorization: `Bearer ${process.env.JIRA_API_TOKEN}` } : {});
 const jira = (path) => http(`${JIRA}${path}`, jiraHeaders());
+const op = (path) => http(`${OPENPROJECT}/api/v3${path}`,
+  { Authorization: `Bearer ${process.env.OPENPROJECT_API_TOKEN}` });
 const forumHeaders = () => (process.env.DISCOURSE_API_KEY && process.env.DISCOURSE_API_USERNAME
   ? { "Api-Key": process.env.DISCOURSE_API_KEY, "Api-Username": process.env.DISCOURSE_API_USERNAME } : {});
 const forum = (path) => http(`${FORUM}${path}`, forumHeaders());
@@ -140,25 +156,38 @@ function orgs() {
 
 // ---- GitHub ----------------------------------------------------------------------------------
 
-const PR_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
-pullRequest(number:$number){number title url body isDraft createdAt mergeable reviewDecision
+const PR_FIELDS = `number title url body isDraft createdAt mergeable reviewDecision
 author{login __typename} repository{nameWithOwner}
 latestReviews(first:30){nodes{state submittedAt body url author{login}}} participants(first:100){nodes{login}}
 reviewThreads(first:100){nodes{isResolved isOutdated comments(first:1){nodes{author{login} body url}}}}
 comments(last:8){nodes{author{login} createdAt body url}}
-commits(last:1){nodes{commit{committedDate statusCheckRollup{state}}}}}}}`;
+commits(last:1){nodes{commit{committedDate statusCheckRollup{state}}}}`;
 
-function fetchPr(url) {
-  const [, owner, name, number] = url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
-  const call = () => gh(["api", "graphql", "-f", `query=${PR_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`,
-    "-F", `number=${number}`]).data.repository.pullRequest;
-  let pr = call();
+// How many pull requests one query reads: GitHub gives up on a query that takes more than 10 seconds.
+const PRS_AT_ONCE = 15;
+
+/** The pull requests at `urls`, by URL. */
+function fetchPrs(urls) {
+  const found = new Map();
+  const read = (some) => {
+    for (let i = 0; i < some.length; i += PRS_AT_ONCE) {
+      const asked = some.slice(i, i + PRS_AT_ONCE);
+      const parts = asked.map((url, n) => {
+        const [, owner, name, number] = url.match(/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/);
+        return `p${n}:repository(owner:"${owner}",name:"${name}"){pullRequest(number:${number}){${PR_FIELDS}}}`;
+      });
+      const { data } = gh(["api", "graphql", "-f", `query=query{${parts.join("\n")}}`]);
+      asked.forEach((url, n) => found.set(url, data[`p${n}`].pullRequest));
+    }
+  };
+  read(urls);
   // GitHub computes mergeability lazily: the first read of a PR nobody looked at lately is UNKNOWN.
-  if (pr.mergeable === "UNKNOWN") {
+  const unknown = urls.filter((url) => found.get(url).mergeable === "UNKNOWN");
+  if (unknown.length) {
     sleep(3000);
-    pr = call();
+    read(unknown);
   }
-  return pr;
+  return found;
 }
 
 // Who the developer can merge without a second reviewer: repos where they wrote nearly everything.
@@ -236,7 +265,8 @@ function collectGithub(me) {
       byUrl.get(url).add(role);
     }
   }
-  const prs = [...byUrl].map(([url, roles]) => ({ pr: fetchPr(url), roles }));
+  const read = fetchPrs([...byUrl.keys()]);
+  const prs = [...byUrl].map(([url, roles]) => ({ pr: read.get(url), roles }));
   // Issue types decide whether a PR needs an approval: one query for every key the titles carry.
   const keys = [...new Set(prs.flatMap(({ pr }) => pr.title.match(keyPattern) ?? []))];
   return { prs, keys, me };
@@ -302,7 +332,7 @@ async function buildGithubItems({ prs, keys, me }) {
   });
 }
 
-// ---- JIRA ------------------------------------------------------------------------------------
+// ---- JIRA and OpenProject --------------------------------------------------------------------
 
 const branchCache = new Map();
 function stableBranches(repo) {
@@ -349,34 +379,119 @@ function pomVersion(repo, branch) {
   return pomCache.get(key);
 }
 
-async function collectJira(me) {
+const touchedCache = new Map();
+/**
+ * The issue keys that a commit or a pull request of the organizations has named since the run `last`; undefined when
+ * there is no such run, or too much to list. A commit or a pull request changes nothing in its issue, so the date of
+ * the issue does not tell.
+ */
+function keysTouchedSince(last) {
+  if (!last) return undefined;
+  if (!touchedCache.has(last)) touchedCache.set(last, readTouched(last));
+  return touchedCache.get(last);
+}
+
+function readTouched(last) {
+  const owners = orgs().flatMap((o) => ["--owner", o]);
+  const day = `>=${sinceDay(last)}`;
+  const limit = ["--limit", String(MOST_FOUND)];
+  const commits = gh(["search", "commits", ...owners, "--committer-date", day, ...limit, "--json", "commit"],
+    { search: true });
+  const prs = gh(["search", "prs", ...owners, "--updated", day, ...limit, "--json", "title"], { search: true });
+  if (commits.length >= MOST_FOUND || prs.length >= MOST_FOUND) return undefined;
+  return keysIn([...commits.map((c) => c.commit.message), ...prs.map((p) => p.title)]);
+}
+
+async function collectJira(me, last) {
   const jql = process.env.JIRA_API_TOKEN ? "assignee = currentUser() AND resolution = Unresolved"
     : `assignee = "${me}" AND resolution = Unresolved`;
   const issues = await jiraSearch(jql, "summary,status,issuetype,created,updated,project");
+  return issueItems(issues.map(({ key, fields: f }) => ({ id: `jira:${key}`, group: "jira", key,
+    url: `${JIRA}/browse/${key}`, title: `${key}: ${f.summary}`, type: f.issuetype.name, status: f.status.name,
+    project: f.project.key, created: f.created, lastActivity: f.updated })), last, {
+    // When it was last reopened, and what was said then.
+    async readReopen({ key }) {
+      const full = await jira(`/rest/api/2/issue/${key}?expand=changelog&fields=comment`);
+      const at = full.changelog.histories
+        .filter((h) => h.items.some((i) => i.field === "status" && i.toString === "Reopened")).map((h) => h.created)
+        .sort().at(-1);
+      return { at, reason: at && full.fields.comment.comments.filter((c) => c.created >= at.slice(0, 10))
+        .map((c) => c.body.slice(0, 600))[0] };
+    },
+    readUnreleased: async ({ project }) => (await jira(`/rest/api/2/project/${project}/versions`))
+      .filter((v) => !v.released && !v.archived).map((v) => v.name),
+  });
+}
+
+const idOf = ({ href }) => href.split("/").at(-1);
+
+async function collectOpenProject(me, last) {
+  const filters = JSON.stringify([{ assignee: { operator: "=", values: ["me"] } },
+    { status: { operator: "o", values: [] } }]);
+  const found = [];
+  for (let offset = 1; ; offset++) {
+    const page = await op(`/work_packages?pageSize=100&offset=${offset}&filters=${encodeURIComponent(filters)}`);
+    found.push(...page._embedded.elements);
+    if (!page._embedded.elements.length || found.length >= page.total) break;
+  }
+  const closed = (await op("/statuses"))._embedded.elements.filter((s) => s.isClosed).map((s) => s.name);
+  return issueItems(found.map((w) => ({ id: `op:${w.displayId}`, group: "op", key: w.displayId,
+    url: `${OPENPROJECT}/work_packages/${w.displayId}`, title: `${w.displayId}: ${w.subject}`,
+    type: w._links.type.title, status: w._links.status.title, project: idOf(w._links.project), created: w.createdAt,
+    lastActivity: w.updatedAt })), last, {
+    async readReopen({ key }) {
+      const changes = (await op(`/work_packages/${key}/activities`))._embedded.elements;
+      const at = changes.filter(({ details = [] }) => details.some(({ raw }) => closed.some((name) =>
+        raw.startsWith(`Status changed from ${name} to `)))).map((a) => a.createdAt).sort().at(-1);
+      return { at, reason: at && changes.filter((a) => a.createdAt >= at && a.comment?.raw)
+        .map((a) => a.comment.raw.slice(0, 600))[0] };
+    },
+    readUnreleased: async ({ project }) => (await op(`/projects/${project}/versions`))._embedded.elements
+      .filter((v) => v.status === "open").map((v) => v.name),
+  });
+}
+
+/**
+ * The commits and the open pull requests of the organizations that name one of the issues `keys`. GitHub takes six words
+ * with OR between them in one search: one for each issue would take minutes, and its limit refuses the last ones.
+ */
+function searchCode(keys) {
   const owners = orgs().flatMap((o) => ["--owner", o]);
+  const code = { commits: [], prs: [] };
+  for (let i = 0; i < keys.length; i += 6) {
+    const words = keys.slice(i, i + 6).flatMap((key, at) => at ? ["OR", key] : [key]);
+    const search = (what, options) => gh(["search", what, ...words, ...owners, "--limit", String(MOST_FOUND),
+      ...options], { search: true });
+    code.commits.push(...search("commits", ["--json", "sha,repository,commit,url"]));
+    code.prs.push(...search("prs", ["--state", "open", "--json", "url,title,repository,number"]));
+  }
+  return code;
+}
+
+/** Whether each of the issues `found` can be closed, from its commits and its pull requests. */
+async function issueItems(found, last, { readReopen, readUnreleased }) {
+  const known = new Map((last?.items ?? []).map((item) => [item.id, item]));
+  const touched = found.length ? keysTouchedSince(last) : undefined;
   const items = [];
-  for (const issue of issues) {
-    const f = issue.fields;
-    const item = {
-      id: `jira:${issue.key}`, kind: "issue", group: "jira", key: issue.key, url: `${JIRA}/browse/${issue.key}`,
-      title: `${issue.key}: ${f.summary}`, type: f.issuetype.name, status: f.status.name, project: f.project.key,
-      created: f.created, lastActivity: f.updated, stale: days(f.updated) > STALE_DAYS, commits: [], openPrs: [],
-      questions: [],
-    };
+  const toRead = [];
+  for (const issue of found) {
+    const stale = days(issue.lastActivity) > STALE_DAYS;
+    const before = stale ? undefined : reusableIssue(known.get(issue.id), issue, touched);
+    const item = before ?? { ...issue, kind: "issue", stale, commits: [], openPrs: [], questions: [] };
     items.push(item);
-    if (item.stale) {
-      item.cls = "stale";
-      continue;
-    }
+    if (before) continue;
+    if (stale) item.cls = "stale";
+    else toRead.push([issue, item]);
+  }
+  const code = searchCode(toRead.map(([{ key }]) => key));
+  for (const [issue, item] of toRead) {
     const keyRe = new RegExp(`\\b${issue.key}\\b`);
     // Private security forks (`-ghsa-`) mirror the real commits; counting them would double them.
-    item.commits = gh(["search", "commits", issue.key, ...owners, "--limit", "100", "--json", "sha,repository,commit,url"],
-      { search: true })
+    item.commits = code.commits
       .filter((c) => keyRe.test(c.commit.message) && !c.repository.fullName.includes("-ghsa-"))
       .map((c) => ({ repo: c.repository.fullName, sha: c.sha, url: c.url, date: c.commit.committer.date }));
-    item.openPrs = gh(["search", "prs", issue.key, ...owners, "--state", "open", "--json", "url,title,repository,number"],
-      { search: true })
-      .filter((p) => keyRe.test(p.title)).map((p) => `gh:${p.repository.nameWithOwner}#${p.number}`);
+    item.openPrs = code.prs.filter((p) => keyRe.test(p.title))
+      .map((p) => `gh:${p.repository.nameWithOwner}#${p.number}`);
     if (item.openPrs.length) {
       item.cls = "close";
       item.blockers = ["close once its pull request(s) are merged"];
@@ -389,14 +504,11 @@ async function collectJira(me) {
     }
     // A reopen after the last commit means the developer decided the work is not finished.
     const lastCommit = latest(...item.commits.map((c) => c.date));
-    const full = await jira(`/rest/api/2/issue/${issue.key}?expand=changelog&fields=comment`);
-    const reopened = full.changelog.histories
-      .filter((h) => h.items.some((i) => i.field === "status" && i.toString === "Reopened")).map((h) => h.created).sort().at(-1);
+    const { at: reopened, reason } = await readReopen(issue);
     if (reopened && Date.parse(reopened) > Date.parse(lastCommit)) {
       item.cls = "not-close";
       item.blockers = [`reopened on ${reopened.slice(0, 10)}, after the last commit`];
-      item.reopenReason = full.fields.comment.comments.filter((c) => c.created >= reopened.slice(0, 10))
-        .map((c) => c.body.slice(0, 600))[0] ?? null;
+      item.reopenReason = reason ?? null;
       continue;
     }
     item.cls = "ready";
@@ -412,10 +524,9 @@ async function collectJira(me) {
         }
       }
     }
-    item.unreleasedVersions = (await jira(`/rest/api/2/project/${item.project}/versions`))
-      .filter((v) => !v.released && !v.archived).map((v) => v.name).slice(-12);
-    item.questions.push({ ask: "Fix Versions: map each branch's pom version to the matching unreleased JIRA version;"
-      + " if a supported branch the bug affects is missing, this is a backport to do (close, not ready).",
+    item.unreleasedVersions = (await readUnreleased(issue)).slice(-12);
+    item.questions.push({ ask: "Fix Versions: map each branch's pom version to the matching unreleased version of the"
+      + " issue tracker; if a supported branch the bug affects is missing, this is a backport to do (close, not ready).",
     evidence: { branches: item.branches, unreleasedVersions: item.unreleasedVersions } });
   }
   return items;
@@ -427,7 +538,29 @@ const stripHtml = (html) => html.replace(/<aside[\s\S]*?<\/aside>/g, " [quote] "
   .replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
   .replace(/&[a-z#0-9]+;/g, " ").replace(/\s+/g, " ").trim();
 
-async function collectForum(me) {
+/** What the posts of the topic `id` say, and the pull requests and issues they link to. */
+async function readTopic(id) {
+  const topic = await forum(`/t/${id}.json`);
+  let posts = topic.post_stream.posts;
+  const missing = topic.post_stream.stream.filter((one) => !posts.some((p) => p.id === one));
+  for (let i = 0; i < missing.length; i += 20) {
+    const query = missing.slice(i, i + 20).map((one) => `post_ids[]=${one}`).join("&");
+    posts = posts.concat((await forum(`/t/${id}/posts.json?${query}`)).post_stream.posts);
+  }
+  posts.sort((a, b) => a.post_number - b.post_number);
+  // Links are read from the HTML before it is stripped, or the PR and issue references are lost.
+  const links = [...new Set(posts.flatMap((p) => [
+    ...[...p.cooked.matchAll(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/g)].map((m) => `gh:${m[1]}#${m[2]}`),
+    ...(stripHtml(p.cooked).match(keyPattern) ?? []).map((k) => `jira:${k}`),
+    ...[...p.cooked.matchAll(/(?:jira\.xwiki\.org\/browse|op\.xwiki\.org\/work_packages)\/([A-Z][A-Z0-9]+-\d+)/g)]
+      .map((m) => `jira:${m[1]}`),
+  ]))];
+  return { links, posts: posts.map((p) => ({ n: p.post_number, by: p.username, at: p.created_at,
+    replyTo: p.reply_to_user?.username, text: stripHtml(p.cooked).slice(0, p.post_number === 1 ? 5000 : 2000) })) };
+}
+
+async function collectForum(me, last) {
+  const known = new Map((last?.items ?? []).map((item) => [item.id, item]));
   const site = await forum("/site.json");
   const news = new Set(site.categories.filter((c) => /news/i.test(c.name) || /news/i.test(c.slug)).map((c) => c.id));
   const topics = [];
@@ -449,29 +582,15 @@ async function collectForum(me) {
     const item = {
       id: `forum:${t.id}`, kind: "topic", group: "forum", url: `${FORUM}/t/${t.id}`, title: t.title,
       category: site.categories.find((c) => c.id === t.category_id)?.name ?? String(t.category_id),
-      created: t.created_at, lastActivity: t.last_posted_at, stale: days(t.last_posted_at) > STALE_DAYS, questions: [],
+      created: t.created_at, lastActivity: t.last_posted_at, postsCount: t.posts_count,
+      stale: days(t.last_posted_at) > STALE_DAYS, questions: [],
     };
     items.push(item);
     if (item.stale) {
       item.cls = "stale";
       continue;
     }
-    const topic = await forum(`/t/${t.id}.json`);
-    let posts = topic.post_stream.posts;
-    const missing = topic.post_stream.stream.filter((id) => !posts.some((p) => p.id === id));
-    for (let i = 0; i < missing.length; i += 20) {
-      const query = missing.slice(i, i + 20).map((id) => `post_ids[]=${id}`).join("&");
-      posts = posts.concat((await forum(`/t/${t.id}/posts.json?${query}`)).post_stream.posts);
-    }
-    posts.sort((a, b) => a.post_number - b.post_number);
-    // Links are read from the HTML before it is stripped, or the PR and issue references are lost.
-    item.links = [...new Set(posts.flatMap((p) => [
-      ...[...p.cooked.matchAll(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/g)].map((m) => `gh:${m[1]}#${m[2]}`),
-      ...(stripHtml(p.cooked).match(keyPattern) ?? []).map((k) => `jira:${k}`),
-      ...[...p.cooked.matchAll(/jira\.xwiki\.org\/browse\/([A-Z][A-Z0-9]+-\d+)/g)].map((m) => `jira:${m[1]}`),
-    ]))];
-    item.posts = posts.map((p) => ({ n: p.post_number, by: p.username, at: p.created_at, replyTo: p.reply_to_user?.username,
-      text: stripHtml(p.cooked).slice(0, p.post_number === 1 ? 5000 : 2000) }));
+    Object.assign(item, reusableTopic(known.get(item.id), item) ?? await readTopic(t.id));
     const myLast = item.posts.filter((p) => p.by === me).at(-1)?.at;
     const addressed = item.posts.filter((p) => p.by !== me && p.at > (myLast ?? "")
       && (p.replyTo === me || new RegExp(`@${me}\\b`, "i").test(p.text)));
@@ -504,13 +623,20 @@ async function collect(opts) {
   mkdirSync(runsDir, { recursive: true });
   const cfg = config();
   const only = opts.only ? new Set(String(opts.only).split(",")) : null;
-  const run = { date: today, partial: Boolean(only), identities: {}, skipped: {}, errors: {}, items: [] };
+  // The newest first: two runs of a day have the same date.
+  const earlier = opts.full ? [] : readdirSync(runsDir).filter((name) => /^[\d-]+(\.[a-z-]+)?\.json$/.test(name)
+    && !name.endsWith(".answers.json")).sort().slice(-10).map((name) => readJson(join(runsDir, name)))
+    .sort((a, b) => (b.collectedAt ?? "").localeCompare(a.collectedAt ?? ""));
+  const run = { date: today, collectedAt: new Date().toISOString(), partial: Boolean(only), identities: {},
+    skipped: {}, errors: {}, items: [] };
   // Per category: who the developer is there (null skips it, with the reason), and how to collect.
   const categories = {
     gh: [() => cfg.github ?? gh(["api", "user", "--jq", ".login"], { json: false }).trim(), null,
       async (me) => buildGithubItems(collectGithub(me))],
     jira: [async () => (process.env.JIRA_API_TOKEN ? (await jira("/rest/api/2/myself")).name : cfg.jira),
       "no JIRA_API_TOKEN and no `jira` username in config", collectJira],
+    op: [async () => (process.env.OPENPROJECT_API_TOKEN ? (await op("/users/me")).login : undefined),
+      "no OPENPROJECT_API_TOKEN", collectOpenProject],
     forum: [() => cfg.forum ?? process.env.DISCOURSE_API_USERNAME,
       "no forum username: run `config forum=<username>`", collectForum],
   };
@@ -523,7 +649,7 @@ async function collect(opts) {
         continue;
       }
       run.identities[name] = me;
-      run.items.push(...await gather(me));
+      run.items.push(...await gather(me, lastRunWith(earlier, name, me)));
     } catch (e) {
       run.errors[name] = e.message;
     }
@@ -563,6 +689,10 @@ function loadRun(opts) {
 function pending(opts) {
   const { run, answers, answersFile, carried, dropped } = loadRun(opts);
   const left = run.items.filter((i) => needsJudgement(i) && !answers[i.id]);
+  if (opts.json) {
+    console.log(JSON.stringify({ answersFile, items: left }));
+    return;
+  }
   console.log(`answers file: ${answersFile}`);
   if (carried) console.log(`${carried} answer(s) carried from earlier runs, their items unchanged since`);
   if (dropped) console.log(`${dropped} answer(s) dropped, their items changed since they were judged`);
@@ -585,12 +715,14 @@ function units(items) {
   const parent = new Map(items.map((i) => [i.id, i.id]));
   const find = (x) => (parent.get(x) === x ? x : (parent.set(x, find(parent.get(x))), parent.get(x)));
   const join2 = (a, b) => parent.has(a) && parent.has(b) && parent.set(find(a), find(b));
-  const live = (id) => items.find((i) => i.id === id && i.cls !== "stale");
+  // A key does not say which of the two issue trackers has it.
+  const live = (id) => items.find((i) => (i.id === id || i.id === id.replace(/^jira:/, "op:")) && i.cls !== "stale");
   for (const i of items.filter((x) => x.cls !== "stale")) {
-    for (const k of i.issueKeys ?? []) if (live(`jira:${k}`)) join2(i.id, `jira:${k}`);
-    for (const d of i.dependsOn ?? []) if (live(d)) join2(i.id, d);
-    for (const p of i.openPrs ?? []) if (live(p)) join2(i.id, p);
-    for (const l of i.links ?? []) if (live(l)) join2(i.id, l);
+    for (const id of [...(i.issueKeys ?? []).map((k) => `jira:${k}`), ...i.dependsOn ?? [], ...i.openPrs ?? [],
+      ...i.links ?? []]) {
+      const linked = live(id);
+      if (linked) join2(i.id, linked.id);
+    }
   }
   const groups = new Map();
   for (const i of items) {
@@ -631,7 +763,7 @@ function units(items) {
 }
 
 function categoryOf(item) {
-  return item.kind === "pr" ? `gh-${item.group}` : item.kind === "issue" ? "jira" : "forum";
+  return item.kind === "pr" ? `gh-${item.group}` : item.group;
 }
 
 function stats(items) {
@@ -657,15 +789,22 @@ function sparkline(values) {
   return values.map((v) => SPARK[hi === lo ? 3 : Math.round(((v - lo) / (hi - lo)) * 7)]).join("");
 }
 
-function describeStep(m) {
+/** What to do with an item, as `{ label, url, what, notes }`. */
+function stepOf(m) {
   const what = m.action ?? (m.kind === "pr" ? (m.cls === "ready" ? (m.group === "mine" ? "merge" : "review and merge")
     : (m.blockers ?? []).join("; "))
     : m.kind === "issue" ? (m.cls === "ready" ? `close (on ${m.branches.map((b) => b.branch).join(", ")})`
       : (m.blockers ?? []).join("; "))
       : m.cls);
   const label = m.kind === "pr" ? `${m.repo.split("/")[1]}#${m.number}` : m.kind === "issue" ? m.key : `forum ${m.id.slice(6)}`;
-  const extra = [m.note, m.judgedOn ? `judged ${m.judgedOn}` : null, m.outdatedThreads ? `${m.outdatedThreads} outdated thread(s) to resolve` : null].filter(Boolean);
-  return `[${label}](${m.solutionUrl ?? m.url}): ${what}${extra.length ? ` (${extra.join("; ")})` : ""}`;
+  const notes = [m.note, m.judgedOn ? `judged ${m.judgedOn}` : null,
+    m.outdatedThreads ? `${m.outdatedThreads} outdated thread(s) to resolve` : null].filter(Boolean);
+  return { label, url: m.solutionUrl ?? m.url, what, notes };
+}
+
+function describeStep(m) {
+  const { label, url, what, notes } = stepOf(m);
+  return `[${label}](${url}): ${what}${notes.length ? ` (${notes.join("; ")})` : ""}`;
 }
 
 function rank(opts) {
@@ -717,6 +856,17 @@ function rank(opts) {
   const actions = existsSync(join(dir, "actions.jsonl"))
     ? readFileSync(join(dir, "actions.jsonl"), "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
 
+  const unjudged = run.items.filter((i) => i.cls === null && !answers[i.id]);
+  if (opts.json) {
+    // Everything that is not stale, in the order of the report: whoever shows it chooses how much.
+    const shown = [...offered, ...all.filter((u) => !u.routine && u.cls === "not-close")];
+    console.log(JSON.stringify({ date: run.date, collectedAt: run.collectedAt, skipped: run.skipped,
+      errors: run.errors, stats: s, unjudged: unjudged.length,
+      units: shown.map(({ title, cls, waitingOnYou, theirs, age, steps }) => ({ title, cls, waitingOnYou, theirs, age,
+        steps: steps.filter((m) => m.cls !== "stale").map((m) => ({ id: m.id, kind: m.kind, ...stepOf(m) })) })),
+      routine: routine.map((m) => ({ id: m.id, title: m.title, ...stepOf(m) })) }));
+    return;
+  }
   const out = [];
   const me = Object.values(run.identities)[0] ?? "";
   out.push(`# Daily close: ${today} (${me})`, "");
@@ -753,7 +903,6 @@ function rank(opts) {
       `${routine.length} green, mergeable PR(s) by bots assigned to you: review and merge them in bulk.`
       + ` [Open the list](https://github.com/pulls?q=${encodeURIComponent(q)})`);
   }
-  const unjudged = run.items.filter((i) => i.cls === null && !answers[i.id]);
   if (unjudged.length) out.push("", `${unjudged.length} item(s) still unjudged: run \`pending\`.`);
   const report = out.join("\n");
   writeFileSync(runFile(opts).replace(/\.json$/, ".md"), `${report}\n`);

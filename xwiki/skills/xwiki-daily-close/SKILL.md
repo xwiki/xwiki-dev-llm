@@ -1,6 +1,6 @@
 ---
 name: xwiki-daily-close
-description: "EXPLICIT INVOCATION ONLY. A developer's daily push to close work they already have open — their GitHub pull requests, their JIRA issues and the forum topics they started: finds what is ready or one step from done, ranks it with stats and trend, and offers each merge, issue close or forum conclusion for a yes. Use ONLY when named — `/xwiki-daily-close`, \"run my daily close\", optionally narrowed to gh, jira or forum. Do NOT use it for \"what PRs do I have open?\", \"is XWIKI-123 fixed?\" or any single-item question: answer those directly, or with xwiki-jira for an issue."
+description: "EXPLICIT INVOCATION ONLY. A developer's daily push to close work they already have open — their GitHub pull requests, their JIRA issues, their OpenProject work packages and the forum topics they started: finds what is ready or one step from done, ranks it with stats and trend, and offers each merge, issue close or forum conclusion for a yes. Use ONLY when named — `/xwiki-daily-close`, \"run my daily close\", optionally narrowed to gh, jira, op or forum. Do NOT use it for \"what PRs do I have open?\", \"is XWIKI-123 fixed?\" or any single-item question: answer those directly, or with xwiki-jira for an issue."
 ---
 
 # Daily close
@@ -19,22 +19,23 @@ questions it leaves, then it ranks. Never re-implement its rules or re-query wha
 its output looks wrong, fix the script. Each item's `blockers` explain its verdict.
 
 It is at `${CLAUDE_PLUGIN_ROOT}/scripts/daily-close.mjs` (Kimi Code `${KIMI_SKILL_DIR}/../../scripts/`,
-opencode `$XWIKI_LLM_HOME/xwiki/scripts/`); below, `dc` means `node <that path>`. It prints where its
-files are.
+opencode `$XWIKI_LLM_HOME/xwiki/scripts/`); below, `dc` means `node <that path>`.
 
 Credentials: GitHub through the `gh` login; JIRA through `JIRA_API_TOKEN`, else anonymously with a
-`jira` username in the config; the forum through `DISCOURSE_API_KEY` + `DISCOURSE_API_USERNAME` to
-write — without them, forum actions become drafts to paste.
+`jira` username in the config; OpenProject through `OPENPROJECT_API_TOKEN`; the forum through
+`DISCOURSE_API_KEY` + `DISCOURSE_API_USERNAME` to write — without them, forum actions become drafts
+to paste.
 
 ## 1. Collect
 
 ```
-dc collect                 # or --only gh|jira|forum: no budget, no history; later commands take the same --only
+dc collect                 # or --only gh|jira|op|forum: no budget, no history; later commands take the same --only
 ```
 
-It takes a few minutes (GitHub's search API allows 30 requests a minute). On `skipped forum: no
-forum username`, ask once and run `dc config forum=<username>` (likewise `github=`, `jira=`). An
-`ERROR` line means that category is **missing** from the report — say so, never present it as empty.
+The first run takes a few minutes; later ones only read again what changed (`--full` reads all). On
+`skipped forum: no forum username`, ask once and run `dc config forum=<username>` (likewise
+`github=`, `jira=`). An `ERROR` line means that category is **missing** from the report — say so,
+never present it as empty.
 
 ## 2. Judge what code cannot
 
@@ -43,10 +44,10 @@ dc pending                 # items waiting for a judgement
 dc show <itemId>           # one item: facts, questions, evidence
 ```
 
-Read each item with `show`, one at a time (a run is hundreds of KB), and answer into the answers
-file `pending` names — a JSON object keyed by item id. `pending` has already filled in, marked
-`carried`, the answers of earlier runs whose item has not changed since (at most two weeks old):
-leave them, and judge only what it lists. `rank` remembers your answers for the next runs.
+Read each item with `show`, one at a time, and answer into the answers file `pending` names — a JSON
+object keyed by item id. `pending` has already filled in, marked `carried`, the answers of earlier runs
+whose item has not changed since (at most two weeks old): leave them, and judge only what it lists.
+`rank` remembers your answers for the next runs.
 
 - `cls` — `ready`, `close` or `not-close`, to change the script's verdict. Only `ready` and `close`
   are offered, so set `close` whenever there is a concrete step for the developer.
@@ -87,7 +88,7 @@ Walk both lists in order, your work first:
 | Step | How |
 |---|---|
 | Merge a PR | `gh pr merge <url> --squash --delete-branch` (xwiki-pull-request). In a stack, follow the listed order and re-check the next one is still mergeable. |
-| Close a JIRA issue | Through xwiki-jira, as *Resolving / closing an issue* in `kb/servers/jira.md` says (assignee, custom fields), with the Fix Versions from §2. |
+| Close a JIRA issue | Through xwiki-jira, as *Resolving / closing an issue* in `kb/servers/jira.md` says (assignee, custom fields), with the Fix Versions from §2. A work package: xwiki-openproject. |
 | Missing backport | Hand over to xwiki-backport. |
 | Mark a forum post solved | `dc accept <topicId> <postNumber>` |
 | Post a forum conclusion | Show the draft, apply the developer's edits, post it with the discourse MCP, then `dc accept` it. |
