@@ -126,6 +126,40 @@ describe("the pages in a browser", { skip }, () => {
       { ...REVIEW, write: { choice: "d", take() {} } }), "Discuss");
   });
 
+  test("what is written for the next question stays when the factory confirms the answer before", async (t) => {
+    const { term, click, write, there, valueOf, run, until } = await open(t);
+    const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".decide button");
+    // The factory takes the answer at once, and the page only gets to know it when the test says so.
+    await run(() => {
+      const ask = window.fetch;
+      window.fetch = async (url, options) => {
+        const response = await ask(url, options);
+        if (url !== "answer") return response;
+        await new Promise((resolve) => {
+          window.confirmAnswer = resolve;
+        });
+        setTimeout(() => {
+          window.confirmed = true;
+        });
+        return response;
+      };
+    });
+    await click(".decide button", "Send back");
+    await review;
+    const line = term.line("What should change? ");
+    await write("#view textarea", "My words");
+    await until(() => Boolean(window.confirmAnswer));
+    await run(() => window.confirmAnswer());
+    await until(() => window.confirmed);
+    await click("#steps button", "Fix and checks");
+    await until(() => !document.querySelector("#view textarea"));
+    await click("#steps button", "Your review");
+    await there("#view textarea");
+    assert.equal(await valueOf("#view textarea"), "My words");
+    line.catch(() => {});
+  });
+
   test("the places to look at are those of the last fix, and each is in sight", async (t) => {
     const places = (...codes) => ({ findings: [], places: codes.map((code) => ({ path: JAVA, code, why: code })) });
     const { term, record, setPatch, click, until, there, texts } = await open(t,
