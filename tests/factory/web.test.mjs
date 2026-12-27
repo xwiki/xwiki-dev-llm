@@ -233,6 +233,24 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal(await texts(".chips > .good > summary").then((all) => all.length), 1);
   });
 
+  test("the mistakes that the reviewer made on purpose say what the tests are worth", async (t) => {
+    const { term, record, there, texts, redrawn, unfold } = await open(t);
+    const made = (...seen) => {
+      record.data.reviewer.mistakes = seen.map((one, i) => ({ mistake: `Mistake ${i + 1}`, seen: one }));
+      return record.save();
+    };
+    await made(true, true);
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".chips");
+    const all = "2 mistakes made on purpose in the new code";
+    assert.ok((await texts(".chips > .good > summary")).includes(`✓ ${all}, all seen by the tests`));
+    await redrawn(".chips", () => made(true, false));
+    assert.ok((await texts(".chips > details:not(.good) > summary")).includes(`${all}, 1 not seen by any test`));
+    await unfold();
+    const listed = await texts(".chips > details:not(.good) li");
+    assert.deepEqual(listed.filter((text) => /Mistake/.test(text)), ["Not seen: Mistake 2", "✓ Seen: Mistake 1"]);
+  });
+
   test("what changes for users is shown case by case, what nobody asked for first", async (t) => {
     const { term, record, there, texts } = await open(t);
     const check = (what, change, before, after) => ({ what, change, before, after, result: "right" });

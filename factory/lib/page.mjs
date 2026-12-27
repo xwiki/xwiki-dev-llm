@@ -186,6 +186,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
+      mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), told: stages.fix?.result && toldOf(data()),
       expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
