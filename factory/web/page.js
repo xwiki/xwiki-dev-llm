@@ -137,7 +137,7 @@ await loadTrackers();
         el("span", line || " ", { "+": "add", "-": "del", "@": "hunk" }[line[0]]))));
     };
     node.addEventListener("toggle", drawLines);
-    node.open = !path.includes("src/test/");
+    node.open = !/(^|\/)src\/test\/|\.(test|spec)\.\w+$/.test(path);
     return node;
   }
 

@@ -2,6 +2,7 @@
 // makes a deliberate mistake in the code, which no test catches so far. That code then stands for the "unfixed" one:
 // the new tests must fail there, alone, and everything must pass without the mistake, which goes nowhere else.
 import { asData } from "./learn.mjs";
+import { isPom, isTest } from "./paths.mjs";
 import { isHigh } from "./plan.mjs";
 import { stageRules } from "./writing.mjs";
 
@@ -20,11 +21,11 @@ export const problemWithWork = (work, tier) => work === "test" && isHigh(tier)
   ? "An issue that only asks for tests changes no other code: its `tier` is `low`, without `kinds`. When other code "
     + "must change, `work` is `bug`." : undefined;
 
-const isTest = ({ path }) => /(^|\/)src\/test\//.test(path) || /(^|\/)pom\.xml$/.test(path);
+const ofTests = ({ path }) => isTest(path) || isPom(path);
 
 /** The `changes` of the session: its tests, and the mistake. */
 export const splitMistake = (changes) =>
-  ({ tests: changes.filter(isTest), mistake: changes.filter((change) => !isTest(change)) });
+  ({ tests: changes.filter(ofTests), mistake: changes.filter((change) => !ofTests(change)) });
 
 /** Why these changes cannot be the mistake; undefined when they can. */
 export function problemWithMistake(mistake) {

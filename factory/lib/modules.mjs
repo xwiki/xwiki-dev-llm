@@ -2,10 +2,8 @@
 // only those.
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { isFunctional } from "./paths.mjs";
 import { run } from "./sbx.mjs";
-
-/** Modules that only exist with the profiles of the functional tests. */
-export const isFunctional = (path) => /(^|\/)[\w.-]+-test(s|-docker|-pageobjects)?\//.test(path);
 
 /** Whether a test drives a browser: only the functional tests of XWiki do, in modules of their own. */
 export const inBrowser = ({ module, class: name }) => isFunctional(`${module}/`) && /IT$/.test(name);

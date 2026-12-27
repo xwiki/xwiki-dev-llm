@@ -7,7 +7,7 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/pro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isFunctional } from "./modules.mjs";
+import { isReleased } from "./paths.mjs";
 import { countTime, factoryRoot } from "./record.mjs";
 import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
@@ -179,8 +179,7 @@ export function openEditor(command, folder) {
 
 /** Whether the fix changed a test that proves the bug, which must then be proven again. */
 export const proofChanged = (changes, proof) => proof.some(({ path, id }) =>
-  (/(^|\/)src\/test\//.test(path) || isFunctional(path))
-  && changes.find((change) => change.path === path)?.id !== id);
+  !isReleased(path) && changes.find((change) => change.path === path)?.id !== id);
 
 /** What changed between two patches of the commit `base`, as text. */
 export async function comparePatches(checkout, base, before, after, runner = run) {

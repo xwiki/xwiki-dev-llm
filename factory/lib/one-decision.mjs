@@ -1,12 +1,10 @@
 // When a single decision of the operator is enough: they see the finished fix with its proof, and the factory then
 // publishes it, merges it once its checks pass, and closes the issue. What is not usual still gets a full review.
-import { isFunctional } from "./modules.mjs";
+import { isReleased } from "./paths.mjs";
 import { hasPlan, isHigh } from "./plan.mjs";
 import { buildFiles } from "./review.mjs";
 import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
-
-const isTest = (path) => path.includes("src/test/") || isFunctional(path);
 
 /** Whether the work can start without asking, from what the Triage says. */
 export const startsAlone = ({ oneDecision }, { tier, agreement }) =>
@@ -19,7 +17,7 @@ const onlyCoversMore = ({ added, removed }) => ratioIn(added) > ratioIn(removed)
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
-  const lines = changes.filter(({ path }) => !isTest(path))
+  const lines = changes.filter(({ path }) => isReleased(path))
     .reduce((sum, { added, removed }) => sum + added.length + removed.length, 0);
   const show = shown(data);
   return [
@@ -28,7 +26,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [data.reviewer?.proof?.matches === false, "The reviewer doubts that the test shows the reported bug."],
     [openFindings(data.reviewer?.findings ?? []).some(({ severity }) => severity === "important"),
       "The reviewer found something important that is not corrected."],
-    [changes.some(({ path, status, grows }) => isTest(path) && status === "M" && !grows),
+    [changes.some(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows),
       "It changes an existing test."],
     [buildFiles(changes.filter((one) => !onlyCoversMore(one))).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines outside the tests.`],

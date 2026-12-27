@@ -29,6 +29,7 @@ import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { findRepository, foundRepositories } from "./projects.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
+import { isFunctional, isTest } from "./paths.mjs";
 import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
@@ -84,7 +85,7 @@ import {
   raisedRisk, releasedContent, runsByItself, scriptsWithout, testFiles, verify, weakened,
 } from "./verify.mjs";
 import {
-  dependentsOf, hasBrowserTests, inBrowser, isFunctional, isLarge, modulesOf, packagesFor, readModules, runningWith,
+  dependentsOf, hasBrowserTests, inBrowser, isLarge, modulesOf, packagesFor, readModules, runningWith,
   scriptModules, testModulesOf, withBrowserTests,
 } from "./modules.mjs";
 import { giveNode } from "./node.mjs";
@@ -1173,7 +1174,7 @@ async function reviewAlone({ term, record, config }, outside) {
 
 /** What to build for the XWiki of a large repository, for startSites(). */
 async function sitesModules(folder, changes) {
-  const released = changes.filter(({ path }) => !/(^|\/)src\/test\//.test(path));
+  const released = changes.filter(({ path }) => !isTest(path));
   const known = await readModules(folder);
   const modules = runningWith(modulesOf(released, poms(folder, changes), true), known);
   return { modules, packages: packagesFor(modules, known) };
