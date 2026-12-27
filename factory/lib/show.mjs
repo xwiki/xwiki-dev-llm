@@ -19,7 +19,9 @@ export const SHOW_ANSWER = object({
   outcome: { type: "string", enum: ["done", "nothing", "blocked"] },
   problem: brief,
   views: { type: "array", maxItems: 3, items: object({
-    title: short, look: brief, before: picture, after: picture, foundBefore: brief, foundAfter: brief }) },
+    title: short, look: brief, before: picture, after: picture, foundBefore: brief, foundAfter: brief,
+    // How users get there, when it takes several steps: the last one is the view itself.
+    steps: { type: "array", maxItems: 5, items: object({ does: short, before: picture, after: picture }) } }) },
   wrong: { type: "array", maxItems: 5, items: object({
     cause: { type: "string", enum: ["fix", "before"] }, what: brief }) },
   notThere: { type: "array", maxItems: 5, items: brief },
@@ -105,8 +107,10 @@ const PNG = Buffer.from("89504e470d0a1a0a", "hex");
 const isPng = (content) => content.length > 24 && content.subarray(0, 8).equals(PNG)
   && content.toString("latin1", 12, 16) === "IHDR";
 
-/** The names of the pictures of the views, each once. */
+/** The names of the pictures of the views, each once: those that are published. */
 export const picturesOf = (views) => [...new Set(views.flatMap(({ before, after }) => [before, after]))];
+/** With those of the steps that lead to them. */
+export const allPicturesOf = (views) => picturesOf([...views, ...views.flatMap(({ steps = [] }) => steps)]);
 
 /** The pictures `files`, by name, from the sandbox `name`. One that is missing or is no picture is left out. */
 export async function takePictures(name, files, runner) {
@@ -124,12 +128,15 @@ export async function takePictures(name, files, runner) {
 export function problemWithViews({ outcome, problem, views }, pictures) {
   if (outcome === "nothing") return problem.trim() ? undefined : "Say in `problem` why there is nothing to show.";
   if (views.length === 0) return "There is no view.";
-  if (picturesOf(views).length !== views.length * 2) return "Each picture needs its own file name.";
+  const steps = views.flatMap((view) => view.steps ?? []);
+  if (allPicturesOf(views).length !== (views.length + steps.length) * 2) return "Each picture needs its own file name.";
   // Those are of the Manual test stage, in the same folder.
-  if (picturesOf(views).some((file) => file.startsWith("tried-"))) return "No name of a picture starts with `tried-`.";
+  if (allPicturesOf(views).some((file) => file.startsWith("tried-"))) {
+    return "No name of a picture starts with `tried-`.";
+  }
+  const missing = allPicturesOf(views).find((file) => !pictures[file]);
+  if (missing) return `There is no PNG picture of less than 3 MB in \`~/shots/${missing}\`.`;
   for (const { title, before, after, foundBefore, foundAfter } of views) {
-    const missing = [before, after].find((file) => !pictures[file]);
-    if (missing) return `There is no PNG picture of less than 3 MB in \`~/shots/${missing}\`.`;
     if (pictures[before].equals(pictures[after])) return `The two pictures of "${oneLine(title)}" are the same.`;
     if (foundBefore.trim() === foundAfter.trim()) {
       return `You read the same thing in both XWikis for "${oneLine(title)}", so they do not show the fix.`;

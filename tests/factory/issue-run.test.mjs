@@ -638,11 +638,12 @@ const looked = (patches, answers, more) => started({ sessions: [{ answer: DONE }
   shows: answers.map((answer) => ({ answer })), ...more });
 
 test("what looks wrong because of the fix is corrected, with the pictures, before the operator sees it", async () => {
-  const { seen } = await looked(["one", "two"], [{ wrong: [CUT, OLD] }, { wrong: [OLD] }]);
+  const steps = [{ does: "Opens the menu", before: "before-menu.png", after: "after-menu.png" }];
+  const { seen } = await looked(["one", "two"], [{ wrong: [CUT, OLD], views: [{ ...VIEW, steps }] }, { wrong: [OLD] }]);
   assert.deepEqual(seen.sites, ["one", "two"]);
   assert.match(seen.prompts.at(-1), /took the screenshots[^]*- The title is cut\./);
   assert.doesNotMatch(seen.prompts.at(-1), /no icon/);
-  assert.deepEqual(seen.pictures, [["factory-blog-272-fix", join(root, "runs", KEY, "shots"), 2]]);
+  assert.deepEqual(seen.pictures, [["factory-blog-272-fix", join(root, "runs", KEY, "shots"), 4]]);
   assert.equal(seen.critiques.length, 2);
   assert.match(seen.shows[1].prompt, /"sawWrong": \[\s*"The title is cut\."/);
   // What was there before the fix is told, and is no reason to look at the code.

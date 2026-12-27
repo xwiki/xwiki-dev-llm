@@ -125,16 +125,37 @@ await loadTrackers();
     const { fix, before, all } = tries();
     return part("Tried by hand in XWiki, by a session that has not seen the code", ...fix, ...before, ...all);
   }
+  /** The steps that users do to get to the `last` pictures: a click on one shows XWiki right after it. */
+  function stepsTo({ title, steps, last }) {
+    const shows = [...steps.map(({ before, after }) => () =>
+      el("div", [el("div", [shot(before, title, "without the fix"), shot(after, title, "with the fix")], "shots")])),
+    () => last];
+    let now = last;
+    const buttons = [...steps.map(({ does }) => does), "The result"].map((does, i) => {
+      const button = el("button", `${i + 1}. ${does}`);
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(i === steps.length));
+      button.addEventListener("click", () => {
+        const next = shows[i]();
+        now.replaceWith(next);
+        now = next;
+        for (const one of buttons) one.setAttribute("aria-pressed", String(one === button));
+      });
+      return button;
+    });
+    return el("div", buttons, "modes steps");
+  }
   /** XWiki without the fix, and with it. */
   function pictures() {
     const { views = [], looks: { wrong } = { wrong: [] }, notThere = [], nothing, failed } = state.shown ?? {};
     if (!state.shown) return [];
     return part("What users see",
       failed && el("p", `No screenshot could be taken. ${failed}`), nothing && el("p", `No screenshot. ${nothing}`),
-      ...views.flatMap(({ title, look, before, after }) => {
+      ...views.flatMap(({ title, look, before, after, steps = [] }) => {
         const shots = el("div", [shot(before, title, "without the fix"), shot(after, title, "with the fix")], "shots");
         compare(shots, [...shots.querySelectorAll("img")]);
-        return [el("p", look), el("div", [shots], "compared")];
+        const last = el("div", [shots], "compared");
+        return [el("p", look), steps.length > 0 && stepsTo({ title, steps, last }), last].filter(Boolean);
       }),
       ...wrong.length > 0 ? [el("p", "Still looks wrong with the fix:"), list(wrong)] : [],
       ...notThere.length > 0

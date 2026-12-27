@@ -13,7 +13,7 @@ import { countTime, finished } from "./record.mjs";
 import { expectations } from "./expected.mjs";
 import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
-import { PICTURE, picturesOf, shown } from "./show.mjs";
+import { PICTURE, allPicturesOf, shown } from "./show.mjs";
 import { notify, oneLine, plain } from "./terminal.mjs";
 import { openProjects } from "./trackers.mjs";
 import { picturesTried } from "./try.mjs";
@@ -295,7 +295,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     /** A picture of the fix as it is now; undefined for any other name. */
     picture(name) {
       const { views = [], tried } = record && shown(record.data) || {};
-      const folder = picturesOf(views).includes(name) && "shots"
+      const folder = allPicturesOf(views).includes(name) && "shots"
         || tried?.wrong && picturesTried(tried).includes(name) && "tried";
       return folder ? readFile(record.path(`${folder}/${name}`)).catch(() => undefined) : undefined;
     },

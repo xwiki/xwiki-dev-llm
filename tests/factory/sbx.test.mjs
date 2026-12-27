@@ -43,9 +43,9 @@ test("the time that the machine sleeps is not counted", (t) => {
 
 test("sbx is asked again while the machine wakes up, and only then", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const waking = '{"level":"WARN"}\nerror: cannot look up sandbox \'box\': docker login service unavailable: the host is '
-    + "not fully awake docker session could not be refreshed due to a network issue; this should resolve automatically, "
-    + "try again shortly";
+  const waking = '{"level":"WARN"}\nerror: cannot look up sandbox \'box\': docker login service unavailable: the host '
+    + "is not fully awake docker session could not be refreshed due to a network issue; this should resolve "
+    + "automatically, try again shortly";
   const answers = [waking, waking, undefined];
   let asked = 0;
   const runner = async () => {
