@@ -73,6 +73,13 @@ export function drawBoard(root, runs, el, see) {
       !named && el("small", `$${costUsd.toFixed(2)}`),
     ], `card ${status}`);
   };
+  /** Where one that waits is: the rest of it is above. */
+  const marker = ({ key, title }) => {
+    const page = el("a", key, "page");
+    page.href = `#${key}`;
+    page.title = title ?? "";
+    return el("div", [page, el("small", STATUS.waiting, "status")], "card waiting");
+  };
   const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
   const waiting = going.filter(({ status }) => status === "waiting");
@@ -97,7 +104,7 @@ export function drawBoard(root, runs, el, see) {
     el("div", Object.entries(COLUMNS).map(([id, name]) => {
       const mine = going.filter(({ column }) => column === id);
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
-        ...mine.map((run) => card(run))]);
+        ...mine.map((run) => run.status === "waiting" ? marker(run) : card(run))]);
     }), "stages"),
     unseen.length > 0 && el("h2", "Just ended"),
     unseen.length > 0 && el("ul", unseen.map(ended), "ended"),
