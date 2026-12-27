@@ -52,23 +52,111 @@ export function differences(before, after) {
   return boxes;
 }
 
+/** The rows of a `box` in a picture that have something: what each one looks like, and between which columns it is. */
+function rowsOf({ data, width, height }, box) {
+  const colors = new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4);
+  const rows = [];
+  // The background is what is beside the box.
+  const start = Math.max(0, box.x - CELL);
+  // What is pale did not count as different, so the box can start in the middle of something that moved.
+  for (let y = Math.max(0, box.y - AROUND); y < Math.min(box.y + box.height, height); y += 1) {
+    const row = colors.subarray(y * width + start, y * width + Math.min(box.x + box.width, width));
+    let [left, right] = [row.length, 0];
+    for (let x = 0; x < row.length; x += 1) {
+      if (row[x] === row[0]) continue;
+      left = Math.min(left, x);
+      right = x + 1;
+    }
+    if (right > 0) rows.push({ y, look: row.join(), left: start + left, right: start + right });
+  }
+  return rows;
+}
+
+/** More rows than that would take too long to compare. */
+const MOST_ROWS = 3000;
+
+/** The rows that two lists have in the same order, as pairs, as many as there can be. */
+function sameRows(before, after) {
+  const [n, m] = [before.length, after.length];
+  const longest = new Uint16Array((n + 1) * (m + 1));
+  const at = (i, j) => i * (m + 1) + j;
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      longest[at(i, j)] = before[i].look === after[j].look ? longest[at(i + 1, j + 1)] + 1
+        : Math.max(longest[at(i + 1, j)], longest[at(i, j + 1)]);
+    }
+  }
+  const pairs = [];
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (before[i].look === after[j].look) pairs.push([before[i++], after[j++]]);
+    else if (longest[at(i + 1, j)] >= longest[at(i, j + 1)]) i += 1;
+    else j += 1;
+  }
+  return pairs;
+}
+
+/** The boxes around these rows, those that are close being in the same one. */
+function around(rows) {
+  const boxes = [];
+  for (const { y, left, right } of rows) {
+    const last = boxes.at(-1);
+    if (last && y - last.bottom <= NEAR * CELL) {
+      Object.assign(last, { left: Math.min(last.left, left), right: Math.max(last.right, right), bottom: y + 1 });
+    } else {
+      boxes.push({ left, right, top: y, bottom: y + 1 });
+    }
+  }
+  return boxes.map(({ left, right, top, bottom }) => ({ x: left, y: top, width: right - left, height: bottom - top }));
+}
+
+/** What is new in a `box` of each of two pictures, or gone, when the rest only moved. Undefined when it did not. */
+function changedRows(before, after, box) {
+  const drawn = [before, after].map((picture) => rowsOf(picture, box));
+  if (drawn.some((rows) => rows.length > MOST_ROWS)) return undefined;
+  const pairs = sameRows(...drawn);
+  const moved = pairs.filter(([row, other]) => row.y !== other.y).length;
+  if (moved === 0 || moved * 2 < Math.min(...drawn.map(({ length }) => length))) return undefined;
+  return drawn.map((rows, side) => {
+    const known = new Set(pairs.map((pair) => pair[side]));
+    const last = pairs.at(-1);
+    // What is lower than the last row of both may have been pushed below the end of the other picture.
+    const isCut = ({ y }) => y > last[side].y
+      && y - last[side].y + last[1 - side].y >= Math.min(box.y + box.height, [after, before][side].height);
+    return around(rows.filter((row) => !known.has(row) && !isCut(row)));
+  });
+}
+
+/**
+ * What to frame in each of two pictures, from the `boxes` where they differ: something new pushes down what is below
+ * it, which is not a change. What moved without that is one.
+ */
+export function withoutMoves(before, after, boxes) {
+  const all = boxes.map((box) => ({ box, own: changedRows(before, after, box) ?? [[box], [box]] }));
+  const top = Math.min(...all.flatMap(({ own }) => own.flat()).map(({ y }) => y));
+  const each = all.map(({ box, own }) => own.flat().length === 0 && box.y < top ? [[box], [box]] : own);
+  return [0, 1].map((side) => each.flatMap((own) => own[side]));
+}
+
 /** How wide a part can be and still be read on the page. Less than that would hide what is beside for nothing. */
 const READABLE = 900;
 
-/** The part of a picture of this size to show: the `boxes`, with something around them, `readable` wide at least. */
-export function partAround(boxes, { width, height }, readable = READABLE) {
+/** How high a part is at least on the page, to recognize the place. */
+const LOW = 240;
+
+/**
+ * The part of a picture of this size to show: the `boxes`, with something around them, `readable` wide and `low` high
+ * at least.
+ */
+export function partAround(boxes, { width, height }, readable = READABLE, low = LOW) {
   const top = Math.max(0, Math.min(...boxes.map(({ y }) => y)) - AROUND);
   const first = Math.max(0, Math.min(...boxes.map(({ x }) => x)) - AROUND);
   const last = Math.min(width, Math.max(...boxes.map((box) => box.x + box.width)) + AROUND);
   const wide = Math.max(last - first, Math.min(readable, width));
   const left = Math.max(0, Math.min(first, width - wide));
   const right = left + wide;
-  const bottom = Math.min(height, Math.max(...boxes.map((box) => box.y + box.height)) + AROUND);
+  const bottom = Math.min(height, Math.max(top + low, ...boxes.map((box) => box.y + box.height + AROUND)));
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
-
-/** From how high two parts, one above the other, do not fit in a usual window. */
-const HIGH = 300;
 
 const pixels = (image) => {
   const canvas = document.createElement("canvas");
@@ -92,21 +180,23 @@ function drawPart(canvas, image, part, boxes) {
 }
 
 /**
- * What differs between two images: the `part` to show of both, and the `boxes` to frame there. Undefined when nothing
+ * What differs between two images: the `part` to show of both, and the `boxes` to frame in each. Undefined when nothing
  * does, or when they cannot be compared.
  */
-async function difference(images, readable) {
+async function difference(images, ...least) {
   await Promise.all(images.map((image) => image.decode()));
   const [before, after] = images.map(pixels);
   if (before.width !== after.width) return undefined;
-  const boxes = differences(before, after);
-  if (boxes.length === 0) return undefined;
-  return { part: partAround(boxes, { width: before.width, height: Math.max(before.height, after.height) }, readable),
+  const found = differences(before, after);
+  if (found.length === 0) return undefined;
+  const boxes = withoutMoves(before, after, found);
+  const whole = { width: before.width, height: Math.max(before.height, after.height) };
+  return { part: partAround(boxes.flat(), whole, ...least),
     // Frames around everything would show nothing.
-    boxes: boxes.length > 12 ? [] : boxes };
+    boxes: boxes.map((own) => own.length > 12 ? [] : own) };
 }
 
-const canvasOf = (image, { part, boxes }) => {
+const canvasOf = (image, part, boxes) => {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", `${image.alt}, only what differs`);
@@ -122,9 +212,12 @@ const IN_CARD = 520;
  * is only below its end. Rejects when an image cannot be read.
  */
 export async function changeIn(images) {
-  const found = await difference(images, IN_CARD);
+  const found = await difference(images, IN_CARD, 0);
   const [, after] = images;
-  return found && found.part.y + AROUND + CELL < after.naturalHeight ? canvasOf(after, found) : undefined;
+  if (!found || found.part.y + AROUND + CELL >= after.naturalHeight) return undefined;
+  const [gone, added] = found.boxes;
+  // Of what only went away, the card shows the place.
+  return canvasOf(after, found.part, added.length > 0 ? added : gone);
 }
 
 /**
@@ -135,15 +228,14 @@ export async function changeIn(images) {
 export async function compare(box, images) {
   const found = await difference(images).catch(() => undefined);
   if (!found) return;
-  const { part } = found;
-  const canvases = images.map((image) => {
-    const canvas = canvasOf(image, found);
+  const { part, boxes } = found;
+  const canvases = images.map((image, side) => {
+    const canvas = canvasOf(image, part, boxes[side]);
     (image.closest("a") ?? image).before(canvas);
     return canvas;
   });
-  // Side by side when both can be read, one above the other in a narrow window. Two high ones do not fit in the window
-  // one above the other: seeing both at once is then worth smaller letters.
-  box.style.setProperty("--part", `${Math.round(part.width * (part.height > HIGH ? 0.6 : 0.8))}px`);
+  // Seeing both at once is worth smaller letters: one is above the other only in a narrow window.
+  box.style.setProperty("--part", `${Math.round(part.width * 0.55)}px`);
   const modes = document.createElement("div");
   modes.className = "modes";
   const show = (mode) => {

@@ -314,14 +314,15 @@ await loadTrackers();
   }
 
   /** The evidence for the decision, a line each; `notRun` are the functional tests that could not run. */
-  function evidence({ checks, notRun = [] }) {
+  function evidence({ checks, notRun = [] }, asSeen) {
     const { tried: test, nothing, failed, looks: { old } = { old: [] } } = state.shown ?? {};
     const { summary, fix = [], before: earlier = [], all } = tries() ?? {};
     const { open, before, closed } = findings();
     const older = old.length + before.length + earlier.length;
     const proven = proofs();
     const red = onlyTests() ? "red with a mistake in the code, green without" : "red without the fix, green with it";
-    const chips = [folded(`${notRun.length > 0 ? "" : "✓ "}${
+    const chips = [asSeen && folded(`✓ ${count(state.expected.length, "expected result")} seen in XWiki`, expected()),
+    folded(`${notRun.length > 0 ? "" : "✓ "}${
       proven.length > 0 ? `${count(proven.length, "test")} ${red}` : "Built and tested"}${
       notRun.length > 0 ? `, ${count(notRun.length, "functional test")} could not run` : ""}`,
     list([...proven, ...checks])),
@@ -572,15 +573,18 @@ await loadTrackers();
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
       const withPictures = seen();
+      // The pictures say it, so one line is enough for the rest.
+      const asSeen = state.shown?.views?.length > 0 && state.expected.length > 0
+        && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
       return answer && [
         el("h2", once ? `Merge this ${thing()} once its checks pass?`
           : `Is this ${thing()} right?`),
-        el("p", answer.effect, "lead"), expected(),
+        el("p", answer.effect, "lead"), !asSeen && expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)],
         answer.watchOut.length > 0 && el("div", [el("b", "Watch out"), list(answer.watchOut)], "careful"),
-        ...evidence(checked),
+        ...evidence(checked, asSeen),
         ...part("The change", el("p", answer.change), diff("fix.patch"),
           el("div", [], "actions beside")),
         ...part("More", answer.background && folded("Background", ...explain("", answer.background).slice(1)),

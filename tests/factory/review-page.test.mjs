@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { differences, partAround } from "../../factory/web/compare.js";
+import { differences, partAround, withoutMoves } from "../../factory/web/compare.js";
 import { changedWords, filesOf, foldsOf, linesOf } from "../../factory/web/diff.js";
 
 const isTest = (path) => path.includes("/src/test/");
@@ -66,11 +66,36 @@ test("two screenshots differ where something was added, moved or is longer", () 
   assert.deepEqual(differences(before, picture(400, 240, [16, 16, 8])), [{ x: 0, y: 200, width: 400, height: 40 }]);
 });
 
+test("what a new line pushed down is not framed", () => {
+  const texts = (...lines) => picture(400, 200, ...lines.map(([y, x]) => [x, y, 8]));
+  const framed = (before, after) => withoutMoves(before, after, differences(before, after));
+  const before = texts([16, 40], [48, 80], [64, 120]);
+  // The new one is the second. Its place is framed in the other picture too.
+  const longer = texts([16, 40], [48, 200], [80, 80], [96, 120]);
+  const added = [{ x: 200, y: 48, width: 8, height: 8 }];
+  assert.deepEqual(framed(before, longer), [added, added]);
+  assert.deepEqual(framed(longer, before), [added, added]);
+  // In one box with what it pushed: only its own rows are framed.
+  const [had, has] = [texts([16, 40], [48, 80]), texts([16, 40], [48, 88], [80, 80])];
+  assert.deepEqual(framed(had, has), [[], [{ x: 88, y: 48, width: 8, height: 8 }]]);
+  // What it pushed below the end of the picture is not gone.
+  assert.deepEqual(framed(picture(400, 120, [80, 48, 8], [84, 80, 8], [88, 104, 8]),
+    picture(400, 120, [92, 48, 8], [80, 80, 8], [84, 112, 8])), [[], [{ x: 92, y: 48, width: 8, height: 8 }]]);
+  // Only more space, and something else in the same place: both are the change.
+  const lower = texts([16, 40], [56, 80], [72, 120]);
+  const other = texts([16, 40], [48, 88], [64, 120]);
+  for (const after of [lower, other]) {
+    const boxes = differences(before, after);
+    assert.deepEqual(framed(before, after), [boxes, boxes]);
+  }
+});
+
 test("the part shown keeps what is beside while it can be read", () => {
   const boxes = [{ x: 500, y: 300, width: 100, height: 20 }];
-  assert.deepEqual(partAround(boxes, { width: 820, height: 1000 }), { x: 0, y: 260, width: 820, height: 100 });
-  assert.deepEqual(partAround(boxes, { width: 2000, height: 1000 }), { x: 460, y: 260, width: 900, height: 100 });
-  assert.deepEqual(partAround(boxes, { width: 2000, height: 1000 }, 520), { x: 460, y: 260, width: 520, height: 100 });
+  assert.deepEqual(partAround(boxes, { width: 820, height: 1000 }), { x: 0, y: 260, width: 820, height: 240 });
+  assert.deepEqual(partAround(boxes, { width: 2000, height: 1000 }), { x: 460, y: 260, width: 900, height: 240 });
+  assert.deepEqual(partAround(boxes, { width: 2000, height: 1000 }, 520, 0),
+    { x: 460, y: 260, width: 520, height: 100 });
   assert.deepEqual(partAround([{ x: 1900, y: 0, width: 100, height: 20 }], { width: 2000, height: 40 }),
     { x: 1100, y: 0, width: 900, height: 40 });
 });
