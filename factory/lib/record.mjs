@@ -145,16 +145,20 @@ export async function allRuns(root) {
   }).sort();
 }
 
-/** The kept runs, each with whether it is over, and whether the factory proposed it and the operator did not decide. */
+/**
+ * The kept runs, each with whether it is over, and whether the factory started it and the operator did not decide: on
+ * an `easy` one, whose number they chose, they do when they agree to its pull request.
+ */
 const statesOf = async (root) => Promise.all((await keptRuns(root)).map(async (name) => {
   const { outcome, publish, proposed } = await readFile(join(root, "runs", name, "run.json"), "utf8").then(JSON.parse)
     .catch(() => ({}));
-  return { name, over: outcome?.state === "refused" || Boolean(publish?.ended), open: Boolean(proposed) && !outcome };
+  return { name, over: outcome?.state === "refused" || Boolean(publish?.ended), easy: proposed === "easy",
+    open: Boolean(proposed) && (!outcome || (proposed === "easy" && !publish?.url)) };
 }));
 
-/** The issues that the factory proposed and that the operator did not decide on. */
+/** The issues that the factory proposed by itself and that the operator did not decide on. */
 export const undecided = async (root = factoryRoot()) =>
-  (await statesOf(root)).filter(({ open }) => open).map(({ name }) => name);
+  (await statesOf(root)).filter(({ open, easy }) => open && !easy).map(({ name }) => name);
 
 /**
  * Why no run can start on `key`: as many issues as `most` are under way, and each one takes the operator's attention

@@ -1170,8 +1170,9 @@ await loadTrackers();
       // The page of a single run stops with it.
       if (state.ended && !state.board) events.close();
     });
-    on("board", ({ runs, proposes }) => {
+    on("board", ({ runs, proposes, fixesEasy }) => {
       $("propose").hidden = !proposes;
+      $("easy").hidden = !fixesEasy;
       show((past && "past") || (care && "care") || (waiting && "waiting") || (spec && "spec") || "board");
       $("back").hidden = !past && !care && !waiting && !spec;
       $("key").textContent = "";
@@ -1214,15 +1215,21 @@ await loadTrackers();
       $("problem").textContent = "The factory did not get it. Is it still running?";
     }
   });
-  $("propose").addEventListener("click", async () => {
-    $("propose").disabled = true;
+  /** Has the factory look for issues, and says what it does with them. */
+  async function look(button, name, body) {
+    button.disabled = true;
     $("problem").textContent = "Looking for issues…";
     try {
-      $("problem").textContent = await (await fetch("propose", { method: "POST", body: "{}" })).text();
+      $("problem").textContent = await (await fetch(name, { method: "POST", body: JSON.stringify(body) })).text();
     } catch {
       $("problem").textContent = "The factory did not get it. Is it still running?";
     }
-    $("propose").disabled = false;
+    button.disabled = false;
+  }
+  $("propose").addEventListener("click", () => look($("propose"), "propose", {}));
+  $("easy").addEventListener("submit", (event) => {
+    event.preventDefault();
+    look(event.submitter, "easy", { projects: $("easy-projects").value, count: $("easy-count").value });
   });
   addEventListener("hashchange", connect);
   setInterval(tick, 1000);

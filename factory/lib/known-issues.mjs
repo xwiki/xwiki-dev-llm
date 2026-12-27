@@ -68,19 +68,27 @@ const ANSWER = { type: "object", additionalProperties: false, required: ["same"]
     properties: { key: { type: "string" }, why: { type: "string", maxLength: 300 } } } } } };
 
 /** Has a session without any tool say which of the `issues` are about the problem of `issue`, as `{ key, why }`. */
-export async function compare(issue, issues, { model, budgetUsd, minutes }, runner = run) {
-  const prompt = `${await stageRules("known", { alone: true })}\n${asData({ issue,
-    existing: issues.map(({ key, title, description, state }) =>
-      ({ key, title, state, description: description.slice(0, MOST_TEXT) })) })}`;
+export async function compare(issue, issues, limits, runner = run) {
+  const answer = await askAlone("known", { issue, existing: issues.map(({ key, title, description, state }) =>
+    ({ key, title, state, description: description.slice(0, MOST_TEXT) })) }, ANSWER, limits, runner);
+  return answer.same;
+}
+
+/**
+ * Has a session without any tool answer the stage `id` from `data`, on this machine. Resolves to its answer, of the
+ * form of `schema`.
+ */
+export async function askAlone(id, data, schema, { model, budgetUsd, minutes }, runner = run) {
+  const prompt = `${await stageRules(id, { alone: true })}\n${asData(data)}`;
   // Nothing of this machine is given to it either: no settings, no server, and a folder that has nothing.
   const { code, stdout, stderr } = await runner("claude", ["-p", "--model", model, "--max-budget-usd",
-    String(budgetUsd), "--json-schema", JSON.stringify(ANSWER), "--tools", "", "--strict-mcp-config",
+    String(budgetUsd), "--json-schema", JSON.stringify(schema), "--tools", "", "--strict-mcp-config",
     "--setting-sources", "", "--no-session-persistence", "--output-format", "stream-json", "--verbose"],
   { input: prompt, timeout: minutes * 60_000, cwd: tmpdir(),
     env: { JIRA_API_TOKEN: undefined, OPENPROJECT_API_TOKEN: undefined } });
   const { status, detail, answer } = readSession(stdout.toString(), code);
-  if (status !== "done") throw new Error(`The comparison ended with: ${status}. ${detail ?? stderr.slice(0, 300)}`);
-  return answer.same;
+  if (status !== "done") throw new Error(`The session ended with: ${status}. ${detail ?? stderr.slice(0, 300)}`);
+  return answer;
 }
 
 /**

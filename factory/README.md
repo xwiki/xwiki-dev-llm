@@ -27,6 +27,8 @@ A board opens in your browser, with every issue in the column of its stage and t
 
 **The factory also suggests issues.** While it runs, it looks in JIRA every hour for new bugs that nobody has, in the projects of `repositories` in `config.json`, and gives each one a Triage. *Suggest issues* does the same with some of the backlog, starting with those that people voted for. A suggested issue then waits for your decision, whatever its risk, and only counts as under way once you accept it. At most three wait at once, so nothing is spent on what nobody reads. `intake` in `config.json` sets this; without it, the factory only takes the issues you type.
 
+**It fixes the easy ones without you.** Before you leave for the night, say how many fixes you want to find and of which projects, then click *Fix them*. A session reads the last 200 open bugs that nobody has and chooses those that look the easiest to fix and to review. Each goes from Triage to a fix that waits for your review, without a question. One that is high-risk, to be discussed on the forum, already fixed or impossible to reproduce waits for you, and another takes its place. `easy` in `config.json` sets the most you can ask for.
+
 Claude works on one issue at a time, as a sandbox takes much of the machine. Only the answers of a discussion, on the issue or on [the fix](#review-the-fix), come at once. The others wait for their turn, for you or for their pull request. The Triage of an issue you started goes first, then the issue that is nearest to its end, and the suggested ones last. The board is served by the command itself, to this machine only, so it stops with it. Run the same command to pick up every issue where it was: it asks before any work that costs something.
 
 `node factory/factory.mjs run BLOG-272` shows that issue alone. With `--terminal`, it asks in the terminal instead, with a letter for each answer.
@@ -70,7 +72,7 @@ The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolic
 
 The page and the board also count your time and your answers on each issue. The time is what you spend on a page that asks you something, and in the diff viewer, but not on GitHub or in your editor. It shows whether the factory really saves you work.
 
-**At most `maxUnderWay` issues at once**, five by default. An issue counts from its start until it is merged, refused or taken off the board. Beyond that, the factory starts nothing new: more pull requests than you can look at help nobody.
+**At most `maxUnderWay` issues at once**, five by default. An issue counts from its start until it is merged, refused or taken off the board; an easy one, whose number you chose, only once it has a pull request. Beyond that, the factory starts nothing new: more pull requests than you can look at help nobody.
 
 ## Review the fix
 

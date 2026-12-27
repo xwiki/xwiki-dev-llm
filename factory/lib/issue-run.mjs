@@ -16,6 +16,7 @@ import {
   FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, openBranch, pickCommits,
   problemWithFollow, revertTexts, titleOf,
 } from "./follow-up.mjs";
+import { easiestIssues } from "./intake.mjs";
 import { alreadyReported } from "./known-issues.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
@@ -217,7 +218,7 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, ...trackers, openPullRequests, prepare,
   checkout: inClone(checkout),
-  readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported,
+  readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, checkUses, dependentsOf, buildDependents,
@@ -982,11 +983,13 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
   if (!await outside.mayWork(label)) return false;
   const result = await atWork(async () => {
     state.attempts += 1;
+    delete state.stopped;
     await record.save();
     if (!READERS.includes(id)) await outside.readyTemplate(data.repository, { say: (text) => term.step(text) });
     return stage({ term, record, config }, outside);
   }, { term, label, turn: turnOf(id, data) }, outside);
-  if (!result.stopped) state.result = result;
+  if (result.stopped) state.stopped = result.stopped;
+  else state.result = result;
   await record.save();
   if (result.stopped && id === "fix" && mustPlan(data)) term.step(`Fix: ${result.stopped}`);
   else if (result.stopped) {
@@ -1059,6 +1062,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
   }
   const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser);
   if (refusal) {
+    outside.waits?.();
     // The operator's page shows it from the record.
     if (!term.page) {
       term.say();
@@ -1082,12 +1086,14 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await record.save();
     return 0;
   }
-  if (!data.outcome && !data.triageTalk && !data.proposed && startsAlone(config, result.answer)) {
+  const mayStart = !data.proposed || data.proposed === "easy";
+  if (!data.outcome && !data.triageTalk && mayStart && startsAlone(config, result.answer)) {
     data.outcome = { state: "accepted", by: "factory" };
     await record.save();
     await assign({ term, record }, outside);
   }
   if (!data.outcome) {
+    outside.waits?.();
     let choice = await askTriage(term, record, result, talk);
     while (choice === "o") {
       if (await offerProposal({ term, record }, outside) === "later") return 3;
@@ -1168,6 +1174,7 @@ async function prove({ term, record, config }, outside) {
   term.field("Reason", result.answer.problem);
   term.block(result.answer.why);
   term.say();
+  outside.waits?.();
   const choice = await term.ask(`${data.key}: end the run?`, { e: "end it", t: "try again", q: "decide later" });
   if (choice === "e") {
     data.outcome = { state: "refused", by: "operator", late: true, reason: result.answer.problem };

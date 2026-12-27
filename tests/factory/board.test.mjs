@@ -39,11 +39,11 @@ function keep(key, data) {
 }
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
-async function open({ learn, told = [], intake, issues = [], searches = [] } = {}) {
+async function open({ learn, told = [], intake, easy, easiest, issues = [], searches = [] } = {}) {
   const outside = {
     now: Date.now, root, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
-      allowedAccess: [], images: [], learn, intake,
+      allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     findRepository: async (key) => {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
@@ -56,6 +56,7 @@ async function open({ learn, told = [], intake, issues = [], searches = [] } = {
       searches.push(search);
       return issues.filter((key) => !search.known.includes(key));
     },
+    easiestIssues: async () => easiest,
     readProject: async () => ({ versions: [], components: [], types: [], priorities: [] }),
     checkout: async () => "url",
     sendRuns: async () => {},
@@ -238,6 +239,29 @@ test("an issue is suggested even when as many as allowed are under way", async (
   assert.equal(saved("BLOG-4").proposed, "new");
   sessions.shift()();
 });
+
+test("the operator can have easy issues fixed: they go on without a question, and another replaces one that waits",
+  async () => {
+    // Triage finished before the factory stopped: its answer is there.
+    const decide = { ...TRIAGED.result.answer, work: "bug", tier: { level: "high", why: "W" } };
+    keep("BLOG-1", { proposed: "easy", stages: { triage: { result: { answer: decide } } } });
+    writeFileSync(join(root, "easy.json"), JSON.stringify({ count: 1, keys: ["BLOG-1", "BLOG-2", "BLOG-3"] }));
+    await open({ intake: INTAKE, easy: { most: 3 }, easiest: ["BLOG-5"] });
+    await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-2")?.proposed);
+    assert.equal(saved("BLOG-2").proposed, "easy");
+    await first("board", ({ fixesEasy }) => fixesEasy);
+    const ask = async (body) => (await post("easy", body)).text();
+    assert.match(await ask({ projects: "", count: 1 }), /keys of the projects/);
+    assert.match(await ask({ projects: "BLOG", count: 4 }), /1 to 3 fixes/);
+    assert.match(await ask({ projects: "OTHER", count: 1 }), /No repository names the project/);
+    assert.match(await ask({ projects: "blog", count: "1" }), /^1 issues look easy/);
+    await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-5")?.proposed);
+    assert.equal(saved("BLOG-5").proposed, "easy");
+    await atWork();
+    sessions.shift()();
+    await atWork();
+    sessions.shift()();
+  });
 
 test("the operator can have some of the backlog looked at", async () => {
   keep("BLOG-1", { proposed: "new", stages: { triage: TRIAGED } });

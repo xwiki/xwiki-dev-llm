@@ -25,6 +25,14 @@
     <a id="to-past" href="#past">Past issues</a>
     <p id="problem" role="alert"></p>
   </form>
+  <form id="easy" hidden>
+    <label for="easy-count">Fix the easiest</label>
+    <input id="easy-count" type="number" min="1" max="10" value="3" required>
+    <label for="easy-projects">bugs of</label>
+    <input id="easy-projects" value="XWIKI" autocomplete="off" required>
+    <button>Fix them</button>
+    <small>It asks nothing until each fix can be reviewed. Each issue is assigned to you in JIRA.</small>
+  </form>
   <div id="runs"></div>
 </main>
 <main id="spec" hidden></main>
