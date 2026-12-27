@@ -2,7 +2,7 @@
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
-import { filesOf, linesOf } from "./diff.js";
+import { filesOf, foldsOf, linesOf } from "./diff.js";
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
 import { drawSpecs } from "./spec.js";
@@ -196,9 +196,20 @@ await loadTrackers();
     const node = el("details", [summary], "file");
     const drawLines = () => {
       if (!node.open || node.children.length > 1) return;
-      node.append(lines.length === 0 ? el("p", "Nothing to show as text.")
-        : el("pre", linesOf(lines).map(({ kind, parts }) =>
-          el("span", parts.map(([text, changed]) => changed ? el("mark", text) : text), kind))));
+      if (lines.length === 0) {
+        node.append(el("p", "Nothing to show as text."));
+        return;
+      }
+      const shows = linesOf(lines).map(({ kind, parts }) =>
+        el("span", parts.map(([text, changed]) => changed ? el("mark", text) : text), kind));
+      // The last one first: the places of the others stay right.
+      for (const { from, to, what } of foldsOf(lines, path).reverse()) {
+        const unfold = el("button", `${what}: ${to - from} lines`, "fold");
+        unfold.type = "button";
+        const hidden = shows.splice(from, to - from, unfold);
+        unfold.addEventListener("click", () => unfold.replaceWith(...hidden));
+      }
+      node.append(el("pre", shows));
     };
     node.addEventListener("toggle", drawLines);
     node.open = !test;

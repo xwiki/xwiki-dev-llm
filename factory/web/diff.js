@@ -83,6 +83,62 @@ export function linesOf(lines) {
   return found;
 }
 
+const LICENSE = `See the NOTICE file distributed with this work for additional information regarding copyright
+  ownership. This is free software; you can redistribute it and/or modify it under the terms of the GNU Lesser General
+  Public License as published by the Free Software Foundation; either version 2.1 of the License, or (at your option)
+  any later version. This software is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+  even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public
+  License for more details. You should have received a copy of the GNU Lesser General Public License along with this
+  software; if not, write to the Free Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA,
+  or see the FSF site: http://www.fsf.org.`.split(/\s+/).join(" ");
+const LONGEST_LICENSE = 24;
+/** How a comment starts, what each of its lines starts with, and how it ends. */
+const COMMENTS = [[/^<!--$/, /^ ?\*? ?/, /^-->$/], [/^\/\*\*?$/, /^ \* ?/, /^ \*\/$/],
+  [/^##( -*)?$/, /^## ?/, /^##( -*)?$/]];
+
+/** Where the license that starts at `from` ends in `lines`: -1 when it is not that, word for word. */
+function licenseEnd(lines, from) {
+  const [, start, close] = COMMENTS.find(([open]) => open.test(lines[from])) ?? [];
+  if (!start) return -1;
+  const last = lines.slice(from, from + LONGEST_LICENSE).findIndex((line) => /http:\/\/www\.fsf\.org\.$/.test(line));
+  const body = lines.slice(from + 1, from + last + 1);
+  // Those of Velocity have a line of their own around the text.
+  const isWhole = last >= 0 && close.test(lines[from + last + 1] ?? "");
+  if (!isWhole || body.some((line) => line && !start.test(line))) return -1;
+  const said = body.map((line) => line.replace(start, "")).join(" ").trim().split(/\s+/).join(" ");
+  return said.replace(/^-+ /, "") === LICENSE ? from + last + 2 : -1;
+}
+
+/** Where the copy of an xclass that starts at `from` ends: -1 when one of its lines has more than plain tags. */
+function classEnd(lines, from) {
+  if (!/^ +<class>$/.test(lines[from])) return -1;
+  const end = lines.findIndex((line, at) => at > from && line.includes("</class>"));
+  const plain = (line) => /^ +<[\w.-]+(?:\/>|>[^<>]*<\/[\w.-]+>|>)$|^ +<\/[\w.-]+>$/.test(line);
+  return end > 0 && lines.slice(from, end + 1).every(plain) && lines[end].trim() === "</class>" ? end + 1 : -1;
+}
+
+/**
+ * The lines of the patch of a new file that nobody has to read, as `{ from, to, what }`, `to` being after the last one:
+ * the license, word for word, and in a wiki page the copy of the xclass that each xobject has. In a file that was there
+ * before, everything is shown.
+ */
+export function foldsOf(lines, path) {
+  if (!/^@@ -0,0 /.test(lines[0] ?? "")) return [];
+  const added = lines.map((line) => line.slice(1));
+  const folds = [];
+  let inObject = false;
+  for (let from = 1; from < added.length; from += 1) {
+    if (/^ +<\/?object>$/.test(added[from])) inObject = !added[from].includes("/");
+    const license = licenseEnd(added, from);
+    const copy = inObject && path.endsWith(".xml") ? classEnd(added, from) : -1;
+    const to = Math.max(license, copy);
+    if (to < 0) continue;
+    folds.push({ from, to, what: license > 0 ? "The license" : "The copy of the xclass" });
+    from = to - 1;
+  }
+  return folds;
+}
+
 /** The files of a patch, those with the most code first and tests last. `module` is the folder that has `src`. */
 export function filesOf(patch, isTest) {
   const files = patch.split(/^(?=diff --git )/m).filter(Boolean).map((text) => {
@@ -94,9 +150,9 @@ export function filesOf(patch, isTest) {
     const folders = path.split("/").slice(0, -1);
     const source = folders.indexOf("src");
     return { path, name: path.split("/").at(-1), module: source > 0 ? folders[source - 1] : folders.join("/"),
-      added: count("+"), removed: count("-"), lines, test: isTest(path) };
+      added: count("+"), removed: count("-"), lines, test: isTest(path),
+      toRead: count("+") + count("-") - foldsOf(lines, path).reduce((sum, { from, to }) => sum + to - from, 0) };
   });
   const rank = ({ test, name }) => Number(test) * 2 + Number(name === "pom.xml");
-  return files.sort((one, other) => rank(one) - rank(other)
-    || other.added + other.removed - one.added - one.removed);
+  return files.sort((one, other) => rank(one) - rank(other) || other.toRead - one.toRead);
 }

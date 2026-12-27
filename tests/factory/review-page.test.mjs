@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { differences, partAround } from "../../factory/web/compare.js";
-import { changedWords, filesOf, linesOf } from "../../factory/web/diff.js";
+import { changedWords, filesOf, foldsOf, linesOf } from "../../factory/web/diff.js";
 
 const isTest = (path) => path.includes("/src/test/");
 const file = (path, ...lines) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${
@@ -72,4 +73,49 @@ test("the part shown keeps what is beside while it can be read", () => {
   assert.deepEqual(partAround(boxes, { width: 2000, height: 1000 }, 520), { x: 460, y: 260, width: 520, height: 100 });
   assert.deepEqual(partAround([{ x: 1900, y: 0, width: 100, height: 20 }], { width: 2000, height: 40 }),
     { x: 1100, y: 0, width: 900, height: 40 });
+});
+
+const LICENSE = readFileSync(new URL("license.txt", import.meta.url), "utf8").trimEnd().split("\n");
+const isNew = (lines) => ["@@ -0,0 +1 @@", ...lines.map((line) => `+${line}`)];
+const JAVA = ["/*", ...LICENSE.map((line) => ` * ${line}`.trimEnd()), " */", "package org.a;"];
+const PAGE = ["<xwikidoc>", "  <class>", "    <name>A.B</name>", "  </class>", "  <object>",
+  "    <className>A.B</className>", "    <class>", "      <name>A.B</name>", "      <customClass/>", "      <text>",
+  "      </text>", "    </class>", "    <property>", "    </property>", "  </object>"];
+
+test("the license and the copies of an xclass are folded in a new file", () => {
+  assert.deepEqual(foldsOf(isNew(JAVA), "A.java"), [{ from: 1, to: JAVA.length, what: "The license" }]);
+  const inXml = ["<!--", ...LICENSE.map((line) => ` * ${line}`), "-->", ""];
+  assert.equal(foldsOf(isNew(inXml), "A.xml")[0].to, LICENSE.length + 3);
+  const line = `## ${"-".repeat(75)}`;
+  const velocity = [line, ...LICENSE.map((text) => `## ${text}`.trimEnd()), line, "#set($a = 1)"];
+  assert.deepEqual(foldsOf(isNew(velocity), "a.vm"), [{ from: 1, to: velocity.length, what: "The license" }]);
+  // The xclass that a page defines itself is shown.
+  assert.deepEqual(foldsOf(isNew(PAGE), "A.xml"), [{ from: 7, to: 13, what: "The copy of the xclass" }]);
+});
+
+test("nothing else can be folded", () => {
+  const none = (lines, path) => assert.deepEqual(foldsOf(lines, path), []);
+  none(isNew(JAVA.map((line) => line.replace("hope", "vain hope"))), "A.java");
+  // A comment that does not end, or that ends too early.
+  none(isNew(JAVA.filter((line) => line !== " */")), "A.java");
+  none(isNew(JAVA.with(4, " */")), "A.java");
+  none(isNew(["##", ...LICENSE.map((line, i) => i === 5 ? line : `## ${line}`), "##"]), "a.vm");
+  // A file that was there before: what is gone, or replaced, has to be seen.
+  none(["@@ -1,3 +1,3 @@", ...JAVA.map((line) => `-${line}`)], "A.java");
+  none(["@@ -1,3 +1,3 @@", ...PAGE.map((line) => `+${line}`)], "A.xml");
+  none(isNew(PAGE), "a.js");
+  // More than the xclass.
+  none(isNew(PAGE.with(11, "    </class><property>")), "A.xml");
+  none(isNew(PAGE.with(7, "      <name>A.B</name><property>")), "A.xml");
+  none(isNew(PAGE.with(7, "      {{groovy}}")), "A.xml");
+  none(isNew(PAGE.with(7, "      <![CDATA[")), "A.xml");
+  none(isNew(PAGE.slice(0, 9)), "A.xml");
+  none([], "logo.png");
+});
+
+test("the file with the most to read comes first", () => {
+  const patch = [["A.xml", PAGE], ["B.java", "abcdefghij".split("")]].map(([name, lines]) =>
+    `diff --git a/${name} b/${name}\n${isNew(lines).join("\n")}\n`).join("");
+  assert.deepEqual(filesOf(patch, () => false).map(({ name, toRead }) => [name, toRead]), [["B.java", 10],
+    ["A.xml", 9]]);
 });
