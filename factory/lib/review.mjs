@@ -194,6 +194,7 @@ export async function sendBack(record, patch, sent, { asNew = false } = {}) {
   review.previous = stages.fix.result.answer;
   delete stages.fix.result;
   delete stages.review?.result;
+  delete stages.sum;
   await record.save();
 }
 

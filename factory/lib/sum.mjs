@@ -1,0 +1,47 @@
+// What the operator reads first about a fix, corrected once everything was checked: its author wrote it before.
+import { expectedOf } from "./expected.mjs";
+import { askedBefore } from "./review.mjs";
+import { list, object, upTo } from "./schema.mjs";
+import { shown } from "./show.mjs";
+import { asData, stageRules } from "./writing.mjs";
+
+const line = upTo(240);
+
+export const SUM_ANSWER = object({
+  effect: upTo(400), change: upTo(300), watchOut: list(line, 3), notChecked: list(line, 3),
+  corrected: list(object({ said: line, why: line }), 6),
+});
+
+/** All that is known of the fix of a run, from its record. */
+export function sumFacts({ stages, reviewer = {}, review }, { issue, checks }) {
+  const { fix: { result: { answer: fix } }, triage: { result: { answer: triaged } }, reproduce } = stages;
+  const { views = [], old = [], tried } = shown({ stages }) ?? {};
+  const titles = (of) => of.map(({ title }) => title);
+  return {
+    issue, written: { effect: fix.effect, change: fix.change, watchOut: fix.watchOut },
+    forum: triaged.agreement, operatorAsked: askedBefore(review),
+    author: { otherDefects: fix.otherDefects, noFunctionalTest: fix.noFunctionalTest },
+    testsOfTheChange: reproduce.result.answer.tests, checks,
+    expected: expectedOf({ stages }).map((text, i) =>
+      ({ text, reviewer: reviewer.expected?.[i], tester: tried?.expected?.[i] })),
+    reviewer: { covered: reviewer.covered, uses: reviewer.uses },
+    pictures: views.map(({ title, look, foundBefore, foundAfter }) => ({ title, look, foundBefore, foundAfter })),
+    tried: tried?.checks && { checks: tried.checks, notTried: tried.notTried },
+    olderProblems: [...old, ...titles(reviewer.findings?.filter(({ severity }) => severity === "existing") ?? []),
+      ...titles(tried?.wrong?.filter(({ cause }) => cause === "before") ?? [])],
+  };
+}
+
+/** What the session is asked, from sumFacts(). */
+export const sumPrompt = async (facts) => `${await stageRules("sum")}\n${asData(facts)}`;
+
+/** What is wrong with the answer, for its session to correct; undefined when it can be used. */
+export const problemWithSum = ({ effect, change }) =>
+  effect.trim() && change.trim() ? undefined : "`effect` and `change` cannot be empty.";
+
+/** What is told of the fix of a run: what its author wrote, as corrected since. */
+export function toldOf({ stages }) {
+  const { answer } = stages.fix.result;
+  const { effect, change, watchOut, notChecked = [] } = stages.sum?.result?.answer ?? answer;
+  return { ...answer, effect, change, watchOut, notChecked };
+}

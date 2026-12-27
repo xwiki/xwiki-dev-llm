@@ -13,6 +13,7 @@ import { countTime, finished } from "./record.mjs";
 import { isFeature } from "./feature.mjs";
 import { expectations } from "./expected.mjs";
 import { coverage } from "./reviewer.mjs";
+import { toldOf } from "./sum.mjs";
 import { usesOf } from "./uses.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, allPicturesOf, shown } from "./show.mjs";
@@ -64,6 +65,7 @@ export function steps(data, doing, asked) {
     review: Boolean(stages.review?.result || review?.approved),
     ...stages.uses ? { uses: Boolean(stages.uses.result) } : {},
     ...stages.show ? { show: Boolean(stages.show.result) } : {},
+    ...stages.sum ? { sum: Boolean(stages.sum.result) } : {},
     decision: Boolean(review?.approved),
     publish: Boolean(publish?.url) && publish.sent === publish.fix,
     respond: Boolean(publish?.ended),
@@ -85,13 +87,13 @@ const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen 
 /** What the answer that puts a decision off is called, whatever is asked. */
 const LATER = "decide later";
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
-  uses: "review", show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
+  uses: "review", show: "review", sum: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
 
 /** What a fix that waits for its operator does, at a glance. */
 function glance(data) {
   const { views: [view] = [], tried } = shown(data) ?? {};
   const marks = expectations(data, tried).map(({ mark }) => mark);
-  return { effect: oneLine(data.stages.fix.result.answer.effect), marks, lines: data.lines,
+  return { effect: oneLine(toldOf(data).effect), marks, lines: data.lines,
     points: data.look?.length ?? 0,
     view: view && { ...view, of: data.stages.show.result.of } };
 }
@@ -184,7 +186,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
-      uses: usesOf(data()),
+      uses: usesOf(data()), told: stages.fix?.result && toldOf(data()),
       expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),

@@ -158,6 +158,12 @@
       "minutes": 40,
       "attempts": 2
     },
+    "sum": {
+      "model": "opus",
+      "budgetUsd": 1.5,
+      "minutes": 10,
+      "attempts": 2
+    },
     "respond": {
       "model": "opus",
       "budgetUsd": 4,

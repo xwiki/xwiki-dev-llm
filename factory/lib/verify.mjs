@@ -327,7 +327,8 @@ export async function checkNewTests(name, { tests, modules, guards, alone, packa
       check: `The other new tests keep what already works, so they pass without ${what} too (${ran.length}).` };
   }
   return { log, check: green.length > 0
-    ? `Without ${what}, ${red} of the ${ran.length} other new tests fail; the others keep what already works.`
+    ? `Of the ${ran.length} other new tests, those that show ${what} fail without it (${
+      red}), and those that protect what already works pass (${green.length}).`
     : `Without ${what}, the other new tests fail too, as they must (${red}).` };
 }
 

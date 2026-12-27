@@ -9,8 +9,8 @@ const line = [];
  * Whose turn comes first. Triage is short, and the operator may be waiting for its question. Then the nearer to its end
  * an issue is, the sooner it is done: otherwise each one waits behind all those that were started after it.
  */
-const ORDER = ["triage", "close", "follow", "respond", "publish", "show", "uses", "review", "fix", "plan", "reproduce",
-  "proposed", "care"];
+const ORDER = ["triage", "close", "follow", "respond", "publish", "sum", "show", "uses", "review", "fix", "plan",
+  "reproduce", "proposed", "care"];
 /**
  * Whose turn an issue takes to do `stage`: a fix that was sent back is as near to its end as what sent it, and nobody
  * waits for the Triage of an issue that the factory proposes.

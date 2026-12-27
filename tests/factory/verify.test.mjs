@@ -464,7 +464,8 @@ test("each new test must fail without the fix, or say what it keeps", async () =
   assert.match((await check({ one: "red", "two(int)[1]": "red" })).check, /fail too, as they must \(2\)/);
   assert.match((await check({ one: "red", two: "green" })).problem, /do not test it: a\.B#two\./);
   const guards = [{ test: "a.B#two", why: "Deleting a category with a parent" }];
-  assert.match((await check({ one: "red", two: "green" }, guards)).check, /1 of the 2 .* the others keep/);
+  assert.match((await check({ one: "red", two: "green" }, guards)).check,
+    /Of the 2 .* fail without it \(1\), .* pass \(1\)\.$/);
   assert.match((await check({ two: "green" }, guards)).check, /so they pass without the fix too \(1\)/);
   assert.match((await check({}, [], 1)).check, /does not build with them/);
 });
