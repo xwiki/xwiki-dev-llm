@@ -41,7 +41,14 @@ case "$1" in
       folder="$(dirname "$file")"
       mkdir -p "$HOME/built/$3/$(dirname "$folder")"
       mv "$folder" "$HOME/built/$3/$folder"
+      # A snapshot that was downloaded before is not what was built.
+      rm -f "$HOME/built/$3/$folder"/*-20[0-9][0-9][0-9][0-9][0-9][0-9].[0-9][0-9][0-9][0-9][0-9][0-9]-*
     done
+    ;;
+
+  take)
+    tar xf "$2" -C "$HOME"
+    rm "$2"
     ;;
 
   replace)

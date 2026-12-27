@@ -1,7 +1,7 @@
 // `factory run <KEY>`: today, Triage, the operator's decision on it, Reproduce, the fix with its checks, its review by
 // another session, then by the operator, the pull request, and what comes up there.
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
@@ -64,9 +64,8 @@ import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, verifyChang
 import { showResult, spent, writePage } from "./screens.mjs";
 import { refreshSnapshots, unpublished, unpublishedText } from "./snapshots.mjs";
 import {
-  NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, allPicturesOf, keepPictures, mayShow, mayTry, picturesOf,
-  problemWithViews,
-  sendPictures, showPrompt, shown, startSites, takePictures,
+  NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, allPicturesOf, keepBuilt, keepPictures, mayShow, mayTry, picturesOf,
+  openSites, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
 } from "./show.mjs";
 import { TRY_ANSWER, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
@@ -226,14 +225,14 @@ export const world = {
   unpublished, mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain: inClone(moveToMain),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
-  startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
+  startSites, keepBuilt, openSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
   trackerUser, keepTrackerUser,
   commitOf, readLanding, checkBranch, sendRuns,
   isOpen, proveCorrection, replay, writeRules, addFact, dailyClose,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
-async function inSandbox(name, { record, config, folder, url, small }, action, outside) {
+export async function inSandbox(name, { record, config, folder, url, small }, action, outside) {
   const base = await outside.prepare(name, { folder, url, small, hide: pullRequestsOf(record.data) });
   try {
     for (const entry of [...config.allowedAccess, ...record.data.allowed]) await outside.allowAccess(name, entry);
@@ -1238,6 +1237,32 @@ async function reviewAlone({ term, record, config }, outside) {
   return "sent";
 }
 
+/**
+ * Starts the XWiki without the fix and the one with it in the sandbox `name`, and resolves to their version. What was
+ * built is kept in the run until the released code of the fix changes, or what it is based on: building Platform takes
+ * most of the time.
+ */
+export async function startBoth(name, { record, config, folder, patch }, outside) {
+  const { repository } = record.data;
+  const changes = await outside.readChanges(folder, "HEAD", patch);
+  const file = `built-${hash(await outside.commitOf(folder) + releasedContent(changes)).slice(0, 12)}.tar`;
+  const kept = (await readdir(record.folder)).filter((one) => /^built-.*\.tar$/.test(one));
+  if (kept.includes(file)) return outside.startSites(name, patch, repository, { built: record.path(file) });
+  const version = await outside.startSites(name, patch, repository, {
+    large: isLarge(config, repository) ? await sitesModules(folder, changes) : undefined });
+  await dropBuilt(record);
+  // Without it, the next one builds again.
+  await outside.keepBuilt(name, record.path("built.new"))
+    .then(() => rename(record.path("built.new"), record.path(file))).catch(() => {});
+  return version;
+}
+
+/** Removes what startBoth() kept in a run. */
+async function dropBuilt({ folder }) {
+  const kept = (await readdir(folder)).filter((file) => /^built[.-].*(tar|new)$/.test(file));
+  await Promise.all(kept.map((file) => rm(join(folder, file), { force: true })));
+}
+
 /** What to build for the XWiki of a large repository, for startSites(). */
 async function sitesModules(folder, changes) {
   const released = changes.filter(({ path }) => !isTest(path));
@@ -1264,9 +1289,7 @@ async function show({ term, record, config, of, visible }, outside) {
   try {
     result = await inSandbox(name, { record, config, folder, url }, async () => {
       term.step(`${label}: building and starting XWiki without the fix, and with it…`);
-      const changes = await outside.readChanges(folder, "HEAD", patch);
-      const version = await outside.startSites(name, patch, data.repository, isLarge(config, data.repository)
-        ? await sitesModules(folder, changes) : undefined);
+      const version = await startBoth(name, { record, config, folder, patch }, outside);
       // Those of the builds.
       await outside.takeRefusals(name);
       const looked = !visible ? { answer: NOTHING_TO_SHOW } : await stageSession({
@@ -2495,6 +2518,7 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
     if (!wasOver && finished(data)) {
       data.endedAt = new Date(outer.now()).toISOString();
       await record.save();
+      await dropBuilt(record);
     }
     return code;
   }, outer.root, join("runs", `${key}.lock`));

@@ -378,10 +378,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * `learn({ own })` has the factory review its past runs or its own code, `correct({ started, number, drop })`
  * corrects what one of these reviews found, or drops the correction that is ready, and `learned()` resolves to all they
  * found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found, and `update()` looks
- * again. `specs` makes the specs of what has no issue yet: `read()` resolves to them. `log` prints in the terminal.
+ * again. `sites` opens the two XWikis of a run, as createSites() makes it. `specs` makes the specs of what has no issue
+ * yet: `read()` resolves to them. `log` prints in the terminal.
  */
-export async function openPages({ single, start, propose, care, report, past, learn, correct, learned, waiting, specs,
-  log = console.log, tell = notify, show = openBrowser } = {}) {
+export async function openPages({ single, start, propose, care, report, past, learn, correct, learned, waiting,
+  specs, sites, log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
@@ -391,7 +392,7 @@ export async function openPages({ single, start, propose, care, report, past, le
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
   const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
     proposes: Boolean(propose) });
-  const stateOf = (key) => ({ ...runs.get(key).state(), board: !single });
+  const stateOf = (key) => ({ ...runs.get(key).state(), board: !single, sites: sites && (sites.of(key) ?? {}) });
   const changed = (key) => {
     if (runs.has(key)) for (const client of showing(key)) send(client, "state", stateOf(key));
     for (const client of showing(undefined)) send(client, "board", board());
@@ -448,6 +449,12 @@ export async function openPages({ single, start, propose, care, report, past, le
     }
     if (Object.hasOwn(SPECS, name) && specs) {
       await specs[SPECS[name]](body);
+      return response.writeHead(204, HEADERS).end();
+    }
+    if (name === "sites" && sites && runs.has(body.run)) {
+      // It takes minutes: the page is told how far it is.
+      if (body.stop === true) sites.stop(body.run);
+      else sites.start(body.run);
       return response.writeHead(204, HEADERS).end();
     }
     if (name === "attention") {
@@ -532,6 +539,7 @@ export async function openPages({ single, start, propose, care, report, past, le
   return {
     url,
     open,
+    changed,
     /** Takes a run off the board. */
     drop(key) {
       for (const client of showing(key)) {

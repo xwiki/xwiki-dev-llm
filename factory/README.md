@@ -86,6 +86,8 @@ The session also looks at each picture for anything wrong, and compares with the
 
 In the same sandbox, once the pictures look right, or at once for a fix that changes no page, a session that has never seen the code then **tries the fix by hand**, as an expert tester would: first what the issue says, then what the fix may have broken around it. The code is removed from the sandbox first. The page lists each thing it tried and what it saw, what it did not try, and what is wrong with the steps to see it. What the fix causes goes back to its author, as for the pictures. It is set by `try` in `config.json`; without that part, nothing is tried by hand.
 
+**Try it yourself** opens these two XWikis in your browser, without the fix and with it, already logged in as `Admin`. No session works in them, so they cost no tokens. They start in a minute or two from what was built for the screenshots, which the factory keeps with the issue until it ends; otherwise it builds them again. Only this machine can reach them, one issue has them at a time, and they close after an hour or when the factory stops; what you did in them is then lost.
+
 Without a picture, for example because the build failed, the page says why and the fix gets your full review. Publishing adds the screenshots to the pull request, which needs `gh` 2.99 or later, and to the issue in JIRA, which needs `JIRA_API_TOKEN`. They are taken again when a correction changes more than tests, but the pull request and the issue keep the first ones.
 
 The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's page:
@@ -265,6 +267,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/reviewer.mjs`, `stages/review.md` | The Review stage, by another session, and its findings |
 | `lib/review.mjs`, `review/` | The operator's review, and the diff viewer it installs |
 | `lib/show.mjs`, `stages/show.md`, `show/` | The screenshots: XWiki without the fix and with it, and what counts as a picture of the fix |
+| `lib/sites.mjs` | The two XWikis that the operator opens to try the fix themselves |
 | `lib/expected.mjs` | What must be true once an issue is done, written at Triage, and who found it so |
 | `lib/try.mjs`, `stages/try.md` | The manual test: what a session that has not seen the code tries in that XWiki |
 | `lib/publish.mjs`, `stages/publish.md` | The texts that go out, and the commit |

@@ -3,6 +3,7 @@ import { KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPen
 import { correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
 import { runIssue, setAside, world } from "./issue-run.mjs";
 import { toPropose } from "./intake.mjs";
+import { createSites } from "./sites.mjs";
 import { isCodeDue, isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
@@ -280,7 +281,10 @@ export async function openBoard(options = {}, outside = world) {
     } };
 
   if (care) await closeCare(root);
-  const pages = await openPages({ ...options, start, care, waiting, specs,
+  const sites = createSites({ root, config, tell: options.tell ?? notify,
+    changed: (key) => pages.changed(key) }, outside);
+  await sites.clean();
+  const pages = await openPages({ ...options, start, care, waiting, specs, sites,
     ...intake && { propose: () => propose({ backlog: true }) },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       const found = await learned(root, limits);
