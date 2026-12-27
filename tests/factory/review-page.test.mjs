@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { differences, partAround, withoutMoves } from "../../factory/web/compare.js";
-import { changedWords, filesOf, foldsOf, linesOf } from "../../factory/web/diff.js";
+import { changedWords, filesOf, foldsOf, linesOf, placesIn } from "../../factory/web/diff.js";
 
 const isTest = (path) => path.includes("/src/test/");
 const file = (path, ...lines) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${
@@ -136,6 +136,22 @@ test("nothing else can be folded", () => {
   none(isNew(PAGE.with(7, "      <![CDATA[")), "A.xml");
   none(isNew(PAGE.slice(0, 9)), "A.xml");
   none([], "logo.png");
+});
+
+test("in a class that was there before, only the parts that change nothing but imports are folded", () => {
+  const imports = ["@@ -1,3 +1,3 @@", " import a.B;", "-import a.C;", "+import static a.D.*;", "+"];
+  const code = ["@@ -9,2 +9,2 @@", " {", "+import(a);"];
+  assert.deepEqual(foldsOf([...imports, ...code], "A.java"), [{ from: 0, to: 5, what: "Only imports" }]);
+  assert.deepEqual(foldsOf([...imports, "+  run();"], "A.java"), []);
+  assert.deepEqual(foldsOf(imports, "a.js"), []);
+  assert.deepEqual(foldsOf(["@@ -1,2 +1,1 @@", " run();", "-"], "A.java"), []);
+});
+
+test("a place that the reviewer names is on its line, when the code still has it", () => {
+  const lines = ["@@ -1,2 +1,2 @@", "   run(a);", "-  run(a);", "+  run(b);"];
+  const place = (code) => ({ path: "A.java", code, why: "It runs." });
+  const found = placesIn(lines, [place("run(b);"), place("  run(a);"), place("run(c);")]);
+  assert.deepEqual(found.map(({ at }) => at), [3, 2]);
 });
 
 test("the file with the most to read comes first", () => {

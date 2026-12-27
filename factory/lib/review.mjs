@@ -328,7 +328,9 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     } else if (choice === "y") {
       if (await send(await wishes(), { asking: false })) return "sent";
     } else if (choice === "s") {
-      if (await send(await wishes())) return "sent";
+      const wanted = await wishes();
+      // The page already shows the comments, and says that they are sent.
+      if (await send(wanted, { asking: !(term.page && review.comments) })) return "sent";
     } else if (choice === "a" || choice === "m") {
       const wanted = await wishes();
       const answer = wanted.any ? await term.ask("Your comments and changes are not in the fix. What now?",

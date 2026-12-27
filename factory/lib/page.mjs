@@ -178,7 +178,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
           && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
-      covered: coverage(reviewer), expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
+      covered: coverage(reviewer), places: reviewer?.places ?? [],
+      expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>

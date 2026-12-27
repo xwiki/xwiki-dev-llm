@@ -117,13 +117,27 @@ function classEnd(lines, from) {
   return end > 0 && lines.slice(from, end + 1).every(plain) && lines[end].trim() === "</class>" ? end + 1 : -1;
 }
 
+/** The parts of a Java patch that only change imports. */
+function importsOnly(lines) {
+  const starts = lines.flatMap((line, at) => line.startsWith("@@") ? [at] : []);
+  return starts.map((from, i) => ({ from, to: starts[i + 1] ?? lines.length, what: "Only imports" }))
+    .filter(({ from, to }) => {
+      const changed = lines.slice(from + 1, to).filter((line) => /^[+-]./.test(line));
+      return changed.length > 0 && changed.every((line) => /^[+-]import (static )?[\w.]+(\.\*)?;$/.test(line));
+    });
+}
+
+/** Where in the `lines` of a patch each of the `places` is: the first line added or removed that is its `code`. */
+export const placesIn = (lines, places) => places.map((place) => ({ ...place, at: lines.findIndex((line) =>
+  /^[+-]/.test(line) && line.slice(1).trim() === place.code.trim()) })).filter(({ at }) => at >= 0);
+
 /**
- * The lines of the patch of a new file that nobody has to read, as `{ from, to, what }`, `to` being after the last one:
+ * The lines of a patch that nobody has to read, as `{ from, to, what }`, `to` being after the last one. In a new file:
  * the license, word for word, and in a wiki page the copy of the xclass that each xobject has. In a file that was there
- * before, everything is shown.
+ * before, everything is shown but what only changes the imports of a Java class.
  */
 export function foldsOf(lines, path) {
-  if (!/^@@ -0,0 /.test(lines[0] ?? "")) return [];
+  if (!/^@@ -0,0 /.test(lines[0] ?? "")) return path.endsWith(".java") ? importsOnly(lines) : [];
   const added = lines.map((line) => line.slice(1));
   const folds = [];
   let inObject = false;

@@ -74,7 +74,7 @@ const CLEAN = { outcome: "done", problem: "", proof: { matches: true, why: "Same
   covered: Object.fromEntries(["behaviour", "tests", "security", "performance", "compatibility", "accessibility",
     "layout", "translations", "design", "conventions"].map((domain) =>
     [domain, { how: "read", why: "The code was read around the change." }])),
-  findings: [], needsAccess: [] };
+  findings: [], places: [], needsAccess: [] };
 const finding = (severity, title) => ({ severity, title, path: "a/C.xml", line: 3, detail: `About ${title}` });
 const GREEN = { checks: ["Build passes."], log: "maven" };
 
@@ -111,7 +111,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  noBrowser = false } = {}) {
+  noBrowser = false, page = false } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -424,6 +424,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     },
   };
   const term = {
+    page,
     say: (text) => seen.said.push(text),
     step: (text) => seen.said.push(text),
     tell: async (text) => seen.told.push(text),
@@ -752,6 +753,13 @@ test("what the operator sends back can be corrected as often again", async () =>
     { reviews: ["s", "Rename it", "q"] });
   assert.equal(seen.shows.length, 5);
   assert.deepEqual(saved().look, []);
+});
+
+test("comments sent back from the page need nothing more, and what the terminal asks stays there", async () => {
+  const { seen } = await started({ page: true, sessions: [{ answer: DONE }], answers: ["a"],
+    reviews: ["v", "s", "q"], comments: ["A.java:L1\nWhy?"], patches: ["the fix", "the corrected fix"] });
+  assert.equal(saved().review.asked[0].comments, "A.java:L1\nWhy?");
+  assert.match(seen.prompts.at(-1), /A\.java:L1\nWhy\?/);
 });
 
 test("the pictures of an older version of the factory are taken again", async () => {

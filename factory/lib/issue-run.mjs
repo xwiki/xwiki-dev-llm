@@ -816,6 +816,7 @@ async function critique({ term, record, config }, outside) {
     reviewer.proof = result.answer.proof;
     reviewer.covered = result.answer.covered;
     reviewer.expected = result.answer.expected;
+    reviewer.places = result.answer.places;
     reviewer.last = `reviewed-${data.stages.review.attempts}.patch`;
     await writeFile(record.path(reviewer.last), patch);
     return { ...result, added: addFindings(reviewer.findings, result.answer).map(({ number }) => number) };
