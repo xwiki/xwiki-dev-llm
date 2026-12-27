@@ -11,7 +11,7 @@ import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { notify } from "./terminal.mjs";
 import { trackerOf } from "./trackers.mjs";
-import { isOld, readWaiting, updateWaiting } from "./waiting.mjs";
+import { isOld, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
@@ -75,10 +75,12 @@ export async function openBoard(options = {}, outside = world) {
   // What waits for the operator everywhere is read once a day, when they first look at it, and when they ask.
   let updating = false;
   let notUpdated;
+  let triedAt;
   const update = async () => {
     if (updating) return;
     updating = true;
     notUpdated = undefined;
+    triedAt = outside.now();
     try {
       await updateWaiting({ root, limits: config.waiting }, outside);
     } catch (error) {
@@ -89,7 +91,9 @@ export async function openBoard(options = {}, outside = world) {
   };
   const waiting = config.waiting && { update, read: async () => {
     const found = await readWaiting(root);
-    if (isOld(found, outside.now()) && !notUpdated) update();
+    const now = outside.now();
+    // One that was refused is tried again by itself the next day only.
+    if (isOld(found, now) && !(notUpdated && sameDay(triedAt, now))) update();
     return { waiting: found, updating, refused: notUpdated };
   } };
 

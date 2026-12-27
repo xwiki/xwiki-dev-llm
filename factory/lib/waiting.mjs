@@ -62,7 +62,7 @@ const fileOf = (root) => join(root, "waiting", "waiting.json");
 /** What was found last: `{ at, costUsd, ranked, problem }`; undefined before the first time. */
 export const readWaiting = (root) => readFile(fileOf(root), "utf8").then(JSON.parse).catch(() => undefined);
 
-const sameDay = (one, other) => new Date(one).toDateString() === new Date(other).toDateString();
+export const sameDay = (one, other) => new Date(one).toDateString() === new Date(other).toDateString();
 /** Whether nothing was read yet on the day of `now`. */
 export const isOld = (waiting, now) => !waiting || !sameDay(waiting.at, now);
 
