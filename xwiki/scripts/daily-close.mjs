@@ -297,7 +297,8 @@ async function buildGithubItems({ prs, keys, me }) {
     const reviews = pr.latestReviews.nodes;
     const question = asked ? unanswered([{ by: author, at: pr.createdAt, url: pr.url, text: pr.body?.slice(0, 1500) },
       ...comments, ...reviews.map((r) => ({ by: r.author?.login, at: r.submittedAt, url: r.url, text: r.body }))]
-      .filter(({ by, text }) => !isBot(by) && text), me, { answers: true }) : undefined;
+      // An approval without a text is an answer too. A review that is not sent yet has no date.
+      .filter(({ by, at, text }) => at && !isBot(by) && (text || by === me)), me, { answers: true }) : undefined;
     if (asked && !question) return [];
     const myLast = latest(...comments.filter((c) => c.by === me).map((c) => c.at),
       ...reviews.filter((r) => r.author?.login === me).map((r) => r.submittedAt), author === me ? pr.createdAt : null);
@@ -782,9 +783,11 @@ function units(items) {
   const parent = new Map(items.map((i) => [i.id, i.id]));
   const find = (x) => (parent.get(x) === x ? x : (parent.set(x, find(parent.get(x))), parent.get(x)));
   const join2 = (a, b) => parent.has(a) && parent.has(b) && parent.set(find(a), find(b));
+  // An answer to somebody is a unit of its own: joined to the developer's work, it would hold it back.
+  const joins = (i) => i.cls !== "stale" && !i.asked;
   // A key does not say which of the two issue trackers has it.
-  const live = (id) => items.find((i) => (i.id === id || i.id === id.replace(/^jira:/, "op:")) && i.cls !== "stale");
-  for (const i of items.filter((x) => x.cls !== "stale")) {
+  const live = (id) => items.find((i) => (i.id === id || i.id === id.replace(/^jira:/, "op:")) && joins(i));
+  for (const i of items.filter(joins)) {
     for (const id of [...(i.issueKeys ?? []).map((k) => `jira:${k}`), ...i.dependsOn ?? [], ...i.openPrs ?? [],
       ...i.links ?? []]) {
       const linked = live(id);

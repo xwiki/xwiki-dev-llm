@@ -96,7 +96,7 @@ Walk both lists in order, your work first:
 | Post a forum conclusion | Show the draft, apply the developer's edits, post it with the discourse MCP, then `dc accept` it. |
 | Reply, or request a review | Draft it (with the attribution line), show it, post it. |
 
-A forum topic or reply outside this sweep (brainstorming, proposal, vote) is `xwiki-forum`'s.
+`xwiki-forum` drafts a new forum topic, and the reply to a proposal or vote of somebody else.
 
 **One item at a time.** Finish an item (its writes, the follow-ups they call for such as a doc page
 or a KB sync, then `dc done <itemId> <action>`, which the next report counts), report the outcome, and
