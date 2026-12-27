@@ -214,8 +214,10 @@ const IN_CARD = 520;
 export async function changeIn(images) {
   const found = await difference(images, IN_CARD, 0);
   const [, after] = images;
-  return found && found.part.y + AROUND + CELL < after.naturalHeight
-    ? canvasOf(after, found.part, found.boxes[1]) : undefined;
+  if (!found || found.part.y + AROUND + CELL >= after.naturalHeight) return undefined;
+  const [gone, added] = found.boxes;
+  // Of what only went away, the card shows the place.
+  return canvasOf(after, found.part, added.length > 0 ? added : gone);
 }
 
 /**
