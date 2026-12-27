@@ -55,17 +55,20 @@ export function differences(before, after) {
 /** How wide a part can be and still be read on the page. Less than that would hide what is beside for nothing. */
 const READABLE = 900;
 
-/** The part of a picture of this size to show: the `boxes`, with something around them. */
-export function partAround(boxes, { width, height }) {
+/** The part of a picture of this size to show: the `boxes`, with something around them, `readable` wide at least. */
+export function partAround(boxes, { width, height }, readable = READABLE) {
   const top = Math.max(0, Math.min(...boxes.map(({ y }) => y)) - AROUND);
   const first = Math.max(0, Math.min(...boxes.map(({ x }) => x)) - AROUND);
   const last = Math.min(width, Math.max(...boxes.map((box) => box.x + box.width)) + AROUND);
-  const wide = Math.max(last - first, Math.min(READABLE, width));
+  const wide = Math.max(last - first, Math.min(readable, width));
   const left = Math.max(0, Math.min(first, width - wide));
   const right = left + wide;
   const bottom = Math.min(height, Math.max(...boxes.map((box) => box.y + box.height)) + AROUND);
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
+
+/** From how high two parts, one above the other, do not fit in a usual window. */
+const HIGH = 300;
 
 const pixels = (image) => {
   const canvas = document.createElement("canvas");
@@ -89,33 +92,58 @@ function drawPart(canvas, image, part, boxes) {
 }
 
 /**
+ * What differs between two images: the `part` to show of both, and the `boxes` to frame there. Undefined when nothing
+ * does, or when they cannot be compared.
+ */
+async function difference(images, readable) {
+  await Promise.all(images.map((image) => image.decode()));
+  const [before, after] = images.map(pixels);
+  if (before.width !== after.width) return undefined;
+  const boxes = differences(before, after);
+  if (boxes.length === 0) return undefined;
+  return { part: partAround(boxes, { width: before.width, height: Math.max(before.height, after.height) }, readable),
+    // Frames around everything would show nothing.
+    boxes: boxes.length > 12 ? [] : boxes };
+}
+
+const canvasOf = (image, { part, boxes }) => {
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", `${image.alt}, only what differs`);
+  drawPart(canvas, image, part, boxes);
+  return canvas;
+};
+
+/** How wide the part is that a card of the board shows, in pixels of the screenshot. */
+const IN_CARD = 520;
+
+/**
+ * What differs in the second of two images, for a card of the board: undefined when nothing does, or when what differs
+ * is only below its end. Rejects when an image cannot be read.
+ */
+export async function changeIn(images) {
+  const found = await difference(images, IN_CARD);
+  const [, after] = images;
+  return found && found.part.y + AROUND + CELL < after.naturalHeight ? canvasOf(after, found) : undefined;
+}
+
+/**
  * Shows in `box` what differs between two images that are in it, each in its figure: only that part of them, with a
  * button for the whole pictures, and one that puts them in the same place. They stay as they are when nothing differs,
  * or when they cannot be compared.
  */
 export async function compare(box, images) {
-  try {
-    await Promise.all(images.map((image) => image.decode()));
-  } catch {
-    return;
-  }
-  const [before, after] = images.map(pixels);
-  if (before.width !== after.width) return;
-  const boxes = differences(before, after);
-  if (boxes.length === 0) return;
-  const part = partAround(boxes, { width: before.width, height: Math.max(before.height, after.height) });
-  // Frames around everything would show nothing.
-  const framed = boxes.length > 12 ? [] : boxes;
+  const found = await difference(images).catch(() => undefined);
+  if (!found) return;
+  const { part } = found;
   const canvases = images.map((image) => {
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", `${image.alt}, only what differs`);
-    drawPart(canvas, image, part, framed);
+    const canvas = canvasOf(image, found);
     (image.closest("a") ?? image).before(canvas);
     return canvas;
   });
-  // Side by side when both can be read, one above the other in a narrow window.
-  box.style.setProperty("--part", `${Math.round(part.width * 0.8)}px`);
+  // Side by side when both can be read, one above the other in a narrow window. Two high ones do not fit in the window
+  // one above the other: seeing both at once is then worth smaller letters.
+  box.style.setProperty("--part", `${Math.round(part.width * (part.height > HIGH ? 0.6 : 0.8))}px`);
   const modes = document.createElement("div");
   modes.className = "modes";
   const show = (mode) => {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { openBoard } from "../../factory/lib/board.mjs";
 import { live } from "../../factory/lib/live.mjs";
 import { summary } from "../../factory/lib/page.mjs";
+import { ticks } from "../../factory/web/board.js";
 
 const TRIAGED = { attempts: 1, refusals: [], result: { answer: {
   outcome: "done", problem: "P", fix: "F", proof: "T", watchOut: [],
@@ -265,6 +266,32 @@ test("an issue that the factory suggests counts once it is accepted", async () =
   await answer("BLOG-4", ({ title }) => /3 issues are under way/.test(title), "q");
   await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-4").status === "later");
   assert.equal(saved("BLOG-4").outcome, undefined);
+});
+
+test("a fix that waits for its operator shows on the board what it does", () => {
+  const fix = { result: { answer: { effect: "Users see why. In XWiki 18.10, too." } } };
+  const view = { title: "Comments", before: "before-a.png", after: "after-a.png" };
+  const stages = { triage: { result: { answer: { expected: ["A", "B"] } } }, fix, review: { result: {} },
+    reproduce: { result: { answer: { outcome: "done" } } },
+    show: { result: { of: "f", answer: { outcome: "done", views: [view, view] } } } };
+  const data = { key: "BLOG-1", stages, outcome: { state: "accepted" }, reviewer: { expected: [
+    { holds: true, how: "read" }, { holds: false, how: "notChecked" }] } };
+  const phase = { text: "" };
+  assert.deepEqual(summary(data, { phase, question: { title: "BLOG-1: review the fix", view: "decision" } }).glance,
+    { effect: "Users see why. In XWiki 18.10, too.", marks: ["right", "unknown"], view: { ...view, of: "f" } });
+  assert.equal(summary(data, { phase }).glance, undefined);
+  // What is asked is not about the fix: the card says what it is.
+  for (const question of [{ title: "BLOG-1: allow access to a.org?" }, { title: "Post it?", view: "decision",
+    fields: [] }]) {
+    const { glance, text } = summary(data, { phase, question });
+    assert.deepEqual([glance, text], [undefined, question.title.replace("BLOG-1: ", "")]);
+  }
+});
+
+test("the board counts what was expected and is true", () => {
+  assert.equal(ticks(["right", "right"]), "✓ 2 of 2 expected");
+  assert.equal(ticks(["right", "unknown"]), "? 1 of 2 expected");
+  assert.equal(ticks(["wrong", "unknown", "right"]), "✕ 1 of 3 expected");
 });
 
 test("the board has what others may see, and nothing else", () => {
