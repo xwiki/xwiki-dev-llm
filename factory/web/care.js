@@ -81,16 +81,19 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
     const [, text] = field("textarea", "", "text", issue.description);
     const textName = `Its description, in ${syntaxOf(key)}`;
     text.setAttribute("aria-label", textName);
-    text.rows = 12;
+    text.rows = 8;
     const missing = tokens[key];
     const canCreate = key && !missing && !security;
     const canFix = kind === "tests" || issue.type === "Bug";
     if (!canCreate) for (const node of [title, text]) node.readOnly = true;
+    const details = folded(`${started} ${number} text`, textName, [text]);
+    // Everyone will read it, under the name of the operator: in view, unless they closed it.
+    if (canCreate && !Object.hasOwn(written, text.id)) details.open = true;
     const of = { started, number };
     const create = (more) => ask("care-file", { ...of, title: title.value, description: text.value, ...more });
     return [
       reported && el("p", reported),
-      titleLabel, title, folded(`${started} ${number} text`, textName, [text]),
+      titleLabel, title, details,
       security && el("p", "It may be a vulnerability, so the factory does not create its issue, which everyone could "
         + "read: create it yourself, as a restricted one, unless it is reported already."),
       !security && missing && el("p", `The factory cannot create the issue, as ${missing} is not set where you `

@@ -248,6 +248,21 @@ describe("the pages in a browser", { skip }, () => {
     await goesOn({ at: "care", care: care({ ...search, ended: STARTED }) }, "input[id^=why]");
   });
 
+  test("a problem that two sessions saw takes few lines, and the issue to create is in view", async (t) => {
+    const agreed = { ...finding, check: { verdict: "confirmed", why: "I tried it", better: "" } };
+    const found = { read: async () => ({ ...await care({ ...search, ended: STARTED, findings: [agreed] }).read(),
+      caring: undefined }) };
+    const { there, run, texts } = await open(t, { at: "care", care: found });
+    await there("#care > details");
+    await run(() => {
+      document.querySelector("#care > details").open = true;
+    });
+    const [shown] = await texts("#care > details");
+    assert.match(shown, /✓ A second session saw it too/);
+    assert.doesNotMatch(shown, /I tried it/);
+    assert.equal(await run(() => document.querySelector("[id^=text-]").checkVisibility()), true);
+  });
+
   test("a search that is under way asks for no decision, and one that was cut short says what is not checked",
     async (t) => {
       const { unfold, texts } = await open(t, { at: "care",
