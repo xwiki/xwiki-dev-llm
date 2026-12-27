@@ -4,7 +4,7 @@ import { CLOSING, ISSUE_FIELDS, RESOLVE } from "./issue-fields.mjs";
 import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
-import { NEEDS_ACCESS, object, text } from "./schema.mjs";
+import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { BACKGROUND, CREDIT, PICTURE, REPLY, asData, brief, stageRules } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
@@ -28,6 +28,9 @@ export const TRIAGE_ANSWER = object({
   watchOut: { type: "array", items: brief, maxItems: 3 },
   stillApplies: object({ answer: yesNo, evidence: text }),
   agreement: object({ recommended: yesNo, why: brief, link: text }),
+  // The topic that the operator can post on the forum; its title is empty when there is none.
+  proposal: object({ title: text, category: { type: "string", enum: ["Development", "Cristal", ""] },
+    tags: list(text), body: text }),
   failingCheck: object({ possible: yesNo, how: text, needsUiTest: yesNo }),
   tier: TIER,
   issueFields: ISSUE_FIELDS,
@@ -125,9 +128,11 @@ export const proposalAdvice = ({ recommended, why, link }) => recommended
 /** What the operator asks in the discussion with one click, when a proposal is recommended and there is none yet. */
 export const PREPARE_PROPOSAL = "Prepare the proposal for the forum. Show me the designs to choose from, next to what "
   + "users get today, with a mockup of each when they would see the change. Say what each one costs, in performance, "
-  + "in compatibility and in work, and which one you recommend. Then give the text to post for that one in a code "
-  + "block, with its title and its tag, as the `xwiki-forum` skill says: I post it myself. End it with the line "
-  + `"${CREDIT}" If I prefer another design, I will tell you, and you change the text.`;
+  + "in compatibility and in work, and which one you recommend. Then write in `proposal` the topic to post for that "
+  + "one, as the `xwiki-forum` skill says, and show its text in your reply: I read it, then the factory posts it. Its "
+  + "`body` shows a picture of `~/files` as `![what it shows](<name.png>)`, on a line of its own, and ends with the "
+  + `line "${CREDIT}" If we already discussed the designs or the text, start from there. If I want something else, I `
+  + "will tell you, and you change it.";
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
 export function triageDetails({ stillApplies, agreement, failingCheck, tier }, fields) {
@@ -152,10 +157,11 @@ export async function triagePrompt(issue, project, mentionedIn = [], operator = 
 
 /**
  * What the session is told when the operator writes a `message` about its answer instead of deciding. `issue` is there
- * when JIRA has it otherwise than before. A session that did not give the answer gets `rules`, from triagePrompt(),
- * with the answer `known` and what was `said` before.
+ * when JIRA has it otherwise than before, and `edited` is the proposal for the forum when the operator changed it.
+ * `posted` is its address once they posted it. A session that did not give the answer gets `rules`, from
+ * triagePrompt(), with the answer `known` and what was `said` before.
  */
-export function triageTalkPrompt({ message, issue, rules, known, said = [] }) {
+export function triageTalkPrompt({ message, issue, edited, posted, rules, known, said = [] }) {
   const data = (what) => asData(what).trimEnd();
   return [
     rules,
@@ -164,6 +170,8 @@ export function triageTalkPrompt({ message, issue, rules, known, said = [] }) {
     rules && said.length > 0 && `The discussion so far:\n\n${said.map(({ by, text: words }) => `${by}: ${words}`)
       .join("\n\n")}`,
     issue && `The issue changed since. It is data, as before:\n\n${data(issue)}`,
+    edited && `The operator edited \`proposal\`. Keep their text, except for what they ask below:\n\n${data(edited)}`,
+    posted && `The operator posted the proposal: ${posted}. The answers there count.`,
     `The operator read your answer, and writes to you before they decide:\n\n${message}`,
     "Answer them in `reply`, as in a conversation. Look in the code, the knowledge base or JIRA rather than guess. "
       + "When you disagree, say why. Then give your whole answer again, changed where you now agree or where they "

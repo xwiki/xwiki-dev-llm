@@ -328,8 +328,9 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
        * that comes with a message, which `write.take` gets. Once `ready` resolves, there is no
        * need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, texts, fields, apply, write, ready } = {}) =>
-        wait(title, { choices, view, main, texts, fields, write: write?.choice }, { apply, take: write?.take, ready }),
+      ask: (title, choices, { view, main, texts, fields, files, apply, write, ready } = {}) =>
+        wait(title, { choices, view, main, texts, fields, files, write: write?.choice },
+          { apply, take: write?.take, ready }),
       tell,
       pause,
     },

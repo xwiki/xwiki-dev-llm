@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
 import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
@@ -104,7 +105,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
-  shown = [], marked = ["a.xml"], late = [], follows = [], picked = [], asks = [], follow = [], lines = [],
+  shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   noBrowser = false } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -112,7 +113,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     commits: [], hidden: [], corrected: [], assigned: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
     shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [],
-    moved: [], follows: [], branches: [], picks: [], templates: [] };
+    moved: [], follows: [], branches: [], picks: [], templates: [], posted: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -147,6 +148,16 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       types: ["Bug"], priorities: ["Major"] }),
     loadTrackers: async () => {}, findRepository: async () => "xwiki-contrib/application-blog",
     readyTemplate: async (repository) => seen.templates.push(repository),
+    canPost: () => token,
+    postProposal: async (proposal) => {
+      seen.posted.push(proposal);
+      if (posts.length > 0) {
+        const problem = posts.shift();
+        if (problem) throw problem instanceof Error ? problem : new Error(problem);
+        return undefined;
+      }
+      return "https://forum.xwiki.org/t/a/7";
+    },
     canCorrect: () => token, whoAmI: async () => "op",
     correctIssue: async (key, changes) => {
       if (assignFails && changes[0].field === "assignee") throw new Error("JIRA answered 403");
@@ -446,7 +457,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       }
       seen.questions.push(title);
       seen.offered = Object.keys(choices);
-      return answers.shift();
+      const next = answers.shift();
+      return typeof next === "function" ? next() : next;
     },
   };
   return { seen, outside, go: (options) => runIssue(KEY, term, options, outside) };
@@ -1911,7 +1923,72 @@ test("a recommended proposal is prepared in the discussion with one click", asyn
   assert.match(seen.prompts[1], /writes to you before they decide:\n\nPrepare the proposal for the forum\./);
   assert.deepEqual(saved().triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
   assert.equal(saved().outcome, undefined);
-  assert.ok(!seen.offered.includes("p"));
+  // It answered without a text to post.
+  assert.ok(seen.offered.includes("p"));
+});
+
+const PREPARED = { ...DONE, reply: "Here it is.", agreement: { recommended: true, why: "It adds an API.", link: "" },
+  proposal: { title: "An API", category: "Development", tags: ["proposal"], body: "Hi\n\n![A](<Design A.png>)" } };
+
+test("a prepared proposal is posted once, when the operator says so, with the pictures of the discussion", async () => {
+  const made = { "Design A.png": Buffer.from("png") };
+  const { seen, go } = play({ shown: [{ files: made, left: [] }], posts: ["The forum answered 502."],
+    answers: ["p", "o", "p", "o", "p", "q"],
+    sessions: [{ answer: { ...PREPARED, proposal: undefined, reply: "" } }, { answer: PREPARED }] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.posted.length, 2);
+  const body = `${PREPARED.proposal.body}\n\n${CREDIT_LINE}`;
+  assert.deepEqual(seen.posted[1], { ...PREPARED.proposal, body, pictures: made });
+  assert.ok(seen.said.some((text) => /not posted\. The forum answered 502/.test(text)));
+  assert.equal(saved().stages.triage.result.answer.agreement.link, "https://forum.xwiki.org/t/a/7");
+  assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
+});
+
+test("a post without an answer is said to be there perhaps, also after a restart", async () => {
+  const proposal = { ...PREPARED.proposal, body: "Hi" };
+  const first = play({ posts: [Object.assign(new Error("timeout"), { unsure: true })], answers: ["o", "p", "q"],
+    sessions: [{ answer: { ...PREPARED, proposal } }] });
+  assert.equal(await first.go(), 3);
+  assert.ok(first.seen.said.some((text) => /may be posted\. timeout/.test(text)));
+  const again = play({ answers: ["o", "q"] });
+  assert.equal(await again.go(), 3);
+  assert.ok(again.seen.said.some((text) => /may be on the forum already/.test(text)));
+});
+
+test("a picture that the forum would not get stops the post", async () => {
+  const proposal = { ...PREPARED.proposal, body: "![A](Design A.png)" };
+  const { seen, go } = play({ answers: ["o", "p", "b", "q"], sessions: [{ answer: { ...PREPARED, proposal } }] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.posted, []);
+  assert.ok(seen.said.some((text) => /A picture must be written as/.test(text)));
+});
+
+test("the next answer of the discussion gets what the operator changed in the proposal", async () => {
+  const { seen, go } = play({ sessions: [{ answer: { ...PREPARED, reply: "" } }, { answer: PREPARED },
+    { answer: PREPARED }], answers: ["o", () => {
+    writeFileSync(join(root, "runs", KEY, "proposal-title.txt"), "Mine\n");
+    return "b";
+  }, "t", "Shorter", "t", "Again", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /edited `proposal`[^]*"title": "Mine"/);
+  assert.doesNotMatch(seen.prompts[2], /edited `proposal`/);
+});
+
+test("a proposal that a moderator must approve is not offered again", async () => {
+  const { seen, go } = play({ posts: [undefined], sessions: [{ answer: { ...PREPARED,
+    proposal: { ...PREPARED.proposal, body: "Hi" } } }], answers: ["o", "p", "q"] });
+  assert.equal(await go(), 3);
+  assert.equal(saved().stages.triage.result.answer.agreement.link, "");
+  assert.ok(seen.said.some((text) => /once a moderator approves it/.test(text)));
+  assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
+});
+
+test("a proposal that shows a picture that the discussion does not have is not posted", async () => {
+  const { seen, go } = play({ answers: ["o", "p", "b", "q"], sessions: [{ answer: PREPARED }] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.posted, []);
+  assert.ok(seen.said.some((text) => /has no such picture: Design A\.png/.test(text)));
+  assert.ok(seen.offered.includes("o"));
 });
 
 test("the operator can go back from the texts to the review", async () => {

@@ -17,6 +17,7 @@ import {
   problemWithFollow, revertTexts, titleOf,
 } from "./follow-up.mjs";
 import { alreadyReported } from "./known-issues.mjs";
+import { canPost, offerProposal, postProposal } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
 import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
@@ -209,7 +210,7 @@ export const world = {
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, problemWithNames, checkNewTests, comparePatches,
-  limitPatch,
+  limitPatch, canPost, postProposal,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
@@ -374,7 +375,9 @@ async function discussTriage({ term, record, config }, message, outside) {
     const issue = await outside.readIssue(data.key) ?? JSON.parse(before);
     const now = `${JSON.stringify(issue, null, 2)}\n`;
     const [project, me] = [await outside.readProject(data.key.split("-")[0]), await outside.trackerUser(data.key)];
-    const prompt = triageTalkPrompt({ message, ...from ? { issue: now === before ? undefined : issue }
+    const prompt = triageTalkPrompt({ message, posted: data.proposalUrl,
+      edited: data.proposalEdited && data.stages.triage.result.answer.proposal,
+      ...from ? { issue: now === before ? undefined : issue }
       : { rules: await triagePrompt(issue, project, [], me), known: data.stages.triage.result.answer, said } });
     const folder = record.path("checkout");
     const url = await outside.checkout(data.repository, folder);
@@ -397,7 +400,9 @@ async function discussTriage({ term, record, config }, message, outside) {
     term.say(`Your message was: ${message}`);
     return;
   }
+  if (data.proposalUrl) result.answer.agreement.link ||= data.proposalUrl;
   data.stages.triage.result = result;
+  delete data.proposalEdited;
   talk.said.push({ by: "claude", text: result.answer.reply, ...shown });
   await record.save();
   printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
@@ -823,13 +828,14 @@ async function askTriage(term, record, { answer, fields }, talk) {
     headline: `The factory can take it. Risk: ${answer.tier.level}${
       isHigh(answer.tier) ? ", so you approve a plan before any code" : ""}. Spent: ${spent(record.data)}.`,
   });
-  const { key, triageTalk } = record.data;
-  const noProposal = answer.agreement.recommended && !answer.agreement.link
-    && !triageTalk?.said.some(({ text }) => text === PREPARE_PROPOSAL);
+  const { key, proposalHeld } = record.data;
+  const { agreement, proposal } = answer;
+  const forum = agreement.link || proposalHeld ? {} : (proposal?.title && { o: "post the proposal" })
+    || (agreement.recommended ? { p: "prepare the proposal" } : {});
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
       { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" },
-        ...noProposal ? { p: "prepare the proposal" } : {}, ...ON_TRIAGE,
+        ...forum, ...ON_TRIAGE,
         q: "decide later" }, { view: "triage", write: talk });
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer, fields)) {
@@ -1039,7 +1045,11 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await assign({ term, record }, outside);
   }
   if (!data.outcome) {
-    const choice = await askTriage(term, record, result, talk);
+    let choice = await askTriage(term, record, result, talk);
+    while (choice === "o") {
+      if (await offerProposal({ term, record }, outside) === "later") return 3;
+      choice = await askTriage(term, record, result, talk);
+    }
     if (choice === "p") {
       talk.take(PREPARE_PROPOSAL);
       return talk.choice;
