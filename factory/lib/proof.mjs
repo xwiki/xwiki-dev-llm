@@ -126,10 +126,11 @@ export async function checkOnlyTests({ term, record, config, folder, url, base, 
 export async function proveNewTests({ term, record, config, folder, url, base, patch, changes, round, proven,
   guards = [], what }, outside) {
   const tests = addedTests(changes, proven);
-  if (tests.length === 0) return {};
+  const files = testFiles(changes);
+  // A correction of tests alone is all there without it.
+  if (tests.length === 0 || (what && files.length === changes.length)) return {};
   term.step(what ? `Follow: checking that its new tests fail without ${what}…`
     : "Fix: checking that the other new tests fail without the fix…");
-  const files = testFiles(changes);
   const newTests = await outside.limitPatch(folder, base, patch, files);
   const alone = isLarge(config, record.data.repository);
   const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), poms(folder, changes), alone);

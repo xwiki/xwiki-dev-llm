@@ -2180,7 +2180,16 @@ test("the new tests of a correction must fail without it, and what the operator 
   const [{ checks }] = saved().after.followUps;
   assert.match(checks[0], /^To look at, as the plan did not have it: It touches a\/x-legacy\/.*a legacy module/);
   assert.match(checks[1], /^To look at, as it changes older tests: a\/src\/test\/java\/a\/B\.java/);
-  assert.equal(checks[2], "They keep what works.");
+  assert.deepEqual(checks.slice(2, 4), ["They keep what works.", "B#again passes without it: It keeps the order."]);
+});
+
+test("a correction of tests alone is not run without itself", async () => {
+  const changes = [{ ...change("a/src/test/java/a/B.java", "M"), added: ["void renamed()"], removed: ["void old()"] }];
+  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: [RED_MASTER] }, follows: [{}],
+    follow: [changes] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.news.every(({ what }) => !what));
+  assert.match(saved().after.followUps[0].checks[0], /changes older tests/);
 });
 
 test("a correction that weakens a check goes back, and one that is impossible can be dropped", async () => {

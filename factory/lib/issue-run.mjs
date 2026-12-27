@@ -1887,7 +1887,9 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
         if (without.problem) return without;
         const checked = await check({ patch, changes, answer, round });
         if (of.kind === "correction") {
+          const kept = without.check ? answer.guards ?? [] : [];
           return { ...checked, checks: [...toLookAt(changes, data.plan?.approved?.kinds), without.check,
+            ...kept.map(({ test, why }) => `${test} passes without it: ${why}`),
             ...checked.checks].filter(Boolean) };
         }
         // An older branch can need it, for example in what Revapi accepts: the operator judges.
