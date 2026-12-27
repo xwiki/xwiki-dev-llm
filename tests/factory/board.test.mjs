@@ -252,6 +252,7 @@ test("an issue that the factory suggests counts once it is accepted", async () =
   const stopped = { respond: { stopped: true }, publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] } };
   for (const key of ["BLOG-1", "BLOG-2"]) keep(key, stopped);
   keep("BLOG-3", { proposed: "new", stages: { triage: TRIAGED } });
+  writeFileSync(join(root, "runs", "BLOG-3", "issue.json"), "{}");
   keep("BLOG-4", { proposed: "new", stages: { triage: TRIAGED } });
   await open();
   const answer = async (key, passes, choice) => {

@@ -123,6 +123,7 @@ export async function openBoard(options = {}, outside = world) {
   const stop = (page, error) => {
     page.end(error.code === "BUSY" ? "It is open in another window of the factory."
       : `The factory stopped: ${error.message}`);
+    if (error.code !== "BUSY") (options.tell ?? notify)(`${page.key}: the factory stopped`);
     offerMore(page);
   };
   const go = async (key, options = {}) => {
