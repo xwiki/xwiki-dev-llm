@@ -67,7 +67,7 @@ import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
-import { chooseJava, sayHowToBuild, ensureTemplate, hasTemplate, knownImages, templateName } from "./template.mjs";
+import { chooseJava, giveXWiki, sayHowToBuild, ensureTemplate, hasTemplate, knownImages, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
   CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
@@ -159,6 +159,7 @@ export async function prepare(name, { folder, url, plugin = true, hide, small = 
     if (plugin) {
       await sendPlugin(name);
       await sayHowToBuild(name, isLarge(await readConfig(), repository));
+      await giveXWiki(name);
     }
     const head = await sendCommits(name, folder, url);
     await chooseJava(name);

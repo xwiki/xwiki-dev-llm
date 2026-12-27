@@ -31,7 +31,8 @@ test("the project of the issues is read in the pom.xml, as each extension writes
 });
 
 test("the functional tests are told from the unit ones, each with its module", () => {
-  assert.deepEqual(testsOf(["src/test/java/a/ATest.java", "b/src/test/java/a/Mock.java", "src/test/it/a/BIT.java"]),
+  assert.deepEqual(testsOf(["src/test/java/a/ATest.java", "b/src/test/java/a/Mock.java", "src/test/it/a/BIT.java",
+    "src/test/it/a/AbstractIT.java"]),
     { unit: 1, functional: [{ module: ".", name: "BIT" }] });
   assert.deepEqual(firstTest([{ module: "a", name: "AIT" }]), { module: "a", select: "AIT" });
   const suite = [{ module: "a", name: "AIT" }, { module: "b", name: "AllIT" }, { module: "b", name: "BIT" }];

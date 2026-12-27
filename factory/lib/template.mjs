@@ -121,6 +121,12 @@ export async function sayHowToBuild(name, alone, runner = run) {
   if (code !== 0) throw new Error(`The sandbox ${name} could not be told how to build: ${stderr.trim()}`);
 }
 
+/** Has the sandbox `name` hold `~/start-xwiki.sh`, which starts an XWiki of any version. */
+export async function giveXWiki(name, runner = run) {
+  const { code, stderr } = await execIn(name, 'cat > "$HOME/start-xwiki.sh"', { input: await read("start-xwiki.sh") },
+    runner);
+  if (code !== 0) throw new Error(`The sandbox ${name} did not get what starts XWiki: ${stderr.trim()}`);
+}
 
 /** Creates the sandbox that a template is made in, has `fill` put things in it, then saves it as `template`. */
 async function make(template, from, fill) {
@@ -165,7 +171,8 @@ async function buildTools({ root, say }) {
 export function testsOf(paths) {
   const functional = paths.flatMap((path) => {
     const [, module, name] = /^(?:(.+)\/)?src\/test\/it\/.*?([^/]+IT)\.java$/.exec(path) ?? [];
-    return name ? [{ module: module ?? ".", name }] : [];
+    // What several tests share runs none.
+    return name && !name.startsWith("Abstract") ? [{ module: module ?? ".", name }] : [];
   });
   return { unit: paths.filter((path) => /(?:^|\/)src\/test\/java\/.+Tests?\.java$/.test(path)).length, functional };
 }
@@ -220,15 +227,19 @@ async function buildFor(repository, { root, say, checkout, images, large }) {
     };
     const explain = async (problem) => `${problem}${describeRefused(await takeRefusals(name))}\nLog: ${log}`;
     let problem;
+    const lacking = [];
     for (let out = []; ;) {
       const { uncovered, ...built } = await logged(
         ["-Plegacy,quality", "-fae", ...large ? only(large.modules, true) : []], "surefire");
       problem = problemWithBuild(built, []);
       const red = failuresOf(built.reports).filter((test) => !out.includes(test));
       if (red.length === 0 && uncovered.length > 0) {
-        const modules = uncovered.map(({ module }) => module);
-        say(`Without them, these modules lack coverage, which no build there checks for them: ${modules.join(", ")}`);
-        await inside(name, 'cat > "$HOME/unmeasured"', { input: `${modules.join("\n")}\n` });
+        lacking.push(...uncovered.map(({ module }) => module));
+        const when = out.length > 0 ? "Without them" : "On the main branch itself";
+        say(`${when}, these modules lack coverage, so no build there checks it for them: ${lacking.join(", ")}`);
+        await inside(name, 'cat > "$HOME/unmeasured"', { input: `${lacking.join("\n")}\n` });
+        // It stopped at the first ones: those that depend on them were not built.
+        if (problem) continue;
       }
       if (red.length === 0 || out.length + red.length > MOST_LEFT_OUT) break;
       // What needs a site or a network that a sandbox closes fails there whatever the change. The modules that depend
