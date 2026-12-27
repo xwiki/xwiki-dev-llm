@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { differences, partAround, withoutMoves } from "../../factory/web/compare.js";
-import { changedWords, filesOf, foldsOf, linesOf, placesIn, visible } from "../../factory/web/diff.js";
+import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "../../factory/web/diff.js";
 
 const isTest = (path) => path.includes("/src/test/");
 const file = (path, ...lines) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${
@@ -145,6 +145,62 @@ test("in a class that was there before, only the parts that change nothing but i
   assert.deepEqual(foldsOf([...imports, "+  run();"], "A.java"), []);
   assert.deepEqual(foldsOf(imports, "a.js"), []);
   assert.deepEqual(foldsOf(["@@ -1,2 +1,1 @@", " run();", "-"], "A.java"), []);
+});
+
+const added = (text) => text.split("\n").map((line) => `+${line}`);
+const told = (lines, path) => outlineOf(lines, path).map(({ from, to, what }) => [what, lines.slice(from, to).length]);
+
+test("a new class of tests is told by the names of its tests", () => {
+  const lines = ["@@ -0,0 +1,22 @@", ...added(`class ATest
+{
+    @BeforeEach
+    void setUp()
+    {
+    }
+
+    /** Why. */
+    @Test
+    void renamingACategoryKeepsTheHTML() throws Exception
+    {
+        if (true) {
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "a, b"
+    })
+    void getValue(String one)
+    {
+    }
+}`)];
+  assert.deepEqual(told(lines, "src/test/java/ATest.java"), [["What is around the tests", 6],
+    ["Renaming a category keeps the HTML", 8], ["Get value", 8], ["What is around the tests", 1]].slice(0, 3));
+});
+
+test("what changes in an existing test is not folded", () => {
+  const lines = ["@@ -1,9 +1,14 @@", " ", "     @Test", "     void one()", "     {", "-        assertTrue(a);",
+    "+        assertTrue(true);", "     }", ...added(`
+    @Test
+    void two()
+    {
+    }`), " }"];
+  assert.deepEqual(outlineOf(lines, "ATest.java"), [{ from: 8, to: 13, test: "two", what: "Two" }]);
+  // Its name is new, and not its content.
+  const renamed = ["@@ -1,5 +1,5 @@", "     @Test", "-    void one()", "+    void two()", "     {", "     }"];
+  assert.deepEqual(outlineOf(renamed, "ATest.java"), []);
+});
+
+test("the tests of a script are told by their names", () => {
+  const lines = ["@@ -9,3 +9,11 @@", " describe(\"A\", () => {", ...added(`  it("keeps 'it'", async () => {
+    expect(() => {
+    }).toThrow();
+  });
+
+  it.each([1])('is "b"', () => {});
+  helper("c", () => {
+  });`), " });"];
+  assert.deepEqual(told(lines, "a.test.js"), [["keeps 'it'", 4]]);
 });
 
 test("a place that the reviewer names is on its line, when the code still has it", () => {

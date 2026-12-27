@@ -160,6 +160,56 @@ export function foldsOf(lines, path) {
   return folds;
 }
 
+/** The name of a test as a sentence: that of a Java method has its words together. */
+const sentence = (name) => {
+  if (/\s/.test(name)) return name;
+  const words = name.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/[ _]+/)
+    .map((word) => /^[A-Z]?[a-z]|^A$/.test(word) ? word.toLowerCase() : word).join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+/** How a test starts, by language: the first group is its indentation, the last one its name. */
+const JAVA_TEST = /^( +)(?:public |protected )?void (\w+)\(/;
+const SCRIPT_TEST = /^( *)(?:it|test)(?:\.\w+)?\((["'`])(.+?)\2,/;
+
+/** The test whose name is on the line `at`, as `{ from, to, name }`, all of it new; undefined when it is not one. */
+function testAt(lines, at, path) {
+  const isJava = path.endsWith(".java");
+  const found = lines[at][0] === "+" && (isJava ? JAVA_TEST : SCRIPT_TEST).exec(lines[at].slice(1));
+  if (!found) return undefined;
+  const [indent, name] = [found[1], found.at(-1)];
+  let from = at;
+  // Its annotations and its comment.
+  while (isJava && /^\+ +\S/.test(lines[from - 1]) && lines[from - 1] !== `+${indent}}`) from -= 1;
+  if (isJava && !lines.slice(from, at).some((line) => /^\+ +@\w*Test\b/.test(line))) return undefined;
+  const end = lines.findIndex((line, i) => i >= at && (isJava ? line === `+${indent}}`
+    : line.startsWith(`+${indent}})`) || (i === at && /\);$/.test(line))));
+  // One with a line that was there before is a test that changed.
+  if (end < 0 || lines.slice(from, end).some((line) => line[0] !== "+")) return undefined;
+  // The empty line above goes with it.
+  return { from: lines[from - 1] === "+" ? from - 1 : from, to: end + 1, name };
+}
+
+/**
+ * The lines of a file of tests that its outline replaces, as foldsOf() gives them: each new test, `test` being its name
+ * and `what` a sentence made of it, and in a new file what is around them. What changes in an existing test stays.
+ * Empty when there is no new test that it can tell.
+ */
+export function outlineOf(lines, path) {
+  const tests = lines.map((_, at) => testAt(lines, at, path)).filter(Boolean)
+    .map(({ name, ...place }) => ({ ...place, test: name, what: sentence(name) }));
+  if (tests.length === 0) return [];
+  const inOrder = (folds) => folds.sort((one, other) => one.from - other.from);
+  if (!/^@@ -0,0 /.test(lines[0])) return inOrder([...tests, ...foldsOf(lines, path)]);
+  const around = [];
+  let from = 1;
+  for (const { from: start, to } of [...tests, { from: lines.length }]) {
+    if (start > from) around.push({ from, to: start, what: "What is around the tests" });
+    from = to;
+  }
+  const hasWords = ({ from: at, to }) => lines.slice(at, to).some((line) => /\w/.test(line));
+  return inOrder([...tests, ...around.filter(hasWords)]);
+}
+
 /** The files of a patch, those with the most code first and tests last. `module` is the folder that has `src`. */
 export function filesOf(patch, isTest) {
   const files = patch.split(/(?<=^|\n)(?=diff --git )/).filter(Boolean).map((text) => {
