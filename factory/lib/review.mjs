@@ -30,7 +30,7 @@ const NOT_REVIEWED = [".idea", ".vscode", ".settings", "target", "node_modules"]
 export const readEdits = (folder, fix, runner = run) =>
   // Whatever the operator's editor did to the copy's index does not count.
   withIndex(folder, async (index) => {
-    await index.put("HEAD", fix);
+    await index.put("HEAD", fix.length > 0 ? fix : undefined);
     const fixed = await index.tree();
     await index.git(["add", "--all", "--", ".", ...NOT_REVIEWED.map((path) => `:(exclude,glob)${path}`)]);
     const now = await index.tree();

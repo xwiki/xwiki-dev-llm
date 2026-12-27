@@ -235,6 +235,7 @@ test("what changed between two fixes is only that", async () => {
   await open();
   writeFileSync(join(folder, "Page.xml"), "one\n2\n3\n");
   const { patch } = await readEdits(folder, fix);
+  await assert.rejects(comparePatches(checkout, "HEAD", fix, Buffer.alloc(0)), /patch/);
   const text = await comparePatches(checkout, "HEAD", fix, patch);
   assert.match(text, /^-three\n\+3$/m);
   assert.doesNotMatch(text, /PageTest/);

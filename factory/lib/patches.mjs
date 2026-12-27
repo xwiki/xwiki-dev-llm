@@ -11,8 +11,8 @@ const EXACT = ["--patch", "--binary", "--no-renames", "--no-ext-diff", "--no-tex
 
 /**
  * Runs `action` with an index of its own on `checkout`, and resolves to what it does. `action` gets `git(args)`, which
- * uses that index, `put(base, patch)`, which fills it with the commit `base` and applies `patch` when there is one,
- * and `tree()`, which resolves to the id of what it holds.
+ * uses that index, `put(base, patch)`, which fills it with the commit `base` and applies `patch` when it is given, and
+ * `tree()`, which resolves to the id of what it holds. An empty patch is an error, as nothing should be sent for it.
  */
 export async function withIndex(checkout, action, runner = run) {
   const temporary = await mkdtemp(join(tmpdir(), "factory-index-"));
@@ -23,7 +23,7 @@ export async function withIndex(checkout, action, runner = run) {
       git: own,
       put: async (base, patch) => {
         await own(["read-tree", base]);
-        if (patch?.length > 0) await own(["apply", "--cached", "--whitespace=nowarn", "-"], { input: patch });
+        if (patch) await own(["apply", "--cached", "--whitespace=nowarn", "-"], { input: patch });
       },
       tree: async () => (await own(["write-tree"])).toString().trim(),
     });
