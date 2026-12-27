@@ -57,6 +57,24 @@ export function problemWithFiles(answer, files) {
   return files.map(weakened).find(Boolean);
 }
 
+/** A failure message, with only what differs when it compares two long texts, such as two renderings of a page. */
+export function shorten(message) {
+  const [, start, expected, actual] = /^([\s\S]*?expected: )<([\s\S]*)> but was: <([\s\S]*)>$/.exec(message) ?? [];
+  if (start === undefined || message.length < 500) return message;
+  const max = Math.min(expected.length, actual.length);
+  let before = 0;
+  while (before < max && expected[before] === actual[before]) before++;
+  let after = 0;
+  while (after < max - before && expected.at(-1 - after) === actual.at(-1 - after)) after++;
+  // Some text around the difference tells where it is.
+  const [from, to] = [Math.max(0, before - 40), Math.max(0, after - 40)];
+  const part = (text) => {
+    const middle = text.slice(from, text.length - to);
+    return `<${from > 0 ? "…" : ""}${middle.length > 400 ? `${middle.slice(0, 400)}…` : middle}${to > 0 ? "…" : ""}>`;
+  };
+  return `${start}${part(expected)} but was: ${part(actual)}`;
+}
+
 /**
  * Judges a build of the unfixed code with the new tests, whose test failures do not stop Maven. Resolves to
  * `{ failures }` when every named test fails on an assertion and nothing else fails, or to `{ problem }`. The tests of
@@ -79,7 +97,7 @@ export function judgeRed(tests, { code, reports, output }, others = []) {
       const [{ state }] = results;
       return { problem: `${named(test)} does not fail on today's code: it ${state}.`, passed: state === "passed" };
     }
-    failures.push({ test: named(test), message: failed.message });
+    failures.push({ test: named(test), message: shorten(failed.message) });
   }
   const unexpected = reports.filter((result) => ["failed", "error"].includes(result.state)
     && ![...tests, ...others].some((test) => test.method ? isOf(test, result) : test.class === result.class));

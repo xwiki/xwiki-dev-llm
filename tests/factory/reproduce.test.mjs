@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readReports } from "../../factory/lib/maven.mjs";
-import { checkRed, judgeRed, problemWithFiles } from "../../factory/lib/reproduce.mjs";
+import { checkRed, judgeRed, problemWithFiles, shorten } from "../../factory/lib/reproduce.mjs";
 import { checkDigest, failuresOf, leftOut, templateName } from "../../factory/lib/template.mjs";
 
 const CLASS = "org.xwiki.contrib.blog.ManageCategoriesPageTest";
@@ -57,10 +57,26 @@ test("a parameterized test counts when one of its parameter sets fails", () => {
   assert.equal(judge(report(...cases)).failures.length, 1);
 });
 
+test("a data file proves the bug through the class that runs all of them", () => {
+  const long = (text) => `<failure message="Wrong ==&gt; expected: &lt;${"a\n".repeat(400)}${text}&gt; but was: &lt;${
+    "a\n".repeat(400)}N1&gt;" type="org.opentest4j.AssertionFailedError">x</failure>`;
+  const cases = [testcase("delete()[1]"), testcase("delete()[2]", long("[1]")), testcase("delete()[3]")];
+  const { failures: [{ message }] } = judge(report(...cases));
+  assert.match(message, /^Wrong ==> expected: <…[a\s]{40}\[1\]> but was: <…[a\s]{40}N1>$/);
+});
+
 test("what a test prints is not read as a result", () => {
   const printed = `<system-out><![CDATA[${testcase("delete", FAILURE)}]]></system-out>`;
   assert.match(judge(report(testcase("delete", printed))).problem, /it passed/);
   assert.match(judge(report(testcase("other", printed))).problem, /did not run/);
+});
+
+test("a long comparison keeps only what differs, and a short one is whole", () => {
+  assert.equal(shorten("expected: <a> but was: <b>"), "expected: <a> but was: <b>");
+  assert.equal(shorten("x".repeat(600)), "x".repeat(600));
+  const same = "s".repeat(600);
+  assert.equal(shorten(`expected: <${same}${same}> but was: <${same}>`).length < 1000, true);
+  assert.match(shorten(`expected: <${same}> but was: <>`), /^expected: <s{400}…> but was: <>$/);
 });
 
 test("only tests and pom files can change, and nothing is deleted", () => {

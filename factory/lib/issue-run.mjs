@@ -760,6 +760,14 @@ async function showReproduce(term, record, { answer, checked }) {
   });
 }
 
+/** The result of the Manual test stage, which also finds what is wrong without the fix. */
+const triedText = ({ checks, wrong }) => {
+  const caused = wrong.filter(({ cause }) => cause === "fix").length;
+  return `${checks.length} situations: ${[caused > 0 && `${caused} wrong because of the fix`,
+    wrong.length > caused && `${wrong.length - caused} wrong without the fix too`].filter(Boolean).join(", ")
+    || "nothing wrong"}.`;
+};
+
 async function showFix(term, record, { answer, checked }) {
   const { reviewer } = record.data;
   const { views = [], wrong = [], old = [], nothing, failed, tried } = shown(record.data) ?? {};
@@ -769,7 +777,7 @@ async function showFix(term, record, { answer, checked }) {
       ["Checked", checked.checks.join(" ")],
       ["Screenshots", failed ? `None could be taken: ${failed}` : nothing && `None: ${nothing}`],
       ["Tried by hand", tried?.failed ? `It could not be done: ${tried.failed}`
-        : tried && `${tried.checks.length} checks, ${tried.wrong.length} of them wrong.`]],
+        : tried && triedText(tried)]],
     watchOut: [
       ...wrong.map((text) => `In XWiki: ${text}`),
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
