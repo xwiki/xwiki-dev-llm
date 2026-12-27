@@ -12,13 +12,42 @@ export const startsAlone = ({ oneDecision }, { tier, agreement }) =>
 
 const RATIO = /^\s*<xwiki\.jacoco\.instructionRatio>([\d.]+)<\/xwiki\.jacoco\.instructionRatio>\s*$/;
 const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]) : NaN;
-/** Whether all that changes in the file is a higher test coverage to reach, as when a fix comes with its tests. */
-const onlyCoversMore = ({ added, removed }) => ratioIn(added) > ratioIn(removed);
+// A module that only the tests use, of the same project or of one that is released with it.
+const TEST_MODULE = new RegExp("^(<dependency><groupId>org\\.xwiki\\.[\\w.]+</groupId><artifactId>[\\w.-]+</artifactId>"
+  + "<version>\\$\\{(?:project|commons|rendering|platform)\\.version}</version>(<type>test-jar</type>)?"
+  + "<scope>test</scope>(<type>test-jar</type>)?"
+  + "</dependency>)*$");
+/**
+ * Whether what changes in the file only comes with the tests of the fix: a higher test coverage to reach, and modules
+ * of XWiki that only the tests use, each with a comment or not. Anything else makes it false.
+ */
+const onlyForTests = ({ added, removed }) => {
+  const ratios = added.filter((line) => RATIO.test(line));
+  const rest = added.filter((line) => !RATIO.test(line))
+    .map((line) => line.trim().replace(/^<!--(?:(?!--).)*-->$/, "")).join("");
+  if (ratios.length + removed.length > 0 && !(ratioIn(ratios) > ratioIn(removed))) return false;
+  return added.length > 0 && TEST_MODULE.test(rest);
+};
+
+/**
+ * The lines that are only a comment, by type of file. A wiki page can have a list, which starts with a star too. Any
+ * other line counts, such as one inside a comment of an XML file: a count that is too high only asks for more review.
+ */
+const COMMENTS = [
+  [/\.(java|aj|js|mjs|ts|tsx|vue|css|less|scss)$/, /^\s*(\/\/|\/\*(?!.*\*\/.*\S)|\*\/\s*$|\*(\s[^{]*)?$)/],
+  [/\.(xml|vm|html)$/, /^\s*(##|<!--.*-->\s*$)/],
+  [/\.properties$/, /^\s*#/],
+];
+const codeIn = ({ path, added, removed }) => {
+  const [, comment] = COMMENTS.find(([type]) => type.test(path)) ?? [];
+  return [...added, ...removed].filter((line) => line.trim() !== "" && !comment?.test(line)).length;
+};
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
-  const lines = changes.filter(({ path }) => isReleased(path))
-    .reduce((sum, { added, removed }) => sum + added.length + removed.length, 0);
+  const own = changes.filter((one) => !onlyForTests(one));
+  const lines = own.filter(({ path }) => isReleased(path))
+    .reduce((sum, one) => sum + codeIn(one), 0);
   const show = shown(data);
   return [
     [hasPlan(data), "It is a high-risk change."],
@@ -28,8 +57,8 @@ export function whyLook({ oneDecision }, data, changes) {
       "The reviewer found something important that is not corrected."],
     [changes.some(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows),
       "It changes an existing test."],
-    [buildFiles(changes.filter((one) => !onlyCoversMore(one))).length > 0, "It changes how the project is built."],
-    [lines > oneDecision.codeLines, `It changes ${lines} lines outside the tests.`],
+    [buildFiles(own).length > 0, "It changes how the project is built."],
+    [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],

@@ -19,13 +19,37 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   const why = (changes, more) => whyLook(config, data(more), changes);
   assert.deepEqual(why([change("a/src/main/A.java", 3), change("a/src/test/java/ATest.java", 500)]), []);
   assert.deepEqual(why([change("a/src/main/A.java", 2), change("a/src/main/B.java", 2)]),
-    ["It changes 4 lines outside the tests."]);
+    ["It changes 4 lines of code outside the tests."]);
+  const counted = (path, ...lines) => {
+    const [size] = why([{ path, added: [...lines, "a", "b", "c", "d"], removed: [] }]);
+    return Number(/changes (\d+) lines of code/.exec(size)?.[1]) - 4;
+  };
+  assert.equal(counted("a/src/main/A.java", "", "  /**", "   * Says why.", "   *", "   */", "// Why", "/* Why */"), 0);
+  assert.equal(counted("a/src/main/A.java", "/* a */ x = 1;", "*/ foo();", "# x"), 3);
+  assert.equal(counted("a/src/main/a.css", "* {", "#menu {", " * Why"), 2);
+  assert.equal(counted("a/src/main/resources/A.xml", "* [[Page]]", "#set ($a = 1)", "## Why", "<!-- Why -->"), 2);
+  assert.equal(counted("a/src/main/resources/A.properties", "# Why", "a=b"), 1);
+  assert.equal(counted("a/README.md", "# Title", "* item"), 2);
   assert.match(why([change("a/pom.xml", 1)]).join(), /how the project is built/);
   const ratio = (value) => `    <xwiki.jacoco.instructionRatio>${value}</xwiki.jacoco.instructionRatio>`;
   const pom = (removed, added) => why([{ ...change("a/pom.xml", 0), removed, added }]).join();
   assert.equal(pom([ratio("0.91")], [ratio("0.94")]), "");
   assert.match(pom([ratio("0.94")], [ratio("0.91")]), /how the project is built/);
   assert.match(pom([ratio("0.91")], [ratio("0.94"), "<module>b</module>"]), /how the project is built/);
+  const module = ["    <dependency>", "      <groupId>org.xwiki.rendering</groupId>",
+    "      <artifactId>xwiki-rendering-syntax-xwiki21</artifactId>", "      <version>${project.version}</version>"];
+  const forTests = [...module, "      <scope>test</scope>", "    </dependency>"];
+  assert.equal(pom([], forTests), "");
+  assert.equal(pom([ratio("0.57")], [ratio("0.91"), ...forTests, ...forTests]), "");
+  const commented = ["    <!-- Test dependencies. -->", ...forTests];
+  assert.equal(pom([], commented.map((line) => line.replace("project.version", "commons.version"))), "");
+  assert.match(pom([], ["<!-- a --><module>b</module><!-- c -->", ...forTests]), /how the project is built/);
+  for (const [removed, added] of [[[], [...module, "    </dependency>"]], [[], [...forTests, "<module>b</module>"]],
+    [[], forTests.map((line) => line.replace("org.xwiki.rendering", "org.other"))], [[], []], [[], [ratio("0.91")]],
+    [[], forTests.map((line) => line.replace("${project.version}", "1.0"))], [["<scope>test</scope>"], forTests],
+    [[ratio("0.91")], forTests], [[ratio("0.91")], [ratio("0.57"), ...forTests]]]) {
+    assert.match(pom(removed, added), /how the project is built/);
+  }
   const older = { ...change("a/src/test/java/ATest.java", 9), status: "M" };
   assert.match(why([older]).join(), /an existing test/);
   assert.deepEqual(why([{ ...older, grows: true }, { ...older, status: "A" }]), []);
