@@ -123,7 +123,7 @@ function judgeTwice(tests, runs, others) {
  * need what an earlier one of its class did. Of the tests `added` beside them, one that passes must be in `guards`.
  * Resolves to what checkRed() does.
  */
-async function checkRedInBrowser(name, tests, { others, added, guards, alone, testModules, say }, runner) {
+async function checkRedInBrowser(name, tests, { others, added, guards, alone, testModules, knownRed, say }, runner) {
   let log = "";
   const build = async (args) => {
     const result = await maven(name, CHECKOUT, args, "failsafe", runner);
@@ -131,7 +131,7 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
     return result;
   };
   if (testModules.length > 0) {
-    const built = await build(testModulesArgs(testModules, alone));
+    const built = await build(testModulesArgs(testModules, alone, knownRed));
     if (built.code !== 0) {
       return { problem: `The modules of the functional tests: ${problemWithBuild(built, [])}`, log };
     }
@@ -186,7 +186,7 @@ export async function checkRed(name, tests, { others = [], beside = { added: [],
   if (first.problem || browser.length === 0) return first;
   const known = knownRed.map((test) => ({ class: test.split("#")[0], method: test.slice(test.indexOf("#") + 1) }));
   const second = await checkRedInBrowser(name, browser, { others: [...beside.added, ...beside.corrected, ...known],
-    added: beside.added, guards, alone, testModules, say }, runner);
+    added: beside.added, guards, alone, testModules, knownRed, say }, runner);
   const log = `${first.log}\n${second.log}`;
   return { ...second, log, ...second.failures && { failures: [...first.failures, ...second.failures] } };
 }

@@ -8,7 +8,9 @@ import { inBrowser, isLarge, modulesOf, testModulesOf } from "./modules.mjs";
 import { CAUGHT, MISTAKE, onlyTests, problemWithMistake, splitMistake } from "./only-tests.mjs";
 import { problemWithFiles } from "./reproduce.mjs";
 import { inScript } from "./script-tests.mjs";
-import { addedTests, judgeDependents, judgeFunctional, releasedContent, testFiles, testOf } from "./verify.mjs";
+import {
+  addedTests, judgeDependents, judgeFunctional, knownCheck, releasedContent, testFiles, testOf,
+} from "./verify.mjs";
 
 /** How many of the modules that use the changed ones are built too. */
 const MOST_DEPENDENTS = 15;
@@ -80,8 +82,8 @@ export const poms = (folder, changes) => (pom) => existsSync(join(folder, pom))
 
 /**
  * Runs the checks of a change in a clean sandbox, and the tests of the modules that use what it changes. When some of
- * these fail, or functional tests that it did not touch, or JavaScript tests, they run without the change too: only a
- * difference is its fault.
+ * these fail, or functional tests that it did not touch, or JavaScript tests, or a quality check of the modules of
+ * functional tests, they run without the change too: only a difference is its fault.
  */
 export async function verifyChange({ term, record, config, folder, url, patch, changes, logName, modules: changed,
   ...asked }, outside) {
@@ -98,14 +100,25 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
     return outside.verify(clean, { modules, alone, dependents, testModules, scripts,
       knownRed: record.data.knownRed, ...asked, say: term.step });
   }, outside);
-  let { used, red = [], redScripts = [], ...result } = await runChecks();
+  let { used, red = [], redScripts = [], redCheck, ...result } = await runChecks();
   if (alone && redScripts.length > 0) {
     term.step("Verify: JavaScript tests are red, looking whether they are without the change too…");
     const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-scripts.log") },
       (clean) => outside.scriptsWithout(clean, modules, scripts), outside);
     if (redScripts.some((one) => !without.includes(one))) return result;
     addKnownRed(record, without);
-    ({ used, red = [], redScripts = [], ...result } = await runChecks());
+    ({ used, red = [], redScripts = [], redCheck, ...result } = await runChecks());
+  }
+  // Another check can be behind the first.
+  while (redCheck && !record.data.knownRed?.includes(knownCheck(redCheck.check))
+    && testModules.every((module) => existsSync(join(folder, module, "pom.xml")))) {
+    const { check, text } = redCheck;
+    term.step(`Verify: the ${check} check of the functional tests is red, looking whether it is without the change…`);
+    const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", `-${check}.log`) },
+      (clean) => outside.checkWithout(clean, testModules, { alone, knownRed: record.data.knownRed }), outside);
+    if (without?.check !== check || without.text !== text) return result;
+    addKnownRed(record, [knownCheck(check)]);
+    ({ used, red = [], redCheck, ...result } = await runChecks());
   }
   if (red.length > 0) {
     term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");

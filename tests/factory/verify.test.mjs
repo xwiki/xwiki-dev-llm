@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
   addedTests, browserTestsBeside, buildDependents, checkNewTests, functionalContent, judgeDependents, judgeFunctional,
+  knownCheck,
   olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix, problemWithNames, raisedRisk,
   renderingTests, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
@@ -175,6 +176,13 @@ test("a red functional test is tried twice, and the second result is told apart"
   const changed = await play("", green);
   assert.match(changed.builds[1], /-pl objects .*-DskipTests$/);
   assert.match(changed.builds[2], /-Dit\.test=.* -Dxwiki\.checkstyle\.skip=true .*-Dxwiki\.spoon\.skip=true/);
+  assert.deepEqual([changed.builds[1].includes("skip=true"), changed.redCheck], [false, undefined]);
+  // What fails there without the change too is left out, and nothing else.
+  knownRed = [knownCheck("spoon")];
+  const without = await play("", green);
+  assert.match(without.builds[1], /-DskipTests -Dxwiki\.spoon\.skip=true$/);
+  assert.match(without.checks[1], /^Left out .* without the change: spoon\.$/);
+  knownRed = undefined;
   testModules = [];
   leftOut = "a/HTTPTest.java#proxy\n";
   output = "Unmeasured: Link Checker\n[WARNING] Rule violated for bundle Link Checker: 0.6, not 0.7\n";

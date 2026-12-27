@@ -290,6 +290,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.scripts = [...seen.scripts ?? [], modules];
       return { log: "", without: ["old.test.ts > a"] };
     },
+    checkWithout: async (name, modules, { knownRed }) => {
+      seen.quality = [...seen.quality ?? [], [modules, knownRed]];
+      return { log: "", without: { check: "enforcer", text: "bounds" } };
+    },
     redWithout: async (name, { red }) => {
       seen.without = [...seen.without ?? [], red.map(({ select }) => select)];
       return { log: "", without: red.map(() => ["a.IT#old: t m"]) };
@@ -1327,6 +1331,26 @@ test("a JavaScript test that fails is only blamed on the fix when it passes with
   assert.match(seen.prompts[3], /does not pass:[^]*JavaScript tests fail/);
   assert.deepEqual(seen.scripts, Array(2).fill([".", "web"]));
   assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["old.test.ts > a"]]);
+});
+
+test("a quality check of functional tests is only blamed on the fix when it differs without it", async () => {
+  const red = (text) => ({ problem: `The build fails: ${text}`, checks: [], log: "",
+    redCheck: { check: "enforcer", text } });
+  const { seen, go } = accepted({ fixes: [FIX, FIX], verified: [red("new"), red("bounds"), GREEN] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /does not pass:[^]*The build fails: new/);
+  assert.equal(seen.quality.length, 2);
+  assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed),
+    [undefined, undefined, ["the enforcer check of functional tests"]]);
+});
+
+test("a fix that Claude leaves as it is stops when it fails in the same way again", async () => {
+  const red = { problem: "The build fails", checks: [], log: "" };
+  const { seen, go } = accepted({ fixes: [FIX, FIX, FIX], verified: [red, red, GREEN],
+    sessions: [REPRODUCED, FIXED, { ...FIXED, problem: "Not the fix." }].map((answer) => ({ answer })) });
+  await go();
+  assert.equal(seen.verified.length, 2);
+  assert.ok(seen.said.some((text) => /after Claude changed nothing\. Claude says: Not the fix\. The build/.test(text)));
 });
 
 test("what fails on an older commit is checked on the main branch of a large repository first", async () => {
