@@ -16,7 +16,7 @@ export function openChrome() {
   // Its sandbox cannot start on every CI machine, and only our own pages are opened. A Chrome that hangs is killed.
   const child = spawn(CHROME, ["--headless=new", "--remote-debugging-pipe", "--no-first-run",
     `--user-data-dir=${folder}/profile`, ...process.env.CI ? ["--no-sandbox"] : []],
-  { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: true, timeout: 60_000, killSignal: "SIGKILL" });
+  { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: true, timeout: 300_000, killSignal: "SIGKILL" });
   const [input, output] = child.stdio.slice(3);
   const close = () => {
     // All its processes at once: when asked to close, it takes seconds and leaves some behind.

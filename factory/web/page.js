@@ -571,7 +571,10 @@ await loadTrackers();
     const send = el("button", "Send");
     send.addEventListener("click", async () => {
       if (!words.value.trim()) return;
-      if (await reply({ choice: state.question.write, text: words.value }, [send])) delete drafts[state.key];
+      const { key } = state;
+      const text = words.value;
+      // They may be writing the next message already.
+      if (await reply({ choice: state.question.write, text }, [send]) && drafts[key] === text) delete drafts[key];
     });
     const content = [
       ...turns(step, said),
@@ -782,14 +785,14 @@ await loadTrackers();
   async function reply(answer, buttons) {
     for (const button of buttons) button.disabled = true;
     const { id: answered } = state.question;
-    const drafts = unsent[state.key] ?? {};
+    const own = unsent[state.key] ?? {};
     const values = state.question.fields
       && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(`text-${id}`).value]));
     try {
       const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run: state.key, id: answered, values, attention: taken(), ...answer }) });
       // The next question may be there already, with what the operator writes in it.
-      if (ok) for (const name of Object.keys(drafts)) if (name.startsWith(`${answered} `)) delete drafts[name];
+      if (ok) for (const name of Object.keys(own)) if (name.startsWith(`${answered} `)) delete own[name];
       if (!ok) $("status").textContent = "The factory did not take this answer. Was it already answered?";
       return ok;
     } catch {
