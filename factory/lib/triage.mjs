@@ -122,6 +122,13 @@ export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, clos
 export const proposalAdvice = ({ recommended, why, link }) => recommended
   ? `A proposal on the forum is recommended before this change. ${why} ${link}`.trim() : undefined;
 
+/** What the operator asks in the discussion with one click, when a proposal is recommended and there is none yet. */
+export const PREPARE_PROPOSAL = "Prepare the proposal for the forum. Show me the designs to choose from, next to what "
+  + "users get today, with a mockup of each when they would see the change. Say what each one costs, in performance, "
+  + "in compatibility and in work, and which one you recommend. Then give the text to post for that one in a code "
+  + "block, with its title and its tag, as the `xwiki-forum` skill says: I post it myself. If I prefer another design, "
+  + "I will tell you, and you change the text.";
+
 /** The evidence behind an answer, as `[title, text]` pairs. */
 export function triageDetails({ stillApplies, agreement, failingCheck, tier }, fields) {
   const wrong = [...fields?.changes.map(({ text: said }) => said) ?? [], ...fields?.notes ?? []];

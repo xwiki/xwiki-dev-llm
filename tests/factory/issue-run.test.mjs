@@ -1869,6 +1869,16 @@ test("a recommended proposal is shown to the operator, who may go on without", a
   assert.equal(saved().outcome.state, "accepted");
 });
 
+test("a recommended proposal is prepared in the discussion with one click", async () => {
+  const agreement = { recommended: true, why: "It adds an API.", link: "" };
+  const { seen, go } = play({ answers: ["p", "q"], sessions: [{ answer: { ...DONE, agreement } },
+    { answer: { ...DONE, agreement: { ...agreement, link: "https://forum.xwiki.org/t/1" }, reply: "Here it is." } }] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /writes to you before they decide:\n\nPrepare the proposal for the forum\./);
+  assert.deepEqual(saved().triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
+  assert.equal(saved().outcome, undefined);
+});
+
 test("the operator can go back from the texts to the review", async () => {
   const { seen, go } = accepted({ publishes: ["b"], reviews: ["a", "q"] });
   assert.equal(await go(), 3);
