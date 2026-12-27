@@ -119,16 +119,22 @@ export async function checkOnlyTests({ term, record, config, folder, url, base, 
   return { failures: red.failures, notRun, checks: [CAUGHT, ...checks] };
 }
 
-/** Proves in a clean sandbox that the tests of a fix beside the `proven` ones fail without it, but for its `guards`. */
+/**
+ * Proves in a clean sandbox that the tests of a fix beside the `proven` ones fail without it, but for its `guards`.
+ * `what` names it when it is not the fix of the issue, whose deliberate mistake, if any, then has no part in this.
+ */
 export async function proveNewTests({ term, record, config, folder, url, base, patch, changes, round, proven,
-  guards = [] }, outside) {
+  guards = [], what }, outside) {
   const tests = addedTests(changes, proven);
-  if (tests.length === 0) return {};
-  term.step("Fix: checking that the other new tests fail without the fix…");
   const files = testFiles(changes);
+  // A correction of tests alone is all there without it.
+  if (tests.length === 0 || (what && files.length === changes.length)) return {};
+  term.step(what ? `Follow: checking that its new tests fail without ${what}…`
+    : "Fix: checking that the other new tests fail without the fix…");
   const newTests = await outside.limitPatch(folder, base, patch, files);
   const alone = isLarge(config, record.data.repository);
   const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), poms(folder, changes), alone);
-  return inCleanSandbox({ record, folder, url, patch: newTests, logName: `fix-without-${round}.log`, unfixed: true },
-    (clean) => outside.checkNewTests(clean, { tests, modules, guards, alone }), outside);
+  return inCleanSandbox({ record, folder, url, patch: newTests,
+    logName: `${what ? "follow" : "fix"}-without-${round}.log`, unfixed: !what },
+    (clean) => outside.checkNewTests(clean, { tests, modules, guards, alone, what }), outside);
 }

@@ -242,10 +242,19 @@ export const olderClasses = (proof) => proof.filter(({ status }) => status === "
 /** The files to put on the unfixed code to run the new tests there. */
 export const testFiles = (changes) => changes.map(({ path }) => path).filter((path) => isTest(path) || isPom(path));
 
+/** What the operator must look at in the correction of a merged fix, whose plan `allowed` some kinds of risk. */
+export function toLookAt(changes, allowed) {
+  const risk = raisedRisk({ changes, answer: { tier: { level: "low" } }, allowed });
+  const tests = changes.filter(({ path, status, grows }) => isTest(path) && status === "M" && !grows);
+  return [risk && `To look at, as the plan did not have it: ${risk.why}`,
+    tests.length > 0 && `To look at, as it changes older tests: ${tests.map(({ path }) => path).join(", ")}`,
+  ].filter(Boolean);
+}
+
 /** What is wrong with new tests that are `green` without the fix; undefined when `guards` says what each one keeps. */
-export function problemWithGreen(green, guards) {
+export function problemWithGreen(green, guards, what = "the fix") {
   const silent = green.filter((test) => !guards.some((guard) => guard.why && guard.test.endsWith(`#${test.method}`)));
-  return silent.length === 0 ? undefined : "These new tests pass without the fix, so they do not test it: "
+  return silent.length === 0 ? undefined : `These new tests pass without ${what}, so they do not test it: `
     + `${silent.map(named).join(", ")}. `
     + "Make them fail without it. If one is there to keep what already works, say so in guards.";
 }
@@ -253,9 +262,10 @@ export function problemWithGreen(green, guards) {
 /**
  * Runs the new tests in the sandbox `name`, on the unfixed code, where a test of the fix must fail. One that passes
  * says nothing about the fix, so the session must have said in `guards` what it is for. Resolves to
- * `{ log, check }`, plus `problem` when one was not explained.
+ * `{ log, check }`, plus `problem` when one was not explained. `what` names the change that is not there.
  */
-export async function checkNewTests(name, { tests, modules, guards, alone }, runner = run) {
+export async function checkNewTests(name, { tests, modules, guards, alone, what = "the fix" },
+  runner = run) {
   const classes = [...new Set(tests.map((test) => test.class))];
   const { code, output: log, reports } = await maven(name, CHECKOUT,
     ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...only(modules, alone),
@@ -265,15 +275,15 @@ export async function checkNewTests(name, { tests, modules, guards, alone }, run
     .filter(({ results }) => results.length > 0);
   if (ran.length === 0) {
     return { log, check: code === 0 ? "No new test was found to run on the unfixed code."
-      : "Nothing shows that the new tests test the fix: the unfixed code does not build with them." };
+      : `Nothing shows that the new tests test ${what}: without it, the code does not build with them.` };
   }
   const green = ran.filter(({ results }) => !results.some(failed)).map(({ test }) => test);
-  const problem = problemWithGreen(green, guards);
+  const problem = problemWithGreen(green, guards, what);
   if (problem) return { log, problem };
   const red = ran.length - green.length;
   return { log, check: green.length > 0
-    ? `Without the fix, ${red} of the ${ran.length} other new tests fail; the others keep what already works.`
-    : `Without the fix, the other new tests fail too, as they must (${red}).` };
+    ? `Without ${what}, ${red} of the ${ran.length} other new tests fail; the others keep what already works.`
+    : `Without ${what}, the other new tests fail too, as they must (${red}).` };
 }
 
 const failed = ({ state }) => state === "failed" || state === "error";
