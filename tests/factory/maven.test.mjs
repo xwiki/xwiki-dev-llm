@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { maven } from "../../factory/lib/maven.mjs";
 import { run } from "../../factory/lib/sbx.mjs";
+import { problemWithBuild } from "../../factory/lib/verify.mjs";
 
 test("a build has the results of its own tests, not those that an earlier one left in other modules", async () => {
   const home = mkdtempSync(join(tmpdir(), "factory-maven-test-"));
@@ -17,11 +18,19 @@ test("a build has the results of its own tests, not those that an earlier one le
     writeFileSync(join(home, "mvn"), `#!/bin/bash\necho '${report("a.UserTest")}' `
       + `> '${join(reports("user"), "TEST-a.UserTest.xml")}'\necho "$@"\n`, { mode: 0o755 });
     writeFileSync(join(home, "env.sh"), 'export PATH="$HOME:$PATH"\n');
+    // macOS has no such command. It says when it stops one.
+    writeFileSync(join(home, "timeout"), '#!/bin/bash\nshift 3\n"$@"\n[ -e "$HOME/hangs" ] && exit 124 || exit 0\n',
+      { mode: 0o755 });
     // What would run in the sandbox runs here.
     const here = (_, [, , , ...command], options) => run("env", [`HOME=${home}`, ...command], options);
     const { code, output, reports: found } = await maven("s", join(home, "code"), ["-pl", "user"], "surefire", here);
     assert.deepEqual([code, output.trim()], [0, "clean install -B -ntp -pl user"]);
     assert.deepEqual(found.map((one) => one.class), ["a.UserTest"]);
+    // A test that hangs is a failed build, for its author.
+    writeFileSync(join(home, "hangs"), "");
+    const cut = await maven("s", join(home, "code"), ["-pl", "user"], "surefire", here);
+    assert.match(problemWithBuild(cut, []),
+      /did not end within 30 minutes[^]*\[ERROR\] clean install -B -ntp -pl user/);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

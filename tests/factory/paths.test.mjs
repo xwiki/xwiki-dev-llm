@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFunctional, isReleased, isTest } from "../../factory/lib/paths.mjs";
+import { isFunctional, isReleased, isTest, isUi } from "../../factory/lib/paths.mjs";
 import { releasedContent, weakened } from "../../factory/lib/verify.mjs";
 
 const NODE = "core/web/src/main/node/src";
@@ -13,10 +13,22 @@ test("the tests are known by their path, in Java and in JavaScript", () => {
   }
   assert.deepEqual(kinds("a-test/a-test-pageobjects/src/main/java/a/Page.java"), [false, true, false]);
   for (const path of ["ui/src/main/java/a/Test.java", `${NODE}/latest.ts`, `${NODE}/test.ts`, "ui/pom.xml",
-    "ui/src/main/resources/Test.xml"]) {
+    "ui/src/main/resources/Test.xml",
+    "tool/xwiki-commons-tool-test/xwiki-commons-tool-test-component/src/main/java/A.java",
+    "xwiki-rendering-test/src/main/java/A.java", "core/xwiki-commons-filter-test/src/main/java/A.java"]) {
     assert.deepEqual(kinds(path), [false, false, true], path);
   }
   assert.equal(releasedContent([{ path: `${NODE}/a.test.ts`, status: "M", id: "1" }]), "[]");
+});
+
+test("what runs in the browser is seen by users, its tests are not", () => {
+  for (const path of [`${NODE}/Pages.vue`, `${NODE}/a.tsx`, `${NODE}/a.scss`, "ui/src/main/resources/A/B.xml"]) {
+    assert.equal(isUi(path), true, path);
+  }
+  for (const path of [`${NODE}/a.test.ts`, "a/src/main/java/A.java", "a/src/main/resources/META-INF/a.xml",
+    `${NODE}/../vite.config.ts`, `${NODE}/env.d.ts`]) {
+    assert.equal(isUi(path), false, path);
+  }
 });
 
 test("a JavaScript test is not turned off, deleted nor emptied", () => {

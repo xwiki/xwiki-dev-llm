@@ -1,12 +1,15 @@
 // The JavaScript tests that prove something. A build only names those that fail: each file runs again alone, once its
 // module is built, to know what passes too. Such a test has its file as its class, and its titles as its method.
-import { buildPackages, isOf, named, readScriptReports } from "./maven.mjs";
+import { buildPackages, cutOutput, isOf, named, readScriptReports } from "./maven.mjs";
 import { only } from "./modules.mjs";
 import { isScriptTest } from "./paths.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
 
 export const inScript = ({ class: name }) => isScriptTest(name);
+
+/** How long the tests of a file may take. */
+const FILE_MINUTES = 10;
 
 /** What Vitest calls an assertion that does not hold; anything else that a test throws is an error. */
 const ASSERTION = /Assertion|JestExtend|TestingLibrary/;
@@ -27,17 +30,17 @@ export async function runScriptTests(name, tests, runner) {
   let output = "";
   let code = 0;
   for (const file of new Set(tests.map((test) => test.class))) {
-    const { stdout } = await execIn(name, `
+    const { code: ended, stdout } = await execIn(name, `
       . "$HOME/env.sh"
       # The nearest folder above the test that has "$1": the Node.js of its module, then its package.
       above() ( cd "$(dirname "$file")" && until [ -e "$1" ] || [ "$PWD" = / ]; do cd ..; done; pwd )
       file="$1/$2"
       export TZ=UTC NO_COLOR=1 PATH="$(above target/node/node)/target/node:$PATH"
       cd "$(above package.json)" || exit
-      node_modules/.bin/vitest run "\${file#"$PWD"/}" --reporter=default --reporter=junit \\
-        --outputFile.junit="$HOME/script-tests.xml" 2>&1`,
-    { args: [CHECKOUT, file], timeout: 600_000 }, runner);
-    const printed = stdout.toString();
+      timeout -k 30 ${FILE_MINUTES}m node_modules/.bin/vitest run "\${file#"$PWD"/}" \\
+        --reporter=default --reporter=junit --outputFile.junit="$HOME/script-tests.xml" 2>&1`,
+    { args: [CHECKOUT, file], timeout: (FILE_MINUTES + 2) * 60_000 }, runner);
+    const printed = cutOutput(ended, stdout.toString(), FILE_MINUTES);
     const results = (await readScriptReports(name, printed, runner)).flatMap(([, found]) => found)
       // Vitest takes any file whose path has these words, and names each from the folder of its package.
       .filter((result) => `/${file}`.endsWith(`/${result.class}`))

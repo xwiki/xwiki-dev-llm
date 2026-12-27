@@ -233,7 +233,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.published.push({ ...sent, body: readFileSync(bodyFile, "utf8") });
       return { url: `https://github.com/x/y/pull/${seen.published.length}`, problem: unloaded };
     },
-    limitPatch: async () => "the new test",
+    limitPatch: async (folder, base, patch, paths) => {
+      seen.limited = [...seen.limited ?? [], paths];
+      return "the new test";
+    },
     comparePatches: async () => "what changed",
     checkNewTests: async (name, options) => {
       seen.news.push(options);
@@ -2071,6 +2074,18 @@ test("a test of the bug that no longer builds on the main branch goes back to th
   assert.equal(await go(), 0);
   assert.ok(seen.prompts.some((text) =>
     /On the main branch as it is now, the Reproduce test no longer proves the bug/.test(text)));
+});
+
+test("a test of the bug that needs another new file of the tests is proven with it", async () => {
+  const broken = { problem: "It does not compile.", failures: [], log: "" };
+  const helper = change("ui/src/test/java/a/Data.java", "A");
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1"],
+    fixes: [FIX, [...FIX, helper]], verdicts: [RED, broken, RED], reviews: ["a", "a"], publishes: ["p", "p"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 3);
+  assert.ok(!seen.prompts.some((text) => /no longer proves the bug/.test(text)));
+  // What is kept is what was proven.
+  assert.ok(seen.limited.at(-1).includes(helper.path));
 });
 
 test("a conflict of the open pull request is solved without waiting for its checks", async () => {

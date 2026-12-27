@@ -4,7 +4,7 @@ import { pipe } from "../../factory/lib/sbx.mjs";
 import {
   addedTests, browserTestsBeside, buildDependents, checkNewTests, functionalContent, judgeDependents, judgeFunctional,
   olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix, problemWithNames, raisedRisk,
-  releasedContent, testFiles, verify,
+  renderingTests, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -292,6 +292,17 @@ test("the JavaScript packages of others are built first, and a module of them ne
     "The JavaScript packages do not build:\nsrc/a.ts(3,4): error TS2307: Cannot find module 'b'.");
   const other = await playScripts({ scripts: { packages: [], only: false } }, [0]);
   assert.equal(other.problem, "No test ran.");
+  // The bug shows in a browser, and nothing says that the module has other tests.
+  const shown = await playScripts({ scripts: { packages: [], only: false },
+    proofTests: [{ module: "x-test/x-test-docker", class: "a.AllIT$NestedXIT", method: "x" }] }, [0]);
+  assert.equal(shown.problem, undefined);
+});
+
+test("a change of functional tests alone builds only their modules", async () => {
+  const { problem, builds, checks } = await playScripts({ modules: [], testModules: ["x-test/x-test-docker"],
+    scripts: { packages: [], only: true } }, [0]);
+  assert.deepEqual([problem, builds.length, checks], [undefined, 1, []]);
+  assert.match(builds[0], /-pl x-test\/x-test-docker .*-DskipTests$/);
 });
 
 test("the JavaScript tests that only a report names are read from it", async () => {
@@ -344,6 +355,8 @@ test("what fails in the modules that use the change is told, even in no report o
   assert.equal(judgeDependents(red, red).problem, undefined);
   assert.match(judgeDependents(red, fine).problem, /pass without your change, and fail with it:\nweb src/);
   assert.match((await build(RED_SCRIPT.replace(" FAIL ", " Error "))).fails, /There are test failures/);
+  assert.deepEqual((await build("[ERROR] Failed to execute goal org.a:b:1:compile (c) on project one: Compilation\n"
+    + "[ERROR] Failed to execute goal on project two: Could not resolve dependencies")).broken, ["one", "two"]);
   assert.match((await build("[INFO] --- surefire:3.7.0:test (a) @ web ---\n[ERROR] There was a timeout in the fork"))
     .fails, /timeout in the fork/);
 });
@@ -356,6 +369,9 @@ test("a change is only blamed for what passes without it", () => {
     /without the change too: a\.T#old/);
   assert.match(judge({ fails: "[ERROR] No symbol" }, {}).problem, /no longer build:\n\[ERROR\] No symbol/);
   assert.match(judge({ fails: "[ERROR] a" }, { fails: "[ERROR] a" }).check, /without the change either/);
+  const broken = (...names) => ({ fails: "[ERROR] a", broken: names });
+  assert.match(judge(broken("old", "new"), broken("old")).problem, /no longer build \(new\):/);
+  assert.equal(judge(broken("old"), broken("old", "other")).problem, undefined);
 });
 
 test("a pipe fails when either side does", async () => {
@@ -386,6 +402,12 @@ test("the new unit tests are found, without those already proven nor the functio
   const changes = [change("ui/src/test/java/a/B.java", { added }), change(IT, { added }), PAGE, change("ui/pom.xml")];
   assert.deepEqual(addedTests(changes, [{ class: "a.B", method: "one" }]), [{ class: "a.B", method: "two" }]);
   assert.deepEqual(testFiles(changes), ["ui/src/test/java/a/B.java", IT, "ui/pom.xml"]);
+});
+
+test("the new tests of XWiki Rendering that nothing checks are named", () => {
+  const text = change("syntax/src/test/resources/xhtml10/a.test", { status: "A" });
+  assert.deepEqual(renderingTests([text, change("a/src/test/resources/b.test"), PAGE], []), [text.path]);
+  assert.deepEqual(renderingTests([text], [text]), []);
 });
 
 test("a test whose signature changed is not a new one", () => {

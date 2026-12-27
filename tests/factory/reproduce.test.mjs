@@ -131,7 +131,7 @@ test("the class of a test with a browser runs whole, twice, once its page object
   const play = async ({ runs, output = "log", tests = [own], ...options }) => {
     const builds = [];
     const runner = async (program, args) => {
-      const isBuild = args[5].includes("exec mvn");
+      const isBuild = args[5].includes("mvn clean install");
       if (isBuild) builds.push(args.slice(9).join(" "));
       const isReport = !isBuild && args[5].includes("-reports/TEST-");
       const cases = isReport ? runs.shift() : [];
