@@ -37,6 +37,12 @@ export async function mergeIntoMain({ checkout, patches }, runner = run) {
   }, runner);
 }
 
+/** Puts the main branch as it is now in the checkout, which has no work of its own yet. */
+export async function moveToMain(checkout, runner = run) {
+  await git(checkout, ["fetch", "--quiet", "origin"], { timeout: 600_000 }, runner);
+  await git(checkout, ["checkout", "--quiet", "--detach", "refs/remotes/origin/HEAD"], {}, runner);
+}
+
 /** Puts the commit `onto` in the checkout, and the proof of the bug for it, `from`, in its place. Twice is fine. */
 export async function moveOnto({ checkout, onto, from, proof }, runner = run) {
   await git(checkout, ["checkout", "--quiet", "--detach", onto], {}, runner);
