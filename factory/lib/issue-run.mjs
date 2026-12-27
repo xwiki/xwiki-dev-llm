@@ -59,7 +59,7 @@ import { CHECKOUT,
 } from "./sandbox.mjs";
 import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, verifyChange } from "./proof.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
-import { unpublished, unpublishedText } from "./snapshots.mjs";
+import { refreshSnapshots, unpublished, unpublishedText } from "./snapshots.mjs";
 import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, keepPictures, mayShow, mayTry, picturesOf, problemWithViews,
   sendPictures, showPrompt, shown, startSites, takePictures,
@@ -168,6 +168,7 @@ export async function prepare(name, { folder, url, plugin = true, hide, small = 
       await giveXWiki(name);
     }
     const head = await sendCommits(name, folder, url);
+    await refreshSnapshots(name);
     await chooseJava(name);
     await giveNode(name, CHECKOUT, join(factoryRoot(), "downloads"));
     return head;

@@ -1,9 +1,9 @@
-/** What XWiki's CI has not published yet of the main branch, as a module built alone takes the others from there. */
+/** The modules that XWiki's CI publishes, as a module built alone takes the others from there. */
 
 import { join } from "node:path/posix";
 import { moduleOf } from "./modules.mjs";
 import { git } from "./sandbox.mjs";
-import { run } from "./sbx.mjs";
+import { execIn, run } from "./sbx.mjs";
 
 const SNAPSHOTS = "https://nexus-snapshots.xwiki.org/repository/snapshots";
 const MAIN = "refs/remotes/origin/HEAD";
@@ -65,6 +65,63 @@ export async function unpublished(folder, { runner = run, published = readPublis
     return when && Math.min(when, started ?? when) < at ? id : undefined;
   }));
   return late.filter(Boolean).sort();
+}
+
+// Replaces what each folder has with what the CI published last, under the two names that Maven gives to a snapshot. A
+// folder is only replaced whole: a file that cannot be had leaves Maven to download the module again.
+const REFRESH = `set -euo pipefail
+  cd "$HOME/.m2/repository"
+  new="$(mktemp -d)"
+  [ ! -d org/xwiki ] || find org/xwiki -path '*-SNAPSHOT/maven-metadata-xwiki-snapshots.xml' > "$new/list"
+  [ -s "$new/list" ] || { echo 0; exit; }
+  get() { curl -s --fail --retry 2 --max-time 300 --create-dirs --parallel --parallel-max 20 -K "$1" || true; }
+  value() { sed -n "s|.*<$1>\\([0-9.]*\\)</$1>.*|\\1|p" "$2" | head -n 1; }
+  while read -r file; do
+    printf 'url = "%s/%s/maven-metadata.xml"\noutput = "%s/%s"\n' "$1" "$(dirname "$file")" "$new" "$file"
+  done < "$new/list" > "$new/asked"
+  get "$new/asked"
+  while read -r file; do
+    if [ -s "$new/$file" ] && [ "$(value lastUpdated "$file")" != "$(value lastUpdated "$new/$file")" ]; then
+      echo "$file"
+    fi
+  done < "$new/list" > "$new/old"
+  while read -r file; do
+    folder="$(dirname "$file")"
+    published="$(value timestamp "$new/$file")-$(value buildNumber "$new/$file")"
+    for own in "$folder"/*-SNAPSHOT*.*; do
+      case "$own" in *.sha1 | *.md5 | *.lastUpdated | *\\**) continue ;; esac
+      name="$(basename "$own")"
+      printf 'url = "%s/%s/%s"\noutput = "%s/%s"\n' "$1" "$folder" "$(echo "$name" | sed "s/SNAPSHOT/$published/")" \
+        "$new" "$own"
+      echo "$own $(echo "$name" | sed "s/SNAPSHOT/$published/")" >> "$new/names"
+    done
+  done < "$new/old" > "$new/wanted"
+  get "$new/wanted"
+  while read -r file; do rm -rf "$(dirname "$file")"; done < "$new/old"
+  [ ! -e "$new/names" ] || while read -r own name; do
+    folder="$(dirname "$own")"
+    if [ -s "$new/$own" ]; then
+      ln "$new/$own" "$new/$folder/$name"
+    else
+      touch "$new/$folder/incomplete"
+    fi
+  done < "$new/names"
+  while read -r file; do
+    folder="$(dirname "$file")"
+    if [ ! -e "$new/$folder/incomplete" ]; then mv "$new/$folder" "$folder"; fi
+  done < "$new/old"
+  wc -l < "$new/old"
+  rm -rf "$new"`;
+
+/**
+ * Replaces in the sandbox `name` the snapshots that the CI published again since its template was made. Maven would
+ * keep them for the rest of the day, next to newer ones of the modules that the template does not have, and an XWiki
+ * made of both may not work. Without an answer they stay. Resolves to how many it replaced.
+ */
+export async function refreshSnapshots(name, { runner = run, from = SNAPSHOTS } = {}) {
+  const { code, stdout, stderr } = await execIn(name, REFRESH, { args: [from], timeout: 900_000 }, runner);
+  if (code !== 0) throw new Error(`The snapshots of ${name} could not be refreshed: ${stderr.trim()}`);
+  return Number(stdout.toString());
 }
 
 /** What to say of them beside a check that fails; empty without any. */

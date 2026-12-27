@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { unpublished, unpublishedText } from "../../factory/lib/snapshots.mjs";
+import { run } from "../../factory/lib/sbx.mjs";
+import { refreshSnapshots, unpublished, unpublishedText } from "../../factory/lib/snapshots.mjs";
 
 const pom = (id, own = "") => `<project><parent><groupId>org.parent</groupId><artifactId>parent</artifactId>
   <version>2-SNAPSHOT</version></parent>${own}<artifactId>${id}</artifactId>
@@ -69,4 +70,43 @@ test("what a merge brings counts from the merge, and a new module by its own nam
   // The checkout of the run is older.
   git(["checkout", "--quiet", "--detach", "HEAD^1"]);
   assert.deepEqual(await unpublished(folder, ci({ root: 0.5, new: 2 })), ["new"]);
+});
+
+test("the snapshots that the CI published again are replaced in a sandbox, or left to Maven when one is missing", async () => {
+  const home = mkdtempSync(join(tmpdir(), "home-"));
+  const site = mkdtempSync(join(tmpdir(), "nexus-"));
+  const put = (file, text) => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  };
+  const metadata = (day, build) => `<versioning>\n  <snapshot>\n    <timestamp>${day}.093217</timestamp>
+    <buildNumber>${build}</buildNumber>\n  </snapshot>\n  <lastUpdated>${day}093217</lastUpdated>\n</versioning>`;
+  const local = (program, args, options) => run("bash", args.slice(4), { ...options, env: { HOME: home } });
+  const refresh = () => refreshSnapshots("in", { runner: local, from: `file://${site}` });
+  const folder = (id) => join(home, ".m2/repository/org/xwiki/platform", id, "2-SNAPSHOT");
+  const has = (id) => existsSync(folder(id)) ? readdirSync(folder(id)).sort() : undefined;
+  mkdirSync(join(home, ".m2/repository"), { recursive: true });
+  assert.equal(await refresh(), 0);
+  for (const id of ["old", "same", "unanswered", "partial"]) {
+    put(join(folder(id), "maven-metadata-xwiki-snapshots.xml"), metadata("20261226", 81));
+    for (const version of ["SNAPSHOT", "20261226.093217-81"]) {
+      put(join(folder(id), `${id}-2-${version}.pom`), "before");
+      put(join(folder(id), `${id}-2-${version}-tests.jar`), "before");
+    }
+    put(join(folder(id), "resolver-status.properties"), "today");
+  }
+  const publish = (id, name, text) => put(join(site, "org/xwiki/platform", id, "2-SNAPSHOT", name), text);
+  publish("same", "maven-metadata.xml", metadata("20261226", 81));
+  for (const id of ["old", "partial"]) {
+    publish(id, "maven-metadata.xml", metadata("20261227", 82));
+    publish(id, `${id}-2-20261227.093217-82.pom`, "after");
+  }
+  publish("old", "old-2-20261227.093217-82-tests.jar", "after");
+  const [same, unanswered] = [has("same"), has("unanswered")];
+  assert.equal(await refresh(), 2);
+  assert.deepEqual(has("old"), ["maven-metadata-xwiki-snapshots.xml", "old-2-20261227.093217-82-tests.jar",
+    "old-2-20261227.093217-82.pom", "old-2-SNAPSHOT-tests.jar", "old-2-SNAPSHOT.pom"]);
+  assert.equal(readFileSync(join(folder("old"), "old-2-SNAPSHOT-tests.jar"), "utf8"), "after");
+  assert.deepEqual([has("same"), has("unanswered"), has("partial")], [same, unanswered, undefined]);
+  assert.equal(await refresh(), 0);
 });
