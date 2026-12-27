@@ -188,12 +188,13 @@ await loadTrackers();
     return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
   };
 
-  /** A file of a patch, which is drawn once opened. The name of a file says more than its folders. */
   /** Where the reviewer says to look in the code, by the number that the list of the page gives. */
   const places = () => (state.places ?? []).map((place, i) => ({ ...place, number: i + 1 }));
   const placeId = (number) => `place-${number}`;
   function goTo(number) {
     const note = document.getElementById(placeId(number));
+    // The code is not there yet.
+    if (!note) return;
     note.closest("details").open = true;
     note.scrollIntoView({ block: "center" });
   }
@@ -204,6 +205,7 @@ await loadTrackers();
     return node;
   };
 
+  /** A file of a patch, which is drawn once opened. The name of a file says more than its folders. */
   function changedFile({ path, name, module, added, removed, lines, test }) {
     const summary = el("summary", [el("span", name), el("span", `+${added}`, "plus"),
       el("span", `−${removed}`, "minus"), el("small", module)]);
@@ -634,7 +636,6 @@ await loadTrackers();
           withPictures && answer.picture?.rows?.length > 0 && folded("An example", picture(answer.picture)),
           texts && folded("What the factory does once you agree, and the texts that it sends", ...next(texts))),
         ...discussion("decision"), el("div", [], "ask"),
-        ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
       ];
     },
     publish: () => {
@@ -719,7 +720,7 @@ await loadTrackers();
       const node = el("button", capital(text), main ? "main" : "");
       node.addEventListener("click", () => {
         // This one comes with a message.
-        if (question.write && answer().choice === question.write) {
+        if (question.write && answer().choice === question.write && !answer().text) {
           const box = $("message").closest("details");
           if (box) box.open = true;
           $("message").focus();
@@ -733,12 +734,17 @@ await loadTrackers();
     const box = el("div", place ? []
       : [el("h2", asks(question)), notes()]);
     if (question.choices) {
-      const main = question.main ?? Object.keys(question.choices)[0];
+      // What the operator wrote on the code comes first: approving would leave it out.
+      const said = question.view === "decision" && question.choices.s ? state.comments : "";
+      const main = said ? "s" : question.main ?? Object.keys(question.choices)[0];
       // What helps to look at the code is beside it: only what answers the question stays in view.
       const beside = view.querySelector(".beside");
       const isBeside = ([choice]) => Boolean(beside && question.beside?.includes(choice));
-      const all = Object.entries(question.choices);
-      const row = (some) => some.map(([choice, text]) => button(text, () => ({ choice }), choice === main));
+      const all = Object.entries(said ? Object.assign({ s: "", d: "" }, question.choices,
+        { s: "send back with your comments", d: "get an answer first" }) : question.choices);
+      const row = (some) => some.map(([choice, text]) => button(text, () =>
+        said && choice === "d" ? { choice, text: "Answer my comments on the code." } : { choice }, choice === main));
+      if (said) box.append(el("p", said, "said-on-code"));
       beside?.replaceChildren(...row(all.filter(isBeside)));
       box.append(el("div", row(all.filter((one) => !isBeside(one))), "actions"));
     } else {

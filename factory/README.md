@@ -97,7 +97,7 @@ The folder `review` of the run then holds the whole code with the fix applied, u
 
 In both discussions, on the issue and on the fix, Claude can show you more than text. Ask for mockups, a diagram or a comparison: it makes them in its sandbox, looks at them in a browser, and the page shows the pictures and HTML pages under its reply. Other files can be downloaded. They are kept in the folder of the run, and Claude can change them when you ask. Because a session may have read texts that anyone can write, an HTML page is shown without its scripts, loads nothing from the web, and cannot reach the page of the factory. A mockup is a drawing: only the screenshots of the fix come from a running XWiki.
 
-Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. The session of the fix goes on from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
+Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. On the page, comments that you made on the code wait above these buttons, which then start with *Send back with your comments* and *Get an answer first*. The session of the fix goes on from your copy, answers each comment, and the result passes every check again before you review it. If a test that proves the bug changed, it must fail again on the unfixed code.
 
 ## After publishing
 

@@ -121,8 +121,10 @@ function classEnd(lines, from) {
 function importsOnly(lines) {
   const starts = lines.flatMap((line, at) => line.startsWith("@@") ? [at] : []);
   return starts.map((from, i) => ({ from, to: starts[i + 1] ?? lines.length, what: "Only imports" }))
-    .filter(({ from, to }) => lines.slice(from + 1, to).every((line) =>
-      !/^[+-]/.test(line) || /^[+-](import (static )?[\w.]+(\.\*)?;)?$/.test(line)));
+    .filter(({ from, to }) => {
+      const changed = lines.slice(from + 1, to).filter((line) => /^[+-]./.test(line));
+      return changed.length > 0 && changed.every((line) => /^[+-]import (static )?[\w.]+(\.\*)?;$/.test(line));
+    });
 }
 
 /** Where in the `lines` of a patch each of the `places` is: the first line added or removed that is its `code`. */

@@ -98,6 +98,8 @@ ul + p { margin-top: 10px; }
 .decide { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); margin-top: 20px;
   padding-bottom: 8px; }
 .decide .actions { margin: 12px 0; }
+.said-on-code { max-height: 6em; overflow-y: auto; margin: 10px 0 0; padding-left: 12px;
+  border-left: 4px solid var(--main); }
 .picture { margin: 14px 0; overflow-x: auto; }
 .picture table { border-collapse: collapse; }
 .picture th, .picture td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; font-weight: 400; }

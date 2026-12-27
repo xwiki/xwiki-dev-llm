@@ -144,6 +144,7 @@ test("in a class that was there before, only the parts that change nothing but i
   assert.deepEqual(foldsOf([...imports, ...code], "A.java"), [{ from: 0, to: 5, what: "Only imports" }]);
   assert.deepEqual(foldsOf([...imports, "+  run();"], "A.java"), []);
   assert.deepEqual(foldsOf(imports, "a.js"), []);
+  assert.deepEqual(foldsOf(["@@ -1,2 +1,1 @@", " run();", "-"], "A.java"), []);
 });
 
 test("a place that the reviewer names is on its line, when the code still has it", () => {

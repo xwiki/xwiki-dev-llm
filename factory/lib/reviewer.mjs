@@ -27,7 +27,7 @@ export const REVIEW_ANSWER = object({
     domain: { type: "string", enum: Object.keys(DOMAINS) },
     title: brief, path: text, line: { type: "integer", minimum: 1 }, detail: text,
   })),
-  places: list(object({ path: text, code: text, why: brief })),
+  places: list(object({ path: text, code: text, why: brief }), 5),
   needsAccess: NEEDS_ACCESS,
 });
 
