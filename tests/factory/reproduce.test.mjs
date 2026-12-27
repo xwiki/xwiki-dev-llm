@@ -92,7 +92,7 @@ test("the new test runs twice: with the others, then alone", async () => {
     const builds = [];
     const runner = async (program, args) => {
       const maven = args[5].includes("mvn");
-      if (maven) builds.push(args.slice(10));
+      if (maven) builds.push(args.slice(11));
       return { code: 0, stdout: Buffer.from(maven ? "log" : reports.shift()), stderr: "" };
     };
     return { builds, verdict: await checkRed("box", [TEST], {}, runner) };
@@ -116,8 +116,8 @@ test("the class of a test with a browser runs whole, twice, once its page object
     const builds = [];
     const runner = async (program, args) => {
       const isBuild = args[5].includes("exec mvn");
-      if (isBuild) builds.push(args.slice(8).join(" "));
-      const isReport = args[5].includes("-reports/TEST-");
+      if (isBuild) builds.push(args.slice(9).join(" "));
+      const isReport = !isBuild && args[5].includes("-reports/TEST-");
       const cases = isReport ? runs.shift() : [];
       return { code: isBuild && builds.at(-1).includes("it.test") ? 1 : 0, stderr: "",
         stdout: Buffer.from(isBuild ? output : isReport ? report(...cases) : "") };

@@ -103,8 +103,8 @@ function judgeTwice(tests, runs, others) {
  */
 async function checkRedInBrowser(name, tests, { others, added, guards, alone, testModules, say }, runner) {
   let log = "";
-  const build = async (args, module) => {
-    const result = await maven(name, CHECKOUT, args, "failsafe", runner, module);
+  const build = async (args) => {
+    const result = await maven(name, CHECKOUT, args, "failsafe", runner);
     log += `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`;
     return result;
   };
@@ -121,7 +121,7 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
     for (const time of ["", ", a second time"]) {
       say(`Functional test ${select} without the fix${time}…`);
       const args = functionalTestArgs({ module, select }, { alone });
-      const result = await withDownloads({ name, say, build: () => build(args, module) }, runner);
+      const result = await withDownloads({ name, say, build: () => build(args) }, runner);
       const obstacle = obstacleIn(result);
       if (obstacle) return { stop: `The test of the bug needs a browser and could not run here: ${obstacle}`, log };
       // Maven stops on a red test, which is what is wanted: without any result, something else is wrong.

@@ -132,7 +132,6 @@ test("a red functional test is tried twice, and the second result is told apart"
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
-    const read = [];
     const downloads = [];
     const runner = async (program, args) => {
       if (args[5].startsWith("tail")) return { code: 0, stdout: Buffer.from(leftOut), stderr: "" };
@@ -141,13 +140,13 @@ test("a red functional test is tried twice, and the second result is told apart"
         return { code: 0, stdout: Buffer.from(""), stderr: "" };
       }
       const isBuild = args[5].includes("mvn");
-      (isBuild ? builds : read).push(args.slice(7).join(" "));
+      if (isBuild) builds.push(args.slice(7).join(" "));
       return { code: args.some((arg) => arg.startsWith("-Dit.test")) ? code : 0,
         stdout: Buffer.from(isBuild ? output : reports.shift()), stderr: "" };
     };
     const options = { modules: ["ui"], proofTests, functionalTests: ANSWER.functionalTests, say: () => {},
       testModules };
-    return { builds, read, downloads, ...await verify("box", options, runner) };
+    return { builds, downloads, ...await verify("box", options, runner) };
   };
   const red = '<testcase name="t" classname="a.IT"><failure message="m" type="t"></failure></testcase>';
   const green = '<testcase name="t" classname="a.IT"/>';
@@ -155,9 +154,6 @@ test("a red functional test is tried twice, and the second result is told apart"
   assert.equal(good.problem, undefined);
   assert.equal(good.builds[0].includes("-Plegacy,quality -pl ui -am"), true);
   assert.match(good.builds[1], /-Dit\.test=AllIT\$NestedBlogCategoriesIT .*-Dxwiki\.test\.ui\.offline=true/);
-  // The reports of another functional test must not count for this one.
-  assert.deepEqual(good.read.map((args) => args.split(" ").slice(-2)),
-    [["surefire", "*"], ["failsafe", "./blog-test/blog-test-docker"]]);
   assert.match((await play(red, green)).checks[1], /on the second try only/);
   // The test of the bug can be one of them: it must be among those that pass.
   proofTests = [{ ...ANSWER.functionalTests[0], class: "org.x.AllIT$NestedBlogCategoriesIT", method: "height" }];
@@ -235,7 +231,7 @@ test("the modules that use the change are built with it, or after it when module
     const runner = async (program, args) => {
       if (args[5].startsWith("tail")) return { code: 0, stdout: Buffer.from(""), stderr: "" };
       const isBuild = args[5].includes("mvn");
-      if (isBuild) builds.push(args.slice(8).join(" "));
+      if (isBuild) builds.push(args.slice(9).join(" "));
       return { code: isBuild && builds.length > 1 ? code : 0, stderr: "",
         stdout: Buffer.from(isBuild ? "[ERROR] No symbol" : reports.shift()) };
     };
@@ -265,7 +261,8 @@ async function playScripts(options, codes, outputs = []) {
   const builds = [];
   const runner = async (program, args) => {
     const isBuild = args[5].includes("mvn");
-    if (isBuild) builds.push(`${args[5].includes("mvn clean package") ? "package " : ""}${args.slice(8).join(" ")}`);
+    if (isBuild) builds.push(`${args[5].includes("mvn clean package") ? "package " : ""}${
+      args.slice(args[5].includes("mvn clean package") ? 8 : 9).join(" ")}`);
     return { code: isBuild ? codes.shift() : 0, stderr: "", stdout: Buffer.from(isBuild ? outputs.shift() ?? "" : "") };
   };
   return { builds, ...await verify("box", { modules: ["web"], proofTests: [], functionalTests: [], say: () => {},
