@@ -532,7 +532,7 @@ async function fix({ term, record, config }, outside) {
   const from = sent && fixSession(record);
   // One that stops midway is not used again.
   delete data.fixSession;
-  const byFactory = sent?.findings || sent?.items || sent?.seen;
+  const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.broken;
   const asked = sent
     && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
   const inPages = reproduced.tests.some(inBrowser) || (isFeature(data) && triaged.failingCheck.needsUiTest);

@@ -697,6 +697,13 @@ test("a fix that breaks another feature goes back, and its tests run again only 
   assert.deepEqual(saved().look, []);
 });
 
+test("what the operator asked for is not forgotten when the fix then breaks another feature", async () => {
+  const { seen } = await looked(["one", "two", "three"], [{}], { used: [PASSES, redWith("new"), PASSES],
+    critiques: [{ uses: [USE] }, { uses: [USE] }, { uses: [USE] }], reviews: ["s", "Say it better", "q"] });
+  assert.match(seen.prompts.at(-1), /It fails: new/);
+  assert.match(seen.prompts.at(-1), /Say it better/);
+});
+
 test("what fails without the fix too stops nothing, and what still breaks or cannot run is told", async () => {
   const uses = { critiques: [{ uses: [USE] }, { uses: [USE] }, { uses: [USE] }] };
   const look = async (used, patches = ["one", "two", "three"]) => {
