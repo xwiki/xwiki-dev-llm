@@ -52,7 +52,7 @@ The next session makes the fix, following the plan if there is one. The factory 
 
 A change that only now turns out to be high risk goes back to a plan, and so does one whose approved plan did not work. At the end, the folder holds `fix.md` and `fix.patch`.
 
-A Mac does not go to sleep by itself while a sandbox works. When you close the lid, the work waits, and goes on when you open it: the time asleep does not count against a stage.
+A Mac does not go to sleep by itself while a sandbox works. When you close the lid, the work waits, and goes on when you open it: the time asleep does not count against a stage. When the screenshots or the manual test could not be done, *Try it in XWiki again* does them again.
 
 ## One decision for a usual fix
 
