@@ -63,7 +63,7 @@ import { CHECKOUT,
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
 import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, runUses, verifyChange } from "./proof.mjs";
-import { brokenUses, checksOfUses, passedUses, problemWithUses, testsOfUses } from "./uses.mjs";
+import { brokenUses, checksOfUses, passedUses, problemWithUses, settleOwn, testsOfUses } from "./uses.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import { refreshSnapshots, unpublished, unpublishedText } from "./snapshots.mjs";
 import {
@@ -1290,6 +1290,8 @@ async function usesAlone({ term, record, config }, outside) {
       }
     };
     if (!await finishStage({ term, record, config, id: "uses", label: "Other uses", run }, outside)) return "stopped";
+    settleOwn(data);
+    await record.save();
   }
   const broken = brokenUses(data);
   const { rounds = 0 } = data.stages.uses;

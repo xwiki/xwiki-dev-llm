@@ -17,11 +17,31 @@ export async function problemWithUses(uses = [], exist) {
   return problem && `In \`uses\`: ${problem} Leave \`module\` and \`select\` empty when no functional test covers it.`;
 }
 
-/** The functional tests to run for them, at most `most`, without those that ran with the fix. */
+const isNotRun = ({ checked }) => ({ select }) => Boolean(checked?.notRun?.includes(select));
+
+/**
+ * The functional tests to run for them, at most `most`, without those that ran with the fix. Those of the fix that
+ * could not run come first: what they missed may be there now.
+ */
 export function testsOfUses({ reviewer, stages }, most) {
-  const own = stages.fix.result.answer.functionalTests.map(idOf);
+  const { result } = stages.fix;
+  const own = result.answer.functionalTests.map(({ module, select }) => ({ module, select }));
   const tests = new Map(named(reviewer?.uses ?? []).map((test) => [idOf(test), test]));
-  return [...tests.values()].filter((test) => !own.includes(idOf(test))).slice(0, most);
+  return [...own.filter(isNotRun(result)),
+    ...[...tests.values()].filter((test) => !own.map(idOf).includes(idOf(test))).slice(0, most)];
+}
+
+/** Moves to what was checked of the fix its own tests that could not run before, and that say now that it is right. */
+export function settleOwn({ stages: { fix: { result }, uses } }) {
+  const { tests } = uses.result;
+  const settled = tests.filter((test) => isNotRun(result)(test) && ["passed", "before"].includes(test.state));
+  if (settled.length === 0) return;
+  uses.result.tests = tests.filter((test) => !settled.includes(test));
+  const { checked } = result;
+  checked.notRun = checked.notRun.filter((select) => !settled.some((test) => test.select === select));
+  for (const { select, text: said } of settled) {
+    checked.checks = [...checked.checks.filter((one) => !one.startsWith(`Functional test ${select} `)), said];
+  }
 }
 
 const RESULTS = {

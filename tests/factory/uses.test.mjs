@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checksOfUses, passedUses, problemWithUses, testsOfUses, usesOf } from "../../factory/lib/uses.mjs";
+import { checksOfUses, passedUses, problemWithUses, settleOwn, testsOfUses, usesOf } from "../../factory/lib/uses.mjs";
 import { checkUses } from "../../factory/lib/verify.mjs";
 
 const at = (name) => ({ module: `${name}-test`, select: `AllIT$Nested${name}IT` });
@@ -18,6 +18,29 @@ test("the tests of what else uses a change run once each, but for those that ran
   assert.deepEqual(testsOfUses(data, 1), [at("A")]);
   // The review of an older version of the factory did not say it.
   assert.deepEqual([testsOfUses({ stages: data.stages }, 9), usesOf({ stages: data.stages })], [[], []]);
+});
+
+test("a test of the fix that could not run is tried again, and counts as its own once it says something", () => {
+  const ran = (state) => ({ ...at("C"), state, text: `Functional test ${at("C").select} says ${state}.` });
+  const retried = (state) => {
+    const data = dataOf([use("A", at("A"))], { own: [at("B"), at("C")], notRun: [at("C").select],
+      tests: [ran(state), { ...at("A"), state: "passed", text: "A" }] });
+    data.stages.fix.result.checked.checks = ["Build passes.",
+      `Functional test ${at("C").select} could not run here: x.`];
+    settleOwn(data);
+    return data;
+  };
+  assert.deepEqual(testsOfUses(dataOf([use("A", at("A"))], { own: [at("B"), at("C")], notRun: [at("C").select] }), 1),
+    [at("C"), at("A")]);
+  for (const state of ["passed", "before"]) {
+    const { stages } = retried(state);
+    assert.deepEqual(stages.fix.result.checked, { notRun: [], checks: ["Build passes.", ran(state).text] });
+    assert.deepEqual(stages.uses.result.tests.map(({ select }) => select), [at("A").select]);
+  }
+  for (const state of ["broken", "notRun"]) {
+    const { stages } = retried(state);
+    assert.deepEqual([stages.fix.result.checked.notRun.length, stages.uses.result.tests.length], [1, 2]);
+  }
 });
 
 test("the operator sees what breaks, then what was not checked, then what is right", () => {

@@ -733,6 +733,16 @@ test("what fails without the fix too stops nothing, and what still breaks or can
   assert.match(saved().stages.uses.result.tests[0].text, /could not run here: No room left$/);
 });
 
+test("a functional test of the fix that could not run is tried again before the review", async () => {
+  const own = { ...FIXED, functionalTests: [USE.test] };
+  const { seen } = await looked(["one"], [{}], { critiques: [{ uses: [] }], used: [PASSES],
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: own }],
+    verified: [{ log: "maven", checks: [`Functional test ${USE.test.select} could not run here: no image.`],
+      notRun: [USE.test.select] }] });
+  assert.deepEqual(seen.used, [[[USE.test.select], ["."]]]);
+  assert.deepEqual([saved().look, saved().stages.fix.result.checked.notRun], [[], []]);
+});
+
 test("the reviewer names tests that exist", async () => {
   const { seen } = await looked(["one"], [{}], { critiques: [{ uses: [USE] }, { uses: [] }], used: [PASSES],
     unnamed: [undefined, "There is no such test."] });
