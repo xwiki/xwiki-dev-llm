@@ -8,7 +8,7 @@ import { BACKLOG, KNOWLEDGE_ANSWER, factTexts, problemWithFact } from "./knowled
 import { FACTORY, askSession, asData, copyRuns, pullRequestsOn, readReviews, withReviews } from "./learn.mjs";
 import { gh } from "./pull-request.mjs";
 import { modelName, quiet } from "./publish.mjs";
-import { REPLAYED, replay, writeRules } from "./replay.mjs";
+import { REPLAYED } from "./replay.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -31,7 +31,7 @@ const CLOSED =
 /** The same, in the lines of a file that has much else. */
 const OPENS = new RegExp("\\b(createSandbox|allowAccess|allowAlways|allowedAccess|checkIsolation|hidePullRequest"
   + "|prepare|pullRequestsO[fn])\\b|\\b(web|plugin)\\s*[:=]|\\bhide\\s*[:=,)}]");
-const HAS_SUCH_LINES = /^factory\/lib\/(correct|issue-run|learn|replay|stage)\.mjs$/;
+const HAS_SUCH_LINES = /^factory\/lib\/(correct|issue-run|learn|proof|replay|stage)\.mjs$/;
 /** The program, whose files can all judge the work of the sessions or act on it, but for those that only show it. */
 const PROGRAM = /^factory\/lib\//;
 const ONLY_SHOWS = /^factory\/lib\/(live|notes|report|screens)\.mjs$/;
