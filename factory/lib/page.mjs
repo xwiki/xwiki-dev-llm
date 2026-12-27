@@ -20,7 +20,8 @@ import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
-  "care.js": ["care.js", "text/javascript"], "board.js": ["board.js", "text/javascript"],
+  "care.js": ["care.js", "text/javascript"], "waiting.js": ["waiting.js", "text/javascript"],
+  "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
   "page.css": ["page.css", "text/css"],
   // The page and the factory must agree on what a test is.
@@ -347,9 +348,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * the others do what the operator asks.
  * `learn({ own })` has the factory review its past runs or its own code, `correct({ started, number, drop })`
  * corrects what one of these reviews found, or drops the correction that is ready, and `learned()` resolves to all they
- * found. `log` prints in the terminal.
+ * found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found, and `update()` looks
+ * again. `log` prints in the terminal.
  */
-export async function openPages({ single, start, propose, care, report, past, learn, correct, learned,
+export async function openPages({ single, start, propose, care, report, past, learn, correct, learned, waiting,
   log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
@@ -404,6 +406,11 @@ export async function openPages({ single, start, propose, care, report, past, le
       if (drop) await end;
       return response.writeHead(204, HEADERS).end();
     }
+    if (name === "update" && waiting) {
+      // It takes minutes too: the page asks how far it is.
+      waiting.update();
+      return response.writeHead(204, HEADERS).end();
+    }
     if (Object.hasOwn(CARE, name) && care) {
       // A search takes long, and tells its end itself.
       const done = care[CARE[name]](body);
@@ -446,6 +453,10 @@ export async function openPages({ single, start, propose, care, report, past, le
     if (name === "care-picture" && care) {
       const content = await care.picture(searchParams.get("of"), searchParams.get("file") ?? "");
       return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
+    }
+    if (name === "waiting" && waiting) {
+      return reply("application/json", JSON.stringify({ ...await waiting.read(),
+        runs: board().runs.filter(({ status }) => status === "waiting") }));
     }
     if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
     if (name === "past" && past && runs.has(key)) {

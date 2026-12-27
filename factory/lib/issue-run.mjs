@@ -93,6 +93,7 @@ import {
   scriptModules, testModulesOf, withBrowserTests,
 } from "./modules.mjs";
 import { giveNode } from "./node.mjs";
+import { dailyClose } from "./waiting.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
 /** How often the pull request is read while its checks run. */
@@ -220,7 +221,7 @@ export const world = {
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
   trackerUser, keepTrackerUser,
   commitOf, readLanding, checkBranch, sendRuns,
-  isOpen, proveCorrection, replay, writeRules, addFact,
+  isOpen, proveCorrection, replay, writeRules, addFact, dailyClose,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */

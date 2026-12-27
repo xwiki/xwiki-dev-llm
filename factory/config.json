@@ -80,6 +80,12 @@
     "budgetUsd": 0.5,
     "minutes": 5
   },
+  "waiting": {
+    "model": "sonnet",
+    "budgetUsd": 2,
+    "minutes": 15,
+    "most": 150000
+  },
   "care": {
     "most": 5,
     "read": {

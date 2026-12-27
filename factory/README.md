@@ -156,6 +156,12 @@ A second session does each proof again and tries to refute it. You then read wha
 
 Before the factory proposes an issue, here or in a discussion, or stops at what may be a vulnerability, it looks for one that says the same, in JIRA or OpenProject. It reads the issues of the project with your token, closed and restricted ones included, and has a Claude session without any tool compare them: a session that can only answer cannot send a restricted issue anywhere. What it finds is shown to you, and given to no other session.
 
+## Everything that waits for you
+
+**Waiting for you**, at the top of the board, shows what is left for you everywhere, with links: what the factory asks, the pull requests and issues to finish or to review, and the forum topics to answer or to close. What someone waits for comes first, then what is ready to finish. Nothing is sent or changed from this page.
+
+It is the daily close of the plugin (`/xwiki-daily-close`), with the same tokens, so JIRA, OpenProject and the forum are there when theirs is set. The page always shows at once what was last read. The first time you open it in a day, it updates in the background, and **Update now** does so again. Only what changed since is read, and a Claude session judges only that, such as whether a discussion reached an agreement. These sessions can only read what they are given and answer: they reach no site and run no command. The first update takes the longest: about $1 for some 45 discussions. `waiting` in `config.json` has their model and limits.
+
 ## Whether it is worth it
 
 The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it, and *What failed in the sessions*: work that did not pass a check, sites that were closed, web requests that were refused, commands that are missing, and what the sessions say that they worked around. A script finds these in the files of the run, without Claude. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it. How long a fix waited for your answers is apart: from the moment a question is asked to its answer.
@@ -221,6 +227,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | File | Holds |
 |---|---|
 | `lib/known-issues.mjs`, `stages/known.md` | The issues that already say the same, before one is proposed |
+| `lib/waiting.mjs`, `stages/waiting.md`, `web/waiting.js` | What waits for the operator everywhere |
 | `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in an extension |
 | `stages/learn-code.md` | The review of the factory's own code |
 | `lib/knowledge.mjs`, `stages/learn-knowledge.md` | A missing rule, proposed for the knowledge base |
