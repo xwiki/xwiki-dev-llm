@@ -256,7 +256,8 @@ describe("the pages in a browser", { skip }, () => {
   test("what was corrected is read first, and what nobody checked is told", async (t) => {
     const { record, term, there, texts } = await open(t);
     record.data.stages.sum = { result: { answer: { effect: "The button is gone, but not in the print view.",
-      change: "C", watchOut: ["The reporter waits for an answer."], notChecked: ["No screen reader was used."], corrected: [] } } };
+      change: "C", alike: "XWIKI-1 did the same.", watchOut: ["The reporter waits for an answer."],
+      notChecked: ["No screen reader was used."], corrected: [] } } };
     term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
     await there(".decide button");
     assert.deepEqual(await texts(".lead"), ["The button is gone, but not in the print view."]);

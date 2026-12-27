@@ -11,12 +11,12 @@ In this order:
 1. Does the test that proves the bug show the symptom the issue reports, for the reason the issue gives? Say so in `proof`.
 2. Is each line of `expected` true with the change? They were written before it. Say in the `expected` of your answer, in the same order, `holds`, `how` you know it, as for `covered` below, and `why` in a few words. What does not hold is also a finding, unless an open one says it already.
 3. Does the change fix the cause, in every case the issue covers, without breaking another one? Follow the callers, and the pages or classes that use the same data.
-4. Is it what a committer would merge: security (rights, escaping, queries), backward compatibility, the XWiki conventions that apply?
+4. Is it what a committer would merge: security (rights, escaping, queries), backward compatibility, the XWiki conventions that apply? Look at how the rest of XWiki solves the same problem, and what fewer lines would do. A fix that is more complex than it has to be, or that solves in its own way what XWiki already has a way for, is `important`: say in `detail` what to write instead.
 5. Are the tests worth having? `kb/testing/test-value.md` in the plugin's knowledge base says which kind of test each code needs, and what a good one checks. Then try them: in the behaviours whose breakage would hurt users the most, five at most, make one mistake in the new code that a developer could make, such as a limit off by one, a case forgotten or a value not escaped, and run only the test classes that cover it. A mistake that users would suffer from and that no test sees is a missing test. Undo each one. The factory already ran the new tests without the change, so that is no mistake to try. In `covered`, say for `tests` which mistakes you made and how many were seen.
 
 Each finding is one of:
 
-- `important`: a wrong result, a security or compatibility problem, a case of the issue left broken, or a test that is missing, checks nothing, or is of the wrong kind. It must not merge like this. Give in `detail` the inputs or state, and what goes wrong. Verify it in the code, or by running it, before you report it.
+- `important`: a wrong result, a security or compatibility problem, a case of the issue left broken, or a test that is missing, checks nothing, or is of the wrong kind. It must not merge like this. Give in `detail` the inputs or state, and what goes wrong, or for a fix that is too complex, the simpler one. Verify it in the code, or by running it, before you report it.
 - `nit`: a small improvement. The author gets it too, before the operator sees the fix: report only what is worth a change.
 - `existing`: a defect that was there before this change. It becomes an issue of its own.
 
