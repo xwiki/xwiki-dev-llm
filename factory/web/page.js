@@ -6,6 +6,7 @@ import { filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
 import { drawSpecs } from "./spec.js";
+import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
 import { drawWaiting } from "./waiting.js";
 
@@ -91,6 +92,8 @@ await loadTrackers();
   const count = (number, name) => `${number} ${name}${number === 1 ? "" : "s"}`;
   /** Lines of evidence behind their summary: what is all right takes one line, and opens for who wants it. */
   const folded = (summary, ...content) => el("details", [el("summary", summary), ...content]);
+  /** The same line without the orange of what is to decide; more() gives none for an empty text. */
+  const calm = (node) => node && Object.assign(node, { className: "plain" });
 
   /** What a session that has not seen the code tried in XWiki with the fix, as `{ wrong, summary, all }`. */
   function tries() {
@@ -391,8 +394,11 @@ await loadTrackers();
     const closed = state.findings.filter((finding) => finding.state !== "open");
     const place = ({ path, line }) => path ? `\n\n${path}:${line}` : "";
     return {
-      open: open.map((finding) => more(`Not done, ${finding.severity}: ${finding.title}`,
-        `${finding.why ? `${finding.why}\n\n` : ""}${finding.detail}${place(finding)}`)),
+      open: open.map((finding) => {
+        const node = more(`Not done, ${finding.severity}: ${finding.title}`,
+          `${finding.why ? `${finding.why}\n\n` : ""}${finding.detail}${place(finding)}`);
+        return isToDecide(finding) ? node : calm(node);
+      }),
       before: before.map((finding) => more(finding.title, `${finding.detail}${place(finding)}`)),
       closed: closed.map((finding) => more(`${finding.state === "solved" ? "Solved" : "Accepted as it is"}: ${
         finding.title}`, finding.why || finding.detail)) };
@@ -445,20 +451,20 @@ await loadTrackers();
       notRun.length > 0 ? `, ${count(notRun.length, "functional test")} could not run` : ""}`,
     list([...proven, ...checks])),
     failed && folded("No screenshot could be taken", el("p", failed)),
-    nothing && !seen() && !all && folded("No screenshot", el("p", nothing)),
+    nothing && !seen() && !all && calm(folded("No screenshot", el("p", nothing))),
     all && folded(summary, nothing && !seen() && el("p", `No screenshot. ${nothing}`), ...all),
     ...fix, test?.failed && folded("Not tried in XWiki", el("p", test.failed)),
     covered(), ...open,
     closed.length > 0 && folded(`✓ ${count(closed.length, "remark")} of the reviewer answered`, ...closed),
     ].filter(Boolean);
-    // What is all right first, then what the operator may want to open.
+    // What is all right first, then what is to decide, then what is only good to know.
     const good = chips.filter((node) => node.firstChild.textContent.startsWith("✓"));
     for (const node of good) node.className = "good";
-    const known = older > 0 && folded(`${count(older, "older problem")}, for another issue`,
+    const known = older > 0 && calm(folded(`${count(older, "older problem")}, for another issue`,
       el("p", "They are there without the fix too. Discuss the fix to create an issue."),
-      ...old.length > 0 ? [list(old)] : [], ...before, ...earlier);
-    if (known) known.className = "plain";
-    return [el("div", [...good, ...chips.filter((node) => !good.includes(node)), known], "chips")];
+      ...old.length > 0 ? [list(old)] : [], ...before, ...earlier));
+    const plain = chips.filter(({ className }) => className === "plain");
+    return [el("div", [...good, ...chips.filter(({ className }) => !className), ...plain, known], "chips")];
   }
 
   /** What the operator wrote and did not send, by run. */
@@ -691,6 +697,7 @@ await loadTrackers();
       const { answer, checked } = state.results.fix ?? {};
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
+      const { title, tone } = warningAs(state.look);
       const withPictures = seen();
       const toRead = guide();
       // The pictures say it, so one line is enough for the rest.
@@ -703,7 +710,7 @@ await loadTrackers();
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)],
-        answer.watchOut.length > 0 && el("div", [el("b", "Watch out"), list(answer.watchOut)], "careful"),
+        answer.watchOut.length > 0 && el("div", [el("b", title), list(answer.watchOut)], tone),
         ...evidence(checked, asSeen), ...sites(),
         ...part("The change", el("p", answer.change), toRead, diff("fix.patch", toRead),
           el("div", [], "actions beside")),

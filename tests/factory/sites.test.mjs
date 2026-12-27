@@ -25,7 +25,8 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 function open({ build = async () => {} } = {}) {
   const seen = { sandboxes: 0, built: [], told: [] };
   const waiting = [];
-  const outside = { now: () => 0, checkout: async () => "url", allowAccess: async () => {}, takeRefusals: async () => {},
+  const outside = { now: () => 0, checkout: async () => "url", allowAccess: async () => {},
+    takeRefusals: async () => {},
     prepare: async () => {
       seen.sandboxes += 1;
       assert.equal(seen.sandboxes, 1);

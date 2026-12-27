@@ -16,9 +16,12 @@ for version in $versions; do
       .find(({ name }) => name === process.argv[1]).revision' "$1"
   }
   revision="$(revision_of chromium)"
+  # The folders for an ARM processor, then those for an Intel or AMD one.
   for program in "chromium-$revision/chrome-linux/chrome" "chromium-$revision/chrome-linux-arm64/chrome" \
     "chromium_headless_shell-$revision/chrome-linux/headless_shell" \
-    "chromium_headless_shell-$revision/chrome-headless-shell-linux-arm64/chrome-headless-shell"; do
+    "chromium_headless_shell-$revision/chrome-headless-shell-linux-arm64/chrome-headless-shell" \
+    "chromium-$revision/chrome-linux64/chrome" \
+    "chromium_headless_shell-$revision/chrome-headless-shell-linux64/chrome-headless-shell"; do
     mkdir -p "$browsers/$(dirname "$program")"
     ln -sf /usr/bin/chromium "$browsers/$program"
   done

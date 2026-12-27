@@ -121,7 +121,8 @@ function sites(results = {}, repository = "xwiki-contrib/application-blog", larg
     const stdout = step === "version" ? "14.10.20\n" : "";
     return { code: 0, stderr: "", ...results[step], stdout: Buffer.from(results[step]?.stdout ?? stdout) };
   };
-  return { steps, start: (patch = Buffer.from("fix")) => startSites("box", patch, repository, { large, built }, runner) };
+  return { steps, start: (patch = Buffer.from("fix")) =>
+    startSites("box", patch, repository, { large, built }, runner) };
 }
 
 test("the fix is put on the code between the two builds, and each XWiki gets its own", async () => {

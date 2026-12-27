@@ -158,6 +158,19 @@ export function partAround(boxes, { width, height }, readable = READABLE, low = 
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+/** More frames than that in a picture would show nothing. */
+const MOST_FRAMES = 12;
+
+/**
+ * The `boxes` to frame in each of two pictures of this `part`: none in both when, in one of them, they would cover most
+ * of it. The part alone then says where the change is, and frames would only be drawn over it.
+ */
+export function framesIn(boxes, part) {
+  const covered = (own) => own.reduce((sum, { width, height }) => sum + width * height, 0);
+  const tooMuch = (own) => own.length > MOST_FRAMES || covered(own) * 2 > part.width * part.height;
+  return boxes.some(tooMuch) ? boxes.map(() => []) : boxes;
+}
+
 const pixels = (image) => {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, { width: image.naturalWidth, height: image.naturalHeight });
@@ -191,9 +204,8 @@ async function difference(images, ...least) {
   if (found.length === 0) return undefined;
   const boxes = withoutMoves(before, after, found);
   const whole = { width: before.width, height: Math.max(before.height, after.height) };
-  return { part: partAround(boxes.flat(), whole, ...least),
-    // Frames around everything would show nothing.
-    boxes: boxes.map((own) => own.length > 12 ? [] : own) };
+  const part = partAround(boxes.flat(), whole, ...least);
+  return { part, boxes: framesIn(boxes, part) };
 }
 
 const canvasOf = (image, part, boxes) => {

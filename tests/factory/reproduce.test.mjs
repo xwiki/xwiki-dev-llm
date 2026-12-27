@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { readReports } from "../../factory/lib/maven.mjs";
 import { checkRed, judgeRed, problemWithFiles, shorten } from "../../factory/lib/reproduce.mjs";
-import { checkDigest, failuresOf, leftOut, templateName } from "../../factory/lib/template.mjs";
+import { imagesFor } from "../../factory/lib/sandbox.mjs";
+import { checkDigest, failuresOf, leftOut, templateName, toolsFor } from "../../factory/lib/template.mjs";
 
 const CLASS = "org.xwiki.contrib.blog.ManageCategoriesPageTest";
 const TEST = { module: "application-blog-ui", class: CLASS, method: "delete" };
@@ -180,6 +182,20 @@ test("the template's name follows what it is made from, and a wrong download is 
   assert.match(await templateName("xwiki-contrib/jira"), /^xwiki-factory:jira-[\da-f]{12}$/);
   assert.notEqual(await templateName("xwiki-contrib/jira"), await templateName("xwiki/jira"));
   assert.throws(() => checkDigest("java", Buffer.from("x"), "00"), /java has the SHA-256 2d711642b726/);
+});
+
+test("each kind of processor has its tools and its images, and one without tools is refused", async () => {
+  const [arm, intel] = [await toolsFor("arm64"), await toolsFor("x64")];
+  assert.deepEqual(Object.keys(intel), Object.keys(arm));
+  for (const [name, { url }] of Object.entries(intel)) {
+    // The same version of each: only the processor differs.
+    assert.equal(url, arm[name].url.replace(/aarch64|arm64/, "x64"));
+  }
+  await assert.rejects(toolsFor("ia32"), /no Java and no Node for the processor of this machine \(ia32\)/);
+  const { images } = JSON.parse(await readFile(new URL("../../factory/config.json", import.meta.url)));
+  assert.equal(imagesFor(images, "x64")[0], "selenium/standalone-firefox:latest");
+  assert.equal(imagesFor(images, "arm64")[0], "seleniarm/standalone-firefox:latest");
+  assert.notEqual(await templateName("x/blog", "x64"), await templateName("x/blog", "arm64"));
 });
 
 test("a test that fails without any change is left out, with all its parameters", () => {
