@@ -10,7 +10,11 @@ What must hold:
 - It names the tests that would catch each thing that can go wrong, and the existing tests that expect today's wrong result: the next session may correct those.
 - `tier` names every kind of risk of the change, those of `risk` included. `security` is a security problem, `repositories` a change needed in more than one repository, `refactoring` one that is needed first: the factory takes none of these.
 
+When `work` of the triage is `feature`, the issue asks for something new, high risk or not: there is no Reproduce test. The plan then says what to build and where, down to the names that others will see: pages, classes, macros, parameters, translation keys. It makes each line of `expected` true, reuses what XWiki and the extension have already, and adds nothing that nobody asked for. `picture` shows what users get, and `alternatives` the other designs.
+
 When `previous` is there, it is your earlier plan. Do what the operator asks of it. The last lines of `risk.why` can say what the session that followed it ran into.
+
+When the plan changes what users see, draw it: a picture of each page as it will be, next to the page of today when there is one, both in one picture. The operator decides from it. The end of these rules says how to show it. It comes first on the operator's page, above your text: do not name the file there, nor describe what it shows. Leave it out when nothing changes on the screen.
 
 Load the skills and knowledge base sections that apply, such as those on backward compatibility and versioning. Source `~/env.sh` before running Maven, and build as `~/build.md` says. You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If no plan can work, set `outcome` to `cannot`.
 

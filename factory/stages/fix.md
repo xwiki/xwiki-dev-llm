@@ -16,6 +16,8 @@ What must hold:
 
 When `deliberateMistake` is there, the issue only asks for tests: the code is right, and only tests change, here too. The "unfixed code" is then the code with that mistake, which the tests must catch. It is not in your files.
 
+When `work` of the triage is `feature`, the issue asks for something new: there is no Reproduce test, and no bug. `plan` says what to build, and `expected` what must be true at the end. Write the tests with the code: at least one for each thing expected that a unit or page test can show. The factory runs them without your change, where each must fail, if only because what it uses is not there. Build what is asked, whole, and nothing more: no option, extension point or API that nobody asked for. Text that users see is translatable.
+
 When an earlier fix was reviewed, the review is after these rules, and that fix is already in your files; `previous` is what you said about it. Then:
 
 - Do all the operator asks, and nothing they did not ask. If a request is wrong or impossible, leave the code as it was and say why in `replies`.

@@ -17,7 +17,7 @@ const yesNo = { type: "boolean" };
 
 export const TRIAGE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
-  work: { type: "string", enum: ["bug", "test"] },
+  work: { type: "string", enum: ["bug", "test", "feature"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.
   background: BACKGROUND,
   problem: brief,
@@ -109,6 +109,9 @@ export function refusalFromFacts(issue, pullRequests, operator) {
 export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, closing }, noBrowser = false) {
   if (closing?.resolution) return closing.why.trim() || `It can be closed as ${closing.resolution}.`;
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
+  if (!failingCheck.possible && work === "feature") {
+    return `Something is to be decided or cut first, for example with *Write a spec*: ${failingCheck.how}`;
+  }
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
   const cannot = isHigh(tier) && notTaken(tier.kinds);
   if (cannot) return `${cannot} ${tier.why}`;

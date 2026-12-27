@@ -128,7 +128,8 @@ await loadTrackers();
   /** The steps that users do to get to the `last` pictures: a click on one shows XWiki right after it. */
   function stepsTo({ title, steps, last }) {
     const shows = [...steps.map(({ before, after }) => () =>
-      el("div", [el("div", [shot(before, title, "without the fix"), shot(after, title, "with the fix")], "shots")])),
+      el("div", [el("div", [shot(before, title, `without the ${thing()}`),
+        shot(after, title, `with the ${thing()}`)], "shots")])),
     () => last];
     let now = last;
     const buttons = [...steps.map(({ does }) => does), "The result"].map((does, i) => {
@@ -152,7 +153,8 @@ await loadTrackers();
     return part("What users see",
       failed && el("p", `No screenshot could be taken. ${failed}`), nothing && el("p", `No screenshot. ${nothing}`),
       ...views.flatMap(({ title, look, before, after, steps = [] }) => {
-        const shots = el("div", [shot(before, title, "without the fix"), shot(after, title, "with the fix")], "shots");
+        const shots = el("div", [shot(before, title, `without the ${thing()}`),
+          shot(after, title, `with the ${thing()}`)], "shots");
         compare(shots, [...shots.querySelectorAll("img")]);
         const last = el("div", [shots], "compared");
         return [el("p", look), steps.length > 0 && stepsTo({ title, steps, last }), last].filter(Boolean);
@@ -456,6 +458,8 @@ await loadTrackers();
 
   /** Whether the issue only asks for tests: the code is right, and only a deliberate mistake makes them fail. */
   const onlyTests = () => state.results.triage?.answer?.work === "test";
+  /** What the run makes, in one word. */
+  const thing = () => ({ test: "test", feature: "change" })[state.results.triage?.answer?.work] ?? "fix";
   /** The tests that show the bug: they were run on the code without the fix. */
   const proofs = () => (state.results.reproduce?.answer?.tests ?? []).map(({ class: name, method }) =>
     `${onlyTests() ? "Fails with a deliberate mistake in the code, and passes without it"
@@ -478,19 +482,21 @@ await loadTrackers();
       const refused = Boolean(state.refusal);
       const closed = answer.closing?.resolution;
       return [
-        el("h2", refused ? (closed && "Nothing to fix") || "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
+        el("h2", refused ? (closed && "Nothing to fix") || "Not taken"
+          : `Worth ${answer.work === "feature" ? "doing" : "fixing"}, ${answer.tier.level} risk`),
         refused && el("p", state.refusal),
         ...refused ? [...discussion("triage"), el("div", [], "ask")] : [],
         ...explain("Background", answer.background),
-        ...explain(answer.work === "test" ? "What no test checks" : "The bug", answer.problem),
+        ...explain({ test: "What no test checks", feature: "What is missing" }[answer.work] ?? "The bug",
+          answer.problem),
         picture(answer.picture), ...explain("Why it happens", answer.cause),
         ...explain("Who is affected", answer.affected),
-        ...explain((refused && "What to do") || `The planned ${answer.work === "test" ? "test" : "fix"}`, answer.fix),
+        ...explain((refused && "What to do") || `The planned ${thing()}`, answer.fix),
         ...answer.expected?.length > 0 ? part("What must be true once it is done", list(answer.expected)) : [],
         ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
           el("p", answer.agreement.why), el("p", answer.agreement.link)) : [],
         ...watchOut(answer.watchOut),
-        !refused && state.risk.why.length > 0
+        !refused && (state.risk.why.length > 0 || answer.work === "feature")
           && el("p", "Before any code is written, you will see a plan and approve it."),
         ...refused ? [] : [...discussion("triage"), el("div", [], "ask")],
         // The question lists them already.
@@ -515,15 +521,16 @@ await loadTrackers();
       ...onlyTests() ? part("The deliberate mistake, which goes nowhere", diff("mistake.patch")) : [],
       ...part("Details", more(onlyTests() ? "Why no other test catches it" : "Why it proves the bug", answer.why))];
     },
-    plan: ({ answer } = {}) => {
+    plan: ({ answer, drawn } = {}) => {
       if (!answer) return undefined;
-      const risks = part("Why it is high risk", state.risk.what.length > 0 && list(state.risk.what.map(capital)),
+      const risks = state.risk.why.length === 0 ? [] : part("Why it is high risk",
+        state.risk.what.length > 0 && list(state.risk.what.map(capital)),
         more("What the stages say of it", state.risk.why.join("\n\n")));
       if (answer.outcome !== "done") {
         return [el("h2", "No plan was found"), el("p", answer.problem), el("div", [], "ask"), ...risks];
       }
       return [
-        el("h2", "The plan"), ...explain("Background", answer.background),
+        el("h2", "The plan"), ...made("plan", 1, drawn ?? {}), ...explain("Background", answer.background),
         ...explain("What would change", answer.change), picture(answer.picture),
         ...explain("What could go wrong", answer.risk), ...explain("What protects from it", answer.safety),
         ...watchOut(answer.watchOut), el("div", [], "ask"), ...risks,
@@ -533,7 +540,7 @@ await loadTrackers();
       ];
     },
     fix: ({ answer, checked } = {}) => answer && [
-      el("h2", `The ${onlyTests() ? "test" : "fix"} passes every check`), list(checked.checks),
+      el("h2", `The ${thing()} passes every check`), list(checked.checks),
       ...part("What it changes", el("p", answer.change), el("p", answer.effect)), ...watchOut(answer.watchOut),
       ...answer.replies?.length > 0
         ? part("What was asked", ...answer.replies.map(({ comment, reply: said }) => more(comment, said))) : [],
@@ -546,7 +553,7 @@ await loadTrackers();
         `${state.proof.matches ? `The test shows ${
           onlyTests() ? "what the issue asks for" : "the reported bug"}.` : "It doubts the test."} ${state.proof.why}`),
     ],
-    show: (result) => result && [el("h2", "The fix in XWiki"), ...pictures(), ...oldLooks(), ...tried(),
+    show: (result) => result && [el("h2", `The ${thing()} in XWiki`), ...pictures(), ...oldLooks(), ...tried(),
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     decision: () => {
@@ -555,8 +562,8 @@ await loadTrackers();
       const once = state.look?.length === 0;
       const withPictures = seen();
       return answer && [
-        el("h2", once ? `Merge this ${onlyTests() ? "test" : "fix"} once its checks pass?`
-          : `Is this ${onlyTests() ? "test" : "fix"} right?`),
+        el("h2", once ? `Merge this ${thing()} once its checks pass?`
+          : `Is this ${thing()} right?`),
         el("p", answer.effect, "lead"), expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],

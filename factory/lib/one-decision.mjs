@@ -2,14 +2,15 @@
 // publishes it, merges it once its checks pass, and closes the issue. What is not usual still gets a full review.
 import { expectations } from "./expected.mjs";
 import { isReleased } from "./paths.mjs";
-import { hasPlan, isHigh } from "./plan.mjs";
+import { isFeature } from "./feature.mjs";
+import { isHigh, isRisky } from "./plan.mjs";
 import { buildFiles } from "./review.mjs";
 import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
 
 /** Whether the work can start without asking, from what the Triage says. */
-export const startsAlone = ({ oneDecision }, { tier, agreement }) =>
-  Boolean(oneDecision) && !isHigh(tier) && !agreement.recommended;
+export const startsAlone = ({ oneDecision }, { work, tier, agreement }) =>
+  Boolean(oneDecision) && work !== "feature" && !isHigh(tier) && !agreement.recommended;
 
 const RATIO = /^\s*<xwiki\.jacoco\.instructionRatio>([\d.]+)<\/xwiki\.jacoco\.instructionRatio>\s*$/;
 const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]) : NaN;
@@ -52,7 +53,8 @@ export function whyLook({ oneDecision }, data, changes) {
   const show = shown(data);
   const expects = (mark) => expectations(data, show?.tried).some((one) => one.mark === mark);
   return [
-    [hasPlan(data), "It is a high-risk change."],
+    [isRisky(data), "It is a high-risk change."],
+    [isFeature(data), "It is something new."],
     [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
     [data.reviewer?.proof?.matches === false, "The reviewer doubts that the test shows the reported bug."],
     [openFindings(data.reviewer?.findings ?? []).some(({ severity }) => severity === "important"),

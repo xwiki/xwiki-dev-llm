@@ -1,4 +1,6 @@
 // What makes a change high risk, and the plan that the operator approves before any code of such a change is written.
+import { isFeature } from "./feature.mjs";
+import { HOW_TO_SHOW } from "./made.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
 
@@ -39,9 +41,12 @@ export function riskOf({ stages, raised = [] }) {
   return { kinds, what: kinds.map((kind) => KINDS[kind]), why: [...new Set(found.map(({ why }) => why))] };
 }
 
-/** Whether the run has a Plan stage. */
-export const hasPlan = ({ stages, raised = [] }) =>
+/** Whether the change is high risk, for what a stage said of it. */
+export const isRisky = ({ stages, raised = [] }) =>
   raised.length > 0 || isHigh(stages.triage?.result?.answer?.tier ?? { level: "low" });
+
+/** Whether the run has a Plan stage: the operator also says how something new is done before it is written. */
+export const hasPlan = (data) => isRisky(data) || isFeature(data);
 
 /** Whether the fix has to wait for the operator to approve a plan. */
 export const mustPlan = (data) => hasPlan(data) && !data.plan?.approved;
@@ -82,7 +87,7 @@ export const planScreen = (answer) => ({
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
 export const planDetails = (answer, risk) => [
-  ["Why it is high risk", risk.why.join("\n")],
+  ...risk.why.length > 0 ? [["Why it is high risk", risk.why.join("\n")]] : [],
   ["What would change", answer.steps.map((step, i) => `${i + 1}. ${step}`).join("\n") || "Nothing."],
   ["Tests", answer.tests],
   ["Compatibility and existing data", answer.compatibility],
@@ -94,5 +99,5 @@ export async function planPrompt(data, asked = []) {
   const rules = await stageRules("plan");
   const said = asked.map((one) => `- ${one}`).join("\n");
   const wanted = said && `\nWhat the operator said of your earlier plans, to act on:\n\n${said}\n`;
-  return `${rules}${wanted}\n${asData(data)}`;
+  return `${rules}\n${HOW_TO_SHOW}\n${wanted}\n${asData(data)}`;
 }

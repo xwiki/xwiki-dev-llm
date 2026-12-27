@@ -85,7 +85,8 @@ export const forbidden = (changes) => runsByItself(changes) ?? changes.map(weake
  * all can change. In both cases, the caller proves the bug again. A high-risk change (`high`) needs a functional test
  * even when it does not show in the UI.
  */
-export function problemWithFix({ changes, proof, answer, reviewed = false, high = false, testsOnly = false }) {
+export function problemWithFix({ changes, proof, answer, reviewed = false, high = false, testsOnly = false,
+  feature = false }) {
   const now = new Map(changes.map((change) => [change.path, change]));
   const left = changes.find(({ added }) => added.some((line) => /\bREVIEW:/.test(line)));
   if (left) return `A REVIEW: comment is still in ${left.path}. Act on it, then remove it.`;
@@ -103,6 +104,10 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   const code = mine.find(({ path }) => isReleased(path) && !isPom(path));
   if (testsOnly && code) return `The issue only asks for tests: undo what you changed in ${code.path}.`;
   if (!testsOnly && !code) return "Nothing but tests changed.";
+  if (feature && addedTests(changes, []).length + newBrowserTests(changes).length === 0
+    && renderingTests(changes, []).length === 0) {
+    return "Nothing tests what is new: add tests that check what is `expected`.";
+  }
   // The Reproduce stage already refused such a change in its own files.
   const refused = forbidden(mine);
   if (refused) return refused;
@@ -178,6 +183,10 @@ export function raisedRisk({ changes, answer: { tier }, allowed }) {
   return undefined;
 }
 
+/** The files with a new test that needs a browser. */
+export const newBrowserTests = (changes) => changes.filter((change) => isFunctional(change.path)
+  && /IT\.java$/.test(change.path) && newMethods(change).length > 0).map(({ path }) => path);
+
 /** The names of the methods, without a result as those of tests, that a file gets. */
 function newMethods({ added, removed }) {
   const methodsOf = (lines) =>
@@ -195,10 +204,9 @@ function newMethods({ added, removed }) {
  */
 export function problemWithNewBrowserTests(changes, proven) {
   const names = proven.filter(inBrowser).map((test) => `/${fileNameOf(test)}`);
-  const other = names.length > 0 && changes.find((change) => isFunctional(change.path)
-    && /IT\.java$/.test(change.path) && !names.some((name) => change.path.endsWith(name))
-    && newMethods(change).length > 0);
-  return other ? `You added a test with a browser in ${other.path}, where the factory does not run it without the fix. `
+  const other = names.length > 0
+    && newBrowserTests(changes).find((path) => !names.some((name) => path.endsWith(name)));
+  return other ? `You added a test with a browser in ${other}, where the factory does not run it without the fix. `
     + "Put it in the class of the Reproduce test." : undefined;
 }
 
@@ -299,7 +307,8 @@ export async function checkNewTests(name, { tests, modules, guards, alone, packa
     isOf({ ...test, class: result.class }, result) && result.class.split("$")[0] === test.class) }))
     .filter(({ results }) => results.length > 0);
   if (ran.length === 0) {
-    return { log, check: code === 0 ? "No new test was found to run on the unfixed code."
+    const unbuilt = /COMPILATION ERROR|cannot find symbol/.test(log);
+    return { log, unbuilt, check: code === 0 ? "No new test was found to run on the unfixed code."
       : `Nothing shows that the new tests test ${what}: without it, the code does not build with them.` };
   }
   const green = ran.filter(({ results }) => !results.some(failed)).map(({ test }) => test);

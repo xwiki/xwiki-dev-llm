@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
 import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
+import { madeFile } from "../../factory/lib/made.mjs";
 import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
@@ -174,7 +176,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     takePatch: async (name) => name.endsWith("-follow") ? { patch: "followed", changes: follow.shift() ?? FIX.slice(1) }
       : name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
-    readChanges: async (folder, base, patch) =>
+    readChanges: async (folder, base, patch) => patch.length === 0 ? [] :
       [...NEW_TEST, change("a/src/main/java/A.java", "M", { id: code(`${patch}`) })],
     sendPatch: async (name, patch) => {
       assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|publish|respond|follow)$/);
@@ -1522,6 +1524,42 @@ test("a test that catches nothing, or comes without a mistake, goes back to its 
     /With your mistake in the code: a\.B#delete does not fail/);
   assert.match(await seenIn({ files: WITH_MISTAKE, verdicts: [RED, RED],
     verified: [{ problem: "Tests fail: a.B", checks: [], log: "" }] }), /Without your mistake: Tests fail/);
+});
+
+const NEW = { ...DONE, work: "feature", cause: "" };
+const PLAN_OF_NEW = { ...PLANNED, tier: { level: "low", kinds: [], why: "" } };
+
+test("something new is planned with the operator, then built with its tests, with nothing to reproduce", async () => {
+  const { seen, go } = play({ sessions: [{ answer: NEW }, { answer: PLAN_OF_NEW }, { answer: FIXED }],
+    answers: ["a", "a"], reviews: ["a"], config: { oneDecision: true },
+    fixes: [[...FIX, change("a/src/test/java/a/NewTest.java", "A", { added: ["  void shows()"] })]],
+    news: [{ check: "Nothing shows that they test the fix", unbuilt: true }],
+    shown: [{ files: { "page.png": Buffer.from("drawn") }, left: [] }] });
+  assert.equal(await go(), 0);
+  // Neither the start nor the end is left to the factory.
+  assert.equal(seen.questions.length, 2);
+  assert.match(seen.prompts[1], /You are the Plan stage/);
+  assert.match(seen.prompts[2], /You are the Fix stage[^]*"work": "feature"/);
+  assert.deepEqual(saved().stages.plan.result.drawn, { files: ["page.png"], left: [] });
+  const drawn = (at) => madeFile({ data: saved(), path: (...names) => join(root, "runs", KEY, ...names) },
+    { of: "plan", at, name: "page.png" });
+  assert.equal((await drawn("1")).content.toString(), "drawn");
+  assert.equal(await drawn("0"), undefined);
+  assert.match(seen.critiques[0].prompt, /"somethingNew": true/);
+  assert.equal(seen.checked, 0);
+  assert.equal(seen.news.length, 1);
+  assert.ok(saved().stages.fix.result.checked.checks.includes(NEEDS_NEW_CODE));
+  assert.match(readFileSync(join(root, "runs", KEY, "plan.md"), "utf8"), /^(?![^]*high risk)/);
+});
+
+test("something new needs what to judge it on, and tests", async () => {
+  const { seen, go } = play({ sessions: [{ answer: { ...NEW, expected: [] } }, { answer: NEW },
+    { answer: PLAN_OF_NEW }, { answer: { ...FIXED, functionalTests: [],
+    noFunctionalTest: "None" } }, { answer: FIXED }],
+  answers: ["a", "a"], reviews: ["q"], fixes: [FIX.slice(1), FIX] });
+  await go();
+  assert.match(seen.prompts[1], /`expected` says nothing/);
+  assert.match(seen.prompts[4], /Nothing tests what is new/);
 });
 
 test("an issue that only asks for tests never needs a plan", async () => {

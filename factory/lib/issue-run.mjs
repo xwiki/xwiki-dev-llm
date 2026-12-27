@@ -20,10 +20,11 @@ import { alreadyReported } from "./known-issues.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
 import { expectedOf, problemWithExpected } from "./expected.mjs";
+import { NEEDS_NEW_CODE, NOTHING_TO_REPRODUCE, isFeature } from "./feature.mjs";
 import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import {
-  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
+  PLAN_ANSWER, hasPlan, isHigh, isRisky, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
 } from "./plan.mjs";
 import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
@@ -86,7 +87,8 @@ import {
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
-  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, olderClasses, problemWithFix,
+  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, newBrowserTests, olderClasses,
+  problemWithFix,
   problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
   checkWithout, renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
 } from "./verify.mjs";
@@ -470,9 +472,10 @@ async function plan({ term, record, config }, outside) {
   const name = `factory-${data.key.toLowerCase()}-plan`;
   return inSandbox(name, { record, config, folder, url }, async () => {
     if (patch.length > 0) await outside.sendPatch(name, patch);
-    return stageSession({
+    const { result, shown: drawn } = await withFiles({ record, name, of: "plan", said: [] }, () => stageSession({
       term, record, config, id: "plan", label: "Plan", name, prompt, schema: PLAN_ANSWER, tools: READ_TOOLS,
-    }, outside);
+    }, outside), outside);
+    return { ...result, drawn };
   }, outside);
 }
 
@@ -526,7 +529,8 @@ async function fix({ term, record, config }, outside) {
   const byFactory = sent?.findings || sent?.items || sent?.seen;
   const asked = sent
     && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
-  const browser = reproduced.tests.some(inBrowser)
+  const inPages = reproduced.tests.some(inBrowser) || (isFeature(data) && triaged.failingCheck.needsUiTest);
+  const browser = inPages
     ? await browserRules(isLarge(config, data.repository)) : undefined;
   const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
@@ -547,6 +551,11 @@ async function fix({ term, record, config }, outside) {
    * wrong, if anything: a problem for the session, or what stops the stage.
    */
   const proveAgain = async ({ base, patch, changes, guards, round }) => {
+    // Nothing was wrong: its new tests are checked with the others.
+    if (isFeature(data)) {
+      moved = false;
+      return undefined;
+    }
     let files = proofIn(changes);
     let tests = await outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
     term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
@@ -637,7 +646,7 @@ async function fix({ term, record, config }, outside) {
     // Whatever comes next takes it from the answer.
     answer.functionalTests = withBrowserTests(answer.functionalTests, reproduced.tests);
     const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data),
-      testsOnly: onlyTests(data) }) ?? problemWithNewBrowserTests(changes, reproduced.tests)
+      testsOnly: onlyTests(data), feature: isFeature(data) }) ?? problemWithNewBrowserTests(changes, reproduced.tests)
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
     if (moved || proofChanged(changes, proven) || proofIn(changes).length > proven.length) {
@@ -665,11 +674,14 @@ async function fix({ term, record, config }, outside) {
       result = { ...result, problem: result.problem + unpublishedText(await outside.unpublished(folder)) };
     }
     if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
-    const texts = onlyTests(data) ? [] : renderingTests(changes, proven);
-    const unproven = texts.length > 0 && `Not checked without the fix, so they may not test it: ${texts.join(", ")}.`;
+    const texts = onlyTests(data) ? [] : [...renderingTests(changes, proven),
+      ...isFeature(data) ? newBrowserTests(changes) : []];
+    const unproven = texts.length > 0 && `Not run without the ${isFeature(data) ? "change" : "fix"}, `
+      + `so they may not test it: ${texts.join(", ")}.`;
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
-    return { ...result, checks: [onlyTests(data) ? CAUGHT : without.check, unproven, ...result.checks,
+    const shows = isFeature(data) && without.unbuilt ? NEEDS_NEW_CODE : without.check;
+    return { ...result, checks: [onlyTests(data) ? CAUGHT : shows, unproven, ...result.checks,
       ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
   };
   let before;
@@ -781,7 +793,8 @@ async function critique({ term, record, config }, outside) {
       testsOfTheBug: proof.answer.tests, failuresBeforeTheFix: proof.checked.failures, checks: checked.checks,
       ...await mistakeOf(record),
     },
-    expected: expectedOf(data), operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
+    expected: expectedOf(data), somethingNew: isFeature(data) || undefined,
+    operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     ...before ? {
       earlier: { findings: reviewer.findings, covered: reviewer.covered, authorSays: fixed.replies ?? [] },
       changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
@@ -1115,6 +1128,13 @@ async function decideOnce({ term, record, config, talk }, outside) {
  */
 async function prove({ term, record, config }, outside) {
   const { data } = record;
+  if (isFeature(data)) {
+    if (data.stages.reproduce) return undefined;
+    await writeFile(record.path("reproduce.patch"), "");
+    data.stages.reproduce = structuredClone(NOTHING_TO_REPRODUCE);
+    await record.save();
+    return undefined;
+  }
   if (!await finishStage({ term, record, config, id: "reproduce", label: "Reproduce", run: reproduce }, outside)) {
     return 3;
   }
@@ -1160,7 +1180,8 @@ async function agreeOnPlan({ term, record, config }, outside) {
     const screen = { ...planScreen(answer), details: planDetails(answer, risk) };
     await writePage(record, "plan.md", screen);
     showResult(term, record, { ...screen, files: [["Details", "plan.md"]],
-      headline: cannot ?? `High risk: ${risk.what.join(", and ") || risk.why.at(-1)}. Spent: ${spent(data)}.` });
+      headline: cannot ?? `${isRisky(data) ? `High risk: ${risk.what.join(", and ") || risk.why.at(-1)}`
+        : "Something new"}. Spent: ${spent(data)}.` });
     const choice = await term.ask(`${data.key}: ${cannot ? "what to do without a plan" : "approve this plan"}?`, {
       ...cannot ? {} : { a: "approve" }, s: "send back",
       // One that is published is ended on its pull request.
