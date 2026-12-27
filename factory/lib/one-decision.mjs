@@ -15,10 +15,13 @@ const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]
 /** Whether all that changes in the file is a higher test coverage to reach, as when a fix comes with its tests. */
 const onlyCoversMore = ({ added, removed }) => ratioIn(added) > ratioIn(removed);
 
+/** Neither blank nor a comment, in the languages of XWiki: Java, JavaScript, CSS, Velocity, XML and properties. */
+const isCode = (line) => !/^\s*($|\/\/|\/\*|\*($|[\s/])|#[#*]|# |<!--.*-->\s*$)/.test(line);
+
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
   const lines = changes.filter(({ path }) => isReleased(path))
-    .reduce((sum, { added, removed }) => sum + added.length + removed.length, 0);
+    .reduce((sum, { added, removed }) => sum + [...added, ...removed].filter(isCode).length, 0);
   const show = shown(data);
   return [
     [hasPlan(data), "It is a high-risk change."],
@@ -29,7 +32,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [changes.some(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows),
       "It changes an existing test."],
     [buildFiles(changes.filter((one) => !onlyCoversMore(one))).length > 0, "It changes how the project is built."],
-    [lines > oneDecision.codeLines, `It changes ${lines} lines outside the tests.`],
+    [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
