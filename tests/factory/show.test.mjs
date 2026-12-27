@@ -45,6 +45,16 @@ test("what the tester answers can be shown", () => {
   assert.match(problemWithTry({ checks, wrong: [{ ...wrong, picture: "", steps: " " }] }, {}),
     /how to see this: It is cut/);
   assert.match(problemWithTry({ checks, wrong: [] }, {}), /does not say what is wrong with this: The page\./);
+  const told = (found, more) => problemWithTry({ checks: [{ what: "It", result: "right" }], wrong: [], ...more,
+    expected: found }, {}, ["It is kept."]);
+  const found = { holds: false, how: "ran", why: "Gone." };
+  // What was expected is a check of its own.
+  assert.equal(problemWithTry({ checks: [], wrong: [], expected: [{ ...found, holds: true }] }, {}, ["It is kept."]),
+    undefined);
+  assert.match(told([]), /has 0 answers for the 1 things expected/);
+  assert.match(told([{ ...found, why: " " }]), /does not say what you saw for this one: It is kept\./);
+  assert.match(told([found]), /which was expected: It is kept\./);
+  assert.equal(told([{ ...found, how: "notChecked" }]), undefined);
   const { pattern } = TRY_ANSWER.properties.wrong.items.properties.picture;
   const longest = `tried-${"a".repeat(30)}.png`;
   assert.ok(new RegExp(pattern).test(longest) && PICTURE.test(longest));

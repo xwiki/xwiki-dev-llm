@@ -1,6 +1,7 @@
 // The Triage stage: what is known about an issue before any session, what the session is asked, and the verdict.
 // Whatever a script can check is decided here, not by the session.
 import { CLOSING, ISSUE_FIELDS, RESOLVE } from "./issue-fields.mjs";
+import { EXPECTED } from "./expected.mjs";
 import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
@@ -25,6 +26,7 @@ export const TRIAGE_ANSWER = object({
   affected: brief,
   fix: brief,
   proof: brief,
+  expected: EXPECTED,
   watchOut: { type: "array", items: brief, maxItems: 3 },
   stillApplies: object({ answer: yesNo, evidence: text }),
   agreement: object({ recommended: yesNo, why: brief, link: text }),

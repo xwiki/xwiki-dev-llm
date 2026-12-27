@@ -19,6 +19,7 @@ import {
 import { alreadyReported } from "./known-issues.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
+import { expectedOf, problemWithExpected } from "./expected.mjs";
 import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import {
@@ -329,8 +330,10 @@ async function askTriageSession({ term, record, config, name, issue, project, me
   const result = await stageSession({
     term, record, config, id: "triage", label: talking ? "Discussion" : "Triage", name, prompt, schema: TRIAGE_ANSWER,
     tools: READ_TOOLS, from, quiet: talking,
-    check: ({ closing, reply, work, tier }) => {
+    check: (answer) => {
+      const { closing, reply, work, tier } = answer;
       const problem = problemWithResolving(closing, project, me) ?? problemWithWork(work, tier)
+        ?? problemWithExpected(answer)
         ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined);
       return problem && { problem };
     },
@@ -777,7 +780,7 @@ async function critique({ term, record, config }, outside) {
       testsOfTheBug: proof.answer.tests, failuresBeforeTheFix: proof.checked.failures, checks: checked.checks,
       ...await mistakeOf(record),
     },
-    operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
+    expected: expectedOf(data), operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     ...before ? {
       earlier: { findings: reviewer.findings, covered: reviewer.covered, authorSays: fixed.replies ?? [] },
       changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
@@ -790,7 +793,7 @@ async function critique({ term, record, config }, outside) {
     const result = await stageSession({
       term, record, config, id: "review", label: "Review", name, prompt, schema: REVIEW_ANSWER, tools: READ_TOOLS,
       check: (answer) => {
-        const problem = answer.outcome === "done" ? problemWithReview(answer) : undefined;
+        const problem = answer.outcome === "done" ? problemWithReview(answer, expectedOf(data)) : undefined;
         return problem && { problem };
       },
     }, outside);
@@ -798,6 +801,7 @@ async function critique({ term, record, config }, outside) {
     reviewer.rounds += 1;
     reviewer.proof = result.answer.proof;
     reviewer.covered = result.answer.covered;
+    reviewer.expected = result.answer.expected;
     reviewer.last = `reviewed-${data.stages.review.attempts}.patch`;
     await writeFile(record.path(reviewer.last), patch);
     return { ...result, added: addFindings(reviewer.findings, result.answer).map(({ number }) => number) };
@@ -1287,10 +1291,11 @@ async function tryFix({ term, record, config, name, of, fix, issue, sites }, out
     await outside.hideCode(name);
     result = await stageSession({
       term, record, config, id: "try", label: "Manual test", name, schema: TRY_ANSWER, tools: READ_TOOLS,
-      prompt: await tryPrompt({ issue, fix: data.stages.fix.result.answer, sites, earlier }),
+      prompt: await tryPrompt({ issue, fix: data.stages.fix.result.answer, expected: expectedOf(data), sites,
+        earlier }),
       check: async (answer) => {
         const pictures = await outside.takePictures(name, picturesTried(answer));
-        const problem = problemWithTry(answer, pictures);
+        const problem = problemWithTry(answer, pictures, expectedOf(data));
         if (problem) return { problem };
         await keepPictures(record.path("tried"), pictures);
         return undefined;

@@ -151,6 +151,14 @@ await loadTrackers();
     const { views = [], looks: { wrong } = { wrong: [] }, notThere = [] } = state.shown ?? {};
     return views.length + wrong.length + notThere.length > 0;
   };
+  /** What was expected before the fix was written, each with whether it is so. How it is known opens under it. */
+  function expected() {
+    const MARKS = { right: "✓", wrong: "✕", unknown: "?" };
+    return state.expected.length > 0 && el("ul", state.expected.map(({ what, mark, how, why }) => {
+      const line = el("summary", [el("b", MARKS[mark], mark), el("span", what), el("small", how)]);
+      return el("li", [why ? el("details", [line, el("p", why)]) : el("div", [line])]);
+    }), "expected");
+  }
   const watchOut = (texts) => texts?.length > 0 ? part("Watch out", list(texts)) : [];
   const duration = (ms) => {
     const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -457,6 +465,7 @@ await loadTrackers();
         picture(answer.picture), ...explain("Why it happens", answer.cause),
         ...explain("Who is affected", answer.affected),
         ...explain((refused && "What to do") || `The planned ${answer.work === "test" ? "test" : "fix"}`, answer.fix),
+        ...answer.expected?.length > 0 ? part("What must be true once it is done", list(answer.expected)) : [],
         ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
           el("p", answer.agreement.why), el("p", answer.agreement.link)) : [],
         ...watchOut(answer.watchOut),
@@ -527,7 +536,7 @@ await loadTrackers();
       return answer && [
         el("h2", once ? `Merge this ${onlyTests() ? "test" : "fix"} once its checks pass?`
           : `Is this ${onlyTests() ? "test" : "fix"} right?`),
-        el("p", answer.effect, "lead"),
+        el("p", answer.effect, "lead"), expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)],
