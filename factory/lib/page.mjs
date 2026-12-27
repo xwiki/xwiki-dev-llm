@@ -23,6 +23,7 @@ const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/j
   "care.js": ["care.js", "text/javascript"], "waiting.js": ["waiting.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
+  "compare.js": ["compare.js", "text/javascript"], "diff.js": ["diff.js", "text/javascript"],
   "page.css": ["page.css", "text/css"],
   // The page and the factory must agree on what a test is.
   "paths.mjs": ["../lib/paths.mjs", "text/javascript"] };
@@ -324,13 +325,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       },
       line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
       /**
-       * `view` is the step whose content goes with the question, `main` the answer that stands out, `texts` what the
-       * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `write.choice` is the answer
-       * that comes with a message, which `write.take` gets. Once `ready` resolves, there is no
-       * need to ask any more, and no answer.
+       * `view` is the step whose content goes with the question, `main` the answer that stands out, `beside` those that
+       * only help to look at the code, `texts` what the operator can edit in `fields`: `apply` gets it as they left it,
+       * before the answer. `write.choice` is the answer that comes with a message, which `write.take` gets. Once
+       * `ready` resolves, there is no need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, texts, fields, files, apply, write, ready } = {}) =>
-        wait(title, { choices, view, main, texts, fields, files, write: write?.choice },
+      ask: (title, choices, { view, main, beside, texts, fields, files, apply, write, ready } = {}) =>
+        wait(title, { choices, view, main, beside, texts, fields, files, write: write?.choice },
           { apply, take: write?.take, ready }),
       tell,
       pause,
