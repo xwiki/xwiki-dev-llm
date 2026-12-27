@@ -4,7 +4,7 @@ import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
   buildFiles, comparePatches, limitPatch, openCopy, openEditor, readComments, readEdits, showDiff,
@@ -64,16 +64,19 @@ test("comments, corrections and new files are seen, whatever is staged; an edito
 });
 
 test("a test class that only gets more tests is told from one whose older tests change", async () => {
-  const path = "a/src/test/java/ATest.java";
+  let path = "a/src/test/java/ATest.java";
   const method = (name, ...body) => ["    @Test", `    void ${name}()`, "    {", ...body, "    }"];
   const type = (...members) => `${["class ATest", "{", "    private int a;", "", ...members, "}"].join("\n")}\n`;
   const write = (text) => {
-    mkdirSync(join(checkout, "a/src/test/java"), { recursive: true });
+    mkdirSync(join(checkout, dirname(path)), { recursive: true });
     writeFileSync(join(checkout, path), text);
   };
-  write(type(...method("one", "        a();", "", "        b();"), "", ...method("two", "        c();")));
-  git(checkout, "add", path);
-  git(checkout, "commit", "-qm", "test");
+  const commit = () => {
+    write(type(...method("one", "        a();", "", "        b();"), "", ...method("two", "        c();")));
+    git(checkout, "add", path);
+    git(checkout, "commit", "-qm", "test");
+  };
+  commit();
   const grows = async (text) => {
     write(text);
     const patch = git(checkout, "diff", "--", path);
@@ -88,6 +91,17 @@ test("a test class that only gets more tests is told from one whose older tests 
   assert.equal(await grows(type(...one, "", ...method("two", "        c();", "        d();"), "", ...three)), false);
   assert.equal(await grows(type("    @Disabled", ...one, "", ...two)), false);
   assert.equal(await grows(type(...one, "", ...three)), false);
+  // A new method that runs around the older ones.
+  for (const annotation of ["@BeforeEach", "@AfterAll", "@Override"]) {
+    const around = [`    ${annotation}`, ...three.slice(1)];
+    assert.equal(await grows(type(...one, "", ...two, "", ...around)), false, annotation);
+  }
+  path = "a-test/a-test-pageobjects/src/main/java/APage.java";
+  commit();
+  assert.equal(await grows(type(...one, "", ...two, "", ...three)), true);
+  path = "a/src/main/java/A.java";
+  commit();
+  assert.equal(await grows(type(...one, "", ...two, "", ...three)), false);
 });
 
 test("JavaScript tests that are only added are told from a change that can reach the older ones", async () => {
