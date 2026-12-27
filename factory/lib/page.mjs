@@ -178,6 +178,14 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     if (record && Number.isFinite(ms)) countTime(record.data, ms, MAX_ATTENTION_MS);
   };
 
+  /** Nothing is asked any more. */
+  const goOn = () => {
+    question = undefined;
+    answered = undefined;
+    notes = [];
+    phase = { text: "Going on…", since: Date.now() };
+  };
+
   /** Takes an answer from the browser. Resolves to whether it was one to what is asked now. */
   const answer = async ({ id, choice, text, values, attention }) => {
     attend(attention);
@@ -195,10 +203,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       if (typeof text !== "string" || !text.trim()) return false;
       take(text.trim());
     }
-    question = undefined;
-    answered = undefined;
-    notes = [];
-    phase = { text: "Going on…", since: Date.now() };
+    goOn();
     // The browser needs no wait for what follows.
     (async () => {
       if (values && apply) await apply(values);
@@ -213,13 +218,21 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     notes.push({ kind, text: plain(text, 3000).trim(), label });
     changed();
   };
-  const wait = async (title, asked, { apply, take } = {}) => {
-    question = { id: randomUUID(), title, ...asked };
+  const wait = async (title, asked, { apply, take, ready } = {}) => {
+    const id = randomUUID();
+    question = { id, title, ...asked };
     const reply = new Promise((resolve, reject) => {
       answered = { resolve, reject, apply, take };
     });
     changed();
     log(`Waiting for you in the browser: ${title.trim()}`);
+    ready?.then(() => {
+      if (question?.id !== id) return;
+      const { resolve } = answered;
+      goOn();
+      changed();
+      resolve();
+    });
     await tell(title.trim());
     return reply;
   };
@@ -312,10 +325,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       /**
        * `view` is the step whose content goes with the question, `main` the answer that stands out, `texts` what the
        * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `write.choice` is the answer
-       * that comes with a message, which `write.take` gets.
+       * that comes with a message, which `write.take` gets. Once `ready` resolves, there is no
+       * need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, texts, fields, apply, write } = {}) =>
-        wait(title, { choices, view, main, texts, fields, write: write?.choice }, { apply, take: write?.take }),
+      ask: (title, choices, { view, main, texts, fields, apply, write, ready } = {}) =>
+        wait(title, { choices, view, main, texts, fields, write: write?.choice }, { apply, take: write?.take, ready }),
       tell,
       pause,
     },

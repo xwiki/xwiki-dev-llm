@@ -123,6 +123,24 @@ test("the runs that were kept go on where they were, and none works before the o
     ["BLOG-2: go on with Reproduce?", "not now", "Op", false]);
 });
 
+test("one answer lets all the runs that were kept go on, but for one that the operator stopped", async () => {
+  for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) {
+    keep(key, { stages: { triage: TRIAGED }, outcome: { state: "accepted" } });
+  }
+  await open();
+  await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 waiting");
+  const asked = async (key) => (await first("state", (state) => state.question, key)).question.id;
+  await post("answer", { run: "BLOG-3", id: await asked("BLOG-3"), choice: "q" });
+  await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 stopped");
+  await post("answer", { run: "BLOG-1", id: await asked("BLOG-1"), choice: "a" });
+  // Either one can be the first to get its turn.
+  await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "queued,running,stopped");
+  // Their files are not there, so both stop once they have had their turn.
+  await board("BLOG-1 stopped, BLOG-2 stopped, BLOG-3 stopped");
+  assert.deepEqual(["BLOG-1", "BLOG-2", "BLOG-3"].map((key) => saved(key).answers?.map(({ answer }) => answer)),
+    [["go on with all the issues that wait for this"], undefined, ["not now"]]);
+});
+
 test("issues are started from the page, and work one after the other", async () => {
   await open();
   assert.equal(await (await post("start", { key: "nothing" })).text(), "Not an issue key: NOTHING");

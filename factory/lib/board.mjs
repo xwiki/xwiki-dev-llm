@@ -192,6 +192,10 @@ export async function openBoard(options = {}, outside = world) {
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
       notes: over ? await notesOf(root, key) : [] }) });
+  const careful = {};
+  careful.all = new Promise((resolve) => {
+    careful.goAll = resolve;
+  });
   for (const key of await keptRuns(root)) {
     const page = pages.open(key);
     try {
@@ -203,7 +207,7 @@ export async function openBoard(options = {}, outside = world) {
       } else if (record.data.respond?.stopped) {
         page.end("You stopped watching the pull request.");
         offerMore(page);
-      } else go(key, { careful: true });
+      } else go(key, { careful });
     } catch (error) {
       // One that cannot be read does not hide the others.
       stop(page, error);

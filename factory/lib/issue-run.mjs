@@ -2203,10 +2203,11 @@ export async function setAside(key, say, outside = world) {
 
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. With `careful`, it asks before the
- * first work that costs something, unless the operator has answered it before that. Resolves to the exit code: 0 when
+ * first work that costs something, unless the operator has answered it before that. Its `all` resolves once they let
+ * all such runs go on, which `goAll()` says. Resolves to the exit code: 0 when
  * the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator.
  */
-export async function runIssue(key, given, { restart = false, careful = false, proposed } = {},
+export async function runIssue(key, given, { restart = false, careful, proposed } = {},
   outer = world) {
   checkKey(key);
   const end = await withLock(async () => {
@@ -2238,8 +2239,22 @@ export async function runIssue(key, given, { restart = false, careful = false, p
       agreed = true;
     };
     const term = keepingAnswers(given, record, { onAnswer: agree });
-    const outside = { ...outer, mayWork: async (label) => agreed
-      || await term.ask(`${key}: go on with ${label}?`, { g: "go on", q: "not now" }) === "g" };
+    const mayWork = async (label) => {
+      if (agreed) return true;
+      term.say("The factory was started again while this issue was under way. It goes on where it was.");
+      const question = `${key}: go on with ${label}?`;
+      const choice = await term.ask(question,
+        { g: "go on", a: "go on with all the issues that wait for this", q: "not now" },
+        { ready: careful.all });
+      if (choice === "a") careful.goAll();
+      if (choice === undefined) {
+        // Their one answer is in the record of the issue where they gave it.
+        agree();
+        delete data.waiting[question];
+      }
+      return choice !== "q";
+    };
+    const outside = { ...outer, mayWork };
     const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
