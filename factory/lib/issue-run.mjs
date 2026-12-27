@@ -211,7 +211,7 @@ export const world = {
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
-  mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain,
+  mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain: inClone(moveToMain),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
