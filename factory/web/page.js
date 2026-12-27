@@ -168,6 +168,51 @@ await loadTrackers();
       state.url && views.length > 0
         && el("p", state.notUploaded ?? "The pull request keeps the screenshots it was opened with."));
   }
+  let sitesPart;
+  let sitesDrawn;
+  /** What opens an XWiki without the fix and one with it, for the operator to use. */
+  function sites() {
+    sitesPart = el("div");
+    sitesDrawn = undefined;
+    drawSites();
+    return [sitesPart];
+  }
+  function drawSites() {
+    const key = JSON.stringify([state.key, state.sites, state.shown, state.after]);
+    if (!sitesPart || key === sitesDrawn) return;
+    sitesDrawn = key;
+    sitesPart.replaceChildren(...sitesNow());
+  }
+  function sitesNow() {
+    // Not when there is nothing to see in XWiki, nor once it is merged.
+    if (!state.sites || !state.shown || state.after) return [];
+    const { state: at, sites: addresses, until, problem } = state.sites;
+    const send = (text, body, main) => {
+      const node = el("button", text, main ? "main" : "");
+      node.type = "button";
+      node.addEventListener("click", () => {
+        node.disabled = true;
+        fetch("sites", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ run: state.key, ...body }) });
+      });
+      return node;
+    };
+    const site = (of, text) => {
+      const node = el("a", text, "button");
+      Object.assign(node, { href: addresses[of], target: "_blank", rel: "noreferrer" });
+      return node;
+    };
+    const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const shows = {
+      starting: () => [el("p", "Building XWiki without the fix and with it. It takes some minutes…"),
+        el("div", [send("Stop", { stop: true })], "actions")],
+      open: () => [el("div", [site("before", `Without the ${thing()}`), site("after", `With the ${thing()}`),
+        send("Close them", { stop: true })], "actions"),
+      el("p", `You are logged in as \`Admin\`, with the password \`admin\`. They close at ${time(until)}.`)],
+      failed: () => [el("p", `They could not be opened: ${problem}`), el("div", [send("Try again")], "actions")],
+    }[at] ?? (() => [el("div", [send(`Open XWiki without the ${thing()} and with it`)], "actions")]);
+    return part("Try it yourself", ...shows());
+  }
   const oldLooks = () => {
     const { old = [] } = state.shown?.looks ?? {};
     return old.length > 0 ? [el("p", "Looks wrong without the fix too, so not corrected:"), list(old)] : [];
@@ -638,7 +683,8 @@ await loadTrackers();
         `${state.proof.matches ? `The test shows ${
           onlyTests() ? "what the issue asks for" : "the reported bug"}.` : "It doubts the test."} ${state.proof.why}`),
     ],
-    show: (result) => result && [el("h2", `The ${thing()} in XWiki`), ...pictures(), ...oldLooks(), ...tried(),
+    show: (result) => result && [el("h2", `The ${thing()} in XWiki`), ...pictures(), ...sites(), ...oldLooks(),
+      ...tried(),
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     decision: () => {
@@ -658,7 +704,7 @@ await loadTrackers();
           : [],
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)],
         answer.watchOut.length > 0 && el("div", [el("b", "Watch out"), list(answer.watchOut)], "careful"),
-        ...evidence(checked, asSeen),
+        ...evidence(checked, asSeen), ...sites(),
         ...part("The change", el("p", answer.change), toRead, diff("fix.patch", toRead),
           el("div", [], "actions beside")),
         ...part("More", answer.background && folded("Background", ...explain("", answer.background).slice(1)),
@@ -835,7 +881,8 @@ await loadTrackers();
     const asked = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
       corrected, after, talk, triageTalk]);
-    if (key === drawn) return;
+    // They open while the operator reads or writes: only their own part is drawn again.
+    if (key === drawn) return drawSites();
     drawn = key;
     $("status").textContent = ended?.text ?? "";
     const view = $("view");

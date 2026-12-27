@@ -33,6 +33,8 @@ nav .running span { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { nav .running span { animation: none; } }
 button.main { background: var(--main); color: var(--on); border-color: var(--main); font-weight: 600; }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px;
+  border: 1px solid var(--main); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
 #offer:empty, #lost:empty, #problem:empty { display: none; }
 #lost { margin: 0; padding: 12px 24px; max-width: none; }

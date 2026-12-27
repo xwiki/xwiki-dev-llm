@@ -111,15 +111,17 @@ test("the session is told of the defects that the author of the fix supposes, to
 });
 
 /** Plays the steps of the set-up: `results` holds what each one gives, by its first argument. */
-function sites(results = {}, repository = "xwiki-contrib/application-blog", large = undefined) {
+function sites(results = {}, repository = "xwiki-contrib/application-blog", large = undefined, built = undefined) {
   const steps = [];
   const runner = async (program, args) => {
+    if (args.includes("cp")) steps.push(args.slice(args.indexOf("cp")).join(" "));
+    if (args.includes("cp")) return { code: 0, stderr: "", stdout: "" };
     const [step, ...rest] = args.slice(args.indexOf("factory") + 1);
     steps.push([step, ...rest].join(" "));
     const stdout = step === "version" ? "14.10.20\n" : "";
     return { code: 0, stderr: "", ...results[step], stdout: Buffer.from(results[step]?.stdout ?? stdout) };
   };
-  return { steps, start: (patch = Buffer.from("fix")) => startSites("box", patch, repository, large, runner) };
+  return { steps, start: (patch = Buffer.from("fix")) => startSites("box", patch, repository, { large, built }, runner) };
 }
 
 test("the fix is put on the code between the two builds, and each XWiki gets its own", async () => {
@@ -130,6 +132,13 @@ test("the fix is put on the code between the two builds, and each XWiki gets its
   assert.ok(at(`build ${project} before`) < at(project) && at(project) < at(`build ${project} after`));
   assert.ok(at("xwiki 14.10.20") > 0);
   assert.deepEqual(steps.slice(-3), ["serve 8080 8081", "install before 8080", "install after 8081"]);
+});
+
+test("what was built before is not built again", async () => {
+  const { steps, start } = sites({}, undefined, undefined, "/runs/built.tar");
+  await start();
+  assert.deepEqual(steps.filter((step) => /^(build|cp|take)/.test(step)),
+    ["cp /runs/built.tar box:/home/agent/built.tar", "take /home/agent/built.tar"]);
 });
 
 test("without a fix, there is one XWiki, with the code as it is", async () => {
