@@ -101,8 +101,9 @@ await loadTrackers();
     const bad = test.checks.filter(({ result }) => result !== "right");
     const good = test.checks.filter(({ result }) => result === "right");
     const old = test.wrong.length >= bad.length && test.wrong.every(({ cause }) => cause === "before");
-    const result = bad.length === 0 ? "all right" : `${bad.length} wrong${old ? " (also without the fix)" : ""}`;
-    const mark = bad.length > 0 ? "" : "✓ ";
+    const right = old ? "nothing wrong because of the fix" : `${bad.length} wrong`;
+    const result = bad.length === 0 ? "all right" : right;
+    const mark = bad.length > 0 && !old ? "" : "✓ ";
     const because = (wanted, says) => test.wrong.filter(({ cause }) => cause === wanted)
       .map(({ title, what, steps, picture: file }) => {
         const node = el("details", [el("summary", `${says}: ${title}`), el("p", what), el("p", "To see it:"),

@@ -951,7 +951,7 @@ async function showFix(term, record, { answer, checked }) {
     const open = openFindings(reviewer.findings);
     term.say(open.length > 0 ? "\n  The reviewer suggests (not done)" : "\n  The reviewer has nothing left to say.");
     for (const finding of open) term.item(`${describeFinding(finding)} ${finding.why ?? ""}`.trim());
-    const covered = coverage(reviewer);
+    const covered = coverage(reviewer, tried);
     if (covered.length > 0) term.say("\n  What was checked");
     for (const { name, how, why } of covered) term.item(`${name}: ${how}. ${why}`);
   }
