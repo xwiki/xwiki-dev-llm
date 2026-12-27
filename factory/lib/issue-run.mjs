@@ -99,6 +99,8 @@ const WATCH_MS = 60_000;
 const QUIET_MS = 300_000;
 /** How long to leave GitHub alone when it refuses more requests. */
 const LIMITED_MS = 600_000;
+// How long GitHub can take to show a commit. After that, someone took it back.
+const LATE_MS = 1_800_000;
 /** How often a red build is read before Claude looks at it without its log: half an hour, for a server that is off. */
 const MAX_UNREAD = 30;
 
@@ -260,16 +262,33 @@ function printReply({ term, record }, of, { text, files }, at) {
   for (const file of files) term.item(record.path(folderOf(of, at), file));
 }
 
-/** The issue as it is now, and why the factory may not work on it any more, if so. */
-async function readFacts(record, outside) {
+/**
+ * Who the operator is in the tracker, as `me`: known, or asked when `issue` is assigned to someone and nothing else
+ * refuses it. `waits` is true without an answer.
+ */
+async function whoIsOperator({ term, record: { data } }, { issue, pullRequests, me }, outside) {
+  if (me || !issue?.assignee || refusalFromFacts(issue, pullRequests, issue.assignee)) return { me };
+  const choice = await term.ask(`${data.key}: it is assigned to ${oneLine(issue.assignee)}. Is that you?`,
+    { y: "yes, remember it", n: "no" });
+  if (choice === "y") await outside.keepTrackerUser(data.key, issue.assignee);
+  return { me: choice === "y" ? issue.assignee : undefined, waits: choice === undefined };
+}
+
+/**
+ * The issue as it is now, and why the factory may not work on it any more, if so. With `term`, the operator is asked
+ * whether someone it is assigned to is them, and `waits` is true without an answer.
+ */
+async function readFacts({ term, record }, outside) {
   const { data } = record;
   const issue = await outside.readIssue(data.key);
   const before = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const pullRequests = (await outside.openPullRequests(data.key, data.repository))
     // A run stopped while it opened its own finds it there.
     .filter(({ branch }) => !data.publish?.commit || branch !== data.key);
-  return { issue, refusal: refusalFromFacts(issue, pullRequests,
-    await outside.trackerUser(data.key) ?? before.assignee) };
+  const known = await outside.trackerUser(data.key) ?? before.assignee;
+  const { me, waits } = term ? await whoIsOperator({ term, record }, { issue, pullRequests, me: known }, outside)
+    : { me: known };
+  return { issue, waits, refusal: refusalFromFacts(issue, pullRequests, me) };
 }
 
 async function triage({ term, record, config }, outside) {
@@ -277,17 +296,9 @@ async function triage({ term, record, config }, outside) {
   const repository = data.repository;
   const issue = await outside.readIssue(data.key);
   const pullRequests = issue ? await outside.openPullRequests(data.key, repository) : [];
-  let me = await outside.trackerUser(data.key);
-  // Asked only when nothing else refuses the issue.
-  if (issue?.assignee && !me && !refusalFromFacts(issue, pullRequests, issue.assignee)) {
-    const choice = await term.ask(`${data.key}: it is assigned to ${oneLine(issue.assignee)}. Is that you?`,
-      { y: "yes, remember it", n: "no" });
-    if (choice === undefined) return { stopped: "It waits for your answer about who has the issue.", asked: true };
-    if (choice === "y") {
-      me = issue.assignee;
-      await outside.keepTrackerUser(data.key, me);
-    }
-  }
+  const { me, waits } = await whoIsOperator({ term, record },
+    { issue, pullRequests, me: await outside.trackerUser(data.key) }, outside);
+  if (waits) return { stopped: "It waits for your answer about who has the issue.", asked: true };
   const refusal = refusalFromFacts(issue, pullRequests, me);
   if (refusal) return { refusal };
   data.title = issue.title;
@@ -981,7 +992,8 @@ async function decideOnce({ term, record, config, talk }, outside) {
     }
     if (choice === "a") {
       // Days can pass before the operator answers.
-      const { refusal: now } = await readFacts(record, outside);
+      const { refusal: now, waits } = await readFacts({ term, record }, outside);
+      if (waits) return 3;
       if (now) {
         term.say(`\nThe factory cannot take it any more. ${now}`);
         data.outcome = { state: "refused", by: "factory", reason: now };
@@ -995,7 +1007,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
     if (data.outcome.state === "accepted") await assign({ term, record }, outside);
   }
   // What the operator has not seen yet is shown to them with the fix.
-  if (data.outcome.by === "factory") return undefined;
+  if (data.outcome.state === "accepted" && data.outcome.by === "factory") return undefined;
   if (data.outcome.state === "accepted") return correctFields({ term, record, talk }, outside);
   term.say(`\n${data.key} is refused.`);
   return 0;
@@ -1315,7 +1327,7 @@ async function publish({ term, record, config }, outside) {
   }
   term.step("Publish: checking that nothing changed since…");
   // Days can pass before the operator answers.
-  const { issue, refusal } = await readFacts(record, outside);
+  const { issue, refusal } = await readFacts({ record }, outside);
   if (refusal) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
@@ -1334,7 +1346,7 @@ async function publish({ term, record, config }, outside) {
   if (await correctFields({ term, record, agreed }, outside) === 3) return "later";
   if (!await writeUp({ term, record, config }, outside)) return "later";
   return askPublish({ term, record, repository, agreed,
-    refuse: async () => (await readFacts(record, outside)).refusal }, outside);
+    refuse: async () => (await readFacts({ record }, outside)).refusal }, outside);
 }
 
 /**
@@ -1624,6 +1636,7 @@ async function watch({ term, record, config }, outside) {
     term.step(text);
     if (tell) await term.tell(`${data.key}: ${tell}`);
   };
+  let lateSince;
   for (;;) {
     let pull;
     let wait = WATCH_MS;
@@ -1655,7 +1668,9 @@ async function watch({ term, record, config }, outside) {
         return at === "merged" ? closeOut({ term, record, config }, outside) : 0;
       }
       // GitHub can still give the commit before the one that was just sent.
-      const late = published.commits.slice(0, -1).includes(head);
+      const behind = published.commits.slice(0, -1).includes(head);
+      lateSince = behind ? lateSince ?? outside.now() : undefined;
+      const late = behind && outside.now() - lateSince < LATE_MS;
       if (!late && head !== published.commits.at(-1)) {
         term.say(`\nSomeone else changed the branch of ${published.url}. The factory leaves it to you from here.`);
         await term.tell(`${data.key}: someone else changed the branch of the pull request`);
@@ -2138,9 +2153,12 @@ async function closeOut({ term, record, config }, outside) {
         const since = Date.parse(branch.at ?? after.merge.at);
         branch.verdict = await outside.checkBranch({ repository, branch: branch.name, commit: branch.commit, since,
           expected, after: branch.skipped });
-        // After a red build that had the fix, the operator chose to wait for another one.
-        if (branch.verdict.state === "pending" && !branch.skipped && outside.now() - since > BUILD_WAIT_MS) {
-          branch.verdict.state = "none";
+        if (branch.verdict.state === "pending" && outside.now() - (branch.waitsFrom ?? since) > BUILD_WAIT_MS) {
+          // After a red build that had the fix, only the operator can say that no other one is worth waiting for.
+          if (branch.skipped) {
+            branch.waitsFrom = outside.now();
+            await term.tell(`${data.key}: still no other build of ${branch.name} on ci.xwiki.org after 48 hours`);
+          } else branch.verdict.state = "none";
         }
         await record.save();
         if (branch.verdict.state !== "red") continue;
@@ -2158,7 +2176,7 @@ async function closeOut({ term, record, config }, outside) {
           if (choice !== "wait") {
             add({ kind: choice, branch: branch.name, commits: commitsOn(after, branch), ci: { url, tests, summary } });
           }
-          branch.skipped = build;
+          Object.assign(branch, { skipped: build, waitsFrom: outside.now() });
           branch.verdict = { state: "pending" };
         }
         await record.save();

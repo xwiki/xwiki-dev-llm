@@ -2441,6 +2441,38 @@ test("an issue closed while its Triage waited is refused when the operator accep
   assert.equal(await go(), 0);
   assert.deepEqual(saved().outcome, { state: "refused", by: "factory", reason: "The issue is Closed." });
   assert.equal(seen.prompts.length, 0);
+  // Run again, it stays refused.
+  const again = play();
+  assert.equal(await again.go(), 0);
+  assert.equal(again.seen.prompts.length, 0);
+});
+
+test("an issue that the operator took while its Triage waited is theirs once they say so", async () => {
+  for (const [said, state] of [["y", "accepted"], ["n", "refused"], [undefined, undefined]]) {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    assert.equal(await play({ sessions: [{ answer: DONE }] }).go(), 3);
+    const { seen, go } = play({ answers: ["a", said], issue: { assignee: "vmassol" } });
+    await go();
+    assert.deepEqual([saved().outcome?.state, seen.me], [state, said === "y" ? "vmassol" : undefined]);
+  }
+});
+
+/** Makes `ms` pass each time the factory calls `name`. */
+function passing(outside, name, ms) {
+  const { now, [name]: before } = outside;
+  let passed = 0;
+  Object.assign(outside, { now: () => now() + passed, [name]: (...given) => {
+    passed += ms;
+    return before(...given);
+  } });
+}
+
+test("a branch taken back to an older commit of the factory is told after a while", async () => {
+  const { seen, outside, go } = accepted({ pulls: [{ checks: [JENKINS] }, { head: FIRST }, { head: FIRST }],
+    judged: [[decide("fix")]], reviews: ["a", "a"], publishes: ["p", "p"], patches: ["the fix", "better"] });
+  passing(outside, "readPullRequest", 3_600_000);
+  assert.equal(await go(), 3);
+  assert.ok(seen.told.some((text) => /someone else changed the branch/.test(text)));
 });
 
 test("a commit that GitHub does not show yet is waited for, and is not someone else's", async () => {
@@ -2462,15 +2494,17 @@ test("an issue that someone reopened is not closed again without asking", async 
   assert.deepEqual(seen.questions, [`${KEY}: update the issue in JIRA?`]);
 });
 
-test("a build that the operator waits for has no time limit, and holds the backports", async () => {
-  const { seen, go } = accepted({ says: ["w"], follows: [{}], pauses: [undefined, "q"],
+test("a build that the operator waits for holds the backports, and they are told when none comes", async () => {
+  const { seen, outside, go } = accepted({ says: ["w"], follows: [{}], pauses: [undefined, "q"],
     landings: [{ files: [], without: ["stable-1.x"], branches: [MASTER] }],
     closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
     pulls: [{ state: "merged",
       merge: { commit: "m1", base: "master", at: new Date(-49 * 3_600_000).toISOString() } }],
     builds: { master: [RED_MASTER, { state: "pending" }] } });
+  passing(outside, "checkBranch", 72 * 3_600_000);
   assert.equal(await go(), 3);
   assert.deepEqual([saved().after.branches[0].verdict.state, seen.picks.length], ["pending", 0]);
+  assert.ok(seen.told.some((text) => /still no other build of master/.test(text)));
 });
 
 test("a run that reached its cap goes on when the operator says so, its last steps included", async () => {
