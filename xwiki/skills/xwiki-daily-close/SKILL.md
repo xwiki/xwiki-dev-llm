@@ -1,12 +1,12 @@
 ---
 name: xwiki-daily-close
-description: "EXPLICIT INVOCATION ONLY. A developer's daily push to close work they already have open — their GitHub pull requests, their JIRA issues, their OpenProject work packages and the forum topics they started: finds what is ready or one step from done, ranks it with stats and trend, and offers each merge, issue close or forum conclusion for a yes. Use ONLY when named — `/xwiki-daily-close`, \"run my daily close\", optionally narrowed to gh, jira, op or forum. Do NOT use it for \"what PRs do I have open?\", \"is XWIKI-123 fixed?\" or any single-item question: answer those directly, or with xwiki-jira for an issue."
+description: "EXPLICIT INVOCATION ONLY. A developer's daily push to close work they already have open — their GitHub pull requests, their JIRA issues, their OpenProject work packages, the forum topics they started, and what others wait for them to answer: finds what is ready or one step from done, ranks it with stats and trend, and offers each merge, issue close or forum conclusion for a yes. Use ONLY when named — `/xwiki-daily-close`, \"run my daily close\", optionally narrowed to gh, jira, op or forum. Do NOT use it for \"what PRs do I have open?\", \"is XWIKI-123 fixed?\" or any single-item question: answer those directly, or with xwiki-jira for an issue."
 ---
 
 # Daily close
 
-Each day, move the developer's **already open** work towards done. Not new work, not triage of
-other people's backlog.
+Each day, move the developer's **already open** work towards done, and answer who waits for them.
+Not new work, not triage of other people's backlog.
 
 **Ask before each write, one at a time** — a merge, a close or a forum post is public and hard to
 take back, and "ready" is only the rules' opinion. The routine-PRs item is the one batch: the
@@ -63,7 +63,9 @@ By kind:
   merging it, or only acknowledge? Is each open review thread addressed, or what is left?
 - **Issue** marked ready: map each branch's `pomVersion` to its unreleased JIRA version for the Fix
   Versions. A bug missing from a maintained branch it affects is a backport to do: `close`.
-- **Forum topic**: the item's question defines the buckets; READY → `ready` with `solutionPost`,
+- **Asked elsewhere** (`asked`: a mention, a reply, another's proposal or vote without their answer):
+  `action` says what to answer; `not-close` when nothing is. The opinion or the vote is theirs: ask it.
+- **Forum topic** they started: the item's question defines the buckets; READY → `ready` with `solutionPost`,
   CLOSE-a/b/c → `close` with the action, NOT-CLOSE → `not-close`. Count votes given in words
   ("yes", "lgtm") — `votes` only sees `+1`/`-1`. For CLOSE-a, draft the conclusion in
   `runs/<date>-drafts/<topicId>.md`: the outcome and who voted, the decided points, next steps only
@@ -94,7 +96,7 @@ Walk both lists in order, your work first:
 | Post a forum conclusion | Show the draft, apply the developer's edits, post it with the discourse MCP, then `dc accept` it. |
 | Reply, or request a review | Draft it (with the attribution line), show it, post it. |
 
-A forum topic or reply outside this sweep (brainstorming, proposal, vote) is `xwiki-forum`'s.
+`xwiki-forum` drafts a new forum topic, and the reply to a proposal or vote of somebody else.
 
 **One item at a time.** Finish an item (its writes, the follow-ups they call for such as a doc page
 or a KB sync, then `dc done <itemId> <action>`, which the next report counts), report the outcome, and

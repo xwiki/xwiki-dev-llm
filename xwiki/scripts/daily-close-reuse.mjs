@@ -29,7 +29,8 @@ export const keysIn = (texts) => new Set(texts.flatMap((text) => text.match(/\b[
  * the versions it goes in change with each release.
  */
 export function reusableIssue(before, issue, touched) {
-  if (!before || !touched || touched.has(issue.key) || !["close", "not-close"].includes(before.cls)) return undefined;
+  if (!before || before.asked || !touched || touched.has(issue.key)) return undefined;
+  if (!["close", "not-close"].includes(before.cls)) return undefined;
   return before.lastActivity === issue.lastActivity ? { ...before, ...issue } : undefined;
 }
 

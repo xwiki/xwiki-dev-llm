@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Gathers a developer's open work — GitHub pull requests, JIRA issues, OpenProject work packages, forum
- * topics they started — applies the deterministic "how close is it to done" rules of the
+ * topics they started, and what others wait for them to answer (daily-close-asked.mjs) — applies the
+ * deterministic "how close is it to done" rules of the
  * xwiki-daily-close skill, and ranks what is worth closing today.
  *
  * The rules live here rather than in the skill's prose so that "ready" means the same thing every
@@ -37,6 +38,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { carryOver, remember } from "./daily-close-answers.mjs";
+import { askedSince, isOpenTopic, unanswered } from "./daily-close-asked.mjs";
 import { MOST_FOUND, keysIn, lastRunWith, reusableIssue, reusableTopic, sinceDay } from "./daily-close-reuse.mjs";
 import { workRoot } from "./state-dir.mjs";
 
@@ -53,7 +55,7 @@ const DEFAULT_BUDGET = 10;
 const DEFAULT_OTHERS_BUDGET = 5;
 // Accounts whose comments are not a human waiting for an answer.
 const BOTS = new Set(["claude", "sonarqubecloud", "socket-security", "renovate-bot", "renovate",
-  "dependabot", "github-actions", "codecov", "xwikiorg"]);
+  "dependabot", "github-actions", "codecov", "xwikiorg", "system", "discobot"]);
 
 const dir = join(workRoot(), "daily-close");
 const runsDir = join(dir, "runs");
@@ -257,8 +259,10 @@ function waitingOnOthers(me, author, participants, comments, reviews, lastCommit
 function collectGithub(me) {
   const owners = orgs().flatMap((o) => ["--owner", o]);
   const byUrl = new Map();
-  for (const [role, flag] of [["author", "--author"], ["review", "--review-requested"], ["assignee", "--assignee"]]) {
-    const found = gh(["search", "prs", flag, me, ...owners, "--state", "open", "--limit", "300",
+  for (const [role, flag] of [["author", "--author"], ["review", "--review-requested"], ["assignee", "--assignee"],
+    ["asked", "--mentions"], ["asked", "--commenter"]]) {
+    const recent = role === "asked" ? ["--updated", `>=${askedSince()}`] : [];
+    const found = gh(["search", "prs", flag, me, ...owners, "--state", "open", ...recent, "--limit", "300",
       "--json", "url"], { search: true });
     for (const { url } of found) {
       if (!byUrl.has(url)) byUrl.set(url, new Set());
@@ -279,19 +283,26 @@ async function buildGithubItems({ prs, keys, me }) {
       types.set(issue.key, issue.fields.issuetype.name);
     }
   }
-  return prs.map(({ pr, roles }) => {
+  return prs.flatMap(({ pr, roles }) => {
     const repo = pr.repository.nameWithOwner;
     const author = pr.author?.login ?? "ghost";
     // A GitHub App's login comes without its "[bot]" suffix here, so ask for the type instead.
     const app = pr.author?.__typename === "Bot";
-    const group = roles.has("author") ? "mine" : roles.has("review") ? "review"
+    // Neither theirs, nor to review, nor assigned: only what somebody asked them there counts.
+    const asked = roles.size === 1 && roles.has("asked");
+    const group = roles.has("author") ? "mine" : asked ? "asked" : roles.has("review") ? "review"
       : app || isBot(author) ? "routine" : "assigned";
     const comments = pr.comments.nodes.map((c) => ({ by: c.author?.login, at: c.createdAt, url: c.url, text: c.body.slice(0, 1500) }))
       .filter((c) => !isBot(c.by));
     const reviews = pr.latestReviews.nodes;
+    const question = asked ? unanswered([{ by: author, at: pr.createdAt, url: pr.url, text: pr.body?.slice(0, 1500) },
+      ...comments, ...reviews.map((r) => ({ by: r.author?.login, at: r.submittedAt, url: r.url, text: r.body }))]
+      // An approval without a text is an answer too. A review that is not sent yet has no date.
+      .filter(({ by, at, text }) => at && !isBot(by) && (text || by === me)), me, { answers: true }) : undefined;
+    if (asked && !question) return [];
     const myLast = latest(...comments.filter((c) => c.by === me).map((c) => c.at),
       ...reviews.filter((r) => r.author?.login === me).map((r) => r.submittedAt), author === me ? pr.createdAt : null);
-    const lastOther = comments.filter((c) => c.by !== me).at(-1) ?? null;
+    const lastOther = question ?? comments.filter((c) => c.by !== me).at(-1) ?? null;
     const lastCommit = pr.commits.nodes[0]?.commit;
     const issueKeys = pr.title.match(keyPattern) ?? [];
     const issueType = issueKeys.map((k) => types.get(k)).find(Boolean) ?? null;
@@ -318,13 +329,13 @@ async function buildGithubItems({ prs, keys, me }) {
       item.needsApproval = !soleCommitter(repo, me);
       if (!item.needsApproval) item.note = "no reviewer available: merging unreviewed";
     }
-    Object.assign(item, classifyPr(item));
+    Object.assign(item, asked ? { asked, cls: "close", blockers: [`answer ${question.by}`] } : classifyPr(item));
     item.questions = [];
     if (item.waitingOnYou && !item.stale) {
       item.questions.push({ ask: `Does ${lastOther.by}'s last comment ask something of ${me}, ask for the PR to be closed`
         + " instead of merged, or only acknowledge? Answer with the action it calls for.", evidence: lastOther });
     }
-    if (item.liveThreads.length && !item.stale) {
+    if (item.liveThreads.length && !item.stale && !asked) {
       item.questions.push({ ask: "For each open review thread: is it already addressed (a later commit or reply), or what"
         + " exactly is still to do?", evidence: item.liveThreads });
     }
@@ -420,6 +431,21 @@ async function collectJira(me, last) {
     },
     readUnreleased: async ({ project }) => (await jira(`/rest/api/2/project/${project}/versions`))
       .filter((v) => !v.released && !v.archived).map((v) => v.name),
+  });
+}
+
+/** The open issues of others where somebody asked something to the developer, who did not answer since. */
+async function collectAskedInJira(me) {
+  const issues = await jiraSearch(`comment ~ "${me}" AND updated >= ${askedSince()} AND resolution = Unresolved`
+    + ` AND (assignee is EMPTY OR assignee != "${me}")`, "summary,created,updated,comment");
+  return issues.flatMap(({ key, fields: f }) => {
+    const question = unanswered(f.comment.comments.map((c) => ({ by: c.author?.name, at: c.created,
+      text: c.body.slice(0, 1500) })), me);
+    if (!question) return [];
+    return [{ id: `jira:${key}`, kind: "issue", group: "jira-asked", asked: true, key, url: `${JIRA}/browse/${key}`,
+      title: `${key}: ${f.summary}`, created: question.at, lastActivity: f.updated, waitingOnYou: true, cls: "close",
+      blockers: [`answer ${question.by}`], questions: [{ ask: `Does this comment ask something of ${me}, or only`
+        + " name them? Answer with what it asks.", evidence: question }] }];
   });
 }
 
@@ -617,6 +643,46 @@ async function collectForum(me, last) {
   return items;
 }
 
+/** The proposals and votes of others that the developer did not answer, and the posts that wait for their answer. */
+async function collectAskedOnForum(me, last) {
+  const known = new Map((last?.items ?? []).map((item) => [item.id, item]));
+  const found = new Map();
+  for (const tag of ["proposal", "vote"]) {
+    for (const topic of (await forum(`/tag/${tag}.json?order=created`)).topic_list.topics) {
+      if (isOpenTopic(topic)) found.set(topic.id, tag);
+    }
+  }
+  // Only the developer's own key reads their notifications: 1 is a mention, 2 a reply.
+  if (forumHeaders()["Api-Key"]) {
+    for (const { notification_type: type, topic_id: id, created_at: at } of
+      (await forum("/notifications.json?limit=60")).notifications) {
+      if ([1, 2].includes(type) && id && at >= askedSince() && !found.has(id)) found.set(id, null);
+    }
+  }
+  const items = [];
+  for (const [id, tag] of found) {
+    const topic = await forum(`/t/${id}.json`);
+    const item = { id: `forum:${id}`, kind: "topic", group: "forum-asked", asked: true, url: `${FORUM}/t/${id}`,
+      title: topic.title, created: topic.created_at, lastActivity: topic.last_posted_at, postsCount: topic.posts_count,
+      questions: [] };
+    if (topic.accepted_answer || topic.closed || topic.archived) continue;
+    Object.assign(item, reusableTopic(known.get(item.id), item) ?? await readTopic(id));
+    if (item.posts[0].by === me) continue;
+    const question = unanswered(item.posts.filter(({ by }) => !isBot(by)), me);
+    if (question) {
+      Object.assign(item, { waitingOnYou: true, cls: "close", blockers: [`answer ${question.by}`] });
+      item.questions.push({ ask: `Does this post ask something of ${me}, or only acknowledge? Answer with what it`
+        + " asks.", evidence: question });
+    } else if (tag && !item.posts.some(({ by }) => by === me)) {
+      Object.assign(item, { cls: "close", blockers: [tag === "vote" ? "vote" : "say what you think of it"] });
+    } else {
+      continue;
+    }
+    items.push(item);
+  }
+  return items;
+}
+
 // ---- collect ---------------------------------------------------------------------------------
 
 async function collect(opts) {
@@ -634,11 +700,13 @@ async function collect(opts) {
     gh: [() => cfg.github ?? gh(["api", "user", "--jq", ".login"], { json: false }).trim(), null,
       async (me) => buildGithubItems(collectGithub(me))],
     jira: [async () => (process.env.JIRA_API_TOKEN ? (await jira("/rest/api/2/myself")).name : cfg.jira),
-      "no JIRA_API_TOKEN and no `jira` username in config", collectJira],
+      "no JIRA_API_TOKEN and no `jira` username in config",
+      async (me, last) => [...await collectJira(me, last), ...await collectAskedInJira(me)]],
     op: [async () => (process.env.OPENPROJECT_API_TOKEN ? (await op("/users/me")).login : undefined),
       "no OPENPROJECT_API_TOKEN", collectOpenProject],
     forum: [() => cfg.forum ?? process.env.DISCOURSE_API_USERNAME,
-      "no forum username: run `config forum=<username>`", collectForum],
+      "no forum username: run `config forum=<username>`",
+      async (me, last) => [...await collectForum(me, last), ...await collectAskedOnForum(me, last)]],
   };
   for (const [name, [identify, whySkipped, gather]] of Object.entries(categories)) {
     if (only && !only.has(name)) continue;
@@ -715,9 +783,11 @@ function units(items) {
   const parent = new Map(items.map((i) => [i.id, i.id]));
   const find = (x) => (parent.get(x) === x ? x : (parent.set(x, find(parent.get(x))), parent.get(x)));
   const join2 = (a, b) => parent.has(a) && parent.has(b) && parent.set(find(a), find(b));
+  // An answer to somebody is a unit of its own: joined to the developer's work, it would hold it back.
+  const joins = (i) => i.cls !== "stale" && !i.asked;
   // A key does not say which of the two issue trackers has it.
-  const live = (id) => items.find((i) => (i.id === id || i.id === id.replace(/^jira:/, "op:")) && i.cls !== "stale");
-  for (const i of items.filter((x) => x.cls !== "stale")) {
+  const live = (id) => items.find((i) => (i.id === id || i.id === id.replace(/^jira:/, "op:")) && joins(i));
+  for (const i of items.filter(joins)) {
     for (const id of [...(i.issueKeys ?? []).map((k) => `jira:${k}`), ...i.dependsOn ?? [], ...i.openPrs ?? [],
       ...i.links ?? []]) {
       const linked = live(id);
@@ -757,7 +827,7 @@ function units(items) {
       age: Math.max(...steps.map((m) => days(m.created))), routine: steps.every((m) => m.group === "routine"),
       // Whose work it is follows the first step: another person's PR to review is theirs, even when
       // merging it closes one of your issues.
-      theirs: lead.kind === "pr" && lead.group !== "mine",
+      theirs: Boolean(lead.asked) || (lead.kind === "pr" && lead.group !== "mine"),
     };
   });
 }
@@ -795,7 +865,7 @@ function stepOf(m) {
     : (m.blockers ?? []).join("; "))
     : m.kind === "issue" ? (m.cls === "ready" ? `close (on ${m.branches.map((b) => b.branch).join(", ")})`
       : (m.blockers ?? []).join("; "))
-      : m.cls);
+      : m.asked ? m.blockers.join("; ") : m.cls);
   const label = m.kind === "pr" ? `${m.repo.split("/")[1]}#${m.number}` : m.kind === "issue" ? m.key : `forum ${m.id.slice(6)}`;
   const notes = [m.note, m.judgedOn ? `judged ${m.judgedOn}` : null,
     m.outdatedThreads ? `${m.outdatedThreads} outdated thread(s) to resolve` : null].filter(Boolean);
