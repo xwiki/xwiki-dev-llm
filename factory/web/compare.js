@@ -221,43 +221,31 @@ export async function changeIn(images) {
 }
 
 /**
- * Shows in `box` what differs between two images that are in it, each in its figure: only that part of them, with a
- * button for the whole pictures, and one that puts them in the same place. They stay as they are when nothing differs,
- * or when they cannot be compared.
+ * Shows in `box` what differs between two images that are in it, each in its figure: only that part of them, side by
+ * side. Buttons show one of them alone, always in the same place, or the whole pictures. They stay as they are when
+ * nothing differs, or when they cannot be compared.
  */
 export async function compare(box, images) {
   const found = await difference(images).catch(() => undefined);
   if (!found) return;
   const { part, boxes } = found;
-  const canvases = images.map((image, side) => {
-    const canvas = canvasOf(image, part, boxes[side]);
-    (image.closest("a") ?? image).before(canvas);
-    return canvas;
-  });
+  images.forEach((image, side) => (image.closest("a") ?? image).before(canvasOf(image, part, boxes[side])));
   // Seeing both at once is worth smaller letters: one is above the other only in a narrow window.
   box.style.setProperty("--part", `${Math.round(part.width * 0.55)}px`);
   const modes = document.createElement("div");
   modes.className = "modes";
   const show = (mode) => {
-    box.classList.toggle("whole", mode === "whole");
-    box.classList.toggle("same-place", mode === "same");
+    box.className = `shots ${mode}`;
     for (const button of modes.children) button.setAttribute("aria-pressed", button.value === mode);
   };
-  for (const [mode, text] of [["part", "What differs"], ["same", "In the same place"], ["whole", "Whole pages"]]) {
+  const names = images.map((image) => image.closest("figure").querySelector("figcaption").textContent);
+  for (const [mode, text] of [["part", "Side by side"], ["before", names[0]], ["after", names[1]],
+    ["whole", "Whole pages"]]) {
     const button = document.createElement("button");
     Object.assign(button, { type: "button", value: mode, textContent: text });
     button.addEventListener("click", () => show(mode));
     modes.append(button);
   }
-  const slider = document.createElement("input");
-  Object.assign(slider, { type: "range", min: 0, max: 100, value: 50, className: "slider" });
-  slider.setAttribute("aria-label", "How much is shown without the fix");
-  const slide = () => {
-    canvases[1].style.clipPath = box.classList.contains("same-place") ? `inset(0 0 0 ${slider.value}%)` : "";
-  };
-  slider.addEventListener("input", slide);
-  modes.addEventListener("click", slide);
   box.before(modes);
-  box.after(slider);
   show("part");
 }

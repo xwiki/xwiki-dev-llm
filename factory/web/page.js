@@ -2,7 +2,7 @@
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
-import { filesOf, foldsOf, linesOf } from "./diff.js";
+import { filesOf, foldsOf, linesOf, placesIn } from "./diff.js";
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
 import { drawSpecs } from "./spec.js";
@@ -61,13 +61,13 @@ await loadTrackers();
   /** A table, or chains of steps. The session gives only its texts. */
   function picture({ kind, columns = [], rows = [] } = { kind: "none" }) {
     if (kind === "none" || rows.length === 0) return undefined;
-    if (kind === "steps") {
-      return el("div", rows.map(({ label, mark, cells }) => el("div", [el("b", label),
-        el("ol", cells.map((text) => el("li", text)), "chain")], mark)), "picture");
-    }
     // In a row that is wrong or right, only what the fix changes stands out.
     const marked = rows.filter((row) => row.mark !== "plain");
     const changes = (i) => marked.length < 2 || marked.some(({ cells }) => cells[i] !== marked[0].cells[i]);
+    if (kind === "steps") {
+      return el("div", rows.map(({ label, mark, cells }) => el("div", [el("b", label),
+        el("ol", cells.map((text, i) => el("li", text, changes(i) ? "" : "same")), "chain")], mark)), "picture");
+    }
     const header = (text, scope) => {
       const node = el("th", text);
       node.scope = scope;
@@ -189,6 +189,21 @@ await loadTrackers();
   };
 
   /** A file of a patch, which is drawn once opened. The name of a file says more than its folders. */
+  /** Where the reviewer says to look in the code, by the number that the list of the page gives. */
+  const places = () => (state.places ?? []).map((place, i) => ({ ...place, number: i + 1 }));
+  const placeId = (number) => `place-${number}`;
+  function goTo(number) {
+    const note = document.getElementById(placeId(number));
+    note.closest("details").open = true;
+    note.scrollIntoView({ block: "center" });
+  }
+  const placeButton = (text, number) => {
+    const node = el("button", text);
+    node.type = "button";
+    node.addEventListener("click", () => goTo(number));
+    return node;
+  };
+
   function changedFile({ path, name, module, added, removed, lines, test }) {
     const summary = el("summary", [el("span", name), el("span", `+${added}`, "plus"),
       el("span", `−${removed}`, "minus"), el("small", module)]);
@@ -202,6 +217,11 @@ await loadTrackers();
       }
       const shows = linesOf(lines).map(({ kind, parts }) =>
         el("span", parts.map(([text, changed]) => changed ? el("mark", text) : text), kind));
+      const noted = placesIn(lines, places().filter((place) => place.path === path)).map(({ at, number, why }) => {
+        const note = el("span", [el("b", String(number)), why], "place");
+        note.id = placeId(number);
+        return [shows[at], note];
+      });
       // The last one first: the places of the others stay right.
       for (const { from, to, what } of foldsOf(lines, path).reverse()) {
         const unfold = el("button", `${what}: ${to - from} lines`, "fold");
@@ -210,18 +230,40 @@ await loadTrackers();
         unfold.addEventListener("click", () => unfold.replaceWith(...hidden));
       }
       node.append(el("pre", shows));
+      for (const [line, note] of noted) line.before(note);
     };
     node.addEventListener("toggle", drawLines);
-    node.open = !test;
+    node.open = !test || places().some((place) => place.path === path);
+    drawLines();
     return node;
   }
 
   /** The patches read so far: they are still shown once the factory has stopped. */
   const patches = {};
 
-  function diff(name) {
+  /** The places to look at, in the order to read them. Each leads to its line. */
+  const guide = () => places().length > 0 && el("ol", places().map(({ number, path, why }) => {
+    const item = el("li", [placeButton(why, number), el("small", path.split("/").at(-1))]);
+    item.value = number;
+    return item;
+  }), "guide");
+  /** Leaves in the `list` only the places that are in the code: it may have changed since the reviewer read it. */
+  const keepFound = (list, code) => {
+    if (!list) return;
+    const noteOf = ({ value }) => code.querySelector(`#${placeId(value)}`);
+    for (const item of [...list.children]) if (!noteOf(item)) item.remove();
+    for (const item of list.children) {
+      const next = item.nextElementSibling;
+      if (next) noteOf(item).append(placeButton("Next", next.value));
+    }
+  };
+
+  function diff(name, list) {
     const box = el("div");
-    const show = (patch) => box.replaceChildren(...filesOf(patch, isTest).map(changedFile));
+    const show = (patch) => {
+      box.replaceChildren(...filesOf(patch, isTest).map(changedFile));
+      keepFound(list, box);
+    };
     const file = `${name}?run=${encodeURIComponent(state.key)}`;
     // What was read before is there at once: the page keeps its place.
     if (patches[file]) show(patches[file]);
@@ -573,6 +615,7 @@ await loadTrackers();
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
       const withPictures = seen();
+      const toRead = guide();
       // The pictures say it, so one line is enough for the rest.
       const asSeen = state.shown?.views?.length > 0 && state.expected.length > 0
         && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
@@ -585,7 +628,7 @@ await loadTrackers();
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)],
         answer.watchOut.length > 0 && el("div", [el("b", "Watch out"), list(answer.watchOut)], "careful"),
         ...evidence(checked, asSeen),
-        ...part("The change", el("p", answer.change), diff("fix.patch"),
+        ...part("The change", el("p", answer.change), toRead, diff("fix.patch", toRead),
           el("div", [], "actions beside")),
         ...part("More", answer.background && folded("Background", ...explain("", answer.background).slice(1)),
           withPictures && answer.picture?.rows?.length > 0 && folded("An example", picture(answer.picture)),

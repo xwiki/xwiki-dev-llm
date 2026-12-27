@@ -74,7 +74,7 @@ const CLEAN = { outcome: "done", problem: "", proof: { matches: true, why: "Same
   covered: Object.fromEntries(["behaviour", "tests", "security", "performance", "compatibility", "accessibility",
     "layout", "translations", "design", "conventions"].map((domain) =>
     [domain, { how: "read", why: "The code was read around the change." }])),
-  findings: [], needsAccess: [] };
+  findings: [], places: [], needsAccess: [] };
 const finding = (severity, title) => ({ severity, title, path: "a/C.xml", line: 3, detail: `About ${title}` });
 const GREEN = { checks: ["Build passes."], log: "maven" };
 
