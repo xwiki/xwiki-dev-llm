@@ -52,6 +52,14 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
     return a;
   };
 
+  /** What one click shows. It stays open when the page is drawn again. */
+  const folded = (id, name, content) => {
+    const node = el("details", [el("summary", name), ...content]);
+    node.id = id;
+    node.open = opened.has(id);
+    return node;
+  };
+
   /** What the operator can do with a finding, or what they did. */
   const decide = ({ started, kind, key, repository, stopped, ended }, one) => {
     if (!stopped && !ended) return [];
@@ -70,8 +78,9 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
     };
     const [whyLabel, why] = field("input", "Why drop it", "why");
     const [titleLabel, title] = field("input", `The issue to create, a ${issue.type}`, "title", issue.title);
-    const [textLabel, text] = field("textarea", `Its description, in ${syntaxOf(key)}`, "text",
-      issue.description);
+    const [, text] = field("textarea", "", "text", issue.description);
+    const textName = `Its description, in ${syntaxOf(key)}`;
+    text.setAttribute("aria-label", textName);
     text.rows = 12;
     const missing = tokens[key];
     const canCreate = key && !missing && !security;
@@ -81,7 +90,7 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
     const create = (more) => ask("care-file", { ...of, title: title.value, description: text.value, ...more });
     return [
       reported && el("p", reported),
-      titleLabel, title, textLabel, text,
+      titleLabel, title, folded(`${started} ${number} text`, textName, [text]),
       security && el("p", "It may be a vulnerability, so the factory does not create its issue, which everyone could "
         + "read: create it yourself, as a restricted one, unless it is reported already."),
       !security && missing && el("p", `The factory cannot create the issue, as ${missing} is not set where you `
@@ -107,29 +116,26 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
       image.src = `care-picture?of=${encodeURIComponent(started)}&file=${encodeURIComponent(picture)}`;
       image.alt = title;
     }
-    const shows = el("details", [el("summary", "The proof, and where it is"), ...explain("What shows it", proof),
+    // Two sessions that agree leave nothing to weigh: how the second one checked is for who wants the proof.
+    const agreed = check.verdict === "confirmed";
+    const shows = folded(`${started} ${number} proof`, "The proof, and where it is", [
+      ...explain("What shows it", proof), ...agreed ? explain("What the second session did", check.why) : [],
       ...explain("Where", places.map((place) => `- ${place}`).join("\n"))]);
-    shows.id = `${started} ${number} proof`;
-    shows.open = opened.has(shows.id);
-    const node = el("details", [
-      el("summary", title.replaceAll("`", "") + state), el("p", why), image && el("figure", [image]),
-      ...check.why ? explain(VERDICTS[check.verdict], check.why) : [el("p", `${VERDICTS[check.verdict]}.`)],
-      ...explain("What it corrected", check.better),
-      ...explain("Size of the change", SIZES[size]), shows, ...decide(run, one),
+    return folded(`${started} ${number}`, title.replaceAll("`", "") + state, [
+      el("p", why), image && el("figure", [image]),
+      ...!agreed && check.why ? explain(VERDICTS[check.verdict], check.why) : [],
+      el("p", [agreed || !check.why ? `${agreed ? "✓ " : ""}${VERDICTS[check.verdict]}. ` : "",
+        `To correct it: ${SIZES[size]}.`]),
+      ...explain("What it corrected", check.better), shows, ...decide(run, one),
     ].filter(Boolean));
-    node.id = `${started} ${number}`;
-    node.open = opened.has(node.id);
-    return node;
   };
   const search = (run) => {
     const { started, key, repository, part, kind, looked, notLooked, findings, stopped, ended } = run;
     const kept = findings.filter(({ check }) => check.verdict !== "refuted");
     const refuted = findings.length - kept.length;
-    const covered = el("details", [el("summary", `What was looked at (${looked.length})`),
+    const covered = folded(`${started} looked`, `What was looked at (${looked.length})`, [
       el("ul", looked.map(({ what, result }) => el("li", `${what}: ${result}`))),
       ...explain("Left for the next time", notLooked.map((one) => `- ${one}`).join("\n"))]);
-    covered.id = `${started} looked`;
-    covered.open = opened.has(covered.id);
     const unended = stopped ? `It stopped: ${stopped}`
       : !ended && "It is under way in another window of the factory.";
     const result = unended || `${kept.length === 0 ? "Nothing to correct" : plural(kept.length, "problem")}${
