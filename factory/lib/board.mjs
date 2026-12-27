@@ -50,9 +50,10 @@ export async function openBoard(options = {}, outside = world) {
     refused = undefined;
     let end;
     try {
-      const { url } = await correctFinding({ root, config, started, number, auto }, outside);
-      end = url ? `The correction of the factory is ready for you: ${url}`
-        : "The correction of the factory stopped. See Past issues.";
+      const { url, ready } = await correctFinding({ root, config, started, number, auto }, outside);
+      end = (url && `The correction of the factory is ready for you: ${url}`)
+        || (ready && "The factory prepared a correction of itself. See Past issues to open its pull request.")
+        || "The correction of the factory stopped. See Past issues.";
     } catch (error) {
       refused = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
     } finally {
@@ -61,7 +62,7 @@ export async function openBoard(options = {}, outside = world) {
     if (end) await (options.tell ?? notify)(end);
   };
 
-  /** What the factory does to get better once a run ended: the reviews that are due, then one correction. */
+  /** What the factory does to get better once a run ended: the reviews that are due, then a correction to propose. */
   const improve = async () => {
     if (!limits) return;
     if (await isDue(root, limits)) await learn();

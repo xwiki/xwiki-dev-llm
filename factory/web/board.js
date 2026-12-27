@@ -206,15 +206,17 @@ export function drawLearned(root, { every, own, waiting, learning, correcting, r
     }
     if (correction?.url) return [el("p", [el("span", rule ? "Proposed: " : "Its correction: "), link(correction.url)])];
     if (!correctable) return [];
-    const start = el("button", (correction && "Try again")
+    const ready = correction?.ready;
+    const start = el("button", (ready && "Open its pull request") || (correction && "Try again")
       || (rule ? "Propose it for the knowledge base" : "Correct it, and open the pull request"));
     start.disabled = busy;
     start.addEventListener("click", () => {
       start.disabled = true;
       correct({ started, number });
     });
-    return [correction && el("p",
-      `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`), start].filter(Boolean);
+    return [...ready ? explain("The factory prepared this change and proved it", ready.texts.body) : [],
+      correction?.stopped && el("p", `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`),
+      start].filter(Boolean);
   };
   const button = (label, what) => {
     const node = el("button", label);

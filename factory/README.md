@@ -164,7 +164,7 @@ The board only has the issues under way. One that ends is under *Just ended*, wi
 
 When an issue ends and five of them wait for it, the factory reviews its own runs, those that you gave up or started again included. A Claude session reads what the others said and did, in a sandbox that also has the factory's code of today. It looks for what was told wrongly to you or in public, then for what you had to correct, then for time lost in the same way in several runs. Another session, which did not take part, then tries to refute each finding.
 
-*What the factory can do better*, in *Past issues*, lists what is left, with the words that were wrong, what shows it, the change that would prevent it and how to prove that change. **Nothing is changed by itself**: what to do about a finding is up to you. A rule on XWiki that was missing belongs in the plugin's knowledge base, and never in the factory.
+*What the factory can do better*, in *Past issues*, lists what is left, with the words that were wrong, what shows it, the change that would prevent it and how to prove that change. **Nothing changes without you**: the factory can prepare a correction by itself, but its pull request waits for your click, and you merge it. A rule on XWiki that was missing belongs in the plugin's knowledge base, and never in the factory.
 
 After every two of these reviews, the factory reviews its own code the same way, so that its corrections do not make it grow or decay: once for bugs, the next time for code to simplify, then for its architecture. **Review its own code now** does it at once.
 
@@ -178,9 +178,9 @@ After every two of these reviews, the factory reviews its own code the same way,
 
 The pull request goes out under your name, says what was run, and warns you when the change touches a file that opens the sandboxes or judges the work of the sessions, an older test, or what a session is told. You merge it: none of its code runs on your machine before. There is one at a time, so merge or close it before the next. A change of `config.json`, of the files that keep a sandbox closed, or of a line that opens one is refused.
 
-Unless you set `auto`, the factory never opens such a pull request without your click. The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy#HAutomatedagents) asks more of an agent that acts without a human triggering each action, a forum agreement and the bot's account among others.
+The factory never opens such a pull request without your click. The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy#HAutomatedagents) asks more of an agent that acts without a human triggering each action, a forum agreement and the bot's account among others.
 
-**Review them now** does it without waiting for five. A review takes some minutes and you can go on working meanwhile. If one stops, for example at its cost cap, the page says why and the next one waits for your click. `learn` in `config.json` has the number of issues, the models and the caps, the corrections included; without its `every`, none starts by itself. With `auto` in `correct`, the factory corrects the oldest confirmed finding that waits by itself, each time an issue ends, when none of its pull requests is open. You still merge each one. Everything is kept in the folder `reviews`, next to `runs`.
+**Review them now** does it without waiting for five. A review takes some minutes and you can go on working meanwhile. If one stops, for example at its cost cap, the page says why and the next one waits for your click. `learn` in `config.json` has the number of issues, the models and the caps, the corrections included; without its `every`, none starts by itself. With `auto` in `correct`, the factory prepares the correction of the oldest confirmed finding by itself, each time an issue ends, when none waits for you already. It is made and proven as above, and the finding then shows its pull request, with **Open its pull request**. Everything is kept in the folder `reviews`, next to `runs`.
 
 ## When a stage needs a site that is closed
 

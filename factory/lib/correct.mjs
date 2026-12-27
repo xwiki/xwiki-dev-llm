@@ -1,10 +1,10 @@
 // The factory corrects itself: a session changes its program, or what a stage is told, for a finding of its reviews, or
 // proposes the rule on XWiki that was missing. The operator chooses the finding, or the factory takes the first one
-// that waits when `auto` is set. The change is proven in sandboxes, by tests or by the stage run again, and goes out as
-// a pull request that the operator merges. This machine runs none of that code.
+// that waits when `auto` is set. The change is proven in sandboxes, by tests or by the stage run again. It goes out as
+// a pull request only when the operator asks for it, and they merge it. This machine runs none of that code.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { BACKLOG, KNOWLEDGE_ANSWER, factTexts, problemWithFact } from "./knowledge.mjs";
 import {
   FACTORY, askSession, asData, copyRuns, pullRequestsOn, readReviews, runsOf, withReviews,
@@ -175,8 +175,9 @@ ${quiet(answer.description.trim())}
 ${bullets([
     `The factory found the problem by reviewing ${issues ? `its run on ${issues}` : "its own code"}, a second session `
       + `confirmed it, and ${
-        auto ? "the factory started this correction by itself" : "the operator asked for this correction"}.`,
-    `The program of the factory gets ${Math.abs(lines)} lines of code ${lines < 0 ? "shorter" : "longer"}.`,
+        auto ? "the factory prepared this correction by itself" : "the operator asked for this correction"}.`,
+    ...lines === 0 ? []
+      : [`The program of the factory gets ${Math.abs(lines)} lines of code ${lines < 0 ? "shorter" : "longer"}.`],
     ...cautions(changes, proof.replayed && finding.stage), ...answer.clarifications.map(one)])}
 
 # Executed Tests
@@ -216,11 +217,13 @@ async function openCorrection(reviews, outside) {
 
 /**
  * The next finding to correct without being asked, the oldest first, as `{ started, number }`; undefined when there is
- * none, or while the pull request of another one is open. One whose correction stopped waits for the operator.
+ * none, or while another correction waits for the operator: its pull request is open, or ready to be. One whose
+ * correction stopped is theirs to try again.
  */
 export async function nextToCorrect(root, outside) {
   const reviews = (await readReviews(root)).reverse();
-  if (await openCorrection(reviews, outside)) return undefined;
+  if (reviews.some(({ findings }) => findings.some(({ correction }) => correction?.ready && !correction.url))
+    || await openCorrection(reviews, outside)) return undefined;
   for (const { started, findings } of reviews) {
     for (const finding of findings.filter((one) => !one.correction && !whyNot(one))) {
       if (finding.where !== "rules" || !await whyNoReplay(root, finding).catch(() => "It cannot be read")) {
@@ -232,9 +235,11 @@ export async function nextToCorrect(root, outside) {
 }
 
 /**
- * Corrects the finding `number` of the review that `started` then, and opens the pull request. `auto` says that the
- * operator did not ask for it. Resolves to what is kept with the finding: the `url`, or why it `stopped`. Fails, before
- * any cost, while another correction is open.
+ * Corrects the finding `number` of the review that `started` then, and opens the pull request. When the operator did
+ * not ask for it, with `auto`, all is made but the pull request, which is `ready`: asked again without `auto`, it
+ * opens.
+ * Resolves to what is kept with the finding: the `url`, what is `ready`, or why it `stopped`. Fails, before any cost,
+ * while another correction is open.
  */
 export async function correctFinding({ root, config, started, number, auto }, outside) {
   return withReviews(root, async () => {
@@ -247,13 +252,29 @@ export async function correctFinding({ root, config, started, number, auto }, ou
     if (open) throw new Error(`One correction at a time: merge or close ${open} first.`);
     const id = new Date(outside.now()).toISOString().replace(/[:.]/g, "-");
     const { correct: limits, judge } = config.learn;
+    const ready = auto ? undefined : finding.correction?.ready;
     const stage = finding.where === "rules" ? finding.stage : undefined;
     const correction = { started: new Date(outside.now()).toISOString(), costUsd: finding.correction?.costUsd ?? 0 };
     const folder = join(root, "reviews", started.replace(/[:.]/g, "-"), `correction-${id}`);
     const checkout = join(folder, "checkout");
     await mkdir(folder, { recursive: true });
+    const keep = async () => {
+      finding.correction = correction;
+      await writeFile(join(folder, "..", "review.json"), `${JSON.stringify(review, null, 2)}\n`);
+      return correction;
+    };
     try {
       const url = await outside.checkout(FACTORY, checkout);
+      const finish = async ({ patch, texts }) => {
+        await writeFile(join(folder, "correction.patch"), patch);
+        if (auto) correction.ready = { folder: basename(folder), texts };
+        else correction.url = await send({ patch, checkout, folder, id, texts }, outside);
+      };
+      if (ready) {
+        await finish({ texts: ready.texts,
+          patch: await readFile(join(folder, "..", ready.folder, "correction.patch")) });
+        return await keep();
+      }
       /** Runs the stage again with what it is told once `patch` is applied. */
       const again = async (file, base, patch) => {
         const rules = join(folder, `rules-${file}`);
@@ -262,16 +283,17 @@ export async function correctFinding({ root, config, started, number, auto }, ou
           outside);
       };
       if (finding.where === "knowledge") {
-        correction.url = await proposeFact({ costs: correction, folder, checkout, url, limits, finding, id,
-          hide: await pullRequestsOn(root, runsOf(finding)) }, outside);
+        await finish(await writeFact({ costs: correction, folder, checkout, url, limits, finding,
+          hide: await pullRequestsOn(root, runsOf(finding)) }, outside));
+        return await keep();
       }
       const without = stage && await again("without", "HEAD");
       if (without && without.again !== "yes") {
         throw new Error(`Nothing would prove a correction: run again on ${finding.issues[0]} as it is, the stage did `
           + `not make this error. ${without.why}`);
       }
-      correction.url ??= await copyRuns(root, runsOf(finding), async (copies, hide) => {
-        let ready;
+      await finish(await copyRuns(root, runsOf(finding), async (copies, hide) => {
+        let proven;
         let round = 0;
         const { answer, log } = await askSession({ costs: correction, folder, copies, hide, checkout, url,
           limits, tools: TOOLS, file: "correct", schema: CORRECT_ANSWER,
@@ -304,21 +326,19 @@ export async function correctFinding({ root, config, started, number, auto }, ou
               }
               proof.replayed = { without, changed };
             }
-            ready = { patch, changes, proof };
+            proven = { patch, changes, proof };
             return undefined;
           } }, outside);
         if (answer.outcome === "blocked") throw new Error(answer.problem);
-        return send({ patch: ready.patch, checkout, folder, id,
-          texts: correctionTexts({ ...ready, finding, answer, auto, model: modelName(log) }) }, outside);
-      });
+        return { patch: proven.patch,
+          texts: correctionTexts({ ...proven, finding, answer, auto, model: modelName(log) }) };
+      }));
     } catch (error) {
       correction.stopped = oneLine(error.message, 1000);
     } finally {
       await rm(checkout, { recursive: true, force: true });
     }
-    finding.correction = correction;
-    await writeFile(join(folder, "..", "review.json"), `${JSON.stringify(review, null, 2)}\n`);
-    return correction;
+    return keep();
   });
 }
 
@@ -337,8 +357,8 @@ async function inProofSandbox({ checkout, url }, action, outside) {
 const tellsWhere = (...texts) => texts.some((one) => one.includes(homedir()))
   ? `Leave out the operator's own folder, ${homedir()}: a pull request is public.` : undefined;
 
-/** Opens the pull request that adds a missing rule to those that the knowledge base will measure. */
-async function proposeFact({ costs, folder, hide, checkout, url, limits, finding, id }, outside) {
+/** What adds a missing rule to those that the knowledge base will measure, as `{ patch, texts }`. */
+async function writeFact({ costs, folder, hide, checkout, url, limits, finding }, outside) {
   const entries = JSON.parse(await readFile(join(checkout, BACKLOG), "utf8"));
   const { answer, log } = await askSession({ costs, folder, checkout, url, limits, hide, file: "knowledge",
     schema: KNOWLEDGE_ANSWER, prompt: `${await stageRules("learn-knowledge")}\n${asData(finding)}`,
@@ -349,8 +369,7 @@ async function proposeFact({ costs, folder, hide, checkout, url, limits, finding
   const proof = await inProofSandbox({ checkout, url }, (name) =>
     outside.proveCorrection(name, { patch, changes: [] }), outside);
   if (proof.problem) throw new Error(proof.problem);
-  return send({ patch, checkout, folder, id,
-    texts: factTexts({ finding, title: answer.title, entry, proof, model: modelName(log) }) }, outside);
+  return { patch, texts: factTexts({ finding, title: answer.title, entry, proof, model: modelName(log) }) };
 }
 
 async function send({ patch, texts: { title, commit: message, body }, checkout, folder, id }, outside) {

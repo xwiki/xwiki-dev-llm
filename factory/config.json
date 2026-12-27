@@ -67,7 +67,7 @@
       "minutes": 40,
       "rounds": 3,
       "mostLines": 80,
-      "auto": false
+      "auto": true
     },
     "judge": {
       "model": "opus",

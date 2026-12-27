@@ -200,7 +200,7 @@ function correct({ answers = [ANSWER], proofs = [{ passed: 9, fail: ["it counts"
     ...more,
   };
   return { seen, kept: () => JSON.parse(readFileSync(file, "utf8")).findings[0].correction,
-    go: () => correctFinding({ root, started: STARTED, number: 1,
+    go: (auto) => correctFinding({ root, started: STARTED, number: 1, auto,
       config: { learn: { correct: LIMITS, judge: LIMITS } } }, outside), folder };
 }
 
@@ -222,6 +222,19 @@ test("a finding is corrected, proven where no session worked, and goes out as a 
   assert.match(seen.sent.body, /\(9 tests pass\)/);
   assert.equal(existsSync(join(folder, "correction-2026-12-26T10-00-00-000Z", "checkout")), false);
   assert.equal(readFileSync(join(folder, "correction-2026-12-26T10-00-00-000Z", "correction.patch"), "utf8"), "patch");
+});
+
+test("a correction that nobody asked for is made and proven, and goes out once the operator asks", async () => {
+  const { seen, kept, go } = correct();
+  const { ready, url, stopped } = await go(true);
+  assert.deepEqual([url, stopped, seen.sent, seen.asked.length], [undefined, undefined, undefined, 1]);
+  assert.match(ready.texts.body, /the factory prepared this correction by itself/);
+  assert.deepEqual(kept().ready, ready);
+  assert.equal((await go()).url, "https://github.com/xwiki/xwiki-dev-llm/pull/9");
+  // No session works again.
+  assert.equal(seen.asked.length, 1);
+  assert.equal(seen.sent.body, ready.texts.body);
+  assert.deepEqual([kept().costUsd, kept().ready], [1, undefined]);
 });
 
 const TOLD = { finding: { where: "rules", stage: "triage" }, changes: [change("factory/stages/triage.md")] };
@@ -319,12 +332,13 @@ test("the oldest finding that waits is corrected by itself, unless a pull reques
   assert.deepEqual(await next({ others: [later] }), { started: STARTED, number: 1 });
   assert.deepEqual(await next({ finding: { correction: { url } }, others: [later] }), { started: STARTED, number: 2 });
   assert.equal(await next({ finding: { correction: { url } }, others: [later] }, true), undefined);
+  assert.equal(await next({ finding: { correction: { ready: {} } }, others: [later] }), undefined);
   // One that stopped, or whose run cannot be played again, is left to the operator.
   assert.equal(await next({ finding: { correction: { stopped: "x" } },
     others: [{ ...later, where: "rules", stage: "triage", issues: ["BLOG-9"] }] }), undefined);
   const { body } = correctionTexts({ finding: later, answer: ANSWER, auto: true, model: "Claude",
     changes: [change("factory/lib/a.mjs", { removed: ["a();", "b();"] })], proof: { passed: 9, fail: [] } });
-  assert.match(body, /by reviewing its own code, .* the factory started this correction by itself\./);
+  assert.match(body, /by reviewing its own code, .* the factory prepared this correction by itself\./);
   assert.match(body, /gets 2 lines of code shorter\./);
 });
 
