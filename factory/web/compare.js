@@ -96,11 +96,7 @@ function drawPart(canvas, image, part, boxes) {
  * does, or when they cannot be compared.
  */
 async function difference(images, readable) {
-  try {
-    await Promise.all(images.map((image) => image.decode()));
-  } catch {
-    return undefined;
-  }
+  await Promise.all(images.map((image) => image.decode()));
   const [before, after] = images.map(pixels);
   if (before.width !== after.width) return undefined;
   const boxes = differences(before, after);
@@ -121,10 +117,14 @@ const canvasOf = (image, { part, boxes }) => {
 /** How wide the part is that a card of the board shows, in pixels of the screenshot. */
 const IN_CARD = 520;
 
-/** What the second of two images has that the first does not, for a card of the board; undefined when nothing does. */
+/**
+ * What differs in the second of two images, for a card of the board: undefined when nothing does, or when what differs
+ * is only below its end. Rejects when an image cannot be read.
+ */
 export async function changeIn(images) {
   const found = await difference(images, IN_CARD);
-  return found && canvasOf(images[1], found);
+  const [, after] = images;
+  return found && found.part.y + AROUND + CELL < after.naturalHeight ? canvasOf(after, found) : undefined;
 }
 
 /**
@@ -133,7 +133,7 @@ export async function changeIn(images) {
  * or when they cannot be compared.
  */
 export async function compare(box, images) {
-  const found = await difference(images);
+  const found = await difference(images).catch(() => undefined);
   if (!found) return;
   const { part } = found;
   const canvases = images.map((image) => {

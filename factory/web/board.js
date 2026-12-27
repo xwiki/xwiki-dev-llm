@@ -34,20 +34,22 @@ export const mine = ({ operatorMs, answers }) =>
 
 /** What the fixes that wait change on the screen: the board is drawn again at each step of any issue. */
 const changes = new Map();
-function changeOf({ key, glance: { view } }) {
+const idOf = ({ key, glance: { view } }) => [key, view.of, view.before, view.after].join(" ");
+function changeOf(run) {
+  const { key, glance: { view } } = run;
   const url = (name) => `${name}?run=${encodeURIComponent(key)}&of=${encodeURIComponent(view.of)}`;
-  const id = url(view.after);
+  const id = idOf(run);
   if (!changes.has(id)) {
     const place = document.createElement("div");
     place.className = "change";
     changes.set(id, place);
     changeIn([view.before, view.after].map((name) => Object.assign(new Image(), { src: url(name), alt: view.title })))
-      .then((canvas) => canvas && place.append(canvas));
+      .then((canvas) => canvas && place.append(canvas), () => changes.delete(id));
   }
   return changes.get(id);
 }
 /** How many of the things expected are true, and whether one is not. */
-const ticks = (marks) => {
+export const ticks = (marks) => {
   const wrong = marks.includes("wrong");
   return `${wrong ? "✕" : marks.includes("unknown") ? "?" : "✓"} ${
     marks.filter((mark) => mark === "right").length} of ${marks.length} expected`;
@@ -66,13 +68,16 @@ export function drawBoard(root, runs, el, see) {
       toIssue(el("a", "", "key"), key), page,
       el("small", [named ? place : STATUS[status], named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
         "status"),
-      named && glance ? el("p", glance.effect) : el("small", capital(text)), named && glance?.view && changeOf(run),
+      named && glance ? el("p", glance.effect, "effect") : el("small", capital(text)),
+      named && glance?.view && changeOf(run),
       !named && el("small", `$${costUsd.toFixed(2)}`),
     ], `card ${status}`);
   };
   const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
   const waiting = going.filter(({ status }) => status === "waiting");
+  const shown = new Set(waiting.filter(({ glance }) => glance?.view).map(idOf));
+  for (const id of changes.keys()) if (!shown.has(id)) changes.delete(id);
   /** An issue that ended and that the operator did not look at: with why, as nothing else tells them. */
   const ended = ({ key, title, text, reason, closed }) => {
     const page = el("a", title ?? "Its title was not read");

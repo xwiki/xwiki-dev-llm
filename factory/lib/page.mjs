@@ -86,7 +86,7 @@ const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "f
 function glance(data) {
   const { views: [view] = [], tried } = shown(data) ?? {};
   const marks = expectations(data, tried).map(({ mark }) => mark);
-  return { effect: oneLine(data.stages.fix.result.answer.effect).split(/(?<=[.!?]) (?=[A-Z])/)[0], marks,
+  return { effect: oneLine(data.stages.fix.result.answer.effect), marks,
     view: view && { ...view, of: data.stages.show.result.of } };
 }
 
@@ -116,7 +116,8 @@ export function summary(data, { question, ended, phase, offer, put }) {
     if (put) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
-  const ready = status === "waiting" && at?.id === "decision";
+  // Another question can be asked there: access to a site, or whether to post something.
+  const ready = status === "waiting" && at?.id === "decision" && question.view === "decision" && !question.fields;
   return { key, title, costUsd, ...ready && { glance: glance(data) },
     operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
