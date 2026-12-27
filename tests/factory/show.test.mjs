@@ -138,8 +138,9 @@ test("the fix is put on the code between the two builds, and each XWiki gets its
 test("what was built before is not built again", async () => {
   const { steps, start } = sites({}, undefined, undefined, "/runs/built.tar");
   await start();
-  assert.deepEqual(steps.filter((step) => /^(build|cp|take)/.test(step)),
-    ["cp /runs/built.tar box:/home/agent/built.tar", "take /home/agent/built.tar"]);
+  // The code still gets the fix: a session reads it.
+  assert.deepEqual(steps.filter((step) => /^(build|cp|take|\/)/.test(step)),
+    ["cp /runs/built.tar box:/home/agent/built.tar", "take /home/agent/built.tar", "/home/agent/src/project"]);
 });
 
 test("without a fix, there is one XWiki, with the code as it is", async () => {

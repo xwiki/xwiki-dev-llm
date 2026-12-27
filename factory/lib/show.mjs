@@ -89,12 +89,10 @@ export async function startSites(name, patch, repository, { large, built } = {},
     if (built) {
       await sbx(["cp", built, `${name}:${BUILT}`], { timeout: 300_000 }, runner);
       await step("Taking what was built before", "take", BUILT);
-      return;
-    }
-    await step("The build without the fix", "build", CHECKOUT, "before", ...only);
+    } else await step("The build without the fix", "build", CHECKOUT, "before", ...only);
     if (!patch) return;
     await sendPatch(name, patch, runner);
-    await step("The build with the fix", "build", CHECKOUT, "after", ...only);
+    if (!built) await step("The build with the fix", "build", CHECKOUT, "after", ...only);
   };
   await Promise.all([builds(), step("Getting XWiki", "xwiki", version)]);
   const ports = Object.entries(PORTS).slice(0, patch ? 2 : 1);

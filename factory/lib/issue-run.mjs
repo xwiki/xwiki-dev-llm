@@ -1239,12 +1239,13 @@ async function reviewAlone({ term, record, config }, outside) {
 
 /**
  * Starts the XWiki without the fix and the one with it in the sandbox `name`, and resolves to their version. What was
- * built is kept in the run until the released code of the fix changes, as building Platform takes most of the time.
+ * built is kept in the run until the released code of the fix changes, or what it is based on: building Platform takes
+ * most of the time.
  */
 export async function startBoth(name, { record, config, folder, patch }, outside) {
   const { repository } = record.data;
   const changes = await outside.readChanges(folder, "HEAD", patch);
-  const file = `built-${hash(releasedContent(changes)).slice(0, 12)}.tar`;
+  const file = `built-${hash(await outside.commitOf(folder) + releasedContent(changes)).slice(0, 12)}.tar`;
   const kept = (await readdir(record.folder)).filter((one) => /^built-.*\.tar$/.test(one));
   if (kept.includes(file)) return outside.startSites(name, patch, repository, { built: record.path(file) });
   const version = await outside.startSites(name, patch, repository, {

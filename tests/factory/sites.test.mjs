@@ -37,6 +37,7 @@ function open({ build = async () => {} } = {}) {
       seen.removed?.();
     },
     readChanges: async () => seen.changes ?? [],
+    commitOf: async () => seen.commit ?? "c1",
     startSites: async (_, patch, repository, { built }) => {
       seen.built.push(built ? "kept" : patch.toString());
       await build(seen);
@@ -76,7 +77,7 @@ test("two XWikis open for one issue, and leave the machine to the others", async
     ["BLOG-1: the two XWikis are open"]]);
 });
 
-test("what was built is used again until the fix changes, and only the last one is kept", async () => {
+test("what was built is used again until the fix or its base changes, and only the last one is kept", async () => {
   const { live, seen, until } = open();
   const again = async () => {
     const end = live.start("BLOG-1");
@@ -88,7 +89,10 @@ test("what was built is used again until the fix changes, and only the last one 
   await again();
   seen.changes = [{ path: "ui/src/main/resources/Blog.xml", status: "M", content: "other" }];
   await again();
-  assert.deepEqual(seen.built, ["patch of BLOG-1", "kept", "patch of BLOG-1"]);
+  // The fix was moved onto a newer main branch.
+  seen.commit = "c2";
+  await again();
+  assert.deepEqual(seen.built, ["patch of BLOG-1", "kept", "patch of BLOG-1", "patch of BLOG-1"]);
   assert.equal(readdirSync(join(root, "runs", "BLOG-1")).filter((file) => file.startsWith("built")).length, 1);
 });
 

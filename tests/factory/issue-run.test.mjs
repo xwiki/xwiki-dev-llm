@@ -314,6 +314,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return verified.shift() ?? GREEN;
     },
     keepBuilt: async () => {},
+    commitOf: async () => "c1",
     startSites: async (name, patch, repository) => {
       assert.deepEqual([name, repository], ["factory-blog-272-show", "xwiki-contrib/application-blog"]);
       seen.sites.push(patch.toString());
