@@ -11,16 +11,16 @@ import { CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithWork } f
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
-import { conflictItem, mergeIntoMain, moveOnto, stillMarked, conflictText } from "./conflict.mjs";
+import { conflictItem, conflictText, mergeIntoMain, moveOnto, stillMarked } from "./conflict.mjs";
 import {
   FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, openBranch, pickCommits,
   problemWithFollow, revertTexts, titleOf,
 } from "./follow-up.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
-import { correctPrompt, fixPrompt, fixDetails } from "./fix.mjs";
+import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import {
-  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, reopenPlan, riskOf, planScreen,
+  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
 } from "./plan.mjs";
 import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
@@ -50,8 +50,8 @@ import {
   showDiff,
 } from "./review.mjs";
 import {
-  REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerPrompt,
-  reviewerDetails,
+  REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerDetails,
+  reviewerPrompt,
 } from "./reviewer.mjs";
 import { CHECKOUT,
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
@@ -70,8 +70,8 @@ import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import { chooseJava, sayHowToBuild, ensureTemplate, hasTemplate, knownImages, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  CLOSE_ANSWER, ON_TRIAGE, askFields, fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues,
-  problemWithResolving, changesToResolve,
+  CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
+  fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving,
 } from "./issue-fields.mjs";
 import { earlierFiles, folderOf, keepFiles, sendFiles, takeFiles } from "./made.mjs";
 import {
@@ -79,9 +79,9 @@ import {
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
-  browserTestsBeside, checkNewTests, forbidden, functionalContent, problemWithFix, problemWithNames,
-  problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself, scriptsWithout,
-  verify, weakened, addedTests, olderClasses,
+  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, olderClasses, problemWithFix,
+  problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
+  scriptsWithout, verify, weakened,
 } from "./verify.mjs";
 import {
   dependentsOf, hasBrowserTests, inBrowser, isLarge, modulesOf, packagesFor, readModules, runningWith,

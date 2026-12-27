@@ -238,6 +238,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/after-merge.mjs` | Where the fix landed, CI on those branches, and the lessons of the run |
 | `lib/issue-fields.mjs` | The fields of the issue in JIRA: what to correct, and closing it |
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
+| `lib/proof.mjs` | Whether a change is proven: its tests without it, then everything with it, each time in a clean sandbox |
 | `lib/modules.mjs` | The modules to build for a change, and those that depend on them |
 | `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/made.mjs`, `web/markdown.js` | What a session shows in a discussion, and its Markdown |

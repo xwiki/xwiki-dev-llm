@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -52,6 +52,18 @@ test("what a session is told needs no test, but nothing else goes without one", 
   // The stage that is run again is covered, and the others are not.
   assert.deepEqual(cautions([rules], "triage"), []);
   assert.match(cautions([rules, change("factory/stages/writing.md")], "triage")[0], /`factory\/stages\/writing\.md`\)/);
+});
+
+test("each file that opens a sandbox is refused or told, wherever that code moves", () => {
+  const lib = new URL("../../factory/lib/", import.meta.url);
+  const open = readdirSync(lib).filter((name) =>
+    /\b(prepare|createSandbox|allowAccess|allowAlways)\(/.test(readFileSync(new URL(name, lib), "utf8")));
+  assert.ok(open.includes("proof.mjs"));
+  for (const name of open) {
+    const changes = [change(`factory/lib/${name}`)];
+    assert.ok(problemWithCorrection(changes)?.includes("may reach") || /opens the sandboxes/.test(cautions(changes)[0]),
+      name);
+  }
 });
 
 test("the pull request says what was run, and what the tests cannot tell", () => {
