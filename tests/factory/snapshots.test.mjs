@@ -46,8 +46,8 @@ test("the modules that the main branch changed and that the CI has not published
   const asked = [];
   const late = await unpublished(folder, ci({ root: 2, api: 1, skin: 10 }, asked));
   assert.deepEqual(late, ["skin"]);
-  assert.deepEqual(asked.sort((a, b) => b.group.localeCompare(a.group) || a.id.localeCompare(b.id)), [{ group: "org.x", id: "root", version: "2-SNAPSHOT" },
-    ...["api", "skin"].map((id) => ({ group: "org.parent", id, version: "2-SNAPSHOT" }))]);
+  assert.deepEqual(asked.map(({ group, id, version }) => `${group}:${id}:${version}`).sort(),
+    ["org.parent:api:2-SNAPSHOT", "org.parent:skin:2-SNAPSHOT", "org.x:root:2-SNAPSHOT"]);
   assert.match(unpublishedText(late), /not published them since: skin\./);
   // Nobody answers: nothing is said.
   assert.equal(unpublishedText(await unpublished(folder, ci({}))), "");
