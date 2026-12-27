@@ -6,6 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { openBoard } from "../../factory/lib/board.mjs";
 import { live } from "../../factory/lib/live.mjs";
 import { summary } from "../../factory/lib/page.mjs";
+import { ticks } from "../../factory/web/board.js";
 
 const TRIAGED = { attempts: 1, refusals: [], result: { answer: {
   outcome: "done", problem: "P", fix: "F", proof: "T", watchOut: [],
@@ -38,14 +39,23 @@ function keep(key, data) {
 }
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
-async function open({ learn, told = [] } = {}) {
+async function open({ learn, told = [], intake, issues = [], searches = [] } = {}) {
   const outside = {
-    now: Date.now, root, operator: async () => "Op", jiraUser: async () => undefined,
+    now: Date.now, root, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
-      allowedAccess: [], images: [], learn,
+      allowedAccess: [], images: [], learn, intake,
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
+    findRepository: async (key) => {
+      if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
+      return "x/application-blog";
+    },
+    loadTrackers: async () => {}, foundRepositories: async () => ({}), readyTemplate: async () => {},
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
     openPullRequests: async () => [],
+    openIssues: async (search) => {
+      searches.push(search);
+      return issues.filter((key) => !search.known.includes(key));
+    },
     readProject: async () => ({ versions: [], components: [], types: [], priorities: [] }),
     checkout: async () => "url",
     sendRuns: async () => {},
@@ -114,10 +124,28 @@ test("the runs that were kept go on where they were, and none works before the o
     ["BLOG-2: go on with Reproduce?", "not now", "Op", false]);
 });
 
+test("one answer lets all the runs that were kept go on, but for one that the operator stopped", async () => {
+  for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) {
+    keep(key, { stages: { triage: TRIAGED }, outcome: { state: "accepted" } });
+  }
+  await open();
+  await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 waiting");
+  const asked = async (key) => (await first("state", (state) => state.question, key)).question.id;
+  await post("answer", { run: "BLOG-3", id: await asked("BLOG-3"), choice: "q" });
+  await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 stopped");
+  await post("answer", { run: "BLOG-1", id: await asked("BLOG-1"), choice: "a" });
+  // Either one can be the first to get its turn.
+  await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "queued,running,stopped");
+  // Their files are not there, so both stop once they have had their turn.
+  await board("BLOG-1 stopped, BLOG-2 stopped, BLOG-3 stopped");
+  assert.deepEqual(["BLOG-1", "BLOG-2", "BLOG-3"].map((key) => saved(key).answers?.map(({ answer }) => answer)),
+    [["go on with all the issues that wait for this"], undefined, ["not now"]]);
+});
+
 test("issues are started from the page, and work one after the other", async () => {
   await open();
   assert.equal(await (await post("start", { key: "nothing" })).text(), "Not an issue key: NOTHING");
-  assert.match(await (await post("start", { key: "XWIKI-1" })).text(), /does not cover XWIKI-1.*BLOG/);
+  assert.match(await (await post("start", { key: "XWIKI-1" })).text(), /No repository names the project of XWIKI-1/);
   assert.equal((await post("start", { key: " blog-1 " })).status, 204);
   await board("BLOG-1 running");
   assert.equal((await post("start", { key: "BLOG-2" })).status, 204);
@@ -184,16 +212,107 @@ test("a run open in another window is shown, and left alone", async () => {
   assert.equal(existsSync(folder("BLOG-1")), true);
 });
 
+const INTAKE = { everyMinutes: 60, most: 2, types: ["Bug"] };
+
+test("new issues get a Triage by themselves, as many as the operator can wait to read", async () => {
+  keep("BLOG-1.2026-12-23T18-04-44-003Z", {});
+  const searches = [];
+  await open({ intake: INTAKE, issues: ["BLOG-1", "BLOG-2", "BLOG-3", "BLOG-4"], searches });
+  // Either one can come first.
+  await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "queued,running");
+  assert.equal(searches[0].since, JSON.parse(readFileSync(join(root, "intake.json"), "utf8")).since);
+  assert.equal(saved("BLOG-2").proposed, "new");
+  assert.equal(await (await post("propose", {})).text(), "Decide first on BLOG-2, BLOG-3.");
+  await atWork();
+  sessions.shift()();
+  await atWork();
+  sessions.shift()();
+});
+
+test("an issue is suggested even when as many as allowed are under way", async () => {
+  const stopped = { respond: { stopped: true }, publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] } };
+  for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) keep(key, stopped);
+  await open({ intake: INTAKE, issues: ["BLOG-1", "BLOG-4"] });
+  await board("BLOG-1 stopped, BLOG-2 stopped, BLOG-3 stopped, BLOG-4 running");
+  await atWork();
+  assert.equal(saved("BLOG-4").proposed, "new");
+  sessions.shift()();
+});
+
+test("the operator can have some of the backlog looked at", async () => {
+  keep("BLOG-1", { proposed: "new", stages: { triage: TRIAGED } });
+  const searches = [];
+  await open({ intake: INTAKE, searches });
+  await board("BLOG-1 waiting");
+  await first("board", (data) => data.proposes && data.runs[0].proposed);
+  assert.match(await (await post("propose", {})).text(), /There is no other open issue/);
+  assert.deepEqual(searches.map(({ since }) => Boolean(since)), [true, false]);
+});
+
+test("an issue that the factory suggests counts once it is accepted", async () => {
+  const stopped = { respond: { stopped: true }, publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] } };
+  for (const key of ["BLOG-1", "BLOG-2"]) keep(key, stopped);
+  keep("BLOG-3", { proposed: "new", stages: { triage: TRIAGED } });
+  writeFileSync(join(root, "runs", "BLOG-3", "issue.json"), "{}");
+  keep("BLOG-4", { proposed: "new", stages: { triage: TRIAGED } });
+  await open();
+  const answer = async (key, passes, choice) => {
+    const { question } = await first("state", (state) => state.question && passes(state.question), key);
+    await post("answer", { run: key, id: question.id, choice });
+  };
+  await answer("BLOG-3", ({ title }) => /may the factory take/.test(title), "a");
+  await first("state", ({ outcome }) => outcome?.state === "accepted", "BLOG-3");
+  await answer("BLOG-4", ({ title }) => /may the factory take/.test(title), "a");
+  // The page shows the notes, and not the title.
+  await first("state", ({ notes }) => notes.some(({ text }) => /3 issues are under way/.test(text)), "BLOG-4");
+  await answer("BLOG-4", ({ title }) => /accept it all the same/.test(title), "q");
+  await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-4").status === "later");
+  assert.equal(saved("BLOG-4").outcome, undefined);
+});
+
+test("a fix that waits for its operator shows on the board what it does", () => {
+  const fix = { result: { answer: { effect: "Users see why. In XWiki 18.10, too." } } };
+  const view = { title: "Comments", before: "before-a.png", after: "after-a.png" };
+  const stages = { triage: { result: { answer: { expected: ["A", "B"] } } }, fix, review: { result: {} },
+    reproduce: { result: { answer: { outcome: "done" } } },
+    show: { result: { of: "f", answer: { outcome: "done", views: [view, view] } } } };
+  const data = { key: "BLOG-1", stages, outcome: { state: "accepted" }, reviewer: { expected: [
+    { holds: true, how: "read" }, { holds: false, how: "notChecked" }] } };
+  const phase = { text: "" };
+  assert.deepEqual(summary(data, { phase, question: { title: "BLOG-1: review the fix", view: "decision" } }).glance,
+    { effect: "Users see why. In XWiki 18.10, too.", marks: ["right", "unknown"], view: { ...view, of: "f" } });
+  assert.equal(summary(data, { phase }).glance, undefined);
+  // What is asked is not about the fix: the card says what it is.
+  for (const question of [{ title: "BLOG-1: allow access to a.org?" }, { title: "Post it?", view: "decision",
+    fields: [] }]) {
+    const { glance, text } = summary(data, { phase, question });
+    assert.deepEqual([glance, text], [undefined, question.title.replace("BLOG-1: ", "")]);
+  }
+});
+
+test("the board counts what was expected and is true", () => {
+  assert.equal(ticks(["right", "right"]), "✓ 2 of 2 expected");
+  assert.equal(ticks(["right", "unknown"]), "? 1 of 2 expected");
+  assert.equal(ticks(["wrong", "unknown", "right"]), "✕ 1 of 3 expected");
+});
+
 test("the board has what others may see, and nothing else", () => {
   const data = { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", stages: { triage: { result: {} } },
     outcome: { state: "accepted" }, review: { comments: "private" } };
   const phase = { text: "Reproduce: Claude is working…", since: 5 };
   assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
-    operatorMs: 0, answers: 0,
+    operatorMs: 0, answers: 0, proposed: false,
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5,
     reason: undefined, closed: undefined,
     unseen: false, endedAt: undefined });
+  // The rounds of its pictures, in the runs of before under the name of what tells that the operator saw its end.
+  const over = { ...data, outcome: { state: "refused" }, endedAt: "2026-12-25T10:00:00Z" };
+  assert.deepEqual([{ pictured: { rounds: 0 } }, { seen: { rounds: 0 } }, { seen: true }].map((one) =>
+    summary({ ...over, ...one }, { phase }).unseen), [true, true, false]);
   const outcome = { state: "refused", reason: "Already fixed by BLOG-2.", closed: "Solved By" };
+  const stopped = (put) => summary(data, { phase, put, ended: { text: "It stopped here." } });
+  assert.deepEqual([stopped(true), stopped(false)].map(({ status, text }) => [status, text]),
+    [["later", "Open it to go on"], ["stopped", "Open it to see why"]]);
   const refused = summary({ ...data, outcome }, { phase });
   assert.deepEqual([refused.status, refused.text, refused.reason, refused.closed],
     ["done", "not taken", "Already fixed by BLOG-2.", "Solved By"]);
@@ -282,6 +401,33 @@ test("the past runs are reviewed when enough of them ended, or when the operator
   sessions.shift()();
 });
 
+test("once a run ends, the factory reviews its own code when it is due, then corrects one finding", async () => {
+  const limits = { model: "m", budgetUsd: 1, minutes: 1 };
+  const started = "2026-12-25T10:00:00.000Z";
+  const folder = join(root, "reviews", started.replace(/[:.]/g, "-"));
+  mkdirSync(folder, { recursive: true });
+  const finding = { number: 1, kind: "bug", issues: [], where: "program", check: { verdict: "confirmed" } };
+  writeFileSync(join(folder, "review.json"), JSON.stringify({ started, ended: started, runs: [],
+    findings: [finding, { ...finding, number: 2 }] }));
+  keep("BLOG-1", { stages: { triage: { ...TRIAGED, result: { ...TRIAGED.result, fields: { changes: [] } } } } });
+  const told = [];
+  await open({ learn: { every: 9, own: { every: 1 }, read: limits, check: limits,
+    correct: { ...limits, auto: true } }, told });
+  const answer = async (passes, choice) => {
+    const { question } = await first("state", (state) => state.question && passes(state.question), "BLOG-1");
+    await post("answer", { run: "BLOG-1", id: question.id, ...choice });
+  };
+  await answer(() => true, { choice: "r" });
+  await answer(({ title }) => title === "Why? ", { text: "Not now" });
+  for (const end of [/review of its own code stopped/, /correction of the factory stopped/]) {
+    await atWork();
+    sessions.shift()();
+    while (!end.test(told.at(-1))) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  }
+  // The other finding waits for the next run that ends.
+  assert.equal(sessions.length, 0);
+});
+
 test("a finding is corrected when the operator asks, one at a time, and the page says why one is not", async () => {
   const started = "2026-12-25T10:00:00.000Z";
   const folder = join(root, "reviews", started.replace(/[:.]/g, "-"));
@@ -328,7 +474,7 @@ test("the time that the operator spends on a run is counted, and never more than
   assert.equal((await post("attention", { run: "BLOG-1", ms: 12_000 })).status, 204);
   for (const ms of [9e9, -5, "x"]) await post("attention", { run: "BLOG-1", ms });
   await post("answer", { run: "BLOG-1", id: question.id, choice: "q", attention: 3000 });
-  const { runs } = await board("BLOG-1 stopped");
+  const { runs } = await board("BLOG-1 later");
   assert.deepEqual([runs[0].operatorMs, runs[0].answers], [45_000, 1]);
   assert.equal(saved("BLOG-1").operatorMs, 45_000);
 });

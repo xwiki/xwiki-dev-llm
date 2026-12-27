@@ -5,32 +5,37 @@ The issue, and what the earlier stages found, are between the two marker lines a
 What must hold:
 
 - Fix the cause, for every case the earlier stages warn about, and nothing else. Report any other defect in `otherDefects`; do not fix it.
+- Each line of `expected`, in what Triage says, is true with it. Another session checks them one by one.
 - Look for the same mistake elsewhere in the extension, and for what depends on the code you change.
 - Keep the change as small as a careful committer would. Do not move logic between a wiki page and Java here: if the code is in the wrong place, say so in `design`.
-- Every case your change handles has a permanent test: add those the Reproduce test lacks, in its class when they share its setup. A temporary check that you delete proves nothing to a reviewer. The factory runs your new tests without the fix: each must fail there, except one that keeps what already works, which you explain in `guards`.
+- Every case your change handles has a permanent test: add those the Reproduce test lacks, in its class when they share its setup, and always there for a test with a browser. A temporary check that you delete proves nothing to a reviewer. The factory runs your new tests without the fix: each must fail there, except one that keeps what already works, which you explain in `guards`, with its method, or its title in JavaScript.
 - Keep every line of the Reproduce test. Correct an existing test only when it expects today's wrong result, in the class of the Reproduce test too, and say why in `changedTests`. The factory then checks again that the Reproduce test fails on the unfixed code. Turn off, weaken or silence no test and no check.
-- When the change shows in the UI, name in `functionalTests` the existing Docker test that covers it, corrected if it expects the wrong result. You cannot run it here: the factory does. `select` is what Maven's `-Dit.test` takes, such as `AllIT$NestedBlogPostIT`. A high-risk change needs one too, whatever it touches. If none covers it, say why in `noFunctionalTest`; do not write one.
+- When the change shows in the UI, name in `functionalTests` the existing Docker test that covers it, corrected if it expects the wrong result. The factory runs it. You cannot run it here, unless these rules end with how to run a test with a browser. `select` is what Maven's `-Dit.test` takes, such as `AllIT$NestedBlogPostIT`. A high-risk change needs one too, whatever it touches. If none covers it, say why in `noFunctionalTest`; do not write one. When the Reproduce test has a browser, its class is named for you.
 - `plan`, when there is one, is what the operator approved, with what they asked of it: follow it. If it turns out wrong, make no change, set `outcome` to `cannot` and say why in `problem`: the plan is then made again.
 - `tier` is `high` when the change is any of these, named in `kinds`: a public API or anything Revapi checks (`api`), a legacy module (`legacy`), a data migration, or what an existing one writes (`migration`), a new UI or a change to how the UI is meant to work (`ui`), a security problem (`security`), more than one repository (`repositories`), a refactoring needed first (`refactoring`). If one of them is not in the `kinds` of the plan, or there is no plan, make no change: the operator approves a plan first.
+
+When `deliberateMistake` is there, the issue only asks for tests: the code is right, and only tests change, here too. The "unfixed code" is then the code with that mistake, which the tests must catch. It is not in your files.
+
+When `work` of the triage is `feature`, the issue asks for something new: there is no Reproduce test, and no bug. `plan` says what to build, and `expected` what must be true at the end. Write the tests with the code: at least one for each thing expected that a unit or page test can show. The factory runs them without your change, where each must fail, if only because what it uses is not there. Build what is asked, whole, and nothing more: no option, extension point or API that nobody asked for. Text that users see is translatable.
 
 When an earlier fix was reviewed, the review is after these rules, and that fix is already in your files; `previous` is what you said about it. Then:
 
 - Do all the operator asks, and nothing they did not ask. If a request is wrong or impossible, leave the code as it was and say why in `replies`.
-- A finding of the reviewer, or what looked wrong in the screenshots, can be wrong: check it in the code. Solve it, or say why not in `replies`.
+- A finding of the reviewer, what looked wrong in the screenshots, or what a tester saw, can be wrong: check it in the code. Solve it, or say why not in `replies`.
 - You may change the Reproduce test when the review asks for it. Keep its class and method names: the factory runs it again on the unfixed code, where it must still fail on an assertion. New tests can then go in its class.
 - Update every other field for the fix as a whole.
 
-Load the skills that apply before you edit, such as `xwiki-xar-pages`, `xwiki-build` and `xwiki-test-guidelines`, and follow the knowledge base. Source `~/env.sh` before running Maven, and build with `-am`: the modules of this repository are not in the local Maven repository. Before you answer, build the changed modules with `-Plegacy,quality`. The factory then builds and tests elsewhere, and tells you what does not hold. Do not commit.
+Load the skills that apply before you edit, such as `xwiki-xar-pages`, `xwiki-build` and `xwiki-test-guidelines`, and follow the knowledge base. Source `~/env.sh` before running Maven, and build as `~/build.md` says. Before you answer, build the changed modules with `-Plegacy,quality`. The factory then builds and tests elsewhere, and tells you what does not hold. Do not commit.
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If you cannot fix it, set `outcome` to `cannot`.
 
 The operator reads these fields first, written as the last section says, in one or two sentences each:
 
 - `background` and `picture`, for the fix as it is now.
-- `problem`: empty, unless `outcome` is not `done`: then what stops you.
+- `problem`: empty, unless `outcome` is not `done`: then what stops you. When the factory sends your fix back for what fails without it too, prove that, change nothing for it, and say it here.
 - `change`: what you changed. It is also the first point of the commit message, so it must make sense without `background`.
-- `effect`: what users get now, and what stays as it was.
-- `watchOut`: up to three things a reviewer should know. Leave it empty when there is none. Do not say what you could not run: the factory runs it and reports it.
+- `effect`: what users get now, who among them can notice the change, and what stays as it was.
+- `watchOut`: up to three things a reviewer should know. Leave it empty when there is none. Say there when reverting the fix would not restore everything, such as data that it changed. Do not say what you could not run: the factory runs it and reports it. It goes in the public pull request: name a possible vulnerability in `otherDefects` instead, which only the operator reads.
 
 The other fields are the evidence, for a developer. Keep them short too:
 

@@ -5,25 +5,44 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
+import { nameOf } from "./follow-up.mjs";
 import { live } from "./live.mjs";
+import { madeFile } from "./made.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime, finished } from "./record.mjs";
+import { isFeature } from "./feature.mjs";
+import { expectations } from "./expected.mjs";
 import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
-import { PICTURE, picturesOf, shown } from "./show.mjs";
+import { PICTURE, allPicturesOf, shown } from "./show.mjs";
 import { notify, oneLine, plain } from "./terminal.mjs";
+import { openProjects } from "./trackers.mjs";
+import { picturesTried } from "./try.mjs";
 import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
-  "board.js": ["board.js", "text/javascript"], "page.css": ["page.css", "text/css"] };
-const PATCHES = ["fix.patch", "reproduce.patch"];
+  "care.js": ["care.js", "text/javascript"], "spec.js": ["spec.js", "text/javascript"],
+  "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
+  "redraw.js": ["redraw.js", "text/javascript"],
+  "board.js": ["board.js", "text/javascript"],
+  "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
+  "compare.js": ["compare.js", "text/javascript"], "diff.js": ["diff.js", "text/javascript"],
+  "page.css": ["page.css", "text/css"],
+  // The page and the factory must agree on what a test is.
+  "paths.mjs": ["../lib/paths.mjs", "text/javascript"] };
+const PATCHES = /^(?:fix|reproduce|mistake|follow-\d+)\.patch$/;
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-    + "img-src 'self'; "
+    + "img-src 'self'; frame-src 'self'; "
     + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
+/** What the operator asks of the care runs, by the name of its request. */
+const CARE = { "care-start": "start", "care-file": "file", "care-drop": "drop" };
+/** And of the specs. */
+const SPECS = { "spec-start": "start", "spec-answer": "answer", "spec-again": "again", "spec-create": "create",
+  "spec-close": "close" };
 const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 /** The browser says it more often than that. */
@@ -37,7 +56,7 @@ export function steps(data, doing, asked) {
   const { stages, outcome, review, publish, plan, after } = data;
   const done = {
     triage: Boolean(stages.triage?.result) && outcome?.state === "accepted",
-    reproduce: stages.reproduce?.result?.answer?.outcome === "done",
+    ...isFeature(data) ? {} : { reproduce: stages.reproduce?.result?.answer?.outcome === "done" },
     ...hasPlan(data) ? { plan: Boolean(plan?.approved) } : {},
     fix: Boolean(stages.fix?.result),
     review: Boolean(stages.review?.result || review?.approved),
@@ -58,17 +77,28 @@ export function steps(data, doing, asked) {
 }
 
 /** Whether a run ended and its operator did not look at it since. One of an older version does not say when it did. */
-const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && !data.seen;
+const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen !== true;
 
+/** What the answer that puts a decision off is called, whatever is asked. */
+const LATER = "decide later";
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
   show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
 
+/** What a fix that waits for its operator does, at a glance. */
+function glance(data) {
+  const { views: [view] = [], tried } = shown(data) ?? {};
+  const marks = expectations(data, tried).map(({ mark }) => mark);
+  return { effect: oneLine(data.stages.fix.result.answer.effect), marks,
+    view: view && { ...view, of: data.stages.show.result.of } };
+}
+
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
- * "done", "waiting" (for the operator), "stopped", "queued", "watching" (its pull request, or CI) or "running".
+ * "done", "waiting" (for the operator), "later" (they `put` it off), "stopped", "queued", "watching" (its pull request,
+ * or CI) or "running".
  */
-export function summary(data, { question, ended, phase, offer }) {
-  const { key, title, costUsd, outcome, publish, operator } = data;
+export function summary(data, { question, ended, phase, offer, put }) {
+  const { key, title, costUsd, outcome, publish, operator, proposed } = data;
   const at = steps(data, "running")
     .find(({ state }) => !["done", "todo"].includes(state));
   let status = "running";
@@ -85,10 +115,15 @@ export function summary(data, { question, ended, phase, offer }) {
     status = "stopped";
     // Why may name a file of this machine.
     text = data.respond?.stopped ? "not watched" : "Open it to see why";
+    if (put) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
-  return { key, title, costUsd, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
-    operator, url: publish?.url, column: COLUMNS[at?.id] ?? "pull", status, text,
+  // Another question can be asked there: access to a site, or whether to post something.
+  const ready = status === "waiting" && at?.id === "decision" && question.view === "decision" && !question.fields;
+  return { key, title, costUsd, ...ready && { glance: glance(data) },
+    operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
+    operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
+    column: COLUMNS[at?.id] ?? "pull", status, text,
     reason, closed: outcome?.closed, unseen: isUnseen(data),
     endedAt: data.endedAt,
     since: phase.since };
@@ -122,6 +157,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   let accept;
   let phase = { text: "Starting…", since: Date.now() };
   let ended;
+  // Whether the operator's last answer was to decide later.
+  let put = false;
   // Only one run works at a time: what a session or a build does is of that one.
   let atWork = working;
 
@@ -138,14 +175,17 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       steps: steps(data(), doing(), question?.view),
       question, phase, ended, unseen: isUnseen(data()), outcome,
       refusal: outcome?.state === "refused" ? outcome.reason
-        : stages.triage?.result?.answer && refusalFromAnswer(stages.triage.result.answer),
+        : stages.triage?.result?.answer
+          && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
-      covered: coverage(reviewer), talk, triageTalk,
+      covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
+      expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>
-        ({ ...branch, text: describeBranch(branch) })) },
+        ({ ...branch, text: describeBranch(branch) })),
+      followUps: after.followUps?.map((of) => ({ ...of, name: nameOf(of) })) },
       items: respond?.items ?? respond?.last, offer, now: Date.now(),
     };
   };
@@ -165,6 +205,14 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     if (record && Number.isFinite(ms)) countTime(record.data, ms, MAX_ATTENTION_MS);
   };
 
+  /** Nothing is asked any more. */
+  const goOn = () => {
+    question = undefined;
+    answered = undefined;
+    notes = [];
+    phase = { text: "Going on…", since: Date.now() };
+  };
+
   /** Takes an answer from the browser. Resolves to whether it was one to what is asked now. */
   const answer = async ({ id, choice, text, values, attention }) => {
     attend(attention);
@@ -182,10 +230,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       if (typeof text !== "string" || !text.trim()) return false;
       take(text.trim());
     }
-    question = undefined;
-    answered = undefined;
-    notes = [];
-    phase = { text: "Going on…", since: Date.now() };
+    put = question.choices?.[choice] === LATER;
+    goOn();
     // The browser needs no wait for what follows.
     (async () => {
       if (values && apply) await apply(values);
@@ -200,13 +246,21 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     notes.push({ kind, text: plain(text, 3000).trim(), label });
     changed();
   };
-  const wait = async (title, asked, { apply, take } = {}) => {
-    question = { id: randomUUID(), title, ...asked };
+  const wait = async (title, asked, { apply, take, ready } = {}) => {
+    const id = randomUUID();
+    question = { id, title, ...asked };
     const reply = new Promise((resolve, reject) => {
       answered = { resolve, reject, apply, take };
     });
     changed();
     log(`Waiting for you in the browser: ${title.trim()}`);
+    ready?.then(() => {
+      if (question?.id !== id) return;
+      const { resolve } = answered;
+      goOn();
+      changed();
+      resolve();
+    });
     await tell(title.trim());
     return reply;
   };
@@ -240,10 +294,16 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       record.data.seen = true;
       await record.save();
     },
-    summary: () => summary({ ...data(), key }, { question, ended, phase, offer }),
+    summary: () => summary({ ...data(), key }, { question, ended, phase, offer, put }),
     /** A picture of the fix as it is now; undefined for any other name. */
-    picture: (name) => record && picturesOf(shown(record.data)?.views ?? []).includes(name)
-      ? readFile(record.path(`shots/${name}`)).catch(() => undefined) : undefined,
+    picture(name) {
+      const { views = [], tried } = record && shown(record.data) || {};
+      const folder = allPicturesOf(views).includes(name) && "shots"
+        || tried?.wrong && picturesTried(tried).includes(name) && "tried";
+      return folder ? readFile(record.path(`${folder}/${name}`)).catch(() => undefined) : undefined;
+    },
+    /** What a session showed in a discussion. */
+    made: (asked) => record && madeFile(record, asked),
     file: (name) => record && readFile(record.path(name)).catch(() => ""),
     /** The run goes on after end(). */
     begin() {
@@ -291,12 +351,15 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       },
       line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
       /**
-       * `view` is the step whose content goes with the question, `main` the answer that stands out, `texts` what the
-       * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `write.choice` is the answer
-       * that comes with a message, which `write.take` gets.
+       * `view` is the step whose content goes with the question, `main` the answer that stands out, `beside` those that
+       * only help to look at the code, `texts` what the operator can edit in `fields`: `apply` gets it as they left it,
+       * before the answer. `about` is the number of the change after the merge that it
+       * decides on. `write.choice` is the answer that comes with a message, which `write.take` gets. Once
+       * `ready` resolves, there is no need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, texts, fields, apply, write } = {}) =>
-        wait(title, { choices, view, main, texts, fields, write: write?.choice }, { apply, take: write?.take }),
+      ask: (title, choices, { view, main, beside, texts, fields, files, apply, write, ready, about } = {}) =>
+        wait(title, { choices, view, main, beside, texts, fields, files, write: write?.choice, about },
+          { apply, take: write?.take, ready }),
       tell,
       pause,
     },
@@ -306,13 +369,18 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
 /**
  * Starts the pages, which only this machine can reach, and only with the secret in their address, which other pages of
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
- * operator types, and resolves to what is wrong with one; `report()` resolves to the past issues with their
+ * operator types, and resolves to what is wrong with one; `propose()` has the factory look for issues to take, and
+ * resolves to what it found; `report()` resolves to the past issues with their
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
- * in the last one when it is `over`. `learn()` has the factory review its past runs, `correct({ started, number })`
- * corrects what one of these reviews found, and `learned()` resolves to all they found. `log` prints in the terminal.
+ * in the last one when it is `over`. `care` looks for problems in an extension: `read()` resolves to what it found, and
+ * the others do what the operator asks.
+ * `learn({ own })` has the factory review its past runs or its own code, `correct({ started, number, drop })`
+ * corrects what one of these reviews found, or drops the correction that is ready, and `learned()` resolves to all they
+ * found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found, and `update()` looks
+ * again. `specs` makes the specs of what has no issue yet: `read()` resolves to them. `log` prints in the terminal.
  */
-export async function openPages({ single, start, report, past, learn, correct, learned, log = console.log,
-  tell = notify, show = openBrowser } = {}) {
+export async function openPages({ single, start, propose, care, report, past, learn, correct, learned, waiting, specs,
+  log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
@@ -320,7 +388,8 @@ export async function openPages({ single, start, report, past, learn, correct, l
 
   const send = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
-  const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now() });
+  const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
+    proposes: Boolean(propose) });
   const stateOf = (key) => ({ ...runs.get(key).state(), board: !single });
   const changed = (key) => {
     if (runs.has(key)) for (const client of showing(key)) send(client, "state", stateOf(key));
@@ -345,17 +414,39 @@ export async function openPages({ single, start, report, past, learn, correct, l
       return response.writeHead(problem ? 400 : 204, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" })
         .end(problem);
     }
+    if (name === "propose" && propose) {
+      const said = await propose();
+      return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(said);
+    }
     if (name === "seen") {
       await runs.get(body.run)?.see();
       return response.writeHead(204, HEADERS).end();
     }
     if (name === "learn" && learn) {
       // It takes minutes, and tells its end itself.
-      learn();
+      learn({ own: body.own === true });
       return response.writeHead(204, HEADERS).end();
     }
     if (name === "correct" && correct) {
-      correct({ started: body.started, number: body.number });
+      const drop = body.drop === true;
+      const end = correct({ started: body.started, number: body.number, drop });
+      // It takes minutes otherwise, and tells its end itself.
+      if (drop) await end;
+      return response.writeHead(204, HEADERS).end();
+    }
+    if (name === "update" && waiting) {
+      // It takes minutes too: the page asks how far it is.
+      waiting.update();
+      return response.writeHead(204, HEADERS).end();
+    }
+    if (Object.hasOwn(CARE, name) && care) {
+      // A search takes long, and tells its end itself.
+      const done = care[CARE[name]](body);
+      if (name !== "care-start") await done;
+      return response.writeHead(204, HEADERS).end();
+    }
+    if (Object.hasOwn(SPECS, name) && specs) {
+      await specs[SPECS[name]](body);
       return response.writeHead(204, HEADERS).end();
     }
     if (name === "attention") {
@@ -388,15 +479,36 @@ export async function openPages({ single, start, report, past, learn, correct, l
     }
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
+    if (name === "trackers") return reply("application/json", JSON.stringify(openProjects()));
     if (name === "report" && report) return reply("application/json", JSON.stringify(await report()));
+    if (name === "care" && care) return reply("application/json", JSON.stringify(await care.read()));
+    if (name === "care-picture" && care) {
+      const content = await care.picture(searchParams.get("of"), searchParams.get("file") ?? "");
+      return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
+    }
+    if (name === "specs" && specs) return reply("application/json", JSON.stringify(await specs.read()));
+    if (name === "spec-file" && specs) {
+      const { of, at, name: wanted } = Object.fromEntries(searchParams);
+      const made = await specs.file({ of, at, name: wanted });
+      return made ? response.writeHead(200, { ...HEADERS, ...made.headers }).end(made.content) : refuse(404);
+    }
+    if (name === "waiting" && waiting) {
+      return reply("application/json", JSON.stringify({ ...await waiting.read(),
+        specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
+        runs: board().runs.filter(({ status }) => status === "waiting") }));
+    }
     if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
     if (name === "past" && past && runs.has(key)) {
       return reply("application/json", JSON.stringify(await past(key, runs.get(key).over())));
     }
-    if (PATCHES.includes(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
+    if (PATCHES.test(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
     if (PICTURE.test(name) && runs.has(key)) {
       const content = await runs.get(key).picture(name);
       return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
+    }
+    if (name === "made" && runs.has(key)) {
+      const made = await runs.get(key).made(Object.fromEntries(searchParams));
+      return made ? response.writeHead(200, { ...HEADERS, ...made.headers }).end(made.content) : refuse(404);
     }
     if (!Object.hasOwn(ASSETS, name)) return refuse(404);
     const [file, type] = ASSETS[name];

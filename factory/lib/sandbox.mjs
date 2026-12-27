@@ -3,6 +3,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isFunctional, isScriptTest, isTest } from "./paths.mjs";
 import { policyCommands } from "./policy.mjs";
 import { execIn, pipe, run, sbx } from "./sbx.mjs";
 
@@ -36,11 +37,12 @@ export async function removeSandbox(name, runner = run) {
   await sbx(["rm", "--force", name], {}, runner);
 }
 
+/** A hook of the checkout must not run on this machine: a stage may have written what it calls. */
+const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+
 /** Runs git in a checkout of this machine and resolves to its output, a Buffer. */
 export async function git(cwd, args, options, runner) {
-  // A hook of the checkout must not run on this machine: a stage may have written what it calls.
-  const { code, stdout, stderr } =
-    await runner("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, ...options });
+  const { code, stdout, stderr } = await runner("git", [...NO_HOOKS, ...args], { cwd, ...options });
   if (code !== 0) throw new Error(`git ${args[0]} failed (${code}): ${stderr.trim()}`);
   return stdout;
 }
@@ -51,22 +53,55 @@ async function script(name, text, options, runner) {
   return stdout;
 }
 
+/** Puts the history of `checkout` in the sandbox when its template does not have it: it can be hundreds of MB. */
+async function sendHistory(name, checkout, runner, send) {
+  const there = await script(name, 'if [ -d "$HOME/history" ]; then echo yes; fi', {}, runner);
+  if (there.length > 0) return;
+  await send(["git", "-C", checkout, ...NO_HOOKS, "bundle", "create", "--quiet", "-", "HEAD", "--tags"],
+    ["sbx", "exec", "-i", name, "bash", "-c", `set -euo pipefail
+      cat > "$HOME/bundle"
+      git clone --quiet --bare "$HOME/bundle" "$HOME/history"
+      rm "$HOME/bundle"`]);
+}
+
+/** The commits and tags of `checkout` that the history in the sandbox `name` lacks, as a bundle. */
+async function missingCommits(name, checkout, runner) {
+  const there = (await script(name, `
+    export GIT_DIR="$HOME/history"
+    git rev-parse HEAD
+    git for-each-ref --format='%(objectname)'`, {}, runner)).toString().trim();
+  // A tag can have been moved or removed since.
+  const known = (await git(checkout, ["cat-file", "--batch-check"], { input: there }, runner)).toString()
+    .split("\n").filter((line) => line && !line.endsWith(" missing")).map((line) => `^${line.split(" ")[0]}`);
+  const input = `${known.join("\n")}\n`;
+  const more = await git(checkout, ["rev-list", "-n", "1", "HEAD", "--tags", "--stdin"], { input }, runner);
+  // git makes no bundle of nothing.
+  return more.length === 0 ? more
+    : git(checkout, ["bundle", "create", "--quiet", "-", "HEAD", "--tags", "--stdin"], { input }, runner);
+}
+
 /**
  * Puts the commit checked out in `checkout` in the sandbox, with its history and the tags of the releases, and
  * resolves to its id.
  * Only commits go: untracked files, which can hold secrets, stay. `origin` becomes the project's URL, which
  * the xwiki plugin reads to know that its rules apply.
  */
-export async function sendCommits(name, checkout, originUrl, runner = run) {
+export async function sendCommits(name, checkout, originUrl, runner = run, send = pipe) {
   const head = (await git(checkout, ["rev-parse", "HEAD"], {}, runner)).toString().trim();
-  const bundle = await git(checkout, ["bundle", "create", "--quiet", "-", "HEAD", "--tags"], {}, runner);
+  await sendHistory(name, checkout, runner, send);
+  const bundle = await missingCommits(name, checkout, runner);
   await script(name, `
     bundle="$(mktemp)"
     cat > "$bundle"
     mkdir -p "$(dirname "$1")"
-    git clone --quiet --no-checkout "$bundle" "$1"
-    rm "$bundle"
+    git clone --quiet --no-checkout "$HOME/history" "$1"
     cd "$1"
+    if [ -s "$bundle" ]; then
+      git bundle unbundle "$bundle" | while read -r id ref; do
+        case "$ref" in refs/tags/*) git update-ref "$ref" "$id" ;; esac
+      done
+    fi
+    rm "$bundle"
     git remote set-url origin "$2"
     git checkout --quiet -B factory "$3"`,
   { input: bundle, args: [CHECKOUT, originUrl, head] }, runner);
@@ -90,6 +125,76 @@ export async function takePatch(name, base, checkout, runner = run) {
   return { patch, changes: await readChanges(checkout, base, patch, runner) };
 }
 
+/** The methods of a Java class, each with what is right above it, as the code style of XWiki lays them out. */
+function methodsIn(lines) {
+  return lines.flatMap((line, open) => {
+    if (line !== "    {") return [];
+    const above = lines.slice(0, open).findLastIndex((one) => one.trim() === "" || /^ {0,4}[{}]$/.test(one));
+    return [lines.slice(above + 1, lines.indexOf("    }", open) + 1).join("\n")];
+  });
+}
+/** A new member of a class that also counts for its older ones: what runs around them, a constructor or an override. */
+const FOR_THE_CLASS = new RegExp([/@(?:(?:Before|After)(?:Each|All|Class)?|(?:Class)?Rule|Override)\b/,
+  /(?:(?:public|protected|private) )?[A-Z]\w*\(/, /static(?: \{)?$/]
+  .map(({ source }) => `^\\+ {4}${source}`).join("|"));
+
+/**
+ * Whether a diff with the whole file only adds to it: nothing is removed, each older method is there as it was, and no
+ * new member runs around them. Not seen: a new field whose value comes from a call.
+ */
+function onlyAdds(lines) {
+  const without = (sign) => lines.filter((line) => line[0] && line[0] !== sign).map((line) => line.slice(1));
+  const [before, after] = [methodsIn(without("+")), methodsIn(without("-"))];
+  return !lines.some((line) => line.startsWith("-") || FOR_THE_CLASS.test(line)) && before.length > 0
+    && before.every((method) => after.includes(method));
+}
+
+/** The start of a JavaScript test, or of a group of them. One that runs alone would stop the older ones. */
+const SCRIPT_TEST = /^( *)(?:describe|it|test)(?:\.each)?\(/;
+/** What counts for a whole JavaScript test file, wherever it is written. */
+const FOR_THE_FILE = new RegExp([/\b(?:describe|it|test)\.(?:\w+\.)*only\b/, /\b(?:fit|fdescribe)\(/,
+  /\b(?:vi|jest)\.(?:mock|doMock|hoisted|useFakeTimers|setSystemTime|stubGlobal|stubEnv)\(/]
+  .map(({ source }) => source).join("|"));
+
+/** The start of a function that the tests of a file share. */
+const SHARED_FUNCTION = /^(?:async )?function (\w+)(?:\(|[(<][^;]*\{)$/;
+/** The start of a TypeScript type, which is gone when the tests run. */
+const TYPE = /^(?:export )?(?:type \w+ = |interface \w+ )\{$/;
+const MEMBER = /^ +\w+\??: [^{};]+;$/;
+
+/**
+ * Whether a diff with the whole file only adds JavaScript tests, imports, comments, types, members of one, and
+ * functions whose name is new in the file. Anything else that is new, such as a `beforeEach` in an older group, or a
+ * mock, which counts for the whole file wherever it is, can change an older test. Not seen: an import or a new group
+ * that changes a global object by itself.
+ */
+function onlyAddsScriptTests(lines) {
+  if (lines.some((line) => line.startsWith("-"))) return false;
+  const kept = (all) => all.map((line) => line.slice(1)).filter((line) => line.trim() !== "");
+  const before = kept(lines.filter((line) => line.startsWith(" ")));
+  const after = kept(lines.filter((line) => /^[ +]/.test(line)));
+  let old = 0;
+  for (let i = 0; i < after.length; i++) {
+    if (after[i] === before[old]) {
+      old++;
+      continue;
+    }
+    if (/^import .* from .*;$|^ *\/\//.test(after[i])) continue;
+    if (MEMBER.test(after[i]) && TYPE.test(after.slice(0, i).findLast((line) => !line.startsWith(" ")))) continue;
+    const [, shared] = SHARED_FUNCTION.exec(after[i]) ?? [];
+    if (shared && before.some((line) => line.split(/\W+/).includes(shared))) return false;
+    const block = shared || TYPE.test(after[i]);
+    const [, indent] = SCRIPT_TEST.exec(after[i]) ?? [];
+    if (!block && indent === undefined) return false;
+    const ends = (line) => block ? /^\};?$/.test(line)
+      : line.startsWith(indent) && line[indent.length] !== " " && line.endsWith(");");
+    const end = after.findIndex((line, j) => j >= i && ends(line));
+    if (end < 0 || after.slice(i, end + 1).some((line) => FOR_THE_FILE.test(line))) return false;
+    i = end;
+  }
+  return old === before.length;
+}
+
 /**
  * What a patch does to the tree `base` of `checkout`: `{ status, path, id, added, removed }` per file, a renamed one
  * being deleted and added, `id` its new content's and the last two its lines. A stage controls the patch's text, and
@@ -97,6 +202,8 @@ export async function takePatch(name, base, checkout, runner = run) {
  *
  * Refuses a patch that adds, changes or removes a symbolic link or a submodule. A link can point at any file of this
  * machine, and whatever later reads the checkout here would follow it.
+ * `grows` tells that a Java test class, a page object or a file of JavaScript tests only got more methods or tests: no
+ * older one changed.
  */
 export async function readChanges(checkout, base, patch, runner = run) {
   if (patch.length === 0) return [];
@@ -116,12 +223,21 @@ export async function readChanges(checkout, base, patch, runner = run) {
     if (files.length === 0 || files.length * 2 !== raw.split("\0").length - 1 || texts.length !== files.length) {
       throw new Error("The files of the patch could not be read");
     }
+    const grows = async ({ path, status }) => {
+      const java = path.endsWith(".java") && (isTest(path) || isFunctional(path));
+      const adds = java ? onlyAdds : isScriptTest(path) && onlyAddsScriptTests;
+      if (status !== "M" || !adds) return false;
+      const whole = await git(checkout, ["diff-index", "--cached", "--no-renames", "--patch", "--unified=1000000",
+        "--no-ext-diff", "--no-textconv", "--no-color", base, "--", `:(top,literal)${path}`], { env }, runner);
+      return adds(whole.toString().split(/^@@ .*\n/m).slice(1).join("").split("\n"));
+    };
+    const growing = await Promise.all(files.map(grows));
     return files.map(({ modes, id, status, path }, i) => {
       if (modes.includes("120000")) throw new Error("The patch touches a symbolic link");
       if (modes.includes("160000")) throw new Error("The patch touches a submodule");
       const hunks = texts[i].slice(texts[i].search(/^@@ /m) >>> 0).split("\n");
       const lines = (sign) => hunks.filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
-      return { status, path, id, added: lines("+"), removed: lines("-") };
+      return { status, path, id, added: lines("+"), removed: lines("-"), ...growing[i] && { grows: true } };
     });
   } finally {
     await rm(folder, { recursive: true, force: true });

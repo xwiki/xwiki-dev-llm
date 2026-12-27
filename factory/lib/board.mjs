@@ -1,33 +1,41 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
-import { join } from "node:path";
-import { correctFinding, whyNot } from "./correct.mjs";
-import { runIssue, world } from "./issue-run.mjs";
-import { isDue, learned, reviewRuns } from "./learn.mjs";
+import { KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare } from "./care.mjs";
+import { correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
+import { runIssue, setAside, world } from "./issue-run.mjs";
+import { toPropose } from "./intake.mjs";
+import { isCodeDue, isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
-import { archiveRecord, checkKey, finished, keptRuns, openRecord, tooMany, withLock } from "./record.mjs";
+import { checkKey, finished, keptRuns, openRecord, tooMany } from "./record.mjs";
 import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { notify } from "./terminal.mjs";
+import {
+  answerSpec, closeSpec, createFromSpec, isClaudes, newSpec, readSpecs, specFile, thinkSpec,
+} from "./spec.mjs";
+import { trackerOf } from "./trackers.mjs";
+import { isOld, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
   const { root } = outside;
   const config = await outside.readConfig();
-  const { repositories, maxUnderWay, learn: limits } = config;
+  await outside.loadTrackers();
+  const { repositories, maxUnderWay, learn: limits, intake } = config;
   const active = new Set();
 
   let learning = false;
-  /** Reviews the runs that wait for it, unless it is under way. The operator can go on meanwhile. */
-  const learn = async () => {
+  /** Reviews the runs that wait for it, or its `own` code, unless it is under way. The operator can go on meanwhile. */
+  const learn = async ({ own = false } = {}) => {
     if (learning || correcting) return;
     learning = true;
     let end;
     try {
-      const review = await reviewRuns({ root, limits }, outside);
+      const review = await reviewRuns({ root, limits, own }, outside);
       const found = review?.findings.filter(({ check }) => check.verdict !== "refuted").length;
-      if (review?.stopped) end = "The review of the past issues stopped. See Past issues.";
-      else if (review) end = `The factory reviewed ${review.runs.length} past issues: ${found} to read in Past issues.`;
+      const what = own ? "its own code" : `${review?.runs.length} past issues`;
+      if (review?.stopped) end = `The review of ${own ? "its own code" : "the past issues"} stopped. See Past issues.`;
+      else if (review) end = `The factory reviewed ${what}: ${found} to read in Past issues.`;
     } catch (error) {
       // Another window of the factory does it.
       if (error.code !== "BUSY") end = `The past issues could not be reviewed: ${error.message}`;
@@ -40,21 +48,87 @@ export async function openBoard(options = {}, outside = world) {
   let correcting;
   let refused;
   /** Corrects a finding of a review, one at a time. */
-  const correct = async ({ started, number }) => {
+  const correct = async ({ started, number, auto, drop }) => {
     if (learning || correcting) return;
     correcting = { started, number };
     refused = undefined;
     let end;
     try {
-      const { url } = await correctFinding({ root, config, started, number }, outside);
-      end = url ? `The correction of the factory is ready for you: ${url}`
-        : "The correction of the factory stopped. See Past issues.";
+      const { url, ready } = await correctFinding({ root, config, started, number, auto, drop }, outside);
+      end = drop ? undefined : (url && `The correction of the factory is ready for you: ${url}`)
+        || (ready && "The factory prepared a correction of itself. See Past issues to open its pull request.")
+        || "The correction of the factory stopped. See Past issues.";
     } catch (error) {
       refused = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
     } finally {
       correcting = undefined;
     }
     if (end) await (options.tell ?? notify)(end);
+  };
+
+  /** What the factory does to get better once a run ended: the reviews that are due, then a correction to propose. */
+  const improve = async () => {
+    if (!limits) return;
+    if (await isDue(root, limits)) await learn();
+    if (await isCodeDue(root, limits)) await learn({ own: true });
+    const next = limits.correct?.auto && await nextToCorrect(root, outside).catch(() => undefined);
+    if (next) await correct({ ...next, auto: true });
+  };
+
+  // What waits for the operator everywhere is read once a day, when they first look at it, and when they ask.
+  let updating = false;
+  let notUpdated;
+  let triedAt;
+  const update = async () => {
+    if (updating) return;
+    updating = true;
+    notUpdated = undefined;
+    triedAt = outside.now();
+    try {
+      await updateWaiting({ root, limits: config.waiting }, outside);
+    } catch (error) {
+      notUpdated = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
+    } finally {
+      updating = false;
+    }
+  };
+  const waiting = config.waiting && { update, read: async () => {
+    const found = await readWaiting(root);
+    const now = outside.now();
+    // One that was refused is tried again by itself the next day only.
+    if (isOld(found, now) && !(notUpdated && sameDay(triedAt, now))) update();
+    return { waiting: found, updating, refused: notUpdated };
+  } };
+
+  // The care run under way, and what is wrong with what was last asked.
+  let caring;
+  let careProblem;
+  const startCare = async ({ where, only, kind }) => {
+    if (caring) return;
+    caring = { where, only, kind };
+    careProblem = undefined;
+    let end;
+    try {
+      const { findings, stopped } = await careRun({ root, config, where, only, kind }, outside);
+      const kept = findings.filter(({ check }) => check.verdict !== "refuted").length;
+      end = stopped ? `The search for problems in ${where} stopped. See Look for problems.`
+        : `${kept} ${kept === 1 ? "problem" : "problems"} to read for ${where} in Look for problems.`;
+    } catch (error) {
+      careProblem = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
+    } finally {
+      caring = undefined;
+    }
+    if (end) await (options.tell ?? notify)(end);
+  };
+  /** Creates the issue of a finding, and starts it when the operator wants it fixed now. */
+  const file = async ({ fix, ...asked }) => {
+    careProblem = undefined;
+    try {
+      const key = await fileFinding(root, asked, outside);
+      if (fix) careProblem = await start(key);
+    } catch (error) {
+      careProblem = error.message;
+    }
   };
 
   /** One that was refused can be tried again: the issue may have changed. */
@@ -68,8 +142,9 @@ export async function openBoard(options = {}, outside = world) {
     if (choice === "g") go(key);
     else if (choice === "x") {
       try {
-        await withLock(() => archiveRecord(key, root), root, join("runs", `${key}.lock`));
+        await setAside(key, page.term.say, outside);
         pages.drop(key);
+        improve();
       } catch (error) {
         stop(page, error);
       }
@@ -78,6 +153,7 @@ export async function openBoard(options = {}, outside = world) {
   const stop = (page, error) => {
     page.end(error.code === "BUSY" ? "It is open in another window of the factory."
       : `The factory stopped: ${error.message}`);
+    if (error.code !== "BUSY") (options.tell ?? notify)(`${page.key}: the factory stopped`);
     offerMore(page);
   };
   const go = async (key, options = {}) => {
@@ -91,7 +167,7 @@ export async function openBoard(options = {}, outside = world) {
       page.end(code === 0 ? "This run is finished." : "It stopped here.");
       if (code !== 0) offerMore(page);
       else if (page.refused()) offerAgain(page);
-      if (code === 0 && await isDue(root, limits)) learn();
+      if (code === 0) improve();
     } catch (error) {
       active.delete(key);
       stop(page, error);
@@ -103,8 +179,10 @@ export async function openBoard(options = {}, outside = world) {
     } catch (error) {
       return error.message;
     }
-    if (!repositories[key.split("-")[0]]) {
-      return `The factory does not cover ${key}, only the projects ${Object.keys(repositories).join(", ")}.`;
+    try {
+      await outside.findRepository(key, config, root);
+    } catch (error) {
+      return error.message;
     }
     const problem = await tooMany(key, maxUnderWay, root);
     if (problem) return problem;
@@ -112,19 +190,115 @@ export async function openBoard(options = {}, outside = world) {
     return undefined;
   };
 
-  const pages = await openPages({ ...options, start,
+  let looking = false;
+  /** Has a Triage look at new issues, or at some of the backlog. Resolves to what it does, for the operator. */
+  const propose = async ({ backlog = false } = {}) => {
+    if (looking) return "The factory is looking already.";
+    looking = true;
+    try {
+      const { keys, full } = await toPropose({ root, projects: Object.keys(repositories), limits: intake, backlog },
+        outside);
+      for (const key of keys) go(key, { proposed: backlog ? "backlog" : "new" });
+      if (keys.length > 0) return `Reading ${keys.join(", ")}. Each one then waits for your decision.`;
+      return full ? `Decide first on ${full.join(", ")}.` : "There is no other open issue that nobody has.";
+    } catch (error) {
+      return `The issues could not be read: ${error.message}`;
+    } finally {
+      looking = false;
+    }
+  };
+
+  /** What the operator can choose from. They can still write another one when GitHub does not answer. */
+  const places = async () => (await outside.listRepositories(root).catch(() => [])).map(({ name }) => name);
+  /** The tokens that are missing, by project. */
+  const missing = (all) => Object.fromEntries(all.filter(({ key }) => key && !outside.canCorrect(key))
+    .map(({ key }) => [key, trackerOf(key).token]));
+  const care = config.care && { start: startCare, file, picture: (at, name) => carePicture(root, at, name),
+    drop: (asked) => dropFinding(root, asked).catch((error) => {
+      careProblem = error.message;
+    }),
+    read: async () => {
+      const done = (await readCare(root)).filter((one) => !caring || !isPending(one));
+      return { kinds: KINDS, caring, problem: careProblem, places: await places(), done, tokens: missing(done) };
+    } };
+
+  // The specs that Claude works on, and what is wrong with what was last asked.
+  const thinking = new Set();
+  let before = Promise.resolve();
+  let specProblem;
+  /** Has Claude go on with a spec, one at a time, and tells the operator when it has something for them. */
+  const think = (started) => {
+    if (thinking.has(started)) return;
+    thinking.add(started);
+    before = before.then(() => thinkNow(started)).catch(() => {});
+  };
+  const thinkNow = async (started) => {
+    let end;
+    try {
+      const { stopped, idea, rounds } = await thinkSpec({ root, config, started }, outside);
+      const { title = idea.split("\n")[0].slice(0, 80), questions = [] } = rounds.at(-1)?.answer ?? {};
+      end = stopped ? `The spec "${title}" stopped. See Write a spec.`
+        : `${title}: ${questions.length > 0 ? "questions for you" : "the spec is written"}. See Write a spec.`;
+    } catch (error) {
+      specProblem = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
+    } finally {
+      thinking.delete(started);
+    }
+    if (end) await (options.tell ?? notify)(end);
+  };
+  /** Runs what the operator asks of a spec: what is wrong with it is shown on the page. */
+  const asked = (action) => async (body) => {
+    specProblem = undefined;
+    try {
+      await action(body);
+    } catch (error) {
+      specProblem = error.message;
+    }
+  };
+  const specs = config.spec && {
+    start: asked(async ({ where, idea }) => {
+      think(await newSpec({ root, config, where, idea }, outside));
+    }),
+    answer: asked(async (body) => {
+      await answerSpec(root, body);
+      think(body.started);
+    }),
+    again: asked(async ({ started }) => {
+      think(started);
+    }),
+    create: asked(async ({ fix, ...body }) => {
+      const [key] = await createFromSpec(root, body, outside);
+      if (fix) specProblem = await start(key);
+    }),
+    close: asked((body) => closeSpec(root, body)),
+    file: (of) => specFile(root, of),
+    read: async () => {
+      const all = await readSpecs(root);
+      return { places: await places(), problem: specProblem, tokens: missing(all),
+        specs: all.map(({ session, ...spec }) =>
+          ({ ...spec, thinking: thinking.has(spec.started), waits: !isClaudes(spec) })) };
+    } };
+
+  if (care) await closeCare(root);
+  const pages = await openPages({ ...options, start, care, waiting, specs,
+    ...intake && { propose: () => propose({ backlog: true }) },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       const found = await learned(root, limits);
       for (const one of found.done.flatMap(({ findings }) => findings)) {
         one.correctable = Boolean(limits.correct) && !whyNot(one)
-          && (one.where !== "rules" || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
+          && (one.where !== "rules" || Boolean(one.correction?.ready)
+            || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
       }
       return { ...found, learning, correcting, refused };
     } },
-    report: () => report({ root, repositories, now: outside.now, fateOf: outside.readFate }),
+    report: () => report({ root, now: outside.now, fateOf: outside.readFate }),
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
       notes: over ? await notesOf(root, key) : [] }) });
+  const careful = {};
+  careful.all = new Promise((resolve) => {
+    careful.goAll = resolve;
+  });
   for (const key of await keptRuns(root)) {
     const page = pages.open(key);
     try {
@@ -136,11 +310,17 @@ export async function openBoard(options = {}, outside = world) {
       } else if (record.data.respond?.stopped) {
         page.end("You stopped watching the pull request.");
         offerMore(page);
-      } else go(key, { careful: true });
+      } else go(key, { careful });
     } catch (error) {
       // One that cannot be read does not hide the others.
       stop(page, error);
     }
   }
-  return pages;
+  if (!intake) return pages;
+  propose();
+  const timer = setInterval(propose, intake.everyMinutes * 60_000);
+  return { ...pages, close: () => {
+    clearInterval(timer);
+    return pages.close();
+  } };
 }

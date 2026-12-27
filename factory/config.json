@@ -1,32 +1,56 @@
 {
   "repositories": {
     "BLOG": "xwiki-contrib/application-blog",
-    "JIRA": "xwiki-contrib/jira"
+    "JIRA": "xwiki-contrib/jira",
+    "FAQ": "xwiki-contrib/application-faq",
+    "MARKDOWN": "xwiki-contrib/syntax-markdown"
   },
-  "templateTests": {
-    "BLOG": {
-      "module": "application-blog-test/application-blog-test-docker",
-      "select": "AllIT$NestedBlogCategoriesIT"
+  "large": {
+    "xwiki/xwiki-platform": {
+      "modules": [
+        "xwiki-platform-core/xwiki-platform-oldcore",
+        "xwiki-platform-core/xwiki-platform-legacy/xwiki-platform-legacy-oldcore",
+        "xwiki-platform-core/xwiki-platform-web/xwiki-platform-web-templates",
+        "xwiki-platform-core/xwiki-platform-index/xwiki-platform-index-ui",
+        "xwiki-platform-core/xwiki-platform-rest/xwiki-platform-rest-server"
+      ],
+      "functionalTest": {
+        "module": "xwiki-platform-core/xwiki-platform-panels/xwiki-platform-panels-test/xwiki-platform-panels-test-docker",
+        "select": "AllIT$NestedPanelIT"
+      }
     }
   },
   "images": [
     { "arm64": "seleniarm/standalone-firefox:latest", "x64": "selenium/standalone-firefox:latest" },
     "testcontainers/vnc-recorder:1.3.0",
     "testcontainers/ryuk:0.12.0",
+    "testcontainers/ryuk:0.9.0",
+    "testcontainers/ryuk:0.6.0",
     "testcontainers/sshd:1.3.0",
-    "alpine:3.17"
+    "testcontainers/sshd:1.2.0",
+    "testcontainers/sshd:1.1.0",
+    "alpine:3.17",
+    "alpine:3.16"
   ],
   "run": {
     "budgetUsd": 25,
     "activeMinutes": 180
   },
   "maxUnderWay": 5,
+  "intake": {
+    "everyMinutes": 60,
+    "most": 3,
+    "types": ["Bug"]
+  },
   "oneDecision": {
     "codeLines": 40
   },
   "learn": {
     "every": 5,
     "most": 8,
+    "own": {
+      "every": 2
+    },
     "read": {
       "model": "opus",
       "budgetUsd": 6,
@@ -41,13 +65,44 @@
       "model": "opus",
       "budgetUsd": 5,
       "minutes": 40,
-      "rounds": 3
+      "rounds": 3,
+      "mostLines": 80,
+      "auto": true
     },
     "judge": {
       "model": "opus",
       "budgetUsd": 1.5,
       "minutes": 15
     }
+  },
+  "known": {
+    "model": "sonnet",
+    "budgetUsd": 0.5,
+    "minutes": 5
+  },
+  "waiting": {
+    "model": "sonnet",
+    "budgetUsd": 2,
+    "minutes": 15,
+    "most": 150000
+  },
+  "care": {
+    "most": 5,
+    "read": {
+      "model": "opus",
+      "budgetUsd": 8,
+      "minutes": 60
+    },
+    "check": {
+      "model": "opus",
+      "budgetUsd": 5,
+      "minutes": 45
+    }
+  },
+  "spec": {
+    "model": "opus",
+    "budgetUsd": 5,
+    "minutes": 45
   },
   "stages": {
     "triage": {
@@ -93,6 +148,12 @@
       "rounds": 2,
       "attempts": 2
     },
+    "try": {
+      "model": "opus",
+      "budgetUsd": 4,
+      "minutes": 40,
+      "attempts": 2
+    },
     "respond": {
       "model": "opus",
       "budgetUsd": 4,
@@ -100,6 +161,7 @@
       "attempts": 2,
       "rounds": {
         "check": 2,
+        "conflict": 3,
         "comment": 3,
         "read": 5
       }
@@ -108,6 +170,12 @@
       "model": "sonnet",
       "budgetUsd": 1.5,
       "minutes": 15,
+      "attempts": 3
+    },
+    "follow": {
+      "model": "opus",
+      "budgetUsd": 5,
+      "minutes": 60,
       "attempts": 3
     },
     "close": {

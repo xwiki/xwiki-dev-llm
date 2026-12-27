@@ -1,20 +1,24 @@
 // The board: every run as a card, in the column of its stage. A card moves when its run does, so none can be dragged.
+import { changeIn } from "./compare.js";
+import { trackerOf } from "./trackers.js";
+
 const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
   pull: "Pull request", after: "After the merge" };
 const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the queue", watching: "Watching",
-  stopped: "Stopped" };
+  later: "For later", stopped: "Stopped" };
 const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const ENDS = { merged: "Merged", closed: "Pull request closed", refused: "Not taken",
   "not taken": "Not taken", "set aside": "Taken off the board" };
 
-/** Makes `node` lead to the issue in JIRA, in another tab. */
-export function toJira(node, key) {
+/** Makes `node` lead to the issue in its tracker, in another tab. */
+export function toIssue(node, key) {
   node.textContent = key;
-  node.href = `https://jira.xwiki.org/browse/${encodeURIComponent(key)}`;
+  const { name, issues } = trackerOf(key);
+  node.href = `${issues}${encodeURIComponent(key)}`;
   node.target = "_blank";
   node.rel = "noreferrer";
-  node.title = "Open it in JIRA";
+  node.title = `Open it in ${name}`;
   return node;
 }
 
@@ -28,22 +32,59 @@ export const mentions = (text) => text.split(MENTION);
 export const mine = ({ operatorMs, answers }) =>
   `${Math.ceil(operatorMs / 60_000)} min of yours, ${answers} ${answers === 1 ? "answer" : "answers"}`;
 
+/** What the fixes that wait change on the screen: the board is drawn again at each step of any issue. */
+const changes = new Map();
+const idOf = ({ key, glance: { view } }) => [key, view.of, view.before, view.after].join(" ");
+function changeOf(run) {
+  const { key, glance: { view } } = run;
+  const url = (name) => `${name}?run=${encodeURIComponent(key)}&of=${encodeURIComponent(view.of)}`;
+  const id = idOf(run);
+  if (!changes.has(id)) {
+    const place = document.createElement("div");
+    place.className = "change";
+    changes.set(id, place);
+    changeIn([view.before, view.after].map((name) => Object.assign(new Image(), { src: url(name), alt: view.title })))
+      .then((canvas) => canvas && place.append(canvas), () => changes.delete(id));
+  }
+  return changes.get(id);
+}
+/** How many of the things expected are true, and whether one is not. */
+export const ticks = (marks) => {
+  const wrong = marks.includes("wrong");
+  return `${wrong ? "✕" : marks.includes("unknown") ? "?" : "✓"} ${
+    marks.filter((mark) => mark === "right").length} of ${marks.length} expected`;
+};
+
 /** Draws `runs` in `root`; `el` makes an element whose content is put there as text, and `see(key)` dismisses one. */
 export function drawBoard(root, runs, el, see) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
-  const card = ({ key, title, status, text, costUsd, column }, named) => {
-    // Its link covers the whole card, under the one to JIRA.
+  const card = (run, named) => {
+    const { key, title, status, text, costUsd, column, proposed, glance } = run;
+    // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
+    const place = proposed ? "Suggested by the factory" : COLUMNS[column];
     return el("div", [
-      toJira(el("a", "", "key"), key), page,
-      el("small", named ? COLUMNS[column] : STATUS[status], "status"), el("small", capital(text)),
+      toIssue(el("a", "", "key"), key), page,
+      el("small", [named ? place : STATUS[status], named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
+        "status"),
+      named && glance ? el("p", glance.effect, "effect") : el("small", capital(text)),
+      named && glance?.view && changeOf(run),
       !named && el("small", `$${costUsd.toFixed(2)}`),
     ], `card ${status}`);
+  };
+  /** Where one that waits is: the rest of it is above. */
+  const marker = ({ key, title }) => {
+    const page = el("a", key, "page");
+    page.href = `#${key}`;
+    page.title = title ?? "";
+    return el("div", [page, el("small", STATUS.waiting, "status")], "card waiting");
   };
   const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
   const waiting = going.filter(({ status }) => status === "waiting");
+  const shown = new Set(waiting.filter(({ glance }) => glance?.view).map(idOf));
+  for (const id of changes.keys()) if (!shown.has(id)) changes.delete(id);
   /** An issue that ended and that the operator did not look at: with why, as nothing else tells them. */
   const ended = ({ key, title, text, reason, closed }) => {
     const page = el("a", title ?? "Its title was not read");
@@ -51,8 +92,8 @@ export function drawBoard(root, runs, el, see) {
     const dismiss = el("button", "Dismiss");
     dismiss.setAttribute("aria-label", `Dismiss ${key}`);
     dismiss.addEventListener("click", () => see(key));
-    const how = [ENDS[text] ?? capital(text), closed && `closed in JIRA as ${closed}`].filter(Boolean).join(", ");
-    return el("li", [el("div", [el("p", [toJira(el("a"), key), " ", page]),
+    const how = [ENDS[text] ?? capital(text), closed && `issue closed as ${closed}`].filter(Boolean).join(", ");
+    return el("li", [el("div", [el("p", [toIssue(el("a"), key), " ", page]),
       el("p", reason ? `${how}. ${reason}` : how)]), dismiss]);
   };
   const unseen = runs.filter((run) => run.unseen)
@@ -63,7 +104,7 @@ export function drawBoard(root, runs, el, see) {
     el("div", Object.entries(COLUMNS).map(([id, name]) => {
       const mine = going.filter(({ column }) => column === id);
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
-        ...mine.map((run) => card(run))]);
+        ...mine.map((run) => run.status === "waiting" ? marker(run) : card(run))]);
     }), "stages"),
     unseen.length > 0 && el("h2", "Just ended"),
     unseen.length > 0 && el("ul", unseen.map(ended), "ended"),
@@ -72,6 +113,7 @@ export function drawBoard(root, runs, el, see) {
 }
 
 const minutes = (ms) => `${Math.ceil(ms / 60_000)} min`;
+const lasting = (ms) => ms < 2 * 3_600_000 ? minutes(ms) : `${Math.round(ms / 3_600_000)} h`;
 const dollars = (usd) => `$${usd.toFixed(2)}`;
 const isBad = ({ redAfter, fate }) => Boolean(redAfter || fate?.reopened || fate?.reverted);
 
@@ -87,13 +129,15 @@ const FILTERS = { all: ["All", () => true], merged: ["Merged", ({ state }) => st
   others: ["Not merged", ({ state }) => state !== "merged"], wrong: ["Went wrong after the merge", isBad] };
 
 /** The numbers of all the runs. */
-function drawTotals(root, { merged, lastWeek, usual, full, costUsd, costPerMerged, failed, unknown }, el) {
+function drawTotals(root, { merged, lastWeek, usual, full, waited, costUsd, costPerMerged, failed, unknown }, el) {
   const time = (name, { count, medianMs }) =>
     `${name}: ${count === 0 ? "not measured yet" : `${minutes(medianMs)} (median of ${count})`}.`;
   root.replaceChildren(el("ul", [
     el("li", `${merged} merged, ${lastWeek} of them in the last 7 days.`),
     el("li", `${time("Your time for a usual fix", usual)} The target is under 5 min.`),
     el("li", time("Your time for a fix that needs a full review", full)),
+    el("li", waited.count === 0 ? "How long a merged fix waited for your answers: not measured yet."
+      : `A merged fix waited ${lasting(waited.medianMs)} for your answers (median of ${waited.count}).`),
     el("li", `${failed} went wrong after the merge: CI red, issue opened again or fix reverted.${
       unknown > 0 ? ` ${unknown} could not be checked now.` : ""}`),
     el("li", `${dollars(costUsd)} spent in all.${costPerMerged === undefined ? ""
@@ -113,7 +157,7 @@ function drawTable(root, issues, { filter, search }, el) {
     words.every((word) => `${key} ${title ?? ""} ${reason ?? ""}`.toLowerCase().includes(word)));
   const row = (line) => {
     const { key, title, url, state, reason, aside, operatorMs, answers, costUsd, endedAt } = line;
-    const issue = [toJira(el("a"), key), " "];
+    const issue = [toIssue(el("a"), key), " "];
     if (aside) issue.push(title ?? "");
     else {
       const page = el("a", title ?? "Its title was not read");
@@ -170,16 +214,17 @@ export const drawHistory = ({ earlier, notes }, el) => [
       dollars(costUsd)}.${reason ? ` ${reason}` : ""}`))),
 ].filter(Boolean);
 
-const KINDS = { falseClaim: "Told wrongly", corrected: "You had to correct it", waste: "Lost time" };
+const KINDS = { falseClaim: "Told wrongly", corrected: "You had to correct it", waste: "Lost time", bug: "Bug",
+  design: "Code to simplify", architecture: "Architecture to improve" };
 const PLACES = { rules: "What a session is told", program: "The program of the factory",
   knowledge: "The knowledge base of the plugin, not the factory" };
 const VERDICTS = { confirmed: "A second session confirmed it", unsure: "A second session could not tell" };
 
 /**
- * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text. `ask()` has the
- * factory review the issues that wait, and `correct({ started, number })` correct one of the findings.
+ * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text. `ask({ own })` has
+ * the factory review the issues that wait or its own code, and `correct({ started, number })` correct a finding.
  */
-export function drawLearned(root, { every, waiting, learning, correcting, refused, done },
+export function drawLearned(root, { every, own, waiting, learning, correcting, refused, done },
   { el, explain, ask, correct }) {
   const busy = learning || Boolean(correcting);
   // Drawn again while something is under way: what the operator opened stays open.
@@ -191,25 +236,36 @@ export function drawLearned(root, { every, waiting, learning, correcting, refuse
     return a;
   };
   /** What became of the correction of a finding, and the button that starts it. */
-  const correctionOf = (started, { number, correctable, correction }) => {
+  const correctionOf = (started, { number, where, correctable, correction }) => {
+    const rule = where === "knowledge";
     if (correcting?.started === started && correcting.number === number) {
-      return [el("p", "Claude is correcting it. It takes some minutes, and you get a notification at the end.")];
+      return [el("p", "Claude is working on it. It takes some minutes, and you get a notification at the end.")];
     }
-    if (correction?.url) return [el("p", [el("span", "Its correction: "), link(correction.url)])];
+    if (correction?.url) return [el("p", [el("span", rule ? "Proposed: " : "Its correction: "), link(correction.url)])];
     if (!correctable) return [];
-    const start = el("button", correction ? "Try again" : "Correct it, and open the pull request");
+    const ready = correction?.ready;
+    const drop = el("button", "I do not want this change");
+    drop.addEventListener("click", () => correct({ started, number, drop: true }));
+    const start = el("button", (ready && "Open its pull request") || (correction && "Try again")
+      || (rule ? "Propose it for the knowledge base" : "Correct it, and open the pull request"));
     start.disabled = busy;
     start.addEventListener("click", () => {
       start.disabled = true;
       correct({ started, number });
     });
-    return [correction && el("p", `Its correction stopped: ${correction.stopped}`), start].filter(Boolean);
+    return [...ready ? explain("The factory prepared this change and proved it",
+      ready.texts.body.replace(/^#+ /gm, "").replace(/^\* /gm, "- ").replaceAll("**", "")) : [],
+      correction?.stopped && el("p", `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`),
+      start, ready && drop].filter(Boolean);
   };
-  const button = el("button", "Review them now");
-  button.addEventListener("click", () => {
-    button.disabled = true;
-    ask();
-  });
+  const button = (label, what) => {
+    const node = el("button", label);
+    node.addEventListener("click", () => {
+      node.disabled = true;
+      ask(what);
+    });
+    return node;
+  };
   const finding = (started, one) => {
     const { kind, title, issues, said, evidence, where, change, proof, check, number } = one;
     const details = el("details", [
@@ -223,22 +279,26 @@ export function drawLearned(root, { every, waiting, learning, correcting, refuse
     details.open = opened.has(details.id);
     return details;
   };
-  const review = ({ started, runs, costUsd, findings, stopped }) => {
+  const review = ({ started, kind, runs, costUsd, findings, stopped }) => {
     const kept = findings.filter(({ check }) => check.verdict !== "refuted");
     const refuted = findings.length - kept.length;
     return [
-      el("h3", `${new Date(started).toLocaleDateString()}: ${runs.map(({ key }) => key).join(", ")}`),
+      el("h3", `${new Date(started).toLocaleDateString()}: ${
+        kind ? `its own code, ${KINDS[kind].toLowerCase()}` : runs.map(({ key }) => key).join(", ")}`),
       el("p", stopped ? `It stopped: ${stopped}`
         : `${kept.length === 0 ? "Nothing to correct" : `${kept.length} to look at`}${
           refuted > 0 ? `, ${refuted} left out because the second session refuted them` : ""}. ${dollars(costUsd)}.`),
       ...kept.map((one) => finding(started, one)),
     ];
   };
-  const state = learning ? "Claude is reading the runs of the last issues. It takes some minutes, and you get a "
-    + "notification at the end."
+  const state = learning ? "Claude is reading the runs of the last issues, or the code of the factory. It takes some "
+    + "minutes, and you get a notification at the end."
     : `${waiting.length === 0 ? "No issue ended" : `${waiting.join(", ")} ended`} since the last review.${
-      every ? ` One starts by itself when an issue ends and ${every} wait for it.` : ""}`;
+      every ? ` One starts by itself when an issue ends and ${every} wait for it.` : ""}${
+      own ? ` After ${own.every} of them, the factory reviews its own code.` : ""}`;
   root.replaceChildren(el("h2", "What the factory can do better"), el("p", state),
-    ...refused ? [el("p", `Not corrected: ${refused}`)] : [], ...!busy && waiting.length > 0 ? [button] : [],
+    ...refused ? [el("p", `Not corrected: ${refused}`)] : [],
+    ...!busy && waiting.length > 0 ? [button("Review them now", {})] : [],
+    ...!busy && own ? [button("Review its own code now", { own: true })] : [],
     ...done.flatMap(review));
 }

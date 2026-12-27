@@ -61,6 +61,17 @@ async function connect() {
 const post = (answer, headers = { Origin: new URL(term.url).origin }) =>
   fetch(`${term.url}answer`, { method: "POST", headers, body: JSON.stringify(answer) });
 
+test("each file that the page loads is served", async () => {
+  const seen = new Set(["page.js"]);
+  for (const name of seen) {
+    const response = await fetch(term.url + name);
+    assert.equal(response.status, 200, name);
+    assert.match(response.headers.get("content-type"), /^text\/javascript/);
+    for (const [, other] of (await response.text()).matchAll(/^import .* from "\.\/(.*)";$/gm)) seen.add(other);
+  }
+  assert.ok(seen.has("paths.mjs"));
+});
+
 test("a question waits in the page, and is answered once", async () => {
   const next = await connect();
   term.say("The full code: /tmp/x");
@@ -157,6 +168,25 @@ test("only the pictures of the fix as it is now are served", async () => {
     for (const name of ["older.png", "none.png", "..%2Fbefore.png"]) {
       assert.equal((await fetch(term.url + name)).status, 404, name);
     }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("what a session shows in a discussion is served apart from the page", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "factory-page-"));
+  try {
+    mkdirSync(join(folder, "made-triage-1"));
+    writeFileSync(join(folder, "made-triage-1", "a.html"), "<p>Hello</p>");
+    const triageTalk = { said: [{ by: "operator" }, { by: "claude", files: ["a.html"] }] };
+    term.follow({ data: { stages: {}, triageTalk }, path: (...names) => join(folder, ...names), save: async () => {} });
+    const get = (asked) => fetch(`${term.url}made?${new URLSearchParams(asked)}`);
+    const response = await get({ of: "triage", at: 1, name: "a.html" });
+    assert.deepEqual([response.status, await response.text(), response.headers.get("x-content-type-options")],
+      [200, "<p>Hello</p>", "nosniff"]);
+    assert.match(response.headers.get("content-security-policy"), /^sandbox;/);
+    assert.equal((await get({ of: "triage", at: 0, name: "a.html" })).status, 404);
+    assert.equal((await get({})).status, 404);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

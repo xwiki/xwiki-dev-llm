@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { takeTurn, withClones } from "../../factory/lib/queue.mjs";
+import { takeTurn, turnOf, withClones } from "../../factory/lib/queue.mjs";
 
 let root;
 beforeEach(() => {
@@ -46,6 +46,24 @@ test("one works at a time, in the order they came", async () => {
   a.end();
   assert.deepEqual(await Promise.all(all), [{ result: "a" }, { result: "b" }, { result: "c" }]);
   assert.deepEqual(seen, ["a starts", "a ends", "b starts", "b ends", "c starts", "c ends"]);
+});
+
+test("a triage goes first, then what is nearest to its end", async () => {
+  const seen = [];
+  const a = work("reproduce", seen);
+  const first = takeTurn(a.action, { root, stage: "reproduce", ...patient });
+  const others = ["reproduce", "fix", "review", "fix", "triage"].map((stage, index) =>
+    takeTurn(() => seen.push(`${stage} ${index}`), { root, stage, ...patient }));
+  a.end();
+  await Promise.all([first, ...others]);
+  assert.deepEqual(seen.slice(2), ["triage 4", "review 2", "fix 1", "fix 3", "reproduce 0"]);
+});
+
+test("a fix that was sent back goes before the first fix of another issue", () => {
+  assert.equal(turnOf("fix", {}), "fix");
+  assert.equal(turnOf("fix", { reviewer: { findings: [], rounds: 1 } }), "review");
+  assert.equal(turnOf("fix", { reviewer: { rounds: 1 }, publish: { url: "https://x.org/1" } }), "respond");
+  assert.equal(turnOf("reproduce", { reviewer: { rounds: 1 } }), "reproduce");
 });
 
 test("one that leaves or fails does not hold the others up", async () => {

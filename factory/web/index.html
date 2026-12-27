@@ -18,11 +18,18 @@
     <label for="new">Work on an issue</label>
     <input id="new" name="key" placeholder="BLOG-273" autocomplete="off" required>
     <button class="main">Start</button>
+    <button id="propose" type="button" hidden>Suggest issues</button>
+    <a id="to-waiting" href="#waiting">Waiting for you</a>
+    <a id="to-spec" href="#spec">Write a spec</a>
+    <a id="to-care" href="#care">Look for problems</a>
     <a id="to-past" href="#past">Past issues</a>
     <p id="problem" role="alert"></p>
   </form>
   <div id="runs"></div>
 </main>
+<main id="spec" hidden></main>
+<main id="care" hidden></main>
+<main id="waiting" hidden></main>
 <main id="past" hidden>
   <p id="reading" role="status"></p>
   <div id="totals"></div>

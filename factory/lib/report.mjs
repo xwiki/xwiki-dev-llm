@@ -4,26 +4,18 @@ import { join } from "node:path";
 import { gh } from "./pull-request.mjs";
 import { checkKey, finished } from "./record.mjs";
 import { run } from "./sbx.mjs";
+import { trackers } from "./trackers.mjs";
 
-const JIRA = "https://jira.xwiki.org";
 const WEEK_MS = 7 * 24 * 3600_000;
 
 /** What became of a merged fix: whether its issue was opened again since, and its commit reverted. */
-export async function readFate({ repository, key, merge }, get = fetch, runner = run) {
-  const [response, commits] = await Promise.all([
-    get(`${JIRA}/rest/api/2/issue/${key}?fields=resolution&expand=changelog`, { signal: AbortSignal.timeout(30_000) }),
+export async function readFate({ repository, key, merge }, reopened = trackers.wasReopened, runner = run) {
+  const [again, commits] = await Promise.all([reopened(key, merge.at),
     gh([`repos/${repository}/commits?sha=${encodeURIComponent(merge.base)}&since=${merge.at}&per_page=100`,
       "--paginate", "--slurp"], {}, runner),
   ]);
-  if (!response.ok) throw new Error(`JIRA answered ${response.status} for ${key}`);
-  const { changelog } = await response.json();
-  // JIRA writes the offset of a date without a colon.
-  const at = (date) => Date.parse(date.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
-  return {
-    reopened: changelog.histories.some(({ created, items }) => at(created) > Date.parse(merge.at)
-      && items.some((item) => item.field === "resolution" && item.to === null)),
-    reverted: commits.flat().some(({ commit }) => commit.message.includes(`This reverts commit ${merge.commit}`)),
-  };
+  return { reopened: again,
+    reverted: commits.flat().some(({ commit }) => commit.message.includes(`This reverts commit ${merge.commit}`)) };
 }
 
 /** The records of all the runs, those that were set aside included, by issue, the oldest first. */
@@ -73,6 +65,9 @@ function lineOf(runs) {
     // The first versions of the factory did not measure it.
     operatorMs: last.operatorMs === undefined ? undefined : sum(({ operatorMs }) => operatorMs),
     answers: sum(({ answers }) => answers?.length),
+    // How long its questions waited for an answer. The first versions of the factory did not measure it either.
+    waitedMs: runs.every(({ answers }) => answers?.some(({ waitedMs }) => waitedMs !== undefined))
+      ? sum(({ answers = [] }) => answers.reduce((total, { waitedMs = 0 }) => total + waitedMs, 0)) : undefined,
     costUsd: sum(({ costUsd }) => costUsd),
     merge: after?.merge, redAfter: (after?.failures ?? []).length > 0,
   };
@@ -88,11 +83,11 @@ function median(numbers) {
  * The report: the `issues` that the factory is done with, the last one first, and the `totals` of all of them. What
  * became of a merged fix is read now: `fate` is undefined when it could not be.
  */
-export async function report({ root, repositories, now = Date.now, fateOf = readFate }) {
+export async function report({ root, now = Date.now, fateOf = readFate }) {
   const lines = await Promise.all((await readRuns(root)).map(async (runs) => {
     const line = lineOf(runs);
     if (!line.merge) return line;
-    const repository = repositories[line.key.split("-")[0]];
+    const repository = line.url.split("/").slice(3, 5).join("/");
     return { ...line, fate: await fateOf({ repository, key: line.key, merge: line.merge }).catch(() => undefined) };
   }));
   lines.sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
@@ -102,6 +97,7 @@ export async function report({ root, repositories, now = Date.now, fateOf = read
       .map(({ operatorMs }) => operatorMs);
     return { count: times.length, medianMs: times.length > 0 ? median(times) : undefined };
   };
+  const waits = merged.map(({ waitedMs }) => waitedMs).filter((ms) => ms !== undefined);
   const cost = (list) => list.reduce((total, { costUsd }) => total + costUsd, 0);
   return {
     issues: lines.filter(({ over }) => over),
@@ -109,6 +105,7 @@ export async function report({ root, repositories, now = Date.now, fateOf = read
       merged: merged.length,
       lastWeek: merged.filter(({ merge }) => merge && now() - Date.parse(merge.at) < WEEK_MS).length,
       usual: time(false), full: time(true),
+      waited: { count: waits.length, medianMs: waits.length > 0 ? median(waits) : undefined },
       costUsd: cost(lines),
       costPerMerged: merged.length > 0
         ? cost(lines.filter(({ state }) => state !== "under way")) / merged.length : undefined,

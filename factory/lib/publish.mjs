@@ -1,26 +1,23 @@
 // The Publish stage: the commit and the pull request, sent only as the operator approved them. A session writes their
 // texts by the rules of the plugin, from what the earlier stages said and the checks measured.
-import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
+import { only } from "./modules.mjs";
+import { withIndex } from "./patches.mjs";
+import { NEEDS_ACCESS, object, text } from "./schema.mjs";
 import { picturesOf, shown } from "./show.mjs";
-import { brief, stageRules } from "./writing.mjs";
-
-const text = { type: "string" };
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+import { CREDIT, asData, brief, stageRules } from "./writing.mjs";
+import { trackerOf } from "./trackers.mjs";
 
 export const PUBLISH_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   problem: brief,
   commit: text,
   body: text,
-  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+  needsAccess: NEEDS_ACCESS,
 });
 
 /** GitHub notifies the owner of any `@name`, and links any `#123` to an unrelated pull request, unless in backticks. */
@@ -40,18 +37,22 @@ const inBody = (picture) => `shots/${picture}`;
 
 /** What the session is asked, from what the stages said of the fix and what the factory measured. */
 export async function publishPrompt(
-  { key, title, type, url, fix, commitDoes, checks, proof, modules, model, views = [] }) {
+  { key, title, type, url, fix, commitDoes, checks, proof, modules, model, views = [], tried = [],
+    deliberateMistake, alone = false, testModules = [] }) {
   const { change, effect, watchOut, changedTests, functionalTests } = fix;
-  const marker = `DATA-${randomUUID()}`;
   const facts = { issue: { key, title, type }, pullRequest: url ?? "", commitDoes,
     fix: { change, effect, watchOut, changedTests }, provenBy: proof.map((test) => named(test)), checks,
-    commands: [`mvn clean install -Plegacy,quality${modules[0] === "." ? "" : ` -pl ${modules.join(",")} -am`}`,
-      ...functionalTests.map(({ module, select }) =>
-        `mvn clean install -Plegacy,docker,integration-tests -pl ${module} -am '-Dit.test=${select}'`)],
+    deliberateMistake,
+    commands: [["-Plegacy,quality", ...only(modules, alone)], ...functionalTests.map(({ module, select }) =>
+      ["-Plegacy,docker,integration-tests",
+        ...only(alone ? [...new Set([...testModules, module])] : [module], alone), `'-Dit.test=${select}'`])]
+      .map((args) => `mvn clean install ${args.join(" ")}`),
     screenshots: views.map(({ title, look, before, after }) =>
       ({ title, look, before: inBody(before), after: inBody(after) })),
+    // The text is public: a defect that was there before, a security problem perhaps, is for the operator alone.
+    triedByHand: tried.filter(({ result }) => result === "right").map(({ what }) => what),
     writtenBy: model, how: "in a run of the XWiki software factory, reviewed by its operator" };
-  return `${await stageRules("publish")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
+  return `${await stageRules("publish")}\n${asData(facts)}`;
 }
 
 /** Why the texts cannot go out as they are; undefined when they can. The rest is for the operator to judge. */
@@ -80,22 +81,21 @@ export function problemWithTexts({ commit, body }, { key, title, model, url, pic
  * git knows them. Resolves to its id.
  */
 export async function makeCommit({ checkout, fix, message, parent = "HEAD" }, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-commit-"));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    const text = async (args, options = {}) => (await git(checkout, args, options, runner)).toString().trim();
-    // The clone may have been made again since the parent was pushed.
-    const known = await runner("git", ["cat-file", "-e", `${parent}^{commit}`], { cwd: checkout });
-    if (known.code !== 0) await git(checkout, ["fetch", "--quiet", "origin", parent], { timeout: 600_000 }, runner);
-    await git(checkout, ["read-tree", "HEAD"], { env }, runner);
-    await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: fix }, runner);
-    const tree = await text(["write-tree"], { env });
-    const signed = await text(["config", "--type=bool", "--default=false", "commit.gpgsign"]);
-    return await text(["commit-tree", ...signed === "true" ? ["-S"] : [], "-p", parent, "-F", "-", tree],
-      { input: message });
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
+  const text = async (args, options = {}) => (await git(checkout, args, options, runner)).toString().trim();
+  // The clone may have been made again since the parent was pushed.
+  const known = await runner("git", ["cat-file", "-e", `${parent}^{commit}`], { cwd: checkout });
+  if (known.code !== 0) await git(checkout, ["fetch", "--quiet", "origin", parent], { timeout: 600_000 }, runner);
+  const tree = await withIndex(checkout, async (index) => {
+    await index.put("HEAD", fix);
+    return index.tree();
+  }, runner);
+  const signed = await text(["config", "--type=bool", "--default=false", "commit.gpgsign"]);
+  // The fix moved to a newer main branch since the parent: the commit is then also their merge.
+  const { code } = await runner("git", ["merge-base", "--is-ancestor", "HEAD", parent], { cwd: checkout });
+  if (code > 1) throw new Error("git could not compare the commit with the main branch");
+  const main = code === 1 ? ["-p", await text(["rev-parse", "HEAD"])] : [];
+  return text(["commit-tree", ...signed === "true" ? ["-S"] : [], "-p", parent, ...main, "-F", "-", tree],
+    { input: message });
 }
 
 /**
@@ -162,9 +162,11 @@ const showText = (term, text) => {
  * Shows the texts that would go out, each in its file, until the operator decides. What is sent is what was shown: a
  * text edited since is shown again first. `check(texts)` says what is wrong with them. Resolves to `{ choice, texts }`,
  * where the choice is "go", "back" or "later". `go` names the first one, and `view` the step it is shown in.
+ * `files(texts)` names the files of the discussion that go out with them.
  */
 export async function askTexts(
-  { term, record, title, what, fields, back, go = "publish", view = "publish", check = () => undefined }) {
+  { term, record, title, what, fields, back, go = "publish", view = "publish", check = () => undefined,
+    files = () => undefined }) {
   const read = async () => Object.fromEntries(await Promise.all(fields.map(async ({ id, file }) =>
     [id, await readFile(record.path(file), "utf8")])));
   const same = (one, other) => fields.every(({ id }) => one[id] === other?.[id]);
@@ -199,12 +201,17 @@ export async function askTexts(
     const choice = await term.ask(`${record.data.key}: ${title}`, { p: go,
       ...term.page ? {} : { c: "check the texts again" }, b: back, q: "decide later" },
       { view, texts: { ...texts, what }, fields: fields.map(({ id, label, rows }) => ({ id, label, rows })),
+        files: files(texts),
         apply });
     if (choice === "b") return { choice: "back" };
     if (choice === undefined || choice === "q") return { choice: "later" };
     if (choice === "c") continue;
     if (!same(await read(), shown)) {
       if (term.page) term.say("The texts were changed outside this page. They are now as below.");
+      continue;
+    }
+    if (`${files(shown)}` !== `${files(texts)}`) {
+      term.say("\nThe pictures of the text changed. Look at them before you go on.");
       continue;
     }
     const problem = check(shown);
@@ -227,12 +234,14 @@ const replyFields = (data) => (data.respond?.replies ?? []).map(({ number, comme
 
 /**
  * Publishes the fix, or its next commit when the pull request is open, and the replies that go with it, once the
- * operator says so, or at once when they `agreed` to the texts already. Resolves to "sent", "later", or "back" to the
- * review.
+ * operator says so, or at once when they `agreed` to the texts already. Resolves to "sent", "later", "back" to the
+ * review, or "conflict" when the fix must first be merged with the main branch. `refuse()` resolves to why the pull
+ * request may not be opened any more, if so: days can pass before the operator answers.
  */
-export async function askPublish({ term, record, repository, agreed = false }, outside) {
+export async function askPublish({ term, record, repository, agreed = false, refuse = async () => {} }, outside) {
   const { data } = record;
   const { key, publish } = data;
+  const tracker = trackerOf(key);
   const checkout = record.path("checkout");
   const fix = await readFile(record.path("fix.patch"));
   const previous = publish.commits?.at(-1);
@@ -241,13 +250,19 @@ export async function askPublish({ term, record, repository, agreed = false }, o
   const what = previous
     ? `It adds a commit to ${publish.url}${replies.length > 0 ? ", and sends the replies" : ""}, under your name.`
     : `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.${
-      pictures.length > 0 ? " The screenshots go there and to the issue in JIRA." : ""}`;
+      pictures.length > 0 ? " The screenshots go there and to the issue." : ""}${tracker.linksPullRequests ? ""
+      : ` Its address is added to the issue, as a comment, since ${tracker.name} does not show it by itself.`}`;
   const { choice, texts } = agreed ? { choice: "go", texts: await readTexts(record) } : await askTexts({
     term, record, title: "publish the fix?", what, back: "back to the review",
     fields: [COMMIT, ...previous ? replies : [BODY]],
     check: ({ commit }) => commit.startsWith(`${key}: `) ? undefined
       : `The commit message must start with "${key}: ".` });
   if (choice !== "go") return choice;
+  const refusal = previous ? undefined : await refuse();
+  if (refusal) {
+    term.say(`\nIt cannot be published now. ${refusal}`);
+    return "later";
+  }
   term.step("Publish: sending the commit…");
   // Kept before it is sent, so that a run stopped in between finds the same commit.
   if (publish.message !== texts.commit || publish.of !== publish.fix) {
@@ -258,12 +273,9 @@ export async function askPublish({ term, record, repository, agreed = false }, o
     await record.save();
   }
   const { base, problem } = await outside.checkBase({ checkout, commit: publish.commit });
-  if (problem && !previous) {
-    term.say(`\n${problem} Start the run again with --restart.`);
-    return "later";
-  }
-  // A pull request that is open can be corrected all the same: whoever merges it solves the conflict.
-  if (problem) term.say(`\n${problem} The commit goes out, but the conflict must be solved before the merge.`);
+  if (problem && !previous) return "conflict";
+  // A pull request that is open gets it all the same, with its replies: the conflict is solved next.
+  if (problem) term.say(`\n${problem} The commit goes out, and the factory solves the conflict next.`);
   if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous });
   else {
     const { url, problem: failed } = await outside.sendPullRequest({
@@ -281,24 +293,52 @@ export async function askPublish({ term, record, repository, agreed = false }, o
   }
   publish.commits = [...publish.commits ?? [], publish.commit];
   publish.sent = publish.fix;
+  // Kept with the address of the pull request: a run stopped here does the rest when it starts again.
+  if (!previous) publish.left = { pictures: [...pictures], link: !tracker.linksPullRequests };
   await record.save();
-  if (pictures.length > 0) await attachPictures({ term, record, pictures }, outside);
+  await finishPublishing({ term, record }, outside);
   await sendReplies({ term, record, repository, texts }, outside);
   return "sent";
 }
 
-/** Puts the pictures on the issue. The fix is out already: a failure is only told. */
-async function attachPictures({ term, record, pictures }, outside) {
+/** Does what is left to do on the issue once the pull request is open. */
+export async function finishPublishing({ term, record }, outside) {
+  const { publish } = record.data;
+  if (!publish.left) return;
+  if (publish.left.pictures.length > 0) await attachPictures({ term, record }, outside);
+  if (publish.left.link) await linkPullRequest({ term, record }, outside);
+  delete publish.left;
+  await record.save();
+}
+
+/** Adds the address of the pull request to the issue. The fix is out already: a failure is only told. */
+async function linkPullRequest({ term, record }, outside) {
   const { key, publish } = record.data;
-  term.step("Publish: adding the screenshots to the issue in JIRA…");
+  const text = `Pull request: ${publish.url}`;
   try {
-    if (!outside.canCorrect()) throw new Error("JIRA_API_TOKEN is not set");
-    for (const picture of pictures) {
-      await outside.attachToIssue(key, `${key}-${picture}`, await readFile(record.path(inBody(picture))));
-    }
-    publish.pictures = { attached: pictures.length };
+    if (!outside.canCorrect(key)) throw new Error(`${trackerOf(key).token} is not set`);
+    await outside.correctIssue(key, [{ field: "comment", to: [`${text}\n\n${CREDIT}`], text }]);
   } catch (error) {
-    publish.pictures = { problem: `The screenshots are not all on the issue in JIRA (${oneLine(error.message)}). `
+    term.say(`\nThe address of the pull request is not on ${key} (${oneLine(error.message)}). Add it yourself.`);
+  }
+}
+
+/** Puts the pictures on the issue. The fix is out already: a failure is only told. */
+async function attachPictures({ term, record }, outside) {
+  const { key, publish } = record.data;
+  const { pictures } = publish.left;
+  term.step("Publish: adding the screenshots to the issue…");
+  try {
+    if (!outside.canCorrect(key)) throw new Error(`${trackerOf(key).token} is not set`);
+    while (pictures.length > 0) {
+      const [picture] = pictures;
+      await outside.attachToIssue(key, `${key}-${picture}`, await readFile(record.path(inBody(picture))));
+      pictures.shift();
+      publish.pictures = { attached: (publish.pictures?.attached ?? 0) + 1 };
+      await record.save();
+    }
+  } catch (error) {
+    publish.pictures = { problem: `The screenshots are not all on the issue (${oneLine(error.message)}). `
       + `Add them yourself, from ${record.path("shots")}` };
     term.say(`\n${publish.pictures.problem}`);
   }

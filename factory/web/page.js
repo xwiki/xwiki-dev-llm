@@ -1,10 +1,20 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira } from "./board.js";
+import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
+import { drawCare } from "./care.js";
+import { compare } from "./compare.js";
+import { filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
+import { markdown } from "./markdown.js";
+import { isTest } from "./paths.mjs";
+import { drawSpecs } from "./spec.js";
+import { loadTrackers } from "./trackers.js";
+import { drawWaiting } from "./waiting.js";
+
+await loadTrackers();
 
 {
   const $ = (id) => document.getElementById(id);
   const NAMES = { triage: "Triage", reproduce: "Reproduce", plan: "Plan", fix: "Fix and checks",
-    review: "Second opinion", show: "Screenshots", decision: "Your review", publish: "Publish", respond: "Pull request",
+    review: "Second opinion", show: "In XWiki", decision: "Your review", publish: "Publish", respond: "Pull request",
     after: "After the merge" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
@@ -24,16 +34,16 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (Array.isArray(content)) node.append(...content.filter(Boolean));
-    // What is between backticks is a name or a value. Elsewhere, an issue leads to JIRA.
+    // What is between backticks is a name or a value. Elsewhere, an issue leads to its tracker.
     else if (["p", "li", "td", "th"].includes(tag) && content) {
       node.append(...content.split(/`([^`\n]+)`/).flatMap((text, i) => i % 2 === 1 ? [el("code", text)]
-        : mentions(text).map((part, j) => j % 2 === 1 ? toJira(el("a"), part) : part)));
+        : mentions(text).map((part, j) => j % 2 === 1 ? toIssue(el("a"), part) : part)));
     }
     else if (content !== undefined) node.textContent = content;
     return node;
   };
   const list = (texts) => el("ul", texts.map((text) => el("li", text)));
-  const more = (title, text) => text && el("details", [el("summary", title), el("p", text)]);
+  const more = (title, text) => text && el("details", [el("summary", title.replaceAll("`", "")), el("p", text)]);
   const part = (title, ...content) => [el("h3", title), ...content];
   /** A part whose lines can start with "- "; nothing without a text, as in the runs of earlier versions. */
   function explain(title, text) {
@@ -51,13 +61,13 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
   /** A table, or chains of steps. The session gives only its texts. */
   function picture({ kind, columns = [], rows = [] } = { kind: "none" }) {
     if (kind === "none" || rows.length === 0) return undefined;
-    if (kind === "steps") {
-      return el("div", rows.map(({ label, mark, cells }) => el("div", [el("b", label),
-        el("ol", cells.map((text) => el("li", text)), "chain")], mark)), "picture");
-    }
     // In a row that is wrong or right, only what the fix changes stands out.
     const marked = rows.filter((row) => row.mark !== "plain");
     const changes = (i) => marked.length < 2 || marked.some(({ cells }) => cells[i] !== marked[0].cells[i]);
+    if (kind === "steps") {
+      return el("div", rows.map(({ label, mark, cells }) => el("div", [el("b", label),
+        el("ol", cells.map((text, i) => el("li", text, changes(i) ? "" : "same")), "chain")], mark)), "picture");
+    }
     const header = (text, scope) => {
       const node = el("th", text);
       node.scope = scope;
@@ -69,31 +79,111 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
         el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, changes(i) ? mark : ""))]))),
     ])], "picture");
   }
+  const shot = (name, title, text) => {
+    const image = el("img");
+    image.src = `${name}?run=${encodeURIComponent(state.key)}&of=${encodeURIComponent(state.results.show.of)}`;
+    image.alt = `${title}, ${text}`;
+    const full = el("a", [image]);
+    full.href = image.src;
+    full.target = "_blank";
+    return el("figure", [el("figcaption", capital(text)), full]);
+  };
+  const count = (number, name) => `${number} ${name}${number === 1 ? "" : "s"}`;
+  /** Lines of evidence behind their summary: what is all right takes one line, and opens for who wants it. */
+  const folded = (summary, ...content) => el("details", [el("summary", summary), ...content]);
+
+  /** What a session that has not seen the code tried in XWiki with the fix, as `{ wrong, summary, all }`. */
+  function tries() {
+    const { tried: test } = state.shown ?? {};
+    if (!test || test.failed) return undefined;
+    const row = ({ what, result }) => el("tr", [el("td", result === "right" ? "✓ Right" : "✕ Wrong", result),
+      el("td", what)]);
+    const bad = test.checks.filter(({ result }) => result !== "right");
+    const good = test.checks.filter(({ result }) => result === "right");
+    const old = test.wrong.length >= bad.length && test.wrong.every(({ cause }) => cause === "before");
+    const caused = test.wrong.some(({ cause }) => cause === "fix");
+    let result = "all right";
+    if (caused) result = "something is wrong because of the fix";
+    else if (bad.length > 0) result = old ? "nothing wrong because of the fix" : `${bad.length} wrong`;
+    const mark = caused || (bad.length > 0 && !old) ? "" : "✓ ";
+    const because = (wanted, says) => test.wrong.filter(({ cause }) => cause === wanted)
+      .map(({ title, what, steps, picture: file }) => {
+        const node = el("details", [el("summary", `${says}: ${title}`), el("p", what), el("p", "To see it:"),
+          ...steps.split("\n").filter((line) => line.trim()).map((line) => el("p", line)),
+          file && el("div", [shot(file, title, "what was seen")], "shots")]);
+        node.open = wanted === "fix";
+        return node;
+      });
+    return { summary: `${mark}${count(test.checks.length, "situation")} tried in XWiki: ${result}${
+      test.notTried.length > 0 ? `, ${test.notTried.length} not tried` : ""}`,
+      fix: because("fix", "Because of the fix"), before: because("before", "Without the fix too"),
+      all: [el("p", "By a session that has not seen the code."),
+        el("div", [el("table", [...bad, ...good].map(row))], "picture"),
+        ...test.notTried.length > 0 ? [el("p", "Not tried:"), list(test.notTried)] : []] };
+  }
+  function tried() {
+    const { tried: test } = state.shown ?? {};
+    if (!test) return [];
+    if (test.failed) return part("Tried by hand in XWiki", el("p", `It could not be done. ${test.failed}`));
+    const { fix, before, all } = tries();
+    return part("Tried by hand in XWiki, by a session that has not seen the code", ...fix, ...before, ...all);
+  }
+  /** The steps that users do to get to the `last` pictures: a click on one shows XWiki right after it. */
+  function stepsTo({ title, steps, last }) {
+    const shows = [...steps.map(({ before, after }) => () =>
+      el("div", [el("div", [shot(before, title, `without the ${thing()}`),
+        shot(after, title, `with the ${thing()}`)], "shots")])),
+    () => last];
+    let now = last;
+    const buttons = [...steps.map(({ does }) => does), "The result"].map((does, i) => {
+      const button = el("button", `${i + 1}. ${does}`);
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(i === steps.length));
+      button.addEventListener("click", () => {
+        const next = shows[i]();
+        now.replaceWith(next);
+        now = next;
+        for (const one of buttons) one.setAttribute("aria-pressed", String(one === button));
+      });
+      return button;
+    });
+    return el("div", buttons, "modes steps");
+  }
   /** XWiki without the fix, and with it. */
   function pictures() {
-    const { views = [], wrong = [], old = [], notThere = [], nothing, failed } = state.shown ?? {};
+    const { views = [], looks: { wrong } = { wrong: [] }, notThere = [], nothing, failed } = state.shown ?? {};
     if (!state.shown) return [];
-    const shot = (name, title, text) => {
-      const image = el("img");
-      image.src = `${name}?run=${encodeURIComponent(state.key)}&of=${encodeURIComponent(state.results.show.of)}`;
-      image.alt = `${title}, ${text}`;
-      const full = el("a", [image]);
-      full.href = image.src;
-      full.target = "_blank";
-      return el("figure", [el("figcaption", capital(text)), full]);
-    };
     return part("What users see",
       failed && el("p", `No screenshot could be taken. ${failed}`), nothing && el("p", `No screenshot. ${nothing}`),
-      ...views.flatMap(({ title, look, before, after }) => [el("p", look),
-        el("div", [shot(before, title, "without the fix"), shot(after, title, "with the fix")], "shots")]),
+      ...views.flatMap(({ title, look, before, after, steps = [] }) => {
+        const shots = el("div", [shot(before, title, `without the ${thing()}`),
+          shot(after, title, `with the ${thing()}`)], "shots");
+        compare(shots, [...shots.querySelectorAll("img")]);
+        const last = el("div", [shots], "compared");
+        return [el("p", look), steps.length > 0 && stepsTo({ title, steps, last }), last].filter(Boolean);
+      }),
       ...wrong.length > 0 ? [el("p", "Still looks wrong with the fix:"), list(wrong)] : [],
-      ...old.length > 0
-        ? [el("p", "Looks wrong without the fix too, so not corrected. Discuss it to create an issue:"),
-          list(old)] : [],
       ...notThere.length > 0
         ? [el("p", "The author of the fix supposed this, but XWiki does not show it:"), list(notThere)] : [],
       state.url && views.length > 0
         && el("p", state.notUploaded ?? "The pull request keeps the screenshots it was opened with."));
+  }
+  const oldLooks = () => {
+    const { old = [] } = state.shown?.looks ?? {};
+    return old.length > 0 ? [el("p", "Looks wrong without the fix too, so not corrected:"), list(old)] : [];
+  };
+  /** Whether pictures() has more to say than that there is none. */
+  const seen = () => {
+    const { views = [], looks: { wrong } = { wrong: [] }, notThere = [] } = state.shown ?? {};
+    return views.length + wrong.length + notThere.length > 0;
+  };
+  /** What was expected before the fix was written, each with whether it is so. How it is known opens under it. */
+  function expected() {
+    const MARKS = { right: "✓", wrong: "✕", unknown: "?" };
+    return state.expected.length > 0 && el("ul", state.expected.map(({ what, mark, how, why }) => {
+      const line = el("summary", [el("b", MARKS[mark], mark), el("span", what), el("small", how)]);
+      return el("li", [why ? el("details", [line, el("p", why)]) : el("div", [line])]);
+    }), "expected");
   }
   const watchOut = (texts) => texts?.length > 0 ? part("Watch out", list(texts)) : [];
   const duration = (ms) => {
@@ -101,28 +191,100 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
   };
 
-  /** A file of a patch, which is drawn once opened. */
-  function changedFile(text) {
-    const lines = text.replace(/\n$/, "").split("\n");
-    const start = lines.findIndex((line) => line.startsWith("@@"));
-    const path = / b\/(.*)$/.exec(lines[0])?.[1] ?? lines[0];
-    const node = el("details", [el("summary", path)]);
+  /** Where the reviewer says to look in the code, by the number that the list of the page gives. */
+  const places = () => (state.places ?? []).map((place, i) => ({ ...place, number: i + 1 }));
+  const placeId = (number) => `place-${number}`;
+  function goTo(number) {
+    const note = document.getElementById(placeId(number));
+    // The code is not there yet.
+    if (!note) return;
+    note.closest("details").open = true;
+    note.scrollIntoView({ block: "center" });
+  }
+  const placeButton = (text, number) => {
+    const node = el("button", text);
+    node.type = "button";
+    node.addEventListener("click", () => goTo(number));
+    return node;
+  };
+
+  /** What the fix says of a new test that passes without it too; undefined for any other. */
+  const guardOf = (path, name) => {
+    const ofJava = `${path.split("/").at(-1).split(".")[0]}#${name}`;
+    return state.results.fix?.answer?.guards?.find(({ test }) => test === ofJava || test.endsWith(`.${ofJava}`)
+      || test === name || test.endsWith(` > ${name}`));
+  };
+
+  /** A file of a patch, which is drawn once opened. The name of a file says more than its folders. */
+  function changedFile({ path, name, module, added, removed, lines, test }) {
+    const summary = el("summary", [el("span", visible(name)), el("span", `+${added}`, "plus"),
+      el("span", `−${removed}`, "minus"), el("small", visible(module))]);
+    summary.title = visible(path);
+    const node = el("details", [summary], "file");
+    const outline = test ? outlineOf(lines, path) : [];
     const drawLines = () => {
       if (!node.open || node.children.length > 1) return;
-      node.append(start < 0 ? el("p", "Nothing to show as text.") : el("pre", lines.slice(start).map((line) =>
-        el("span", line || " ", { "+": "add", "-": "del", "@": "hunk" }[line[0]]))));
+      if (lines.length === 0) {
+        node.append(el("p", "Nothing to show as text."));
+        return;
+      }
+      const shows = linesOf(lines).map(({ kind, parts }) =>
+        el("span", parts.map(([text, changed]) => changed ? el("mark", visible(text)) : visible(text)), kind));
+      const noted = placesIn(lines, places().filter((place) => place.path === path)).map(({ at, number, why }) => {
+        const note = el("span", [el("b", String(number)), why], "place");
+        note.id = placeId(number);
+        return { at, line: shows[at], note };
+      });
+      const folds = (outline.length > 0 ? outline : foldsOf(lines, path))
+        .filter(({ from, to }) => !noted.some(({ at }) => at >= from && at < to));
+      // The last one first: the places of the others stay right.
+      for (const { from, to, what, test: name } of folds.reverse()) {
+        const kept = name && guardOf(path, name);
+        const unfold = el("button", [visible(what), el("small", `${to - from} lines`),
+          kept && el("small", "passes without the fix too")], name ? "fold test" : "fold");
+        if (kept) unfold.title = kept.why;
+        unfold.type = "button";
+        const hidden = shows.splice(from, to - from, unfold);
+        unfold.addEventListener("click", () => unfold.replaceWith(...hidden));
+      }
+      node.append(el("pre", shows));
+      for (const { line, note } of noted) line.before(note);
     };
     node.addEventListener("toggle", drawLines);
-    node.open = !path.includes("src/test/");
+    // What changes in an existing test is what can hide a mistake.
+    const isNew = /^@@ -0,0 /.test(lines[0] ?? "");
+    node.open = !test || outline.length > 0 || !isNew || places().some((place) => place.path === path);
+    drawLines();
     return node;
   }
 
+  /** What the operator wrote in answer to a question and did not send, by run. */
+  const unsent = {};
   /** The patches read so far: they are still shown once the factory has stopped. */
   const patches = {};
 
-  function diff(name) {
+  /** The places to look at, in the order to read them. Each leads to its line. */
+  const guide = () => places().length > 0 && el("ol", places().map(({ number, path, why }) => {
+    const item = el("li", [placeButton(why, number), el("small", path.split("/").at(-1))]);
+    item.value = number;
+    return item;
+  }), "guide");
+  /** Leaves in the `list` only the places that are in the code: it may have changed since the reviewer read it. */
+  const keepFound = (list, code) => {
+    if (!list) return;
+    const noteOf = ({ value }) => code.querySelector(`#${placeId(value)}`);
+    for (const item of [...list.children]) if (!noteOf(item)) item.remove();
+    for (const item of list.children) {
+      const next = item.nextElementSibling;
+      if (next) noteOf(item).append(placeButton("Next", next.value));
+    }
+  };
+
+  function diff(name, list) {
     const box = el("div");
-    const show = (patch) => box.replaceChildren(...patch.split(/^(?=diff --git )/m).filter(Boolean).map(changedFile));
+    const show = (patch) => {
+      box.replaceChildren(...filesOf(patch, isTest).map(changedFile));
+    };
     const file = `${name}?run=${encodeURIComponent(state.key)}`;
     // What was read before is there at once: the page keeps its place.
     if (patches[file]) show(patches[file]);
@@ -132,7 +294,8 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       patches[file] = patch;
     }).catch(() => {
       if (!patches[file]) box.textContent = "It could not be read.";
-    });
+      // Only then: what was read before may be the code of an earlier fix.
+    }).finally(() => keepFound(list, box));
     return box;
   }
 
@@ -144,18 +307,30 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     return el("p", [node]);
   }
 
+  /** Gives `area` what the operator had written in it for this question, or `text`, and keeps what they write. */
+  function keepDraft(area, id, text = "") {
+    const name = `${state.question.id} ${id}`;
+    const own = unsent[state.key] ??= {};
+    area.value = own[name] ?? text;
+    area.addEventListener("input", () => {
+      own[name] = area.value;
+    });
+  }
   /** What the operator can edit before it goes out. */
   const fields = () => state.question.fields.flatMap(({ id, label: title, rows }) => {
     const label = el("label", title);
-    label.htmlFor = id;
     const area = el("textarea");
-    area.id = id;
+    area.id = `text-${id}`;
+    label.htmlFor = area.id;
     area.rows = rows;
-    area.value = state.question.texts[id];
+    keepDraft(area, id, state.question.texts[id]);
     return [label, area];
   });
-  const publishing = (title) =>
-    [el("h2", title), el("p", state.question.texts.what), el("div", [], "ask"), ...fields()];
+  /** The question of the operator without its issue, which the page already names. */
+  const asks = ({ title }) => capital(title.trim().replace(`${state.key}: `, ""));
+  /** What a question sends out: the operator must see all of it, whatever the step. */
+  const publishing = () => [el("h2", asks(state.question)), el("p", state.question.texts.what), el("div", [], "ask"),
+    ...fields(), ...picturesOf(state.question)];
 
   /** What came up on the pull request: each with what is proposed, or was decided. */
   const items = () => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply, body }) => [
@@ -163,21 +338,27 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     el("p", decision ? `${DECISIONS[decision]}. ${why ?? ""}` : "Not judged yet."),
     more("The whole comment", body), more("Evidence", evidence), more("Proposed reply", reply)]);
 
+  /** What the reviewer found, a line each. */
   function findings() {
     const old = ({ severity }) => severity === "existing";
     const open = state.findings.filter((finding) => finding.state === "open" && !old(finding));
     const before = state.findings.filter((finding) => finding.state === "open" && old(finding));
     const closed = state.findings.filter((finding) => finding.state !== "open");
     const place = ({ path, line }) => path ? `\n\n${path}:${line}` : "";
-    return [
-      el("p", open.length > 0 ? "It suggests what follows. None of it is done." : "Nothing left to say."),
-      ...open.map((finding) => more(`${finding.severity}: ${finding.title}`,
+    return {
+      open: open.map((finding) => more(`Not done, ${finding.severity}: ${finding.title}`,
         `${finding.why ? `${finding.why}\n\n` : ""}${finding.detail}${place(finding)}`)),
-      ...before.map((finding) => more(`Already wrong before this fix, for another issue: ${finding.title}`,
-        `${finding.detail}${place(finding)}`)),
-      ...closed.map((finding) => more(`${finding.state === "solved" ? "Solved" : "Accepted as it is"}: ${
-        finding.title}`, finding.why || finding.detail)),
-    ];
+      before: before.map((finding) => more(finding.title, `${finding.detail}${place(finding)}`)),
+      closed: closed.map((finding) => more(`${finding.state === "solved" ? "Solved" : "Accepted as it is"}: ${
+        finding.title}`, finding.why || finding.detail)) };
+  }
+  /** The findings as the step of the reviewer shows them. */
+  function reviewed() {
+    const { open, before, closed } = findings();
+    return [el("p", open.length > 0 ? "The reviewer suggests what follows. None of it is done."
+      : "The reviewer has nothing left to ask."), ...open,
+    ...before.length > 0 ? part("Already wrong before this fix, for another issue", ...before) : [],
+    ...closed.length > 0 ? part("What the reviewer asked, and got an answer", ...closed) : []];
   }
 
   /** What is wrong in the fields of the issue, and what was done about it. */
@@ -186,19 +367,53 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       if (!state.corrected) return text;
       return `${state.corrected.includes(text) ? "✓ Corrected" : "Left as it is"}. ${text}`;
     };
-    return changes.length + wrong.length > 0 ? part("To correct in JIRA", list([...changes.map(said), ...wrong])) : [];
+    return changes.length + wrong.length > 0
+      ? part("To correct in the issue", list([...changes.map(said), ...wrong])) : [];
   }
 
   /** What was checked in the fix, and why something was not. */
   function covered() {
-    if (state.covered.length === 0) return [];
     const row = ({ name, how, why, open }) => {
       const title = el("th", name);
       title.scope = "row";
       return el("tr", [title, el("td", how, how === "Not checked" ? "wrong" : ""),
         el("td", `${why}${open > 0 ? ` (${open} finding${open > 1 ? "s" : ""} still open)` : ""}`)]);
     };
-    return part("What the reviewer checked", el("div", [el("table", state.covered.map(row))], "picture"));
+    const skipped = state.covered.filter(({ how }) => how === "Not checked").map(({ name }) => name);
+    const missing = skipped.length > 0 ? `, but not: ${skipped.join(", ")}` : "";
+    return state.covered.length > 0 && folded(
+      `${missing ? "" : "✓ "}${count(state.covered.length - skipped.length, "point")} reviewed${missing}`,
+      el("div", [el("table", state.covered.map(row))], "picture"));
+  }
+
+  /** The evidence for the decision, a line each; `notRun` are the functional tests that could not run. */
+  function evidence({ checks, notRun = [] }, asSeen) {
+    const { tried: test, nothing, failed, looks: { old } = { old: [] } } = state.shown ?? {};
+    const { summary, fix = [], before: earlier = [], all } = tries() ?? {};
+    const { open, before, closed } = findings();
+    const older = old.length + before.length + earlier.length;
+    const proven = proofs();
+    const red = onlyTests() ? "red with a mistake in the code, green without" : "red without the fix, green with it";
+    const chips = [asSeen && folded(`✓ ${count(state.expected.length, "expected result")} seen in XWiki`, expected()),
+    folded(`${notRun.length > 0 ? "" : "✓ "}${
+      proven.length > 0 ? `${count(proven.length, "test")} ${red}` : "Built and tested"}${
+      notRun.length > 0 ? `, ${count(notRun.length, "functional test")} could not run` : ""}`,
+    list([...proven, ...checks])),
+    failed && folded("No screenshot could be taken", el("p", failed)),
+    nothing && !seen() && !all && folded("No screenshot", el("p", nothing)),
+    all && folded(summary, nothing && !seen() && el("p", `No screenshot. ${nothing}`), ...all),
+    ...fix, test?.failed && folded("Not tried in XWiki", el("p", test.failed)),
+    covered(), ...open,
+    closed.length > 0 && folded(`✓ ${count(closed.length, "remark")} of the reviewer answered`, ...closed),
+    ].filter(Boolean);
+    // What is all right first, then what the operator may want to open.
+    const good = chips.filter((node) => node.firstChild.textContent.startsWith("✓"));
+    for (const node of good) node.className = "good";
+    const known = older > 0 && folded(`${count(older, "older problem")}, for another issue`,
+      el("p", "They are there without the fix too. Discuss the fix to create an issue."),
+      ...old.length > 0 ? [list(old)] : [], ...before, ...earlier);
+    if (known) known.className = "plain";
+    return [el("div", [...good, ...chips.filter((node) => !good.includes(node)), known], "chips")];
   }
 
   /** What the operator wrote and did not send, by run. */
@@ -207,10 +422,86 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
   const answering = (step) => !state.question && talkOf(step).said?.at(-1)?.by === "operator";
   const TALKS = {
     triage: ["Discuss this issue", "Ask anything about the issue, or say what is wrong here. Claude answers, and "
-      + "corrects this page and what it proposes for JIRA."],
+      + "corrects this page and what it proposes for the issue."],
     decision: ["Discuss this fix", "Ask anything about the fix, or suggest something. The session that wrote it "
       + "answers, and changes nothing until you apply what you agreed on."],
   };
+
+  /** The Markdown of a session, made of nodes whose texts are only texts. */
+  const render = ([tag, children, attributes = {}]) => {
+    const node = document.createElement(tag);
+    for (const child of children) {
+      if (Array.isArray(child)) node.append(render(child));
+      else if (["code", "pre", "a"].includes(tag)) node.append(child);
+      else node.append(...mentions(child).map((part, i) => i % 2 === 1 ? toIssue(el("a"), part) : part));
+    }
+    Object.assign(node, attributes);
+    if (tag === "a") Object.assign(node, { target: "_blank", rel: "noreferrer" });
+    return tag === "table" ? el("div", [node], "picture") : node;
+  };
+  /** Shows files that a session made: pictures and pages as they look, and the others to download. */
+  function figures(files, addressOf) {
+    return files.map((name) => {
+      const address = addressOf(name);
+      const open = el("a", name);
+      open.href = address;
+      open.target = "_blank";
+      open.rel = "noreferrer";
+      const caption = el("figcaption", [open]);
+      if (/\.(?:png|jpe?g|gif|webp|svg)$/i.test(name)) {
+        const image = el("img");
+        image.src = address;
+        image.alt = name;
+        const full = open.cloneNode();
+        full.replaceChildren(image);
+        return el("figure", [caption, full]);
+      }
+      if (!/\.html?$/i.test(name)) return el("figure", [caption]);
+      const frame = el("iframe");
+      frame.setAttribute("sandbox", "");
+      frame.title = name;
+      frame.src = address;
+      return el("figure", [caption, frame]);
+    });
+  }
+  /** The files that came with the reply `at` of the discussion of a step. */
+  function made(step, at, { files = [], left = [] }) {
+    const shows = figures(files, (name) => `made?${new URLSearchParams({ run: state.key, of: step, at, name })}`);
+    return [...shows, left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`)];
+  }
+
+  /** The files of the discussion that go out with a question, each as it was last shown. */
+  function picturesOf({ view, files: sent = [] }) {
+    if (sent.length === 0) return [];
+    const { said = [] } = talkOf(view);
+    const seenLater = (name, at) => said.slice(at + 1).some(({ files = [] }) => files.includes(name));
+    return said.flatMap(({ files = [] }, at) =>
+      made(view, at, { files: files.filter((name) => sent.includes(name) && !seenLater(name, at)) }));
+  }
+
+  /** The messages that the operator opened or closed by hand: they stay so when the page is drawn again. */
+  const opened = {};
+  /** The first words of an answer, which can start with a table or a block of code. */
+  const firstLine = (text) => text.split("\n").find((line) => /^[^`|]*\p{L}/u.test(line) || /^`[^`]/.test(line))
+    ?.replace(/[`*#]/g, "").trim() || "open it to see what it shows.";
+  /** What was said, each message of the operator with its answer under it. Only the last one is open. */
+  function turns(step, said) {
+    const answer = (one, at) => el("div", [...markdown(one.text).map(render), ...made(step, at, one)], "said claude");
+    const starts = said.flatMap(({ by }, at) => by === "operator" ? [at] : []);
+    const upTo = (start, end) => said.slice(start, end).map((one, i) => answer(one, start + i));
+    return [...upTo(0, starts[0]), ...starts.map((at, i) => {
+      const answers = upTo(at + 1, starts[i + 1]);
+      const id = `${state.key} ${step} ${at}`;
+      const summary = el("summary", [el("strong", "You"), el("p", said[at].text.trim(), "mine"),
+        answers.length > 0 && el("span", `Claude: ${firstLine(said[at + 1].text)}`, "start")]);
+      const node = el("details", [summary, ...answers], "turn");
+      node.open = opened[id] ?? i === starts.length - 1;
+      summary.addEventListener("click", () => {
+        opened[id] = !node.open;
+      });
+      return node;
+    })];
+  }
 
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
@@ -231,32 +522,42 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       if (!words.value.trim()) return;
       if (await reply({ choice: state.question.write, text: words.value }, [send])) delete drafts[state.key];
     });
-    return part(title,
-      ...said.map(({ by, text }) => el("div", explain(by === "claude" ? "Claude" : "You", text), `said ${by}`)),
+    const content = [
+      ...turns(step, said),
       answering(step) && el("p", "Claude is answering. It can take a minute or two…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
-      ...issues.length > 0 ? [el("p", "To create in JIRA, once you have read it:"),
+      ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
         ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
-      ...created.length > 0 ? [el("p", "Created in JIRA:"), ...created.map(({ key, title }) => {
+      ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {
         const node = el("a", key);
-        toJira(node, key);
+        toIssue(node, key);
         return el("p", [node, `: ${title}`]);
       })] : [],
-      ...open ? [el("p", hint), words, el("div", [send], "actions")] : []);
+      ...open ? [el("p", hint), words, el("div", [send], "actions")] : []];
+    // It takes no room until the operator wants it.
+    if (said.length > 0) return part(title, ...content);
+    const node = folded(title, ...content);
+    node.open = Boolean(drafts[state.key]);
+    return [node];
   }
 
+  /** Whether the issue only asks for tests: the code is right, and only a deliberate mistake makes them fail. */
+  const onlyTests = () => state.results.triage?.answer?.work === "test";
+  /** What the run makes, in one word. */
+  const thing = () => ({ test: "test", feature: "change" })[state.results.triage?.answer?.work] ?? "fix";
   /** The tests that show the bug: they were run on the code without the fix. */
   const proofs = () => (state.results.reproduce?.answer?.tests ?? []).map(({ class: name, method }) =>
-    `Fails without the fix, and passes with it: \`${name.split(".").at(-1)}#${method}\``);
+    `${onlyTests() ? "Fails with a deliberate mistake in the code, and passes without it"
+      : "Fails without the fix, and passes with it"}: \`${name.split(".").at(-1)}#${method}\``);
 
   /** What the factory does by itself once the operator agrees. */
   const next = ({ commit, body }) => [
     ...part("What the factory then does", list([
       `It opens the pull request under your name, with the texts below${state.shown?.views.length > 0
-        ? ", and adds the screenshots to it and to the issue in JIRA" : ""}.`,
+        ? ", and adds the screenshots to it and to the issue" : ""}.`,
       "It merges it once ci.xwiki.org has built it and every check passes. A red check, a comment or a change by "
         + "someone else cancels that.",
-      "It fills in the fix version, the tests and the documentation fields in JIRA, then closes the issue. It asks you "
+      "It fills in the fix version, the tests and the documentation fields of the issue, then closes it. It asks you "
         + "when there is a choice."]), more("Commit message", commit), more("Text of the pull request", body)),
     ...state.corrected ? [] : inJira(state.results.triage?.fields)];
 
@@ -266,16 +567,21 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       const refused = Boolean(state.refusal);
       const closed = answer.closing?.resolution;
       return [
-        el("h2", refused ? (closed && "Nothing to fix") || "Not taken" : `Worth fixing, ${answer.tier.level} risk`),
+        el("h2", refused ? (closed && "Nothing to fix") || "Not taken"
+          : `Worth ${answer.work === "feature" ? "doing" : "fixing"}, ${answer.tier.level} risk`),
         refused && el("p", state.refusal),
         ...refused ? [...discussion("triage"), el("div", [], "ask")] : [],
-        ...explain("Background", answer.background), ...explain("The bug", answer.problem), picture(answer.picture),
-        ...explain("Why it happens", answer.cause), ...explain("Who is affected", answer.affected),
-        ...explain(refused ? "What to do" : "The planned fix", answer.fix),
+        ...explain("Background", answer.background),
+        ...explain({ test: "What no test checks", feature: "What is missing" }[answer.work] ?? "The bug",
+          answer.problem),
+        picture(answer.picture), ...explain("Why it happens", answer.cause),
+        ...explain("Who is affected", answer.affected),
+        ...explain((refused && "What to do") || `The planned ${thing()}`, answer.fix),
+        ...answer.expected?.length > 0 ? part("What must be true once it is done", list(answer.expected)) : [],
         ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
           el("p", answer.agreement.why), el("p", answer.agreement.link)) : [],
         ...watchOut(answer.watchOut),
-        !refused && state.risk.why.length > 0
+        !refused && (state.risk.why.length > 0 || answer.work === "feature")
           && el("p", "Before any code is written, you will see a plan and approve it."),
         ...refused ? [] : [...discussion("triage"), el("div", [], "ask")],
         // The question lists them already.
@@ -291,21 +597,25 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     reproduce: ({ answer } = {}) => {
       if (!answer) return undefined;
       if (answer.outcome !== "done") {
-        return [el("h2", "The bug could not be reproduced"), el("p", answer.problem), el("p", answer.why)];
+        return [el("h2", onlyTests() ? "The test could not be written" : "The bug could not be reproduced"),
+          el("p", answer.problem), el("p", answer.why)];
       }
-      return [el("h2", "The bug is reproduced"), el("p", answer.scenario), el("p", answer.result),
-        ...watchOut(answer.watchOut), ...part("The test", diff("reproduce.patch")),
-        ...part("Details", more("Why it proves the bug", answer.why))];
+      return [el("h2", onlyTests() ? "The new test catches a mistake that no other test catches"
+        : "The bug is reproduced"), el("p", answer.scenario), el("p", answer.result),
+      ...watchOut(answer.watchOut), ...part("The test", diff("reproduce.patch")),
+      ...onlyTests() ? part("The deliberate mistake, which goes nowhere", diff("mistake.patch")) : [],
+      ...part("Details", more(onlyTests() ? "Why no other test catches it" : "Why it proves the bug", answer.why))];
     },
-    plan: ({ answer } = {}) => {
+    plan: ({ answer, drawn } = {}) => {
       if (!answer) return undefined;
-      const risks = part("Why it is high risk", state.risk.what.length > 0 && list(state.risk.what.map(capital)),
+      const risks = state.risk.why.length === 0 ? [] : part("Why it is high risk",
+        state.risk.what.length > 0 && list(state.risk.what.map(capital)),
         more("What the stages say of it", state.risk.why.join("\n\n")));
       if (answer.outcome !== "done") {
         return [el("h2", "No plan was found"), el("p", answer.problem), el("div", [], "ask"), ...risks];
       }
       return [
-        el("h2", "The plan"), ...explain("Background", answer.background),
+        el("h2", "The plan"), ...made("plan", 1, drawn ?? {}), ...explain("Background", answer.background),
         ...explain("What would change", answer.change), picture(answer.picture),
         ...explain("What could go wrong", answer.risk), ...explain("What protects from it", answer.safety),
         ...watchOut(answer.watchOut), el("div", [], "ask"), ...risks,
@@ -315,7 +625,7 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       ];
     },
     fix: ({ answer, checked } = {}) => answer && [
-      el("h2", "The fix passes every check"), list(checked.checks),
+      el("h2", `The ${thing()} passes every check`), list(checked.checks),
       ...part("What it changes", el("p", answer.change), el("p", answer.effect)), ...watchOut(answer.watchOut),
       ...answer.replies?.length > 0
         ? part("What was asked", ...answer.replies.map(({ comment, reply: said }) => more(comment, said))) : [],
@@ -323,39 +633,46 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
         more("Other defects, not fixed", answer.otherDefects)),
     ],
     review: (result) => (result || state.findings.length > 0) && [
-      el("h2", "What another session thinks of the fix"), ...findings(),
+      el("h2", "What another session thinks of the fix"), ...reviewed(),
       state.proof && el("p",
-        `${state.proof.matches ? "The test shows the reported bug." : "It doubts the test."} ${state.proof.why}`),
+        `${state.proof.matches ? `The test shows ${
+          onlyTests() ? "what the issue asks for" : "the reported bug"}.` : "It doubts the test."} ${state.proof.why}`),
     ],
-    show: (result) => result && [el("h2", "The fix in XWiki"), ...pictures(),
+    show: (result) => result && [el("h2", `The ${thing()} in XWiki`), ...pictures(), ...oldLooks(), ...tried(),
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     decision: () => {
-      if (state.question?.fields) return publishing("Create this issue in JIRA?");
       const { answer, checked } = state.results.fix ?? {};
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
+      const withPictures = seen();
+      const toRead = guide();
+      // The pictures say it, so one line is enough for the rest.
+      const asSeen = state.shown?.views?.length > 0 && state.expected.length > 0
+        && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
       return answer && [
-        el("h2", once ? "Merge this fix once its checks pass?" : "Is this fix right?"),
-        ...state.look?.length > 0 ? part("Why it needs your full review", list(state.look)) : [],
-        ...explain("Background", answer.background),
-        ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
-        picture(answer.picture), ...pictures(), ...covered(),
-        ...watchOut(answer.watchOut), ...once ? part("What proves it", list([...proofs(), ...checked.checks])) : [],
-        ...part("The reviewer", ...findings()), ...discussion("decision"), el("div", [], "ask"),
-        ...texts ? next(texts) : [],
-        ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
-        ...part("The change", diff("fix.patch")),
+        el("h2", once ? `Merge this ${thing()} once its checks pass?`
+          : `Is this ${thing()} right?`),
+        el("p", answer.effect, "lead"), !asSeen && expected(),
+        ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
+          : [],
+        ...withPictures ? pictures().slice(1) : [picture(answer.picture)],
+        answer.watchOut.length > 0 && el("div", [el("b", "Watch out"), list(answer.watchOut)], "careful"),
+        ...evidence(checked, asSeen),
+        ...part("The change", el("p", answer.change), toRead, diff("fix.patch", toRead),
+          el("div", [], "actions beside")),
+        ...part("More", answer.background && folded("Background", ...explain("", answer.background).slice(1)),
+          withPictures && answer.picture?.rows?.length > 0 && folded("An example", picture(answer.picture)),
+          texts && folded("What the factory does once you agree, and the texts that it sends", ...next(texts))),
+        ...discussion("decision"), el("div", [], "ask"),
       ];
     },
     publish: () => {
-      if (state.question?.fields && current() === "publish") return publishing("Publish this fix?");
       return state.url && [el("h2", "Published"), link(state.url),
         state.notUploaded && el("p", state.notUploaded), state.pictures && el("p",
-        state.pictures.problem ?? `Its ${state.pictures.attached} screenshots are on the issue in JIRA too.`)];
+        state.pictures.problem ?? `Its ${state.pictures.attached} screenshots are on the issue too.`)];
     },
     respond: () => {
-      if (state.question?.fields) return publishing("Send these replies?");
       const asked = state.question?.view === "respond";
       return state.url && [
         asked && el("h2", "What to do about this?"), link(state.url), asked && el("div", [], "ask"),
@@ -366,17 +683,33 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     after: () => {
       const { after } = state;
       if (!after) return undefined;
-      const { branches, updated = [], notes: left = [], lessons = [], done } = after;
+      const { branches, updated = [], notes: left = [], lessons = [], followUps = [], done } = after;
+      const asked = followUps.find(({ number }) => number === state.question?.about);
+      if (asked) return deciding(asked);
       return [
         el("h2", done ? "Merged, and followed to its end" : "The fix is merged"), el("div", [], "ask"),
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
+        ...followUps.length > 0 ? part("What it still needed", ...followUps.flatMap(onFollowUp)) : [],
         ...updated.length + left.length > 0
-          ? part("In JIRA", list([...updated.map((text) => `✓ ${text}`), ...left])) : [],
+          ? part("In the issue", list([...updated.map((text) => `✓ ${text}`), ...left])) : [],
         ...part("What had to be corrected on the way", lessons.length === 0 && el("p", "Nothing."),
           ...lessons.map(({ source, text }) => more(source, text))),
       ];
     },
   };
+
+  /** What is ready to go out after the merge, for the operator to decide. */
+  const deciding = ({ number, name, why, answer, checks }) => [
+    el("h2", `Send ${name}?`), why && el("p", why), el("div", [], "ask"),
+    ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
+    ...watchOut(answer.watchOut), ...part("What was checked", list(checks)),
+    more("Commit message", answer.commit), more("Text of the pull request", answer.body),
+    ...part("The change", diff(`follow-${number}.patch`))];
+  const FOLLOWED = { todo: "to prepare", ready: "waits for you", sending: "being sent",
+    sent: "its pull request is open", merged: "merged", closed: "closed without a merge", dropped: "dropped" };
+  const onFollowUp = ({ name, state: at, url, needs }) => [
+    el("p", `${capital(name)}: ${FOLLOWED[at]}${at === "sent" && needs ? `, and is yours to finish: ${needs}` : ""}.`),
+    url && link(url)];
 
   /** A branch that has the fix: how CI does there. */
   const onBranch = ({ text, verdict: { url, tests = [] } = {} }) => {
@@ -396,11 +729,12 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
   async function reply(answer, buttons) {
     for (const button of buttons) button.disabled = true;
     const values = state.question.fields
-      && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(id).value]));
+      && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(`text-${id}`).value]));
     try {
       const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run: state.key, id: state.question.id, values, attention: taken(), ...answer }) });
-      if (!ok) $("status").textContent = "The factory did not take this answer. Was it already answered?";
+      if (ok) delete unsent[state.key];
+      else $("status").textContent = "The factory did not take this answer. Was it already answered?";
       return ok;
     } catch {
       $("status").textContent = "The factory did not get your answer. Is it still running?";
@@ -416,7 +750,11 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       const node = el("button", capital(text), main ? "main" : "");
       node.addEventListener("click", () => {
         // This one comes with a message.
-        if (question.write && answer().choice === question.write) $("message").focus();
+        if (question.write && answer().choice === question.write && !answer().text) {
+          const box = $("message").closest("details");
+          if (box) box.open = true;
+          $("message").focus();
+        }
         else reply(answer(), buttons);
       });
       buttons.push(node);
@@ -424,15 +762,26 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     };
     const place = question.view && view.querySelector(".ask");
     const box = el("div", place ? []
-      : [el("h2", capital(question.title.trim().replace(`${state.key}: `, ""))), notes()]);
+      : [el("h2", asks(question)), notes()]);
     if (question.choices) {
-      const main = question.main ?? Object.keys(question.choices)[0];
-      box.append(el("div", Object.entries(question.choices).map(([choice, text]) =>
-        button(text, () => ({ choice }), choice === main)), "actions"));
+      // What the operator wrote on the code comes first: approving would leave it out.
+      const said = question.view === "decision" && question.choices.s ? state.comments : "";
+      const main = said ? "s" : question.main ?? Object.keys(question.choices)[0];
+      // What helps to look at the code is beside it: only what answers the question stays in view.
+      const beside = view.querySelector(".beside");
+      const isBeside = ([choice]) => Boolean(beside && question.beside?.includes(choice));
+      const all = Object.entries(said ? Object.assign({ s: "", d: "" }, question.choices,
+        { s: "send back with your comments", d: "get an answer first" }) : question.choices);
+      const row = (some) => some.map(([choice, text]) => button(text, () =>
+        said && choice === "d" ? { choice, text: "Answer my comments on the code." } : { choice }, choice === main));
+      if (said) box.append(el("p", said, "said-on-code"));
+      beside?.replaceChildren(...row(all.filter(isBeside)));
+      box.append(el("div", row(all.filter((one) => !isBeside(one))), "actions"));
     } else {
       const words = el("textarea");
       words.rows = 5;
       words.setAttribute("aria-label", question.title.trim());
+      keepDraft(words, "text");
       box.append(words, el("div", [button("send", () => ({ text: words.value }), true),
         question.cancel && button("back", () => ({ choice: "cancel" }))], "actions"));
     }
@@ -462,7 +811,7 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     const now = current();
     const shown = chosen ?? now;
     const running = shown === now && state.steps.some(({ state: at }) => at === "running");
-    toJira($("key"), state.key);
+    toIssue($("key"), state.key);
     $("title").textContent = state.title ?? "XWiki software factory";
     $("spent").textContent = `$${state.costUsd.toFixed(2)} spent, ${Math.round(state.activeMs / 60_000)} min of work, ${
       mine(state)}`;
@@ -492,7 +841,8 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     const view = $("view");
     // While the pull request or CI is watched, what is there stays in view.
     const kept = ["respond", "after"].includes(shown) || (Object.hasOwn(TALKS, shown) && answering(shown));
-    const content = running && !kept ? [] : VIEWS[shown](results[shown]) || [];
+    let content = shown === now && question?.fields && publishing();
+    content ||= running && !kept ? [] : VIEWS[shown](results[shown]) || [];
     view.replaceChildren(...content.filter(Boolean));
     if (shown === now && question) ask(view);
     else if (shown === now && !running && state.notes.length > 0) view.prepend(notes());
@@ -576,7 +926,7 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
           body: JSON.stringify(body) });
         showLearned();
       };
-      drawLearned($("learned"), data, { el, explain, ask: () => send("learn", {}),
+      drawLearned($("learned"), data, { el, explain, ask: (what) => send("learn", what),
         correct: (finding) => send("correct", finding) });
       if (data.learning || data.correcting) reading = setTimeout(showLearned, 5000);
     });
@@ -592,12 +942,53 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     });
   }
 
+  /** The specs, read again while Claude works on one. */
+  function showSpecs() {
+    clearTimeout(reading);
+    read("#spec", "specs", (data) => {
+      const ask = async (name, body) => {
+        await send(name, body);
+        showSpecs();
+      };
+      drawSpecs($("spec"), data, { el, figures, ask, render: (text) => markdown(text).map(render) });
+      if (data.specs.some(({ thinking }) => thinking)) reading = setTimeout(showSpecs, 5000);
+    });
+  }
+
+  /** What the searches for problems found, read again while one is under way. */
+  function showCare() {
+    clearTimeout(reading);
+    read("#care", "care", (data) => {
+      const ask = async (name, body) => {
+        await send(name, body);
+        showCare();
+      };
+      drawCare($("care"), data, { el, explain, ask });
+      if (data.caring) reading = setTimeout(showCare, 10_000);
+    });
+  }
+
+  /** What waits for the operator everywhere, read again while the factory looks for what changed. */
+  function showWaiting() {
+    clearTimeout(reading);
+    read("#waiting", "waiting", (data) => {
+      drawWaiting($("waiting"), data, { el, update: async () => {
+        await send("update", {});
+        showWaiting();
+      } });
+      if (data.updating) reading = setTimeout(showWaiting, 5000);
+    });
+  }
+
   let events;
   /** Follows what the address names: a run, or everything without a name (the board, or the only run of the page). */
   function connect() {
     events?.close();
     const past = location.hash === "#past";
-    const key = past ? "" : location.hash.slice(1);
+    const care = location.hash === "#care";
+    const waiting = location.hash === "#waiting";
+    const spec = location.hash === "#spec";
+    const key = past || care || waiting || spec ? "" : location.hash.slice(1);
     taken();
     state = undefined;
     chosen = undefined;
@@ -612,7 +1003,7 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       act(JSON.parse(data));
     });
     const show = (id) => {
-      for (const one of ["board", "run", "past"]) $(one).hidden = one !== id;
+      for (const one of ["board", "run", "past", "care", "waiting", "spec"]) $(one).hidden = one !== id;
     };
     on("start", (activity) => {
       feed = activity;
@@ -637,18 +1028,23 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
       // The page of a single run stops with it.
       if (state.ended && !state.board) events.close();
     });
-    on("board", ({ runs }) => {
-      show(past ? "past" : "board");
-      $("back").hidden = !past;
+    on("board", ({ runs, proposes }) => {
+      $("propose").hidden = !proposes;
+      show((past && "past") || (care && "care") || (waiting && "waiting") || (spec && "spec") || "board");
+      $("back").hidden = !past && !care && !waiting && !spec;
       $("key").textContent = "";
-      $("title").textContent = past ? "Past issues" : "XWiki software factory";
+      $("title").textContent = (past && "Past issues") || (care && "Look for problems")
+        || (waiting && "Waiting for you") || (spec && "Write a spec") || "XWiki software factory";
       $("spent").textContent = "";
-      const waiting = runs.filter(({ status }) => status === "waiting").length;
-      document.title = waiting > 0 ? `● ${waiting} waiting for you` : "XWiki software factory";
+      const count = runs.filter(({ status }) => status === "waiting").length;
+      document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
       const ended = runs.filter(({ status }) => status === "done");
       const what = JSON.stringify(past ? ended.map(({ key: one, text }) => [one, text]) : runs);
-      if (what === drawn) return;
+      if (what === drawn || ((care || waiting || spec) && drawn)) return;
       drawn = what;
+      if (care) return showCare();
+      if (waiting) return showWaiting();
+      if (spec) return showSpecs();
       if (past) showPast();
       else drawBoard($("runs"), runs, el, see);
     });
@@ -675,6 +1071,16 @@ import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toJira }
     } catch {
       $("problem").textContent = "The factory did not get it. Is it still running?";
     }
+  });
+  $("propose").addEventListener("click", async () => {
+    $("propose").disabled = true;
+    $("problem").textContent = "Looking for issues…";
+    try {
+      $("problem").textContent = await (await fetch("propose", { method: "POST", body: "{}" })).text();
+    } catch {
+      $("problem").textContent = "The factory did not get it. Is it still running?";
+    }
+    $("propose").disabled = false;
   });
   addEventListener("hashchange", connect);
   setInterval(tick, 1000);

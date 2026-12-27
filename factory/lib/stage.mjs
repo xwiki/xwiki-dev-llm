@@ -1,7 +1,9 @@
 // What every stage does: its Claude session, the caps, the sites it was refused, and the check of its result.
 import { writeFile } from "node:fs/promises";
 import { addAccess, covers } from "./access.mjs";
+import { withWorkedAround } from "./session.mjs";
 import { oneLine } from "./terminal.mjs";
+import { trackerRules } from "./trackers.mjs";
 
 const MAX_ACCESS_ROUNDS = 4;
 /** What the session of a stage can use, when nothing it writes is kept, and when its patch is. */
@@ -10,7 +12,8 @@ export const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
 /**
  * Asks the operator about the refused requests that have no answer yet. Resolves to `{ opened, refused, left }`:
- * `left` holds those nobody answered.
+ * `left` holds those nobody answered. A stage that `finished` did without the site: it is only asked about when the
+ * stage says in `reasons` that it needs it.
  */
 export async function reviewAccess({ term, record, config, refusals, reasons = [], stage, finished = false }, outside) {
   const { data } = record;
@@ -24,19 +27,21 @@ export async function reviewAccess({ term, record, config, refusals, reasons = [
       result.refused.push(refusal);
       continue;
     }
+    const host = refusal.site.replace(/:\d+$/, "");
+    const why = reasons.find(({ site }) => site.toLowerCase().split(/[^a-z0-9.-]+/).includes(host))?.why;
+    if (finished && why === undefined) continue;
     if (result.left.length > 0) {
       result.left.push(refusal);
       continue;
     }
-    const host = refusal.site.replace(/:\d+$/, "");
-    const why = reasons.find(({ site }) => site.toLowerCase().includes(host))?.why;
     term.say();
     term.title(`${data.key}  ${stage} was refused access to a site`);
     term.say();
     term.field("Site", refusal.site);
     term.field("Requests", `${refusal.requests}, ${refusal.methods.join(", ") || "not readable as web requests"}`);
     for (const path of refusal.paths.slice(0, 5)) term.item(oneLine(path, 150));
-    term.field("Needed", finished ? "no: the stage finished without it" : "yes: the stage could not finish");
+    term.field("Needed",
+      finished ? "the stage finished, but says that it needs it" : "yes: the stage could not finish");
     term.field("It says", why ? `"${why}"` : "nothing about it");
     term.say();
     const answer = await term.ask(`${data.key}: allow access to ${host}?`,
@@ -68,14 +73,14 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
  * it ends the stage at once.
  * `from` is the session `{ id, costUsd }` to go on with, already in the sandbox, and `keep` gets this one once it is
  * done. `field` is the one of the answer to read, when the session can be asked for several things.
- * Resolves to `{ answer, checked }` or `{ stopped }`.
+ * Resolves to `{ answer, checked }` or `{ stopped }`, with `asked` when the operator chose that.
  */
 export async function stageSession(
   { term, record, config, id, label, name, schema, tools, check, field, from, keep, quiet, ...first }, outside) {
   const { data } = record;
   const state = data.stages[id];
   const limits = config.stages[id];
-  let { prompt } = first;
+  let prompt = from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`;
   let resume = from?.id;
   // A session that goes on counts its cost from its beginning.
   const alreadyUsd = from?.costUsd ?? 0;
@@ -91,14 +96,28 @@ export async function stageSession(
   const failed = (text) => {
     data.trouble = [...data.trouble ?? [], { stage: id, text: oneLine(text, 500) }];
   };
+  /** What is left of the caps of the whole run. */
+  const left = () => {
+    const times = 1 + (data.extended ?? 0);
+    return { usd: config.run.budgetUsd * times - data.costUsd,
+      minutes: config.run.activeMinutes * times - data.activeMs / 60_000 };
+  };
   for (let round = 1; ; round += 1) {
-    const budgetUsd = Math.min(limits.budgetUsd + alreadyUsd, config.run.budgetUsd - data.costUsd + spentUsd);
-    const minutes = Math.min(limits.minutes - spentMs / 60_000, config.run.activeMinutes - data.activeMs / 60_000);
-    if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap is reached." };
+    while (left().usd <= 0 || left().minutes <= 0) {
+      const choice = await term.ask(`${data.key}: the run reached its cap, after $${data.costUsd.toFixed(2)} and ${
+        Math.round(data.activeMs / 60_000)} minutes of work. Go on?`,
+      { g: "go on, up to as much again", q: "decide later" });
+      if (choice !== "g") return { stopped: "The cost or time cap of the run is reached.", asked: true };
+      data.extended = (data.extended ?? 0) + 1;
+      await record.save();
+    }
+    const budgetUsd = Math.min(limits.budgetUsd + alreadyUsd, left().usd + spentUsd);
+    const minutes = Math.min(limits.minutes - spentMs / 60_000, left().minutes);
+    if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap of the stage is reached." };
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
     const session = await outside.runSession(name,
-      { prompt, schema, model: limits.model, budgetUsd, minutes, tools, resume, quiet });
+      { prompt, schema: withWorkedAround(schema), model: limits.model, budgetUsd, minutes, tools, resume, quiet });
     count(outside.now() - start);
     // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.
     const totalUsd = Math.max(session.costUsd ?? budgetUsd, spentUsd);
@@ -108,6 +127,9 @@ export async function stageSession(
     const refusals = await outside.takeRefusals(name);
     state.refusals.push(...refusals);
     data.pending = refusals.filter(({ kind }) => kind === "ask");
+    for (const text of session.workedAround ?? []) {
+      data.workedAround = [...data.workedAround ?? [], { stage: id, text: oneLine(text, 500) }];
+    }
     if (session.status !== "done") failed(`The session ended early (${session.status}).`);
     await record.save();
     if (session.status !== "done") {
@@ -135,7 +157,7 @@ export async function stageSession(
       count(outside.now() - checkStart);
       if (checked?.problem) failed(checked.problem);
       await record.save();
-      if (checked?.stop) return { stopped: checked.stop };
+      if (checked?.stop) return { stopped: checked.stop, vulnerability: checked.vulnerability };
       if (!checked?.problem) {
         await keep?.({ id: session.id, costUsd: spentUsd });
         return { answer, checked };
@@ -144,11 +166,14 @@ export async function stageSession(
         return { stopped: `After ${attempt} attempts, it still does not pass its check. ${checked.problem}` };
       }
       attempt += 1;
+      const closed = refusals.filter((entry) => entry.kind === "ask" && !review.opened.includes(entry));
       prompt = `The factory checked your work, and it does not pass:\n\n${checked.problem}\n\n`
-        + "Correct it, then answer again.";
+        + "Correct it, then answer again."
+        + (closed.length > 0 ? ` These sites were refused: ${listed(closed)}. If one of them is why it does not pass, `
+          + "answer `blocked` and list it in `needsAccess`." : "");
       continue;
     }
-    if (review.left.length > 0) return { stopped: "It waits for your answer about a site." };
+    if (review.left.length > 0) return { stopped: "It waits for your answer about a site.", asked: true };
     accessRounds += 1;
     if (accessRounds >= MAX_ACCESS_ROUNDS || review.opened.length + review.refused.length === 0) {
       return { stopped: `It is blocked: ${answer.problem}` };

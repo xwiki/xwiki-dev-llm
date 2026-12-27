@@ -11,7 +11,7 @@ Give each item one decision:
 
 A question in a comment is `decline` when the answer is that the code is right as it is; the reply then answers it.
 
-Read the code, and run the failing test when that settles it: source `~/env.sh` before running Maven, and build with `-am`. Functional tests that need a browser cannot run here. Change nothing: your files are thrown away. If a refused site stops you, set `outcome` to `blocked`, say why in `problem`, and list the site in `needsAccess`.
+Read the code, and run the failing test when that settles it: source `~/env.sh` before running Maven, and build as `~/build.md` says. Functional tests that need a browser cannot run here. Change nothing: your files are thrown away. If a refused site stops you, set `outcome` to `blocked`, say why in `problem`, and list the site in `needsAccess`.
 
 For each item:
 

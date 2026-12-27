@@ -1,12 +1,22 @@
 // What a stage's sandbox can reach, and the `sbx` settings the factory relies on.
 
-/** Where the builds download from. */
-export const MAVEN_SITES = ["nexus.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"];
+/**
+ * Where the builds download from. The snapshots of XWiki are only on nexus-snapshots.xwiki.org, and the test framework
+ * of XWiki 16.10 and later downloads everything from there.
+ */
+export const MAVEN_SITES = ["nexus.xwiki.org:443", "nexus-snapshots.xwiki.org:443", "repo.maven.apache.org:443",
+  "repo1.maven.org:443"];
+
+/** Where the modules made with Node.js download their packages from. Read only, so that none can be published. */
+export const NPM_SITE = "registry.npmjs.org:443";
 
 const READ_ONLY = ["--method", "GET,HEAD", "--path", "/**"];
 
 /** The `sbx policy` arguments to read any site on `port`: research needs that. Only GET and HEAD pass. */
 export const readAnySite = (port) => ["allow", "network", `**:${port}`, ...READ_ONLY];
+
+/** What `git clone` sends to read a public repository. A push uses another address, `git-receive-pack`. */
+const CLONE = ["github.com:443", "--method", "POST", "--path", "/*/*/git-upload-pack"];
 
 /** The `sbx policy` arguments that take back readAnySite(). */
 export const stopReadingAnySite = (port) =>
@@ -76,9 +86,14 @@ export function policyCommands(name, { web = true } = {}) {
     ...ACCOUNT_PATHS.flatMap((path) => [path, `${path}/**`])
       .map((path) => rule("deny", CLAUDE_API, "--method", "POST", "--path", path)),
     ...MAVEN_SITES.map((site) => rule("allow", site)),
-    ...web ? [["policy", ...readAnySite(443), "--sandbox", name]] : [],
+    rule("allow", NPM_SITE, ...READ_ONLY),
+    ...web ? [["policy", ...readAnySite(443), "--sandbox", name], rule("allow", ...CLONE)] : [],
   ];
 }
+
+/** The addresses of the pull requests that a run opened: its own, then those of its backports and corrections. */
+export const pullRequestsOf = ({ publish, after }) =>
+  [publish?.url, ...(after?.followUps ?? []).map(({ url }) => url)].filter(Boolean);
 
 /**
  * The `sbx policy` arguments that hide the pull request at `url` from the sandbox `name`: anyone can comment there, and

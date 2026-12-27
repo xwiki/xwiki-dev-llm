@@ -1,16 +1,17 @@
 // The operator's discussion of a fix with the session that wrote it, before they decide.
-import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { FIX_ANSWER } from "./fix.mjs";
 import { NEW_ISSUE } from "./issue-fields.mjs";
+import { HOW_TO_REPLY } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
 import { oneLine } from "./terminal.mjs";
-import { brief, stageRules } from "./writing.mjs";
+import { REPLY, asData, brief, stageRules } from "./writing.mjs";
+import { trackerOf } from "./trackers.mjs";
 
 const TALK_ANSWER = {
   type: "object",
-  properties: { reply: { type: "string", maxLength: 3000 }, toApply: { type: "array", items: brief, maxItems: 10 },
+  properties: { reply: REPLY, toApply: { type: "array", items: brief, maxItems: 10 },
     issues: { type: "array", items: NEW_ISSUE, maxItems: 5 } },
   required: ["reply", "toApply", "issues"],
   additionalProperties: false,
@@ -33,23 +34,22 @@ export const FIX_SESSION = {
 export async function discussPrompt({ message, comments, edits, since, known, said = [], created = [], edited }) {
   const parts = [];
   if (since) {
-    parts.push(await stageRules("discuss"));
-    // What it holds cannot close the block: it cannot know the marker.
-    const marker = `DATA-${randomUUID()}`;
+    parts.push(await stageRules("discuss"), HOW_TO_REPLY);
     const { reviewer, checks, project, seen } = since;
     const old = (reviewer?.findings ?? []).filter(({ severity }) => severity === "existing");
     const facts = { checks, reviewerFindings: findingsText(openFindings(reviewer?.findings)),
       wrongBeforeTheFix: findingsText(old),
-      inXWiki: seen && { wrongWithTheFix: seen.wrong, wrongBeforeTheFix: seen.old, notThere: seen.notThere },
+      inXWiki: seen && { wrongWithTheFix: seen.wrong, wrongBeforeTheFix: seen.old, notThere: seen.notThere,
+        triedByHand: seen.tried?.checks },
       reviewerChecked: reviewer?.covered, project, ...known };
-    parts.push(`${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}`);
+    parts.push(asData(facts).trimEnd());
     if (known) parts.push("You did not write this fix yourself: what its author said of it is in the data.");
     if (known && said.length > 0) {
       parts.push(`The discussion so far:\n\n${said.map(({ by, text }) => `${by}: ${text}`).join("\n\n")}`);
     }
   }
   if (created.length > 0) {
-    parts.push(`Created in JIRA since, so no longer to list in \`issues\`: ${
+    parts.push(`Created since, so no longer to list in \`issues\`: ${
       created.map(({ key, title }) => `${key} "${title}"`).join(", ")}.`);
   }
   if (edited) {
@@ -62,28 +62,31 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
 }
 
 const TITLE = { id: "title", label: "Title", file: "new-issue-title.txt", rows: 2 };
-const DESCRIPTION = { id: "description", label: "Description, in JIRA's syntax", file: "new-issue-description.txt",
-  rows: 18 };
+const DESCRIPTION = { id: "description", label: "Description", file: "new-issue-description.txt", rows: 18 };
 
 /**
  * Creates the first issue that the discussion proposes, and links it to the one of the run, once the operator agrees
  * to its text. Resolves to "later" when they decide later.
  */
-export async function createProposed({ term, record }, outside) {
+export async function createProposed({ term, record, config }, outside) {
   const { data } = record;
   const { talk, key } = data;
+  const tracker = trackerOf(key);
   const [issue] = talk.issues;
-  if (!outside.canCorrect()) {
-    term.say("The factory cannot create it, as JIRA_API_TOKEN is not set where you started it.");
+  if (!outside.canCorrect(key)) {
+    term.say(`The factory cannot create it, as ${tracker.token} is not set where you started it.`);
     return undefined;
   }
   const project = key.split("-")[0];
+  term.step(`Discussion: looking in ${tracker.name} for an issue that says the same…`);
+  const reported = await outside.alreadyReported(project, issue, config.known, { except: key });
   await writeFile(record.path(TITLE.file), `${oneLine(issue.title)}\n`);
   await writeFile(record.path(DESCRIPTION.file), `${issue.description.trim()}\n`);
-  const { choice } = await askTexts({ term, record, title: "create this issue in JIRA?", go: "create it",
-    view: "decision", back: "back to the review", fields: [TITLE, DESCRIPTION],
+  const { choice } = await askTexts({ term, record, title: `create this issue in ${tracker.name}?`, go: "create it",
+    view: "decision", back: "back to the review",
+    fields: [TITLE, { ...DESCRIPTION, label: `Description, in ${tracker.syntax}` }],
     what: `It creates this ${issue.type} in ${project}, under your name, and links it to ${key}. Affects version: ${
-      issue.affects.join(", ") || "none"}. Component: ${issue.components.join(", ") || "none"}.`,
+      issue.affects.join(", ") || "none"}. Component: ${issue.components.join(", ") || "none"}. ${reported}`,
     check: ({ title }) => title.trim() ? undefined : "An issue needs a title." });
   const title = oneLine(await readFile(record.path(TITLE.file), "utf8"));
   const description = (await readFile(record.path(DESCRIPTION.file), "utf8")).trim();
@@ -93,7 +96,7 @@ export async function createProposed({ term, record }, outside) {
   }
   await record.save();
   if (choice !== "go") return choice === "later" ? choice : undefined;
-  term.step("Discussion: creating the issue in JIRA…");
+  term.step(`Discussion: creating the issue in ${tracker.name}…`);
   let created;
   try {
     created = await outside.createIssue(project, talk.issues[0]);

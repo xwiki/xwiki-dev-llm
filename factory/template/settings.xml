@@ -21,10 +21,16 @@
   <profiles>
     <profile>
       <id>xwiki</id>
+      <properties>
+        <!-- The build of a JavaScript package would get the proxy as arguments, which its tools do not know. They read
+             it from the environment. -->
+        <frontend.npm.npmInheritsProxyConfigFromMaven>false</frontend.npm.npmInheritsProxyConfigFromMaven>
+        <frontend.pnpm.pnpmInheritsProxyConfigFromMaven>false</frontend.pnpm.pnpmInheritsProxyConfigFromMaven>
+      </properties>
       <repositories>
         <repository>
           <id>xwiki-snapshots</id>
-          <url>https://nexus.xwiki.org/nexus/content/groups/public-snapshots</url>
+          <url>https://nexus-snapshots.xwiki.org/repository/snapshots/</url>
           <releases><enabled>false</enabled></releases>
           <snapshots><enabled>true</enabled></snapshots>
         </repository>
@@ -38,7 +44,7 @@
       <pluginRepositories>
         <pluginRepository>
           <id>xwiki-snapshots</id>
-          <url>https://nexus.xwiki.org/nexus/content/groups/public-snapshots</url>
+          <url>https://nexus-snapshots.xwiki.org/repository/snapshots/</url>
           <releases><enabled>false</enabled></releases>
           <snapshots><enabled>true</enabled></snapshots>
         </pluginRepository>

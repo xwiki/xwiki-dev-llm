@@ -67,6 +67,12 @@ test("only who may commit is trusted, and an unreadable permission is not one", 
   assert.deepEqual(comments.map(({ author, outsider }) => [author, outsider]), [["ann", undefined], ["ann", "bob"],
     ["bob", "bob"], ["bot[bot]", "bot[bot]"], ["bob", "bob"], ["ann", "bob"], ["ann", undefined], ["bob", "bob"],
     ["ann", "bob"]]);
+  // GitHub refuses a request at times: a committer must not be taken for someone else because of it.
+  for (const stderr of ["gh: You have exceeded a secondary rate limit (HTTP 403)", "gh: HTTP 502"]) {
+    await assert.rejects(readPullRequest({ repository: "x/y", number: 3 }, async (program, given) =>
+      given[1].includes("/collaborators/") ? { code: 1, stdout: Buffer.from(""), stderr } : runner(program, given)),
+    /collaborators/);
+  }
 });
 
 test("a build is found from its check, with the job of the main branch, and only on our Jenkins", () => {

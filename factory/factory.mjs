@@ -3,26 +3,35 @@
 import { parseArgs } from "node:util";
 import { openBoard } from "./lib/board.mjs";
 import { checkIsolation } from "./lib/isolation.mjs";
-import { readConfig, runIssue, world } from "./lib/issue-run.mjs";
-import { checkKey, factoryRoot, withLock } from "./lib/record.mjs";
+import { readConfig, readyTemplate, runIssue } from "./lib/issue-run.mjs";
+import { checkReady, describeReady } from "./lib/ready.mjs";
+import { checkKey, factoryRoot } from "./lib/record.mjs";
 import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
-import { buildTemplate, hasTemplate, templateName } from "./lib/template.mjs";
+import { checkSetup, describeSetup } from "./lib/setup.mjs";
+import { loadTrackers } from "./lib/trackers.mjs";
 import { openPage } from "./lib/page.mjs";
 import { terminal } from "./lib/terminal.mjs";
 
 const USAGE = `Usage: node factory/factory.mjs
        node factory/factory.mjs run <KEY> [--restart] [--terminal]
-       node factory/factory.mjs template [--force]
+       node factory/factory.mjs setup
+       node factory/factory.mjs ready <owner/repository>
+       node factory/factory.mjs template [<owner/repository>…] [--force]
        node factory/factory.mjs check [--template <name>]
 
   Without a command, open the board in your browser: every issue the factory works on, and where to start others. It
   picks up each run where it was, and asks before any work that costs something. Ctrl+C stops it.
 
-  run     Start the run on a JIRA issue, or go on with it, from the Triage to its merged pull request, which it opens
+  run     Start the run on an issue, or go on with it, from the Triage to its merged pull request, which it opens
           and merges only as you agreed. It is shown live in your browser, which also asks the questions.
           --restart sets the previous run aside. --terminal asks in the terminal instead.
           Exit code: 0 finished, 2 it could not run, 3 it stopped or waits for you.
-  template  Build and save what every sandbox starts from, unless it is there already. --force builds it again.
+  setup   Say what the factory needs on this machine, and how to get what is missing. It changes nothing.
+          Exit code: 0 the factory can start, 1 something is missing.
+  ready   Say whether the factory can take the issues of a repository, and how well it can work on them.
+          Exit code: 0 it can, 1 it cannot.
+  template  Build and save what every sandbox starts from, unless it is there already. With repositories, do it for
+          each of them: otherwise the first issue of a repository does it. --force builds them again.
   check   Create a sandbox, check that a stage could reach nothing it must not, and remove it.
           Exit code: 0 isolated, 1 not isolated, 2 the check could not run.`;
 
@@ -45,17 +54,18 @@ async function check({ template }) {
   return result.ok ? 0 : 1;
 }
 
-async function template({ force }) {
-  const config = await readConfig();
-  const name = await templateName(config);
-  if (!force && await hasTemplate(name)) {
-    console.log(`${name} is already there.`);
-    return 0;
+async function template(repositories, { force }) {
+  // One that breaks only concerns its own repository.
+  let broken = 0;
+  for (const one of repositories.length > 0 ? repositories : [undefined]) {
+    try {
+      console.log(`Ready: ${await readyTemplate(one, { say: console.log, force })}`);
+    } catch (error) {
+      console.error(error.message);
+      broken += 1;
+    }
   }
-  const root = factoryRoot();
-  await withLock(() => buildTemplate(config, { root, say: console.log, checkout: world.checkout }), root);
-  console.log(`Saved ${name}.`);
-  return 0;
+  return broken > 0 ? 2 : 0;
 }
 
 async function start(key, { restart, terminal: inTerminal }) {
@@ -84,10 +94,19 @@ try {
     console.log(USAGE);
   } else if (positionals.length === 0) {
     await openBoard();
+  } else if (positionals.length === 1 && positionals[0] === "setup") {
+    const needs = await checkSetup();
+    console.log(describeSetup(needs).join("\n"));
+    process.exitCode = needs.every(({ ok, optional }) => ok || optional) ? 0 : 1;
+  } else if (positionals.length === 2 && positionals[0] === "ready") {
+    await loadTrackers(factoryRoot());
+    const ready = await checkReady(positionals[1], (await readConfig()).intake);
+    console.log(describeReady(ready).join("\n"));
+    process.exitCode = ready.ready ? 0 : 1;
   } else if (positionals.length === 1 && positionals[0] === "check") {
     process.exitCode = await check(values);
-  } else if (positionals.length === 1 && positionals[0] === "template") {
-    process.exitCode = await template(values);
+  } else if (positionals[0] === "template") {
+    process.exitCode = await template(positionals.slice(1), values);
   } else if (positionals.length === 2 && positionals[0] === "run") {
     process.exitCode = await start(positionals[1], values);
   } else {

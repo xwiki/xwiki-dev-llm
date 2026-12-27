@@ -1,0 +1,181 @@
+// Whether a change does what it must: its test fails without it, the other new ones too, and all the checks pass with
+// it, in the modules that it touches and in those that use them. Each question gets a clean sandbox, which no session
+// used.
+import { existsSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { inBrowser, isLarge, modulesOf, testModulesOf } from "./modules.mjs";
+import { CAUGHT, MISTAKE, onlyTests, problemWithMistake, splitMistake } from "./only-tests.mjs";
+import { problemWithFiles } from "./reproduce.mjs";
+import { inScript } from "./script-tests.mjs";
+import {
+  addedTests, judgeDependents, judgeFunctional, knownCheck, releasedContent, testFiles, testOf,
+} from "./verify.mjs";
+
+/** How many of the modules that use the changed ones are built too. */
+const MOST_DEPENDENTS = 15;
+
+/**
+ * Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. `unfixed` is for what
+ * must fail there: when the issue only asks for tests, the sandbox then has the deliberate mistake too.
+ */
+async function inCleanSandbox({ record, folder, url, patch, logName, unfixed = false }, action, outside) {
+  const name = `factory-${record.data.key.toLowerCase()}-check`;
+  await outside.prepare(name, { folder, url, plugin: false });
+  try {
+    if (patch) await outside.sendPatch(name, patch);
+    if (unfixed && onlyTests(record.data)) await outside.sendPatch(name, await readFile(record.path(MISTAKE)));
+    const { log, ...verdict } = await action(name);
+    await writeFile(record.path(logName), log);
+    return verdict;
+  } finally {
+    await outside.removeSandbox(name);
+  }
+}
+
+/** Puts in the sandbox `name` the Docker images that the tests with a browser start from. */
+export const loadBrowser = async (name, config, outside) =>
+  outside.sendImages(name, [...new Set([...config.images, ...await outside.knownImages()])]);
+
+/** The JavaScript packages to build before the `modules` of `tests`, when some are in JavaScript. */
+const packagesOf = async ({ folder, tests, modules, alone }, outside) => alone && tests.some(inScript)
+  ? (await outside.scriptModules(folder, [...new Set(modules)])).packages : [];
+
+/** Runs in a clean sandbox, without any change, the functional tests that are `red`: what fails, in the same order. */
+const redBefore = async ({ term, record, config, folder, url, logName, red, say }, outside) =>
+  (await inCleanSandbox({ record, folder, url, logName }, async (clean) => {
+    await loadBrowser(clean, config, outside);
+    return outside.redWithout(clean, { red, alone: isLarge(config, record.data.repository), say });
+  }, outside)).without;
+
+/** Adds to what is known to fail without the change, which the next checks then leave out. */
+const addKnownRed = ({ data }, tests) => {
+  data.knownRed = [...new Set([...data.knownRed ?? [], ...tests])];
+};
+
+/**
+ * Proves in a clean sandbox that the `tests` of the bug fail on the unfixed code, where the `patch` puts them. When
+ * older tests of the same classes fail with them, they are run without the patch: they are its fault or are left out.
+ */
+export async function proveRed(
+  { term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) {
+  const alone = isLarge(config, record.data.repository);
+  const { older, ...result } = await inCleanSandbox({ record, folder, url, patch, logName, unfixed },
+    async (clean) => {
+      if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
+      const packages = await packagesOf({ folder, tests, alone, modules: tests.map(({ module }) => module) }, outside);
+      return outside.checkRed(clean, tests, { ...more, packages, knownRed: record.data.knownRed,
+        testModules: testModulesOf(changes, poms(folder, changes)), alone, say: term.step });
+    }, outside);
+  if (!older) return result;
+  term.step("Older tests of the class fail too, looking whether they do without the new one…");
+  const without = await redBefore({ term, record, config, folder, url, red: older, say: term.step,
+    logName: logName.replace(".log", "-older.log") }, outside);
+  if (!older.every(({ tests: names }, i) => names.every((one) => without[i].map(testOf).includes(one)))) return result;
+  addKnownRed(record, older.flatMap((one) => one.tests));
+  return { failures: result.failures };
+}
+
+/** Whether there is this pom.xml in the checkout `folder` with the `changes` that a fix makes in it. */
+export const poms = (folder, changes) => (pom) => existsSync(join(folder, pom))
+  || changes.some(({ path }) => path === pom);
+
+/**
+ * Runs the checks of a change in a clean sandbox, and the tests of the modules that use what it changes. When some of
+ * these fail, or functional tests that it did not touch, or JavaScript tests, or a quality check of the modules of
+ * functional tests, they run without the change too: only a difference is its fault.
+ */
+export async function verifyChange({ term, record, config, folder, url, patch, changes, logName, modules: changed,
+  ...asked }, outside) {
+  const alone = isLarge(config, record.data.repository);
+  const scripts = alone ? await outside.scriptModules(folder, changed) : undefined;
+  const modules = [...changed, ...scripts?.built ?? []];
+  const testModules = testModulesOf(changes, poms(folder, changes));
+  // Tests that change break no other module.
+  const dependents = releasedContent(changes) === "[]" ? undefined
+    : await outside.dependentsOf({ folder, modules, changes, most: MOST_DEPENDENTS });
+  const loadImages = async (clean) => loadBrowser(clean, config, outside);
+  const runChecks = () => inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
+    if (asked.functionalTests.length > 0) await loadImages(clean);
+    return outside.verify(clean, { modules, alone, dependents, testModules, scripts,
+      knownRed: record.data.knownRed, ...asked, say: term.step });
+  }, outside);
+  let { used, red = [], redScripts = [], redCheck, ...result } = await runChecks();
+  if (alone && redScripts.length > 0) {
+    term.step("Verify: JavaScript tests are red, looking whether they are without the change too…");
+    const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-scripts.log") },
+      (clean) => outside.scriptsWithout(clean, modules, scripts), outside);
+    if (redScripts.some((one) => !without.includes(one))) return result;
+    addKnownRed(record, without);
+    ({ used, red = [], redScripts = [], redCheck, ...result } = await runChecks());
+  }
+  // Another check can be behind the first.
+  while (redCheck && !record.data.knownRed?.includes(knownCheck(redCheck.check))
+    && testModules.every((module) => existsSync(join(folder, module, "pom.xml")))) {
+    const { check, text } = redCheck;
+    term.step(`Verify: the ${check} check of the functional tests is red, looking whether it is without the change…`);
+    const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", `-${check}.log`) },
+      (clean) => outside.checkWithout(clean, testModules, { alone, knownRed: record.data.knownRed }), outside);
+    if (without?.check !== check || without.text !== text) return result;
+    addKnownRed(record, [knownCheck(check)]);
+    ({ used, red = [], redCheck, ...result } = await runChecks());
+  }
+  if (red.length > 0) {
+    term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");
+    const without = await redBefore({ term, record, config, folder, url, red,
+      logName: logName.replace(".log", "-functional.log"), say: (text) => term.step(`Verify: ${text}`) }, outside);
+    const { problem, checks, notRun } = judgeFunctional(red, without);
+    if (problem) return { ...result, problem };
+    Object.assign(result, { checks: [...result.checks, ...checks], notRun: [...result.notRun ?? [], ...notRun],
+      red: red.map(({ select }) => select) });
+  }
+  if (!used) return result;
+  term.step("Verify: something is wrong in modules that use the change, looking whether it is without it too…");
+  const before = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-users.log") },
+    (clean) => outside.buildDependents(clean, dependents.first), outside);
+  const { problem, check } = judgeDependents(used, before);
+  return problem ? { ...result, problem } : { ...result, checks: [...result.checks, check] };
+}
+
+/** Whether the new tests catch the mistake, alone, and everything passes without it. */
+export async function checkOnlyTests({ term, record, config, folder, url, base, patch, changes, answer, round },
+  outside) {
+  const { tests, mistake } = splitMistake(changes);
+  const wrong = problemWithFiles(answer, tests) ?? problemWithMistake(mistake);
+  if (wrong) return { problem: wrong };
+  const only = (files) => outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
+  const proof = await only(tests);
+  await writeFile(record.path("reproduce.patch"), proof);
+  await writeFile(record.path(MISTAKE), await only(mistake));
+  term.step("Test: checking in a clean sandbox that the new test catches the mistake…");
+  const red = await proveRed({ term, record, config, folder, url, patch: proof, changes: tests, unfixed: true,
+    logName: `reproduce-check-${round}.log`, tests: answer.tests }, outside);
+  if (red.problem) return { problem: `With your mistake in the code: ${red.problem}` };
+  const { problem, checks, notRun } = await verifyChange({ term, record, config, folder, url, patch: proof,
+    changes: tests, logName: `fix-check-${round}.log`,
+    modules: modulesOf(tests, poms(folder, tests), isLarge(config, record.data.repository)), proofTests: answer.tests,
+    functionalTests: [] }, outside);
+  if (problem) return { problem: `Without your mistake: ${problem}` };
+  return { failures: red.failures, notRun, checks: [CAUGHT, ...checks] };
+}
+
+/**
+ * Proves in a clean sandbox that the tests of a fix beside the `proven` ones fail without it, but for its `guards`.
+ * `what` names it when it is not the fix of the issue, whose deliberate mistake, if any, then has no part in this.
+ */
+export async function proveNewTests({ term, record, config, folder, url, base, patch, changes, round, proven,
+  guards = [], what }, outside) {
+  const tests = addedTests(changes, proven);
+  const files = testFiles(changes);
+  // A correction of tests alone is all there without it.
+  if (tests.length === 0 || (what && files.length === changes.length)) return {};
+  term.step(what ? `Follow: checking that its new tests fail without ${what}…`
+    : "Fix: checking that the other new tests fail without the fix…");
+  const newTests = await outside.limitPatch(folder, base, patch, files);
+  const alone = isLarge(config, record.data.repository);
+  const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), poms(folder, changes), alone);
+  return inCleanSandbox({ record, folder, url, patch: newTests,
+    logName: `${what ? "follow" : "fix"}-without-${round}.log`, unfixed: !what },
+    async (clean) => outside.checkNewTests(clean, { tests, modules, guards, alone, what,
+      packages: await packagesOf({ folder, tests, modules, alone }, outside) }), outside);
+}

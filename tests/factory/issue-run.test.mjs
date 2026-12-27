@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { runIssue } from "../../factory/lib/issue-run.mjs";
+import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
+import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
+import { madeFile } from "../../factory/lib/made.mjs";
+import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
 const KEY = "BLOG-272";
@@ -18,6 +21,7 @@ const DONE = {
   cause: "",
   fix: "One line",
   proof: "A page test",
+  expected: ["The subcategories stay in the tree."],
   watchOut: ["Another test must change"],
   stillApplies: { answer: true, evidence: "CategoriesCode.xml:120" },
   agreement: { recommended: false, why: "plain bug", link: "" },
@@ -66,16 +70,20 @@ const FIXED = {
 };
 const FIX = [...NEW_TEST, change("application-blog-ui/src/main/resources/Blog/CategoriesCode.xml", "M")];
 const CLEAN = { outcome: "done", problem: "", proof: { matches: true, why: "Same symptom" }, earlier: [],
+  expected: [{ holds: true, how: "read", why: "The parent is kept." }],
   covered: Object.fromEntries(["behaviour", "tests", "security", "performance", "compatibility", "accessibility",
     "layout", "translations", "design", "conventions"].map((domain) =>
     [domain, { how: "read", why: "The code was read around the change." }])),
-  findings: [], needsAccess: [] };
+  findings: [], places: [], needsAccess: [] };
 const finding = (severity, title) => ({ severity, title, path: "a/C.xml", line: 3, detail: `About ${title}` });
 const GREEN = { checks: ["Build passes."], log: "maven" };
 
 const VIEW = { title: "The home page", look: "The button is gone.", before: "before.png", after: "after.png",
   foundBefore: "A button", foundAfter: "None" };
 const SHOWN = "The button is gone. ![before](shots/before.png) ![after](shots/after.png)";
+const TRIED = { outcome: "done", problem: "", needsAccess: [], wrong: [], notTried: [],
+  expected: [{ holds: true, how: "ran", why: "They are there." }],
+  checks: [{ what: "On the home page, the button is gone.", result: "right" }] };
 const VIEWED = { outcome: "done", problem: "", wrong: [], needsAccess: [], views: [VIEW] };
 
 let root;
@@ -95,19 +103,22 @@ const TO_FILL = { fields: ["documentation", "releaseNotes"].map((field) =>
 const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"), "utf8"));
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
-function play({ sessions = [], answers = [], issue = {}, pullRequests = [], mentions = [], me, config = {},
+function play({ sessions = [], answers = [], issue = {}, pullRequests = [], mentions = [], me, assignFails, config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], unnamed = [], reviews = ["a"], edits = "",
   comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
-  merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded } = {}) {
+  merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
+  shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
+  noBrowser = false, page = false } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
-    commits: [], hidden: [], corrected: [], looked: [], created: [], closes: [],
+    commits: [], hidden: [], corrected: [], assigned: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
-    shows: [], sites: [], pictures: [], attached: [], uploaded: [] };
+    shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [],
+    moved: [], follows: [], branches: [], picks: [], templates: [], posted: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -123,6 +134,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2 },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2, attempts: 2 },
         show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2, rounds: 2 },
+        ...(follows.length > 0 || picked.length > 0)
+          && { follow: { model: "m", budgetUsd: 5, minutes: 60, attempts: 2 } },
+        ...tries && { try: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2 } },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
         publish: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 },
         close: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 } },
@@ -137,23 +151,41 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       ...issue },
     readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
       types: ["Bug"], priorities: ["Major"] }),
-    canCorrect: () => token,
+    loadTrackers: async () => {}, findRepository: async () => "xwiki-contrib/application-blog",
+    readyTemplate: async (repository) => seen.templates.push(repository),
+    canPost: () => token,
+    postProposal: async (proposal) => {
+      seen.posted.push(proposal);
+      if (posts.length > 0) {
+        const problem = posts.shift();
+        if (problem) throw problem instanceof Error ? problem : new Error(problem);
+        return undefined;
+      }
+      return "https://forum.xwiki.org/t/a/7";
+    },
+    canCorrect: () => token, whoAmI: async () => "op",
     correctIssue: async (key, changes) => {
+      if (assignFails && changes[0].field === "assignee") throw new Error("JIRA answered 403");
+      if (changes.length === 1 && changes[0].field === "assignee") return void seen.assigned.push(changes[0].to);
       if (unwritten.length > 0) throw new Error(unwritten.shift());
       seen.corrected.push(...changes.map(({ field }) => field));
     },
+    isOpen: async () => true,
     openPullRequests: async () => pullRequests.map((url) => ({ url, elsewhere: mentions.includes(url) })),
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
-    takePatch: async (name) => name.endsWith("-fix")
+    takePatch: async (name) => name.endsWith("-follow") ? { patch: "followed", changes: follow.shift() ?? FIX.slice(1) }
+      : name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
-    readChanges: async (folder, base, patch) =>
-      [...NEW_TEST, change("a/src/main/java/A.java", "M", { id: code(`${patch}`) })],
+    readChanges: async (folder, base, patch) => patch.length === 0 ? [] :
+      [...NEW_TEST, change(`${patch}` === "a build script" ? "a/src/node/build.txt" : "a/src/main/java/A.java", "M",
+        { id: code(`${patch}`) })],
     sendPatch: async (name, patch) => {
-      assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|publish|respond)$/);
+      assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|publish|respond|follow)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
     },
     makeCommit: async ({ message, parent }) => {
       seen.commits.push({ message, parent });
+      if (seen.commits.length > 1 && !parent) return "follows";
       return seen.commits.length > 1 || parent ? `next of ${parent}` : `commit of ${message.split("\n")[0]}`;
     },
     readPullRequest: async () => {
@@ -162,6 +194,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return { state: "open", base: "master", checks: [], comments: [], head: saved().publish.commits.at(-1),
         merge: next.state === "merged" ? { commit: "m1", base: "master", at: new Date(0).toISOString() } : undefined,
         ...next };
+    },
+    alreadyReported: async (project, { title }) => {
+      seen.searched = [project, title];
+      return `${project}-41 (restricted) says it`;
     },
     createIssue: async (project, issue) => {
       if (uncreated.length > 0) throw new Error(uncreated.shift());
@@ -197,13 +233,31 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.replies.push([comment.id, text]);
       return `comment-reply-${seen.replies.length}`;
     },
+    openBranch: async ({ branch }) => seen.branches.push(branch),
+    pickCommits: async ({ commits, revert }) => {
+      seen.picks.push([revert, ...commits]);
+      return { patch: Buffer.from("picked"), files: [], said: "", ...picked.shift() };
+    },
+    mergeIntoMain: async ({ patches: [fix, proof] }) => ({ onto: "m2", files: marked, said: "CONFLICT (content)",
+      patches: [Buffer.from(`${fix} on m2`), Buffer.from(`${proof} on m2`)] }),
+    moveOnto: async ({ onto, from, proof }) => {
+      seen.moved.push(onto);
+      writeFileSync(proof, readFileSync(from));
+    },
+    unpublished: async () => late,
+    moveToMain: async () => {
+      seen.started = true;
+    },
     checkBase: async () => ({ base: "master", problem: conflicts.shift() ?? conflict }),
-    sendPullRequest: async ({ bodyFile, checkout, pictures, ...sent }) => {
+    sendPullRequest: async ({ bodyFile, checkout, pictures = [], ...sent }) => {
       seen.uploaded.push(...pictures.map((path) => path.replace(join(root, "runs", KEY), "")));
       seen.published.push({ ...sent, body: readFileSync(bodyFile, "utf8") });
-      return { url: "https://github.com/x/y/pull/1", problem: unloaded };
+      return { url: `https://github.com/x/y/pull/${seen.published.length}`, problem: unloaded };
     },
-    limitPatch: async () => "the new test",
+    limitPatch: async (folder, base, patch, paths) => {
+      seen.limited = [...seen.limited ?? [], paths];
+      return "the new test";
+    },
     comparePatches: async () => "what changed",
     checkNewTests: async (name, options) => {
       seen.news.push(options);
@@ -220,41 +274,74 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return comments.shift() ?? "";
     },
     operator: async () => "Op",
-    jiraUser: async () => seen.me ?? me,
-    keepJiraUser: async (name) => {
+    trackerUser: async () => seen.me ?? me,
+    keepTrackerUser: async (key, name) => {
       seen.me = name;
     },
     editor: () => editor,
     openEditor: async (command, folder) => seen.opened.push(`${command} ${folder}`),
-    sendImages: async () => {
+    knownImages: async () => ["ryuk:2", "firefox"],
+    sendImages: async (name, images) => {
+      assert.deepEqual(images, ["firefox", "ryuk:2"]);
       seen.images += 1;
     },
     problemWithNames: async () => unnamed.shift(),
+    hasBrowserTests: async () => !noBrowser,
+    dependentsOf: async ({ modules }) => {
+      seen.dependents = modules;
+      return { first: ["b"], more: 0 };
+    },
+    scriptModules: async () => ({ built: ["web"], packages: ["node"], only: false }),
+    scriptsWithout: async (name, modules) => {
+      seen.scripts = [...seen.scripts ?? [], modules];
+      return { log: "", without: ["old.test.ts > a"] };
+    },
+    checkWithout: async (name, modules, { knownRed }) => {
+      seen.quality = [...seen.quality ?? [], [modules, knownRed]];
+      return { log: "", without: { check: "enforcer", text: "bounds" } };
+    },
+    redWithout: async (name, { red }) => {
+      seen.without = [...seen.without ?? [], red.map(({ select }) => select)];
+      return { log: "", without: red.map(() => ["a.IT#old: t m"]) };
+    },
+    buildDependents: async (name, modules) => {
+      seen.users = [...seen.users ?? [], [name, modules]];
+      return { log: "", count: 0, red: ["b.C#old: t m"] };
+    },
     verify: async (name, options) => {
       assert.equal(name, "factory-blog-272-check");
       seen.verified.push(options);
       return verified.shift() ?? GREEN;
     },
-    startSites: async (name, patch) => {
-      assert.equal(name, "factory-blog-272-show");
+    startSites: async (name, patch, repository) => {
+      assert.deepEqual([name, repository], ["factory-blog-272-show", "xwiki-contrib/application-blog"]);
       seen.sites.push(patch.toString());
       if (broken.length > 0) throw new Error(broken.shift());
       return "14.10.20";
     },
-    takePictures: async (name, views) => Object.fromEntries(views.flatMap(({ before, after }) =>
-      [[before, Buffer.from("without")], [after, Buffer.from("with")]])),
-    sendPictures: async (name, folder, views) => seen.pictures.push([name, folder, views.length]),
+    takePictures: async (name, files) => Object.fromEntries(files.map((file) =>
+      [file, Buffer.from(file.startsWith("before") ? "without" : "with")])),
+    sendPictures: async (name, folder, files) => seen.pictures.push([name, folder, files.length]),
+    hideCode: async (name) => assert.match(name, /-show$/),
+    sendFiles: async (name, files) => seen.files.push(Object.keys(files)),
+    takeFiles: async () => {
+      const next = shown.shift() ?? { files: {}, left: [] };
+      if (next instanceof Error) throw next;
+      return next;
+    },
     attachToIssue: async (key, name, content) => {
       if (unattached.length > 0) throw new Error(unattached.shift());
       seen.attached.push([key, name, content.toString()]);
     },
-    checkRed: async () => {
+    checkRed: async (name, tests, options) => {
+      seen.alone = options.alone;
+      seen.reds = [...seen.reds ?? [], options];
       seen.checked += 1;
       return verdicts.shift();
     },
     // Those of the Review, Publish and Close stages are not counted: they come with every fix and every merge.
-    prepare: async (name, { pullRequest }) => {
-      seen.hidden.push(pullRequest);
+    prepare: async (name, { hide }) => {
+      seen.hidden.push(hide);
       if (!/-(review|show|publish|close)$/.test(name)) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
     },
@@ -276,6 +363,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         seen.critiques.push(options);
         return { id: "r", status: "done", costUsd: 0, log: "", answer: { ...CLEAN, ...critiques.shift() } };
       }
+      if (options.prompt.includes("You are the Manual test stage") || options.resume === "t") {
+        seen.tries.push(options);
+        const next = tries.shift();
+        if (next instanceof Error) throw next;
+        return { id: "t", status: "done", costUsd: 0, log: "", answer: { ...TRIED, ...next } };
+      }
       if (name.endsWith("-show")) {
         seen.shows.push(options);
         const next = shows.shift() ?? {};
@@ -286,6 +379,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         seen.judged.push(options.prompt);
         return { id: "j", status: "done", costUsd: 0, log: "",
           answer: { outcome: "done", problem: "", needsAccess: [], items: judged.shift() } };
+      }
+      if (name.endsWith("-follow")) {
+        seen.follows.push(options);
+        return { id: "f", status: "done", costUsd: 0, log: "", answer: { outcome: "done", problem: "",
+          change: "Adapted", effect: "Fixed there too", watchOut: [], functionalTests: [], body: CREDIT,
+          needsAccess: [], commit: [`${KEY}: A bug`, "(cherry picked from commit m1)",
+            "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n"),
+          ...follows.shift() } };
       }
       if (name.endsWith("-publish")) {
         seen.composed.push(options.prompt);
@@ -316,12 +417,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (next instanceof Error) throw next;
       refusals = next.refusals ?? [];
       clock += next.ms ?? 60_000;
-      const { answer } = next;
+      // A check completes the answer.
+      const answer = structuredClone(next.answer);
       return { id: "s1", status: "done", costUsd: 1, log: "", ...next,
         answer: name.endsWith("-fix") ? { fix: answer } : answer };
     },
   };
   const term = {
+    page,
     say: (text) => seen.said.push(text),
     step: (text) => seen.said.push(text),
     tell: async (text) => seen.told.push(text),
@@ -335,6 +438,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     block: (text) => seen.said.push(text),
     line: async (prompt) => {
       if (/Their numbers/.test(prompt)) return says.shift();
+      if (/What should be different/.test(prompt)) return lines.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
     ask: async (title, choices, { view, write } = {}) => {
@@ -348,6 +452,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         seen.questions.push(title);
         return says.shift();
       }
+      if (/: send the |is not ready/.test(title)) {
+        seen.questions.push(title);
+        return asks.shift();
+      }
       if (title.endsWith("publish the fix?")) {
         const next = publishes.shift();
         return typeof next === "function" ? next() : next;
@@ -359,7 +467,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         return typeof next === "function" ? next() : next;
       }
       seen.questions.push(title);
-      return answers.shift();
+      seen.offered = Object.keys(choices);
+      const next = answers.shift();
+      return typeof next === "function" ? next() : next;
     },
   };
   return { seen, outside, go: (options) => runIssue(KEY, term, options, outside) };
@@ -407,6 +517,8 @@ test("one decision takes a usual fix from the issue to its merge, and closes the
   // What they agree to was in front of them.
   assert.ok(seen.said.some((line) => line?.startsWith("BLOG-272: A bug")));
   assert.equal(saved().answers.length, 1);
+  assert.ok(saved().answers[0].waitedMs >= 0);
+  assert.deepEqual(saved().waiting, {});
 });
 
 test("what is not usual is asked at the start, or needs a full review", async () => {
@@ -415,8 +527,6 @@ test("what is not usual is asked at the start, or needs a full review", async ()
   assert.equal(await proposal.go(), 3);
   assert.deepEqual(proposal.seen.questions, ["BLOG-272: may the factory take this issue?"]);
   for (const [why, more] of [
-    [/existing test/, { sessions: [{ answer: DONE }, { answer: REPRODUCED },
-      { answer: { ...FIXED, changedTests: [{ path: "a/OldTest.java", why: "It expected the bug" }] } }] }],
     [/doubts/, { critiques: [{ proof: { matches: false, why: "Another symptom" } }] }],
     [/important/, { critiques: ["one", "two"].map((title) => ({ findings: [finding("important", title)] })) }],
   ]) {
@@ -525,21 +635,75 @@ test("without a picture, the operator is told why and reviews the fix in full", 
 
 const CUT = { cause: "fix", what: "The title is cut." };
 const OLD = { cause: "before", what: "The menu has no icon." };
+const LOST = { cause: "fix", title: "The filter is lost.", what: "It shows all.", steps: "Open the page twice.",
+  picture: "tried-lost.png" };
 /** A run whose fixes are `patches`, and what each look at them in XWiki says. */
 const looked = (patches, answers, more) => started({ sessions: [{ answer: DONE }], reviews: ["q"], ...ONCE, patches,
   shows: answers.map((answer) => ({ answer })), ...more });
 
 test("what looks wrong because of the fix is corrected, with the pictures, before the operator sees it", async () => {
-  const { seen } = await looked(["one", "two"], [{ wrong: [CUT, OLD] }, { wrong: [OLD] }]);
+  const steps = [{ does: "Opens the menu", before: "before-menu.png", after: "after-menu.png" }];
+  const { seen } = await looked(["one", "two"], [{ wrong: [CUT, OLD], views: [{ ...VIEW, steps }] }, { wrong: [OLD] }]);
   assert.deepEqual(seen.sites, ["one", "two"]);
   assert.match(seen.prompts.at(-1), /took the screenshots[^]*- The title is cut\./);
   assert.doesNotMatch(seen.prompts.at(-1), /no icon/);
-  assert.deepEqual(seen.pictures, [["factory-blog-272-fix", join(root, "runs", KEY, "shots"), 1]]);
+  assert.deepEqual(seen.pictures, [["factory-blog-272-fix", join(root, "runs", KEY, "shots"), 4]]);
   assert.equal(seen.critiques.length, 2);
   assert.match(seen.shows[1].prompt, /"sawWrong": \[\s*"The title is cut\."/);
   // What was there before the fix is told, and is no reason to look at the code.
   assert.deepEqual(saved().look, []);
   assert.match(seen.said.join("\n"), /In XWiki, without the fix too: The menu has no icon\./);
+});
+
+test("a session that has not seen the code tries the fix, and what it breaks is corrected", async () => {
+  const leak = { what: "The menu leaks a page.", result: "wrong" };
+  const { seen } = await looked(["one", "two"], [{}, {}], { publishes: ["p"], tries: [{ wrong: [LOST] },
+    { checks: [...TRIED.checks, leak] }] });
+  assert.doesNotMatch(seen.tries[0].prompt, /otherDefects|"change"|"sawWrong"/);
+  assert.match(seen.prompts.at(-1), /- The filter is lost\. It shows all\. To see it: Open the page twice\./);
+  assert.deepEqual(seen.pictures.map(([, folder, count]) => [folder.split("/").at(-1), count]),
+    [["shots", 2], ["tried", 1]]);
+  assert.match(seen.tries[1].prompt, /"tried": \[[^]*"sawWrong": \[\s*"The filter is lost\.[^]*"authorSays"/);
+  assert.deepEqual(saved().look, []);
+  assert.match(seen.said.join("\n"), /right: On the home page, the button is gone\./);
+  assert.match(seen.composed[0], /"triedByHand": \[\s*"On the home page, the button is gone\."\s*\]/);
+});
+
+test("a fix that goes back for its pictures is not tried yet, and a test that fails stops nothing", async () => {
+  const back = await looked(["one", "two"], [{ wrong: [CUT] }, {}], { tries: [new Error("No browser")] });
+  assert.deepEqual([back.code, back.seen.tries.length, saved().stages.try.result.failed], [3, 1, "No browser"]);
+  // The operator then looks at the code: nobody saw the fix work.
+  assert.deepEqual(saved().look, ["It could not be tried in a running XWiki."]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // An answer that says nothing is asked again.
+  const asked = await looked(["one"], [{}], { tries: [{ expected: [] }, { wrong: [{ ...LOST, cause: "before" }] }] });
+  assert.match(asked.seen.tries[1].prompt, /has 0 answers for the 1 things expected/);
+  assert.match(asked.seen.said.join("\n"), /without the fix too: The filter is lost/);
+});
+
+test("a fix that no page shows is only tried by hand", async () => {
+  const inJava = { answer: { ...FIXED, functionalTests: [] } };
+  const java = [...NEW_TEST, change("a/src/main/java/A.java", "M")];
+  const given = () => ({ sessions: [{ answer: DONE }, { answer: REPRODUCED }, inJava, inJava], fixes: [java, java] });
+  const { seen } = await looked(["one", "two"], [], { ...given(), tries: [{ wrong: [LOST] }, {}] });
+  assert.deepEqual([seen.shows.length, seen.tries.length, seen.sites], [0, 2, ["one", "two"]]);
+  assert.match(seen.prompts.at(-1), /- The filter is lost\./);
+  assert.match(seen.said.join("\n"), /right: On the home page, the button is gone\./);
+  assert.deepEqual(saved().look, []);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const broken = await looked(["one"], [], { ...given(), tries: [], broken: ["No XWiki"] });
+  assert.deepEqual([broken.code, saved().stages.try.result.failed, saved().look], [3, "No XWiki",
+    ["It could not be tried in a running XWiki."]]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // The next fix has nothing to try: what failed was about the earlier one.
+  const inBuild = await looked(["one", "a build script"], [], { sessions: given().sessions,
+    fixes: [java, [...NEW_TEST, change("a/src/node/build.txt", "M")]], tries: [], broken: ["No XWiki"],
+    reviews: ["s", "Do it in the build", "q"] });
+  assert.deepEqual([inBuild.seen.sites, saved().stages.try, saved().look],
+    [["one"], undefined, []]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Without that stage, no XWiki is started.
+  assert.deepEqual((await looked(["one"], [], given())).seen.sites, []);
 });
 
 test("the operator gets what still looks wrong after two corrections, or what the author refuses", async () => {
@@ -564,12 +728,38 @@ test("the next pictures come with the author's answer, even when the reviewer se
   assert.doesNotMatch(seen.shows[1].prompt, /About the name/);
 });
 
+test("code written because of what the tester saw gets one more review for something important", async () => {
+  const reviewed = async (severity) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen } = await looked(["one", "two", "three"], [{ wrong: [CUT] }, {}],
+      { critiques: [{}, { findings: [finding(severity, "Slow query")] }, {}] });
+    return seen.critiques.length;
+  };
+  assert.deepEqual([await reviewed("important"), await reviewed("nit")], [3, 2]);
+});
+
+test("the author gets every step to see what is wrong, and the operator its title", async () => {
+  const steps = `1. Open the page.\n2. ${"Click. ".repeat(80)}\n3. Look at the end.`;
+  const { seen } = await looked(["one", "two"], [{}, {}], { tries: [{ wrong: [{ ...LOST, steps }] },
+    { wrong: [{ ...LOST, cause: "before", steps }] }] });
+  assert.match(seen.prompts.at(-1), /1\. Open the page\.\n {2}2\. Click[^]*\n {2}3\. Look at the end\./);
+  assert.ok(seen.said.includes("In XWiki, without the fix too: The filter is lost."));
+  assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /how to see it\n\n[^]*3\. Look at the end\./);
+});
+
 test("what the operator sends back can be corrected as often again", async () => {
   const wrong = { wrong: [CUT] };
   const { seen } = await looked(["1", "2", "3", "4", "5"], [wrong, wrong, wrong, wrong, {}],
     { reviews: ["s", "Rename it", "q"] });
   assert.equal(seen.shows.length, 5);
   assert.deepEqual(saved().look, []);
+});
+
+test("comments sent back from the page need nothing more, and what the terminal asks stays there", async () => {
+  const { seen } = await started({ page: true, sessions: [{ answer: DONE }], answers: ["a"],
+    reviews: ["v", "s", "q"], comments: ["A.java:L1\nWhy?"], patches: ["the fix", "the corrected fix"] });
+  assert.equal(saved().review.asked[0].comments, "A.java:L1\nWhy?");
+  assert.match(seen.prompts.at(-1), /A\.java:L1\nWhy\?/);
 });
 
 test("the pictures of an older version of the factory are taken again", async () => {
@@ -609,6 +799,26 @@ test("pictures that failed are tried again even when only tests changed", async 
     patches: ["the fix", "the fix and a test"], code: () => "same", broken: ["No network"] });
   assert.deepEqual(seen.sites, ["the fix", "the fix and a test"]);
   assert.equal(saved().stages.show.result.failed, undefined);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Nor is a manual test that failed for a fix that no page shows.
+  const java = [...NEW_TEST, change("a/src/main/java/A.java", "M")];
+  const inJava = { answer: { ...FIXED, functionalTests: [] } };
+  const again = await looked(["the fix", "the fix and a test"], [], { reviews: ["s", "Test it", "q"], tries: [{}],
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, inJava, inJava], fixes: [java, java], code: () => "same",
+    broken: ["No network"] });
+  assert.deepEqual([again.seen.sites, again.seen.tries.length], [["the fix", "the fix and a test"], 1]);
+});
+
+test("the operator can have a fix tried in XWiki again when it could not be", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["t", "q"],
+    broken: ["The machine slept"] });
+  assert.deepEqual(seen.sites, ["the fix", "the fix"]);
+  assert.equal(seen.critiques.length, 1);
+  assert.equal(saved().stages.show.result.answer.outcome, "done");
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const { seen: { sites, tries } } = await looked(["one"], [{}, {}], { reviews: ["t", "q"],
+    tries: [new Error("The machine slept"), {}] });
+  assert.deepEqual([sites, tries.length, saved().stages.try.result.failed], [["one", "one"], 2, undefined]);
 });
 
 test("the operator is told when the pull request lacks a picture", async () => {
@@ -623,7 +833,7 @@ test("the fix is published even when JIRA refuses the pictures", async () => {
   const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"], reviews: ["a"], publishes: ["p"],
     unattached: ["JIRA answered 403."] });
   assert.equal(seen.published.length, 1);
-  assert.match(saved().publish.pictures.problem, /not all on the issue in JIRA \(JIRA answered 403\.\)\. Add them/);
+  assert.match(saved().publish.pictures.problem, /not all on the issue \(JIRA answered 403\.\)\. Add them/);
 });
 
 test("after the merge, it asks about a choice of version, and before it replaces what a person wrote", async () => {
@@ -723,7 +933,7 @@ test("a way to close an issue that JIRA cannot take goes back to the session", a
   const wrong = { ...SOLVED, closing: { ...SOLVED.closing, versions: ["9.0"] } };
   const { seen, go } = play({ sessions: [{ answer: wrong }, { answer: SOLVED }], me: "vmassol", answers: ["a"] });
   assert.equal(await go(), 0);
-  assert.match(seen.prompts[1], /JIRA has no version 9\.0/);
+  assert.match(seen.prompts[1], /The tracker has no version 9\.0/);
   assert.deepEqual(seen.corrected, RESOLVED);
   // Without a reason, it must not pass for an issue to fix.
   const silent = play({ sessions: [{ answer: { ...SOLVED, closing: { ...SOLVED.closing, why: " " } } },
@@ -743,12 +953,29 @@ test("the operator discusses the Triage, whose session then corrects its answer"
   assert.match(seen.restored[0], /-triage: session s1/);
   assert.match(seen.prompts[1], /before they decide:\n\nIt is a duplicate/);
   // It knows the issue and its rules already.
-  assert.doesNotMatch(seen.prompts[1], /You are the Triage stage|changed in JIRA since/);
+  assert.doesNotMatch(seen.prompts[1], /You are the Triage stage|changed since/);
   assert.ok(!seen.corrected.includes("fix"));
   assert.ok(seen.said.includes("You are right."));
   const { outcome, triageTalk, costUsd } = saved();
   assert.deepEqual([outcome.closed, outcome.reason, costUsd], ["Duplicate", "Same as BLOG-9.", 1.5]);
   assert.deepEqual(triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
+});
+
+test("what a session shows in a discussion is kept with its reply, and given to the next session", async () => {
+  const answer = { ...DUPLICATE, reply: "See `a.png`." };
+  const { seen, go } = play({ me: "vmassol", sessions: [SOLVED, answer, answer, answer].map((one) => ({ answer: one })),
+    answers: ["t", "Show me", "t", "Another one", "t", "And now?", "q"],
+    shown: [{ files: { "a.png": Buffer.from("one") }, left: [] },
+      { files: { "a.png": Buffer.from("two") }, left: ["b.mov: it is too large"] }, new Error("No sandbox")] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /`~\/files`/);
+  assert.deepEqual(seen.files, [[], ["a.png"], ["a.png"]]);
+  const { said } = saved().triageTalk;
+  // The reply is there, whatever happens to its files.
+  assert.deepEqual(said.filter(({ by }) => by === "claude").map(({ files, left }) => [files, left]),
+    [[["a.png"], []], [["a.png"], ["b.mov: it is too large"]], [[], ["No sandbox"]]]);
+  const kept = (at) => readFileSync(join(root, "runs", KEY, `made-triage-${at}`, "a.png"), "utf8");
+  assert.deepEqual([kept(1), kept(3)], ["one", "two"]);
 });
 
 test("without the session of the Triage, another one gets its answer and the discussion", async () => {
@@ -779,6 +1006,11 @@ test("a discussion can change the verdict, and the operator then decides on the 
     answers: ["a", "t", "Is it?", "q"] });
   assert.equal(await back.go({ restart: true }), 3);
   assert.equal(saved().outcome, undefined);
+  // The issue was assigned to them when they accepted it.
+  const refused = play({ me: "vmassol", sessions: [{ answer: TO_CORRECT }, { answer: taken }],
+    answers: ["a", "t", "Is it?", "r", "No"] });
+  assert.equal(await refused.go({ restart: true }), 0);
+  assert.deepEqual(refused.seen.assigned.at(-1), []);
 });
 
 test("a discussion that fails leaves the Triage as it was", async () => {
@@ -814,11 +1046,11 @@ test("each question about the Triage can start the issue again, which sets the r
 
 test("the fields of an issue that the factory cannot take can be corrected too", async () => {
   const answer = { ...TO_CORRECT, failingCheck: { possible: true, how: "browser", needsUiTest: true } };
-  const { seen, go } = play({ sessions: [{ answer }], answers: ["a"] });
+  const { seen, go } = play({ sessions: [{ answer }], answers: ["a"], noBrowser: true });
   assert.equal(await go(), 0);
   assert.deepEqual(seen.questions, ["BLOG-272: correct the issue in JIRA?"]);
   assert.deepEqual(seen.corrected, ["affects", "link"]);
-  assert.match(saved().outcome.reason, /UI test/);
+  assert.match(saved().outcome.reason, /no functional test/);
 });
 
 test("the run goes on without the corrections, when the operator or JIRA does not want them", async () => {
@@ -879,14 +1111,15 @@ test("an assigned issue is taken once the operator says it is theirs, which is r
 });
 
 test("the script refuses what this version does not take, whatever the session concludes", async () => {
-  for (const [change, reason] of [
+  for (const [change, reason, noBrowser = true] of [
     [{ tier: { level: "high", kinds: ["migration", "security"], why: "XSS" } }, /cannot do it: it is about a security/],
     [{ tier: { level: "high", kinds: ["repositories"], why: "" } }, /more than one repository/],
-    [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /UI test/],
+    [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /no functional test/],
+    [{ work: "test", failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /not yet/, false],
     [{ failingCheck: { possible: false, how: "none", needsUiTest: false } }, /No check/],
     [{ stillApplies: { answer: false, evidence: "fixed" } }, /no longer applies/],
   ]) {
-    const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }] });
+    const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }], noBrowser });
     assert.equal(await go({ restart: true }), 0);
     assert.match(saved().outcome.reason, reason);
     assert.deepEqual(seen.questions, []);
@@ -918,10 +1151,11 @@ test("a blocked stage goes on in the same session once the site is allowed", asy
 });
 
 test("always allow is kept in the configuration, and a refusal is not asked again", async () => {
-  const always = play({ sessions: [{ answer: DONE, refusals: [NPM] }], answers: ["a", "a"] });
+  const needed = { ...DONE, needsAccess: BLOCKED.needsAccess };
+  const always = play({ sessions: [{ answer: needed, refusals: [NPM] }], answers: ["a", "a"] });
   await always.go();
   assert.deepEqual(always.seen.always, [NPM.site]);
-  assert.ok(always.seen.said.includes("Needed: no: the stage finished without it"));
+  assert.ok(always.seen.said.includes("Needed: the stage finished, but says that it needs it"));
   const refused = play({
     sessions: [{ answer: BLOCKED, refusals: [NPM] }, { answer: DONE, refusals: [NPM] }],
     answers: ["n", "a"],
@@ -940,6 +1174,20 @@ test("an unanswered site is asked about first at the next start, then opened in 
   assert.equal(await second.go(), 0);
   assert.deepEqual(second.seen.allowed, [NPM.site, NPM.site, NPM.site]);
   assert.equal(saved().stages.triage.attempts, 2);
+});
+
+test("nothing is asked about a site that a stage did without, and the record has it", async () => {
+  const { seen, go } = play({ sessions: [{ answer: DONE, refusals: [NPM] }], answers: ["q"] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.questions.filter((question) => /allow access/.test(question)), []);
+  assert.deepEqual([saved().pending, saved().stages.triage.refusals.length], [[], 1]);
+});
+
+test("a stage whose check fails is told which sites were refused", async () => {
+  const { seen, go } = play({ sessions: [{ answer: DONE }, { answer: { ...REPRODUCED, tests: [] }, refusals: [NPM] }],
+    answers: ["a"], reviews: ["q"] });
+  await go();
+  assert.match(seen.prompts[2], /does not pass:[^]*refused: registry\.npmjs\.org:443[^.]*\. If one of them/);
 });
 
 test("a stage that names a site sbx never refused is not believed", async () => {
@@ -1005,6 +1253,69 @@ test("a test that does not pass its check goes back to the same session, three a
   assert.equal(saved().stages.reproduce.result, undefined);
 });
 
+const DOCKER = "blog-test/blog-test-docker";
+
+test("older tests that fail beside the one of the bug are run without it before it is blamed", async () => {
+  const beside = (...tests) => ({ ...RED, problem: "Other tests fail too", older: [{ module: DOCKER, select: "XIT",
+    tests }] });
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }], verdicts: [beside("a.IT#old")] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.checked, seen.without, saved().knownRed], [1, [["XIT"]], ["a.IT#old"]]);
+  const blamed = accepted({ sessions: [{ answer: REPRODUCED }, { answer: REPRODUCED }],
+    verdicts: [beside("a.IT#old", "a.IT#other"), RED] });
+  assert.equal(await blamed.go({ restart: true }), 0);
+  assert.match(blamed.seen.prompts[2], /does not pass:\n\nOther tests fail too/);
+});
+
+const IN_BROWSER = { ...REPRODUCED,
+  tests: [{ module: DOCKER, class: "a.AllIT$NestedPostIT", method: "height" }] };
+const NEW_IT = [change(`${DOCKER}/src/test/it/a/PostIT.java`, "M", { grows: true, added: ["  void height()"] }),
+  change("blog-test/blog-test-pageobjects/src/main/java/a/PostPage.java", "A")];
+/** A run whose test of the bug needs a browser, up to the fix. */
+const withBrowser = (options) => {
+  const all = play({ files: NEW_IT, fixes: [[...NEW_IT, FIX[1]]], answers: ["a"], ...options, sessions: [
+    { answer: { ...DONE, failingCheck: { possible: true, how: "browser", needsUiTest: true } } },
+    { answer: IN_BROWSER }, ...options?.sessions ?? []] });
+  all.outside.readChanges = async () => NEW_IT;
+  return all;
+};
+
+test("a test with a browser proves a bug that nothing else can show", async () => {
+  const { seen, go } = withBrowser();
+  assert.equal(await go(), 0);
+  for (const prompt of seen.prompts.slice(1, 3)) {
+    assert.match(prompt, /needs a browser[^]*-pl MODULE -am '-Dit\.test=SELECT'/);
+  }
+  // The checkout of the test has no pom.
+  assert.deepEqual([seen.reds[0].testModules, seen.reds[0].beside], [["."], undefined]);
+  // The sessions of both stages, and the sandboxes that check them.
+  assert.equal(seen.images, 4);
+  // Its class runs with the fix too, although the session did not name it.
+  const own = { module: DOCKER, select: "AllIT$NestedPostIT" };
+  assert.deepEqual(seen.verified[0].functionalTests, [...FIXED.functionalTests, own]);
+  assert.deepEqual(saved().stages.fix.result.answer.functionalTests, [...FIXED.functionalTests, own]);
+  assert.equal(seen.checked, 1);
+});
+
+test("a page object that the fix changes has the bug proven again", async () => {
+  const more = change("blog-test/blog-test-pageobjects/src/main/java/a/Other.java", "M");
+  const { seen, go } = withBrowser({ fixes: [[...NEW_IT, FIX[1], more]], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 2);
+  // An older test of its class can then have been corrected.
+  assert.deepEqual(seen.reds[1].beside, { added: [], corrected: [{ class: "a.AllIT$NestedPostIT" }] });
+});
+
+test("a test with a browser that cannot run stops the stage, as no session can solve it", async () => {
+  const stop = { stop: "It needs the Docker image x", log: "" };
+  const red = withBrowser({ verdicts: [stop] });
+  assert.equal(await red.go(), 3);
+  assert.equal(red.seen.checked, 1);
+  const green = withBrowser({ verified: [{ ...stop, checks: [], notRun: [] }] });
+  assert.equal(await green.go({ restart: true }), 3);
+  assert.deepEqual([green.seen.verified.length, saved().functional], [1, undefined]);
+});
+
 test("a change outside the tests is refused without running it", async () => {
   const files = [...NEW_TEST, change("application-blog-ui/src/main/resources/Blog/C.xml", "M")];
   const { seen, go } = accepted({ files });
@@ -1033,6 +1344,91 @@ test("the fix is verified in a clean sandbox, with the proof of the bug and the 
   assert.equal(seen.images, 1);
   assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the fix");
   assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /Logic in a wiki page/);
+});
+
+test("a module that uses the change is only blamed on the fix when its tests pass without it", async () => {
+  const used = (...red) => ({ ...GREEN, used: { count: 1, red } });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const { seen, go } = accepted({ config, fixes: [FIX, FIX],
+    verified: [used("b.C#old: t m", "b.C#new: t m"), used("b.C#old: t m")] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.alone, seen.verified[0].alone, seen.dependents], [true, true, [".", "web"]]);
+  assert.match(seen.prompts[3], /pass without your change, and fail with it:\nb\.C#new: t m/);
+  assert.deepEqual(seen.users, Array(2).fill(["factory-blog-272-check", ["b"]]));
+  assert.match(JSON.stringify(saved().stages.fix.result.checked.checks), /fail without the change too: b\.C#old/);
+});
+
+test("a JavaScript test that fails is only blamed on the fix when it passes without it", async () => {
+  const red = (...redScripts) => ({ problem: "JavaScript tests fail", checks: [], log: "", redScripts });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const { seen, go } = accepted({ config, fixes: [FIX, FIX],
+    verified: [red("old.test.ts > a", "new.test.ts > b"), red("old.test.ts > a"), GREEN] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /does not pass:[^]*JavaScript tests fail/);
+  assert.deepEqual(seen.scripts, Array(2).fill([".", "web"]));
+  assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["old.test.ts > a"]]);
+});
+
+test("a quality check of functional tests is only blamed on the fix when it differs without it", async () => {
+  const red = (text) => ({ problem: `The build fails: ${text}`, checks: [], log: "",
+    redCheck: { check: "enforcer", text } });
+  const { seen, go } = accepted({ fixes: [FIX, FIX], verified: [red("new"), red("bounds"), GREEN] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /does not pass:[^]*The build fails: new/);
+  assert.equal(seen.quality.length, 2);
+  assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed),
+    [undefined, undefined, ["the enforcer check of functional tests"]]);
+});
+
+test("a fix that Claude leaves as it is stops when it fails in the same way again", async () => {
+  const red = { problem: "The build fails", checks: [], log: "" };
+  const { seen, go } = accepted({ fixes: [FIX, FIX, FIX], verified: [red, red, GREEN],
+    sessions: [REPRODUCED, FIXED, { ...FIXED, problem: "Not the fix." }].map((answer) => ({ answer })) });
+  await go();
+  assert.equal(seen.verified.length, 2);
+  assert.ok(seen.said.some((text) => /after Claude changed nothing\. Claude says: Not the fix\. The build/.test(text)));
+});
+
+test("what fails on an older commit is checked on the main branch of a large repository first", async () => {
+  const stale = { problem: "Require upper bound dependencies", checks: [], log: "" };
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const file = (name) => readFileSync(join(root, "runs", KEY, name), "utf8");
+  const beside = { ...RED, problem: "Other tests fail too",
+    older: [{ module: DOCKER, select: "XIT", tests: ["a.IT#old"] }] };
+  const { seen, go } = accepted({ config, marked: [], fixes: [FIX], verdicts: [beside, RED], verified: [stale, GREEN] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [["a.IT#old"], ["a.IT#old"]]);
+  assert.ok(seen.started);
+  assert.deepEqual([seen.moved, seen.verified.length], [["m2"], 2]);
+  assert.ok(!seen.prompts.some((prompt) => /upper bound/.test(prompt)));
+  assert.deepEqual([file("fix.patch"), file("reproduce.patch")], ["the fix on m2", "the new test"]);
+});
+
+test("a fix that fails on the main branch too goes back to its session, on the commit that it has", async () => {
+  const wrong = (problem) => ({ problem, checks: [], log: "" });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const { seen, go } = accepted({ config, marked: [], fixes: [FIX, FIX],
+    verified: [wrong("Require upper bound dependencies"), wrong("Tests fail: a.B#c"), GREEN],
+    late: ["skin"] });
+  assert.equal(await go(), 0);
+  // The outside of the tests does not say which commit a sandbox has.
+  assert.deepEqual(seen.moved, ["m2", undefined]);
+  assert.match(seen.prompts[3], /Tests fail: a\.B#c[^]*has not published them since: skin\./);
+  assert.doesNotMatch(seen.prompts[3], /upper bound/);
+  assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the fix");
+});
+
+test("a functional test that fails is only blamed on the fix when it passes without it", async () => {
+  const red = (...tests) => ({ ...GREEN,
+    red: [{ module: "it", select: "XIT", tests, passed: 5, problem: "XIT, twice" }] });
+  const { seen, go } = accepted({ fixes: [FIX, FIX],
+    verified: [red("a.IT#old: t m", "a.IT#new: t m"), red("a.IT#old: t m")] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /does not pass:[^]*XIT, twice/);
+  assert.deepEqual(seen.without, [["XIT"], ["XIT"]]);
+  assert.match(JSON.stringify(saved().stages.fix.result.checked.checks), /5 tests pass\. These fail without.*#old/);
+  // It did not pass: another round must run it again.
+  assert.equal(saved().functional, undefined);
 });
 
 test("a fix that weakens a test is refused before any build, and a red one goes back to the session", async () => {
@@ -1071,6 +1467,138 @@ const PLANNED = { outcome: "done", problem: "", change: "Keeps the order", risk:
   needsAccess: [] };
 const RISKY = { ...DONE, tier: { level: "high", kinds: ["migration"], why: "It rewrites posts." } };
 const FIXED_AS_PLANNED = { ...FIXED, tier: PLANNED.tier };
+
+test("the issue is assigned to the operator once accepted, and to nobody when the run ends before a fix", async () => {
+  const sessions = () => [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
+  const { seen, go } = play({ sessions: sessions(), answers: ["a", "r", "Too much"] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.assigned, seen.me, saved().assigned], [[["op"], []], "op", undefined]);
+  rmSync(join(root, "runs"), { recursive: true });
+  // Someone has it already, or there is no token.
+  for (const options of [{ issue: { assignee: "op" }, me: "op" }, { token: false }]) {
+    const other = play({ sessions: sessions(), answers: ["a", "q"], ...options });
+    await other.go();
+    assert.deepEqual(other.seen.assigned, []);
+    rmSync(join(root, "runs"), { recursive: true });
+  }
+});
+
+test("an issue that the factory assigned is nobody's again however its run ends without a fix", async () => {
+  const sessions = () => [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
+  // Started again, then refused: the new run finds the issue assigned to the operator.
+  const first = play({ sessions: sessions(), answers: ["a", "q"] });
+  await first.go();
+  assert.equal(saved().assigned, "op");
+  const again = play({ sessions: sessions(), answers: ["r", "Too much"], issue: { assignee: "op" }, me: "op" });
+  assert.equal(await again.go({ restart: true }), 0);
+  assert.deepEqual([again.seen.assigned, saved().assigned], [[[]], undefined]);
+  rmSync(join(root, "runs"), { recursive: true });
+  // Taken off the board.
+  await play({ sessions: sessions(), answers: ["a", "q"] }).go();
+  const gone = play({});
+  await setAside(KEY, () => {}, gone.outside);
+  assert.deepEqual(gone.seen.assigned, [[]]);
+  assert.equal(existsSync(join(root, "runs", KEY)), false);
+});
+
+test("a JIRA that refuses the assignee does not stop the run", async () => {
+  const { seen, go } = play({ sessions: [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }],
+    answers: ["a", "q"], assignFails: true });
+  assert.equal(await go(), 3);
+  assert.equal(seen.prompts.length, 3);
+  assert.equal(saved().assigned, undefined);
+});
+
+/** An issue that asks for a test: the session leaves its test and a deliberate mistake. */
+const FOR_TESTS = { ...DONE, work: "test" };
+const WITH_MISTAKE = [...NEW_TEST, change("a/src/main/java/A.java", "M", { added: ["b"], removed: ["a"] })];
+
+test("an issue that asks for a test gets one that catches a mistake, without any fix", async () => {
+  const { seen, go } = play({ sessions: [{ answer: FOR_TESTS }, { answer: REPRODUCED }], files: WITH_MISTAKE,
+    answers: ["a"] });
+  assert.equal(await go(), 0);
+  // Triage, then the test: no session had anything to fix.
+  assert.equal(seen.prompts.length, 2);
+  assert.match(seen.prompts[1], /You are the Test stage/);
+  // The mistake is only there where the test must fail.
+  assert.deepEqual(seen.sent.filter((one) => one.startsWith("check")), Array(3).fill("check: the new test"));
+  assert.deepEqual(seen.verified.map(({ functionalTests }) => functionalTests), [[]]);
+  assert.match(saved().stages.fix.result.checked.checks[0], /With a deliberate mistake/);
+  assert.match(seen.critiques[0].prompt, /"deliberateMistake"/);
+  assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the new test");
+});
+
+test("a test that catches nothing, or comes without a mistake, goes back to its session", async () => {
+  const seenIn = async (given) => {
+    const { seen, go } = play({ sessions: [{ answer: FOR_TESTS }, { answer: REPRODUCED }, { answer: REPRODUCED }],
+      answers: ["a", "q"], ...given });
+    await go();
+    rmSync(join(root, "runs"), { recursive: true });
+    return seen.prompts[2];
+  };
+  assert.match(await seenIn({ files: NEW_TEST }), /Leave the deliberate mistake/);
+  const missed = { problem: "a.B#delete does not fail.", log: "" };
+  assert.match(await seenIn({ files: WITH_MISTAKE, verdicts: [missed, RED] }),
+    /With your mistake in the code: a\.B#delete does not fail/);
+  assert.match(await seenIn({ files: WITH_MISTAKE, verdicts: [RED, RED],
+    verified: [{ problem: "Tests fail: a.B", checks: [], log: "" }] }), /Without your mistake: Tests fail/);
+});
+
+const NEW = { ...DONE, work: "feature", cause: "" };
+const PLAN_OF_NEW = { ...PLANNED, tier: { level: "low", kinds: [], why: "" } };
+
+test("something new is planned with the operator, then built with its tests, with nothing to reproduce", async () => {
+  const { seen, go } = play({ sessions: [{ answer: NEW }, { answer: PLAN_OF_NEW }, { answer: FIXED }],
+    answers: ["a", "a"], reviews: ["a"], config: { oneDecision: true },
+    fixes: [[...FIX, change("a/src/test/java/a/NewTest.java", "A", { added: ["  void shows()"] })]],
+    news: [{ check: "Nothing shows that they test the fix", unbuilt: true }],
+    shown: [{ files: { "page.png": Buffer.from("drawn") }, left: [] }] });
+  assert.equal(await go(), 0);
+  // Neither the start nor the end is left to the factory.
+  assert.equal(seen.questions.length, 2);
+  assert.match(seen.prompts[1], /You are the Plan stage/);
+  assert.match(seen.prompts[2], /You are the Fix stage[^]*"work": "feature"/);
+  assert.deepEqual(saved().stages.plan.result.drawn, { files: ["page.png"], left: [] });
+  const drawn = (at) => madeFile({ data: saved(), path: (...names) => join(root, "runs", KEY, ...names) },
+    { of: "plan", at, name: "page.png" });
+  assert.equal((await drawn("1")).content.toString(), "drawn");
+  assert.equal(await drawn("0"), undefined);
+  assert.match(seen.critiques[0].prompt, /"somethingNew": true/);
+  assert.equal(seen.checked, 0);
+  assert.equal(seen.news.length, 1);
+  assert.ok(saved().stages.fix.result.checked.checks.includes(NEEDS_NEW_CODE));
+  assert.match(readFileSync(join(root, "runs", KEY, "plan.md"), "utf8"), /^(?![^]*high risk)/);
+});
+
+test("something new needs what to judge it on, and tests", async () => {
+  const { seen, go } = play({ sessions: [{ answer: { ...NEW, expected: [] } }, { answer: NEW },
+    { answer: PLAN_OF_NEW }, { answer: { ...FIXED, functionalTests: [],
+    noFunctionalTest: "None" } }, { answer: FIXED }],
+  answers: ["a", "a"], reviews: ["q"], fixes: [FIX.slice(1), FIX] });
+  await go();
+  assert.match(seen.prompts[1], /`expected` says nothing/);
+  assert.match(seen.prompts[4], /Nothing tests what is new/);
+});
+
+test("an issue that only asks for tests never needs a plan", async () => {
+  const risky = { level: "high", kinds: ["ui"], why: "It is about the UI" };
+  const { seen, go } = play({ files: WITH_MISTAKE, answers: ["a"], reviews: ["s", "Rename it", "a"],
+    sessions: [{ answer: { ...FOR_TESTS, tier: risky } }, { answer: FOR_TESTS }, { answer: REPRODUCED },
+      { answer: { ...FIXED, tier: risky } }], fixes: [[{ ...NEW_TEST[0], id: "renamed" }]], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[1], /its `tier` is `low`, without `kinds`/);
+  assert.equal(saved().stages.plan, undefined);
+});
+
+test("a test sent back for a correction must still catch the mistake, and changes nothing else", async () => {
+  const back = { files: WITH_MISTAKE, answers: ["a"], reviews: ["s", "Rename it", "a"] };
+  const { seen, go } = play({ ...back, sessions: [{ answer: FOR_TESTS }, { answer: REPRODUCED }, { answer: FIXED }],
+    fixes: [[{ ...NEW_TEST[0], id: "renamed" }]], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 2);
+  assert.match(seen.prompts[2], /"deliberateMistake": "the new test"/);
+  assert.match(saved().stages.fix.result.checked.checks[0], /With a deliberate mistake/);
+});
 
 test("a high-risk change is written only once its plan is approved", async () => {
   const sessions = [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }];
@@ -1135,6 +1663,10 @@ test("a fix that turns out to be about a security problem stops", async () => {
   const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }] });
   assert.equal(await go(), 3);
   assert.ok(seen.said.some((text) => /security problem.*XSS/.test(text)));
+  // The files of a run are read by later sessions, so a restricted issue is only shown.
+  assert.deepEqual(seen.searched, ["BLOG", "It hides an XSS."]);
+  assert.ok(seen.said.includes("BLOG-41 (restricted) says it"));
+  assert.doesNotMatch(JSON.stringify(saved()), /BLOG-41/);
   assert.equal(seen.verified.length, 0);
 });
 
@@ -1334,9 +1866,12 @@ test("an issue that comes out of the discussion is created as the operator edite
   assert.equal(await go(), 0);
   assert.deepEqual(seen.created, [["BLOG", { ...PROPOSED, title: "Skip the empty months" }]]);
   assert.deepEqual(seen.corrected, ["link"]);
-  assert.match(seen.talks[1].prompt, /Created in JIRA since[^\n]*BLOG-300 "Skip the empty months"/);
+  assert.match(seen.talks[1].prompt, /Created since[^\n]*BLOG-300 "Skip the empty months"/);
   assert.doesNotMatch(seen.talks[1].prompt, /The operator edited/);
   assert.deepEqual([saved().talk.issues, saved().talk.created.map(({ key }) => key)], [[], ["BLOG-300"]]);
+  assert.deepEqual(seen.searched, ["BLOG", PROPOSED.title]);
+  assert.ok(seen.said.some((text) => /BLOG-41/.test(text)));
+  assert.doesNotMatch(JSON.stringify(saved()) + seen.talks[1].prompt, /BLOG-41/);
 });
 
 test("only the issue that the operator edited is given back as theirs", async () => {
@@ -1382,6 +1917,19 @@ test("a discussion that fails keeps the fix and the message, and then starts afr
   assert.equal(seen.options[3].resume, "s1");
   assert.match(seen.prompts[3], /^You are the Fix stage[\s\S]*- Rename it[\s\S]*"triage"/);
   assert.equal(saved().fixSession.wrote, true);
+});
+
+test("a message that the factory did not answer before it stopped is given back", async () => {
+  const first = accepted({ reviews: ["d", "One?", "q"], talks: [{ reply: "Yes", toApply: [] }] });
+  await first.go();
+  const file = join(root, "runs", saved().key, "run.json");
+  const run = JSON.parse(readFileSync(file, "utf8"));
+  run.talk.said.push({ by: "operator", text: "Two?" });
+  writeFileSync(file, JSON.stringify(run));
+  const { seen, go } = play({ reviews: ["q"] });
+  await go();
+  assert.ok(seen.said.some((text) => /stopped before Claude answered\. Your message was: Two\?/.test(text)));
+  assert.deepEqual(saved().talk.said.map(({ text }) => text), ["One?", "Yes"]);
 });
 
 test("a review that was stopped starts again, without a new fix", async () => {
@@ -1444,12 +1992,10 @@ test("nothing is published when the fix is not the approved one, or the issue or
   assert.equal(await closed.go(), 3);
   const other = play({ pullRequests: ["https://github.com/x/y/pull/9"] });
   assert.equal(await other.go(), 3);
-  const moved = play({ conflict: "The fix no longer merges into master." });
-  assert.equal(await moved.go(), 3);
   writeFileSync(join(root, "runs", KEY, "fix.patch"), "something else");
   const changed = play();
   await assert.rejects(changed.go(), /not what you approved/);
-  for (const { seen } of [closed, other, moved, changed]) assert.equal(seen.published.length, 0);
+  for (const { seen } of [closed, other, changed]) assert.equal(seen.published.length, 0);
 });
 
 test("texts that would notify someone go back to the session, and one that fails publishes nothing", async () => {
@@ -1476,6 +2022,82 @@ test("a recommended proposal is shown to the operator, who may go on without", a
   assert.ok(seen.said.includes("Forum: A proposal on the forum is recommended before this change. It adds an API. "
     + "None found."));
   assert.equal(saved().outcome.state, "accepted");
+});
+
+test("a recommended proposal is prepared in the discussion with one click", async () => {
+  const agreement = { recommended: true, why: "It adds an API.", link: "" };
+  const { seen, go } = play({ answers: ["p", "q"], sessions: [{ answer: { ...DONE, agreement } },
+    { answer: { ...DONE, agreement, reply: "Here it is." } }] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /writes to you before they decide:\n\nPrepare the proposal for the forum\./);
+  assert.deepEqual(saved().triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
+  assert.equal(saved().outcome, undefined);
+  // It answered without a text to post.
+  assert.ok(seen.offered.includes("p"));
+});
+
+const PREPARED = { ...DONE, reply: "Here it is.", agreement: { recommended: true, why: "It adds an API.", link: "" },
+  proposal: { title: "An API", category: "Development", tags: ["proposal"], body: "Hi\n\n![A](<Design A.png>)" } };
+
+test("a prepared proposal is posted once, when the operator says so, with the pictures of the discussion", async () => {
+  const made = { "Design A.png": Buffer.from("png") };
+  const { seen, go } = play({ shown: [{ files: made, left: [] }], posts: ["The forum answered 502."],
+    answers: ["p", "o", "p", "o", "p", "q"],
+    sessions: [{ answer: { ...PREPARED, proposal: undefined, reply: "" } }, { answer: PREPARED }] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.posted.length, 2);
+  const body = `${PREPARED.proposal.body}\n\n${CREDIT_LINE}`;
+  assert.deepEqual(seen.posted[1], { ...PREPARED.proposal, body, pictures: made });
+  assert.ok(seen.said.some((text) => /not posted\. The forum answered 502/.test(text)));
+  assert.equal(saved().stages.triage.result.answer.agreement.link, "https://forum.xwiki.org/t/a/7");
+  assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
+});
+
+test("a post without an answer is said to be there perhaps, also after a restart", async () => {
+  const proposal = { ...PREPARED.proposal, body: "Hi" };
+  const first = play({ posts: [Object.assign(new Error("timeout"), { unsure: true })], answers: ["o", "p", "q"],
+    sessions: [{ answer: { ...PREPARED, proposal } }] });
+  assert.equal(await first.go(), 3);
+  assert.ok(first.seen.said.some((text) => /may be posted\. timeout/.test(text)));
+  const again = play({ answers: ["o", "q"] });
+  assert.equal(await again.go(), 3);
+  assert.ok(again.seen.said.some((text) => /may be on the forum already/.test(text)));
+});
+
+test("a picture that the forum would not get stops the post", async () => {
+  const proposal = { ...PREPARED.proposal, body: "![A](Design A.png)" };
+  const { seen, go } = play({ answers: ["o", "p", "b", "q"], sessions: [{ answer: { ...PREPARED, proposal } }] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.posted, []);
+  assert.ok(seen.said.some((text) => /A picture must be written as/.test(text)));
+});
+
+test("the next answer of the discussion gets what the operator changed in the proposal", async () => {
+  const { seen, go } = play({ sessions: [{ answer: { ...PREPARED, reply: "" } }, { answer: PREPARED },
+    { answer: PREPARED }], answers: ["o", () => {
+    writeFileSync(join(root, "runs", KEY, "proposal-title.txt"), "Mine\n");
+    return "b";
+  }, "t", "Shorter", "t", "Again", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /edited `proposal`[^]*"title": "Mine"/);
+  assert.doesNotMatch(seen.prompts[2], /edited `proposal`/);
+});
+
+test("a proposal that a moderator must approve is not offered again", async () => {
+  const { seen, go } = play({ posts: [undefined], sessions: [{ answer: { ...PREPARED,
+    proposal: { ...PREPARED.proposal, body: "Hi" } } }], answers: ["o", "p", "q"] });
+  assert.equal(await go(), 3);
+  assert.equal(saved().stages.triage.result.answer.agreement.link, "");
+  assert.ok(seen.said.some((text) => /once a moderator approves it/.test(text)));
+  assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
+});
+
+test("a proposal that shows a picture that the discussion does not have is not posted", async () => {
+  const { seen, go } = play({ answers: ["o", "p", "b", "q"], sessions: [{ answer: PREPARED }] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.posted, []);
+  assert.ok(seen.said.some((text) => /has no such picture: Design A\.png/.test(text)));
+  assert.ok(seen.offered.includes("o"));
 });
 
 test("the operator can go back from the texts to the review", async () => {
@@ -1525,7 +2147,7 @@ test("a red build caused by the fix goes back by itself, and its correction wait
       { answer: { ...FIXED, replies: [{ comment: "1. Red build", reply: "Shortened the line." }] } }] });
   assert.equal(await go(), 0);
   assert.equal(seen.questions.length, 1);
-  assert.match(seen.prompts.at(-1), /this came up there[\s\S]*Checkstyle: line 3/);
+  assert.match(seen.prompts.at(-1), /This came up since the fix[\s\S]*Checkstyle: line 3/);
   assert.equal(seen.reviews.length, 2);
   assert.deepEqual(seen.pushed, [{ branch: KEY, commit: `next of ${FIRST}`, previous: FIRST }]);
   assert.match(seen.commits[1].message, /^BLOG-272: A bug\n\n\* Shortened the line\.\n/);
@@ -1620,11 +2242,15 @@ test("many strangers make one question, and can be ignored for good", async () =
   assert.equal(seen.judged.length, 0);
 });
 
+test("no session starts before it was said which pull requests it must not read", async () => {
+  await assert.rejects(prepare("s", { folder: root, url: "u" }), /Which pull requests to hide/);
+});
+
 test("the stages that follow the pull request cannot open it", async () => {
   const { seen, go } = accepted({ pulls: [{ comments: [COMMENT] }], says: ["i"], judged: [[decide("decline")]] });
   assert.equal(await go(), 0);
-  assert.equal(seen.hidden[0], undefined);
-  assert.match(seen.hidden.at(-1), /\/pull\/\d+$/);
+  assert.deepEqual(seen.hidden[0], []);
+  assert.match(seen.hidden.at(-1).join(), /\/pull\/\d+$/);
 });
 
 test("comments that change nothing also have a limit, then each session needs an answer", async () => {
@@ -1649,13 +2275,73 @@ test("a red build that cannot be read is tried again, then judged without its lo
   assert.match(off.seen.judged[0], /could not be read: 503/);
 });
 
+test("a fix that conflicts with the main branch is merged with it, proven and reviewed again", async () => {
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "solved"],
+    reviews: ["a", "a"], publishes: ["p", "p"], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.moved, ["m2"]);
+  // The session gets the fix with its conflicts, and what to do about them.
+  assert.ok(seen.sent.includes("fix: the fix on m2"));
+  assert.match(seen.prompts.at(-1), /hold conflicts between markers, the main branch first: a\.xml/);
+  assert.equal(seen.checked, 2);
+  assert.equal(seen.critiques.length, 2);
+  assert.equal(seen.published.length, 1);
+  assert.equal(seen.pushed.length, 0);
+});
+
+test("a bug that the main branch no longer has stops the fix", async () => {
+  const gone = { problem: "It passes.", passed: true, failures: [], log: "" };
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1"],
+    verdicts: [RED, gone] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.said.some((text) => /does not seem to have the bug any more: It passes/.test(text)));
+  assert.equal(seen.published.length, 0);
+});
+
+test("a test of the bug that no longer builds on the main branch goes back to the session", async () => {
+  const broken = { problem: "It does not compile.", failures: [], log: "" };
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1", "2"],
+    verdicts: [RED, broken, RED], reviews: ["a", "a"], publishes: ["p", "p"] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.prompts.some((text) =>
+    /On the main branch as it is now, the Reproduce test no longer proves the bug/.test(text)));
+});
+
+test("a test of the bug that needs another new file of the tests is proven with it", async () => {
+  const broken = { problem: "It does not compile.", failures: [], log: "" };
+  const helper = change("ui/src/test/java/a/Data.java", "A");
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1"],
+    fixes: [FIX, [...FIX, helper]], verdicts: [RED, broken, RED], reviews: ["a", "a"], publishes: ["p", "p"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 3);
+  assert.ok(!seen.prompts.some((text) => /no longer proves the bug/.test(text)));
+  // What is kept is what was proven.
+  assert.ok(seen.limited.at(-1).includes(helper.path));
+});
+
+test("a conflict of the open pull request is solved without waiting for its checks", async () => {
+  const { seen, go } = accepted({ conflicts: ["", "It no longer merges."], verdicts: [RED, RED],
+    pulls: [{ conflict: true, checks: [{ ...JENKINS, state: "pending" }] }], patches: ["the fix", "solved"],
+    reviews: ["a", "a"], publishes: ["p", "p"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.judged.length, 0);
+  assert.deepEqual([seen.moved, seen.pushed.length], [["m2"], 1]);
+  assert.deepEqual(saved().after.lessons.filter(({ text }) => /conflict/.test(text)), []);
+});
+
+test("GitHub can be late on a conflict, which then costs nothing", async () => {
+  const { seen, go } = accepted({ pulls: [{ conflict: true, checks: [] }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.moved, seen.pushed.length], [[], 0]);
+});
+
 test("a correction goes out even when the pull request conflicts with the main branch", async () => {
   const world = { pulls: [{ comments: [COMMENT] }], judged: [[decide("fix")]], patches: ["the fix", "better"],
     reviews: ["a", "a"], publishes: ["p", "p"], conflicts: ["", "It no longer merges."] };
   const { seen, go } = accepted(world);
   assert.equal(await go(), 0);
   assert.equal(seen.pushed.length, 1);
-  assert.ok(seen.said.some((line) => /must be solved before the merge/.test(line)));
+  assert.ok(seen.said.some((line) => /solves the conflict next/.test(line)));
 });
 
 test("once merged, the issue is updated and closed as the operator agrees, and CI is followed", async () => {
@@ -1725,6 +2411,138 @@ test("a red build after the merge is shown, and a later one can be waited for", 
   const left = accepted({ says: ["e"], builds: { master: [{ ...RED_MASTER, ours: [] }] } });
   assert.equal(await left.go(), 0);
   assert.deepEqual(saved().after.lessons, []);
+});
+
+const MERGED = (number) => ({ state: "merged", merge: { commit: `m${number}`, base: "master",
+  at: new Date(number * 1000).toISOString() } });
+const GREEN_PULL = { checks: [{ name: "jenkins", state: "green",
+  url: "https://ci.xwiki.org/job/a/job/b/job/PR-1/2/display/redirect" }] };
+
+test("a backport starts once CI is green, and is merged as the operator decided", async () => {
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const { seen, go } = accepted({ follows: [{}], asks: ["m"], says: ["a"],
+    landings: [landing, landing, landing, landing, { files: [], without: [], branches: [MASTER, stable] }],
+    closing: [{}, { fix: ["2.1.0"] }], closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    builds: { master: [{ state: "pending" }] },
+    pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, { state: "merged" }] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.questions.includes(`${KEY}: send the backport to stable-1.x?`));
+  assert.deepEqual([seen.branches, seen.picks], [["stable-1.x"], [[false, "m1"]]]);
+  const { title, base, branch } = seen.published.at(-1);
+  assert.deepEqual([title, base, branch],
+    ["[stable-1.x] BLOG-272: A bug", "stable-1.x", "backport/stable-1.x/BLOG-272"]);
+  assert.equal(seen.merged.at(-1).number, 2);
+  assert.deepEqual(saved().after.followUps.map(({ state }) => state), ["merged"]);
+  assert.ok(seen.looked.some(([name]) => name === "stable-1.x"));
+});
+
+test("the factory corrects a red build when asked, then looks for the correction there", async () => {
+  const corrected = { ...MASTER, commit: "m2" };
+  const { seen, go } = accepted({ says: ["c"], asks: ["p"], builds: { master: [RED_MASTER] },
+    follows: [{ outcome: "done" }], landings: [MASTER, MASTER, MASTER, corrected].map((one) =>
+      ({ files: [], branches: [one] })), pulls: [MERGED(1), MERGED(2)] });
+  assert.equal(await go(), 0);
+  assert.match(seen.follows[0].prompt, /"kind": "correction"[^]*"test": "a\.B#delete"/);
+  assert.equal(seen.picks.length, 0);
+  assert.equal(seen.published.at(-1).branch, "BLOG-272-correction-1");
+  assert.equal(seen.merged.length, 0);
+  const { after } = saved();
+  assert.deepEqual([after.merge.commit, after.merge.at, after.branches[0].verdict.state],
+    ["m2", new Date(1000).toISOString(), "green"]);
+  assert.deepEqual(after.corrected, { master: ["m1"] });
+});
+
+test("the new tests of a correction must fail without it, and what the operator must look at comes first", async () => {
+  const test = "a/src/test/java/a/B.java";
+  const legacy = "a/x-legacy/src/main/java/a/C.java";
+  const changes = [{ ...change(test, "M"), added: ["@Test", "void again()", "{"] }, change(legacy, "M")];
+  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: [RED_MASTER] },
+    follows: [{}, { guards: [{ test: "B#again", why: "It keeps the order." }] }],
+    news: [{ problem: "These new tests pass without the correction" }, { check: "They keep what works." }],
+    follow: [changes, changes] });
+  assert.equal(await go(), 3);
+  assert.match(seen.follows[1].prompt, /pass without the correction/);
+  const [first, second] = seen.news.slice(-2);
+  assert.deepEqual([first.what, first.tests, first.guards],
+    ["the correction", [{ class: "a.B", method: "again" }], []]);
+  assert.equal(second.guards.length, 1);
+  const [{ checks }] = saved().after.followUps;
+  assert.match(checks[0], /^To look at, as the plan did not have it: It touches a\/x-legacy\/.*a legacy module/);
+  assert.match(checks[1], /^To look at, as it changes older tests: a\/src\/test\/java\/a\/B\.java/);
+  assert.deepEqual(checks.slice(2, 4), ["They keep what works.", "B#again passes without it: It keeps the order."]);
+});
+
+test("a correction of tests alone is not run without itself", async () => {
+  const changes = [{ ...change("a/src/test/java/a/B.java", "M"), added: ["void renamed()"], removed: ["void old()"] }];
+  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: [RED_MASTER] }, follows: [{}],
+    follow: [changes] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.news.every(({ what }) => !what));
+  assert.match(saved().after.followUps[0].checks[0], /changes older tests/);
+});
+
+test("a correction that weakens a check goes back, and one that is impossible can be dropped", async () => {
+  const { seen, go } = accepted({ says: ["c", "e"], asks: ["x"], builds: { master: [RED_MASTER, RED_MASTER] },
+    follows: [{}, { outcome: "cannot", problem: "Not the fix" }], follow: [
+      [change("a/src/test/java/a/B.java", "D")]] });
+  assert.equal(await go(), 0);
+  assert.match(seen.follows[1].prompt, /A test was deleted/);
+  assert.deepEqual(saved().after.followUps.map(({ state }) => state), ["dropped"]);
+});
+
+test("a backport cannot change what runs by itself, and says when it makes a check weaker", async () => {
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const { seen, go } = accepted({ follows: [{}, {}], asks: ["q"], landings: [landing, landing, landing],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }], pulls: [MERGED(1)],
+    follow: [[change(".github/workflows/x.yml", "A")], [{ ...change("pom.xml", "M"), added: ["<revapi.x>"] }]] });
+  assert.equal(await go(), 3);
+  assert.match(seen.follows[1].prompt, /\.github\/workflows\/x\.yml cannot change/);
+  const [{ state, checks }] = saved().after.followUps;
+  assert.equal(state, "ready");
+  assert.match(checks[0], /^To look at.*pom\.xml changes what Revapi accepts/);
+});
+
+test("a revert on an older branch names the pull request of its backport", async () => {
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const { seen, go } = accepted({ follows: [{}], asks: ["m", "p"], says: ["a", "v"], picked: [undefined, {}],
+    landings: [landing, landing, { files: [], without: [], branches: [MASTER, stable] }],
+    closing: [{}, { fix: ["2.1.0"] }], closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    builds: { "stable-1.x": [RED_MASTER] },
+    pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, { state: "merged" }, MERGED(3)] });
+  await go();
+  const [{ url }] = saved().after.followUps;
+  // Anyone can comment on each of them.
+  assert.deepEqual(seen.hidden.filter(Boolean).at(-1).slice(0, 2), [saved().publish.url, url]);
+  assert.equal(seen.published.at(-1).base, "stable-1.x");
+  assert.ok(seen.published.at(-1).body.startsWith(`Reverts ${url}: stable-1.x is red`));
+});
+
+test("a revert needs no session, and the operator is told to open the issue again", async () => {
+  const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: [RED_MASTER] }, picked: [{}],
+    pulls: [MERGED(1), { head: "follows", comments: [COMMENT], ...GREEN_PULL },
+      MERGED(2)] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.follows.length, seen.picks], [0, [[true, "m1"]]]);
+  assert.match(seen.published.at(-1).body, /master is red since its merge/);
+  // A comment came first.
+  assert.equal(seen.merged.length, 0);
+  assert.ok(seen.told.some((text) => /the revert on master is yours to finish, as someone commented/.test(text)));
+  const { after } = saved();
+  assert.equal(after.branches[0].verdict.state, "reverted");
+  assert.ok(after.notes.some((note) => /open BLOG-272 again/.test(note)));
+});
+
+test("what waits after the merge is asked again at the next start, and can be sent back with a remark", async () => {
+  const world = { builds: { master: [RED_MASTER] }, picked: [{}] };
+  assert.equal(await accepted({ ...world, says: ["v"], asks: ["q"] }).go(), 3);
+  const { seen, go } = play({ picked: [{}],
+    follows: [{ commit: 'Revert "BLOG-272: A bug"\n\nThis reverts commit m1.' }], asks: ["s", "p"],
+    lines: ["Keep the test"], pulls: [MERGED(2)] });
+  assert.equal(await go(), 0);
+  assert.match(seen.follows[0].prompt, /Keep the test/);
+  assert.equal(saved().after.followUps[0].state, "merged");
 });
 
 test("a red build waits for the operator, and is not counted twice", async () => {
@@ -1826,4 +2644,159 @@ test("an issue is not closed when the operator leaves out its fix version", asyn
   assert.equal(await go(), 0);
   assert.ok(seen.said.some((text) => /cannot be closed without its fix version/.test(text)));
   assert.deepEqual(seen.corrected, ["fix", "resolution"]);
+});
+
+test("a correction is given up when the pull request is merged or closed meanwhile", async () => {
+  const { seen, outside, go } = accepted({ pulls: [{ checks: [JENKINS] }, { state: "merged" }],
+    judged: [[decide("fix")]] });
+  outside.isOpen = async () => false;
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.pushed.length, saved().publish.ended], [0, "merged"]);
+  assert.ok(seen.told.some((text) => /merged or closed before its correction/.test(text)));
+});
+
+test("nothing is published once the issue changed while the texts waited for the operator", async () => {
+  const theirs = { url: "https://github.com/x/y/pull/9", branch: "other", elsewhere: false };
+  const own = { ...theirs, branch: KEY };
+  for (const [change, published] of [
+    [{ readIssue: async () => undefined }, 0],
+    [{ readIssue: async () => ({ key: KEY, title: "A bug", status: "Closed", resolution: "Fixed" }) }, 0],
+    [{ openPullRequests: async () => [theirs] }, 0],
+    // Before the factory made its commit, that branch is someone else's.
+    [{ openPullRequests: async () => [own] }, 0],
+    [{}, 1],
+  ]) {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    let waited = false;
+    const { seen, outside, go } = accepted({ publishes: [() => {
+      waited = true;
+      return "p";
+    }] });
+    for (const [name, now] of Object.entries(change)) {
+      const before = outside[name];
+      outside[name] = (...given) => (waited ? now : before)(...given);
+    }
+    assert.equal(await go(), published ? 0 : 3);
+    assert.equal(seen.published.length, published);
+  }
+});
+
+test("after a conflict, the pull request of someone else is still seen, and the factory's own is not", async () => {
+  for (const [branch, published] of [["other", 0], [KEY, 1]]) {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen, outside, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "solved"],
+      reviews: ["a", "a"], publishes: ["p", "p"], verdicts: [RED, RED] });
+    outside.openPullRequests = async () => saved().publish?.commit
+      ? [{ url: "https://github.com/x/y/pull/9", branch, elsewhere: false }] : [];
+    assert.equal(await go(), published ? 0 : 3);
+    assert.equal(seen.published.length, published);
+  }
+});
+
+test("an issue closed while its Triage waited is refused when the operator accepts it", async () => {
+  const waits = play({ sessions: [{ answer: DONE }] });
+  assert.equal(await waits.go(), 3);
+  const { seen, go } = play({ answers: ["a"], issue: { status: "Closed", resolution: "Fixed" } });
+  assert.equal(await go(), 0);
+  assert.deepEqual(saved().outcome, { state: "refused", by: "factory", reason: "The issue is Closed." });
+  assert.equal(seen.prompts.length, 0);
+  // Run again, it stays refused.
+  const again = play();
+  assert.equal(await again.go(), 0);
+  assert.equal(again.seen.prompts.length, 0);
+});
+
+test("an issue that the operator took while its Triage waited is theirs once they say so", async () => {
+  for (const [said, state] of [["y", "accepted"], ["n", "refused"], [undefined, undefined]]) {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    assert.equal(await play({ sessions: [{ answer: DONE }] }).go(), 3);
+    const { seen, go } = play({ answers: ["a", said], issue: { assignee: "vmassol" } });
+    await go();
+    assert.deepEqual([saved().outcome?.state, seen.me], [state, said === "y" ? "vmassol" : undefined]);
+  }
+});
+
+/** Makes `ms` pass each time the factory calls `name`. */
+function passing(outside, name, ms) {
+  const { now, [name]: before } = outside;
+  let passed = 0;
+  Object.assign(outside, { now: () => now() + passed, [name]: (...given) => {
+    passed += ms;
+    return before(...given);
+  } });
+}
+
+test("a branch taken back to an older commit of the factory is told after a while", async () => {
+  const { seen, outside, go } = accepted({ pulls: [{ checks: [JENKINS] }, { head: FIRST }, { head: FIRST }],
+    judged: [[decide("fix")]], reviews: ["a", "a"], publishes: ["p", "p"], patches: ["the fix", "better"] });
+  passing(outside, "readPullRequest", 3_600_000);
+  assert.equal(await go(), 3);
+  assert.ok(seen.told.some((text) => /someone else changed the branch/.test(text)));
+});
+
+test("a commit that GitHub does not show yet is waited for, and is not someone else's", async () => {
+  const { seen, go } = accepted({ pulls: [{ checks: [JENKINS] }, { head: FIRST, checks: [JENKINS] },
+    { state: "merged" }], judged: [[decide("fix")]], reviews: ["a", "a"], publishes: ["p", "p"],
+  patches: ["the fix", "better"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.judged.length, 1);
+  assert.ok(seen.said.some((text) => /GitHub does not show its last commit yet/.test(text)));
+});
+
+test("an issue that someone reopened is not closed again without asking", async () => {
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const { seen, go } = once({ pulls: [{ checks: [BUILT] }, { state: "merged" }],
+    landings: [[MASTER], [MASTER], [MASTER, stable]].map((branches) => ({ files: [], branches })),
+    closing: [OPEN, { ...CLOSED, resolution: [] }], builds: { master: [{ state: "pending" }] } });
+  assert.equal(await go(), 3);
+  assert.equal(seen.corrected.filter((field) => field === "resolution").length, 1);
+  assert.deepEqual(seen.questions, [`${KEY}: update the issue in JIRA?`]);
+});
+
+test("a build that the operator waits for holds the backports, and they are told when none comes", async () => {
+  const { seen, outside, go } = accepted({ says: ["w"], follows: [{}], pauses: [undefined, "q"],
+    landings: [{ files: [], without: ["stable-1.x"], branches: [MASTER] }],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    pulls: [{ state: "merged",
+      merge: { commit: "m1", base: "master", at: new Date(-49 * 3_600_000).toISOString() } }],
+    builds: { master: [RED_MASTER, { state: "pending" }] } });
+  passing(outside, "checkBranch", 72 * 3_600_000);
+  assert.equal(await go(), 3);
+  assert.deepEqual([saved().after.branches[0].verdict.state, seen.picks.length], ["pending", 0]);
+  assert.ok(seen.told.some((text) => /still no other build of master/.test(text)));
+});
+
+test("a run that reached its cap goes on when the operator says so, its last steps included", async () => {
+  const first = accepted({ pulls: [{}], pauses: ["q"] });
+  assert.equal(await first.go(), 3);
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify({ ...saved(), activeMs: 181 * 60_000 }));
+  const later = play({ pulls: [{ state: "merged" }], answers: ["q"] });
+  assert.equal(await later.go(), 3);
+  assert.deepEqual([later.seen.closes.length, later.seen.told], [0, []]);
+  const on = play({ answers: ["g"] });
+  assert.equal(await on.go(), 0);
+  assert.deepEqual([on.seen.closes.length, saved().extended], [1, 1]);
+});
+
+test("the screenshots reach the issue even when the factory stopped just after the pull request opened", async () => {
+  const { seen, outside, go } = accepted();
+  let sent = 0;
+  outside.attachToIssue = async () => {
+    sent += 1;
+    if (sent === 2) await new Promise(() => {});
+  };
+  go();
+  while (sent < 2) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(seen.published.length, 1);
+  rmSync(join(root, "runs", `${KEY}.lock`), { force: true });
+  const again = play();
+  assert.equal(await again.go(), 0);
+  assert.deepEqual([again.seen.attached.map(([, name]) => name), saved().publish.pictures, saved().publish.left],
+    [[`${KEY}-after.png`], { attached: 2 }, undefined]);
+});
+
+test("the operator is told when a stage stops, and not when they stopped it", async () => {
+  const failed = play({ sessions: [{ answer: DONE, status: "failed" }] });
+  assert.equal(await failed.go(), 3);
+  assert.deepEqual(failed.seen.told, [`${KEY}: Triage stopped`]);
 });

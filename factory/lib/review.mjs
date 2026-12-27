@@ -3,16 +3,17 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { diffTrees, withIndex } from "./patches.mjs";
+import { isReleased } from "./paths.mjs";
 import { countTime, factoryRoot } from "./record.mjs";
 import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
-import { applyPatch, git, readChanges } from "./sandbox.mjs";
+import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
-import { oneLine, plain } from "./terminal.mjs";
+import { plain } from "./terminal.mjs";
 
 /** The most that counts as reading when the viewer is left open. */
 const MAX_VIEW_MS = 15 * 60_000;
@@ -26,27 +27,15 @@ const NOT_REVIEWED = [".idea", ".vscode", ".settings", "target", "node_modules"]
  * The difference between the fix and the files of the copy, once the operator worked on it. Resolves to `{ patch,
  * edits }`: from the base commit to the copy, and from the fix to the copy, which is empty when nothing changed.
  */
-export async function readEdits(folder, fix, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-review-"));
-  try {
-    // An index of its own: whatever the operator's editor did to the copy's index does not count.
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    const tree = async () => (await git(folder, ["write-tree"], { env }, runner)).toString().trim();
-    const diff = (from, to) => git(folder, ["diff-tree", "-r", "--patch", "--binary", "--no-renames", "--no-ext-diff",
-      "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", from, to], {}, runner);
-    await git(folder, ["read-tree", "HEAD"], { env }, runner);
-    if (fix.length > 0) {
-      await git(folder, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: fix }, runner);
-    }
-    const fixed = await tree();
-    await git(folder, ["add", "--all", "--", ".", ...NOT_REVIEWED.map((path) => `:(exclude,glob)${path}`)],
-      { env }, runner);
-    const now = await tree();
-    return { patch: await diff("HEAD", now), edits: await diff(fixed, now) };
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-}
+export const readEdits = (folder, fix, runner = run) =>
+  // Whatever the operator's editor did to the copy's index does not count.
+  withIndex(folder, async (index) => {
+    await index.put("HEAD", fix.length > 0 ? fix : undefined);
+    const fixed = await index.tree();
+    await index.git(["add", "--all", "--", ".", ...NOT_REVIEWED.map((path) => `:(exclude,glob)${path}`)]);
+    const now = await index.tree();
+    return { patch: await diffTrees(folder, "HEAD", now, runner), edits: await diffTrees(folder, fixed, now, runner) };
+  }, runner);
 
 /**
  * Makes `folder` a copy of the code of `checkout` with `fix` applied. One that is already there is used again, so
@@ -59,7 +48,9 @@ export async function openCopy({ checkout, folder, fix, sent, unsent }, runner =
     const { patch } = await readEdits(folder, Buffer.alloc(0), runner);
     kept = patch.length > 0 && !(sent && patch.equals(sent));
     if (kept) await writeFile(unsent, patch);
-    await git(folder, ["reset", "--quiet", "--hard", "HEAD"], {}, runner);
+    // The checkout moves when the fix is merged with a newer main branch.
+    const head = (await git(checkout, ["rev-parse", "HEAD"], {}, runner)).toString().trim();
+    await git(folder, ["reset", "--quiet", "--hard", head], {}, runner);
     await git(folder, ["clean", "-fdq", ...NOT_REVIEWED.flatMap((path) => ["-e", path])], {}, runner);
   } else {
     // The folder of a run set aside is no longer where git put it.
@@ -175,53 +166,26 @@ export function openEditor(command, folder) {
 }
 
 /** Whether the fix changed a test that proves the bug, which must then be proven again. */
-export const proofChanged = (changes, proof) => proof.some(({ path, id }) => /(^|\/)src\/test\//.test(path)
-  && changes.find((change) => change.path === path)?.id !== id);
-
-/** What changed between two patches of the commit `base`, as text. */
-export async function comparePatches(checkout, base, before, after, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-index-"));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    const trees = [];
-    for (const patch of [before, after]) {
-      await git(checkout, ["read-tree", base], { env }, runner);
-      await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
-      trees.push((await git(checkout, ["write-tree"], { env }, runner)).toString().trim());
-    }
-    const options = ["-r", "--patch", "--no-ext-diff", "--no-textconv", "--no-color"];
-    return (await git(checkout, ["diff-tree", ...options, ...trees], {}, runner)).toString();
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-}
-
-/** The part of `patch` that concerns `paths`. */
-export async function limitPatch(checkout, base, patch, paths, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-index-"));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    await git(checkout, ["read-tree", base], { env }, runner);
-    await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
-    return await git(checkout, ["diff-index", "--cached", "--patch", "--binary", "--no-renames", "--no-ext-diff",
-      "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", base, "--",
-      ...paths.map((path) => `:(literal)${path}`)], { env }, runner);
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-}
+export const proofChanged = (changes, proof) => proof.some(({ path, id }) =>
+  !isReleased(path) && changes.find((change) => change.path === path)?.id !== id);
 
 /** The button that creates the issue that the discussion prepared. `stages/discuss.md` tells Claude to name it. */
-export const CREATE_ISSUE = "create the new issue in JIRA, after you check its text";
+export const CREATE_ISSUE = "create the new issue, after you check its text";
 
 export const hash = (content) => createHash("sha256").update(content).digest("hex");
 
 /**
- * Sends a fix back to the Fix stage, which then has no result any more. `patch` is what it starts from, and `sent`
- * what is asked.
+ * Sends a fix back to the Fix stage, which then has no result any more: nobody approved the next one. `patch` is what
+ * it starts from, and `sent` what is asked. With `asNew`, the reviewer and the screenshots can send the next fix back
+ * as often as the first one: when the factory did not ask for it by itself.
  */
-export async function sendBack(record, patch, sent) {
-  const { stages, review } = record.data;
+export async function sendBack(record, patch, sent, { asNew = false } = {}) {
+  const { stages, review, reviewer } = record.data;
+  delete review.approved;
+  if (asNew) {
+    if (reviewer) reviewer.rounds = 0;
+    delete record.data.pictured;
+  }
   review.sentPatch = `review-${review.round}.patch`;
   await writeFile(record.path(review.sentPatch), patch);
   review.sent = sent;
@@ -237,10 +201,11 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
   [comments, more, edits].filter(Boolean).join("\n\n"));
 
 /**
- * Asks the operator about the fix until they decide. Resolves to "approved", "later", or "sent": the Fix
- * stage then has no result any more, and `record.data.review.sent` says what the operator wants. With the `texts` of
- * the pull request, they can also let the factory do all that follows, up to the merge. `discuss` has what they say
- * answered, and keeps in `record.data.talk` what they agree on. `create` creates an issue that came out of it.
+ * Asks the operator about the fix until they decide. Resolves to "approved", "later", "again" when what failed in a
+ * running XWiki has to be done again, or "sent": the Fix stage then has no result any more, and
+ * `record.data.review.sent` says what the operator wants. With the `texts` of the pull request, they can also let the
+ * factory do all that follows, up to the merge. `discuss` has what they say answered, and keeps in `record.data.talk`
+ * what they agree on. `create` creates an issue that came out of it.
  */
 export async function reviewFix({ term, record, texts, discuss, create }, outside) {
   const { data } = record;
@@ -326,10 +291,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     review.asked = [...review.asked ?? [], sent];
     review.operatorPatch = `review-${review.round}.patch`;
     review.comments = "";
-    // The next fix may be sent back as often as the first one.
-    if (data.reviewer) data.reviewer.rounds = 0;
-    delete data.seen;
-    await sendBack(record, patch, { ...sent, open: openFindings(data.reviewer?.findings) });
+    await sendBack(record, patch, { ...sent, open: openFindings(data.reviewer?.findings) }, { asNew: true });
     return true;
   };
 
@@ -337,6 +299,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     term.say("\n  What goes out with it\n");
     for (const text of Object.values(texts)) term.block(text);
   }
+  const { show, try: tried } = data.stages;
   for (;;) {
     let message;
     const choice = await term.ask(`${data.key}: review the fix`,
@@ -344,8 +307,9 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
         e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
         d: "discuss", ...data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
+        ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
-      { view: "decision", main: texts ? "m" : "a", texts, write: { choice: "d", take: (text) => {
+      { view: "decision", main: texts ? "m" : "a", beside: ["v", "e"], texts, write: { choice: "d", take: (text) => {
         message = text;
       } } });
     if (choice === "v") await view();
@@ -356,10 +320,17 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
       if (message) await discuss({ message, comments: review.comments, edits: edits.toString() });
     } else if (choice === "i") {
       if (await create() === "later") return "later";
+    } else if (choice === "t") {
+      delete data.stages.show;
+      delete data.stages.try;
+      await record.save();
+      return "again";
     } else if (choice === "y") {
       if (await send(await wishes(), { asking: false })) return "sent";
     } else if (choice === "s") {
-      if (await send(await wishes())) return "sent";
+      const wanted = await wishes();
+      // The page already shows the comments, and says that they are sent.
+      if (await send(wanted, { asking: !(term.page && review.comments) })) return "sent";
     } else if (choice === "a" || choice === "m") {
       const wanted = await wishes();
       const answer = wanted.any ? await term.ask("Your comments and changes are not in the fix. What now?",
@@ -382,8 +353,8 @@ function showLines(term, text) {
 
 /**
  * What the Fix session is told about a review. The operator's words are instructions; `findings` come from the
- * reviewer, `seen` from the session that took the screenshots, and `open` are the findings that the operator has read.
- * `before` is what the operator asked in earlier reviews, and `items` what came up on the pull request.
+ * reviewer, `seen` from the sessions that used the fix in XWiki, and `open` are the findings that the operator has
+ * read. `before` is what the operator asked in earlier reviews, and `items` what came up on the pull request.
  */
 export function reviewPrompt({ comments, edits, more, findings = [], seen = [], open = [], before = [],
   items = [] }) {
@@ -393,9 +364,9 @@ export function reviewPrompt({ comments, edits, more, findings = [], seen = [], 
   }
   if (findings.length > 0) parts.push(`The reviewer's findings. Take care of each:\n\n${findingsText(findings)}`);
   if (seen.length > 0) {
-    parts.push("What looks wrong with the fix in a running XWiki, according to the session that took the screenshots. "
-      + "The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer each in "
-      + `\`replies\`:\n\n${seen.map((one) => `- ${oneLine(one)}`).join("\n")}`);
+    parts.push("What looks wrong with the fix in a running XWiki, according to the sessions that took the screenshots "
+      + "and tried it. The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer "
+      + `each in \`replies\`:\n\n${seen.map((one) => `- ${plain(one, 3000).replace(/\n/g, "\n  ")}`).join("\n")}`);
   }
   if (items.length > 0) parts.push(itemsPrompt(items));
   if (comments || more || edits) parts.push("The rest is from the operator.");

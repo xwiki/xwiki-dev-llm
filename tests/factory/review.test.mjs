@@ -4,10 +4,11 @@ import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { comparePatches, limitPatch } from "../../factory/lib/patches.mjs";
 import {
-  buildFiles, comparePatches, limitPatch, openCopy, openEditor, readComments, readEdits, showDiff,
+  buildFiles, openCopy, openEditor, readComments, readEdits, showDiff,
 } from "../../factory/lib/review.mjs";
 import { readChanges } from "../../factory/lib/sandbox.mjs";
 
@@ -61,6 +62,109 @@ test("comments, corrections and new files are seen, whatever is staged; an edito
   assert.doesNotMatch(edits.toString(), /PageTest|mine/);
   const changes = await readChanges(checkout, "HEAD", patch);
   assert.deepEqual(changes.map(({ path }) => path), ["New.java", "Page.xml", "PageTest.java"]);
+});
+
+test("a test class that only gets more tests is told from one whose older tests change", async () => {
+  let path = "a/src/test/java/ATest.java";
+  const method = (name, ...body) => ["    @Test", `    void ${name}()`, "    {", ...body, "    }"];
+  const type = (...members) => `${["class ATest", "{", "    private int a;", "", ...members, "}"].join("\n")}\n`;
+  const write = (text) => {
+    mkdirSync(join(checkout, dirname(path)), { recursive: true });
+    writeFileSync(join(checkout, path), text);
+  };
+  const commit = () => {
+    write(type(...method("one", "        a();", "", "        b();"), "", ...method("two", "        c();")));
+    git(checkout, "add", path);
+    git(checkout, "commit", "-qm", "test");
+  };
+  commit();
+  const grows = async (text) => {
+    write(text);
+    const patch = git(checkout, "diff", "--", path);
+    git(checkout, "checkout", "-q", "--", path);
+    return (await readChanges(checkout, "HEAD", patch))[0].grows ?? false;
+  };
+  const [one, two] = [method("one", "        a();", "", "        b();"), method("two", "        c();")];
+  const three = method("three", "        a();");
+  assert.equal(await grows(type(...one, "", ...three, "", ...two)), true);
+  assert.equal(await grows(type("    private int b;", "", ...one, "", ...two, "", ...three)), true);
+  // Older tests that do more, that no longer run, or that are gone.
+  assert.equal(await grows(type(...one, "", ...method("two", "        c();", "        d();"), "", ...three)), false);
+  assert.equal(await grows(type("    @Disabled", ...one, "", ...two)), false);
+  assert.equal(await grows(type(...one, "", ...three)), false);
+  // A new method that runs around the older ones.
+  for (const annotation of ["@BeforeEach", "@AfterAll", "@Before", "@AfterClass", "@Override"]) {
+    const around = [`    ${annotation}`, ...three.slice(1)];
+    assert.equal(await grows(type(...one, "", ...two, "", ...around)), false, annotation);
+  }
+  for (const start of ["public ATest()", "static", "@Rule public A a = b;"]) {
+    assert.equal(await grows(type(`    ${start}`, "    {", "    }", "", ...one, "", ...two)), false, start);
+  }
+  const inside = method("three", "        new A() {", "            @Override", "            void b() {}", "        };");
+  assert.equal(await grows(type(...one, "", ...two, "", ...inside)), true);
+  path = "a-test/a-test-pageobjects/src/main/java/APage.java";
+  commit();
+  assert.equal(await grows(type(...one, "", ...two, "", ...three)), true);
+  path = "a/src/main/java/A.java";
+  commit();
+  assert.equal(await grows(type(...one, "", ...two, "", ...three)), false);
+});
+
+test("JavaScript tests that are only added are told from a change that can reach the older ones", async () => {
+  const path = "a/src/one.test.js";
+  const it = (name, ...body) => [`  it("${name}", async () => {`, ...body.map((line) => `    ${line}`), "  });"];
+  const group = (name, ...lines) => [`describe("${name}", () => {`, ...lines, "});"];
+  const file = (...lines) => `${['import { a } from "a";', "", ...lines].join("\n")}\n`;
+  const [one, two] = [it("one", "expect(a()).toBe(1);"), it("two", "await a();", "expect(a()).toBe(2);")];
+  const write = (text) => {
+    mkdirSync(join(checkout, "a/src"), { recursive: true });
+    writeFileSync(join(checkout, path), text);
+  };
+  write(file(...group("A", ...one, "", ...two)));
+  git(checkout, "add", path);
+  git(checkout, "commit", "-qm", "script test");
+  const grows = async (text) => {
+    write(text);
+    const patch = git(checkout, "diff", "--", path);
+    git(checkout, "checkout", "-q", "--", path);
+    return (await readChanges(checkout, "HEAD", patch))[0].grows ?? false;
+  };
+  const three = it("three", "expect(a()).toBe(3);");
+  const setUp = ["  beforeEach(() => {", "    a();", "  });", ""];
+  assert.equal(await grows(file(...group("A", ...one, "", ...three, "", ...two))), true);
+  assert.equal(await grows(file('import { b } from "b";', ...group("A", ...one, "", ...two), "",
+    "// Why.", ...group("B", ...setUp, ...three))), true);
+  assert.equal(await grows(file(...group("A", ...one, "", ...two, '  it("short", () => expect(a()).toBe(3));'))), true);
+  const older = group("A", ...one, "", ...two);
+  const shared = (name) => [`async function ${name}(): Promise<void> {`, "  await a();", "}", ""];
+  assert.equal(await grows(file("type B = {", "  b?: string;", "};", "", ...shared("b"), ...older)), true);
+  // What runs before the older tests, in place of what they use, or instead of them.
+  assert.equal(await grows(file(...older, "", ...shared("expect"))), false);
+  assert.equal(await grows(file(...shared("b").with(1, '  vi.mock("a");'), ...older)), false);
+  assert.equal(await grows(file("function b() {} beforeEach(() => a()); {", "}", "", ...older)), false);
+  assert.equal(await grows(file("const b = {", "  b: a(),", "};", "", ...older)), false);
+  assert.equal(await grows(file(...group("A", ...setUp, ...one, "", ...two))), false);
+  assert.equal(await grows(file('vi.mock("a");', ...group("A", ...one, "", ...two))), false);
+  assert.equal(await grows(file(...group("A", ...one, "", ...two), ...group("B", '  vi.mock("a");', ...three))), false);
+  for (const alone of ["it.only", "it.concurrent.only", "fit"]) {
+    const only = three.map((line) => line.replace("it(", `${alone}(`));
+    assert.equal(await grows(file(...group("A", ...one, "", ...two, "", ...only))), false);
+    assert.equal(await grows(file(...group("A", ...one, "", ...two), "", ...group("B", ...only))), false, alone);
+  }
+  assert.equal(await grows(file(...group("A", ...one, "", ...two), "",
+    ...group("B", "  beforeAll(() => {", "    vi.useFakeTimers();", "  });", ...three))), false);
+  // An older test that does more, that expects something else, or that is gone.
+  assert.equal(await grows(file(...group("A", ...it("one", "expect(a()).toBe(1);", "a();"), "", ...two))), false);
+  assert.equal(await grows(file(...group("A", ...it("one", "expect(a()).toBe(4);"), "", ...two))), false);
+  assert.equal(await grows(file(...group("A", ...one, "", ...three))), false);
+
+  const typed = (...members) => file("type Options = {", "  a: string;", ...members, "};", "const options = {",
+    "  a: 1,", "};", ...older);
+  write(typed());
+  git(checkout, "commit", "-qam", "typed script test");
+  assert.equal(await grows(typed("  b?: (text: string) => void;")), true);
+  assert.equal(await grows(typed('  }; vi.mock("a"); type Other = {')), false);
+  assert.equal(await grows(typed().replace("  a: 1,", "  a: 1,\n  b: 2,")), false);
 });
 
 test("the next fix replaces the copy in place, and work that was not sent is kept", async () => {
@@ -131,6 +235,7 @@ test("what changed between two fixes is only that", async () => {
   await open();
   writeFileSync(join(folder, "Page.xml"), "one\n2\n3\n");
   const { patch } = await readEdits(folder, fix);
+  await assert.rejects(comparePatches(checkout, "HEAD", fix, Buffer.alloc(0)), /patch/);
   const text = await comparePatches(checkout, "HEAD", fix, patch);
   assert.match(text, /^-three\n\+3$/m);
   assert.doesNotMatch(text, /PageTest/);

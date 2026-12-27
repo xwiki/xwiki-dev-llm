@@ -1,34 +1,75 @@
 // When a single decision of the operator is enough: they see the finished fix with its proof, and the factory then
 // publishes it, merges it once its checks pass, and closes the issue. What is not usual still gets a full review.
-import { hasPlan, isHigh } from "./plan.mjs";
+import { expectations } from "./expected.mjs";
+import { isReleased } from "./paths.mjs";
+import { isFeature } from "./feature.mjs";
+import { isHigh, isRisky } from "./plan.mjs";
 import { buildFiles } from "./review.mjs";
 import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
 
-const isTest = (path) => path.includes("src/test/");
-
 /** Whether the work can start without asking, from what the Triage says. */
-export const startsAlone = ({ oneDecision }, { tier, agreement }) =>
-  Boolean(oneDecision) && !isHigh(tier) && !agreement.recommended;
+export const startsAlone = ({ oneDecision }, { work, tier, agreement }) =>
+  Boolean(oneDecision) && work !== "feature" && !isHigh(tier) && !agreement.recommended;
+
+const RATIO = /^\s*<xwiki\.jacoco\.instructionRatio>([\d.]+)<\/xwiki\.jacoco\.instructionRatio>\s*$/;
+const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]) : NaN;
+// A module that only the tests use, of the same project or of one that is released with it.
+const TEST_MODULE = new RegExp("^(<dependency><groupId>org\\.xwiki\\.[\\w.]+</groupId><artifactId>[\\w.-]+</artifactId>"
+  + "<version>\\$\\{(?:project|commons|rendering|platform)\\.version}</version>(<type>test-jar</type>)?"
+  + "<scope>test</scope>(<type>test-jar</type>)?"
+  + "</dependency>)*$");
+/**
+ * Whether what changes in the file only comes with the tests of the fix: a higher test coverage to reach, and modules
+ * of XWiki that only the tests use, each with a comment or not. Anything else makes it false.
+ */
+const onlyForTests = ({ added, removed }) => {
+  const ratios = added.filter((line) => RATIO.test(line));
+  const rest = added.filter((line) => !RATIO.test(line))
+    .map((line) => line.trim().replace(/^<!--(?:(?!--).)*-->$/, "")).join("");
+  if (ratios.length + removed.length > 0 && !(ratioIn(ratios) > ratioIn(removed))) return false;
+  return added.length > 0 && TEST_MODULE.test(rest);
+};
+
+/**
+ * The lines that are only a comment, by type of file. A wiki page can have a list, which starts with a star too. Any
+ * other line counts, such as one inside a comment of an XML file: a count that is too high only asks for more review.
+ */
+const COMMENTS = [
+  [/\.(java|aj|js|mjs|ts|tsx|vue|css|less|scss)$/, /^\s*(\/\/|\/\*(?!.*\*\/.*\S)|\*\/\s*$|\*(\s[^{]*)?$)/],
+  [/\.(xml|vm|html)$/, /^\s*(##|<!--.*-->\s*$)/],
+  [/\.properties$/, /^\s*#/],
+];
+export const codeIn = (path, lines) => {
+  const [, comment] = COMMENTS.find(([type]) => type.test(path)) ?? [];
+  return lines.filter((line) => line.trim() !== "" && !comment?.test(line)).length;
+};
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
-  const { answer } = data.stages.fix.result;
-  const lines = changes.filter(({ path }) => !isTest(path))
-    .reduce((sum, { added, removed }) => sum + added.length + removed.length, 0);
+  const own = changes.filter((one) => !onlyForTests(one));
+  const lines = own.filter(({ path }) => isReleased(path))
+    .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
   const show = shown(data);
+  const expects = (mark) => expectations(data, show?.tried).some((one) => one.mark === mark);
   return [
-    [hasPlan(data), "It is a high-risk change."],
+    [isRisky(data), "It is a high-risk change."],
+    [isFeature(data), "It is something new."],
     [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
     [data.reviewer?.proof?.matches === false, "The reviewer doubts that the test shows the reported bug."],
     [openFindings(data.reviewer?.findings ?? []).some(({ severity }) => severity === "important"),
       "The reviewer found something important that is not corrected."],
-    [answer.changedTests.length > 0, "It changes an existing test."],
-    [buildFiles(changes).length > 0, "It changes how the project is built."],
-    [lines > oneDecision.codeLines, `It changes ${lines} lines outside the tests.`],
+    [expects("wrong"), "Something that was expected is not true with it."],
+    [expects("unknown"), "Something that was expected could not be checked."],
+    [changes.some(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows),
+      "It changes an existing test."],
+    [buildFiles(own).length > 0, "It changes how the project is built."],
+    [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
+    [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
+    [data.stages.fix.result.checked?.notRun?.length > 0, "A functional test that covers it could not run."],
   ].filter(([applies]) => applies).map(([, why]) => why);
 }
 

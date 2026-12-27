@@ -1,17 +1,20 @@
-// After the merge: where the fix landed, how it does on CI there, what is left to fill in JIRA, and what had to be
+// After the merge: where the fix landed, how it does on CI there, what is left to fill in the issue, and what had to be
 // corrected on the way.
-import { randomUUID } from "node:crypto";
 import { diagnose } from "../../xwiki/skills/xwiki-ci-check/tools/lib/logs.mjs";
 import {
   MAIN_FOLDER, buildRevision, buildSummaries, jobUrl, outcomes, testResults,
 } from "../../xwiki/scripts/jenkins.mjs";
+import { inBrowser, withBrowserTests } from "./modules.mjs";
+import { inScript } from "./script-tests.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
-import { stageRules } from "./writing.mjs";
+import { asData, stageRules } from "./writing.mjs";
 
-const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
+/** The folder of ci.xwiki.org for the repositories of each GitHub organization. */
+export const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
 const MAX_TESTS = 20;
+const MAX_BRANCHES = 8;
 /** Builds without a verdict on the code: a later one has it. */
 const NO_VERDICT = ["ABORTED", "NOT_BUILT"];
 /** How long a build with the fix is waited for on a branch. */
@@ -26,8 +29,9 @@ export function versionOf(pom) {
 
 /**
  * Where a merged pull request is now: the files it changed, and the branches that have it, each with its commit, the
- * version of its pom.xml and the issues fixed there since the last release, `unreleased`. A backport is recognized by
- * its title, which starts with the issue's key.
+ * version of its pom.xml, the issues fixed there since the last release, `unreleased`, and `at`, when it got there. A
+ * backport is recognized by its title, which starts with the issue's key. `without` are the latest maintenance branches
+ * that do not have it.
  */
 export async function readLanding({ repository, number, key, merge }, runner = run) {
   const get = (path, ...more) => gh([`repos/${repository}/${path}`, ...more], {}, runner);
@@ -38,28 +42,40 @@ export async function readLanding({ repository, number, key, merge }, runner = r
   const backports = await Promise.all(others.map(async (name) => {
     const since = await get(`commits?sha=${encodeURIComponent(name)}&since=${merge.at}&per_page=100`);
     // The newest is first: a build has the whole fix once it has that one.
-    return { name, commit: since.find(({ commit }) => commit.message.startsWith(`${key}: `))?.sha };
+    // A backport's pull request is named after its branch, and GitHub can give that name to the commit.
+    const found = since.find(({ commit: { message } }) =>
+      message.replace(`[${name}] `, "").startsWith(`${key}: `));
+    return { name, commit: found?.sha, at: found?.commit.committer?.date };
   }));
-  const landed = [{ name: merge.base, commit: merge.commit }, ...backports.filter(({ commit }) => commit)];
+  const landed = [{ name: merge.base, commit: merge.commit, at: merge.correctedAt ?? merge.at },
+    ...backports.filter(({ commit }) => commit)];
+  const latest = new Intl.Collator("en", { numeric: true });
   return {
     files: files.map(({ filename }) => filename),
-    branches: await Promise.all(landed.map(async ({ name, commit }) => {
+    without: backports.filter(({ name, commit }) => !commit && name.startsWith("stable-")).map(({ name }) => name)
+      .sort(latest.compare).slice(-MAX_BRANCHES),
+    branches: await Promise.all(landed.map(async ({ name, commit, at }) => {
       const [{ content }, log] = await Promise.all([get(`contents/pom.xml?ref=${commit}`),
         get(`commits?sha=${commit}&per_page=100`)]);
       const titles = log.map((one) => one.commit.message);
       const release = titles.findIndex((title) => title.startsWith("[maven-release-plugin]"));
       const keys = titles.slice(0, release < 0 ? undefined : release)
         .flatMap((title) => /^([A-Z][A-Z0-9]*-\d+):/.exec(title)?.[1] ?? []);
-      return { name, commit, version: versionOf(Buffer.from(content, "base64").toString()),
+      return { name, commit, at, version: versionOf(Buffer.from(content, "base64").toString()),
         unreleased: [...new Set(keys)] };
     })),
   };
 }
 
-/** The tests that must have run: those of the bug, by method, and the functional ones, by class. */
+/**
+ * The tests that must have run: those of the bug, by method, and the functional ones, by class: CI adds the types of
+ * its parameters to the name of a method. Those in JavaScript are not looked for.
+ */
 export const expectedTests = ({ reproduce, fix }) => [
-  ...reproduce.result.answer.tests.map(({ class: name, method }) => `${name}#${method}`),
-  ...fix.result.answer.functionalTests.map(({ select }) => select.split("#")[0]),
+  ...reproduce.result.answer.tests.filter((test) => !inBrowser(test) && !inScript(test))
+    .map(({ class: name, method }) => `${name}#${method}`),
+  ...withBrowserTests(fix.result.answer.functionalTests, reproduce.result.answer.tests)
+    .map(({ select }) => select.split("#")[0]),
 ];
 const isTest = (id, expected) => expected.includes("#") ? id === expected
   : id.split("#")[0].split(".").at(-1) === expected.split(".").at(-1);
@@ -116,6 +132,7 @@ export async function checkBranch({ repository, branch, commit, since, expected,
 /** What a branch's verdict means, in a sentence. */
 export function describeBranch({ name, verdict }) {
   const { state, build, missing = [], ours = [], tests = [], failing, summary } = verdict ?? { state: "pending" };
+  if (state === "reverted") return `${name}: the fix was taken out again.`;
   if (state === "none") return `${name}: no build had the fix within 48 hours of the merge.`;
   if (state === "pending") return `${name}: waiting for a complete build that has the fix.`;
   if (state === "green") {
@@ -151,8 +168,7 @@ export function lessonsOf({ plan, review, reviewer, respond, after }) {
 
 /** What the session of the Close stage is asked. */
 export async function closePrompt(facts) {
-  const marker = `DATA-${randomUUID()}`;
-  return `${await stageRules("close")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
+  return `${await stageRules("close")}\n${asData(facts)}`;
 }
 
 export const lessonsPage = (key, lessons) => `# ${key}: what had to be corrected\n\n${lessons.length === 0

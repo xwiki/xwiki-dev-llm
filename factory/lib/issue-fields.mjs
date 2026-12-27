@@ -1,4 +1,5 @@
 // What is missing or wrong in the fields of an issue: which corrections are possible, and how they reach JIRA.
+import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { CREDIT } from "./writing.mjs";
 
@@ -35,15 +36,14 @@ const RELATIONS = {
 /** How an issue can be closed without a fix. */
 const RESOLUTIONS = ["Duplicate", "Solved By", "Cannot Reproduce", "Won't Fix", "Invalid"];
 
-const text = { type: "string" };
 const brief = { type: "string", maxLength: 160 };
-const list = (items) => ({ type: "array", items });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 /** An issue to create: its description is in JIRA's own syntax. */
 export const NEW_ISSUE = object({ type: { type: "string", enum: TYPES }, title: { type: "string", maxLength: 250 },
   description: { type: "string", maxLength: 6000 }, affects: list(text), components: list(text) });
+
+/** What the issues of a repository without a tracker can have. */
+export const NO_PROJECT = { versions: [], components: [] };
 
 export const ISSUE_FIELDS = object({
   corrections: list(object({ field: { type: "string", enum: Object.keys(FIELDS) }, values: list(text), why: brief })),
@@ -75,7 +75,7 @@ export async function readProject(key, get = fetch) {
  */
 export function fieldsToCorrect(issue, project, { corrections, links, description }) {
   const known = { type: project.types, priority: project.priorities, affects: project.versions,
-    components: project.components };
+    components: project.components, labels: project.labels };
   const now = { type: [issue.type].filter(Boolean), priority: [issue.priority].filter(Boolean),
     affects: issue.affects, components: issue.components, labels: issue.labels };
   const changes = [];
@@ -89,6 +89,7 @@ export function fieldsToCorrect(issue, project, { corrections, links, descriptio
       text: `${label}: ${names(now[field])} → ${names(to)}. ${oneLine(why)}` });
   }
   for (const { relation, key, why } of links) {
+    if (project.relations && !project.relations.includes(relation)) continue;
     if (!/^[A-Z][A-Z0-9]*-\d+$/.test(key) || key === issue.key || changes.some((change) => change.key === key)
       || issue.links.some((link) => link.includes(` ${key}: `))) continue;
     changes.push({ field: "link", relation, key, text: `New link: ${relation} ${key}. ${oneLine(why)}` });
@@ -108,7 +109,7 @@ export function problemWithResolving({ resolution, why, versions, assignee, docu
   const address = [documentation, releaseNotes].find((one) => one && !isAddress(one));
   if (address) return `In \`closing\`, this is neither N/A nor an address: ${oneLine(address)}`;
   const odd = versions.find((one) => ![...project.versions, ...project.unreleased ?? []].includes(one));
-  if (odd) return `JIRA has no version ${oneLine(odd)}, in \`closing\`.`;
+  if (odd) return `The tracker has no version ${oneLine(odd)}, in \`closing\`.`;
   return assignee && assignee !== operator
     ? "In `closing`, `assignee` is the `operator`, or empty." : undefined;
 }
@@ -171,7 +172,7 @@ export function problemWithNewIssues(issues, { versions, components }) {
     const wrong = [...affects.filter((one) => !versions.includes(one)),
       ...chosen.filter((one) => !components.includes(one))];
     if (!title.trim()) return "An issue in `issues` has no title.";
-    if (wrong.length > 0) return `JIRA has no such released version or component: ${oneLine(wrong.join(", "))}.`;
+    if (wrong.length > 0) return `The tracker has no such released version or component: ${oneLine(wrong.join(", "))}.`;
   }
   return undefined;
 }
@@ -226,22 +227,27 @@ export const CLOSE_ANSWER = object({
   branches: list(object({ name: text, version: text, other: text, why: brief })),
   fields: list(object({ field: { type: "string", enum: Object.keys(takes) }, values: list(text), why: brief })),
   resolution: object({ value: { type: "string", enum: ["Fixed", ""] }, why: brief }),
+  backports: list(object({ branch: text, why: brief })),
   notes: list(brief),
-  needsAccess: list(object({ site: text, why: text })),
+  needsAccess: NEEDS_ACCESS,
 });
 
 /** What is wrong with the answer of the Close stage, which JIRA could not take; undefined when nothing is. */
-export function problemWithClosing({ branches, fields }, issue, landing) {
+export function problemWithClosing({ branches, fields, backports = [] }, issue, landing) {
   const names = landing.branches.map(({ name }) => name);
   if (!same(branches.map(({ name }) => name), names)) {
     return `\`branches\` must have one entry for each of: ${names.join(", ")}.`;
+  }
+  const unknown = backports.find(({ branch }) => !landing.without?.includes(branch));
+  if (unknown) {
+    return `No backport can go to ${oneLine(unknown.branch)}: \`withoutTheFix\` lists the branches that can get one.`;
   }
   const odd = branches.flatMap(({ version, other }) => [version, other])
     .find((one) => one && !issue.versions.includes(one) && !/^\d+\.\d+\.\d+(?:-[a-z]+-\d+)?$/.test(one));
   if (odd) return `${oneLine(odd)} is not a version.`;
   const wrong = fields.find(({ field, values }) => !takes[field](values, issue, values.length));
   return wrong
-    && `JIRA or the factory cannot take this value of \`${wrong.field}\`: ${oneLine(wrong.values.join(", "))}.`;
+    && `The tracker or the factory cannot take this value of \`${wrong.field}\`: ${oneLine(wrong.values.join(", "))}.`;
 }
 
 /**
@@ -280,13 +286,13 @@ export async function createVersion(project, name, { token = process.env.JIRA_AP
   await call("version", { method: "POST", body: JSON.stringify({ name, project }) });
 }
 
-/** What the operator is asked, by why the issue changes. */
+/** What the operator is asked, by why the issue changes. The name of its tracker goes in the title. */
 const REASONS = {
-  correct: { title: "The issue's fields in JIRA could be corrected:", act: "correct", yes: "correct",
+  correct: { title: "The issue's fields in TRACKER could be corrected:", act: "correct", yes: "correct",
     alone: "correct them" },
-  merged: { title: "The fix is merged. What is left to do in JIRA:", act: "update", yes: "do all of it",
+  merged: { title: "The fix is merged. What is left to do in TRACKER:", act: "update", yes: "do all of it",
     alone: "do it" },
-  resolve: { title: "There is nothing to fix. The factory can do this in JIRA, under your name:", act: "close",
+  resolve: { title: "There is nothing to fix. The factory can do this in TRACKER, under your name:", act: "close",
     yes: "do all of it", alone: "do it", view: "triage" },
 };
 
@@ -297,22 +303,23 @@ export const ON_TRIAGE = { t: "discuss", b: "start again" };
  * Resolves to the changes to make, or to undefined when the operator decides later. With `talk`, the `write` of a
  * question about the Triage, it can also be one of ON_TRIAGE. `reason` is one of REASONS.
  */
-export async function askFields({ term, key, changes, notes = [], canWrite, problem, reason = "correct", talk }) {
+export async function askFields({ term, key, changes, notes = [], canWrite, problem, reason = "correct", talk,
+  tracker = { name: "JIRA", token: "JIRA_API_TOKEN" } }) {
   const { title, act, yes, alone, view = talk && "triage" } = REASONS[reason];
   for (;;) {
     term.say();
-    term.title(title);
+    term.title(title.replace("TRACKER", tracker.name));
     for (const [i, change] of changes.entries()) term.item(`${i + 1}. ${change.text}`);
     for (const note of notes) term.block(note);
-    if (problem) term.block(`JIRA was not corrected: ${problem}`);
+    if (problem) term.block(`${tracker.name} was not corrected: ${problem}`);
     if (!canWrite) {
-      term.block("The factory cannot do it, as JIRA_API_TOKEN is not set where you started it.");
+      term.block(`The factory cannot do it, as ${tracker.token} is not set where you started it.`);
       const seen = await term.ask(`${key}: ${alone} yourself if you agree`,
         { g: "go on", ...talk && ON_TRIAGE, q: "decide later" }, { view, write: talk });
       if (Object.hasOwn(ON_TRIAGE, seen)) return seen;
       return seen === "g" ? [] : undefined;
     }
-    const choice = await term.ask(`${key}: ${act} the issue in JIRA?`, {
+    const choice = await term.ask(`${key}: ${act} the issue in ${tracker.name}?`, {
       a: problem ? "try again" : yes,
       ...changes.length > 1 ? { s: "choose which ones" } : {}, n: "leave it as it is", ...talk && ON_TRIAGE,
       q: "decide later" }, { view, write: talk });
@@ -330,6 +337,14 @@ export async function askFields({ term, key, changes, notes = [], canWrite, prob
       problem = "the issue cannot be closed without its fix version. Choose both, or leave it open.";
     }
   }
+}
+
+/** The name in JIRA of the owner of `token`. */
+export async function whoAmI({ token = process.env.JIRA_API_TOKEN, request = fetch } = {}) {
+  const response = await request(`${JIRA}/rest/api/2/myself`,
+    { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`JIRA answered ${response.status} to who you are`);
+  return (await response.json()).name;
 }
 
 /**
@@ -369,7 +384,8 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
   const fields = Object.fromEntries(plainFields.map(({ field, to }) => {
     const { id, single, form = "name" } = ALL[field];
     const values = form === "text" ? to : to.map((value) => ({ [form]: value }));
-    return [id, single ? values[0] : values];
+    // Null empties it.
+    return [id, single ? values[0] ?? null : values];
   }));
   if (Object.keys(fields).length > 0) await call(`issue/${key}`, "PUT", { fields });
   for (const { relation, key: other } of todo.filter(({ field }) => field === "link")) {
@@ -392,4 +408,16 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
   const isThere = await read();
   const missing = changes.find((change) => !isThere(change));
   if (missing) throw new Error(`JIRA took the change but does not show it. ${missing.text}`);
+}
+
+/** Whether an issue was opened again after `since`. */
+export async function wasReopened(key, since, get = fetch) {
+  const response = await get(`${JIRA}/rest/api/2/issue/${key}?fields=resolution&expand=changelog`,
+    { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`JIRA answered ${response.status} for ${key}`);
+  const { changelog } = await response.json();
+  // JIRA writes the offset of a date without a colon.
+  const at = (date) => Date.parse(date.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
+  return changelog.histories.some(({ created, items }) => at(created) > Date.parse(since)
+    && items.some((item) => item.field === "resolution" && item.to === null));
 }

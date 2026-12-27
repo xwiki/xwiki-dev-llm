@@ -1,11 +1,8 @@
 // What makes a change high risk, and the plan that the operator approves before any code of such a change is written.
-import { randomUUID } from "node:crypto";
-import { BACKGROUND, PICTURE, brief, stageRules } from "./writing.mjs";
-
-const text = { type: "string" };
-const list = (items) => ({ type: "array", items });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+import { isFeature } from "./feature.mjs";
+import { HOW_TO_SHOW } from "./made.mjs";
+import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
+import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
 
 /** What each kind of risk is, for the operator. */
 const KINDS = {
@@ -44,9 +41,12 @@ export function riskOf({ stages, raised = [] }) {
   return { kinds, what: kinds.map((kind) => KINDS[kind]), why: [...new Set(found.map(({ why }) => why))] };
 }
 
-/** Whether the run has a Plan stage. */
-export const hasPlan = ({ stages, raised = [] }) =>
+/** Whether the change is high risk, for what a stage said of it. */
+export const isRisky = ({ stages, raised = [] }) =>
   raised.length > 0 || isHigh(stages.triage?.result?.answer?.tier ?? { level: "low" });
+
+/** Whether the run has a Plan stage: the operator also says how something new is done before it is written. */
+export const hasPlan = (data) => isRisky(data) || isFeature(data);
 
 /** Whether the fix has to wait for the operator to approve a plan. */
 export const mustPlan = (data) => hasPlan(data) && !data.plan?.approved;
@@ -74,7 +74,7 @@ export const PLAN_ANSWER = object({
   tests: text,
   compatibility: text,
   alternatives: text,
-  needsAccess: list(object({ site: text, why: text })),
+  needsAccess: NEEDS_ACCESS,
 });
 
 export const planScreen = (answer) => ({
@@ -87,7 +87,7 @@ export const planScreen = (answer) => ({
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
 export const planDetails = (answer, risk) => [
-  ["Why it is high risk", risk.why.join("\n")],
+  ...risk.why.length > 0 ? [["Why it is high risk", risk.why.join("\n")]] : [],
   ["What would change", answer.steps.map((step, i) => `${i + 1}. ${step}`).join("\n") || "Nothing."],
   ["Tests", answer.tests],
   ["Compatibility and existing data", answer.compatibility],
@@ -97,9 +97,7 @@ export const planDetails = (answer, risk) => [
 /** `asked` is what the operator said of the earlier plans, the last one at the end. */
 export async function planPrompt(data, asked = []) {
   const rules = await stageRules("plan");
-  // The issue cannot close its own block: it cannot know the marker.
-  const marker = `DATA-${randomUUID()}`;
   const said = asked.map((one) => `- ${one}`).join("\n");
   const wanted = said && `\nWhat the operator said of your earlier plans, to act on:\n\n${said}\n`;
-  return `${rules}${wanted}\n${marker}\n${JSON.stringify(data, null, 2)}\n${marker}\n`;
+  return `${rules}\n${HOW_TO_SHOW}\n${wanted}\n${asData(data)}`;
 }
