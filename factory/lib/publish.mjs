@@ -239,9 +239,10 @@ const replyFields = (data) => (data.respond?.replies ?? []).map(({ number, comme
 /**
  * Publishes the fix, or its next commit when the pull request is open, and the replies that go with it, once the
  * operator says so, or at once when they `agreed` to the texts already. Resolves to "sent", "later", "back" to the
- * review, or "conflict" when the fix must first be merged with the main branch.
+ * review, or "conflict" when the fix must first be merged with the main branch. `refuse()` resolves to why the pull
+ * request may not be opened any more, if so: days can pass before the operator answers.
  */
-export async function askPublish({ term, record, repository, agreed = false }, outside) {
+export async function askPublish({ term, record, repository, agreed = false, refuse = async () => {} }, outside) {
   const { data } = record;
   const { key, publish } = data;
   const tracker = trackerOf(key);
@@ -261,6 +262,11 @@ export async function askPublish({ term, record, repository, agreed = false }, o
     check: ({ commit }) => commit.startsWith(`${key}: `) ? undefined
       : `The commit message must start with "${key}: ".` });
   if (choice !== "go") return choice;
+  const refusal = previous ? undefined : await refuse();
+  if (refusal) {
+    term.say(`\nIt cannot be published now. ${refusal}`);
+    return "later";
+  }
   term.step("Publish: sending the commit…");
   // Kept before it is sent, so that a run stopped in between finds the same commit.
   if (publish.message !== texts.commit || publish.of !== publish.fix) {
@@ -291,11 +297,22 @@ export async function askPublish({ term, record, repository, agreed = false }, o
   }
   publish.commits = [...publish.commits ?? [], publish.commit];
   publish.sent = publish.fix;
+  // Kept with the address of the pull request: a run stopped here does the rest when it starts again.
+  if (!previous) publish.left = { pictures: [...pictures], link: !tracker.linksPullRequests };
   await record.save();
-  if (pictures.length > 0) await attachPictures({ term, record, pictures }, outside);
-  if (!previous && !tracker.linksPullRequests) await linkPullRequest({ term, record }, outside);
+  await finishPublishing({ term, record }, outside);
   await sendReplies({ term, record, repository, texts }, outside);
   return "sent";
+}
+
+/** Does what is left to do on the issue once the pull request is open. */
+export async function finishPublishing({ term, record }, outside) {
+  const { publish } = record.data;
+  if (!publish.left) return;
+  if (publish.left.pictures.length > 0) await attachPictures({ term, record }, outside);
+  if (publish.left.link) await linkPullRequest({ term, record }, outside);
+  delete publish.left;
+  await record.save();
 }
 
 /** Adds the address of the pull request to the issue. The fix is out already: a failure is only told. */
@@ -311,15 +328,19 @@ async function linkPullRequest({ term, record }, outside) {
 }
 
 /** Puts the pictures on the issue. The fix is out already: a failure is only told. */
-async function attachPictures({ term, record, pictures }, outside) {
+async function attachPictures({ term, record }, outside) {
   const { key, publish } = record.data;
+  const { pictures } = publish.left;
   term.step("Publish: adding the screenshots to the issue…");
   try {
     if (!outside.canCorrect(key)) throw new Error(`${trackerOf(key).token} is not set`);
-    for (const picture of pictures) {
+    while (pictures.length > 0) {
+      const [picture] = pictures;
       await outside.attachToIssue(key, `${key}-${picture}`, await readFile(record.path(inBody(picture))));
+      pictures.shift();
+      publish.pictures = { attached: (publish.pictures?.attached ?? 0) + 1 };
+      await record.save();
     }
-    publish.pictures = { attached: pictures.length };
   } catch (error) {
     publish.pictures = { problem: `The screenshots are not all on the issue (${oneLine(error.message)}). `
       + `Add them yourself, from ${record.path("shots")}` };

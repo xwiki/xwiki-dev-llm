@@ -86,7 +86,7 @@ export async function openPullRequests(key, repository, runner = run) {
   return JSON.parse(stdout.toString())
     .filter(({ title, body, headRefName }) => named.test(`${title}\n${body}\n${headRefName}`))
     .map(({ url, title, headRefName }) =>
-      ({ url, elsewhere: anyIssue.test(title) && !named.test(`${title}\n${headRefName}`) }));
+      ({ url, branch: headRefName, elsewhere: anyIssue.test(title) && !named.test(`${title}\n${headRefName}`) }));
 }
 
 /** Why the factory cannot take the issue, from facts alone; undefined when nothing stands in the way. */
