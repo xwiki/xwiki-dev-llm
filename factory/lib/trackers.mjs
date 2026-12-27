@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { openTitles } from "./care.mjs";
 import { openIssues } from "./intake.mjs";
+import { readLikely } from "./known-issues.mjs";
 import {
   attachToIssue, correctIssue, createIssue, createVersion, readClosing, readProject, wasReopened, whoAmI,
 } from "./issue-fields.mjs";
@@ -13,7 +14,8 @@ import { stageRules } from "./writing.mjs";
 const JIRA = { name: "JIRA", token: "JIRA_API_TOKEN", userFile: "jira-user", syntax: "JIRA's syntax",
   linksPullRequests: true,
   versions: (project) => `https://jira.xwiki.org/projects/${project}`, readIssue, readProject, readClosing,
-  openIssues, openTitles, createIssue, createVersion, attachToIssue, correctIssue, whoAmI, wasReopened };
+  openIssues, openTitles, createIssue, createVersion, attachToIssue, correctIssue, whoAmI, wasReopened,
+  readLikely };
 const OPENPROJECT = { name: "OpenProject", token: "OPENPROJECT_API_TOKEN", userFile: "openproject-user",
   syntax: "Markdown", versions: () => "https://op.xwiki.org/projects", ...openProject };
 /** The addresses of an issue, without its key. */

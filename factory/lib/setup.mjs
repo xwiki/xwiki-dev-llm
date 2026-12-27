@@ -73,6 +73,14 @@ async function claude(runner) {
     + "The real token stays on this machine.", "sbx rm claude-login"] };
 }
 
+/** The session that looks for an issue that says the same is the only one on this machine: it has no tool. */
+async function localClaude(runner) {
+  return { name: "Claude on this machine", optional: true,
+    ok: await ask(runner, "claude", ["auth", "status"]) !== undefined,
+    detail: "`claude` is missing or not logged in, and the factory needs it to look for an issue that says the same "
+      + "before you create one", todo: ["claude auth login"] };
+}
+
 async function github(runner) {
   const version = /gh version (\d+)\.(\d+)/.exec(await ask(runner, "gh", ["--version"]) ?? "")?.slice(1).map(Number);
   const recent = version && (version[0] > GH[0] || (version[0] === GH[0] && version[1] >= GH[1]));
@@ -93,14 +101,14 @@ export async function checkSetup({ runner = run, env = process.env, memory = tot
   const boxes = await sandboxes(runner);
   // Nothing can be asked to one that does not work: the rest of the list comes once it does.
   const works = boxes.every(({ ok }) => ok);
-  const [open, login, git, docker] = await Promise.all([works ? closed(runner) : [],
-    works ? claude(runner).then((one) => [one]) : [], github(runner),
+  const [open, login, local, git, docker] = await Promise.all([works ? closed(runner) : [],
+    works ? claude(runner).then((one) => [one]) : [], localClaude(runner), github(runner),
     ask(runner, "docker", ["info", "--format", "{{.ServerVersion}}"])]);
   const template = await templateName();
   const saved = works && await hasTemplate(template, runner).catch(() => undefined);
   const gigabytes = Math.round(memory / 1024 ** 3);
   return [
-    ...boxes, ...open, ...login, ...git,
+    ...boxes, ...open, ...login, local, ...git,
     { name: "Docker", ok: docker !== undefined, detail: "it does not answer, and the functional tests take their "
       + "images from it", todo: ["Start Docker, or install it: https://docs.docker.com/get-docker/"] },
     { name: "Memory", ok: gigabytes >= MEMORY_GB, optional: true,

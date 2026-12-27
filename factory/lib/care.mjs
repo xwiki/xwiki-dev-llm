@@ -148,6 +148,9 @@ export async function careRun({ root, config, key, kind }, outside) {
           file: "check", schema: CARE_CHECK, prompt: `${await rules("care-check")}\n${asData(numbered)}`,
           problemWith: (found) => problemWithChecks(found, numbered.length) }, outside));
         care.findings = numbered.map((one) => withCheck(one, checks.find(({ number }) => number === one.number)));
+        for (const finding of care.findings.filter(({ check }) => check.verdict !== "refuted")) {
+          finding.reported = await outside.alreadyReported(key, finding.issue, config.known);
+        }
       }
       care.ended = new Date(outside.now()).toISOString();
     } catch (error) {

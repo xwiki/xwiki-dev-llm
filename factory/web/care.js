@@ -43,7 +43,7 @@ export function drawCare(root, { kinds, projects, caring, problem, tokens, done 
   };
 
   /** What the operator can do with a finding, or what they did. */
-  const decide = ({ started, kind, key }, { number, issue, issueKey, noPicture, dropped, security }) => {
+  const decide = ({ started, kind, key }, { number, issue, issueKey, noPicture, dropped, security, reported }) => {
     if (issueKey) {
       return [el("p", ["Its issue: ", link(issueKey),
         noPicture ? `. The picture could not be added: ${noPicture}` : ""])];
@@ -68,9 +68,10 @@ export function drawCare(root, { kinds, projects, caring, problem, tokens, done 
     const of = { started, number };
     const create = (more) => ask("care-file", { ...of, title: title.value, description: text.value, ...more });
     return [
+      reported && el("p", reported),
       titleLabel, title, textLabel, text,
       security && el("p", "It may be a vulnerability, so the factory does not create its issue, which everyone could "
-        + "read: create it yourself, as a restricted one."),
+        + "read: create it yourself, as a restricted one, unless it is reported already."),
       !security && missing && el("p", `The factory cannot create the issue, as ${missing} is not set where you `
         + "started it."),
       canCreate && !canFix && el("p", "The factory only fixes bugs and writes tests so far: this one is for you once "

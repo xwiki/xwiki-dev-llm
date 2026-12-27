@@ -10,7 +10,7 @@ const READY = {
   "sbx settings": JSON.stringify(Object.entries(REQUIRED_SETTINGS).map(([key, value]) => ({ key, value }))),
   "sbx policy": JSON.stringify({ rules: [] }), "sbx secret": "anthropic\n",
   "sbx template": JSON.stringify([{ repository, tag }]),
-  "gh --version": "gh version 2.103.3 (2026-10-26)", "gh auth": "", "docker info": "29.9.3",
+  "gh --version": "gh version 2.103.3 (2026-10-26)", "gh auth": "", "claude auth": "{}", "docker info": "29.9.3",
 };
 /** What a machine whose programs answer as `answers` lacks; one without an answer is not there. */
 const setup = (answers, options) => checkSetup({
@@ -27,8 +27,8 @@ test("a machine that has all can start, and one without Docker Sandboxes is told
   assert.deepEqual(missing(ready), []);
   assert.match(describeSetup(ready).at(-1), /can start/);
   const none = await setup({});
-  assert.deepEqual(missing(none), ["Docker Sandboxes", "GitHub's command line", "Docker"]);
-  assert.match(describeSetup(none).join("\n"), /`sbx` is missing\n {4}Install it: https:[^]*3 to do, from the top/);
+  assert.deepEqual(missing(none), ["Docker Sandboxes", "Claude on this machine", "GitHub's command line", "Docker"]);
+  assert.match(describeSetup(none).join("\n"), /`sbx` is missing\n {4}Install it: https:[^]*to do, from the top/);
 });
 
 test("each thing that is missing comes with what to do", async () => {

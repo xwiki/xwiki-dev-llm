@@ -16,6 +16,7 @@ import {
   FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, openBranch, pickCommits,
   problemWithFollow, revertTexts, titleOf,
 } from "./follow-up.mjs";
+import { alreadyReported } from "./known-issues.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
 import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
@@ -198,7 +199,7 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, ...trackers, openPullRequests, prepare,
   checkout: inClone(checkout),
-  readyTemplate, findRepository, foundRepositories, loadTrackers: () => loadTrackers(factoryRoot()),
+  readyTemplate, findRepository, foundRepositories, alreadyReported, loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, problemWithNames, checkNewTests, comparePatches,
@@ -541,7 +542,8 @@ async function fix({ term, record, config }, outside) {
     const raised = onlyTests(data) ? undefined : raisedRisk({ changes, answer, allowed });
     if (raised) {
       const cannot = notTaken(raised.kinds);
-      return cannot ? { stop: `${cannot} ${raised.why}` } : replan(raised);
+      if (!cannot) return replan(raised);
+      return { stop: `${cannot} ${raised.why}`, vulnerability: raised.kinds.includes("security") && raised.why };
     }
     if (answer.outcome === "cannot") {
       return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
@@ -851,6 +853,10 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     term.say();
     term.title(`${data.key}  ${label} stopped`);
     term.block(result.stopped);
+    if (result.vulnerability) {
+      term.block(await outside.alreadyReported(data.key.split("-")[0],
+        { title: result.vulnerability, description: "" }, config.known, { except: data.key }));
+    }
     term.say(`\n  Run the same command to start it again. Its files:\n  ${record.folder}`);
   }
   return !result.stopped;
@@ -1494,7 +1500,7 @@ async function repair({ term, record, config }, outside) {
       await showFix(term, record, data.stages.fix.result);
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
         discuss: (said) => discuss({ term, record, config }, said, outside),
-        create: () => createProposed({ term, record }, outside) }, outside);
+        create: () => createProposed({ term, record, config }, outside) }, outside);
     }
     // A fix that the comments did not change has nothing to send but its replies.
     if (decision === "approved" && hash(await readFile(record.path("fix.patch"))) === data.publish?.sent) {

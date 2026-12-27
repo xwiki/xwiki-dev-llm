@@ -143,7 +143,7 @@ export async function stageSession(
       count(outside.now() - checkStart);
       if (checked?.problem) failed(checked.problem);
       await record.save();
-      if (checked?.stop) return { stopped: checked.stop };
+      if (checked?.stop) return { stopped: checked.stop, vulnerability: checked.vulnerability };
       if (!checked?.problem) {
         await keep?.({ id: session.id, costUsd: spentUsd });
         return { answer, checked };

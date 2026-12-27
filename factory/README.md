@@ -154,6 +154,8 @@ What to expect:
 
 A second session does each proof again and tries to refute it. You then read what is left, at most five: have its issue created in JIRA, after you correct its text if needed, and fixed as any other when it is a bug or a missing test, or drop it and say why, so that it does not come back. What may be a vulnerability is only shown to you: its issue must be restricted, so you create it yourself. A search starts only when you ask, and waits for the issues under way. The next one starts with what the last one could not look at. `care` in `config.json` holds the models and the limits.
 
+Before the factory proposes an issue, here or in a discussion, or stops at what may be a vulnerability, it looks for one that says the same, in JIRA or OpenProject. It reads the issues of the project with your token, closed and restricted ones included, and has a Claude session without any tool compare them: a session that can only answer cannot send a restricted issue anywhere. What it finds is shown to you, and given to no other session.
+
 ## Whether it is worth it
 
 The board only has the issues under way. One that ends is under *Just ended*, with why, until you open it or dismiss it. *Past issues*, a link at the top of the board, has a table of all of them, merged or not, which you can filter and search: the result and why, your time, the cost and the date. Click one for its page, which also lists the earlier runs on it, and *What failed in the sessions*: work that did not pass a check, sites that were closed, web requests that were refused, commands that are missing, and what the sessions say that they worked around. A script finds these in the files of the run, without Claude. Above the table are the numbers of every run of this machine, those that were set aside included. What became of each merged fix is read when you open that page: whether CI was red, and whether the issue was opened again or the fix reverted. Your time is that of a page that asks something, or of the diff viewer, while you look at it. A usual fix should take less than five minutes of it. How long a fix waited for your answers is apart: from the moment a question is asked to its answer.
@@ -185,7 +187,7 @@ The factory never opens such a pull request without your click. The project's [A
 
 ## The sandbox
 
-An agent working on an issue reads text that anyone can write, so it never runs directly on your machine. Each stage gets a virtual machine of its own, made by [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`):
+An agent working on an issue reads text that anyone can write, so it never runs directly on your machine. The one exception has no tool at all: the short session that compares a problem with the existing issues, which can only answer you. Each stage gets a virtual machine of its own, made by [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`):
 
 - **No shared folder.** Commits go in as a git bundle. A patch comes out, and is refused when it touches a symbolic link or a submodule.
 - **Network closed by default.** The Maven repositories, `nexus.xwiki.org` included, and Claude's message calls are open. Any other site can be read over https but not written to: a public repository of GitHub can be cloned, and nothing can be pushed. This machine and its local network are closed. The rest of your Claude account and your claude.ai connectors are not reachable.
@@ -215,6 +217,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 
 | File | Holds |
 |---|---|
+| `lib/known-issues.mjs`, `stages/known.md` | The issues that already say the same, before one is proposed |
 | `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in an extension |
 | `lib/knowledge.mjs`, `stages/learn-knowledge.md` | A missing rule, proposed for the knowledge base |
 | `lib/only-tests.mjs`, `stages/only-tests.md` | An issue that asks for a missing test |

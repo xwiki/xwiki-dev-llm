@@ -56,6 +56,7 @@ function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = t
       return `${project}-50`;
     },
     attachToIssue: async (...what) => seen.attached.push(what),
+    alreadyReported: async (project, { title }) => `${project} has ${title} already`,
   };
 }
 const go = (outside, kind = "tests") => careRun({ root, config, key: "BLOG", kind }, outside);
@@ -69,6 +70,8 @@ test("what a session finds is checked by another one, and both are kept", async 
   assert.match(outside.seen.asked[0].prompt, /tests that miss errors[^]*BLOG-9: Known already/);
   // The second one does not go on with the first.
   assert.equal(outside.seen.asked[1].resume, undefined);
+  // Only what the operator reads is searched.
+  assert.deepEqual(care.findings.map(({ reported }) => reported), ["BLOG has One already", undefined]);
   assert.deepEqual(await readCare(root), [care]);
   assert.equal(existsSync(join(root, "care", "2026-12-26T10-00-00-000Z", "checkout")), false);
 });
