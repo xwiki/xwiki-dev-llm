@@ -177,7 +177,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       : name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
     readChanges: async (folder, base, patch) => patch.length === 0 ? [] :
-      [...NEW_TEST, change("a/src/main/java/A.java", "M", { id: code(`${patch}`) })],
+      [...NEW_TEST, change(`${patch}` === "a build script" ? "a/src/node/build.txt" : "a/src/main/java/A.java", "M",
+        { id: code(`${patch}`) })],
     sendPatch: async (name, patch) => {
       assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|publish|respond|follow)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
@@ -692,6 +693,13 @@ test("a fix that no page shows is only tried by hand", async () => {
   const broken = await looked(["one"], [], { ...given(), tries: [], broken: ["No XWiki"] });
   assert.deepEqual([broken.code, saved().stages.try.result.failed, saved().look], [3, "No XWiki",
     ["It could not be tried in a running XWiki."]]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // The next fix has nothing to try: what failed was about the earlier one.
+  const inBuild = await looked(["one", "a build script"], [], { sessions: given().sessions,
+    fixes: [java, [...NEW_TEST, change("a/src/node/build.txt", "M")]], tries: [], broken: ["No XWiki"],
+    reviews: ["s", "Do it in the build", "q"] });
+  assert.deepEqual([inBuild.seen.sites, saved().stages.try, saved().look],
+    [["one"], undefined, []]);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   // Without that stage, no XWiki is started.
   assert.deepEqual((await looked(["one"], [], given())).seen.sites, []);
