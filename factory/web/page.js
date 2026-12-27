@@ -250,7 +250,7 @@ await loadTrackers();
     const missing = skipped.length > 0 ? `, ${skipped.length} not checked (${skipped.join(", ")})` : "";
     return state.covered.length > 0 && folded(
       `${missing ? "" : "✓ "}Reviewed by another session: ${count(state.covered.length, "point")}${missing}`,
-    el("div", [el("table", state.covered.map(row))], "picture"));
+      el("div", [el("table", state.covered.map(row))], "picture"));
   }
 
   /** The evidence for the decision, a line each; `notRun` are the functional tests that could not run. */
@@ -264,9 +264,9 @@ await loadTrackers();
       folded(`${notRun.length > 0 ? "" : "✓ "}Built and tested${
         proven.length > 0 ? `: ${count(proven.length, "test")} ${red}` : ""}${
         notRun.length > 0 ? `, ${count(notRun.length, "functional test")} could not run` : ""}`,
-      list([...proven, ...checks])),
+        list([...proven, ...checks])),
       nothing && !seen() && !all && el("p", `No screenshot. ${nothing}`),
-      all && folded(summary, nothing && el("p", `No screenshot. ${nothing}`), ...all),
+      all && folded(summary, nothing && !seen() && el("p", `No screenshot. ${nothing}`), ...all),
       ...wrong, test?.failed && el("p", `It could not be tried in XWiki. ${test.failed}`), covered(), ...findings());
   }
 
