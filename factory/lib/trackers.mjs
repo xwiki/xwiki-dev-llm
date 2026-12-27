@@ -1,7 +1,7 @@
 // Where the issues of each project are: in XWiki's JIRA, or in its OpenProject. The key of an issue tells which.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { openTitles } from "./care.mjs";
+import { openTitles, titlesAbout } from "./care.mjs";
 import { openIssues } from "./intake.mjs";
 import { readLikely } from "./known-issues.mjs";
 import {
@@ -14,7 +14,7 @@ import { stageRules } from "./writing.mjs";
 const JIRA = { name: "JIRA", token: "JIRA_API_TOKEN", userFile: "jira-user", syntax: "JIRA's syntax",
   linksPullRequests: true,
   versions: (project) => `https://jira.xwiki.org/projects/${project}`, readIssue, readProject, readClosing,
-  openIssues, openTitles, createIssue, createVersion, attachToIssue, correctIssue, whoAmI, wasReopened,
+  openIssues, openTitles, titlesAbout, createIssue, createVersion, attachToIssue, correctIssue, whoAmI, wasReopened,
   readLikely };
 const OPENPROJECT = { name: "OpenProject", token: "OPENPROJECT_API_TOKEN", userFile: "openproject-user",
   syntax: "Markdown", versions: () => "https://op.xwiki.org/projects", ...openProject };
@@ -60,7 +60,7 @@ const inTracker = (name) => async (key, ...others) => trackerOf(key)[name](key, 
 /** What the factory does in the tracker of an issue. */
 export const trackers = {
   ...Object.fromEntries(["readIssue", "readProject", "readClosing", "createIssue", "createVersion", "attachToIssue",
-    "correctIssue", "openTitles", "wasReopened"].map((name) => [name, inTracker(name)])),
+    "correctIssue", "openTitles", "titlesAbout", "wasReopened"].map((name) => [name, inTracker(name)])),
   whoAmI: (key) => trackerOf(key).whoAmI(),
   canCorrect: (key) => Boolean(process.env[trackerOf(key).token]),
   /** The open issues of all the `projects`, those of JIRA first. One that does not answer does not hide the other's. */

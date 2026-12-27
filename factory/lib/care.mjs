@@ -67,6 +67,8 @@ export const isPending = ({ ended, stopped }) => !ended && !stopped;
 async function closePending(root) {
   for (const care of (await readCare(root)).filter(isPending)) {
     care.stopped = "The factory was stopped before its end.";
+    // A session only tells its cost when it ends: that of the one that was cut is not counted.
+    care.cut = true;
     await rm(join(folderOf(root, nameOf(care)), "checkout"), { recursive: true, force: true });
     await save(root, nameOf(care), care);
   }
@@ -142,8 +144,9 @@ export async function careRun({ root, config, where, only, kind }, outside) {
     try {
       const url = await outside.checkout(repository, checkout);
       care.commit = await outside.commitOf(checkout);
-      const [project, issues] = await Promise.all(key
-        ? [outside.readProject(key), outside.openTitles(key)] : [NO_PROJECT, []]);
+      const project = key ? await outside.readProject(key) : NO_PROJECT;
+      const { titles, partial } = key ? await outside.titlesAbout(key, { part, components: project.components })
+        : { titles: [] };
       const last = known.find((one) => one.kind === kind && one.ended && (one.part ?? "") === part);
       const site = KINDS[kind].site && ((sandbox) => outside.startSites(sandbox, undefined, repository));
       const context = { costs: care, folder, checkout, url, hide: [], tools: TOOLS,
@@ -159,7 +162,7 @@ export async function careRun({ root, config, where, only, kind }, outside) {
         schema: careAnswer(limits.most),
         prompt: `${await rules("care")}\n${asData({ repository, project: key ? { key, ...project } : undefined,
           only: part || undefined, most: limits.most,
-          openIssues: issues, notLookedLastTime: last?.notLooked ?? [],
+          openIssues: titles, openIssuesPartial: partial || undefined, notLookedLastTime: last?.notLooked ?? [],
           known: known.flatMap(({ findings }) => findings)
             .map(({ title, check, dropped }) => ({ title, refuted: check?.verdict === "refuted", dropped })) })}`,
         problemWith: async (found, { name: sandbox }) => {
@@ -246,13 +249,63 @@ export async function carePicture(root, at, file) {
   return readFile(join(folderOf(root, nameOf(care)), "shots", file)).catch(() => undefined);
 }
 
+/** The most open issues that a session is given. */
+const MOST_TITLES = 300;
+
+/** The open issues of a project that pass `filter`, as `KEY: title`, the last ones first, and their `total`. */
+async function readTitles(project, filter, get) {
+  const more = filter && ` AND (${filter})`;
+  const jql = encodeURIComponent(`project = "${project}" AND resolution is EMPTY${more} ORDER BY created DESC`);
+  const response = await get(`https://jira.xwiki.org/rest/api/2/search?maxResults=${MOST_TITLES}&fields=summary&jql=${
+    jql}`, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`JIRA answered ${response.status} for the open issues of ${project}`);
+  const { total, issues } = await response.json();
+  return { total, titles: issues.map(({ key, fields }) => `${key}: ${fields.summary}`) };
+}
+
 /** The open issues of a project that everyone can read, as `KEY: title`, the last ones first. */
 export async function openTitles(project, get = fetch) {
-  const jql = encodeURIComponent(`project = "${project}" AND resolution is EMPTY ORDER BY created DESC`);
-  const response = await get(`https://jira.xwiki.org/rest/api/2/search?maxResults=300&fields=summary&jql=${jql}`,
-    { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`JIRA answered ${response.status} for the open issues of ${project}`);
-  return (await response.json()).issues.map(({ key, fields }) => `${key}: ${fields.summary}`);
+  return (await readTitles(project, "", get)).titles;
+}
+
+/** The words of a part written in plain English that name nothing. */
+const PLAIN = ["the", "and", "for", "module", "modules", "xwiki", "platform"];
+/**
+ * The words that name a part of a repository. The modules of a component have its name first, and are in its folder:
+ * the first word of the first one says which it is, and the others, such as `api` or `default`, are everywhere.
+ */
+export const wordsOf = (part) => [...new Set(part.toLowerCase().split(/[\s,]+/).flatMap((one) => {
+  const modules = one.split("/").map((name) => /^xwiki-[a-z]+-([a-z0-9]+)/.exec(name)?.[1]).filter(Boolean);
+  if (modules.length > 0) return modules.find((name) => name !== "core") ?? [];
+  return one.split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !PLAIN.includes(word));
+}))];
+
+/** The `components` of JIRA that these words name: `icon` is `Icon` and `Icon - Icon Themes`. */
+function componentsOf(words, components) {
+  const plain = (word) => word.replace(/s$/, "");
+  const named = words.map(plain);
+  return components.filter((component) => {
+    const own = component.split(" - ")[0].toLowerCase().split(/\s+/).map(plain);
+    return named.includes(own.join("")) || own.every((word) => named.includes(word));
+  });
+}
+
+/**
+ * The open issues of a project that a search in `part` must know, as openTitles() gives them: all of them when they
+ * are few, otherwise those whose component or title names the part, then those whose description does. `partial` says
+ * that the project has others.
+ */
+export async function titlesAbout(project, { part, components }, get = fetch) {
+  const { total, titles } = await readTitles(project, "", get);
+  const partial = total > titles.length;
+  const words = wordsOf(part);
+  if (!partial || words.length === 0) return { titles, partial };
+  const having = (field) => words.map((word) => `${field} ~ "${word}"`).join(" OR ");
+  const own = componentsOf(words, components).map((name) => JSON.stringify(name));
+  const inOwn = own.length > 0 ? `component in (${own.join(",")}) OR ` : "";
+  const near = await readTitles(project, `${inOwn}${having("summary")}`, get);
+  const far = near.titles.length < MOST_TITLES ? await readTitles(project, having("description"), get) : { titles: [] };
+  return { titles: [...new Set([...near.titles, ...far.titles])].slice(0, MOST_TITLES), partial };
 }
 
 /** The commit checked out in `checkout`. */
