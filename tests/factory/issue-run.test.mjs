@@ -227,6 +227,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.moved.push(onto);
       writeFileSync(proof, readFileSync(from));
     },
+    moveToMain: async () => {
+      seen.started = true;
+    },
     checkBase: async () => ({ base: "master", problem: conflicts.shift() ?? conflict }),
     sendPullRequest: async ({ bodyFile, checkout, pictures = [], ...sent }) => {
       seen.uploaded.push(...pictures.map((path) => path.replace(join(root, "runs", KEY), "")));
@@ -1310,6 +1313,32 @@ test("a JavaScript test that fails is only blamed on the fix when it passes with
   assert.match(seen.prompts[3], /does not pass:[^]*JavaScript tests fail/);
   assert.deepEqual(seen.scripts, Array(2).fill([".", "web"]));
   assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["old.test.ts > a"]]);
+});
+
+test("what fails on an older commit of a large repository is checked on the main branch before it is blamed", async () => {
+  const stale = { problem: "Require upper bound dependencies", checks: [], log: "" };
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const file = (name) => readFileSync(join(root, "runs", KEY, name), "utf8");
+  const { seen, go } = accepted({ config, marked: [], fixes: [FIX],
+    verdicts: [RED, RED], verified: [stale, GREEN] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.started);
+  assert.deepEqual([seen.moved, seen.verified.length], [["m2"], 2]);
+  assert.ok(!seen.prompts.some((prompt) => /upper bound/.test(prompt)));
+  assert.deepEqual([file("fix.patch"), file("reproduce.patch")], ["the fix on m2", "the new test"]);
+});
+
+test("a fix that fails on the main branch too goes back to its session, on the commit that it has", async () => {
+  const wrong = (problem) => ({ problem, checks: [], log: "" });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const { seen, go } = accepted({ config, marked: [], fixes: [FIX, FIX],
+    verified: [wrong("Require upper bound dependencies"), wrong("Tests fail: a.B#c"), GREEN] });
+  assert.equal(await go(), 0);
+  // The outside of the tests does not say which commit a sandbox has.
+  assert.deepEqual(seen.moved, ["m2", undefined]);
+  assert.match(seen.prompts[3], /Tests fail: a\.B#c/);
+  assert.doesNotMatch(seen.prompts[3], /upper bound/);
+  assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the fix");
 });
 
 test("a functional test that fails is only blamed on the fix when it passes without it", async () => {

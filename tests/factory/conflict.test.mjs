@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { mergeIntoMain, moveOnto, stillMarked } from "../../factory/lib/conflict.mjs";
+import { mergeIntoMain, moveOnto, moveToMain, stillMarked } from "../../factory/lib/conflict.mjs";
 import { makeCommit } from "../../factory/lib/publish.mjs";
 import { openCopy } from "../../factory/lib/review.mjs";
 import { readChanges } from "../../factory/lib/sandbox.mjs";
@@ -69,6 +69,12 @@ test("the fix moves to the main branch with its conflicts marked, and its commit
   // The next one is on top of it, as usual.
   const third = await makeCommit({ checkout, fix: patchOf({ "a.txt": "more\n" }), message: "x", parent: second });
   assert.equal(git(checkout, "show", "-s", "--format=%P", third), second);
+});
+
+test("a checkout without any work goes to the tip of the main branch", async () => {
+  const tip = push({ "a.txt": "theirs\n" });
+  await moveToMain(checkout);
+  assert.deepEqual([git(checkout, "rev-parse", "HEAD"), git(checkout, "status", "--short")], [tip, ""]);
 });
 
 test("what git can merge alone has no conflict", async () => {

@@ -11,7 +11,7 @@ import { CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithWork } f
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
-import { conflictItem, conflictText, mergeIntoMain, moveOnto, stillMarked } from "./conflict.mjs";
+import { conflictItem, conflictText, mergeIntoMain, moveOnto, moveToMain, stillMarked } from "./conflict.mjs";
 import {
   FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, openBranch, pickCommits,
   problemWithFollow, revertTexts, titleOf,
@@ -211,7 +211,7 @@ export const world = {
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
-  mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto),
+  mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain,
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
@@ -406,6 +406,8 @@ async function reproduce({ term, record, config }, outside) {
   const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const folder = record.path("checkout");
   const url = await outside.checkout(data.repository, folder);
+  // The Triage can be days old.
+  await outside.moveToMain(folder);
   term.step(`${data.key}  ${oneLine(data.title)}\nReproduce: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-reproduce`;
   const forTests = onlyTests(data);
@@ -564,6 +566,41 @@ async function fix({ term, record, config }, outside) {
     proven = files;
     return undefined;
   };
+  /**
+   * Checks the fix on the main branch as it is now, when it changed since: the rest of a large repository comes from
+   * the snapshots of that branch, which an older commit may not build with. The fix moves there when it passes.
+   * Resolves to `{ onto, result }`, or to undefined when there is nothing newer, or a conflict.
+   */
+  const checkOnMain = async ({ base, patch, changes, guards = [], round, verify }) => {
+    const proofFile = record.path("reproduce.patch");
+    const before = record.path("reproduce-before.patch");
+    const after = record.path("reproduce-main.patch");
+    const reviewed = data.reviewer?.last && record.path(data.reviewer.last);
+    const patches = [patch, await readFile(proofFile), ...reviewed ? [await readFile(reviewed)] : []];
+    const { onto, files, patches: [onMain, proofOnMain, reviewedOnMain] } =
+      await outside.mergeIntoMain({ checkout: folder, patches });
+    if (onto === base || files.length > 0) return undefined;
+    term.step("Fix: the main branch changed since, checking the fix there before anything is corrected…");
+    const { knownRed } = data;
+    delete data.knownRed;
+    await writeFile(before, patches[1]);
+    await writeFile(after, proofOnMain);
+    await outside.moveOnto({ checkout: folder, onto, from: after, proof: proofFile });
+    moved = true;
+    const result = await verify(onMain);
+    const wrong = result.problem || result.stop ? result
+      : await proveAgain({ base: onto, patch: onMain, changes, guards, round: `${round}-main` });
+    if (wrong) {
+      // The session goes on from the commit that it has.
+      await outside.moveOnto({ checkout: folder, onto: base, from: before, proof: proofFile });
+      moved = false;
+      data.knownRed = knownRed;
+      return { onto: base, result: wrong };
+    }
+    await writeFile(record.path("fix.patch"), onMain);
+    if (reviewed) await writeFile(reviewed, reviewedOnMain);
+    return { onto, result };
+  };
   const check = async (answer, { base, round }) => {
     const allowed = data.plan?.approved?.kinds;
     const replan = (risk) => {
@@ -599,12 +636,19 @@ async function fix({ term, record, config }, outside) {
       proven: reproduced.tests, guards: answer.guards }, outside);
     if (without.problem) return without;
     // Those that passed on the same code, but for the unit tests, have nothing new to say.
-    const of = hash(JSON.stringify([base, answer.functionalTests, functionalContent(changes)]));
+    const contentOn = (commit) => hash(JSON.stringify([commit, answer.functionalTests, functionalContent(changes)]));
+    let of = contentOn(base);
     const known = data.functional?.of === of;
-    const functionalTests = known ? [] : answer.functionalTests;
-    const result = await verifyChange({ term, record, config, folder, url, patch, changes,
-      logName: `fix-check-${round}.log`, modules: modulesOf(changes, poms(folder, changes), alone),
-      proofTests: reproduced.tests, functionalTests }, outside);
+    const verify = (what, logName, functionalTests) => verifyChange({ term, record, config, folder, url, patch: what,
+      changes, logName, modules: modulesOf(changes, poms(folder, changes), alone), proofTests: reproduced.tests,
+      functionalTests }, outside);
+    let result = await verify(patch, `fix-check-${round}.log`, known ? [] : answer.functionalTests);
+    const newer = result.problem && alone && await checkOnMain({ base, patch, changes, round, guards: answer.guards,
+      verify: (what) => verify(what, `fix-check-${round}-main.log`, answer.functionalTests) });
+    if (newer) {
+      ({ result } = newer);
+      of = contentOn(newer.onto);
+    }
     if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
     const texts = onlyTests(data) ? [] : renderingTests(changes, proven);
     const unproven = texts.length > 0 && `Not checked without the fix, so they may not test it: ${texts.join(", ")}.`;
