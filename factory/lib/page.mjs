@@ -28,6 +28,7 @@ const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/j
   "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
   "compare.js": ["compare.js", "text/javascript"], "diff.js": ["diff.js", "text/javascript"],
+  "tone.js": ["tone.js", "text/javascript"],
   "page.css": ["page.css", "text/css"],
   // The page and the factory must agree on what a test is.
   "paths.mjs": ["../lib/paths.mjs", "text/javascript"] };
