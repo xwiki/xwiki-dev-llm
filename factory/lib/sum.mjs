@@ -8,7 +8,7 @@ import { asData, stageRules } from "./writing.mjs";
 const line = upTo(240);
 
 export const SUM_ANSWER = object({
-  effect: upTo(400), change: upTo(300), watchOut: list(line, 3), notChecked: list(line, 3),
+  effect: upTo(400), change: upTo(450), watchOut: list(line, 3), notChecked: list(line, 3),
   corrected: list(object({ said: line, why: line }), 6),
 });
 
