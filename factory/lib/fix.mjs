@@ -45,8 +45,9 @@ export function fixDetails(answer, checks) {
 
 /** For the session that wrote the fix: it knows everything else. */
 export const correctPrompt = (review) => "The fix goes back to you. Your files hold it, with what the operator changed "
-  + "in it, if anything. The rules of the Fix stage still hold, those about a review first. Answer in `fix`, with "
-  + `every field, for the fix as a whole. What to act on:\n\n${reviewPrompt(review)}\n`;
+  + `in it, if anything.${review.onto ? " The main branch changed since: they are those of its tip, with your fix "
+    + "merged into them." : ""} ` + "The rules of the Fix stage still hold, those about a review first. Answer in "
+  + `\`fix\`, with every field, for the fix as a whole. What to act on:\n\n${reviewPrompt(review)}\n`;
 
 /**
  * `review` is what is asked after a reading of an earlier fix, which is then in the session's files, and `browser`

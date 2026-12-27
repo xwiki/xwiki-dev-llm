@@ -240,8 +240,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.picks.push([revert, ...commits]);
       return { patch: Buffer.from("picked"), files: [], said: "", ...picked.shift() };
     },
-    mergeIntoMain: async ({ patches: [fix, proof] }) => ({ onto: "m2", files: marked, said: "CONFLICT (content)",
-      patches: [Buffer.from(`${fix} on m2`), Buffer.from(`${proof} on m2`)] }),
+    mergeIntoMain: async ({ patches }) => ({ onto: "m2", files: marked, said: "CONFLICT (content)",
+      patches: patches.map((patch) => Buffer.from(`${patch} on m2`)) }),
     moveOnto: async ({ onto, from, proof }) => {
       seen.moved.push(onto);
       writeFileSync(proof, readFileSync(from));
@@ -1514,6 +1514,28 @@ test("what fails on an older commit is checked on the main branch of a large rep
   assert.deepEqual([seen.moved, seen.verified.length], [["m2"], 2]);
   assert.ok(!seen.prompts.some((prompt) => /upper bound/.test(prompt)));
   assert.deepEqual([file("fix.patch"), file("reproduce.patch")], ["the fix on m2", "the new test"]);
+});
+
+test("a fix of a large repository that goes back starts from the main branch as it is now", async () => {
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const file = (name) => readFileSync(join(root, "runs", KEY, name), "utf8");
+  const back = async (marked) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen, go } = accepted({ config, marked, fixes: [FIX, FIX], verdicts: [RED, RED],
+      verified: [GREEN, GREEN], reviews: ["s", "Say it better", "q"] });
+    await go();
+    return seen;
+  };
+  const seen = await back([]);
+  assert.deepEqual(seen.moved, ["m2"]);
+  assert.match(seen.prompts[3], /they are those of its tip[^]*Say it better/);
+  assert.deepEqual([file(saved().review.sentPatch), file(saved().review.operatorPatch)], ["the fix on m2", "the fix"]);
+  // The proof is made again there: the code without the fix changed.
+  assert.equal(file("reproduce.patch"), "the new test");
+  // A conflict is solved before the pull request, as it may be gone by then.
+  const stays = await back(["a.xml"]);
+  assert.deepEqual(stays.moved, []);
+  assert.doesNotMatch(stays.prompts[3], /those of its tip/);
 });
 
 test("a fix that fails on the main branch too goes back to its session, on the commit that it has", async () => {
