@@ -90,6 +90,48 @@ test("a test class that only gets more tests is told from one whose older tests 
   assert.equal(await grows(type(...one, "", ...three)), false);
 });
 
+test("JavaScript tests that are only added are told from a change that can reach the older ones", async () => {
+  const path = "a/src/one.test.js";
+  const it = (name, ...body) => [`  it("${name}", async () => {`, ...body.map((line) => `    ${line}`), "  });"];
+  const group = (name, ...lines) => [`describe("${name}", () => {`, ...lines, "});"];
+  const file = (...lines) => `${['import { a } from "a";', "", ...lines].join("\n")}\n`;
+  const [one, two] = [it("one", "expect(a()).toBe(1);"), it("two", "await a();", "expect(a()).toBe(2);")];
+  const write = (text) => {
+    mkdirSync(join(checkout, "a/src"), { recursive: true });
+    writeFileSync(join(checkout, path), text);
+  };
+  write(file(...group("A", ...one, "", ...two)));
+  git(checkout, "add", path);
+  git(checkout, "commit", "-qm", "script test");
+  const grows = async (text) => {
+    write(text);
+    const patch = git(checkout, "diff", "--", path);
+    git(checkout, "checkout", "-q", "--", path);
+    return (await readChanges(checkout, "HEAD", patch))[0].grows ?? false;
+  };
+  const three = it("three", "expect(a()).toBe(3);");
+  const setUp = ["  beforeEach(() => {", "    a();", "  });", ""];
+  assert.equal(await grows(file(...group("A", ...one, "", ...three, "", ...two))), true);
+  assert.equal(await grows(file('import { b } from "b";', ...group("A", ...one, "", ...two), "",
+    "// Why.", ...group("B", ...setUp, ...three))), true);
+  assert.equal(await grows(file(...group("A", ...one, "", ...two, '  it("short", () => expect(a()).toBe(3));'))), true);
+  // What runs before the older tests, in place of what they use, or instead of them.
+  assert.equal(await grows(file(...group("A", ...setUp, ...one, "", ...two))), false);
+  assert.equal(await grows(file('vi.mock("a");', ...group("A", ...one, "", ...two))), false);
+  assert.equal(await grows(file(...group("A", ...one, "", ...two), ...group("B", '  vi.mock("a");', ...three))), false);
+  for (const alone of ["it.only", "it.concurrent.only", "fit"]) {
+    const only = three.map((line) => line.replace("it(", `${alone}(`));
+    assert.equal(await grows(file(...group("A", ...one, "", ...two, "", ...only))), false);
+    assert.equal(await grows(file(...group("A", ...one, "", ...two), "", ...group("B", ...only))), false, alone);
+  }
+  assert.equal(await grows(file(...group("A", ...one, "", ...two), "",
+    ...group("B", "  beforeAll(() => {", "    vi.useFakeTimers();", "  });", ...three))), false);
+  // An older test that does more, that expects something else, or that is gone.
+  assert.equal(await grows(file(...group("A", ...it("one", "expect(a()).toBe(1);", "a();"), "", ...two))), false);
+  assert.equal(await grows(file(...group("A", ...it("one", "expect(a()).toBe(4);"), "", ...two))), false);
+  assert.equal(await grows(file(...group("A", ...one, "", ...three))), false);
+});
+
 test("the next fix replaces the copy in place, and work that was not sent is kept", async () => {
   await open();
   writeFileSync(join(folder, "Page.xml"), "sent\n");
