@@ -5,7 +5,7 @@ import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
 import { NEEDS_ACCESS, object, text } from "./schema.mjs";
-import { BACKGROUND, PICTURE, REPLY, asData, brief, stageRules } from "./writing.mjs";
+import { BACKGROUND, CREDIT, PICTURE, REPLY, asData, brief, stageRules } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "assignee", "priority", "versions",
@@ -121,6 +121,13 @@ export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, clos
 /** What to know of the forum before accepting; undefined when no proposal is recommended. The operator judges. */
 export const proposalAdvice = ({ recommended, why, link }) => recommended
   ? `A proposal on the forum is recommended before this change. ${why} ${link}`.trim() : undefined;
+
+/** What the operator asks in the discussion with one click, when a proposal is recommended and there is none yet. */
+export const PREPARE_PROPOSAL = "Prepare the proposal for the forum. Show me the designs to choose from, next to what "
+  + "users get today, with a mockup of each when they would see the change. Say what each one costs, in performance, "
+  + "in compatibility and in work, and which one you recommend. Then give the text to post for that one in a code "
+  + "block, with its title and its tag, as the `xwiki-forum` skill says: I post it myself. End it with the line "
+  + `"${CREDIT}" If I prefer another design, I will tell you, and you change the text.`;
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
 export function triageDetails({ stillApplies, agreement, failingCheck, tier }, fields) {

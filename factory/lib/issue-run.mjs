@@ -78,7 +78,7 @@ import {
 } from "./issue-fields.mjs";
 import { earlierFiles, folderOf, keepFiles, sendFiles, takeFiles } from "./made.mjs";
 import {
-  TRIAGE_ANSWER, openPullRequests, proposalAdvice, refusalFromAnswer, refusalFromFacts,
+  PREPARE_PROPOSAL, TRIAGE_ANSWER, openPullRequests, proposalAdvice, refusalFromAnswer, refusalFromFacts,
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
@@ -774,10 +774,13 @@ async function askTriage(term, record, { answer, fields }, talk) {
     headline: `The factory can take it. Risk: ${answer.tier.level}${
       isHigh(answer.tier) ? ", so you approve a plan before any code" : ""}. Spent: ${spent(record.data)}.`,
   });
-  const { key } = record.data;
+  const { key, triageTalk } = record.data;
+  const noProposal = answer.agreement.recommended && !answer.agreement.link
+    && !triageTalk?.said.some(({ text }) => text === PREPARE_PROPOSAL);
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
-      { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" }, ...ON_TRIAGE,
+      { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" },
+        ...noProposal ? { p: "prepare the proposal" } : {}, ...ON_TRIAGE,
         q: "decide later" }, { view: "triage", write: talk });
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer, fields)) {
@@ -988,6 +991,10 @@ async function decideOnce({ term, record, config, talk }, outside) {
   }
   if (!data.outcome) {
     const choice = await askTriage(term, record, result, talk);
+    if (choice === "p") {
+      talk.take(PREPARE_PROPOSAL);
+      return talk.choice;
+    }
     if (Object.hasOwn(ON_TRIAGE, choice)) return choice;
     if (choice === undefined || choice === "q") {
       if (!term.page) term.say("\nRun the same command when you want to answer.");

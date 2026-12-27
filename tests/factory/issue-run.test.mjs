@@ -441,6 +441,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         return typeof next === "function" ? next() : next;
       }
       seen.questions.push(title);
+      seen.offered = Object.keys(choices);
       return answers.shift();
     },
   };
@@ -1867,6 +1868,17 @@ test("a recommended proposal is shown to the operator, who may go on without", a
   assert.ok(seen.said.includes("Forum: A proposal on the forum is recommended before this change. It adds an API. "
     + "None found."));
   assert.equal(saved().outcome.state, "accepted");
+});
+
+test("a recommended proposal is prepared in the discussion with one click", async () => {
+  const agreement = { recommended: true, why: "It adds an API.", link: "" };
+  const { seen, go } = play({ answers: ["p", "q"], sessions: [{ answer: { ...DONE, agreement } },
+    { answer: { ...DONE, agreement, reply: "Here it is." } }] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /writes to you before they decide:\n\nPrepare the proposal for the forum\./);
+  assert.deepEqual(saved().triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
+  assert.equal(saved().outcome, undefined);
+  assert.ok(!seen.offered.includes("p"));
 });
 
 test("the operator can go back from the texts to the review", async () => {
