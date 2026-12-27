@@ -44,6 +44,7 @@ test("what the tester answers can be shown", () => {
   assert.match(problemWithTry({ checks, wrong: [wrong] }, {}), /no PNG picture/);
   assert.match(problemWithTry({ checks, wrong: [{ ...wrong, picture: "", steps: " " }] }, {}),
     /how to see this: It is cut/);
+  assert.match(problemWithTry({ checks, wrong: [] }, {}), /does not say what is wrong with this: The page\./);
   const { pattern } = TRY_ANSWER.properties.wrong.items.properties.picture;
   const longest = `tried-${"a".repeat(30)}.png`;
   assert.ok(new RegExp(pattern).test(longest) && PICTURE.test(longest));

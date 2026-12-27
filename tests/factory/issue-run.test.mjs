@@ -2073,6 +2073,16 @@ test("a test of the bug that no longer builds on the main branch goes back to th
     /On the main branch as it is now, the Reproduce test no longer proves the bug/.test(text)));
 });
 
+test("a test of the bug that needs another new file of the tests is proven with it", async () => {
+  const broken = { problem: "It does not compile.", failures: [], log: "" };
+  const helper = change("ui/src/test/java/a/Data.java", "A");
+  const { seen, go } = accepted({ conflicts: ["It no longer merges."], patches: ["the fix", "1"],
+    fixes: [FIX, [...FIX, helper]], verdicts: [RED, broken, RED], reviews: ["a", "a"], publishes: ["p", "p"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 3);
+  assert.ok(!seen.prompts.some((text) => /no longer proves the bug/.test(text)));
+});
+
 test("a conflict of the open pull request is solved without waiting for its checks", async () => {
   const { seen, go } = accepted({ conflicts: ["", "It no longer merges."], verdicts: [RED, RED],
     pulls: [{ conflict: true, checks: [{ ...JENKINS, state: "pending" }] }], patches: ["the fix", "solved"],

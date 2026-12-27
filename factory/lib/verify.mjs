@@ -238,6 +238,11 @@ export function addedTests(changes, proven) {
     && (isScriptTest(name) ? titleMatches(test.method, method) : method === test.method)));
 }
 
+/** The new files of `changes` that a test of XWiki Rendering reads as a test, without those of `proven`. */
+export const renderingTests = (changes, proven) => changes.filter(({ path, status }) => status === "A"
+  && /(^|\/)src\/test\/resources\/.*\.test$/.test(path) && !proven.some((file) => file.path === path))
+  .map(({ path }) => path);
+
 /** The classes of `proof` that hold older tests. Once corrected, these fail on the unfixed code too. */
 export const olderClasses = (proof) => proof.filter(({ status }) => status === "M")
   .map(({ path }) => isScriptTest(path) ? path
@@ -319,16 +324,16 @@ const describe = (result) => `${named(result)}: ${result.type} ${result.message}
 export const testOf = (text) => text.split(": ")[0];
 
 /**
- * What is wrong with a build where everything must pass; undefined when nothing is. One of `scripts` alone, the modules
- * made with Node.js, reports no test: it fails when one does.
+ * What is wrong with a build where everything must pass; undefined when nothing is. `mayBeSilent` is true when it can
+ * report no test, as one of modules made with Node.js alone, which fails when one of theirs does.
  */
-export function problemWithBuild({ code, reports, output, uncovered = [] }, wanted, scripts = false) {
+export function problemWithBuild({ code, reports, output, uncovered = [] }, wanted, mayBeSilent = false) {
   const red = reports.filter(failed);
   if (red.length > 0) {
     const cause = red.some(({ state }) => state === "error") && output.match(/^Caused by: .*$/gm)?.at(-1);
     return `Tests fail:\n${red.slice(0, 10).map(describe).join("\n")}${cause ? `\n${cause.slice(0, 1000)}` : ""}`;
   }
-  // A timeout is in no report, and does not stop a build that was told to go on.
+  // A timeout of Surefire is in no report, and does not stop a build that was told to go on.
   if (code !== 0 || javaFailures(output).length > 0) return `The build fails:\n${errorsOf(output)}`;
   if (uncovered.length > 0) {
     return `Too little is covered by tests:\n${uncovered.map(({ module, why }) => `${module}: ${why}`).join("\n")}`;
@@ -336,7 +341,7 @@ export function problemWithBuild({ code, reports, output, uncovered = [] }, want
   const passed = reports.filter(({ state }) => state === "passed");
   const absent = wanted.filter((test) => !passed.some((result) => isOf(test, result)));
   if (absent.length > 0) return `These did not run: ${absent.map(named).join(", ")}`;
-  return passed.length === 0 && !scripts ? "No test ran." : undefined;
+  return passed.length === 0 && !mayBeSilent ? "No test ran." : undefined;
 }
 
 /**
@@ -392,7 +397,8 @@ export function obstacleIn({ output, reports }) {
 
 /**
  * Builds in the sandbox `name` the `modules` that use the changed ones, which were built there before. Resolves to
- * `{ log, count, red, fails }`: how many tests passed, those that did not, and what else went wrong.
+ * `{ log, count, red, fails, broken }`: how many tests passed, those that did not, what else went wrong, and the
+ * modules that Maven says it is in.
  */
 export async function buildDependents(name, modules, runner = run) {
   const args = ["-Plegacy", "-fae", "-nsu", "-Dmaven.test.failure.ignore=true", ...only(modules, true)];
@@ -407,7 +413,9 @@ export async function buildDependents(name, modules, runner = run) {
     // judgeDependents() has the name of a test before the first ": ".
     red: [...red, ...scripts.map((one) => one.name).filter(isNamed)
       .map((one) => `${one.replaceAll(": ", " ")}: a JavaScript test`)],
-    fails: code === 0 && !unclear ? undefined : errorsOf(output) };
+    fails: code === 0 && !unclear ? undefined : errorsOf(output),
+    broken: [...output.matchAll(/^\[ERROR\] Failed to execute goal .* on project ([\w.-]+):/gm)]
+      .map(([, module]) => module) };
 }
 
 /**
@@ -417,13 +425,15 @@ export async function buildDependents(name, modules, runner = run) {
 export function judgeDependents(after, before) {
   const nameOf = (one) => one.split(": ")[0];
   const known = before.red.map(nameOf);
-  const broken = after.red.filter((one) => !known.includes(nameOf(one)));
-  if (broken.length > 0) {
+  const red = after.red.filter((one) => !known.includes(nameOf(one)));
+  if (red.length > 0) {
     return { problem: `Tests of modules that use what you changed pass without your change, and fail with it:\n${
-      broken.slice(0, 10).join("\n")}` };
+      red.slice(0, 10).join("\n")}` };
   }
-  if (after.fails && !before.fails) {
-    return { problem: `Modules that use what you changed no longer build:\n${after.fails}` };
+  const broken = (after.broken ?? []).filter((one) => !before.broken?.includes(one));
+  if (after.fails && (!before.fails || broken.length > 0)) {
+    return { problem: `Modules that use what you changed no longer build${
+      broken.length > 0 ? ` (${broken.join(", ")})` : ""}:\n${after.fails}` };
   }
   return { check: before.fails ? "Some modules that use it do not build in a sandbox without the change either."
     : `These tests of modules that use it fail without the change too: ${known.join(", ")}.` };
@@ -491,7 +501,8 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
  * in which case `used` has what buildDependents() says when something is wrong there. `red` are the functional tests
  * that fail and that the change did not touch: whether they are its fault is only known by a run without it. `scripts`
  * comes from scriptModules(): its packages are built first. When JavaScript tests fail that are not `knownRed`, to fail
- * without the change too, `redScripts` are their names. The functional tests of `knownRed` are left out.
+ * without the change too, `redScripts` are their names. The functional tests of `knownRed` are left out. Without
+ * `modules`, only functional tests changed, and the unit tests have nothing to say.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say, alone = false,
   testModules = [], dependents = { first: [], more: 0 }, scripts, knownRed = [] }, runner = run) {
@@ -514,10 +525,11 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
       return { problem: `The JavaScript packages do not build:\n${errorsOf(first.output)}`, log, checks, notRun };
     }
   }
-  say("Verify: build, unit tests and quality checks…");
+  if (modules.length > 0) say("Verify: build, unit tests and quality checks…");
   // A JavaScript test that fails would stop the build before the other checks and the modules that come next.
-  const unit = await build(["-Plegacy,quality", ...scripts?.packages.length > 0 || scripts?.only
-    ? ["-Dmaven.test.failure.ignore=true"] : [], ...target], "surefire");
+  const goesOn = scripts?.packages.length > 0 || scripts?.only ? ["-Dmaven.test.failure.ignore=true"] : [];
+  const unit = modules.length === 0 ? { code: 0, output: "", reports: [], unmeasured: [] }
+    : await build(["-Plegacy,quality", ...goesOn, ...target], "surefire");
   const failures = scriptFailures(unit.output);
   const redScripts = failures.map((one) => one.name);
   const added = failures.filter((one) => !knownRed.includes(one.name));
@@ -530,7 +542,9 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   }
   const unitProof = proofTests.filter((test) => !inBrowser(test) && !inScript(test));
   const scriptProof = proofTests.filter(inScript);
-  const problem = problemWithBuild(unit, unitProof, scripts?.only);
+  // A module whose bug shows in a browser can have no unit test.
+  const problem = problemWithBuild(unit, unitProof,
+    scripts?.only || modules.length === 0 || proofTests.some(inBrowser));
   if (problem) return { problem, log, checks, notRun };
   if (scriptProof.length > 0) {
     say("Verify: the JavaScript test of the bug…");
@@ -543,7 +557,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   const ran = scripts?.only ? `the ${redScripts.length > 0 ? "other " : ""}JavaScript tests`
     : `${unit.reports.length} unit tests`;
   const isNew = unitProof.length + scriptProof.length > 0;
-  checks.push(`Build, quality checks and ${ran} pass${isNew ? ", the new ones included" : ""}${
+  if (modules.length > 0) checks.push(`Build, quality checks and ${ran} pass${isNew ? ", the new ones included" : ""}${
     users && !alone ? `, with those of ${users}` : ""}.`);
   // The first line is not a test.
   const { stdout: left } = await execIn(name, 'tail -n +2 "$HOME/left-out" 2>/dev/null || true', {}, runner);

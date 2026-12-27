@@ -4,6 +4,18 @@ import { execIn } from "./sbx.mjs";
 import { isScriptTest } from "./paths.mjs";
 import { filedFailures, reportFiles, titleMatches } from "./scripts.mjs";
 
+/** How long a build may take. It is stopped in the sandbox, where it would otherwise go on without anyone. */
+const BUILD_MINUTES = 30;
+/** What `timeout` returns when it stopped the command. */
+const CUT = 124;
+/** What a command printed, with its end marked as errors when it was stopped after `minutes`. */
+export function cutOutput(code, printed, minutes) {
+  if (code !== CUT) return printed;
+  const end = printed.trimEnd().split("\n").slice(-30).map((line) => `[ERROR] ${line}`).join("\n");
+  return `${printed}\n[ERROR] It did not end within ${minutes} minutes, so it was stopped. A test may wait for `
+    + `something that never comes. Its last lines:\n${end}\n`;
+}
+
 /** A module's folder, which cannot be read as an option or as several modules. */
 export const MODULE = /^(?!-)[\w.-]+(\/[\w.-]+)*$/;
 
@@ -101,13 +113,13 @@ export async function maven(name, folder, args, reports, runner) {
       sed 's/^/Unmeasured: /' "$HOME/unmeasured" 2>/dev/null
       set -- "$@" -Djacoco.haltOnFailure=false
     fi
-    exec mvn clean install -B -ntp "$@"`,
-  { args: [folder, reports, ...args], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
+    exec timeout -k 30 ${BUILD_MINUTES}m mvn clean install -B -ntp "$@"`,
+  { args: [folder, reports, ...args], timeout: (BUILD_MINUTES + 2) * 60_000, watch: watcher(mavenReader()) }, runner);
   const found = await execIn(name, `
     cd "$1"
     find . -path "*/target/$2-reports/TEST-*.xml" -exec cat {} +`, { args: [folder, reports] }, runner);
   if (found.code !== 0) throw new Error(`The test reports could not be read: ${found.stderr.trim()}`);
-  const printed = stdout.toString();
+  const printed = cutOutput(code, stdout.toString(), BUILD_MINUTES);
   return { code, output: printed + filedFailures(await readScriptReports(name, printed, runner)),
     reports: readReports(found.stdout.toString()), ...readCoverage(printed) };
 }

@@ -43,6 +43,10 @@ export const picturesTried = ({ wrong }) => [...new Set(wrong.map(({ picture }) 
 /** What is wrong with an answer, whose `pictures` were taken from the sandbox; undefined when it can be used. */
 export function problemWithTry(answer, pictures) {
   if (answer.checks.length === 0) return "`checks` does not say what you tried.";
+  const wrong = answer.checks.find(({ result }) => result === "wrong");
+  if (wrong && answer.wrong.length === 0) {
+    return `\`wrong\` does not say what is wrong with this: ${oneLine(wrong.what)}`;
+  }
   const missing = picturesTried(answer).find((file) => !pictures[file]);
   if (missing) return `There is no PNG picture of less than 3 MB in \`~/shots/${missing}\`.`;
   const vague = answer.wrong.find(({ steps }) => !steps.trim());

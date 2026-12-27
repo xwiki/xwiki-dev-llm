@@ -84,7 +84,7 @@ import {
 import {
   addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, olderClasses, problemWithFix,
   problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
-  scriptsWithout, toLookAt, verify, weakened,
+  renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
 } from "./verify.mjs";
 import {
   dependentsOf, hasBrowserTests, inBrowser, isLarge, modulesOf, packagesFor, readModules, runningWith,
@@ -534,13 +534,24 @@ async function fix({ term, record, config }, outside) {
    */
   const proveAgain = async ({ base, patch, changes, guards, round }) => {
     const files = proofIn(changes);
-    const tests = await outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
+    const own = files.map(({ path }) => path);
+    const tests = await outside.limitPatch(folder, base, patch, own);
     term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
       : "Fix: checking that the test of the bug still fails without the fix…");
-    const { problem, passed, stop } = await proveRed({ term, record, config, folder, url, patch: tests, changes: files,
-      logName: `fix-red-${round}.log`, unfixed: true, tests: reproduced.tests, guards,
+    const prove = (sentPatch, sentFiles, logName) => proveRed({ term, record, config, folder, url, patch: sentPatch,
+      changes: sentFiles, logName, unfixed: true, tests: reproduced.tests, guards,
       beside: browserTestsBeside(files, reproduced.tests),
       others: [...addedTests(changes, reproduced.tests), ...olderClasses(proven)] }, outside);
+    let red = await prove(tests, files, `fix-red-${round}.log`);
+    // Its class can now need another file of the tests, which cannot always be there without the fix.
+    const more = testFiles(changes).filter((path) => !own.includes(path));
+    if (red.problem && !red.passed && more.length > 0) {
+      const all = [...own, ...more];
+      const again = await prove(await outside.limitPatch(folder, base, patch, all),
+        changes.filter(({ path }) => all.includes(path)), `fix-red-${round}-all.log`);
+      if (!again.problem && !again.stop) red = again;
+    }
+    const { problem, passed, stop } = red;
     if (stop) return { stop };
     if (problem && passed && moved && !proofChanged(changes, proven)) {
       return { stop: `The main branch does not seem to have the bug any more: ${problem} Someone may have fixed it.` };
@@ -596,9 +607,11 @@ async function fix({ term, record, config }, outside) {
       logName: `fix-check-${round}.log`, modules: modulesOf(changes, poms(folder, changes), alone),
       proofTests: reproduced.tests, functionalTests }, outside);
     if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
+    const texts = onlyTests(data) ? [] : renderingTests(changes, proven);
+    const unproven = texts.length > 0 && `Not checked without the fix, so they may not test it: ${texts.join(", ")}.`;
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
-    return { ...result, checks: [onlyTests(data) ? CAUGHT : without.check, ...result.checks,
+    return { ...result, checks: [onlyTests(data) ? CAUGHT : without.check, unproven, ...result.checks,
       ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
