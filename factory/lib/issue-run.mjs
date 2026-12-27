@@ -925,7 +925,7 @@ async function showFix(term, record, { answer, checked }) {
   await writePage(record, "fix.md",
     { ...screen, details: [...tried?.wrong?.length > 0
       ? [["What is wrong in XWiki, and how to see it", tried.wrong.map(describeWrong).join("\n\n")]] : [],
-    ...reviewerDetails(reviewer), ...fixDetails(answer, checked.checks)] });
+    ...reviewerDetails(reviewer, tried), ...fixDetails(answer, checked.checks)] });
   showResult(term, record, {
     ...screen,
     headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,

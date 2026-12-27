@@ -52,11 +52,12 @@ const LOOKED_AT = ["layout", "translations"];
 export function coverage({ covered, findings } = {}, tried = undefined) {
   const howOf = (domain) => {
     const how = covered?.[domain].how;
-    return how === "notChecked" && tried && !tried.failed && LOOKED_AT.includes(domain) ? "tried" : how;
+    return how === "notChecked" && tried?.checks?.length > 0 && LOOKED_AT.includes(domain) ? "tried" : how;
   };
   const all = Object.keys(DOMAINS);
   return Object.keys(HOW).flatMap((how) => all.filter((domain) => howOf(domain) === how).map((domain) => ({
-    name: DOMAINS[domain], how: HOW[how], why: covered[domain].why,
+    name: DOMAINS[domain], how: HOW[how],
+    why: how === "tried" ? `The reviewer could not: ${covered[domain].why}` : covered[domain].why,
     open: openFindings(findings).filter((finding) => finding.domain === domain).length })));
 }
 
@@ -85,15 +86,15 @@ export const findingsText = (findings) => findings.map((finding) =>
   [describeFinding(finding), `${oneLine(finding.path)}:${finding.line}`, plain(finding.detail),
     finding.why && `Why it is still open: ${oneLine(finding.why)}`].filter(Boolean).join("\n")).join("\n\n");
 
-/** What the page of the fix says about its review, as `[title, text]` pairs. */
-export function reviewerDetails(reviewer) {
+/** What the page of the fix says about its review, as `[title, text]` pairs, `tried` being as for coverage(). */
+export function reviewerDetails(reviewer, tried) {
   if (!reviewer?.proof) return [];
   const { findings, proof } = reviewer;
   const closed = findings.filter(({ state }) => state !== "open");
   const existing = findings.filter(({ severity, state }) => severity === "existing" && state === "open");
   return [
     ["Review: does the test show the reported bug?", `${proof.matches ? "Yes" : "No"}. ${proof.why}`],
-    ...reviewer.covered ? [["Review: what was checked", coverage(reviewer).map(({ name, how, why }) =>
+    ...reviewer.covered ? [["Review: what was checked", coverage(reviewer, tried).map(({ name, how, why }) =>
       `${name}: ${how}. ${why}`).join("\n")]] : [],
     ["Review: open findings", findingsText(openFindings(findings)) || "None."],
     ...closed.length > 0 ? [["Review: closed findings", closed.map((finding) =>
