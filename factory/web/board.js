@@ -55,6 +55,16 @@ export const ticks = (marks) => {
     marks.filter((mark) => mark === "right").length} of ${marks.length} expected`;
 };
 
+/** How much a fix leaves to read and to decide. */
+export const effort = ({ lines, points }) => [
+  lines !== undefined && `${lines} ${lines === 1 ? "line" : "lines"} of code`,
+  points > 0 && `${points} ${points === 1 ? "point" : "points"} to look at`].filter(Boolean).join(", ");
+/** Of two runs that wait, the one that takes the operator less time first: what can be merged, before questions. */
+export const byEffort = ({ glance: one }, { glance: other }) => {
+  if (!one || !other) return Number(!one) - Number(!other);
+  return one.points - other.points || (one.lines ?? Infinity) - (other.lines ?? Infinity) || 0;
+};
+
 /** Draws `runs` in `root`; `el` makes an element whose content is put there as text, and `see(key)` dismisses one. */
 export function drawBoard(root, runs, el, see) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
@@ -68,6 +78,7 @@ export function drawBoard(root, runs, el, see) {
       toIssue(el("a", "", "key"), key), page,
       el("small", [named ? place : STATUS[status], named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
         "status"),
+      named && glance && el("small", effort(glance)),
       named && glance ? el("p", glance.effect, "effect") : el("small", capital(text)),
       named && glance?.view && changeOf(run),
       !named && el("small", `$${costUsd.toFixed(2)}`),
@@ -82,7 +93,7 @@ export function drawBoard(root, runs, el, see) {
   };
   const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
-  const waiting = going.filter(({ status }) => status === "waiting");
+  const waiting = going.filter(({ status }) => status === "waiting").sort(byEffort);
   const shown = new Set(waiting.filter(({ glance }) => glance?.view).map(idOf));
   for (const id of changes.keys()) if (!shown.has(id)) changes.delete(id);
   /** An issue that ended and that the operator did not look at: with why, as nothing else tells them. */
@@ -100,6 +111,7 @@ export function drawBoard(root, runs, el, see) {
     .sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
   root.replaceChildren(...[
     el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
+    waiting.filter(({ glance }) => glance).length > 1 && el("p", "The quickest to review come first."),
     waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),
     el("div", Object.entries(COLUMNS).map(([id, name]) => {
       const mine = going.filter(({ column }) => column === id);
