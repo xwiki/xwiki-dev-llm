@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readReports } from "../../factory/lib/maven.mjs";
-import { checkRed, judgeRed, problemWithFiles } from "../../factory/lib/reproduce.mjs";
+import { checkRed, judgeRed, problemWithFiles, shorten } from "../../factory/lib/reproduce.mjs";
 import { checkDigest, failuresOf, leftOut, templateName } from "../../factory/lib/template.mjs";
 
 const CLASS = "org.xwiki.contrib.blog.ManageCategoriesPageTest";
@@ -57,10 +57,26 @@ test("a parameterized test counts when one of its parameter sets fails", () => {
   assert.equal(judge(report(...cases)).failures.length, 1);
 });
 
+test("a data file proves the bug through the class that runs all of them", () => {
+  const long = (text) => `<failure message="Wrong ==&gt; expected: &lt;${"a\n".repeat(400)}${text}&gt; but was: &lt;${
+    "a\n".repeat(400)}N1&gt;" type="org.opentest4j.AssertionFailedError">x</failure>`;
+  const cases = [testcase("delete()[1]"), testcase("delete()[2]", long("[1]")), testcase("delete()[3]")];
+  const { failures: [{ message }] } = judge(report(...cases));
+  assert.match(message, /^Wrong ==> expected: <…[a\s]{40}\[1\]> but was: <…[a\s]{40}N1>$/);
+});
+
 test("what a test prints is not read as a result", () => {
   const printed = `<system-out><![CDATA[${testcase("delete", FAILURE)}]]></system-out>`;
   assert.match(judge(report(testcase("delete", printed))).problem, /it passed/);
   assert.match(judge(report(testcase("other", printed))).problem, /did not run/);
+});
+
+test("a long comparison keeps only what differs, and a short one is whole", () => {
+  assert.equal(shorten("expected: <a> but was: <b>"), "expected: <a> but was: <b>");
+  assert.equal(shorten("x".repeat(600)), "x".repeat(600));
+  const same = "s".repeat(600);
+  assert.equal(shorten(`expected: <${same}${same}> but was: <${same}>`).length < 1000, true);
+  assert.match(shorten(`expected: <${same}> but was: <>`), /^expected: <s{400}…> but was: <>$/);
 });
 
 test("only tests and pom files can change, and nothing is deleted", () => {
@@ -72,6 +88,8 @@ test("only tests and pom files can change, and nothing is deleted", () => {
   assert.match(problemWithFiles(answer, [java, file("ui/src/test/java/B.java", "D")]), /Delete no file/);
   assert.match(problemWithFiles(answer, []), /changed no file/);
   assert.match(problemWithFiles({ tests: [] }, [java]), /named no test/);
+  const page = file("x-test/x-test-pageobjects/src/main/java/a/Page.java");
+  assert.equal(problemWithFiles(answer, [java, page]), undefined);
   // The checks of the fix do not read these files again.
   assert.match(problemWithFiles(answer, [{ ...java, added: ["  @Disabled"] }]), /turns a test off/);
   assert.match(problemWithFiles(answer, [java, { ...file("ui/pom.xml"),
@@ -90,7 +108,7 @@ test("the new test runs twice: with the others, then alone", async () => {
     const builds = [];
     const runner = async (program, args) => {
       const maven = args[5].includes("mvn");
-      if (maven) builds.push(args.slice(10));
+      if (maven) builds.push(args.slice(11));
       return { code: 0, stdout: Buffer.from(maven ? "log" : reports.shift()), stderr: "" };
     };
     return { builds, verdict: await checkRed("box", [TEST], {}, runner) };
@@ -103,6 +121,52 @@ test("the new test runs twice: with the others, then alone", async () => {
     [common, [...common, `-Dtest=${TEST.class}#delete`, "-Dsurefire.failIfNoSpecifiedTests=false"]]);
   assert.match((await play(red, report(testcase("delete")))).verdict.problem, /second run, alone: .*it passed/);
   assert.equal((await play(report(testcase("delete")))).builds.length, 1);
+});
+
+test("the class of a test with a browser runs whole, twice, once its page objects are built", async () => {
+  const name = "a.AllIT$NestedPostIT";
+  const own = { module: "x-test/x-test-docker", class: name, method: "height" };
+  const one = (method, body) => testcase(`${method}(TestUtils)`, body, name);
+  const red = [one("height", FAILURE), one("older")];
+  const play = async ({ runs, output = "log", tests = [own], ...options }) => {
+    const builds = [];
+    const runner = async (program, args) => {
+      const isBuild = args[5].includes("exec mvn");
+      if (isBuild) builds.push(args.slice(9).join(" "));
+      const isReport = !isBuild && args[5].includes("-reports/TEST-");
+      const cases = isReport ? runs.shift() : [];
+      return { code: isBuild && builds.at(-1).includes("it.test") ? 1 : 0, stderr: "",
+        stdout: Buffer.from(isBuild ? output : isReport ? report(...cases) : "") };
+    };
+    return { builds, ...await checkRed("box", tests, { alone: true, testModules: ["objects"], ...options }, runner) };
+  };
+  const good = await play({ runs: [[], red, red] });
+  assert.deepEqual(good.failures.map(({ test }) => test), [`${name}#height`]);
+  assert.match(good.builds[0], /-pl objects .*-DskipTests$/);
+  assert.equal(good.builds.length, 3);
+  assert.ok(good.builds.slice(1).every((args) => args.includes("-Dit.test=AllIT$NestedPostIT ")));
+  // Another test of the class can fail once by chance, not twice, unless the fix corrects its class.
+  const both = [red[0], one("older", FAILURE)];
+  assert.equal((await play({ runs: [[], both, red] })).failures.length, 1);
+  assert.match((await play({ runs: [[], both, both] })).problem, /too, twice: .*#older/);
+  assert.equal((await play({ runs: [[], both, both], beside: { added: [], corrected: [{ class: name }] } })).failures
+    .length, 1);
+  assert.match((await play({ runs: [[], red, [one("height")]] })).problem, /On a second run: .*it passed/);
+  assert.match((await play({ runs: [[], [one("height", ERROR)]] })).problem, /stops on an error/);
+  // XWiki did not start: that says nothing of the bug.
+  const setup = [testcase("initializationError", ERROR, "a.AllIT")];
+  assert.match((await play({ runs: [[], setup], output: 'failed to resolve reference "docker.io/x:1"' })).stop,
+    /could not run here: it needs the Docker image x:1/);
+  assert.match((await play({ runs: [[], setup] })).problem, /did not run/);
+  // A test that the fix adds must fail too.
+  const beside = { added: [{ class: name, method: "older" }], corrected: [] };
+  assert.match((await play({ runs: [[], red, red], beside })).problem, /pass without the fix.*#older/);
+  assert.equal((await play({ runs: [[], red, red], beside,
+    guards: [{ test: "PostIT#older", why: "It keeps the order." }] })).failures.length, 1);
+  // A unit test of the same bug runs as usual, before.
+  const mixed = await play({ runs: [[testcase("delete", FAILURE)], [testcase("delete", FAILURE)], [], red, red],
+    tests: [TEST, own] });
+  assert.ok(mixed.failures.length === 2 && mixed.builds[0].includes("application-blog-ui"));
 });
 
 test("the template's name follows what it is made from, and a wrong download is refused", async () => {

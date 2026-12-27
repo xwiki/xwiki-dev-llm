@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { runIssue, setAside } from "../../factory/lib/issue-run.mjs";
+import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
 const KEY = "BLOG-272";
@@ -104,7 +104,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
-  shown = [], marked = ["a.xml"], follows = [], picked = [], asks = [], follow = [], lines = [] } = {}) {
+  shown = [], marked = ["a.xml"], follows = [], picked = [], asks = [], follow = [], lines = [],
+  noBrowser = false } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -260,9 +261,15 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.images += 1;
     },
     problemWithNames: async () => unnamed.shift(),
+    hasBrowserTests: async () => !noBrowser,
     dependentsOf: async ({ modules }) => {
       seen.dependents = modules;
       return { first: ["b"], more: 0 };
+    },
+    scriptModules: async () => ({ built: ["web"], packages: ["node"], only: false }),
+    scriptsWithout: async (name, modules) => {
+      seen.scripts = [...seen.scripts ?? [], modules];
+      return { log: "", without: ["old.test.ts > a"] };
     },
     redWithout: async (name, { red }) => {
       seen.without = [...seen.without ?? [], red.map(({ select }) => select)];
@@ -297,14 +304,15 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (unattached.length > 0) throw new Error(unattached.shift());
       seen.attached.push([key, name, content.toString()]);
     },
-    checkRed: async (name, tests, { alone }) => {
-      seen.alone = alone;
+    checkRed: async (name, tests, options) => {
+      seen.alone = options.alone;
+      seen.reds = [...seen.reds ?? [], options];
       seen.checked += 1;
       return verdicts.shift();
     },
     // Those of the Review, Publish and Close stages are not counted: they come with every fix and every merge.
-    prepare: async (name, { pullRequest }) => {
-      seen.hidden.push(pullRequest);
+    prepare: async (name, { hide }) => {
+      seen.hidden.push(hide);
       if (!/-(review|show|publish|close)$/.test(name)) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
     },
@@ -380,7 +388,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (next instanceof Error) throw next;
       refusals = next.refusals ?? [];
       clock += next.ms ?? 60_000;
-      const { answer } = next;
+      // A check completes the answer.
+      const answer = structuredClone(next.answer);
       return { id: "s1", status: "done", costUsd: 1, log: "", ...next,
         answer: name.endsWith("-fix") ? { fix: answer } : answer };
     },
@@ -677,6 +686,25 @@ test("the next pictures come with the author's answer, even when the reviewer se
   assert.doesNotMatch(seen.shows[1].prompt, /About the name/);
 });
 
+test("code written because of what the tester saw gets one more review for something important", async () => {
+  const reviewed = async (severity) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen } = await looked(["one", "two", "three"], [{ wrong: [CUT] }, {}],
+      { critiques: [{}, { findings: [finding(severity, "Slow query")] }, {}] });
+    return seen.critiques.length;
+  };
+  assert.deepEqual([await reviewed("important"), await reviewed("nit")], [3, 2]);
+});
+
+test("the author gets every step to see what is wrong, and the operator its title", async () => {
+  const steps = `1. Open the page.\n2. ${"Click. ".repeat(80)}\n3. Look at the end.`;
+  const { seen } = await looked(["one", "two"], [{}, {}], { tries: [{ wrong: [{ ...LOST, steps }] },
+    { wrong: [{ ...LOST, cause: "before", steps }] }] });
+  assert.match(seen.prompts.at(-1), /1\. Open the page\.\n {2}2\. Click[^]*\n {2}3\. Look at the end\./);
+  assert.ok(seen.said.includes("In XWiki, without the fix too: The filter is lost."));
+  assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /how to see it\n\n[^]*3\. Look at the end\./);
+});
+
 test("what the operator sends back can be corrected as often again", async () => {
   const wrong = { wrong: [CUT] };
   const { seen } = await looked(["1", "2", "3", "4", "5"], [wrong, wrong, wrong, wrong, {}],
@@ -957,11 +985,11 @@ test("each question about the Triage can start the issue again, which sets the r
 
 test("the fields of an issue that the factory cannot take can be corrected too", async () => {
   const answer = { ...TO_CORRECT, failingCheck: { possible: true, how: "browser", needsUiTest: true } };
-  const { seen, go } = play({ sessions: [{ answer }], answers: ["a"] });
+  const { seen, go } = play({ sessions: [{ answer }], answers: ["a"], noBrowser: true });
   assert.equal(await go(), 0);
   assert.deepEqual(seen.questions, ["BLOG-272: correct the issue in JIRA?"]);
   assert.deepEqual(seen.corrected, ["affects", "link"]);
-  assert.match(saved().outcome.reason, /UI test/);
+  assert.match(saved().outcome.reason, /no functional test/);
 });
 
 test("the run goes on without the corrections, when the operator or JIRA does not want them", async () => {
@@ -1022,14 +1050,15 @@ test("an assigned issue is taken once the operator says it is theirs, which is r
 });
 
 test("the script refuses what this version does not take, whatever the session concludes", async () => {
-  for (const [change, reason] of [
+  for (const [change, reason, noBrowser = true] of [
     [{ tier: { level: "high", kinds: ["migration", "security"], why: "XSS" } }, /cannot do it: it is about a security/],
     [{ tier: { level: "high", kinds: ["repositories"], why: "" } }, /more than one repository/],
-    [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /UI test/],
+    [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /no functional test/],
+    [{ work: "test", failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /not yet/, false],
     [{ failingCheck: { possible: false, how: "none", needsUiTest: false } }, /No check/],
     [{ stillApplies: { answer: false, evidence: "fixed" } }, /no longer applies/],
   ]) {
-    const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }] });
+    const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }], noBrowser });
     assert.equal(await go({ restart: true }), 0);
     assert.match(saved().outcome.reason, reason);
     assert.deepEqual(seen.questions, []);
@@ -1163,6 +1192,56 @@ test("a test that does not pass its check goes back to the same session, three a
   assert.equal(saved().stages.reproduce.result, undefined);
 });
 
+const DOCKER = "blog-test/blog-test-docker";
+const IN_BROWSER = { ...REPRODUCED,
+  tests: [{ module: DOCKER, class: "a.AllIT$NestedPostIT", method: "height" }] };
+const NEW_IT = [change(`${DOCKER}/src/test/it/a/PostIT.java`, "M", { grows: true, added: ["  void height()"] }),
+  change("blog-test/blog-test-pageobjects/src/main/java/a/PostPage.java", "A")];
+/** A run whose test of the bug needs a browser, up to the fix. */
+const withBrowser = (options) => {
+  const all = play({ files: NEW_IT, fixes: [[...NEW_IT, FIX[1]]], answers: ["a"], ...options, sessions: [
+    { answer: { ...DONE, failingCheck: { possible: true, how: "browser", needsUiTest: true } } },
+    { answer: IN_BROWSER }, ...options?.sessions ?? []] });
+  all.outside.readChanges = async () => NEW_IT;
+  return all;
+};
+
+test("a test with a browser proves a bug that nothing else can show", async () => {
+  const { seen, go } = withBrowser();
+  assert.equal(await go(), 0);
+  for (const prompt of seen.prompts.slice(1, 3)) {
+    assert.match(prompt, /needs a browser[^]*-pl MODULE -am '-Dit\.test=SELECT'/);
+  }
+  // The checkout of the test has no pom.
+  assert.deepEqual([seen.reds[0].testModules, seen.reds[0].beside], [["."], undefined]);
+  // The sessions of both stages, and the sandboxes that check them.
+  assert.equal(seen.images, 4);
+  // Its class runs with the fix too, although the session did not name it.
+  const own = { module: DOCKER, select: "AllIT$NestedPostIT" };
+  assert.deepEqual(seen.verified[0].functionalTests, [...FIXED.functionalTests, own]);
+  assert.deepEqual(saved().stages.fix.result.answer.functionalTests, [...FIXED.functionalTests, own]);
+  assert.equal(seen.checked, 1);
+});
+
+test("a page object that the fix changes has the bug proven again", async () => {
+  const more = change("blog-test/blog-test-pageobjects/src/main/java/a/Other.java", "M");
+  const { seen, go } = withBrowser({ fixes: [[...NEW_IT, FIX[1], more]], verdicts: [RED, RED] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.checked, 2);
+  // An older test of its class can then have been corrected.
+  assert.deepEqual(seen.reds[1].beside, { added: [], corrected: [{ class: "a.AllIT$NestedPostIT" }] });
+});
+
+test("a test with a browser that cannot run stops the stage, as no session can solve it", async () => {
+  const stop = { stop: "It needs the Docker image x", log: "" };
+  const red = withBrowser({ verdicts: [stop] });
+  assert.equal(await red.go(), 3);
+  assert.equal(red.seen.checked, 1);
+  const green = withBrowser({ verified: [{ ...stop, checks: [], notRun: [] }] });
+  assert.equal(await green.go({ restart: true }), 3);
+  assert.deepEqual([green.seen.verified.length, saved().functional], [1, undefined]);
+});
+
 test("a change outside the tests is refused without running it", async () => {
   const files = [...NEW_TEST, change("application-blog-ui/src/main/resources/Blog/C.xml", "M")];
   const { seen, go } = accepted({ files });
@@ -1199,10 +1278,21 @@ test("a module that uses the change is only blamed on the fix when its tests pas
   const { seen, go } = accepted({ config, fixes: [FIX, FIX],
     verified: [used("b.C#old: t m", "b.C#new: t m"), used("b.C#old: t m")] });
   assert.equal(await go(), 0);
-  assert.deepEqual([seen.alone, seen.verified[0].alone, seen.dependents], [true, true, ["."]]);
+  assert.deepEqual([seen.alone, seen.verified[0].alone, seen.dependents], [true, true, [".", "web"]]);
   assert.match(seen.prompts[3], /pass without your change, and fail with it:\nb\.C#new: t m/);
   assert.deepEqual(seen.users, Array(2).fill(["factory-blog-272-check", ["b"]]));
   assert.match(JSON.stringify(saved().stages.fix.result.checked.checks), /fail without the change too: b\.C#old/);
+});
+
+test("a JavaScript test that fails is only blamed on the fix when it passes without it", async () => {
+  const red = (...redScripts) => ({ problem: "JavaScript tests fail", checks: [], log: "", redScripts });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const { seen, go } = accepted({ config, fixes: [FIX, FIX],
+    verified: [red("old.test.ts > a", "new.test.ts > b"), red("old.test.ts > a"), GREEN] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /does not pass:[^]*JavaScript tests fail/);
+  assert.deepEqual(seen.scripts, Array(2).fill([".", "web"]));
+  assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["old.test.ts > a"]]);
 });
 
 test("a functional test that fails is only blamed on the fix when it passes without it", async () => {
@@ -1904,11 +1994,15 @@ test("many strangers make one question, and can be ignored for good", async () =
   assert.equal(seen.judged.length, 0);
 });
 
+test("no session starts before it was said which pull requests it must not read", async () => {
+  await assert.rejects(prepare("s", { folder: root, url: "u" }), /Which pull requests to hide/);
+});
+
 test("the stages that follow the pull request cannot open it", async () => {
   const { seen, go } = accepted({ pulls: [{ comments: [COMMENT] }], says: ["i"], judged: [[decide("decline")]] });
   assert.equal(await go(), 0);
-  assert.equal(seen.hidden[0], undefined);
-  assert.match(seen.hidden.at(-1), /\/pull\/\d+$/);
+  assert.deepEqual(seen.hidden[0], []);
+  assert.match(seen.hidden.at(-1).join(), /\/pull\/\d+$/);
 });
 
 test("comments that change nothing also have a limit, then each session needs an answer", async () => {
@@ -2099,6 +2193,35 @@ test("the factory corrects a red build when asked, then looks for the correction
   assert.deepEqual(after.corrected, { master: ["m1"] });
 });
 
+test("the new tests of a correction must fail without it, and what the operator must look at comes first", async () => {
+  const test = "a/src/test/java/a/B.java";
+  const legacy = "a/x-legacy/src/main/java/a/C.java";
+  const changes = [{ ...change(test, "M"), added: ["@Test", "void again()", "{"] }, change(legacy, "M")];
+  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: [RED_MASTER] },
+    follows: [{}, { guards: [{ test: "B#again", why: "It keeps the order." }] }],
+    news: [{ problem: "These new tests pass without the correction" }, { check: "They keep what works." }],
+    follow: [changes, changes] });
+  assert.equal(await go(), 3);
+  assert.match(seen.follows[1].prompt, /pass without the correction/);
+  const [first, second] = seen.news.slice(-2);
+  assert.deepEqual([first.what, first.tests, first.guards],
+    ["the correction", [{ class: "a.B", method: "again" }], []]);
+  assert.equal(second.guards.length, 1);
+  const [{ checks }] = saved().after.followUps;
+  assert.match(checks[0], /^To look at, as the plan did not have it: It touches a\/x-legacy\/.*a legacy module/);
+  assert.match(checks[1], /^To look at, as it changes older tests: a\/src\/test\/java\/a\/B\.java/);
+  assert.deepEqual(checks.slice(2, 4), ["They keep what works.", "B#again passes without it: It keeps the order."]);
+});
+
+test("a correction of tests alone is not run without itself", async () => {
+  const changes = [{ ...change("a/src/test/java/a/B.java", "M"), added: ["void renamed()"], removed: ["void old()"] }];
+  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: [RED_MASTER] }, follows: [{}],
+    follow: [changes] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.news.every(({ what }) => !what));
+  assert.match(saved().after.followUps[0].checks[0], /changes older tests/);
+});
+
 test("a correction that weakens a check goes back, and one that is impossible can be dropped", async () => {
   const { seen, go } = accepted({ says: ["c", "e"], asks: ["x"], builds: { master: [RED_MASTER, RED_MASTER] },
     follows: [{}, { outcome: "cannot", problem: "Not the fix" }], follow: [
@@ -2130,6 +2253,8 @@ test("a revert on an older branch names the pull request of its backport", async
     pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, { state: "merged" }, MERGED(3)] });
   await go();
   const [{ url }] = saved().after.followUps;
+  // Anyone can comment on each of them.
+  assert.deepEqual(seen.hidden.filter(Boolean).at(-1).slice(0, 2), [saved().publish.url, url]);
   assert.equal(seen.published.at(-1).base, "stable-1.x");
   assert.ok(seen.published.at(-1).body.startsWith(`Reverts ${url}: stable-1.x is red`));
 });

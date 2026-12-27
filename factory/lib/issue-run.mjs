@@ -7,9 +7,7 @@ import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { commitOf } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
-import {
-  CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithMistake, problemWithWork, splitMistake,
-} from "./only-tests.mjs";
+import { CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithWork } from "./only-tests.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
@@ -30,11 +28,12 @@ import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { findRepository, foundRepositories } from "./projects.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
-import { hidePullRequest } from "./policy.mjs";
+import { isFunctional, isTest } from "./paths.mjs";
+import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
 import {
-  REPRODUCE_ANSWER, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
+  REPRODUCE_ANSWER, browserRules, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
   PUBLISH_ANSWER, askPublish, askReplies, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt,
@@ -55,20 +54,21 @@ import {
   REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerDetails,
   reviewerPrompt,
 } from "./reviewer.mjs";
-import {
+import { CHECKOUT,
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
+import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, verifyChange } from "./proof.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, keepPictures, mayShow, mayTry, picturesOf, problemWithViews,
   sendPictures, showPrompt, shown, startSites, takePictures,
 } from "./show.mjs";
-import { TRY_ANSWER, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
+import { TRY_ANSWER, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
-import { chooseJava, sayHowToBuild, ensureTemplate, hasTemplate, knownImages, templateName } from "./template.mjs";
+import { chooseJava, giveXWiki, sayHowToBuild, ensureTemplate, hasTemplate, knownImages, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
   CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
@@ -80,15 +80,17 @@ import {
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
-  addedTests, checkNewTests, forbidden, functionalContent, judgeDependents, judgeFunctional, olderClasses,
-  problemWithFix, problemWithNames, buildDependents, redWithout,
-  raisedRisk, releasedContent, runsByItself, testFiles, verify, weakened,
+  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, olderClasses, problemWithFix,
+  problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
+  scriptsWithout, toLookAt, verify, weakened,
 } from "./verify.mjs";
-import { dependentsOf, isLarge, modulesOf, readModules, runningWith, testModulesOf } from "./modules.mjs";
+import {
+  dependentsOf, hasBrowserTests, inBrowser, isLarge, modulesOf, packagesFor, readModules, runningWith,
+  scriptModules, testModulesOf, withBrowserTests,
+} from "./modules.mjs";
+import { giveNode } from "./node.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
-/** How many of the modules that use the changed ones are built too. */
-const MOST_DEPENDENTS = 15;
 /** How often the pull request is read while its checks run. */
 const WATCH_MS = 60_000;
 /** How often it is read once they ended: each read takes some of the requests GitHub allows the operator in an hour. */
@@ -133,9 +135,11 @@ export async function checkout(repository, target) {
 /**
  * Creates the sandbox of a stage, proves that it is isolated, and only then puts anything in it. Resolves to the
  * commit it has. `plugin` is false for one that runs checks and no session: it cannot read the web either.
- * `pullRequest` is the address of the one to hide. A `small` one leaves room for another that works.
+ * `hide` has the addresses of the pull requests that a session must not read, as anyone can comment there: who opens
+ * the web to one says which, or that there is none. A `small` one leaves room for another that works.
  */
-async function prepare(name, { folder, url, plugin = true, pullRequest, small = false }) {
+export async function prepare(name, { folder, url, plugin = true, hide, small = false }) {
+  if (plugin && !hide) throw new Error("Which pull requests to hide from the session was not said");
   const [, repository] = /^https:\/\/github\.com\/(.+?)(?:\.git)?$/.exec(url);
   const own = await templateName(repository);
   // The common one is enough to read the code of a repository that was never built here.
@@ -152,13 +156,15 @@ async function prepare(name, { folder, url, plugin = true, pullRequest, small = 
     const open = findings.filter(({ state, accepted }) => state !== "closed" && !accepted).map(({ route }) => route);
     if (!control) throw new Error("The isolation check could not see its own server");
     if (!ok) throw new Error(`The sandbox is not isolated: ${open.join(", ")}`);
-    for (const rule of pullRequest ? hidePullRequest(name, pullRequest) : []) await sbx(rule);
+    for (const rule of (hide ?? []).flatMap((one) => hidePullRequest(name, one))) await sbx(rule);
     if (plugin) {
       await sendPlugin(name);
       await sayHowToBuild(name, isLarge(await readConfig(), repository));
+      await giveXWiki(name);
     }
     const head = await sendCommits(name, folder, url);
     await chooseJava(name);
+    await giveNode(name, CHECKOUT, join(factoryRoot(), "downloads"));
     return head;
   } catch (error) {
     await removeSandbox(name).catch(() => {});
@@ -196,7 +202,8 @@ export const world = {
   readyTemplate, findRepository, foundRepositories, alreadyReported, loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, dependentsOf, buildDependents,
-  redWithout, problemWithNames, checkNewTests, comparePatches, limitPatch,
+  redWithout, hasBrowserTests, scriptModules, scriptsWithout, problemWithNames, checkNewTests, comparePatches,
+  limitPatch,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
@@ -211,7 +218,7 @@ export const world = {
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
 async function inSandbox(name, { record, config, folder, url, small }, action, outside) {
-  const base = await outside.prepare(name, { folder, url, small, pullRequest: record.data.publish?.url });
+  const base = await outside.prepare(name, { folder, url, small, hide: pullRequestsOf(record.data) });
   try {
     for (const entry of [...config.allowedAccess, ...record.data.allowed]) await outside.allowAccess(name, entry);
     // Those of the isolation check, which are not the stage's.
@@ -309,7 +316,10 @@ async function askTriageSession({ term, record, config, name, issue, project, me
   if (result.stopped) return result;
   const { issueFields, closing } = result.answer;
   const { changes, notes } = fieldsToCorrect(issue, project, issueFields);
-  return { ...result, fields: { changes: [...changes, ...changesToResolve(issue, closing)], notes } };
+  const noBrowser = result.answer.failingCheck.needsUiTest
+    && !await outside.hasBrowserTests(record.path("checkout"));
+  return { ...result, ...noBrowser && { noBrowser },
+    fields: { changes: [...changes, ...changesToResolve(issue, closing)], notes } };
 }
 
 /**
@@ -364,88 +374,6 @@ async function discussTriage({ term, record, config }, message, outside) {
   printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
 }
 
-/**
- * Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. `unfixed` is for what
- * must fail there: when the issue only asks for tests, the sandbox then has the deliberate mistake too.
- */
-async function inCleanSandbox({ record, folder, url, patch, logName, unfixed = false }, action, outside) {
-  const name = `factory-${record.data.key.toLowerCase()}-check`;
-  await outside.prepare(name, { folder, url, plugin: false });
-  try {
-    if (patch) await outside.sendPatch(name, patch);
-    if (unfixed && onlyTests(record.data)) await outside.sendPatch(name, await readFile(record.path(MISTAKE)));
-    const { log, ...verdict } = await action(name);
-    await writeFile(record.path(logName), log);
-    return verdict;
-  } finally {
-    await outside.removeSandbox(name);
-  }
-}
-
-/** Whether there is this pom.xml in the checkout `folder` with the `changes` that a fix makes in it. */
-const poms = (folder, changes) => (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
-
-/**
- * Runs the checks of a change in a clean sandbox, and the tests of the modules that use what it changes. When some of
- * these fail, or functional tests that it did not touch, they run without the change too: only a difference is its
- * fault.
- */
-async function verifyChange({ term, record, config, folder, url, patch, changes, logName, modules, ...asked },
-  outside) {
-  const alone = isLarge(config, record.data.repository);
-  const testModules = testModulesOf(changes, poms(folder, changes));
-  // Tests that change break no other module.
-  const dependents = releasedContent(changes) === "[]" ? undefined
-    : await outside.dependentsOf({ folder, modules, changes, most: MOST_DEPENDENTS });
-  const loadImages = async (clean) =>
-    outside.sendImages(clean, [...new Set([...config.images, ...await outside.knownImages()])]);
-  const { used, red = [], ...result } = await inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
-    if (asked.functionalTests.length > 0) await loadImages(clean);
-    return outside.verify(clean, { modules, alone, dependents, testModules, ...asked, say: term.step });
-  }, outside);
-  if (red.length > 0) {
-    term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");
-    const { without } = await inCleanSandbox({ record, folder, url,
-      logName: logName.replace(".log", "-functional.log") },
-      async (clean) => {
-        await loadImages(clean);
-        return outside.redWithout(clean, { red, alone, say: (text) => term.step(`Verify: ${text}`) });
-      }, outside);
-    const { problem, checks, notRun } = judgeFunctional(red, without);
-    if (problem) return { ...result, problem };
-    Object.assign(result, { checks: [...result.checks, ...checks], notRun: [...result.notRun ?? [], ...notRun],
-      red: red.map(({ select }) => select) });
-  }
-  if (!used) return result;
-  term.step("Verify: something is wrong in modules that use the change, looking whether it is without it too…");
-  const before = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-users.log") },
-    (clean) => outside.buildDependents(clean, dependents.first), outside);
-  const { problem, check } = judgeDependents(used, before);
-  return problem ? { ...result, problem } : { ...result, checks: [...result.checks, check] };
-}
-
-/** Whether the new tests catch the mistake, alone, and everything passes without it. */
-async function checkOnlyTests({ term, record, config, folder, url, base, patch, changes, answer, round }, outside) {
-  const { tests, mistake } = splitMistake(changes);
-  const wrong = problemWithFiles(answer, tests) ?? problemWithMistake(mistake);
-  if (wrong) return { problem: wrong };
-  const only = (files) => outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
-  const proof = await only(tests);
-  await writeFile(record.path("reproduce.patch"), proof);
-  await writeFile(record.path(MISTAKE), await only(mistake));
-  term.step("Test: checking in a clean sandbox that the new test catches the mistake…");
-  const red = await inCleanSandbox({ record, folder, url, patch: proof, unfixed: true,
-    logName: `reproduce-check-${round}.log` }, (clean) => outside.checkRed(clean, answer.tests,
-    { alone: isLarge(config, record.data.repository) }), outside);
-  if (red.problem) return { problem: `With your mistake in the code: ${red.problem}` };
-  const { problem, checks, notRun } = await verifyChange({ term, record, config, folder, url, patch: proof,
-    changes: tests, logName: `fix-check-${round}.log`,
-    modules: modulesOf(tests, poms(folder, tests), isLarge(config, record.data.repository)), proofTests: answer.tests,
-    functionalTests: [] }, outside);
-  if (problem) return { problem: `Without your mistake: ${problem}` };
-  return { failures: red.failures, notRun, checks: [CAUGHT, ...checks] };
-}
-
 async function reproduce({ term, record, config }, outside) {
   const { data } = record;
   const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
@@ -454,23 +382,29 @@ async function reproduce({ term, record, config }, outside) {
   term.step(`${data.key}  ${oneLine(data.title)}\nReproduce: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-reproduce`;
   const forTests = onlyTests(data);
-  const prompt = await (forTests ? onlyTestsPrompt : reproducePrompt)(issue, data.stages.triage.result.answer);
-  return inSandbox(name, { record, config, folder, url }, (base) => stageSession({
-    term, record, config, id: "reproduce", label: "Reproduce", name, prompt, schema: REPRODUCE_ANSWER,
-    tools: WRITE_TOOLS,
-    check: async (answer, round) => {
-      if (answer.outcome !== "done") return undefined;
-      const { patch, changes } = await outside.takePatch(name, base, folder);
-      if (forTests) return checkOnlyTests({ term, record, config, folder, url, base, patch,
-        changes, answer, round }, outside);
-      await writeFile(record.path("reproduce.patch"), patch);
-      const problem = problemWithFiles(answer, changes);
-      if (problem) return { problem };
-      term.step("Reproduce: checking in a clean sandbox that the new test fails…");
-      return inCleanSandbox({ record, folder, url, patch, logName: `reproduce-check-${round}.log` },
-        (clean) => outside.checkRed(clean, answer.tests, { alone: isLarge(config, data.repository) }), outside);
-    },
-  }, outside), outside);
+  const triaged = data.stages.triage.result.answer;
+  const browser = !forTests && triaged.failingCheck.needsUiTest
+    ? await browserRules(isLarge(config, data.repository)) : undefined;
+  const prompt = forTests ? await onlyTestsPrompt(issue, triaged) : await reproducePrompt(issue, triaged, browser);
+  return inSandbox(name, { record, config, folder, url }, async (base) => {
+    if (browser) await loadBrowser(name, config, outside);
+    return stageSession({
+      term, record, config, id: "reproduce", label: "Reproduce", name, prompt, schema: REPRODUCE_ANSWER,
+      tools: WRITE_TOOLS,
+      check: async (answer, round) => {
+        if (answer.outcome !== "done") return undefined;
+        const { patch, changes } = await outside.takePatch(name, base, folder);
+        if (forTests) return checkOnlyTests({ term, record, config, folder, url, base, patch,
+          changes, answer, round }, outside);
+        await writeFile(record.path("reproduce.patch"), patch);
+        const problem = problemWithFiles(answer, changes);
+        if (problem) return { problem };
+        term.step("Reproduce: checking in a clean sandbox that the new test fails…");
+        return proveRed({ term, record, config, folder, url, patch, changes, tests: answer.tests,
+          logName: `reproduce-check-${round}.log` }, outside);
+      },
+    }, outside);
+  }, outside);
 }
 
 /** The approved plan, as the stages that follow it get it; undefined when the change needs none. */
@@ -537,6 +471,8 @@ async function fix({ term, record, config }, outside) {
   // After a review, the session starts from the reviewed fix, with what the operator changed in it.
   const { sent, sentPatch, previous } = data.review ?? {};
   if (sent?.onto) {
+    // The tests that fail there without the fix may be others.
+    delete data.knownRed;
     await outside.moveOnto({ checkout: folder, onto: sent.onto.commit, from: record.path(sent.onto.proof),
       proof: record.path("reproduce.patch") });
   }
@@ -549,29 +485,36 @@ async function fix({ term, record, config }, outside) {
   const byFactory = sent?.findings || sent?.items || sent?.seen;
   const asked = sent
     && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
+  const browser = reproduced.tests.some(inBrowser)
+    ? await browserRules(isLarge(config, data.repository)) : undefined;
   const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
     plan: approvedPlan(data), previous, ...await mistakeOf(record),
     // The operator's last review is in `sent`, unless the factory sent the fix back since.
-  }, asked);
+  }, asked, browser);
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
   // The main branch may not have the bug any more.
   let moved = Boolean(sent?.onto);
   const alone = isLarge(config, data.repository);
+  /** The files that prove the bug: a test with a browser can also use page objects that the fix changes. */
+  const proofIn = (changes) => changes.filter(({ path }) => proven.some((file) => file.path === path)
+    || (reproduced.tests.some(inBrowser) && isFunctional(path)));
   /**
    * Proves the bug again, on the unfixed code, when that code or the file of its test changed. Resolves to what is
    * wrong, if anything: a problem for the session, or what stops the stage.
    */
-  const proveAgain = async ({ base, patch, changes, round }) => {
-    const tests = await outside.limitPatch(folder, base, patch, proven.map(({ path }) => path));
+  const proveAgain = async ({ base, patch, changes, guards, round }) => {
+    const files = proofIn(changes);
+    const tests = await outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
     term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
       : "Fix: checking that the test of the bug still fails without the fix…");
-    const logName = `fix-red-${round}.log`;
-    const { problem, passed } = await inCleanSandbox({ record, folder, url, patch: tests, logName, unfixed: true },
-      (clean) => outside.checkRed(clean, reproduced.tests,
-        { others: [...addedTests(changes, reproduced.tests), ...olderClasses(proven)], alone }), outside);
+    const { problem, passed, stop } = await proveRed({ term, record, config, folder, url, patch: tests, changes: files,
+      logName: `fix-red-${round}.log`, unfixed: true, tests: reproduced.tests, guards,
+      beside: browserTestsBeside(files, reproduced.tests),
+      others: [...addedTests(changes, reproduced.tests), ...olderClasses(proven)] }, outside);
+    if (stop) return { stop };
     if (problem && passed && moved && !proofChanged(changes, proven)) {
       return { stop: `The main branch does not seem to have the bug any more: ${problem} Someone may have fixed it.` };
     }
@@ -581,7 +524,7 @@ async function fix({ term, record, config }, outside) {
     }
     moved = false;
     await writeFile(record.path("reproduce.patch"), tests);
-    proven = changes.filter(({ path }) => proven.some((file) => file.path === path));
+    proven = files;
     return undefined;
   };
   const check = async (answer, { base, round }) => {
@@ -605,35 +548,27 @@ async function fix({ term, record, config }, outside) {
     if (answer.outcome === "cannot") {
       return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
     }
+    // Whatever comes next takes it from the answer.
+    answer.functionalTests = withBrowserTests(answer.functionalTests, reproduced.tests);
     const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data),
-      testsOnly: onlyTests(data) })
+      testsOnly: onlyTests(data) }) ?? problemWithNewBrowserTests(changes, reproduced.tests)
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
-    if (moved || proofChanged(changes, proven)) {
-      const wrong = await proveAgain({ base, patch, changes, round });
+    if (moved || proofChanged(changes, proven) || proofIn(changes).length > proven.length) {
+      const wrong = await proveAgain({ base, patch, changes, guards: answer.guards ?? [], round });
       if (wrong) return wrong;
     }
-    const hasPom = poms(folder, changes);
-    const tests = addedTests(changes, reproduced.tests);
-    let without = {};
-    if (tests.length > 0) {
-      term.step("Fix: checking that the other new tests fail without the fix…");
-      const files = testFiles(changes);
-      const newTests = await outside.limitPatch(folder, base, patch, files);
-      const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), hasPom, alone);
-      without = await inCleanSandbox({ record, folder, url, patch: newTests, logName: `fix-without-${round}.log`,
-        unfixed: true }, (clean) =>
-        outside.checkNewTests(clean, { tests, modules, guards: answer.guards ?? [], alone }), outside);
-      if (without.problem) return without;
-    }
+    const without = await proveNewTests({ term, record, config, folder, url, base, patch, changes, round,
+      proven: reproduced.tests, guards: answer.guards }, outside);
+    if (without.problem) return without;
     // Those that passed on the same code, but for the unit tests, have nothing new to say.
     const of = hash(JSON.stringify([base, answer.functionalTests, functionalContent(changes)]));
     const known = data.functional?.of === of;
     const functionalTests = known ? [] : answer.functionalTests;
     const result = await verifyChange({ term, record, config, folder, url, patch, changes,
-      logName: `fix-check-${round}.log`, modules: modulesOf(changes, hasPom, alone), proofTests: reproduced.tests,
-      functionalTests }, outside);
-    if (!result.problem && !result.notRun?.length && !result.red) data.functional = { of };
+      logName: `fix-check-${round}.log`, modules: modulesOf(changes, poms(folder, changes), alone),
+      proofTests: reproduced.tests, functionalTests }, outside);
+    if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
     return { ...result, checks: [onlyTests(data) ? CAUGHT : without.check, ...result.checks,
@@ -641,6 +576,7 @@ async function fix({ term, record, config }, outside) {
   };
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
+    if (browser) await loadBrowser(name, config, outside);
     if (sent?.seen) {
       const { views = [], tried } = shown(data) ?? {};
       await outside.sendPictures(name, record.path("shots"), picturesOf(views));
@@ -826,25 +762,37 @@ async function showReproduce(term, record, { answer, checked }) {
   });
 }
 
+/** The result of the Manual test stage, which also finds what is wrong without the fix. */
+const triedText = ({ checks, wrong }) => {
+  const caused = wrong.filter(({ cause }) => cause === "fix").length;
+  return `${checks.length} situations: ${[caused > 0 && `${caused} wrong because of the fix`,
+    wrong.length > caused && `${wrong.length - caused} wrong without the fix too`].filter(Boolean).join(", ")
+    || "nothing wrong"}.`;
+};
+
 async function showFix(term, record, { answer, checked }) {
   const { reviewer } = record.data;
-  const { views = [], wrong = [], old = [], nothing, failed, tried } = shown(record.data) ?? {};
+  const { views = [], looks = { wrong: [], old: [] }, nothing, failed, tried } = shown(record.data) ?? {};
+  // The steps are in the details.
+  const titles = (origin) => (tried?.wrong ?? []).filter(({ cause }) => cause === origin).map(({ title }) => title);
   const screen = {
     picture: answer.picture,
     fields: [["Background", answer.background], ["Change", answer.change], ["Effect", answer.effect],
       ["Checked", checked.checks.join(" ")],
       ["Screenshots", failed ? `None could be taken: ${failed}` : nothing && `None: ${nothing}`],
       ["Tried by hand", tried?.failed ? `It could not be done: ${tried.failed}`
-        : tried && `${tried.checks.length} checks, ${tried.wrong.length} of them wrong.`]],
+        : tried && triedText(tried)]],
     watchOut: [
-      ...wrong.map((text) => `In XWiki: ${text}`),
+      ...[...looks.wrong, ...titles("fix")].map((text) => `In XWiki: ${text}`),
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
       ...answer.watchOut,
-      ...old.map((text) => `In XWiki, without the fix too: ${text}`),
+      ...[...looks.old, ...titles("before")].map((text) => `In XWiki, without the fix too: ${text}`),
     ],
   };
   await writePage(record, "fix.md",
-    { ...screen, details: [...reviewerDetails(reviewer), ...fixDetails(answer, checked.checks)] });
+    { ...screen, details: [...tried?.wrong?.length > 0
+      ? [["What is wrong in XWiki, and how to see it", tried.wrong.map(describeWrong).join("\n\n")]] : [],
+    ...reviewerDetails(reviewer), ...fixDetails(answer, checked.checks)] });
   showResult(term, record, {
     ...screen,
     headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
@@ -968,7 +916,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await writePage(record, "triage.md", { ...triageScreen(result.answer),
       details: triageDetails(result.answer, result.fields) });
   }
-  const refusal = result.refusal ?? refusalFromAnswer(result.answer);
+  const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser);
   if (refusal) {
     // The operator's page shows it from the record.
     if (!term.page) {
@@ -1103,7 +1051,8 @@ async function agreeOnPlan({ term, record, config }, outside) {
 
 /**
  * Has another session review the fix, and sends it back with what it found, the nits too: the operator should not have
- * to ask for them. The last review the factory does by itself leaves what it finds to them. Resolves to "sent",
+ * to ask for them. The last review the factory does by itself leaves what it finds to them. Code that was written
+ * because of what the tester saw gets one more, when something important is wrong with it. Resolves to "sent",
  * "stopped", or "ready" for the operator.
  */
 async function reviewAlone({ term, record, config }, outside) {
@@ -1114,7 +1063,8 @@ async function reviewAlone({ term, record, config }, outside) {
   const { added } = data.stages.review.result;
   const found = openFindings(data.reviewer.findings).filter(({ number }) => added.includes(number));
   if (found.length === 0) return "ready";
-  if (data.reviewer.rounds >= config.stages.review.rounds) {
+  const more = found.some(({ severity }) => severity === "important") ? data.pictured?.rounds ?? 0 : 0;
+  if (data.reviewer.rounds >= config.stages.review.rounds + more) {
     for (const finding of found) finding.why = "Found in the last review before yours, so it was not sent back.";
     await record.save();
     return "ready";
@@ -1126,10 +1076,12 @@ async function reviewAlone({ term, record, config }, outside) {
   return "sent";
 }
 
-/** What to put in the XWiki of a large repository. */
+/** What to build for the XWiki of a large repository, for startSites(). */
 async function sitesModules(folder, changes) {
-  const released = changes.filter(({ path }) => !/(^|\/)src\/test\//.test(path));
-  return runningWith(modulesOf(released, poms(folder, changes), true), await readModules(folder));
+  const released = changes.filter(({ path }) => !isTest(path));
+  const known = await readModules(folder);
+  const modules = runningWith(modulesOf(released, poms(folder, changes), true), known);
+  return { modules, packages: packagesFor(modules, known) };
 }
 
 /**
@@ -1157,7 +1109,7 @@ async function show({ term, record, config, of, visible }, outside) {
       await outside.takeRefusals(name);
       const looked = !visible ? { answer: NOTHING_TO_SHOW } : await stageSession({
         term, record, config, id: "show", label: "Screenshots", name, schema: SHOW_ANSWER, tools: READ_TOOLS,
-        prompt: await showPrompt({ issue, fix: fixed, version, ...data.seen }),
+        prompt: await showPrompt({ issue, fix: fixed, version, ...data.pictured }),
         check: async (answer) => {
           if (answer.outcome === "blocked") return undefined;
           const pictures = answer.outcome === "done" ? await outside.takePictures(name, picturesOf(answer.views)) : {};
@@ -1187,7 +1139,7 @@ async function show({ term, record, config, of, visible }, outside) {
   return { answer: NOTHING_TO_SHOW, of };
 }
 
-const mayGoBack = ({ seen }, { stages }) => (seen?.rounds ?? 0) < stages.show.rounds;
+const mayGoBack = ({ pictured }, { stages }) => (pictured?.rounds ?? 0) < stages.show.rounds;
 
 /**
  * The Manual test stage, in the sandbox `name` where the two XWikis run. As for the pictures, what goes wrong here
@@ -1197,7 +1149,7 @@ async function tryFix({ term, record, config, name, of, fix, issue, sites }, out
   const { data } = record;
   const { answer: last } = data.stages.try?.result ?? {};
   const state = data.stages.try = { attempts: (data.stages.try?.attempts ?? 0) + 1, refusals: [] };
-  const { told = [], replies = [] } = data.seen ?? {};
+  const { told = [], replies = [] } = data.pictured ?? {};
   const earlier = last && { tried: last.checks, sawWrong: told, authorSays: replies };
   term.step(`${data.key}  ${oneLine(data.title)}\nManual test: preparing…`);
   let result;
@@ -1231,14 +1183,14 @@ async function showAlone({ term, record, config }, outside) {
   if (!await takeShots({ term, record, config }, outside)) return "stopped";
   const { wrong } = shown(data) ?? { wrong: [] };
   const { result } = data.stages.show ?? {};
-  const seen = data.seen ??= { rounds: 0, told: [] };
+  const pictured = data.pictured ??= { rounds: 0, told: [] };
   // One that is `sent` already is for a fix whose released files did not change since: its author says why.
   if (wrong.length === 0 || result.sent || !mayGoBack(data, config)) return "ready";
   term.step("Screenshots: something looks wrong with the fix, so it goes back…");
   for (const one of wrong) term.item(one);
-  seen.rounds += 1;
-  seen.told = wrong;
-  delete seen.replies;
+  pictured.rounds += 1;
+  pictured.told = wrong;
+  delete pictured.replies;
   result.sent = true;
   data.review ??= { round: 1, comments: "" };
   await sendBack(record, await readFile(record.path("fix.patch")), { seen: wrong });
@@ -1378,14 +1330,10 @@ async function sendToMain({ term, record, items, more }, outside) {
   review.operatorPatch = `review-${review.round}-before.patch`;
   await writeFile(record.path(review.operatorPatch), fix);
   // What the reviewer reads next is compared with a fix for the same main branch.
-  if (data.reviewer) {
-    data.reviewer.rounds = 0;
-    if (data.reviewer.last) data.reviewer.last = `review-${review.round}.patch`;
-  }
-  delete review.approved;
-  delete data.seen;
+  if (data.reviewer?.last) data.reviewer.last = `review-${review.round}.patch`;
   await sendBack(record, patch, { more, onto: { commit: onto, proof: file },
-    items: items.map((item) => item.kind === "conflict" ? { ...item, ...conflictText(found) } : item) });
+    items: items.map((item) => item.kind === "conflict" ? { ...item, ...conflictText(found) } : item) },
+    { asNew: true });
 }
 
 /** The session that judges what came up on the pull request, with the fix at hand. */
@@ -1489,15 +1437,12 @@ async function respond({ term, record, config }, outside) {
   }
   for (const kind of new Set(toFix.map((item) => item.kind))) state.rounds[kind] = (state.rounds[kind] ?? 0) + 1;
   state.correcting = true;
-  delete review.approved;
   if (more) review.asked = [...review.asked ?? [], { comments: "", edits: "", more: `On the pull request: ${more}` }];
   if (toFix.some(({ kind }) => kind === "conflict")) {
     await sendToMain({ term, record, items: toFix, more }, outside);
     return "fix";
   }
-  if (data.reviewer) data.reviewer.rounds = 0;
-  delete data.seen;
-  await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more });
+  await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more }, { asNew: true });
   // The operator's copy holds this fix: nothing in it is unsent.
   review.operatorPatch = review.sentPatch;
   await record.save();
@@ -1527,7 +1472,7 @@ async function repair({ term, record, config }, outside) {
     }
     keepAnswers(data.respond, data.stages.fix.result.answer);
     // The reviewer can send the fix back before the next pictures, and the author then answers something else.
-    if (data.seen) data.seen.replies ??= data.stages.fix.result.answer.replies;
+    if (data.pictured) data.pictured.replies ??= data.stages.fix.result.answer.replies;
     await record.save();
     if (!data.review?.approved) {
       let verdict = await reviewAlone({ term, record, config }, outside);
@@ -1917,10 +1862,10 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   const check = async ({ patch, changes, answer, round }) => {
     const proofTests = revert ? [] : reproduced.tests;
     const modules = [...new Set([...modulesOf(changes, poms(folder, changes), alone),
-      ...proofTests.map(({ module }) => module)])];
+      ...proofTests.filter((test) => !inBrowser(test)).map(({ module }) => module)])];
     return verifyChange({ term, record, config, folder, url, patch, changes, logName: `follow-check-${round}.log`,
       modules: modules.length > 1 ? modules.filter((one) => one !== ".") : modules, proofTests,
-      functionalTests: answer.functionalTests }, outside);
+      functionalTests: withBrowserTests(answer.functionalTests, proofTests) }, outside);
   };
   if (revert && picked.files.length === 0 && !of.asked) {
     // git did it alone: no session has anything to add.
@@ -1956,7 +1901,18 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
           || (!revert && problemWithTexts(answer, { key, title, model }))
           || await outside.problemWithNames({ checkout: folder, base, functionalTests, changes });
         if (problem) return { problem };
+        // The new tests of a backport did this for the fix, and the deliberate mistake is not in what was merged.
+        const without = of.kind !== "correction" || onlyTests(data) ? {}
+          : await proveNewTests({ term, record, config, folder, url, base, patch, changes, round, proven: [],
+            guards: answer.guards, what: "the correction" }, outside);
+        if (without.problem) return without;
         const checked = await check({ patch, changes, answer, round });
+        if (of.kind === "correction") {
+          const kept = without.check ? answer.guards ?? [] : [];
+          return { ...checked, checks: [...toLookAt(changes, data.plan?.approved?.kinds), without.check,
+            ...kept.map(({ test, why }) => `${test} passes without it: ${why}`),
+            ...checked.checks].filter(Boolean) };
+        }
         // An older branch can need it, for example in what Revapi accepts: the operator judges.
         const weaker = of.kind === "backport" && changes.map(weakened).find(Boolean);
         return weaker ? { ...checked, checks: [`To look at, as it makes a check weaker: ${weaker}`, ...checked.checks] }
@@ -2259,10 +2215,11 @@ export async function setAside(key, say, outside = world) {
 
 /**
  * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. With `careful`, it asks before the
- * first work that costs something, unless the operator has answered it before that. Resolves to the exit code: 0 when
+ * first work that costs something, unless the operator has answered it before that. Its `all` resolves once they let
+ * all such runs go on, which `goAll()` says. Resolves to the exit code: 0 when
  * the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator.
  */
-export async function runIssue(key, given, { restart = false, careful = false, proposed } = {},
+export async function runIssue(key, given, { restart = false, careful, proposed } = {},
   outer = world) {
   checkKey(key);
   const end = await withLock(async () => {
@@ -2294,8 +2251,22 @@ export async function runIssue(key, given, { restart = false, careful = false, p
       agreed = true;
     };
     const term = keepingAnswers(given, record, { onAnswer: agree });
-    const outside = { ...outer, mayWork: async (label) => agreed
-      || await term.ask(`${key}: go on with ${label}?`, { g: "go on", q: "not now" }) === "g" };
+    const mayWork = async (label) => {
+      if (agreed) return true;
+      term.say("The factory was started again while this issue was under way. It goes on where it was.");
+      const question = `${key}: go on with ${label}?`;
+      const choice = await term.ask(question,
+        { g: "go on", a: "go on with all the issues that wait for this", q: "not now" },
+        { ready: careful.all });
+      if (choice === "a") careful.goAll();
+      if (choice === undefined) {
+        // Their one answer is in the record of the issue where they gave it.
+        agree();
+        delete data.waiting[question];
+      }
+      return choice !== "q";
+    };
+    const outside = { ...outer, mayWork };
     const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };

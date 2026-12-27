@@ -38,7 +38,8 @@ function review(answers, more = {}) {
       mkdirSync(folder);
       return "url";
     },
-    prepare: async () => {
+    prepare: async (_, { hide }) => {
+      seen.hidden = hide;
       seen.sandboxes += 1;
     },
     removeSandbox: async () => {
@@ -64,7 +65,7 @@ test("the runs that ended are read, each finding is checked by another session, 
   const log = JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Hello" }] } });
   keep("BLOG-1", {}, { "triage-1-1.jsonl": log, "lessons.md": "L", "fix-session.tar": "big",
     "fix-check-1-1.log": "x" });
-  keep("BLOG-2");
+  keep("BLOG-2", { publish: { url: "p/1" }, after: { followUps: [{ url: "p/2" }, {}] } });
   keep("BLOG-3", { outcome: { state: "accepted" } });
   // Refused before any session: there is nothing to read.
   keep("BLOG-4", { stages: { triage: { result: { refusal: "Closed" } } } });
@@ -73,6 +74,7 @@ test("the runs that ended are read, each finding is checked by another session, 
   assert.equal(await isDue(root, LIMITS), true);
   const result = await go();
   assert.equal(seen.from, "xwiki/xwiki-dev-llm");
+  assert.deepEqual(seen.hidden, ["p/1", "p/2"]);
   assert.deepEqual(Object.keys(seen.sent).sort(), ["BLOG-1/failed.json", "BLOG-1/lessons.md", "BLOG-1/run.json",
     "BLOG-1/sessions/triage-1-1.txt", "BLOG-2/failed.json", "BLOG-2/run.json"]);
   assert.equal(seen.sent["BLOG-1/sessions/triage-1-1.txt"], "SAID: Hello\n");

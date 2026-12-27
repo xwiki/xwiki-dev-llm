@@ -22,7 +22,9 @@ const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "care.js": ["care.js", "text/javascript"], "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
-  "page.css": ["page.css", "text/css"] };
+  "page.css": ["page.css", "text/css"],
+  // The page and the factory must agree on what a test is.
+  "paths.mjs": ["../lib/paths.mjs", "text/javascript"] };
 const PATCHES = /^(?:fix|reproduce|mistake|follow-\d+)\.patch$/;
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
@@ -66,7 +68,7 @@ export function steps(data, doing, asked) {
 }
 
 /** Whether a run ended and its operator did not look at it since. One of an older version does not say when it did. */
-const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && !data.seen;
+const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen !== true;
 
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
   show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
@@ -147,7 +149,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       steps: steps(data(), doing(), question?.view),
       question, phase, ended, unseen: isUnseen(data()), outcome,
       refusal: outcome?.state === "refused" ? outcome.reason
-        : stages.triage?.result?.answer && refusalFromAnswer(stages.triage.result.answer),
+        : stages.triage?.result?.answer
+          && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer), talk, triageTalk,
@@ -175,6 +178,14 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     if (record && Number.isFinite(ms)) countTime(record.data, ms, MAX_ATTENTION_MS);
   };
 
+  /** Nothing is asked any more. */
+  const goOn = () => {
+    question = undefined;
+    answered = undefined;
+    notes = [];
+    phase = { text: "Going on…", since: Date.now() };
+  };
+
   /** Takes an answer from the browser. Resolves to whether it was one to what is asked now. */
   const answer = async ({ id, choice, text, values, attention }) => {
     attend(attention);
@@ -192,10 +203,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       if (typeof text !== "string" || !text.trim()) return false;
       take(text.trim());
     }
-    question = undefined;
-    answered = undefined;
-    notes = [];
-    phase = { text: "Going on…", since: Date.now() };
+    goOn();
     // The browser needs no wait for what follows.
     (async () => {
       if (values && apply) await apply(values);
@@ -210,13 +218,21 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     notes.push({ kind, text: plain(text, 3000).trim(), label });
     changed();
   };
-  const wait = async (title, asked, { apply, take } = {}) => {
-    question = { id: randomUUID(), title, ...asked };
+  const wait = async (title, asked, { apply, take, ready } = {}) => {
+    const id = randomUUID();
+    question = { id, title, ...asked };
     const reply = new Promise((resolve, reject) => {
       answered = { resolve, reject, apply, take };
     });
     changed();
     log(`Waiting for you in the browser: ${title.trim()}`);
+    ready?.then(() => {
+      if (question?.id !== id) return;
+      const { resolve } = answered;
+      goOn();
+      changed();
+      resolve();
+    });
     await tell(title.trim());
     return reply;
   };
@@ -309,10 +325,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       /**
        * `view` is the step whose content goes with the question, `main` the answer that stands out, `texts` what the
        * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `write.choice` is the answer
-       * that comes with a message, which `write.take` gets.
+       * that comes with a message, which `write.take` gets. Once `ready` resolves, there is no
+       * need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, texts, fields, apply, write } = {}) =>
-        wait(title, { choices, view, main, texts, fields, write: write?.choice }, { apply, take: write?.take }),
+      ask: (title, choices, { view, main, texts, fields, apply, write, ready } = {}) =>
+        wait(title, { choices, view, main, texts, fields, write: write?.choice }, { apply, take: write?.take, ready }),
       tell,
       pause,
     },

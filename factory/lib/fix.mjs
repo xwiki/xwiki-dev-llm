@@ -53,9 +53,12 @@ export const correctPrompt = (review) => "The fix goes back to you. Your files h
   + "in it, if anything. The rules of the Fix stage still hold, those about a review first. Answer in `fix`, with "
   + `every field, for the fix as a whole. What to act on:\n\n${reviewPrompt(review)}\n`;
 
-/** `review` is what is asked after a reading of an earlier fix, which is then in the session's files. */
-export async function fixPrompt(data, review) {
-  const rules = await stageRules("fix");
+/**
+ * `review` is what is asked after a reading of an earlier fix, which is then in the session's files, and `browser`
+ * what browserRules() says, when the test of the bug needs one.
+ */
+export async function fixPrompt(data, review, browser = "") {
+  const rules = `${await stageRules("fix")}${browser && `\n${browser}`}`;
   // The issue cannot close its own block: it cannot know the marker.
   const marker = `DATA-${randomUUID()}`;
   const asked = review ? `\nThe review of the fix, to act on:\n\n${reviewPrompt(review)}\n` : "";

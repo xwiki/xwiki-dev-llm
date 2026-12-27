@@ -21,6 +21,12 @@
   <profiles>
     <profile>
       <id>xwiki</id>
+      <properties>
+        <!-- The build of a JavaScript package would get the proxy as arguments, which its tools do not know. They read
+             it from the environment. -->
+        <frontend.npm.npmInheritsProxyConfigFromMaven>false</frontend.npm.npmInheritsProxyConfigFromMaven>
+        <frontend.pnpm.pnpmInheritsProxyConfigFromMaven>false</frontend.pnpm.pnpmInheritsProxyConfigFromMaven>
+      </properties>
       <repositories>
         <repository>
           <id>xwiki-snapshots</id>

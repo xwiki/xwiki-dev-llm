@@ -1,6 +1,8 @@
 // Maven builds in a sandbox. The exit code and the reports are read outside it, not taken from a session's word.
 import { mavenReader, watcher } from "./live.mjs";
 import { execIn } from "./sbx.mjs";
+import { isScriptTest } from "./paths.mjs";
+import { filedFailures, reportFiles, titleMatches } from "./scripts.mjs";
 
 /** A module's folder, which cannot be read as an option or as several modules. */
 export const MODULE = /^(?!-)[\w.-]+(\/[\w.-]+)*$/;
@@ -34,17 +36,18 @@ export function readReports(xml) {
 }
 
 /** Is `result` of the test method `test`, or of one of its parameter sets? */
-export const isOf = (test, result) => result.class === test.class
-  && (result.method === test.method || /^[({[]/.test(result.method.slice(test.method.length)))
-  && result.method.startsWith(test.method);
+export const isOf = (test, result) => result.class === test.class && (isScriptTest(test.class)
+  ? titleMatches(test.method, result.method)
+  : (result.method === test.method || /^[({[]/.test(result.method.slice(test.method.length)))
+  && result.method.startsWith(test.method));
 
 /** How a test, or its result, is written in a message. */
 export const named = ({ class: name, method }) => `${name}#${method}`;
 
 /**
- * Reads what JaCoCo said when it does not stop the build, which is where tests are left out: `uncovered` are the
- * modules with too little coverage, each with what it said, without the `unmeasured` ones, which lack it without any
- * change.
+ * Reads what JaCoCo said: `uncovered` are the modules with too little coverage, each with what it said, without the
+ * `unmeasured` ones, which lack it without any change. It does not stop a build where tests are left out, or where
+ * there are such modules.
  */
 export function readCoverage(output) {
   // Only what comes before Maven's own output: a test can print anything.
@@ -55,29 +58,56 @@ export function readCoverage(output) {
   return { unmeasured, uncovered };
 }
 
+/** The reports of JavaScript tests that a command says it wrote in what it `printed`, as `[file, tests]`. */
+export async function readScriptReports(name, printed, runner) {
+  const results = [];
+  for (const file of reportFiles(printed)) {
+    const { stdout } = await execIn(name, 'cat -- "$1"', { args: [file] }, runner);
+    results.push([file, readReports(stdout.toString())]);
+  }
+  return results;
+}
+
 /**
- * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
- * and the results in the `reports` of `surefire` or `failsafe`, those of `module` alone when it is given. The
- * functional tests look for the modules under test in the local Maven repository, hence `install`. A sandbox has the
- * time zone of this machine, unlike the containers that these tests start, which some of them do not expect.
+ * Builds the JavaScript packages of what `target`, from only(), names. They are used from their folders, so nothing is
+ * installed, and their own checks wait for a build of the modules that need them.
  */
-export async function maven(name, folder, args, reports, runner, module) {
+export async function buildPackages(name, folder, target, runner) {
   const { code, stdout } = await execIn(name, `
     . "$HOME/env.sh"
     export TZ=UTC
     cd "$1"
     shift
-    if [ -s "$HOME/left-out" ]; then
+    exec mvn clean package -B -ntp -Plegacy -DskipTests -Dxwiki.enforcer.skip=true "$@"`,
+  { args: [folder, ...target], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
+  return { code, output: stdout.toString() };
+}
+
+/**
+ * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
+ * and the results of its tests, from the `reports` of `surefire` or `failsafe`. The functional tests look for the
+ * modules under test in the local Maven repository, hence `install`. A sandbox has the time zone of this machine,
+ * unlike the containers that these tests start, which some of them do not expect.
+ */
+export async function maven(name, folder, args, reports, runner) {
+  const { code, stdout } = await execIn(name, `
+    . "$HOME/env.sh"
+    export TZ=UTC
+    cd "$1"
+    # Those of an earlier build are still in the modules that this one leaves alone.
+    find . -path "*/target/$2-reports/TEST-*.xml" -delete
+    shift 2
+    if [ -s "$HOME/left-out" ] || [ -s "$HOME/unmeasured" ]; then
       sed 's/^/Unmeasured: /' "$HOME/unmeasured" 2>/dev/null
       set -- "$@" -Djacoco.haltOnFailure=false
     fi
     exec mvn clean install -B -ntp "$@"`,
-  { args: [folder, ...args], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
+  { args: [folder, reports, ...args], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
   const found = await execIn(name, `
     cd "$1"
-    find . -path "$3/target/$2-reports/TEST-*.xml" -exec cat {} +`,
-  { args: [folder, reports, module && module !== "." ? `./${module}` : module ?? "*"] }, runner);
+    find . -path "*/target/$2-reports/TEST-*.xml" -exec cat {} +`, { args: [folder, reports] }, runner);
   if (found.code !== 0) throw new Error(`The test reports could not be read: ${found.stderr.trim()}`);
-  const output = stdout.toString();
-  return { code, output, reports: readReports(found.stdout.toString()), ...readCoverage(output) };
+  const printed = stdout.toString();
+  return { code, output: printed + filedFailures(await readScriptReports(name, printed, runner)),
+    reports: readReports(found.stdout.toString()), ...readCoverage(printed) };
 }

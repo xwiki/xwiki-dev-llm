@@ -3,8 +3,6 @@
 set -eu
 . "$HOME/env.sh"
 REPOSITORY="$HOME/.m2/repository"
-NEXUS=https://nexus.xwiki.org/nexus/content/groups/public
-FLAVOR=xwiki-platform-distribution-flavor-jetty-hsqldb
 
 case "$1" in
   version)
@@ -21,16 +19,7 @@ case "$1" in
   xwiki)
     mkdir -p "$HOME/show" "$HOME/shots"
     cd "$HOME/show"
-    case "$2" in
-      *-SNAPSHOT)
-        mvn -B -ntp -q dependency:copy -Dartifact="org.xwiki.platform:$FLAVOR:$2:zip" -DoutputDirectory="$PWD" \
-          -Dmdep.useBaseVersion=true
-        mv "$FLAVOR-$2.zip" xwiki.zip ;;
-      *) curl -sSf -o xwiki.zip "$NEXUS/org/xwiki/platform/$FLAVOR/$2/$FLAVOR-$2.zip" ;;
-    esac
-    unzip -q xwiki.zip
-    rm xwiki.zip
-    mv "$FLAVOR-$2" before
+    bash "$HOME/start-xwiki.sh" get "$2" before
     cp -a before after
     for state in before after; do
       # Only what was built or downloaded here: a site could have another snapshot of the same version.
@@ -41,6 +30,8 @@ case "$1" in
 
   build)
     cd "$2"
+    # The JavaScript packages that these modules are built from.
+    [ -z "${5:-}" ] || mvn clean package -B -ntp -Plegacy -DskipTests -Dxwiki.enforcer.skip=true -pl "$5"
     mvn clean install -B -ntp -Plegacy -DskipTests -Dxwiki.checkstyle.skip=true -Dxwiki.revapi.skip=true \
       ${4:+-pl "$4"}
     mkdir -p "$HOME/built/$3"

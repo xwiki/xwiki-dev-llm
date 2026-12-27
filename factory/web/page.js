@@ -2,6 +2,7 @@
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { markdown } from "./markdown.js";
+import { isTest } from "./paths.mjs";
 import { loadTrackers } from "./trackers.js";
 
 await loadTrackers();
@@ -38,7 +39,7 @@ await loadTrackers();
     return node;
   };
   const list = (texts) => el("ul", texts.map((text) => el("li", text)));
-  const more = (title, text) => text && el("details", [el("summary", title), el("p", text)]);
+  const more = (title, text) => text && el("details", [el("summary", title.replaceAll("`", "")), el("p", text)]);
   const part = (title, ...content) => [el("h3", title), ...content];
   /** A part whose lines can start with "- "; nothing without a text, as in the runs of earlier versions. */
   function explain(title, text) {
@@ -83,23 +84,39 @@ await loadTrackers();
     full.target = "_blank";
     return el("figure", [el("figcaption", capital(text)), full]);
   };
-  /** What a session that has not seen the code tried in XWiki with the fix. */
-  function tried() {
+  const count = (number, name) => `${number} ${name}${number === 1 ? "" : "s"}`;
+  /** Lines of evidence behind their summary: what is all right takes one line, and opens for who wants it. */
+  const folded = (summary, ...content) => el("details", [el("summary", summary), ...content]);
+
+  /** What a session that has not seen the code tried in XWiki with the fix, as `{ wrong, summary, all }`. */
+  function tries() {
     const { tried: test } = state.shown ?? {};
-    if (!test) return [];
-    if (test.failed) return part("Tried by hand in XWiki", el("p", `It could not be done. ${test.failed}`));
+    if (!test || test.failed) return undefined;
     const row = ({ what, result }) => el("tr", [el("td", result === "right" ? "✓ Right" : "✕ Wrong", result),
       el("td", what)]);
     const caused = { fix: "Because of the fix", before: "Without the fix too" };
-    return part("Tried by hand in XWiki, by a session that has not seen the code",
-      ...test.wrong.map(({ title, what, steps, cause, picture: file }) => {
+    const bad = test.checks.filter(({ result }) => result !== "right");
+    const good = test.checks.filter(({ result }) => result === "right");
+    const old = test.wrong.length >= bad.length && test.wrong.every(({ cause }) => cause === "before");
+    const result = bad.length === 0 ? "all right" : `${bad.length} wrong${old ? " (also without the fix)" : ""}`;
+    return { summary: `${bad.length > 0 ? "" : "✓ "}Tried in XWiki, by a session that has not seen the code: ${
+      count(test.checks.length, "situation")}, ${result}${
+      test.notTried.length > 0 ? `, ${test.notTried.length} not tried` : ""}`,
+      wrong: test.wrong.map(({ title, what, steps, cause, picture: file }) => {
         const node = el("details", [el("summary", `${caused[cause]}: ${title}`), el("p", what), el("p", "To see it:"),
           ...steps.split("\n").filter((line) => line.trim()).map((line) => el("p", line)),
           file && el("div", [shot(file, title, "what was seen")], "shots")]);
         node.open = cause === "fix";
         return node;
-      }), el("div", [el("table", test.checks.map(row))], "picture"),
-      ...test.notTried.length > 0 ? [el("p", "Not tried:"), list(test.notTried)] : []);
+      }), all: [el("div", [el("table", [...bad, ...good].map(row))], "picture"),
+        ...test.notTried.length > 0 ? [el("p", "Not tried:"), list(test.notTried)] : []] };
+  }
+  function tried() {
+    const { tried: test } = state.shown ?? {};
+    if (!test) return [];
+    if (test.failed) return part("Tried by hand in XWiki", el("p", `It could not be done. ${test.failed}`));
+    const { wrong, all } = tries();
+    return part("Tried by hand in XWiki, by a session that has not seen the code", ...wrong, ...all);
   }
   /** XWiki without the fix, and with it. */
   function pictures() {
@@ -119,6 +136,11 @@ await loadTrackers();
       state.url && views.length > 0
         && el("p", state.notUploaded ?? "The pull request keeps the screenshots it was opened with."));
   }
+  /** Whether pictures() has more to say than that there is none. */
+  const seen = () => {
+    const { views = [], looks: { wrong, old } = { wrong: [], old: [] }, notThere = [], failed } = state.shown ?? {};
+    return Boolean(failed) || views.length + wrong.length + old.length + notThere.length > 0;
+  };
   const watchOut = (texts) => texts?.length > 0 ? part("Watch out", list(texts)) : [];
   const duration = (ms) => {
     const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -137,7 +159,7 @@ await loadTrackers();
         el("span", line || " ", { "+": "add", "-": "del", "@": "hunk" }[line[0]]))));
     };
     node.addEventListener("toggle", drawLines);
-    node.open = !path.includes("src/test/");
+    node.open = !isTest(path);
     return node;
   }
 
@@ -194,13 +216,15 @@ await loadTrackers();
     const closed = state.findings.filter((finding) => finding.state !== "open");
     const place = ({ path, line }) => path ? `\n\n${path}:${line}` : "";
     return [
-      el("p", open.length > 0 ? "It suggests what follows. None of it is done." : "Nothing left to say."),
+      el("p", open.length > 0 ? "The reviewer suggests what follows. None of it is done."
+        : "The reviewer has nothing left to ask."),
       ...open.map((finding) => more(`${finding.severity}: ${finding.title}`,
         `${finding.why ? `${finding.why}\n\n` : ""}${finding.detail}${place(finding)}`)),
       ...before.map((finding) => more(`Already wrong before this fix, for another issue: ${finding.title}`,
         `${finding.detail}${place(finding)}`)),
-      ...closed.map((finding) => more(`${finding.state === "solved" ? "Solved" : "Accepted as it is"}: ${
-        finding.title}`, finding.why || finding.detail)),
+      closed.length > 0 && folded(`What the reviewer asked, and got an answer (${closed.length})`,
+        ...closed.map((finding) => more(`${finding.state === "solved" ? "Solved" : "Accepted as it is"}: ${
+          finding.title}`, finding.why || finding.detail))),
     ];
   }
 
@@ -216,14 +240,34 @@ await loadTrackers();
 
   /** What was checked in the fix, and why something was not. */
   function covered() {
-    if (state.covered.length === 0) return [];
     const row = ({ name, how, why, open }) => {
       const title = el("th", name);
       title.scope = "row";
       return el("tr", [title, el("td", how, how === "Not checked" ? "wrong" : ""),
         el("td", `${why}${open > 0 ? ` (${open} finding${open > 1 ? "s" : ""} still open)` : ""}`)]);
     };
-    return part("What the reviewer checked", el("div", [el("table", state.covered.map(row))], "picture"));
+    const skipped = state.covered.filter(({ how }) => how === "Not checked").map(({ name }) => name);
+    const missing = skipped.length > 0 ? `, ${skipped.length} not checked (${skipped.join(", ")})` : "";
+    return state.covered.length > 0 && folded(
+      `${missing ? "" : "✓ "}Reviewed by another session: ${count(state.covered.length, "point")}${missing}`,
+      el("div", [el("table", state.covered.map(row))], "picture"));
+  }
+
+  /** The evidence for the decision, a line each; `notRun` are the functional tests that could not run. */
+  function evidence({ checks, notRun = [] }) {
+    const { tried: test, nothing } = state.shown ?? {};
+    const { summary, wrong = [], all } = tries() ?? {};
+    const proven = proofs();
+    const red = onlyTests() ? "red with a deliberate mistake in the code, green without it"
+      : "red without the fix, green with it";
+    return part("What was checked",
+      folded(`${notRun.length > 0 ? "" : "✓ "}Built and tested${
+        proven.length > 0 ? `: ${count(proven.length, "test")} ${red}` : ""}${
+        notRun.length > 0 ? `, ${count(notRun.length, "functional test")} could not run` : ""}`,
+        list([...proven, ...checks])),
+      nothing && !seen() && !all && el("p", `No screenshot. ${nothing}`),
+      all && folded(summary, nothing && !seen() && el("p", `No screenshot. ${nothing}`), ...all),
+      ...wrong, test?.failed && el("p", `It could not be tried in XWiki. ${test.failed}`), covered(), ...findings());
   }
 
   /** What the operator wrote and did not send, by run. */
@@ -416,12 +460,11 @@ await loadTrackers();
         ...state.look?.length > 0 ? part("Why it needs your full review", list(state.look)) : [],
         ...explain("Background", answer.background),
         ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
-        picture(answer.picture), ...pictures(), ...tried(), ...covered(),
-        ...watchOut(answer.watchOut), ...once ? part("What proves it", list([...proofs(), ...checked.checks])) : [],
-        ...part("The reviewer", ...findings()), ...discussion("decision"), el("div", [], "ask"),
+        picture(answer.picture), ...watchOut(answer.watchOut), ...seen() ? pictures() : [],
+        ...evidence(checked), ...part("The change", diff("fix.patch")),
+        ...discussion("decision"), el("div", [], "ask"),
         ...texts ? next(texts) : [],
         ...state.comments ? part("Your comments, not sent yet", el("p", state.comments)) : [],
-        ...part("The change", diff("fix.patch")),
       ];
     },
     publish: () => {

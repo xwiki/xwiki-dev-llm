@@ -61,6 +61,17 @@ async function connect() {
 const post = (answer, headers = { Origin: new URL(term.url).origin }) =>
   fetch(`${term.url}answer`, { method: "POST", headers, body: JSON.stringify(answer) });
 
+test("each file that the page loads is served", async () => {
+  const seen = new Set(["page.js"]);
+  for (const name of seen) {
+    const response = await fetch(term.url + name);
+    assert.equal(response.status, 200, name);
+    assert.match(response.headers.get("content-type"), /^text\/javascript/);
+    for (const [, other] of (await response.text()).matchAll(/^import .* from "\.\/(.*)";$/gm)) seen.add(other);
+  }
+  assert.ok(seen.has("paths.mjs"));
+});
+
 test("a question waits in the page, and is answered once", async () => {
   const next = await connect();
   term.say("The full code: /tmp/x");

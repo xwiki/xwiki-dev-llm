@@ -3,11 +3,11 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isReleased, isUi } from "./paths.mjs";
 import { CHECKOUT, sendPatch } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
 import { describeWrong } from "./try.mjs";
-import { isUi } from "./verify.mjs";
 import { brief, stageRules } from "./writing.mjs";
 
 const text = { type: "string" };
@@ -53,7 +53,8 @@ export const mayShow = (changes, { functionalTests }) =>
   functionalTests.length > 0 || changes.some(({ path }) => isUi(path));
 
 /** Whether there is something to try in XWiki: code that an XWiki runs changed, even when no page did. */
-export const mayTry = (changes) => changes.some(({ path }) => /(^|\/)src\/main\//.test(path));
+export const mayTry = (changes) => changes.some(({ path }) =>
+  isReleased(path) && /(^|\/)src\/main\//.test(path));
 
 /** What the Screenshots stage would say of a fix that no page shows. */
 export const NOTHING_TO_SHOW = { outcome: "nothing", problem: "The fix changes no page and no style.", views: [],
@@ -64,9 +65,9 @@ const SITES = new URL("../show/sites.sh", import.meta.url);
 /**
  * Starts the two XWikis in the sandbox `name`, which has the code of `repository` without the fix, and leaves the fix
  * in it. Resolves to their version. They run until the sandbox is removed. Without a `patch`, there is only the first
- * one. Of a large repository, only `modules` are built.
+ * one. Of a large repository, only the `modules` of `large` are built, and first the JavaScript `packages` they need.
  */
-export async function startSites(name, patch, repository, modules, runner) {
+export async function startSites(name, patch, repository, large, runner) {
   const input = await readFile(SITES);
   const step = async (what, ...args) => {
     const { code, stdout, stderr } = await execIn(name, 'exec bash -s "$@"',
@@ -77,7 +78,7 @@ export async function startSites(name, patch, repository, modules, runner) {
   };
   const version = await step("Reading the version of XWiki", "version", CHECKOUT);
   if (!/^\d+(\.\d+)+[\w.-]*$/.test(version)) throw new Error(`Not a version of XWiki: ${oneLine(version, 80)}`);
-  const only = modules ? [modules.join(",")] : [];
+  const only = large ? [large.modules.join(","), large.packages.join(",")] : [];
   const builds = async () => {
     await step("The build without the fix", "build", CHECKOUT, "before", ...only);
     if (!patch) return;

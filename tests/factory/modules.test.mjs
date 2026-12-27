@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import {
-  dependentsOf, modulesOf, only, readModules, runningWith, testModulesOf, weaving,
+  browserClasses, dependentsOf, hasBrowserTests, modulesOf, only, packagesFor, readModules, runningWith, testModulesOf,
+  weaving, withBrowserTests,
 } from "../../factory/lib/modules.mjs";
 
 const change = (path) => ({ path, status: "M" });
@@ -23,6 +24,23 @@ test("the modules built are the closest ones with a pom, without those of the fu
     (path) => path === `${objects}/pom.xml`), [objects]);
 });
 
+test("the class of a browser test runs whole, once", () => {
+  const module = "x-test/x-test-docker";
+  const tests = ["a", "b"].map((method) => ({ module, class: "org.x.AllIT$NestedPostIT", method }));
+  const own = { module, select: "AllIT$NestedPostIT" };
+  assert.deepEqual(browserClasses([...tests, { module: "ui", class: "org.x.PostTest", method: "a" }]), [own]);
+  assert.deepEqual(withBrowserTests([own], tests), [own]);
+  const part = { module, select: "AllIT$NestedPostIT#a" };
+  assert.deepEqual(withBrowserTests([part], tests), [part, own]);
+});
+
+test("a repository has browser tests when one of its functional tests starts XWiki", async () => {
+  const answer = (code) => async () => ({ code, stdout: Buffer.from(""), stderr: "bad" });
+  assert.equal(await hasBrowserTests("x", answer(0)), true);
+  assert.equal(await hasBrowserTests("x", answer(1)), false);
+  await assert.rejects(hasBrowserTests("x", answer(128)), /git grep failed \(128\): bad/);
+});
+
 test("only the modules of a big repository are built without those they depend on", () => {
   assert.deepEqual(only(["a", "b"]), ["-pl", "a,b", "-am"]);
   assert.deepEqual(only(["."]), []);
@@ -36,6 +54,16 @@ test("an XWiki runs a change with the legacy module of it, the pages of the same
     ["far/ui", module("far", "xar", "api")], ["old/api", { ...module("old", "jar", "api"), weaves: ["api"] }]]);
   assert.deepEqual(runningWith(["repo/api"], known), [".", "repo", "old", "repo/api", "old/api", "repo/ui"]);
   assert.deepEqual(runningWith(["far/ui"], known), [".", "far", "far/ui"]);
+});
+
+test("the JavaScript packages that a module is built from are built before it", () => {
+  const module = (id, node, ...uses) => ({ id, node, uses, weaves: [] });
+  const known = new Map([["a/node", module("node", true, "core")], ["a/core", module("core", false)],
+    ["a/ui", module("ui", true, "node", "core")], ["a/web", module("web", true, "ui")],
+    ["a/war", module("war", false, "web")]]);
+  assert.deepEqual(packagesFor(["a/web"], known), ["a/node", "a/ui"]);
+  assert.deepEqual(packagesFor(["a/web", "a/node"], known), ["a/node", "a/ui"]);
+  assert.deepEqual(packagesFor(["a/war", "a/node"], known), []);
 });
 
 let folder;

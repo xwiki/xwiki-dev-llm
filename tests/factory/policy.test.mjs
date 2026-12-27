@@ -11,14 +11,19 @@ test("every rule is limited to the sandbox, and only the Maven sites are allowed
   assert.deepEqual(allowed.filter((command) => !command.includes("--method")).map((command) => command[3]),
     ["nexus.xwiki.org:443", "nexus-snapshots.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"]);
   const limited = allowed.filter((command) => command.includes("--method"));
-  assert.ok(limited.some((command) => command[3] === "**:443"));
+  assert.deepEqual(limited.map((command) => command[3]), ["registry.npmjs.org:443", "**:443", "github.com:443"]);
+  // Reading a repository with git is a POST request, and the only one.
+  const git = limited.pop();
+  assert.deepEqual(git.slice(4, 8), ["--method", "POST", "--path", "/*/*/git-upload-pack"]);
   for (const command of limited) assert.equal(command[command.indexOf("--method") + 1], "GET,HEAD");
 });
 
-test("a sandbox without the web only reaches the Maven sites", () => {
+test("a sandbox without the web only reaches the Maven sites, and reads the npm packages", () => {
   const allowed = policyCommands("box", { web: false }).filter(([, decision]) => decision === "allow");
   assert.deepEqual(allowed.map((command) => command[3]),
-    ["nexus.xwiki.org:443", "nexus-snapshots.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443"]);
+    ["nexus.xwiki.org:443", "nexus-snapshots.xwiki.org:443", "repo.maven.apache.org:443", "repo1.maven.org:443",
+      "registry.npmjs.org:443"]);
+  assert.deepEqual(allowed.at(-1).slice(4, 8), ["--method", "GET,HEAD", "--path", "/**"]);
 });
 
 test("this machine and its networks are denied, since any site can be read", () => {

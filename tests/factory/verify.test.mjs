@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
-  addedTests, checkNewTests, functionalContent, judgeDependents, judgeFunctional, olderClasses, problemWithBuild,
-  problemWithFix, problemWithNames, raisedRisk, releasedContent, testFiles, verify,
+  addedTests, browserTestsBeside, buildDependents, checkNewTests, functionalContent, judgeDependents, judgeFunctional,
+  olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix, problemWithNames, raisedRisk,
+  releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -127,10 +128,10 @@ test("a red functional test is tried twice, and the second result is told apart"
   let leftOut = "";
   let code = 0;
   let testModules = [];
+  let proofTests = WANTED;
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
-    const read = [];
     const downloads = [];
     const runner = async (program, args) => {
       if (args[5].startsWith("tail")) return { code: 0, stdout: Buffer.from(leftOut), stderr: "" };
@@ -139,13 +140,13 @@ test("a red functional test is tried twice, and the second result is told apart"
         return { code: 0, stdout: Buffer.from(""), stderr: "" };
       }
       const isBuild = args[5].includes("mvn");
-      (isBuild ? builds : read).push(args.slice(7).join(" "));
+      if (isBuild) builds.push(args.slice(7).join(" "));
       return { code: args.some((arg) => arg.startsWith("-Dit.test")) ? code : 0,
         stdout: Buffer.from(isBuild ? output : reports.shift()), stderr: "" };
     };
-    const options = { modules: ["ui"], proofTests: WANTED, functionalTests: ANSWER.functionalTests, say: () => {},
+    const options = { modules: ["ui"], proofTests, functionalTests: ANSWER.functionalTests, say: () => {},
       testModules };
-    return { builds, read, downloads, ...await verify("box", options, runner) };
+    return { builds, downloads, ...await verify("box", options, runner) };
   };
   const red = '<testcase name="t" classname="a.IT"><failure message="m" type="t"></failure></testcase>';
   const green = '<testcase name="t" classname="a.IT"/>';
@@ -153,10 +154,13 @@ test("a red functional test is tried twice, and the second result is told apart"
   assert.equal(good.problem, undefined);
   assert.equal(good.builds[0].includes("-Plegacy,quality -pl ui -am"), true);
   assert.match(good.builds[1], /-Dit\.test=AllIT\$NestedBlogCategoriesIT .*-Dxwiki\.test\.ui\.offline=true/);
-  // The reports of another functional test must not count for this one.
-  assert.deepEqual(good.read.map((args) => args.split(" ").slice(-2)),
-    [["surefire", "*"], ["failsafe", "./blog-test/blog-test-docker"]]);
   assert.match((await play(red, green)).checks[1], /on the second try only/);
+  // The test of the bug can be one of them: it must be among those that pass.
+  proofTests = [{ ...ANSWER.functionalTests[0], class: "org.x.AllIT$NestedBlogCategoriesIT", method: "height" }];
+  const own = '<testcase name="height(TestUtils)" classname="org.x.AllIT$NestedBlogCategoriesIT"/>';
+  assert.match((await play(own)).checks[1], /that of the bug included/);
+  assert.match((await play(green, green)).problem, /did not run: .*#height/);
+  proofTests = WANTED;
   // The page objects that a fix changes are in no snapshot, and only their own build checks their code.
   testModules = ["objects"];
   const changed = await play("", green);
@@ -165,13 +169,16 @@ test("a red functional test is tried twice, and the second result is told apart"
   testModules = [];
   leftOut = "a/HTTPTest.java#proxy\n";
   output = "Unmeasured: Link Checker\n[WARNING] Rule violated for bundle Link Checker: 0.6, not 0.7\n";
-  assert.match((await play(green)).checks[1], /Coverage not checked without them: Link Checker\.$/);
+  assert.match((await play(green)).checks[2], /^Coverage not checked, as it is too low there .*: Link Checker\.$/);
   // Another module must keep its coverage, whatever a test prints.
   output += "Unmeasured: Core\n[WARNING] Rule violated for bundle Core: 0.8, not 0.9\n";
   assert.equal((await play(green)).problem, "Too little is covered by tests:\nCore: 0.8, not 0.9");
   output = "log";
   assert.match((await play(green)).checks[1], /^Not run, as they fail in a sandbox .*: a\.HTTPTest#proxy\.$/);
   leftOut = "";
+  output = "Unmeasured: Link Checker\n[WARNING] Rule violated for bundle Link Checker: 0.6, not 0.7\n";
+  assert.match((await play(green)).checks[1], /^Coverage not checked, .*: Link Checker\.$/);
+  output = "log";
   const bad = await play(red, red);
   assert.deepEqual([bad.problem, bad.builds.length], [undefined, 3]);
   assert.match(bad.red[0].problem, /twice\. Tests fail/);
@@ -227,7 +234,7 @@ test("the modules that use the change are built with it, or after it when module
     const runner = async (program, args) => {
       if (args[5].startsWith("tail")) return { code: 0, stdout: Buffer.from(""), stderr: "" };
       const isBuild = args[5].includes("mvn");
-      if (isBuild) builds.push(args.slice(8).join(" "));
+      if (isBuild) builds.push(args.slice(9).join(" "));
       return { code: isBuild && builds.length > 1 ? code : 0, stderr: "",
         stdout: Buffer.from(isBuild ? "[ERROR] No symbol" : reports.shift()) };
     };
@@ -246,6 +253,90 @@ test("the modules that use the change are built with it, or after it when module
   const broken = await play({ alone: true }, [green, red]);
   assert.deepEqual([broken.problem, broken.used.red], [undefined, ["a.T#t: t m"]]);
   assert.equal((await play({ alone: true }, [green, ""], 1)).used.fails, "[ERROR] No symbol");
+});
+
+const RED_SCRIPT = "[INFO] --- frontend:2.0.2:pnpm (default-pnpm-2) @ web ---\n"
+  + "[ERROR]  FAIL  src/a.test.ts > A > old > one\n[ERROR] AssertionError: expected 1 to be 2\n"
+  + "[INFO]  Test Files  1 failed (1)\n[ERROR] There are test failures.\nFailed to run task: 'pnpm' failed.\n";
+
+/** Runs verify() on modules made with Node.js, whose builds exit with `codes` and print `outputs`. */
+async function playScripts(options, codes, outputs = []) {
+  const builds = [];
+  const runner = async (program, args) => {
+    const isBuild = args[5].includes("mvn");
+    if (isBuild) builds.push(`${args[5].includes("mvn clean package") ? "package " : ""}${
+      args.slice(args[5].includes("mvn clean package") ? 8 : 9).join(" ")}`);
+    return { code: isBuild ? codes.shift() : 0, stderr: "", stdout: Buffer.from(isBuild ? outputs.shift() ?? "" : "") };
+  };
+  return { builds, ...await verify("box", { modules: ["web"], proofTests: [], functionalTests: [], say: () => {},
+    alone: true, scripts: { packages: ["node", "ui"], only: true }, ...options }, runner) };
+}
+
+test("the JavaScript packages of others are built first, and a module of them needs no Java test", async () => {
+  const green = await playScripts({}, [0, 0]);
+  assert.deepEqual([green.problem, green.builds], [undefined, ["package -pl node,ui",
+    "-Plegacy,quality -Dmaven.test.failure.ignore=true -pl web"]]);
+  assert.match(green.checks[0], /^Build, quality checks and the JavaScript tests pass\.$/);
+  const broken = await playScripts({}, [1],
+    ["[INFO] src/a.ts(3,4): error TS2307: Cannot find module 'b'.\n[ERROR] $ tsc"]);
+  assert.equal(broken.problem,
+    "The JavaScript packages do not build:\nsrc/a.ts(3,4): error TS2307: Cannot find module 'b'.");
+  const other = await playScripts({ scripts: { packages: [], only: false } }, [0]);
+  assert.equal(other.problem, "No test ran.");
+});
+
+test("the JavaScript tests that only a report names are read from it", async () => {
+  const runner = async (program, args) => {
+    const isBuild = args[5].includes("mvn");
+    const report = args[5].startsWith("cat") && args.at(-1) === "/p/target/unit-tests.xml";
+    return { code: isBuild ? 1 : 0, stderr: "", stdout: Buffer.from(isBuild
+      ? "[INFO] JUNIT report written to /p/target/unit-tests.xml\n[ERROR] Failed tasks:\n"
+      : report ? '<testcase classname="src/a.test.ts" name="A &gt; b"><failure message="not 2" type="E"></failure>'
+        + "</testcase>"
+        + '<testcase classname="src/a.test.ts" name="A &gt; c"/>' : "") };
+  };
+  const { problem, redScripts } = await verify("box", { modules: ["web"], proofTests: [], functionalTests: [],
+    say: () => {}, alone: true, scripts: { packages: [], only: true } }, runner);
+  assert.deepEqual(redScripts, ["/p: src/a.test.ts > A > b"]);
+  assert.equal(problem, "JavaScript tests fail:\n/p: src/a.test.ts > A > b\nnot 2");
+});
+
+test("a JavaScript test that fails does not stop the build, nor the fix when it does without it too", async () => {
+  // Maven goes on, so what comes after the failure is checked by the same build.
+  const red = await playScripts({}, [0, 0], ["", RED_SCRIPT]);
+  assert.deepEqual(red.redScripts, ["web: src/a.test.ts > A > old > one"]);
+  assert.match(red.problem, /^JavaScript tests fail:\nweb: .*\nAssertionError: expected 1 to be 2/);
+  const known = { knownRed: red.redScripts };
+  const green = await playScripts(known, [0, 0], ["", RED_SCRIPT]);
+  assert.deepEqual([green.problem, green.builds.length], [undefined, 2]);
+  assert.match(green.checks[0], /fail without the change too: web: src\/a\.test\.ts > A > old > one\.$/);
+  assert.match(green.checks[1], /the other JavaScript tests pass\.$/);
+  const next = RED_SCRIPT + RED_SCRIPT.replaceAll("a.test.ts", "next.test.ts");
+  assert.match((await playScripts(known, [0, 0], ["", next])).problem, /next\.test\.ts/);
+  const unclean = await playScripts(known, [0, 1], ["", `${RED_SCRIPT}  3:4  error  Unused  x`]);
+  assert.match(unclean.problem, /^The build fails:\n {2}3:4 {2}error {2}Unused {2}x/);
+});
+
+test("Java tests that end badly fail a build that goes on, even when no report says so", () => {
+  const output = "[INFO] --- surefire:3.7.0:test (default-test) @ web ---\n"
+    + "[ERROR] There was a timeout in the fork\n[INFO] --- jar:3.4.2:jar (default-jar) @ web ---\n";
+  const reports = [{ class: "a.B", method: "one", state: "passed" }];
+  assert.match(problemWithBuild({ code: 0, reports, output }, []), /^The build fails:\n.*timeout in the fork/);
+  assert.equal(problemWithBuild({ code: 0, reports, output: output.replace(/.*timeout.*\n/, "") }, []), undefined);
+});
+
+test("what fails in the modules that use the change is told, even in no report of Maven", async () => {
+  const build = (output) => buildDependents("box", ["web"], async (program, args) => ({ code: 0, stderr: "",
+    stdout: Buffer.from(args[5].includes("mvn") ? output : '<testcase name="t" classname="a.T"/>') }));
+  const fine = await build("");
+  assert.deepEqual([fine.count, fine.red, fine.fails], [1, [], undefined]);
+  const red = await build(RED_SCRIPT);
+  assert.deepEqual([red.red, red.fails], [["web src/a.test.ts > A > old > one: a JavaScript test"], undefined]);
+  assert.equal(judgeDependents(red, red).problem, undefined);
+  assert.match(judgeDependents(red, fine).problem, /pass without your change, and fail with it:\nweb src/);
+  assert.match((await build(RED_SCRIPT.replace(" FAIL ", " Error "))).fails, /There are test failures/);
+  assert.match((await build("[INFO] --- surefire:3.7.0:test (a) @ web ---\n[ERROR] There was a timeout in the fork"))
+    .fails, /timeout in the fork/);
 });
 
 test("a change is only blamed for what passes without it", () => {
@@ -297,6 +388,22 @@ test("a test whose signature changed is not a new one", () => {
     ["one", "two"]);
 });
 
+test("the browser tests added or corrected beside that of the bug are found", () => {
+  const module = "blog-test/blog-test-docker";
+  const own = { module, class: "org.xwiki.blog.AllIT$NestedBlogCategoriesIT", method: "height" };
+  const it = change(IT, { added: ["    void height(TestUtils setup)", "    void width(TestUtils setup)"] });
+  assert.deepEqual(browserTestsBeside([PAGE, it], [own]),
+    { added: [{ class: own.class, method: "width" }], corrected: [{ class: own.class }] });
+  // Another class does not run without the fix.
+  const other = { ...it, path: IT.replace("BlogCategoriesIT", "OtherIT") };
+  assert.equal(problemWithNewBrowserTests([PAGE, it, { ...other, added: ["    // Fixed"] }], [own]), undefined);
+  assert.match(problemWithNewBrowserTests([it, other], [own]), /OtherIT\.java, where .* without the fix/);
+  assert.equal(problemWithNewBrowserTests([other], [{ module: "ui", class: "a.B", method: "c" }]), undefined);
+  assert.deepEqual(browserTestsBeside([{ ...it, status: "A" }], [own]).corrected, []);
+  assert.deepEqual(browserTestsBeside([it], [{ module: "ui", class: "a.B", method: "c" }]),
+    { added: [], corrected: [] });
+});
+
 test("each new test must fail without the fix, or say what it keeps", async () => {
   const tests = ["one", "two", "setUp"].map((method) => ({ class: "a.B", method }));
   const FAILURE = '<failure type="x" message="y"/>';
@@ -311,6 +418,7 @@ test("each new test must fail without the fix, or say what it keeps", async () =
   assert.match((await check({ one: "red", two: "green" })).problem, /do not test it: a\.B#two\./);
   const guards = [{ test: "a.B#two", why: "Deleting a category with a parent" }];
   assert.match((await check({ one: "red", two: "green" }, guards)).check, /1 of the 2 .* the others keep/);
+  assert.match((await check({ two: "green" }, guards)).check, /so they pass without the fix too \(1\)/);
   assert.match((await check({}, [], 1)).check, /does not build with them/);
 });
 

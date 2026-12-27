@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -34,7 +34,9 @@ test("a correction stays in the factory, away from what protects this machine, a
   for (const path of ["factory/lib/policy.mjs", "factory/config.json", "factory/template/env.sh"]) {
     assert.match(problemWithCorrection([...CHANGES, change(path)]), /protects the operator's machine/);
   }
-  for (const line of ["  await createSandbox(name, { template });", "  open({ web: true });"]) {
+  for (const line of ["  await createSandbox(name, { template });", "  open({ web: true });",
+    "export const pullRequestsOn = () => [];", "const context = { hide: [], url };",
+    "const context = { hide, url };"]) {
     const opening = change("factory/lib/issue-run.mjs", { added: [line] });
     assert.match(problemWithCorrection([...CHANGES, opening]), /what a sandbox may reach/);
   }
@@ -52,10 +54,24 @@ test("what a session is told needs no test, but nothing else goes without one", 
   assert.match(cautions([rules, change("factory/stages/writing.md")], "triage")[0], /`factory\/stages\/writing\.md`\)/);
 });
 
+test("each file that opens a sandbox is refused or told, wherever that code moves", () => {
+  const lib = new URL("../../factory/lib/", import.meta.url);
+  const open = readdirSync(lib).filter((name) =>
+    /\b(prepare|createSandbox|allowAccess|allowAlways)\(/.test(readFileSync(new URL(name, lib), "utf8")));
+  assert.ok(open.includes("proof.mjs"));
+  for (const name of open) {
+    const changes = [change(`factory/lib/${name}`)];
+    assert.ok(problemWithCorrection(changes)?.includes("may reach") || /opens the sandboxes/.test(cautions(changes)[0]),
+      name);
+  }
+});
+
 test("the pull request says what was run, and what the tests cannot tell", () => {
   const changes = [change("factory/lib/verify.mjs"), change("factory/stages/fix.md"),
     change(TEST, { added: ['test("new"'], removed: ["  assert.equal(count(), 5);"] })];
-  assert.deepEqual(cautions(CHANGES), []);
+  assert.deepEqual(cautions([change("factory/lib/notes.mjs"), CHANGES[1]]), []);
+  // Also for a file that is new, or that nobody thought of.
+  assert.match(cautions(CHANGES).join(), /^\*\*It changes how the factory works.*`factory\/lib\/count\.mjs`/);
   assert.equal(cautions(changes).length, 3);
   assert.match(cautions([change("factory/lib/issue-run.mjs")])[0], /opens the sandboxes/);
   const { title, commit, body } = correctionTexts({ finding: FINDING, answer: ANSWER, changes,

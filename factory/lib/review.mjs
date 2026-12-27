@@ -7,12 +7,13 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/pro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isReleased } from "./paths.mjs";
 import { countTime, factoryRoot } from "./record.mjs";
 import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
-import { applyPatch, git, readChanges } from "./sandbox.mjs";
+import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
-import { oneLine, plain } from "./terminal.mjs";
+import { plain } from "./terminal.mjs";
 
 /** The most that counts as reading when the viewer is left open. */
 const MAX_VIEW_MS = 15 * 60_000;
@@ -177,8 +178,8 @@ export function openEditor(command, folder) {
 }
 
 /** Whether the fix changed a test that proves the bug, which must then be proven again. */
-export const proofChanged = (changes, proof) => proof.some(({ path, id }) => /(^|\/)src\/test\//.test(path)
-  && changes.find((change) => change.path === path)?.id !== id);
+export const proofChanged = (changes, proof) => proof.some(({ path, id }) =>
+  !isReleased(path) && changes.find((change) => change.path === path)?.id !== id);
 
 /** What changed between two patches of the commit `base`, as text. */
 export async function comparePatches(checkout, base, before, after, runner = run) {
@@ -219,11 +220,17 @@ export const CREATE_ISSUE = "create the new issue, after you check its text";
 export const hash = (content) => createHash("sha256").update(content).digest("hex");
 
 /**
- * Sends a fix back to the Fix stage, which then has no result any more. `patch` is what it starts from, and `sent`
- * what is asked.
+ * Sends a fix back to the Fix stage, which then has no result any more: nobody approved the next one. `patch` is what
+ * it starts from, and `sent` what is asked. With `asNew`, the reviewer and the screenshots can send the next fix back
+ * as often as the first one: when the factory did not ask for it by itself.
  */
-export async function sendBack(record, patch, sent) {
-  const { stages, review } = record.data;
+export async function sendBack(record, patch, sent, { asNew = false } = {}) {
+  const { stages, review, reviewer } = record.data;
+  delete review.approved;
+  if (asNew) {
+    if (reviewer) reviewer.rounds = 0;
+    delete record.data.pictured;
+  }
   review.sentPatch = `review-${review.round}.patch`;
   await writeFile(record.path(review.sentPatch), patch);
   review.sent = sent;
@@ -328,10 +335,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     review.asked = [...review.asked ?? [], sent];
     review.operatorPatch = `review-${review.round}.patch`;
     review.comments = "";
-    // The next fix may be sent back as often as the first one.
-    if (data.reviewer) data.reviewer.rounds = 0;
-    delete data.seen;
-    await sendBack(record, patch, { ...sent, open: openFindings(data.reviewer?.findings) });
+    await sendBack(record, patch, { ...sent, open: openFindings(data.reviewer?.findings) }, { asNew: true });
     return true;
   };
 
@@ -397,7 +401,7 @@ export function reviewPrompt({ comments, edits, more, findings = [], seen = [], 
   if (seen.length > 0) {
     parts.push("What looks wrong with the fix in a running XWiki, according to the sessions that took the screenshots "
       + "and tried it. The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer "
-      + `each in \`replies\`:\n\n${seen.map((one) => `- ${oneLine(one)}`).join("\n")}`);
+      + `each in \`replies\`:\n\n${seen.map((one) => `- ${plain(one, 3000).replace(/\n/g, "\n  ")}`).join("\n")}`);
   }
   if (items.length > 0) parts.push(itemsPrompt(items));
   if (comments || more || edits) parts.push("The rest is from the operator.");

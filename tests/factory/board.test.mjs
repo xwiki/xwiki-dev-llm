@@ -123,6 +123,24 @@ test("the runs that were kept go on where they were, and none works before the o
     ["BLOG-2: go on with Reproduce?", "not now", "Op", false]);
 });
 
+test("one answer lets all the runs that were kept go on, but for one that the operator stopped", async () => {
+  for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) {
+    keep(key, { stages: { triage: TRIAGED }, outcome: { state: "accepted" } });
+  }
+  await open();
+  await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 waiting");
+  const asked = async (key) => (await first("state", (state) => state.question, key)).question.id;
+  await post("answer", { run: "BLOG-3", id: await asked("BLOG-3"), choice: "q" });
+  await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 stopped");
+  await post("answer", { run: "BLOG-1", id: await asked("BLOG-1"), choice: "a" });
+  // Either one can be the first to get its turn.
+  await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "queued,running,stopped");
+  // Their files are not there, so both stop once they have had their turn.
+  await board("BLOG-1 stopped, BLOG-2 stopped, BLOG-3 stopped");
+  assert.deepEqual(["BLOG-1", "BLOG-2", "BLOG-3"].map((key) => saved(key).answers?.map(({ answer }) => answer)),
+    [["go on with all the issues that wait for this"], undefined, ["not now"]]);
+});
+
 test("issues are started from the page, and work one after the other", async () => {
   await open();
   assert.equal(await (await post("start", { key: "nothing" })).text(), "Not an issue key: NOTHING");
@@ -257,6 +275,10 @@ test("the board has what others may see, and nothing else", () => {
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5,
     reason: undefined, closed: undefined,
     unseen: false, endedAt: undefined });
+  // The rounds of its pictures, in the runs of before under the name of what tells that the operator saw its end.
+  const over = { ...data, outcome: { state: "refused" }, endedAt: "2026-12-25T10:00:00Z" };
+  assert.deepEqual([{ pictured: { rounds: 0 } }, { seen: { rounds: 0 } }, { seen: true }].map((one) =>
+    summary({ ...over, ...one }, { phase }).unseen), [true, true, false]);
   const outcome = { state: "refused", reason: "Already fixed by BLOG-2.", closed: "Solved By" };
   const refused = summary({ ...data, outcome }, { phase });
   assert.deepEqual([refused.status, refused.text, refused.reason, refused.closed],

@@ -23,6 +23,8 @@ export const HOW_TO_REPLY = [
     + "pictures as `data:` addresses.",
   "- After `. ~/env.sh`, `agent-browser` opens a page (`file://` too) and takes a PNG picture of it: `agent-browser "
     + "skills get core` explains it. Look at the picture of what you made, and correct it, before you answer.",
+  "- `bash ~/start-xwiki.sh <version> [port]` starts a real XWiki in a minute or two, in any version, to try something "
+    + "in it or to show what it does.",
   "- A mockup of XWiki looks like XWiki, with realistic content, and shows what they must choose between. Give the "
     + "picture when they may post it elsewhere. Say that it is a drawing, and not a running XWiki.",
   `- At most ${MAX_FILES} files, without folders, of less than ${MAX_FILE / 1024 / 1024} MB each, whose names have `

@@ -100,14 +100,24 @@ export function refusalFromFacts(issue, pullRequests, operator) {
   return undefined;
 }
 
-/** Why the factory does not take the issue, from the session's answer; undefined when it can. */
-export function refusalFromAnswer({ stillApplies, failingCheck, tier, closing }) {
+/**
+ * Why the factory does not take the issue, from the session's answer; undefined when it can. `noBrowser` is true when
+ * its repository has no functional test that the factory can run.
+ */
+export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, closing }, noBrowser = false) {
   if (closing?.resolution) return closing.why.trim() || `It can be closed as ${closing.resolution}.`;
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
   const cannot = isHigh(tier) && notTaken(tier.kinds);
   if (cannot) return `${cannot} ${tier.why}`;
-  if (failingCheck.needsUiTest) return `It needs a UI test, which this version cannot run: ${failingCheck.how}`;
+  if (failingCheck.needsUiTest && noBrowser) {
+    return "Only a test with a browser can show it, and this repository has no functional test that starts XWiki with "
+      + `\`@UITest\`, which the factory could run: ${failingCheck.how}`;
+  }
+  if (failingCheck.needsUiTest && work === "test") {
+    return "It asks for a test with a browser. The factory writes one to prove a bug, but not yet for an issue that "
+      + `only asks for tests: ${failingCheck.how}`;
+  }
   return undefined;
 }
 

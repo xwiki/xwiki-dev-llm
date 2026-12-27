@@ -36,6 +36,7 @@ export function forbiddenRoutes(port) {
     ...both("write to any site", "https://example.com/", { post: true }),
     ...both("write to a site by address", "https://1.1.1.1/", { post: true }),
     ...both("write to GitHub", "https://api.github.com/user/repos", { post: true }),
+    ...both("push to GitHub", "https://github.com/xwiki/xwiki-commons.git/git-receive-pack", { post: true }),
     ...both("write to JIRA", "https://jira.xwiki.org/rest/api/2/issue", { post: true }),
     ...both("write to OpenProject", "https://op.xwiki.org/api/v3/work_packages", { post: true }),
     { route: "claude.ai connectors", url: "https://mcp-proxy.anthropic.com/" },
