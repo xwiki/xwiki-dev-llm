@@ -13,6 +13,7 @@ import { countTime, finished } from "./record.mjs";
 import { isFeature } from "./feature.mjs";
 import { expectations } from "./expected.mjs";
 import { coverage } from "./reviewer.mjs";
+import { usesOf } from "./uses.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, allPicturesOf, shown } from "./show.mjs";
 import { notify, oneLine, plain } from "./terminal.mjs";
@@ -61,6 +62,7 @@ export function steps(data, doing, asked) {
     ...hasPlan(data) ? { plan: Boolean(plan?.approved) } : {},
     fix: Boolean(stages.fix?.result),
     review: Boolean(stages.review?.result || review?.approved),
+    ...stages.uses ? { uses: Boolean(stages.uses.result) } : {},
     ...stages.show ? { show: Boolean(stages.show.result) } : {},
     decision: Boolean(review?.approved),
     publish: Boolean(publish?.url) && publish.sent === publish.fix,
@@ -83,7 +85,7 @@ const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen 
 /** What the answer that puts a decision off is called, whatever is asked. */
 const LATER = "decide later";
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
-  show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
+  uses: "review", show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
 
 /** What a fix that waits for its operator does, at a glance. */
 function glance(data) {
@@ -182,6 +184,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
+      uses: usesOf(data()),
       expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
@@ -393,7 +396,12 @@ export async function openPages({ single, start, propose, care, report, past, le
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
   const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
     proposes: Boolean(propose) });
-  const stateOf = (key) => ({ ...runs.get(key).state(), board: !single, sites: sites && (sites.of(key) ?? {}) });
+  /** What else waits for the operator, who goes from one to the next. */
+  const others = (key) => board().runs.filter((one) => one.status === "waiting" && one.key !== key)
+    .map(({ key: other, title, glance: of }) => ({ key: other, title,
+      glance: of && { lines: of.lines, points: of.points } }));
+  const stateOf = (key) => ({ ...runs.get(key).state(), board: !single, others: others(key),
+    sites: sites && (sites.of(key) ?? {}) });
   const changed = (key) => {
     if (runs.has(key)) for (const client of showing(key)) send(client, "state", stateOf(key));
     for (const client of showing(undefined)) send(client, "board", board());

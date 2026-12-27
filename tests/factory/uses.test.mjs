@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checksOfUses, passedUses, problemWithUses, testsOfUses, usesOf } from "../../factory/lib/uses.mjs";
+import { checkUses } from "../../factory/lib/verify.mjs";
+
+const at = (name) => ({ module: `${name}-test`, select: `AllIT$Nested${name}IT` });
+const NO_TEST = { module: "", select: "" };
+const use = (who, test_, how = "read") => ({ who, test: test_, how, why: `${who} calls it.` });
+/** A run whose reviewer named `uses`, whose fix ran the tests `own`, and where the factory ran the `tests`. */
+const dataOf = (uses, { own = [], notRun = [], tests } = {}) => ({ reviewer: { uses }, stages: {
+  fix: { result: { answer: { functionalTests: own }, checked: { notRun } } },
+  ...tests && { uses: { result: { tests } } } } });
+
+test("the tests of what else uses a change run once each, but for those that ran with it", () => {
+  const data = dataOf([use("A", at("A")), use("B", NO_TEST), use("C", at("C")), use("again", at("A")),
+    use("D", at("D"))], { own: [at("C")] });
+  assert.deepEqual(testsOfUses(data, 9), [at("A"), at("D")]);
+  assert.deepEqual(testsOfUses(data, 1), [at("A")]);
+  // The review of an older version of the factory did not say it.
+  assert.deepEqual([testsOfUses({ stages: data.stages }, 9), usesOf({ stages: data.stages })], [[], []]);
+});
+
+test("the operator sees what breaks, then what was not checked, then what is right", () => {
+  const text = (name) => `About ${name}`;
+  const data = dataOf([use("read", NO_TEST), use("passes", at("A")), use("ran with the fix", at("B")),
+    use("left out", at("C"), "notChecked"), use("broken", at("D")), use("could not run", at("E")),
+    use("not with the fix either", at("F"))], { own: [at("B"), at("F")], notRun: [at("F").select], tests: [
+    { ...at("A"), state: "passed", text: text("A") }, { ...at("D"), state: "broken", text: text("D") },
+    { ...at("E"), state: "notRun", text: text("E") }] });
+  const uses = usesOf(data);
+  assert.deepEqual(uses.map(({ who, tone, test: name }) => [who, tone, name]), [["broken", "wrong", at("D").select],
+    ["left out", "unknown", undefined], ["could not run", "unknown", at("E").select], ["read", "right", undefined],
+    ["passes", "right", at("A").select], ["ran with the fix", "right", at("B").select],
+    ["not with the fix either", "right", undefined]]);
+  assert.equal(uses[0].why, "broken calls it.\n\nAbout D");
+  assert.deepEqual([passedUses(data), checksOfUses(data).length], [[at("A")], 3]);
+});
+
+test("a test that cannot run is refused before anything is built", async () => {
+  const exist = async (tests) => tests.some(({ select }) => select.includes("Gone"))
+    ? "There is no such test." : undefined;
+  assert.equal(await problemWithUses([use("A", at("A")), use("B", NO_TEST)], exist), undefined);
+  assert.equal(await problemWithUses(undefined, exist), undefined);
+  assert.match(await problemWithUses([use("A", at("Gone"))], exist), /^In `uses`: There is no such test\. Leave /);
+  assert.match(await problemWithUses([use("A", { module: "", select: "AllIT" })], exist), /Not a module's folder: \./);
+});
+
+test("the change is built once, then each test says whether it passes, fails or cannot run", async () => {
+  const builds = [];
+  const green = '<testcase name="t" classname="a.IT"/>';
+  const red = '<testcase name="t" classname="a.IT"><failure message="m" type="t"></failure></testcase>';
+  const reports = { A: [green], B: [red, red], C: [""], D: [red, green] };
+  let last;
+  const runner = async (program, args) => {
+    if (/dependency:get|_remote\.repositories|jobs\/status/.test(args[5])) {
+      return { code: 0, stdout: Buffer.from(""), stderr: "" };
+    }
+    const isBuild = args[5].includes("mvn");
+    if (isBuild) {
+      builds.push(args.slice(7).join(" "));
+      last = /Nested(\w)IT/.exec(args.join(" "))?.[1];
+      return { code: 0, stdout: Buffer.from(last === "C" ? "No tests were executed!" : "log"), stderr: "" };
+    }
+    return { code: 0, stdout: Buffer.from(last ? reports[last].shift() : ""), stderr: "" };
+  };
+  const run = (alone) => checkUses("box", { modules: ["core"], testModules: ["objects"], packages: [], alone,
+    tests: ["A", "B", "C", "D"].map(at), say: () => {} }, runner);
+  const { tests } = await run(true);
+  assert.match(builds[0], /-Plegacy,docker,integration-tests -pl core,objects .*-DskipTests .*checkstyle\.skip=true/);
+  assert.deepEqual(tests.map(({ state }) => state), ["passed", "red", "notRun", "passed"]);
+  assert.match(tests[0].text, /^Functional test AllIT\$NestedAIT passes \(1 tests\)\.$/);
+  assert.match(tests[1].problem, /twice\. Tests fail:\na\.IT#t/);
+  assert.match(tests[3].text, /on the second try only/);
+  // The one that is red runs twice.
+  assert.equal(builds.length, 1 + 6);
+});

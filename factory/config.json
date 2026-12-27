@@ -141,6 +141,10 @@
       "rounds": 3,
       "attempts": 2
     },
+    "uses": {
+      "most": 4,
+      "rounds": 2
+    },
     "show": {
       "model": "sonnet",
       "budgetUsd": 2,

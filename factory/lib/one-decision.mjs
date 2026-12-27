@@ -7,6 +7,8 @@ import { isHigh, isRisky } from "./plan.mjs";
 import { buildFiles } from "./review.mjs";
 import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
+import { notAsked } from "./try.mjs";
+import { usesOf } from "./uses.mjs";
 
 /** Whether the work can start without asking, from what the Triage says. */
 export const startsAlone = ({ oneDecision }, { work, tier, agreement }) =>
@@ -49,6 +51,13 @@ export const codeIn = (path, lines) => {
 export const codeSize = (changes) => changes.filter((one) => isReleased(one.path) && !onlyForTests(one))
   .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
 
+const CHECK = /\b(assert\w*|verify\w*|expect\w*|fail)\s*[(.]/;
+/** Whether each line of a test that checks something is still there, in another place perhaps. */
+const keepsChecks = ({ added, removed }) => {
+  const now = new Set(added.map((line) => line.trim()));
+  return removed.filter((line) => CHECK.test(line)).every((line) => now.has(line.trim()));
+};
+
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
   const own = changes.filter((one) => !onlyForTests(one));
@@ -64,10 +73,14 @@ export function whyLook({ oneDecision }, data, changes) {
       "The reviewer found something important that is not corrected."],
     [expects("wrong"), "Something that was expected is not true with it."],
     [expects("unknown"), "Something that was expected could not be checked."],
-    [changes.some(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows),
-      "It changes an existing test."],
+    ...changes.filter(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows)
+      .map((one) => [true, `It changes an existing test, \`${one.path.split("/").at(-1)}\`${
+        keepsChecks(one) ? ", and keeps all its checks" : ""}.`]),
     [buildFiles(own).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
+    [usesOf(data).some(({ tone }) => tone === "wrong"), "It breaks another feature."],
+    [usesOf(data).some(({ tone }) => tone === "unknown"), "Something else that uses it could not be checked."],
+    [notAsked(show?.tried).length > 0, "It changes something that the issue does not ask for."],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
     [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],

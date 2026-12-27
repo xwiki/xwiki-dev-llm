@@ -46,13 +46,18 @@ test("views that do not show the fix are refused", () => {
 test("what the tester answers can be shown", () => {
   const wrong = { title: "It is cut.", what: "The title.", cause: "fix", steps: "Open the page.",
     picture: "tried-x.png" };
-  const checks = [{ what: "The page.", result: "wrong" }];
+  const checks = [{ what: "The page.", before: "", after: "It works.", change: "none", result: "wrong" }];
   assert.equal(problemWithTry({ checks, wrong: [wrong] }, { "tried-x.png": png("one") }), undefined);
   assert.match(problemWithTry({ checks, wrong: [wrong] }, {}), /no PNG picture/);
   assert.match(problemWithTry({ checks, wrong: [{ ...wrong, picture: "", steps: " " }] }, {}),
     /how to see this: It is cut/);
   assert.match(problemWithTry({ checks, wrong: [] }, {}), /does not say what is wrong with this: The page\./);
-  const told = (found, more) => problemWithTry({ checks: [{ what: "It", result: "right" }], wrong: [], ...more,
+  // The operator reads the difference: it must be there.
+  const differs = (now) => problemWithTry({ checks: [{ ...checks[0], result: "right", before: "Cut.", change: "other",
+    after: now }], wrong: [] }, {});
+  assert.deepEqual([differs("Whole."), differs("Cut.")?.slice(-9), differs("")?.slice(-9)],
+    [undefined, "The page.", "The page."]);
+  const told = (found, more) => problemWithTry({ checks: [{ ...checks[0], result: "right" }], wrong: [], ...more,
     expected: found }, {}, ["It is kept."]);
   const found = { holds: false, how: "ran", why: "Gone." };
   // What was expected is a check of its own.

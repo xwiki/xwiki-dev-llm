@@ -9,6 +9,7 @@ import { only } from "./modules.mjs";
 import { withIndex } from "./patches.mjs";
 import { NEEDS_ACCESS, object, text } from "./schema.mjs";
 import { picturesOf, shown } from "./show.mjs";
+import { describeCheck } from "./try.mjs";
 import { CREDIT, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
 
@@ -50,7 +51,7 @@ export async function publishPrompt(
     screenshots: views.map(({ title, look, before, after }) =>
       ({ title, look, before: inBody(before), after: inBody(after) })),
     // The text is public: a defect that was there before, a security problem perhaps, is for the operator alone.
-    triedByHand: tried.filter(({ result }) => result === "right").map(({ what }) => what),
+    triedByHand: tried.filter(({ result }) => result === "right").map(describeCheck),
     writtenBy: model, how: "in a run of the XWiki software factory, reviewed by its operator" };
   return `${await stageRules("publish")}\n${asData(facts)}`;
 }

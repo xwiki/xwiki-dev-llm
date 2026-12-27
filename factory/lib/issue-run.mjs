@@ -60,14 +60,17 @@ import {
 import { CHECKOUT,
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
-import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, verifyChange } from "./proof.mjs";
+import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, runUses, verifyChange } from "./proof.mjs";
+import { brokenUses, checksOfUses, passedUses, problemWithUses, testsOfUses } from "./uses.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import { refreshSnapshots, unpublished, unpublishedText } from "./snapshots.mjs";
 import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, allPicturesOf, keepBuilt, keepPictures, mayShow, mayTry, picturesOf,
   openSites, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
 } from "./show.mjs";
-import { TRY_ANSWER, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
+import {
+  TRY_ANSWER, describeCheck, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt,
+} from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
@@ -86,7 +89,7 @@ import {
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
-  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, newBrowserTests, olderClasses,
+  addedTests, browserTestsBeside, checkNewTests, checkUses, forbidden, functionalContent, newBrowserTests, olderClasses,
   problemWithFix,
   problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
   checkWithout, renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
@@ -216,7 +219,7 @@ export const world = {
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported,
   loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
-  sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, dependentsOf, buildDependents,
+  sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
   comparePatches, limitPatch, canPost, postProposal,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
@@ -529,7 +532,7 @@ async function fix({ term, record, config }, outside) {
   const from = sent && fixSession(record);
   // One that stops midway is not used again.
   delete data.fixSession;
-  const byFactory = sent?.findings || sent?.items || sent?.seen;
+  const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.broken;
   const asked = sent
     && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
   const inPages = reproduced.tests.some(inBrowser) || (isFeature(data) && triaged.failingCheck.needsUiTest);
@@ -739,7 +742,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   const prompt = await discussPrompt({ message, comments, edits, known, said,
     created: talk.created?.filter(({ told }) => !told), edited: talk.edited ? talk.issues[0] : undefined,
     since: from && said.at(-1)?.round === round ? undefined
-      : { reviewer: data.reviewer, checks: checked.checks, project, seen: shown(data) } });
+      : { reviewer: data.reviewer, checks: [...checked.checks, ...checksOfUses(data)], project, seen: shown(data) } });
   const name = `factory-${data.key.toLowerCase()}-discuss`;
   let result;
   let made;
@@ -799,7 +802,8 @@ async function critique({ term, record, config }, outside) {
     expected: expectedOf(data), somethingNew: isFeature(data) || undefined,
     operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     ...before ? {
-      earlier: { findings: reviewer.findings, covered: reviewer.covered, authorSays: fixed.replies ?? [] },
+      earlier: { findings: reviewer.findings, covered: reviewer.covered, uses: reviewer.uses,
+        authorSays: fixed.replies ?? [] },
       changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
     } : {},
   });
@@ -809,8 +813,10 @@ async function critique({ term, record, config }, outside) {
     await outside.sendPatch(name, patch);
     const result = await stageSession({
       term, record, config, id: "review", label: "Review", name, prompt, schema: REVIEW_ANSWER, tools: READ_TOOLS,
-      check: (answer) => {
-        const problem = answer.outcome === "done" ? problemWithReview(answer, expectedOf(data)) : undefined;
+      check: async (answer) => {
+        const problem = answer.outcome !== "done" ? undefined : problemWithReview(answer, expectedOf(data))
+          ?? await problemWithUses(answer.uses, async (functionalTests) => outside.problemWithNames({ checkout: folder,
+            base: "HEAD", functionalTests, changes: await outside.readChanges(folder, "HEAD", patch) }));
         return problem && { problem };
       },
     }, outside);
@@ -820,6 +826,7 @@ async function critique({ term, record, config }, outside) {
     reviewer.covered = result.answer.covered;
     reviewer.expected = result.answer.expected;
     reviewer.places = result.answer.places;
+    reviewer.uses = result.answer.uses;
     reviewer.last = `reviewed-${data.stages.review.attempts}.patch`;
     await writeFile(record.path(reviewer.last), patch);
     return { ...result, added: addFindings(reviewer.findings, result.answer).map(({ number }) => number) };
@@ -944,7 +951,7 @@ async function showFix(term, record, { answer, checked }) {
   }
   if (tried?.checks) {
     term.say("\n  What was tried in XWiki");
-    for (const { what, result } of tried.checks) term.item(`${result}: ${what}`);
+    for (const one of tried.checks) term.item(`${one.result}: ${describeCheck(one)}`);
   }
   if (reviewer) {
     const open = openFindings(reviewer.findings);
@@ -1238,6 +1245,53 @@ async function reviewAlone({ term, record, config }, outside) {
 }
 
 /**
+ * Runs the functional tests of what else uses what the fix touches, and sends it back when it breaks one. Those that
+ * ran with the same code are not run again. That none can run never stops the run: the operator is told. Resolves as
+ * reviewAlone() does.
+ */
+async function usesAlone({ term, record, config }, outside) {
+  const { data } = record;
+  const limits = config.stages.uses;
+  const tests = limits ? testsOfUses(data, limits.most) : [];
+  if (tests.length === 0) {
+    delete data.stages.uses;
+    await record.save();
+    return "ready";
+  }
+  const folder = record.path("checkout");
+  const patch = await readFile(record.path("fix.patch"));
+  const changes = await outside.readChanges(folder, "HEAD", patch);
+  const of = hash(functionalContent(changes));
+  const last = data.stages.uses?.result;
+  const known = last?.of === of ? last.tests.filter(({ state }) => state !== "notRun") : [];
+  const isKnown = (test) => known.some((one) => one.module === test.module && one.select === test.select);
+  const left = tests.filter((test) => !isKnown(test));
+  if (left.length > 0) {
+    delete data.stages.uses?.result;
+    const run = async () => {
+      term.step(`${data.key}  ${oneLine(data.title)}\nOther uses: preparing the sandbox…`);
+      try {
+        const url = await outside.checkout(data.repository, folder);
+        const ran = await runUses({ term, record, config, folder, url, patch, changes, tests: left }, outside);
+        return { of, tests: [...known, ...ran] };
+      } catch (error) {
+        return { of, tests: [...known, ...left.map((test) => ({ ...test, state: "notRun",
+          text: `Functional test ${test.select} could not run here: ${error.message}` }))] };
+      }
+    };
+    if (!await finishStage({ term, record, config, id: "uses", label: "Other uses", run }, outside)) return "stopped";
+  }
+  const broken = brokenUses(data);
+  const { rounds = 0 } = data.stages.uses;
+  if (broken.length === 0 || rounds >= limits.rounds) return "ready";
+  term.step("Other uses: the fix breaks another feature, so it goes back…");
+  data.stages.uses.rounds = rounds + 1;
+  data.review ??= { round: 1, comments: "" };
+  await sendBack(record, patch, { broken });
+  return "sent";
+}
+
+/**
  * Starts the XWiki without the fix and the one with it in the sandbox `name`, and resolves to their version. What was
  * built is kept in the run until the released code of the fix changes, or what it is based on: building Platform takes
  * most of the time.
@@ -1423,7 +1477,9 @@ async function compose({ term, record, config }, outside) {
   const views = shown(data)?.views ?? [];
   const { type } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const model = modelName(log);
-  const prompt = await publishPrompt({ key, title, type, url, fix: answer, checks: checked.checks,
+  const prompt = await publishPrompt({ key, title, type, url,
+    fix: { ...answer, functionalTests: [...answer.functionalTests, ...passedUses(data)] },
+    checks: [...checked.checks, ...checksOfUses(data)],
     commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,
     modules: modulesOf(changes, poms(folder, changes), isLarge(config, data.repository)),
     testModules: testModulesOf(changes, poms(folder, changes)),
@@ -1676,6 +1732,7 @@ async function repair({ term, record, config }, outside) {
     await record.save();
     if (!data.review?.approved) {
       let verdict = await reviewAlone({ term, record, config }, outside);
+      if (verdict === "ready") verdict = await usesAlone({ term, record, config }, outside);
       if (verdict === "ready") verdict = await showAlone({ term, record, config }, outside);
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;

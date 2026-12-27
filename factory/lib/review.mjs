@@ -184,6 +184,7 @@ export async function sendBack(record, patch, sent, { asNew = false } = {}) {
   delete review.approved;
   if (asNew) {
     if (reviewer) reviewer.rounds = 0;
+    delete stages.uses?.rounds;
     delete record.data.pictured;
   }
   review.sentPatch = `review-${review.round}.patch`;
@@ -353,11 +354,12 @@ function showLines(term, text) {
 
 /**
  * What the Fix session is told about a review. The operator's words are instructions; `findings` come from the
- * reviewer, `seen` from the sessions that used the fix in XWiki, and `open` are the findings that the operator has
- * read. `before` is what the operator asked in earlier reviews, and `items` what came up on the pull request.
+ * reviewer, `seen` from the sessions that used the fix in XWiki, `broken` from the functional tests of other
+ * features, and `open` are the findings that the operator has read.
+ * `before` is what the operator asked in earlier reviews, and `items` what came up on the pull request.
  */
-export function reviewPrompt({ comments, edits, more, findings = [], seen = [], open = [], before = [],
-  items = [] }) {
+export function reviewPrompt({ comments, edits, more, findings = [], seen = [], broken = [], open = [],
+  before = [], items = [] }) {
   const parts = [];
   if (before.length > 0) {
     parts.push(`The operator asked this earlier, and it is done. Do not undo it:\n\n${before.join("\n\n")}`);
@@ -367,6 +369,11 @@ export function reviewPrompt({ comments, edits, more, findings = [], seen = [], 
     parts.push("What looks wrong with the fix in a running XWiki, according to the sessions that took the screenshots "
       + "and tried it. The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer "
       + `each in \`replies\`:\n\n${seen.map((one) => `- ${plain(one, 3000).replace(/\n/g, "\n  ")}`).join("\n")}`);
+  }
+  if (broken.length > 0) {
+    parts.push("Functional tests of other features pass without the fix, and fail with it. Take care of each, and "
+      + "answer each in `replies`. A test that expects what the fix rightly changes is corrected with it, as "
+      + `\`changedTests\` says:\n\n${broken.join("\n\n")}`);
   }
   if (items.length > 0) parts.push(itemsPrompt(items));
   if (comments || more || edits) parts.push("The rest is from the operator.");

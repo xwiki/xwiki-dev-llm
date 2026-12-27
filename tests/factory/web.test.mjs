@@ -52,7 +52,7 @@ describe("the pages in a browser", { skip }, () => {
     page = await chrome.open(`${pages.url}#${at}`);
     const { run, until, type } = page;
     const there = (selector) => until((one) => Boolean(document.querySelector(one)), selector);
-    return { ...page, term, record, setPatch, there,
+    return { ...page, pages, term, record, setPatch, there,
       /** What the page shows in each of these nodes. */
       texts: (selector) => run((all) => [...document.querySelectorAll(all)].map((one) => one.innerText.trim()),
         selector),
@@ -206,6 +206,69 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(await green(), ["✓ Built and tested"]);
     assert.deepEqual(await texts(".chips > details:not(.good) > summary"),
       ["1 situation tried in XWiki: something is wrong because of the fix", "Because of the fix: No menu"]);
+  });
+
+  test("what else uses the change says what was not checked, and what it breaks", async (t) => {
+    const name = "AllIT$NestedCommentIT";
+    const use = (who, how, select = "") => ({ who, how, why: "", test: { module: select && "m", select } });
+    const { term, record, there, texts, redrawn } = await open(t);
+    const uses = (all, state) => {
+      record.data.reviewer.uses = all;
+      record.data.stages.uses = { result: { tests: [{ module: "m", select: name, state, text: "It ran." }] } };
+      return record.save();
+    };
+    const [tested, read] = [use("Comments", "read", name), use("History", "read")];
+    await uses([tested, read], "passed");
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".chips");
+    const shown = async (all, state) => {
+      await redrawn(".chips", () => uses(all, state));
+      return (await texts(".chips > details > summary")).filter((text) => text !== "✓ Built and tested");
+    };
+    assert.deepEqual(await texts(".chips > .good > summary"),
+      ["✓ Built and tested", "✓ Nothing else broken: 2 other uses looked at, 1 by its functional test"]);
+    assert.deepEqual(await shown([tested, use("History", "notChecked")], "passed"),
+      ["Nothing else broken: 2 other uses looked at, 1 by its functional test, 1 not checked"]);
+    assert.deepEqual(await shown([tested, read], "broken"), ["It breaks: Comments"]);
+    assert.equal(await texts(".chips > .good > summary").then((all) => all.length), 1);
+  });
+
+  test("what changes for users is shown case by case, what nobody asked for first", async (t) => {
+    const { term, record, there, texts } = await open(t);
+    const check = (what, change, before, after) => ({ what, change, before, after, result: "right" });
+    Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
+      try: { result: { of: "1", answer: { wrong: [], notTried: [], checks: [
+        check("An export", "asked", "The file is `a.js.js`", "The file is `a.js`"),
+        check("The wiki", "none", "", "It works"),
+        check("A guest", "other", "No menu", "A button that prints the page")] } } } });
+    await record.save();
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".cases");
+    assert.deepEqual((await texts(".cases tr")).map((text) => text.replace(/\n+\t?/g, "\n")),
+      ["Case\tWithout the fix\tWith the fix",
+      "A guest\nNot asked for in the issue\tNo menu\tA button that prints the page",
+      "An export\nThe file is a.js.js\tThe file is a.js"]);
+    // Only what differs is marked, and a name keeps its look.
+    assert.deepEqual(await texts(".cases mark"), [".js"]);
+    assert.deepEqual(await texts(".cases code"), ["a.js.js", "a.js"]);
+  });
+
+  test("once nothing is asked, the page leads to what else waits, the quickest first", async (t) => {
+    const { pages, term, there, texts, click } = await open(t);
+    for (const [key, lines] of [["BLOG-2", 30], ["BLOG-3", 5]]) {
+      const other = await openRecord(key, mkdtempSync(join(chrome.folder, "run-")));
+      Object.assign(other.data, reviewed(), { lines });
+      const { term: asks } = pages.open(key);
+      asks.follow(other);
+      asks.ask(`${key}: review the fix`, CHOICES, REVIEW);
+    }
+    const answer = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".decide button");
+    assert.deepEqual(await texts("#next:not([hidden])"), []);
+    await click(".decide button", "Approve");
+    assert.equal(await answer, "a");
+    await there("#next:not([hidden])");
+    assert.deepEqual(await texts("#next"), ["Next for you: BLOG-3, 5 lines of code →"]);
   });
 
   test("after the merge, the page shows what the question is about", async (t) => {
