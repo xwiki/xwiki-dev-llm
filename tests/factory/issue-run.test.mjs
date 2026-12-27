@@ -19,6 +19,7 @@ const DONE = {
   cause: "",
   fix: "One line",
   proof: "A page test",
+  expected: ["The subcategories stay in the tree."],
   watchOut: ["Another test must change"],
   stillApplies: { answer: true, evidence: "CategoriesCode.xml:120" },
   agreement: { recommended: false, why: "plain bug", link: "" },
@@ -67,6 +68,7 @@ const FIXED = {
 };
 const FIX = [...NEW_TEST, change("application-blog-ui/src/main/resources/Blog/CategoriesCode.xml", "M")];
 const CLEAN = { outcome: "done", problem: "", proof: { matches: true, why: "Same symptom" }, earlier: [],
+  expected: [{ holds: true, how: "read", why: "The parent is kept." }],
   covered: Object.fromEntries(["behaviour", "tests", "security", "performance", "compatibility", "accessibility",
     "layout", "translations", "design", "conventions"].map((domain) =>
     [domain, { how: "read", why: "The code was read around the change." }])),
@@ -78,6 +80,7 @@ const VIEW = { title: "The home page", look: "The button is gone.", before: "bef
   foundBefore: "A button", foundAfter: "None" };
 const SHOWN = "The button is gone. ![before](shots/before.png) ![after](shots/after.png)";
 const TRIED = { outcome: "done", problem: "", needsAccess: [], wrong: [], notTried: [],
+  expected: [{ holds: true, how: "ran", why: "They are there." }],
   checks: [{ what: "On the home page, the button is gone.", result: "right" }] };
 const VIEWED = { outcome: "done", problem: "", wrong: [], needsAccess: [], views: [VIEW] };
 

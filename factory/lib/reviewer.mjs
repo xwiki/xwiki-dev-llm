@@ -1,4 +1,5 @@
 // The Review stage: a session that did not write the fix looks for what is wrong with it.
+import { FOUND, problemWithFound } from "./expected.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
@@ -16,6 +17,7 @@ export const REVIEW_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   problem: brief,
   proof: object({ matches: { type: "boolean" }, why: brief }),
+  expected: FOUND,
   earlier: list(object({ number: { type: "integer" }, state: { type: "string", enum: ["solved", "accepted", "open"] },
     why: brief })),
   covered: object(Object.fromEntries(Object.keys(DOMAINS).map((domain) =>
@@ -34,10 +36,10 @@ export async function reviewerPrompt(data) {
 }
 
 /** What is missing in an answer: the operator must know why something was not checked, or how it was. */
-export function problemWithReview({ covered }) {
+export function problemWithReview({ covered, expected: found }, expected = []) {
   const empty = Object.keys(DOMAINS).filter((domain) => !(covered[domain]?.why.trim().length >= 15));
   return empty.length > 0 ? `\`covered\` does not say what was checked, or why not, for: ${empty.join(", ")}.`
-    : undefined;
+    : problemWithFound(expected, found);
 }
 
 /** What was checked in the fix, what was not first: `{ name, how, why, open }`, `open` being its open findings. */

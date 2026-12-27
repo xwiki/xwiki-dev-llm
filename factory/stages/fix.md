@@ -5,6 +5,7 @@ The issue, and what the earlier stages found, are between the two marker lines a
 What must hold:
 
 - Fix the cause, for every case the earlier stages warn about, and nothing else. Report any other defect in `otherDefects`; do not fix it.
+- Each line of `expected`, in what Triage says, is true with it. Another session checks them one by one.
 - Look for the same mistake elsewhere in the extension, and for what depends on the code you change.
 - Keep the change as small as a careful committer would. Do not move logic between a wiki page and Java here: if the code is in the wrong place, say so in `design`.
 - Every case your change handles has a permanent test: add those the Reproduce test lacks, in its class when they share its setup, and always there for a test with a browser. A temporary check that you delete proves nothing to a reviewer. The factory runs your new tests without the fix: each must fail there, except one that keeps what already works, which you explain in `guards`, with its method, or its title in JavaScript.

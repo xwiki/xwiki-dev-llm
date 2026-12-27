@@ -15,6 +15,18 @@ test("only a low-risk issue without a proposal to make starts alone, and only wh
   assert.equal(startsAlone(config, { ...TRIAGE, agreement: { recommended: true } }), false);
 });
 
+test("what was expected and is not true, or that nobody could check, needs a full review", () => {
+  const triage = { result: { answer: { ...TRIAGE, expected: ["It works."] } } };
+  const show = { result: { of: "p", answer: { outcome: "nothing", problem: "", views: [] } } };
+  const why = (found, tried) => whyLook(config, data({ reviewer: { findings: [], expected: [found] }, stages: { triage,
+    fix: { result: { answer: {} } }, show,
+    try: { result: { of: "p", answer: { wrong: [], checks: [], notTried: [], expected: [tried] } } } } }), []);
+  const [read, unknown] = [{ holds: true, how: "read" }, { holds: false, how: "notChecked" }];
+  assert.deepEqual(why(read, unknown), []);
+  assert.deepEqual(why(read, { holds: false, how: "ran" }), ["Something that was expected is not true with it."]);
+  assert.deepEqual(why(unknown, unknown), ["Something that was expected could not be checked."]);
+});
+
 test("a fix needs a full review for its size, its risk, the build or the people it answers", () => {
   const why = (changes, more) => whyLook(config, data(more), changes);
   assert.deepEqual(why([change("a/src/main/A.java", 3), change("a/src/test/java/ATest.java", 500)]), []);

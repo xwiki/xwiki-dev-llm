@@ -10,6 +10,7 @@ import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime, finished } from "./record.mjs";
+import { expectations } from "./expected.mjs";
 import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, picturesOf, shown } from "./show.mjs";
@@ -165,7 +166,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
           && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
-      covered: coverage(reviewer), talk, triageTalk,
+      covered: coverage(reviewer), expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>

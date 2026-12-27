@@ -1,5 +1,6 @@
 // When a single decision of the operator is enough: they see the finished fix with its proof, and the factory then
 // publishes it, merges it once its checks pass, and closes the issue. What is not usual still gets a full review.
+import { expectations } from "./expected.mjs";
 import { isReleased } from "./paths.mjs";
 import { hasPlan, isHigh } from "./plan.mjs";
 import { buildFiles } from "./review.mjs";
@@ -49,12 +50,15 @@ export function whyLook({ oneDecision }, data, changes) {
   const lines = own.filter(({ path }) => isReleased(path))
     .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
   const show = shown(data);
+  const expects = (mark) => expectations(data, show?.tried).some((one) => one.mark === mark);
   return [
     [hasPlan(data), "It is a high-risk change."],
     [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
     [data.reviewer?.proof?.matches === false, "The reviewer doubts that the test shows the reported bug."],
     [openFindings(data.reviewer?.findings ?? []).some(({ severity }) => severity === "important"),
       "The reviewer found something important that is not corrected."],
+    [expects("wrong"), "Something that was expected is not true with it."],
+    [expects("unknown"), "Something that was expected could not be checked."],
     [changes.some(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows),
       "It changes an existing test."],
     [buildFiles(own).length > 0, "It changes how the project is built."],
