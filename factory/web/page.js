@@ -711,7 +711,7 @@ await loadTrackers();
           body: JSON.stringify(body) });
         showLearned();
       };
-      drawLearned($("learned"), data, { el, explain, ask: () => send("learn", {}),
+      drawLearned($("learned"), data, { el, explain, ask: (what) => send("learn", what),
         correct: (finding) => send("correct", finding) });
       if (data.learning || data.correcting) reading = setTimeout(showLearned, 5000);
     });

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { isDue, learned, reviewRuns, transcript } from "../../factory/lib/learn.mjs";
+import { isCodeDue, isDue, learned, reviewRuns, transcript } from "../../factory/lib/learn.mjs";
 
 const LIMITS = { every: 2, most: 3, read: { model: "m", budgetUsd: 6, minutes: 1 },
   check: { model: "m", budgetUsd: 4, minutes: 1 } };
@@ -29,7 +29,7 @@ function keep(key, data = {}, files = {}) {
 }
 
 /** Reviews the runs, where each session gives the next of `answers`. */
-function review(answers, more = {}) {
+function review(answers, { own, ...more } = {}) {
   const seen = { asked: [], sandboxes: 0, sent: undefined, from: undefined };
   const outside = {
     now: () => Date.parse("2026-12-25T10:00:00Z") + seen.asked.length,
@@ -58,7 +58,7 @@ function review(answers, more = {}) {
     },
     ...more,
   };
-  return { seen, go: () => reviewRuns({ root, limits: LIMITS }, outside) };
+  return { seen, go: () => reviewRuns({ root, limits: LIMITS, own }, outside) };
 }
 
 test("the runs that ended are read, each finding is checked by another session, and both are kept", async () => {
@@ -96,6 +96,41 @@ test("the runs that ended are read, each finding is checked by another session, 
   const next = review([{ findings: [] }]);
   await next.go();
   assert.equal(next.seen.asked[0].prompt.split('"title": "A defect that is not there"').length, 2);
+});
+
+test("a run that was given up is reviewed too, beside the next one on the same issue", async () => {
+  const aside = "BLOG-1.2026-12-02T10-00-00-000Z";
+  keep(aside, { key: "BLOG-1", outcome: { state: "accepted" } }, { "lessons.md": "Given up" });
+  keep("BLOG-1", { started: "2026-12-03T00:00:00Z", outcome: { state: "accepted" } });
+  assert.deepEqual((await learned(root, LIMITS)).waiting, ["BLOG-1"]);
+  const { seen, go } = review([{ findings: [{ ...FINDING, issues: ["../BLOG-1"] }] },
+    { findings: [{ ...FINDING, issues: [aside] }] }, { checks: [checked(1, "confirmed")] }]);
+  const { findings: [finding] } = await go();
+  assert.match(seen.asked[1].prompt, /"\.\.\/BLOG-1", which is not a folder/);
+  assert.deepEqual([finding.runs, finding.issues], [[aside], ["BLOG-1"]]);
+  assert.deepEqual(Object.keys(seen.sent).sort(), ["failed.json", "lessons.md", "run.json"]
+    .map((name) => `${aside}/${name}`));
+  assert.deepEqual((await learned(root, LIMITS)).waiting, []);
+});
+
+test("the factory reviews its own code, for one kind of problem after the other", async () => {
+  const limits = { ...LIMITS, own: { every: 1 } };
+  assert.equal(await isCodeDue(root, limits), false);
+  keep("BLOG-1");
+  await review([{ findings: [] }]).go();
+  assert.deepEqual([await isCodeDue(root, limits), await isCodeDue(root, LIMITS)], [true, false]);
+  const found = { title: "The same loop is there twice", evidence: "a and b", change: "One", proof: "The tests" };
+  const stopped = await review([new Error("No sandbox")], { own: true }).go();
+  assert.deepEqual([stopped.kind, await isCodeDue(root, limits)], ["bug", false]);
+  for (const [i, kind] of ["bug", "design", "architecture", "bug"].entries()) {
+    const { seen, go } = review([{ findings: [found] }, { checks: [checked(1, "confirmed")] }],
+      { own: true, now: () => Date.parse("2026-12-26T10:00:00Z") + i * 1000 });
+    const result = await go();
+    assert.match(seen.asked[0].prompt, new RegExp(`"kind": "${kind}"`));
+    assert.deepEqual([result.kind, result.runs, result.findings[0].kind, result.findings[0].where],
+      [kind, [], kind, "program"]);
+  }
+  assert.equal(await isCodeDue(root, limits), false);
 });
 
 test("without a finding nothing is checked, and a review takes only as many runs as allowed", async () => {

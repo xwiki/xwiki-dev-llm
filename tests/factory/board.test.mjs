@@ -368,6 +368,33 @@ test("the past runs are reviewed when enough of them ended, or when the operator
   sessions.shift()();
 });
 
+test("once a run ends, the factory reviews its own code when it is due, then corrects one finding", async () => {
+  const limits = { model: "m", budgetUsd: 1, minutes: 1 };
+  const started = "2026-12-25T10:00:00.000Z";
+  const folder = join(root, "reviews", started.replace(/[:.]/g, "-"));
+  mkdirSync(folder, { recursive: true });
+  const finding = { number: 1, kind: "bug", issues: [], where: "program", check: { verdict: "confirmed" } };
+  writeFileSync(join(folder, "review.json"), JSON.stringify({ started, ended: started, runs: [],
+    findings: [finding, { ...finding, number: 2 }] }));
+  keep("BLOG-1", { stages: { triage: { ...TRIAGED, result: { ...TRIAGED.result, fields: { changes: [] } } } } });
+  const told = [];
+  await open({ learn: { every: 9, own: { every: 1 }, read: limits, check: limits,
+    correct: { ...limits, auto: true } }, told });
+  const answer = async (passes, choice) => {
+    const { question } = await first("state", (state) => state.question && passes(state.question), "BLOG-1");
+    await post("answer", { run: "BLOG-1", id: question.id, ...choice });
+  };
+  await answer(() => true, { choice: "r" });
+  await answer(({ title }) => title === "Why? ", { text: "Not now" });
+  for (const end of [/review of its own code stopped/, /correction of the factory stopped/]) {
+    await atWork();
+    sessions.shift()();
+    while (!end.test(told.at(-1))) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  }
+  // The other finding waits for the next run that ends.
+  assert.equal(sessions.length, 0);
+});
+
 test("a finding is corrected when the operator asks, one at a time, and the page says why one is not", async () => {
   const started = "2026-12-25T10:00:00.000Z";
   const folder = join(root, "reviews", started.replace(/[:.]/g, "-"));

@@ -344,7 +344,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
  * in the last one when it is `over`. `care` looks for problems in an extension: `read()` resolves to what it found, and
  * the others do what the operator asks.
- * `learn()` has the factory review its past runs, `correct({ started, number })`
+ * `learn({ own })` has the factory review its past runs or its own code, `correct({ started, number })`
  * corrects what one of these reviews found, and `learned()` resolves to all they found. `log` prints in the terminal.
  */
 export async function openPages({ single, start, propose, care, report, past, learn, correct, learned,
@@ -392,7 +392,7 @@ export async function openPages({ single, start, propose, care, report, past, le
     }
     if (name === "learn" && learn) {
       // It takes minutes, and tells its end itself.
-      learn();
+      learn({ own: body.own === true });
       return response.writeHead(204, HEADERS).end();
     }
     if (name === "correct" && correct) {

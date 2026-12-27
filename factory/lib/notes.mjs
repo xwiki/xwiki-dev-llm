@@ -1,7 +1,7 @@
 // What failed in the sessions of a run, found in its files without a session.
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { checkKey } from "./record.mjs";
+import { checkRun } from "./record.mjs";
 import { oneLine } from "./terminal.mjs";
 
 const LOG = /^([a-z]+)-(\d+)-(\d+)\.jsonl$/;
@@ -65,16 +65,16 @@ function notesOfRecord({ stages, trouble = [], workedAround = [] }) {
 }
 
 /**
- * All that failed in the sessions of the run on `key`, as `{ stage, source, text, times }`, in the order of the
- * stages. What someone had to correct is in lessonsOf().
+ * All that failed in the sessions of the run whose folder is `name`, its key when it was not set aside, as
+ * `{ stage, source, text, times }`, in the order of the stages. What someone had to correct is in lessonsOf().
  */
-export async function notesOf(root, key) {
-  const folder = join(root, "runs", checkKey(key));
+export async function notesOf(root, name) {
+  const folder = join(root, "runs", checkRun(name));
   const data = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
   const logs = (await readdir(folder)).map((name) => LOG.exec(name)).filter(Boolean)
     .sort((one, other) => one[2] - other[2] || one[3] - other[3]);
-  const sessions = await Promise.all(logs.map(async ([name, stage]) =>
-    notesOfSession(await readFile(join(folder, name), "utf8")).map((note) => ({ stage, ...note }))));
+  const sessions = await Promise.all(logs.map(async ([file, stage]) =>
+    notesOfSession(await readFile(join(folder, file), "utf8")).map((note) => ({ stage, ...note }))));
   // The record has its stages in the order in which they started.
   const order = Object.keys(data.stages);
   return counted([...notesOfRecord(data), ...sessions.flat()]

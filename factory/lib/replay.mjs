@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FIX_ANSWER, fixPrompt } from "./fix.mjs";
-import { asData, transcript } from "./learn.mjs";
+import { asData, runsOf, transcript } from "./learn.mjs";
 import { onlyTests } from "./only-tests.mjs";
 import { pullRequestsOf } from "./policy.mjs";
 import { REPRODUCE_ANSWER, reproducePrompt } from "./reproduce.mjs";
@@ -52,10 +52,11 @@ export async function writeRules({ checkout, base, patch, folder }, runner = run
   }
 }
 
-/** Why the stage of `finding` cannot run again on its first issue; undefined when it can. */
-export async function whyNoReplay(root, { stage, issues: [key] }) {
-  const folder = join(root, "runs", key);
-  if (!existsSync(join(folder, "checkout"))) return `The code that the run on ${key} worked on is no longer there.`;
+/** Why the stage of `finding` cannot run again on its first run; undefined when it can. */
+export async function whyNoReplay(root, { stage, ...finding }) {
+  const [name] = runsOf(finding);
+  const folder = join(root, "runs", name);
+  if (!existsSync(join(folder, "checkout"))) return `The code that the run on ${name} worked on is no longer there.`;
   const { plan, stages } = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
   if (stage !== "triage" && onlyTests({ stages })) return "A run that only wrote tests cannot be run again yet.";
   return stage === "fix" && plan ? "A fix that had a plan cannot be run again yet." : undefined;
@@ -68,7 +69,7 @@ export async function whyNoReplay(root, { stage, issues: [key] }) {
  */
 export async function replay({ root, config, finding, rules, folder, file, costs, limits }, outside) {
   const { stage, issues: [key] } = finding;
-  const past = (name) => join(root, "runs", key, name);
+  const past = (file) => join(root, "runs", runsOf(finding)[0], file);
   const checkout = past("checkout");
   const refusal = await whyNoReplay(root, finding);
   if (refusal) throw new Error(refusal);

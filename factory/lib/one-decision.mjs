@@ -38,16 +38,16 @@ const COMMENTS = [
   [/\.(xml|vm|html)$/, /^\s*(##|<!--.*-->\s*$)/],
   [/\.properties$/, /^\s*#/],
 ];
-const codeIn = ({ path, added, removed }) => {
+export const codeIn = (path, lines) => {
   const [, comment] = COMMENTS.find(([type]) => type.test(path)) ?? [];
-  return [...added, ...removed].filter((line) => line.trim() !== "" && !comment?.test(line)).length;
+  return lines.filter((line) => line.trim() !== "" && !comment?.test(line)).length;
 };
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
   const own = changes.filter((one) => !onlyForTests(one));
   const lines = own.filter(({ path }) => isReleased(path))
-    .reduce((sum, one) => sum + codeIn(one), 0);
+    .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
   const show = shown(data);
   return [
     [hasPlan(data), "It is a high-risk change."],
