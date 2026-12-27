@@ -14,7 +14,7 @@ When `work` of the triage is `feature`, the issue asks for something new, high r
 
 When `previous` is there, it is your earlier plan. Do what the operator asks of it. The last lines of `risk.why` can say what the session that followed it ran into.
 
-When the plan changes what users see, draw it: a picture of each page as it will be, next to the page of today when there is one, both in one picture. The operator decides from it. The end of these rules says how to show it. Leave it out when nothing changes on the screen.
+When the plan changes what users see, draw it: a picture of each page as it will be, next to the page of today when there is one, both in one picture. The operator decides from it. The end of these rules says how to show it. It comes first on the operator's page, above your text: do not name the file there, nor describe what it shows. Leave it out when nothing changes on the screen.
 
 Load the skills and knowledge base sections that apply, such as those on backward compatibility and versioning. Source `~/env.sh` before running Maven, and build as `~/build.md` says. You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If no plan can work, set `outcome` to `cannot`.
 

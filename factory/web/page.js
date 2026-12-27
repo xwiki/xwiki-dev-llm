@@ -530,8 +530,8 @@ await loadTrackers();
         return [el("h2", "No plan was found"), el("p", answer.problem), el("div", [], "ask"), ...risks];
       }
       return [
-        el("h2", "The plan"), ...explain("Background", answer.background),
-        ...explain("What would change", answer.change), ...made("plan", 1, drawn ?? {}), picture(answer.picture),
+        el("h2", "The plan"), ...made("plan", 1, drawn ?? {}), ...explain("Background", answer.background),
+        ...explain("What would change", answer.change), picture(answer.picture),
         ...explain("What could go wrong", answer.risk), ...explain("What protects from it", answer.safety),
         ...watchOut(answer.watchOut), el("div", [], "ask"), ...risks,
         ...part("Details", more("What would change, file by file", answer.steps.join("\n\n")),
