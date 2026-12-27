@@ -12,8 +12,20 @@ export const startsAlone = ({ oneDecision }, { tier, agreement }) =>
 
 const RATIO = /^\s*<xwiki\.jacoco\.instructionRatio>([\d.]+)<\/xwiki\.jacoco\.instructionRatio>\s*$/;
 const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]) : NaN;
-/** Whether all that changes in the file is a higher test coverage to reach, as when a fix comes with its tests. */
-const onlyCoversMore = ({ added, removed }) => ratioIn(added) > ratioIn(removed);
+// Another module of the same project, that only the tests use.
+const TEST_MODULE = new RegExp("^(<dependency><groupId>org\\.xwiki\\.[\\w.]+</groupId><artifactId>[\\w.-]+</artifactId>"
+  + "<version>\\$\\{project\\.version}</version>(<type>test-jar</type>)?<scope>test</scope>(<type>test-jar</type>)?"
+  + "</dependency>)*$");
+/**
+ * Whether what changes in the file only comes with the tests of the fix: a higher test coverage to reach, and modules
+ * of the same project that only the tests use. Anything else, such as a comment, makes it false.
+ */
+const onlyForTests = ({ added, removed }) => {
+  const ratios = added.filter((line) => RATIO.test(line));
+  const rest = added.filter((line) => !RATIO.test(line)).map((line) => line.trim()).join("");
+  if (ratios.length + removed.length > 0 && !(ratioIn(ratios) > ratioIn(removed))) return false;
+  return added.length > 0 && TEST_MODULE.test(rest);
+};
 
 /**
  * The lines that are only a comment, by type of file. A wiki page can have a list, which starts with a star too. Any
@@ -31,7 +43,8 @@ const codeIn = ({ path, added, removed }) => {
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
-  const lines = changes.filter(({ path }) => isReleased(path))
+  const own = changes.filter((one) => !onlyForTests(one));
+  const lines = own.filter(({ path }) => isReleased(path))
     .reduce((sum, one) => sum + codeIn(one), 0);
   const show = shown(data);
   return [
@@ -42,7 +55,7 @@ export function whyLook({ oneDecision }, data, changes) {
       "The reviewer found something important that is not corrected."],
     [changes.some(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows),
       "It changes an existing test."],
-    [buildFiles(changes.filter((one) => !onlyCoversMore(one))).length > 0, "It changes how the project is built."],
+    [buildFiles(own).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],

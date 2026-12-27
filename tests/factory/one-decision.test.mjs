@@ -36,6 +36,17 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   assert.equal(pom([ratio("0.91")], [ratio("0.94")]), "");
   assert.match(pom([ratio("0.94")], [ratio("0.91")]), /how the project is built/);
   assert.match(pom([ratio("0.91")], [ratio("0.94"), "<module>b</module>"]), /how the project is built/);
+  const module = ["    <dependency>", "      <groupId>org.xwiki.rendering</groupId>",
+    "      <artifactId>xwiki-rendering-syntax-xwiki21</artifactId>", "      <version>${project.version}</version>"];
+  const forTests = [...module, "      <scope>test</scope>", "    </dependency>"];
+  assert.equal(pom([], forTests), "");
+  assert.equal(pom([ratio("0.57")], [ratio("0.91"), ...forTests, ...forTests]), "");
+  for (const [removed, added] of [[[], [...module, "    </dependency>"]], [[], [...forTests, "<module>b</module>"]],
+    [[], forTests.map((line) => line.replace("org.xwiki.rendering", "org.other"))], [[], []], [[], [ratio("0.91")]],
+    [[], forTests.map((line) => line.replace("${project.version}", "1.0"))], [["<scope>test</scope>"], forTests],
+    [[ratio("0.91")], forTests], [[ratio("0.91")], [ratio("0.57"), ...forTests]]]) {
+    assert.match(pom(removed, added), /how the project is built/);
+  }
   const older = { ...change("a/src/test/java/ATest.java", 9), status: "M" };
   assert.match(why([older]).join(), /an existing test/);
   assert.deepEqual(why([{ ...older, grows: true }, { ...older, status: "A" }]), []);
