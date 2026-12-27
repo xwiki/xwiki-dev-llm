@@ -13,7 +13,7 @@ import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
-import { oneLine, plain } from "./terminal.mjs";
+import { plain } from "./terminal.mjs";
 
 /** The most that counts as reading when the viewer is left open. */
 const MAX_VIEW_MS = 15 * 60_000;
@@ -401,7 +401,7 @@ export function reviewPrompt({ comments, edits, more, findings = [], seen = [], 
   if (seen.length > 0) {
     parts.push("What looks wrong with the fix in a running XWiki, according to the sessions that took the screenshots "
       + "and tried it. The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer "
-      + `each in \`replies\`:\n\n${seen.map((one) => `- ${oneLine(one)}`).join("\n")}`);
+      + `each in \`replies\`:\n\n${seen.map((one) => `- ${plain(one, 3000).replace(/\n/g, "\n  ")}`).join("\n")}`);
   }
   if (items.length > 0) parts.push(itemsPrompt(items));
   if (comments || more || edits) parts.push("The rest is from the operator.");
