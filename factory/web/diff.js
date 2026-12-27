@@ -53,9 +53,9 @@ export function changedWords(before, after) {
 
 /**
  * `text` with the characters that nobody sees written out, such as those that change the direction of what follows:
- * with them, a comment can look like code.
+ * with them, a comment can look like code. The end of a line of Windows is nothing to look at.
  */
-export const visible = (text) => text.replace(/[^\P{C}\t]|[\u2028\u2029]/gu, (one) =>
+export const visible = (text) => text.replace(/(?!\r$)[^\P{C}\t]|[\u2028\u2029]/gu, (one) =>
   `\\u{${one.codePointAt(0).toString(16).toUpperCase()}}`);
 
 /** How far a new line can be from the place of the one it replaces: comparing all with all would take long. */

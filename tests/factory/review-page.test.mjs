@@ -156,6 +156,8 @@ test("a place that the reviewer names is on its line, when the code still has it
 
 test("characters that nobody sees are written out, and cannot make a comment look like code", () => {
   assert.equal(visible("\ta/*\u202E } \u2066if (admin)"), "\ta/*\\u{202E} } \\u{2066}if (admin)");
+  assert.equal(visible("a\r"), "a\r");
+  assert.equal(visible("a\rb"), "a\\u{D}b");
   assert.equal(visible("é 漢 🙂 \u200B\u2028"), "é 漢 🙂 \\u{200B}\\u{2028}");
 });
 

@@ -61,9 +61,9 @@ async function save(root, name, care) {
   await writeFile(`${file}.new`, `${JSON.stringify(care, null, 2)}\n`);
   await rename(`${file}.new`, file);
 }
-/** Whether it is under way, or was when the factory stopped. */
+/** Whether it is under way, perhaps in another window of the factory. */
 export const isPending = ({ ended, stopped }) => !ended && !stopped;
-/** Says of the runs that did not end, none being under way, that they were stopped, and removes their code. */
+/** Says of the runs that did not end, when none is under way, that they were stopped, and removes their code. */
 async function closePending(root) {
   for (const care of (await readCare(root)).filter(isPending)) {
     care.stopped = "The factory was stopped before its end.";
@@ -71,6 +71,11 @@ async function closePending(root) {
     await save(root, nameOf(care), care);
   }
 }
+/** To do when the factory starts: what it did not end was cut, unless another window is at it. */
+export const closeCare = (root) => withLock(() => closePending(root), root, join("care", "lock"))
+  .catch((error) => {
+    if (error.code !== "BUSY") throw error;
+  });
 const nameOf = ({ started: at }) => at.replace(/[:.]/g, "-");
 
 /** The care runs of this machine, the last one first. */
@@ -194,6 +199,8 @@ async function withFinding(root, { started: at, number }, action) {
     const care = (await readCare(root)).find((one) => one.started === at);
     const finding = care?.findings.find((one) => one.number === number);
     if (!finding) throw new Error("There is no such finding");
+    // The end of the search writes the findings again.
+    if (isPending(care)) throw new Error("This search is still under way: wait for its end.");
     const result = await action(finding, care);
     await save(root, nameOf(care), care);
     return result;

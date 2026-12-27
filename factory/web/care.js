@@ -47,7 +47,8 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
   };
 
   /** What the operator can do with a finding, or what they did. */
-  const decide = ({ started, kind, key, repository }, one) => {
+  const decide = ({ started, kind, key, repository, stopped, ended }, one) => {
+    if (!stopped && !ended) return [];
     const { number, issue, issueKey, noPicture, dropped, security, reported } = one;
     if (issueKey) {
       return [el("p", ["Its issue: ", link(issueKey),
@@ -124,7 +125,7 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
     covered.id = `${started} looked`;
     covered.open = opened.has(covered.id);
     const unended = stopped ? `It stopped: ${stopped}`
-      : !ended && "It did not end: the factory was stopped, or another window of it is at it.";
+      : !ended && "It is under way in another window of the factory.";
     const result = unended || `${kept.length === 0 ? "Nothing to correct" : plural(kept.length, "problem")}${
         refuted > 0 ? `, ${refuted} left out because the second session refuted them` : ""}.`;
     return [
