@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
-  addedTests, checkNewTests, functionalContent, judgeDependents, judgeFunctional, olderClasses, problemWithBuild,
-  problemWithFix, problemWithNames, raisedRisk, releasedContent, testFiles, verify,
+  addedTests, buildDependents, checkNewTests, functionalContent, judgeDependents, judgeFunctional, olderClasses,
+  problemWithBuild, problemWithFix, problemWithNames, raisedRisk, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -246,6 +246,89 @@ test("the modules that use the change are built with it, or after it when module
   const broken = await play({ alone: true }, [green, red]);
   assert.deepEqual([broken.problem, broken.used.red], [undefined, ["a.T#t: t m"]]);
   assert.equal((await play({ alone: true }, [green, ""], 1)).used.fails, "[ERROR] No symbol");
+});
+
+const RED_SCRIPT = "[INFO] --- frontend:2.0.2:pnpm (default-pnpm-2) @ web ---\n"
+  + "[ERROR]  FAIL  src/a.test.ts > A > old > one\n[ERROR] AssertionError: expected 1 to be 2\n"
+  + "[INFO]  Test Files  1 failed (1)\n[ERROR] There are test failures.\nFailed to run task: 'pnpm' failed.\n";
+
+/** Runs verify() on modules made with Node.js, whose builds exit with `codes` and print `outputs`. */
+async function playScripts(options, codes, outputs = []) {
+  const builds = [];
+  const runner = async (program, args) => {
+    const isBuild = args[5].includes("mvn");
+    if (isBuild) builds.push(`${args[5].includes("mvn clean package") ? "package " : ""}${args.slice(8).join(" ")}`);
+    return { code: isBuild ? codes.shift() : 0, stderr: "", stdout: Buffer.from(isBuild ? outputs.shift() ?? "" : "") };
+  };
+  return { builds, ...await verify("box", { modules: ["web"], proofTests: [], functionalTests: [], say: () => {},
+    alone: true, scripts: { packages: ["node", "ui"], only: true }, ...options }, runner) };
+}
+
+test("the JavaScript packages of others are built first, and a module of them needs no Java test", async () => {
+  const green = await playScripts({}, [0, 0]);
+  assert.deepEqual([green.problem, green.builds], [undefined, ["package node,ui",
+    "-Plegacy,quality -Dmaven.test.failure.ignore=true -pl web"]]);
+  assert.match(green.checks[0], /^Build, quality checks and the JavaScript tests pass\.$/);
+  const broken = await playScripts({}, [1],
+    ["[INFO] src/a.ts(3,4): error TS2307: Cannot find module 'b'.\n[ERROR] $ tsc"]);
+  assert.equal(broken.problem,
+    "The JavaScript packages do not build:\nsrc/a.ts(3,4): error TS2307: Cannot find module 'b'.");
+  const other = await playScripts({ scripts: { packages: [], only: false } }, [0]);
+  assert.equal(other.problem, "No test ran.");
+});
+
+test("the JavaScript tests that only a report names are read from it", async () => {
+  const runner = async (program, args) => {
+    const isBuild = args[5].includes("mvn");
+    const report = args[5].startsWith("cat") && args.at(-1) === "/p/target/unit-tests.xml";
+    return { code: isBuild ? 1 : 0, stderr: "", stdout: Buffer.from(isBuild
+      ? "[INFO] JUNIT report written to /p/target/unit-tests.xml\n[ERROR] Failed tasks:\n"
+      : report ? '<testcase classname="src/a.test.ts" name="A &gt; b"><failure message="not 2" type="E"></failure>'
+        + "</testcase>"
+        + '<testcase classname="src/a.test.ts" name="A &gt; c"/>' : "") };
+  };
+  const { problem, redScripts } = await verify("box", { modules: ["web"], proofTests: [], functionalTests: [],
+    say: () => {}, alone: true, scripts: { packages: [], only: true } }, runner);
+  assert.deepEqual(redScripts, ["/p: src/a.test.ts > A > b"]);
+  assert.equal(problem, "JavaScript tests fail:\n/p: src/a.test.ts > A > b\nnot 2");
+});
+
+test("a JavaScript test that fails does not stop the build, nor the fix when it does without it too", async () => {
+  // Maven goes on, so what comes after the failure is checked by the same build.
+  const red = await playScripts({}, [0, 0], ["", RED_SCRIPT]);
+  assert.deepEqual(red.redScripts, ["web: src/a.test.ts > A > old > one"]);
+  assert.match(red.problem, /^JavaScript tests fail:\nweb: .*\nAssertionError: expected 1 to be 2/);
+  const known = { knownRed: red.redScripts };
+  const green = await playScripts(known, [0, 0], ["", RED_SCRIPT]);
+  assert.deepEqual([green.problem, green.builds.length], [undefined, 2]);
+  assert.match(green.checks[0], /fail without the change too: web: src\/a\.test\.ts > A > old > one\.$/);
+  assert.match(green.checks[1], /the other JavaScript tests pass\.$/);
+  const next = RED_SCRIPT + RED_SCRIPT.replaceAll("a.test.ts", "next.test.ts");
+  assert.match((await playScripts(known, [0, 0], ["", next])).problem, /next\.test\.ts/);
+  const unclean = await playScripts(known, [0, 1], ["", `${RED_SCRIPT}  3:4  error  Unused  x`]);
+  assert.match(unclean.problem, /^The build fails:\n {2}3:4 {2}error {2}Unused {2}x/);
+});
+
+test("Java tests that end badly fail a build that goes on, even when no report says so", () => {
+  const output = "[INFO] --- surefire:3.7.0:test (default-test) @ web ---\n"
+    + "[ERROR] There was a timeout in the fork\n[INFO] --- jar:3.4.2:jar (default-jar) @ web ---\n";
+  const reports = [{ class: "a.B", method: "one", state: "passed" }];
+  assert.match(problemWithBuild({ code: 0, reports, output }, []), /^The build fails:\n.*timeout in the fork/);
+  assert.equal(problemWithBuild({ code: 0, reports, output: output.replace(/.*timeout.*\n/, "") }, []), undefined);
+});
+
+test("what fails in the modules that use the change is told, even in no report of Maven", async () => {
+  const build = (output) => buildDependents("box", ["web"], async (program, args) => ({ code: 0, stderr: "",
+    stdout: Buffer.from(args[5].includes("mvn") ? output : '<testcase name="t" classname="a.T"/>') }));
+  const fine = await build("");
+  assert.deepEqual([fine.count, fine.red, fine.fails], [1, [], undefined]);
+  const red = await build(RED_SCRIPT);
+  assert.deepEqual([red.red, red.fails], [["web src/a.test.ts > A > old > one: a JavaScript test"], undefined]);
+  assert.equal(judgeDependents(red, red).problem, undefined);
+  assert.match(judgeDependents(red, fine).problem, /pass without your change, and fail with it:\nweb src/);
+  assert.match((await build(RED_SCRIPT.replace(" FAIL ", " Error "))).fails, /There are test failures/);
+  assert.match((await build("[INFO] --- surefire:3.7.0:test (a) @ web ---\n[ERROR] There was a timeout in the fork"))
+    .fails, /timeout in the fork/);
 });
 
 test("a change is only blamed for what passes without it", () => {

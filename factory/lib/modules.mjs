@@ -53,6 +53,9 @@ function readPom(text) {
     uses: all(used, /<dependency>[\s\S]*?<artifactId>([^<]+)</g),
     // A legacy module puts deprecated API back in the classes of another one.
     weaves: all(used, /<weaveDependency>[\s\S]*?<artifactId>([^<]+)</g),
+    // Its JavaScript packages are built from the sources of the others, which no Maven repository has.
+    node: /<packaging>\s*webjar-node\s*<|<artifactId>\s*frontend-maven-plugin\s*</
+      .test(own.replace(/<pluginManagement>[\s\S]*?<\/pluginManagement>/g, "")),
   };
 }
 
@@ -70,6 +73,10 @@ export async function readModules(folder) {
   return found;
 }
 
+/** The modules made with Node.js that are built from the JavaScript packages of `modules`. */
+export const builtFrom = (modules, known) => [...known.keys()]
+  .filter((path) => !modules.includes(path) && packagesFor([path], known).some((one) => modules.includes(one))).sort();
+
 /** The legacy modules that hold the classes of `modules` in what XWiki runs. */
 export function weaving(modules, known) {
   const ids = modules.map((path) => known.get(path)?.id);
@@ -77,8 +84,9 @@ export function weaving(modules, known) {
 }
 
 /**
- * The modules that an XWiki needs to run what changed in `modules`: them, the legacy ones that hold their classes, and
- * the pages of the same component that use them, as an extension that does not come with XWiki is installed by these.
+ * The modules that an XWiki needs to run what changed in `modules`: them, the legacy ones that hold their classes,
+ * those that hold their JavaScript packages, and the pages of the same component that use them, as an extension that
+ * does not come with XWiki is installed by these.
  * XWiki reads the `pom.xml` of an extension that it installs, thus those of its parents too.
  */
 export function runningWith(modules, known) {
@@ -86,9 +94,40 @@ export function runningWith(modules, known) {
   const parents = modules.map(dirname).filter((parent) => parent !== ".");
   const pages = [...known].filter(([path, { packaging, uses }]) => packaging === "xar"
     && parents.includes(dirname(path)) && uses.some((id) => ids.includes(id))).map(([path]) => path).sort();
-  const all = [...modules, ...weaving(modules, known), ...pages];
+  const all = [...modules, ...weaving(modules, known), ...builtFrom(modules, known), ...pages];
   const above = (path) => path === "." ? [] : [...above(dirname(path)), dirname(path)];
   return [...new Set([...all.flatMap(above), ...all])];
+}
+
+/**
+ * The modules with JavaScript packages that those of `modules` are built from, which must be built before, as they do
+ * not come from the snapshots.
+ */
+export function packagesFor(modules, known) {
+  const found = new Set();
+  const visit = (path) => {
+    const module = known.get(path);
+    if (!module?.node) return;
+    for (const [other, { id, node }] of known) {
+      if (node && other !== path && !found.has(other) && module.uses.includes(id)) {
+        found.add(other);
+        visit(other);
+      }
+    }
+  };
+  modules.forEach(visit);
+  return [...found].sort();
+}
+
+/**
+ * What else a build of `modules` alone needs in the checkout `folder`, for those made with Node.js: the `packages` to
+ * build first, and the modules that are `built` from theirs, as nothing else takes a change to where XWiki uses it.
+ */
+export async function scriptModules(folder, modules) {
+  const known = await readModules(folder);
+  const built = builtFrom(modules, known);
+  const all = [...modules, ...built];
+  return { built, packages: packagesFor(all, known), only: all.every((path) => known.get(path)?.node) };
 }
 
 /** The names of the Java classes that `changes` touch outside of the tests. */

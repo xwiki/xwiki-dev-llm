@@ -260,6 +260,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.dependents = modules;
       return { first: ["b"], more: 0 };
     },
+    scriptModules: async () => ({ built: ["web"], packages: ["node"], only: false }),
+    scriptsWithout: async (name, modules) => {
+      seen.scripts = [...seen.scripts ?? [], modules];
+      return { log: "", without: ["old.test.ts > a"] };
+    },
     redWithout: async (name, { red }) => {
       seen.without = [...seen.without ?? [], red.map(({ select }) => select)];
       return { log: "", without: red.map(() => ["a.IT#old: t m"]) };
@@ -1195,10 +1200,21 @@ test("a module that uses the change is only blamed on the fix when its tests pas
   const { seen, go } = accepted({ config, fixes: [FIX, FIX],
     verified: [used("b.C#old: t m", "b.C#new: t m"), used("b.C#old: t m")] });
   assert.equal(await go(), 0);
-  assert.deepEqual([seen.alone, seen.verified[0].alone, seen.dependents], [true, true, ["."]]);
+  assert.deepEqual([seen.alone, seen.verified[0].alone, seen.dependents], [true, true, [".", "web"]]);
   assert.match(seen.prompts[3], /pass without your change, and fail with it:\nb\.C#new: t m/);
   assert.deepEqual(seen.users, Array(2).fill(["factory-blog-272-check", ["b"]]));
   assert.match(JSON.stringify(saved().stages.fix.result.checked.checks), /fail without the change too: b\.C#old/);
+});
+
+test("a JavaScript test that fails is only blamed on the fix when it passes without it", async () => {
+  const red = (...redScripts) => ({ problem: "JavaScript tests fail", checks: [], log: "", redScripts });
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const { seen, go } = accepted({ config, fixes: [FIX, FIX],
+    verified: [red("old.test.ts > a", "new.test.ts > b"), red("old.test.ts > a"), GREEN] });
+  assert.equal(await go(), 0);
+  assert.match(seen.prompts[3], /does not pass:[^]*JavaScript tests fail/);
+  assert.deepEqual(seen.scripts, Array(2).fill([".", "web"]));
+  assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["old.test.ts > a"]]);
 });
 
 test("a functional test that fails is only blamed on the fix when it passes without it", async () => {

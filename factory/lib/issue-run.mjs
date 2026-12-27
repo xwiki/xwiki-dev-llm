@@ -54,7 +54,7 @@ import {
   REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerDetails,
   reviewerPrompt,
 } from "./reviewer.mjs";
-import {
+import { CHECKOUT,
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
@@ -80,10 +80,13 @@ import {
 } from "./triage.mjs";
 import {
   addedTests, checkNewTests, forbidden, functionalContent, judgeDependents, judgeFunctional, olderClasses,
-  problemWithFix, problemWithNames, buildDependents, redWithout,
+  problemWithFix, problemWithNames, buildDependents, redWithout, scriptsWithout,
   raisedRisk, releasedContent, runsByItself, testFiles, verify, weakened,
 } from "./verify.mjs";
-import { dependentsOf, isLarge, modulesOf, readModules, runningWith, testModulesOf } from "./modules.mjs";
+import {
+  dependentsOf, isLarge, modulesOf, packagesFor, readModules, runningWith, scriptModules, testModulesOf,
+} from "./modules.mjs";
+import { giveNode } from "./node.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
 /** How many of the modules that use the changed ones are built too. */
@@ -160,6 +163,7 @@ export async function prepare(name, { folder, url, plugin = true, hide, small = 
     }
     const head = await sendCommits(name, folder, url);
     await chooseJava(name);
+    await giveNode(name, CHECKOUT, join(factoryRoot(), "downloads"));
     return head;
   } catch (error) {
     await removeSandbox(name).catch(() => {});
@@ -197,7 +201,7 @@ export const world = {
   readyTemplate, findRepository, foundRepositories, loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, dependentsOf, buildDependents,
-  redWithout, problemWithNames, checkNewTests, comparePatches, limitPatch,
+  redWithout, scriptModules, scriptsWithout, problemWithNames, checkNewTests, comparePatches, limitPatch,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
@@ -388,22 +392,34 @@ const poms = (folder, changes) => (pom) => existsSync(join(folder, pom)) || chan
 
 /**
  * Runs the checks of a change in a clean sandbox, and the tests of the modules that use what it changes. When some of
- * these fail, or functional tests that it did not touch, they run without the change too: only a difference is its
- * fault.
+ * these fail, or functional tests that it did not touch, or JavaScript tests, they run without the change too: only a
+ * difference is its fault.
  */
-async function verifyChange({ term, record, config, folder, url, patch, changes, logName, modules, ...asked },
+async function verifyChange({ term, record, config, folder, url, patch, changes, logName, modules: changed, ...asked },
   outside) {
   const alone = isLarge(config, record.data.repository);
+  const scripts = alone ? await outside.scriptModules(folder, changed) : undefined;
+  const modules = [...changed, ...scripts?.built ?? []];
   const testModules = testModulesOf(changes, poms(folder, changes));
   // Tests that change break no other module.
   const dependents = releasedContent(changes) === "[]" ? undefined
     : await outside.dependentsOf({ folder, modules, changes, most: MOST_DEPENDENTS });
   const loadImages = async (clean) =>
     outside.sendImages(clean, [...new Set([...config.images, ...await outside.knownImages()])]);
-  const { used, red = [], ...result } = await inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
+  const runChecks = () => inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
     if (asked.functionalTests.length > 0) await loadImages(clean);
-    return outside.verify(clean, { modules, alone, dependents, testModules, ...asked, say: term.step });
+    return outside.verify(clean, { modules, alone, dependents, testModules, scripts,
+      knownRed: record.data.knownRed, ...asked, say: term.step });
   }, outside);
+  let { used, red = [], redScripts = [], ...result } = await runChecks();
+  if (alone && redScripts.length > 0) {
+    term.step("Verify: JavaScript tests are red, looking whether they are without the change too…");
+    const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-scripts.log") },
+      (clean) => outside.scriptsWithout(clean, modules, scripts), outside);
+    if (redScripts.some((one) => !without.includes(one))) return result;
+    record.data.knownRed = without;
+    ({ used, red = [], redScripts = [], ...result } = await runChecks());
+  }
   if (red.length > 0) {
     term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");
     const { without } = await inCleanSandbox({ record, folder, url,
@@ -538,6 +554,8 @@ async function fix({ term, record, config }, outside) {
   // After a review, the session starts from the reviewed fix, with what the operator changed in it.
   const { sent, sentPatch, previous } = data.review ?? {};
   if (sent?.onto) {
+    // The tests that fail there without the fix may be others.
+    delete data.knownRed;
     await outside.moveOnto({ checkout: folder, onto: sent.onto.commit, from: record.path(sent.onto.proof),
       proof: record.path("reproduce.patch") });
   }
@@ -1122,10 +1140,12 @@ async function reviewAlone({ term, record, config }, outside) {
   return "sent";
 }
 
-/** What to put in the XWiki of a large repository. */
+/** What to build for the XWiki of a large repository, for startSites(). */
 async function sitesModules(folder, changes) {
   const released = changes.filter(({ path }) => !/(^|\/)src\/test\//.test(path));
-  return runningWith(modulesOf(released, poms(folder, changes), true), await readModules(folder));
+  const known = await readModules(folder);
+  const modules = runningWith(modulesOf(released, poms(folder, changes), true), known);
+  return { modules, packages: packagesFor(modules, known) };
 }
 
 /**

@@ -12,6 +12,7 @@ import { execIn, run, sbx } from "./sbx.mjs";
 import { maven, named } from "./maven.mjs";
 import { FORGET_ORIGINS, withDownloads } from "./offline.mjs";
 import { only } from "./modules.mjs";
+import { giveNode } from "./node.mjs";
 import { oneLine } from "./terminal.mjs";
 import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
 
@@ -211,6 +212,7 @@ async function buildFor(repository, { root, say, checkout, images, large }) {
     say(`Building ${repository}, to keep what its build downloads…`);
     await sendCommits(name, folder, url);
     await chooseJava(name);
+    await giveNode(name, CHECKOUT, join(root, "downloads"));
     const logged = async (args, reports) => {
       const result = await maven(name, CHECKOUT, args, reports, run);
       await appendFile(log, `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`);
