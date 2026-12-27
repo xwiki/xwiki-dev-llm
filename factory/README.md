@@ -242,7 +242,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 |---|---|
 | `lib/known-issues.mjs`, `stages/known.md` | The issues that already say the same, before one is proposed |
 | `lib/waiting.mjs`, `stages/waiting.md`, `web/waiting.js` | What waits for the operator everywhere |
-| `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in an extension |
+| `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in a repository |
 | `lib/spec.mjs`, `stages/spec.md`, `stages/where.md`, `web/spec.js` | The specs of what has no issue yet: the rounds of questions, the spec and its issues |
 | `stages/learn-code.md` | The review of the factory's own code |
 | `lib/knowledge.mjs`, `stages/learn-knowledge.md` | A missing rule, proposed for the knowledge base |

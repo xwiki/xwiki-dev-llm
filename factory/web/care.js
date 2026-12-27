@@ -1,4 +1,4 @@
-// The page that looks for problems in an extension: what to look for and where, then what was found.
+// The page that looks for problems in a repository: what to look for and where, then what was found.
 import { offerPlaces } from "./places.js";
 import { syntaxOf, trackerOf } from "./trackers.js";
 

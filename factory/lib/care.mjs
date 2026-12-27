@@ -1,4 +1,4 @@
-// Care runs: a session looks for one kind of problem in a whole extension, with a proof of each, and another one tries
+// Care runs: a session looks for one kind of problem in a repository, with a proof of each, and another one tries
 // to refute them. Nothing changes in the extension: the operator reads what is left, and has an issue created for what
 // is worth it, which then goes through the factory as any other.
 import { access, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";

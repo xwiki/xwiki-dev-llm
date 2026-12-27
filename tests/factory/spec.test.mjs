@@ -124,9 +124,10 @@ test("the operator chooses when it could go in several repositories, and can cor
   await answerSpec(root, { started, choices: [{ text: "x/typo" }] });
   const again = await think();
   assert.deepEqual([again.stopped, isClaudes(again), again.repository], ["No repository for x/typo", false, undefined]);
-  await answerSpec(root, { started, choices: [{ option: 1 }] });
+  await answerSpec(root, { started, choices: [{ option: 1, text: "It is only for me" }] });
   const spec = await think();
   assert.deepEqual([spec.repository, spec.key, spec.rounds.length], ["x/tool", "", 2]);
+  assert.match(outside.seen.asked[1].prompt, /It is only for me/);
   // XWiki has no tracker for it.
   assert.doesNotMatch(outside.seen.asked[1].prompt, /"project"|Known already/);
   await assert.rejects(createFromSpec(root, { started, issues: [{ number: 1 }] }, outside), /no project/);

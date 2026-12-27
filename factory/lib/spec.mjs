@@ -156,7 +156,7 @@ async function findWhere(spec, { root, config, record, checkout }, outside) {
   if (asked) {
     const { choices: [{ option, text }], note } = asked.replies;
     try {
-      return await outside.findTarget(text || asked.answer.questions[0].options[option]?.name || note,
+      return await outside.findTarget(asked.answer.questions[0].options[option]?.name || text || note,
         { config, root });
     } catch (error) {
       // The question is asked again, with what is wrong.
@@ -180,7 +180,7 @@ async function findWhere(spec, { root, config, record, checkout }, outside) {
     } }, outside);
   await rm(checkout, { recursive: true, force: true });
   if (sure) return outside.findTarget(repositories[0].name, { config, root });
-  spec.rounds.push({ files: [], left: [], answer: { title: oneLine(spec.idea, 80), understood: "", decided: [],
+  spec.rounds.push({ files: [], left: [], answer: { title: spec.idea.split("\n")[0].slice(0, 80), understood: "", decided: [],
     later: [], outOfScope: [], spec: "", issues: [], questions: [{ title: "In which repository?",
       text: "It could go in several. You can also write another one.", why: "",
       options: repositories.map(({ name, why }) => ({ name, text: why, file: "" })) }] } });
