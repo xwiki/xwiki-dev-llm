@@ -670,7 +670,8 @@ test("a session that has not seen the code tries the fix, and what it breaks is 
 test("a fix that goes back for its pictures is not tried yet, and a test that fails stops nothing", async () => {
   const back = await looked(["one", "two"], [{ wrong: [CUT] }, {}], { tries: [new Error("No browser")] });
   assert.deepEqual([back.code, back.seen.tries.length, saved().stages.try.result.failed], [3, 1, "No browser"]);
-  assert.deepEqual(saved().look, []);
+  // The operator then looks at the code: nobody saw the fix work.
+  assert.deepEqual(saved().look, ["It could not be tried in a running XWiki."]);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   // An answer that says nothing is asked again.
   const asked = await looked(["one"], [{}], { tries: [{ expected: [] }, { wrong: [{ ...LOST, cause: "before" }] }] });
@@ -689,7 +690,8 @@ test("a fix that no page shows is only tried by hand", async () => {
   assert.deepEqual(saved().look, []);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   const broken = await looked(["one"], [], { ...given(), tries: [], broken: ["No XWiki"] });
-  assert.deepEqual([broken.code, saved().stages.try.result.failed, saved().look], [3, "No XWiki", []]);
+  assert.deepEqual([broken.code, saved().stages.try.result.failed, saved().look], [3, "No XWiki",
+    ["It could not be tried in a running XWiki."]]);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   // Without that stage, no XWiki is started.
   assert.deepEqual((await looked(["one"], [], given())).seen.sites, []);

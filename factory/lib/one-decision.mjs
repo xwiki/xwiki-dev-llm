@@ -66,6 +66,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [buildFiles(own).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
+    [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
     [data.stages.fix.result.checked?.notRun?.length > 0, "A functional test that covers it could not run."],
