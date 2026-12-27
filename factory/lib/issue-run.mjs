@@ -583,8 +583,8 @@ async function fix({ term, record, config }, outside) {
       await outside.mergeIntoMain({ checkout: folder, patches });
     if (onto === base || files.length > 0) return undefined;
     term.step("Fix: the main branch changed since, checking the fix there before anything is corrected…");
+    // What fails without the fix stays known: only a proof, which comes after the check, could tell it again.
     const { knownRed } = data;
-    delete data.knownRed;
     await writeFile(before, patches[1]);
     await writeFile(after, proofOnMain);
     await outside.moveOnto({ checkout: folder, onto, from: after, proof: proofFile });

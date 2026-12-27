@@ -1320,9 +1320,11 @@ test("what fails on an older commit is checked on the main branch of a large rep
   const stale = { problem: "Require upper bound dependencies", checks: [], log: "" };
   const config = { large: { "xwiki-contrib/application-blog": {} } };
   const file = (name) => readFileSync(join(root, "runs", KEY, name), "utf8");
-  const { seen, go } = accepted({ config, marked: [], fixes: [FIX],
-    verdicts: [RED, RED], verified: [stale, GREEN] });
+  const beside = { ...RED, problem: "Other tests fail too",
+    older: [{ module: DOCKER, select: "XIT", tests: ["a.IT#old"] }] };
+  const { seen, go } = accepted({ config, marked: [], fixes: [FIX], verdicts: [beside, RED], verified: [stale, GREEN] });
   assert.equal(await go(), 0);
+  assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [["a.IT#old"], ["a.IT#old"]]);
   assert.ok(seen.started);
   assert.deepEqual([seen.moved, seen.verified.length], [["m2"], 2]);
   assert.ok(!seen.prompts.some((prompt) => /upper bound/.test(prompt)));
