@@ -86,7 +86,7 @@ import {
 import {
   addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, olderClasses, problemWithFix,
   problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
-  renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
+  checkWithout, renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
 } from "./verify.mjs";
 import {
   dependentsOf, hasBrowserTests, inBrowser, isLarge, modulesOf, packagesFor, readModules, runningWith,
@@ -210,8 +210,8 @@ export const world = {
   readyTemplate, findRepository, foundRepositories, alreadyReported, loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, dependentsOf, buildDependents,
-  redWithout, hasBrowserTests, scriptModules, scriptsWithout, problemWithNames, checkNewTests, comparePatches,
-  limitPatch, canPost, postProposal,
+  redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
+  comparePatches, limitPatch, canPost, postProposal,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
@@ -668,6 +668,7 @@ async function fix({ term, record, config }, outside) {
     return { ...result, checks: [onlyTests(data) ? CAUGHT : without.check, unproven, ...result.checks,
       ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
   };
+  let before;
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
     if (browser) await loadBrowser(name, config, outside);
@@ -681,7 +682,18 @@ async function fix({ term, record, config }, outside) {
     return stageSession({
       term, record, config, id: "fix", label: "Fix", name, prompt, schema: FIX_SESSION, field: "fix",
       tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: true }, outside),
-      check: (answer, round) => check(answer, { base, round }),
+      check: async (answer, round) => {
+        const checked = await check(answer, { base, round });
+        const now = checked.problem && hash(JSON.stringify([await readFile(record.path("fix.patch"), "utf8"),
+          answer.guards, answer.functionalTests, checked.problem]));
+        // A second time tells that it was not by chance. A third would be the same.
+        if (now && now === before) {
+          return { stop: `It fails in the same way after Claude changed nothing. ${answer.problem
+            ? `Claude says: ${answer.problem} ` : ""}${checked.problem}` };
+        }
+        before = now;
+        return checked;
+      },
     }, outside);
   }, outside);
 }

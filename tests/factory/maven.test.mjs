@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { maven } from "../../factory/lib/maven.mjs";
+import { maven, wasCutOff } from "../../factory/lib/maven.mjs";
 import { run } from "../../factory/lib/sbx.mjs";
 import { problemWithBuild } from "../../factory/lib/verify.mjs";
 
@@ -34,4 +34,25 @@ test("a build has the results of its own tests, not those that an earlier one le
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("a build that a server cut off runs once more, unlike one that fails by itself", async () => {
+  const failed = (why) => `[ERROR] \tCould not transfer artifact a:b:jar:1 from/to x (https://x/): ${why}\n`;
+  assert.equal(wasCutOff(failed("status code: 502, reason phrase: Bad Gateway")), true);
+  assert.equal(wasCutOff(failed("status code: 403, reason phrase: Forbidden")), false);
+  assert.equal(wasCutOff("[ERROR] The test timed out\n"), false);
+  const play = async (...outputs) => {
+    let builds = 0;
+    const { code } = await maven("s", "/code", [], "surefire", async (program, args) => {
+      const isBuild = args.some((arg) => arg.includes("mvn clean install"));
+      const output = isBuild ? outputs[builds] : "";
+      if (!isBuild) return { code: 0, stdout: Buffer.from(output), stderr: "" };
+      builds += 1;
+      return { code: output ? 1 : 0, stdout: Buffer.from(output), stderr: "" };
+    });
+    return [builds, code];
+  };
+  assert.deepEqual(await play(failed("status code: 502"), ""), [2, 0]);
+  assert.deepEqual(await play(failed("status code: 502"), failed("status code: 502"), ""), [2, 1]);
+  assert.deepEqual(await play("[ERROR] The build fails", ""), [1, 1]);
 });

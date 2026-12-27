@@ -369,9 +369,34 @@ function withoutKnown(result, known) {
     ...older.length > 0 && !reports.some(failed) && { code: 0, output: "" } };
 }
 
-/** Maven's arguments to build the modules of functional tests, with all checks and without running any test. */
-export const testModulesArgs = (modules, alone) =>
-  ["-Plegacy,docker,integration-tests", ...only(modules, alone), "-nsu", "-DskipTests"];
+const QUALITY = ["enforcer", "spoon", "checkstyle", "revapi"];
+/** What says, among what is known to fail without the change too, that this check of functional tests does. */
+export const knownCheck = (check) => `the ${check} check of functional tests`;
+
+/**
+ * Maven's arguments to build the modules of functional tests without running any test, with all checks but those of
+ * `knownRed`.
+ */
+export const testModulesArgs = (modules, alone, knownRed = []) =>
+  ["-Plegacy,docker,integration-tests", ...only(modules, alone), "-nsu", "-DskipTests",
+    ...QUALITY.filter((check) => knownRed.includes(knownCheck(check))).map((check) => `-Dxwiki.${check}.skip=true`)];
+
+/**
+ * The quality check that stopped a build, and all that it says: `{ check, text }`, or undefined when it is not one.
+ * Only what changes from one build to the next is left out, as the text tells whether two builds fail in the same way.
+ */
+function redCheck({ code, output }) {
+  const goal = code !== 0 && /^\[ERROR\] Failed to execute goal (\S+)/m.exec(output)?.[1];
+  const check = goal && QUALITY.find((one) => goal.includes(`${one}-`));
+  return check && { check, text: output.slice(output.lastIndexOf("[INFO] --- ")).split("\n")
+    .filter((line) => !/^\[INFO\]|^\[WARNING\] Could not transfer /.test(line)).join("\n") };
+}
+
+/** What redCheck() says of these modules of functional tests in the sandbox `name`, without the change. */
+export async function checkWithout(name, modules, { alone, knownRed }, runner = run) {
+  const built = await maven(name, CHECKOUT, testModulesArgs(modules, alone, knownRed), "failsafe", runner);
+  return { log: built.output, without: redCheck(built) };
+}
 
 /** Is this test, as describe() writes it, what comes before the methods of a class, such as the start of XWiki? */
 const isSetup = (test) => /^[^#]*#(initializationError)?: /.test(test);
@@ -501,7 +526,8 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
  * in which case `used` has what buildDependents() says when something is wrong there. `red` are the functional tests
  * that fail and that the change did not touch: whether they are its fault is only known by a run without it. `scripts`
  * comes from scriptModules(): its packages are built first. When JavaScript tests fail that are not `knownRed`, to fail
- * without the change too, `redScripts` are their names. The functional tests of `knownRed` are left out. Without
+ * without the change too, `redScripts` are their names. The functional tests of `knownRed` are left out, as are the
+ * quality checks of their modules; `redCheck` is the one that stopped the build of these modules. Without
  * `modules`, only functional tests changed, and the unit tests have nothing to say.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say, alone = false,
@@ -570,9 +596,15 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
 
   if (testModules.length > 0) {
     say("Verify: quality checks of the functional tests…");
-    const tests = await build(testModulesArgs(testModules, alone), "failsafe");
+    const tests = await build(testModulesArgs(testModules, alone, knownRed), "failsafe");
     if (tests.code !== 0) {
-      return { problem: `The modules of the functional tests: ${problemWithBuild(tests, [])}`, log, checks, notRun };
+      return { problem: `The modules of the functional tests: ${problemWithBuild(tests, [])}`,
+        redCheck: redCheck(tests), log, checks, notRun };
+    }
+    const leftOut = QUALITY.filter((check) => knownRed.includes(knownCheck(check)));
+    if (leftOut.length > 0) {
+      checks.push(`Left out for the modules of the functional tests, as they fail in the same way without the change: ${
+        leftOut.join(", ")}.`);
     }
   }
   for (const { module, select } of functionalTests) {

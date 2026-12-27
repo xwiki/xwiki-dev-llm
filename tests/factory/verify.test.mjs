@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
-  addedTests, browserTestsBeside, buildDependents, checkNewTests, functionalContent, judgeDependents, judgeFunctional,
-  olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix, problemWithNames, raisedRisk,
-  renderingTests, releasedContent, testFiles, verify,
+  addedTests, browserTestsBeside, buildDependents, checkNewTests, checkWithout, functionalContent, judgeDependents,
+  judgeFunctional, knownCheck, olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix,
+  problemWithNames, raisedRisk, renderingTests, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -175,6 +175,13 @@ test("a red functional test is tried twice, and the second result is told apart"
   const changed = await play("", green);
   assert.match(changed.builds[1], /-pl objects .*-DskipTests$/);
   assert.match(changed.builds[2], /-Dit\.test=.* -Dxwiki\.checkstyle\.skip=true .*-Dxwiki\.spoon\.skip=true/);
+  assert.deepEqual([changed.builds[1].includes("skip=true"), changed.redCheck], [false, undefined]);
+  // What fails there without the change too is left out, and nothing else.
+  knownRed = [knownCheck("spoon")];
+  const without = await play("", green);
+  assert.match(without.builds[1], /-DskipTests -Dxwiki\.spoon\.skip=true$/);
+  assert.match(without.checks[1], /^Left out .* without the change: spoon\.$/);
+  knownRed = undefined;
   testModules = [];
   leftOut = "a/HTTPTest.java#proxy\n";
   output = "Unmeasured: Link Checker\n[WARNING] Rule violated for bundle Link Checker: 0.6, not 0.7\n";
@@ -485,4 +492,20 @@ test("tests and their page objects are not part of what is released", () => {
   assert.equal(of(PAGE), of(PAGE, PROOF, change("a-test/a-test-pageobjects/src/main/java/A.java")));
   assert.notEqual(of(PAGE), of({ ...PAGE, id: "another content" }));
   assert.notEqual(of(PAGE), of(PAGE, change("ui/pom.xml")));
+});
+
+test("two builds stopped by a quality check are the same only when all that it says is", async () => {
+  const says = async (rule, code = 1) => (await checkWithout("box", ["it"], { alone: true }, async (program, args) => ({
+    code: args[5].includes("mvn") ? code : 0, stderr: "",
+    stdout: Buffer.from(args[5].includes("mvn") ? `[INFO] --- jar:3 @ it ---\n[INFO] --- enforcer:3 @ it ---
+[INFO] Total time: ${Math.random()} s
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:3:enforce (x) on project it:
+[ERROR] Rule 0: failed with message:\n${"[ERROR] a\n".repeat(50)}${rule}\n` : ""),
+  }))).without;
+  const [one, again, other] = [await says("Found Banned Dependency: a"), await says("Found Banned Dependency: a"),
+    await says("Found Banned Dependency: b")];
+  assert.equal(one.check, "enforcer");
+  assert.deepEqual(one, again);
+  assert.notEqual(one.text, other.text);
+  assert.equal(await says("", 0) || undefined, undefined);
 });

@@ -97,14 +97,19 @@ export async function buildPackages(name, folder, target, runner) {
   return { code, output: stdout.toString() };
 }
 
+/** Whether a server cut a build off for a moment. A site that is refused is not that: it stays refused. */
+export const wasCutOff = (output) => output.split("\n").some((line) => line.startsWith("[ERROR]")
+  && line.includes("Could not transfer ") && /status code: 5\d\d|timed out|connection reset|premature end/i.test(line));
+
 /**
  * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
  * and the results of its tests, from the `reports` of `surefire` or `failsafe`. The functional tests look for the
  * modules under test in the local Maven repository, hence `install`. A sandbox has the time zone of this machine,
- * unlike the containers that these tests start, which some of them do not expect.
+ * unlike the containers that these tests start, which some of them do not expect. A build that a server cut off runs
+ * once more.
  */
 export async function maven(name, folder, args, reports, runner) {
-  const { code, stdout } = await execIn(name, `
+  const build = () => execIn(name, `
     . "$HOME/env.sh"
     export TZ=UTC
     cd "$1"
@@ -117,6 +122,8 @@ export async function maven(name, folder, args, reports, runner) {
     fi
     exec timeout -k 30 ${BUILD_MINUTES}m mvn clean install -B -ntp "$@"`,
   { args: [folder, reports, ...args], timeout: (BUILD_MINUTES + 2) * 60_000, watch: watcher(mavenReader()) }, runner);
+  let { code, stdout } = await build();
+  if (code !== 0 && wasCutOff(stdout.toString())) ({ code, stdout } = await build());
   const found = await execIn(name, `
     cd "$1"
     find . -path "*/target/$2-reports/TEST-*.xml" -exec cat {} +`, { args: [folder, reports] }, runner);
