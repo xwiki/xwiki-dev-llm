@@ -8,7 +8,7 @@ import { inBrowser, isLarge, modulesOf, testModulesOf } from "./modules.mjs";
 import { CAUGHT, MISTAKE, onlyTests, problemWithMistake, splitMistake } from "./only-tests.mjs";
 import { problemWithFiles } from "./reproduce.mjs";
 import { inScript } from "./script-tests.mjs";
-import { addedTests, judgeDependents, judgeFunctional, releasedContent, testFiles } from "./verify.mjs";
+import { addedTests, judgeDependents, judgeFunctional, releasedContent, testFiles, testOf } from "./verify.mjs";
 
 /** How many of the modules that use the changed ones are built too. */
 const MOST_DEPENDENTS = 15;
@@ -39,16 +39,40 @@ export const loadBrowser = async (name, config, outside) =>
 const packagesOf = async ({ folder, tests, modules, alone }, outside) => alone && tests.some(inScript)
   ? (await outside.scriptModules(folder, [...new Set(modules)])).packages : [];
 
-/** Proves in a clean sandbox that the `tests` of the bug fail on the unfixed code, where the `patch` puts them. */
-export const proveRed = (
-  { term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) =>
-  inCleanSandbox({ record, folder, url, patch, logName, unfixed }, async (clean) => {
-    if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
-    const alone = isLarge(config, record.data.repository);
-    const packages = await packagesOf({ folder, tests, alone, modules: tests.map(({ module }) => module) }, outside);
-    return outside.checkRed(clean, tests, { ...more, packages,
-      testModules: testModulesOf(changes, poms(folder, changes)), alone, say: term.step });
-  }, outside);
+/** Runs in a clean sandbox, without any change, the functional tests that are `red`: what fails, in the same order. */
+const redBefore = async ({ term, record, config, folder, url, logName, red, say }, outside) =>
+  (await inCleanSandbox({ record, folder, url, logName }, async (clean) => {
+    await loadBrowser(clean, config, outside);
+    return outside.redWithout(clean, { red, alone: isLarge(config, record.data.repository), say });
+  }, outside)).without;
+
+/** Adds to what is known to fail without the change, which the next checks then leave out. */
+const addKnownRed = ({ data }, tests) => {
+  data.knownRed = [...new Set([...data.knownRed ?? [], ...tests])];
+};
+
+/**
+ * Proves in a clean sandbox that the `tests` of the bug fail on the unfixed code, where the `patch` puts them. When
+ * older tests of the same classes fail with them, they are run without the patch: they are its fault or are left out.
+ */
+export async function proveRed(
+  { term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) {
+  const alone = isLarge(config, record.data.repository);
+  const { older, ...result } = await inCleanSandbox({ record, folder, url, patch, logName, unfixed },
+    async (clean) => {
+      if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
+      const packages = await packagesOf({ folder, tests, alone, modules: tests.map(({ module }) => module) }, outside);
+      return outside.checkRed(clean, tests, { ...more, packages, knownRed: record.data.knownRed,
+        testModules: testModulesOf(changes, poms(folder, changes)), alone, say: term.step });
+    }, outside);
+  if (!older) return result;
+  term.step("Older tests of the class fail too, looking whether they do without the new one…");
+  const without = await redBefore({ term, record, config, folder, url, red: older, say: term.step,
+    logName: logName.replace(".log", "-older.log") }, outside);
+  if (!older.every(({ tests: names }, i) => names.every((one) => without[i].map(testOf).includes(one)))) return result;
+  addKnownRed(record, older.flatMap((one) => one.tests));
+  return { failures: result.failures };
+}
 
 /** Whether there is this pom.xml in the checkout `folder` with the `changes` that a fix makes in it. */
 export const poms = (folder, changes) => (pom) => existsSync(join(folder, pom))
@@ -80,17 +104,13 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
     const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-scripts.log") },
       (clean) => outside.scriptsWithout(clean, modules, scripts), outside);
     if (redScripts.some((one) => !without.includes(one))) return result;
-    record.data.knownRed = without;
+    addKnownRed(record, without);
     ({ used, red = [], redScripts = [], ...result } = await runChecks());
   }
   if (red.length > 0) {
     term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");
-    const { without } = await inCleanSandbox({ record, folder, url,
-      logName: logName.replace(".log", "-functional.log") },
-      async (clean) => {
-        await loadImages(clean);
-        return outside.redWithout(clean, { red, alone, say: (text) => term.step(`Verify: ${text}`) });
-      }, outside);
+    const without = await redBefore({ term, record, config, folder, url, red,
+      logName: logName.replace(".log", "-functional.log"), say: (text) => term.step(`Verify: ${text}`) }, outside);
     const { problem, checks, notRun } = judgeFunctional(red, without);
     if (problem) return { ...result, problem };
     Object.assign(result, { checks: [...result.checks, ...checks], notRun: [...result.notRun ?? [], ...notRun],
