@@ -21,6 +21,6 @@ jobs:
       - name: Consistency checks
         run: node scripts/validate.mjs
       - name: Unit tests
-        # Once every test has ended: something that a test left open kept a job busy until it was cancelled.
+        # Exits once every test has ended, whatever a test left open.
         run: node --test --test-force-exit
         timeout-minutes: 10
