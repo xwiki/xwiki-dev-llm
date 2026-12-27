@@ -21,6 +21,15 @@ export const turnOf = (stage, { reviewer, publish, proposed }) => {
 };
 const rankOf = (stage) => (ORDER.includes(stage) ? ORDER.indexOf(stage) : ORDER.length);
 
+/** How long a free turn waits for the issue that just gave it back, and that asks for its next stage right away. */
+const GAP_MS = 1_000;
+let gap;
+const callFirst = () => {
+  clearTimeout(gap);
+  gap = undefined;
+  line[0]?.call?.();
+};
+
 /**
  * Runs `action`, the work of `stage`, when its turn comes: by `ORDER`, then first come, first served, in this process.
  * It works alone on the machine. While it is not its turn, `wait(ready)` is called again and again: `ready` resolves
@@ -29,16 +38,18 @@ const rankOf = (stage) => (ORDER.includes(stage) ? ORDER.indexOf(stage) : ORDER.
  */
 export async function takeTurn(action, { root, stage, wait }) {
   const me = { rank: rankOf(stage) };
-  const ready = new Promise((resolve) => {
-    me.call = resolve;
-  });
-  // The first one is at work, or about to be.
-  const later = line.findIndex(({ rank }, index) => index > 0 && rank > me.rank);
+  const later = line.findIndex(({ works, rank }) => !works && rank > me.rank);
   line.splice(later < 0 ? line.length : later, 0, me);
+  // It is the one waited for, or one that goes before all that wait.
+  if (line[0] === me) callFirst();
   try {
     for (;;) {
-      const first = line[0] === me;
+      const ready = new Promise((resolve) => {
+        me.call = resolve;
+      });
+      const first = line[0] === me && !gap;
       if (first) {
+        me.works = true;
         try {
           return { result: await withLock(action, root) };
         } catch (error) {
@@ -49,7 +60,8 @@ export async function takeTurn(action, { root, stage, wait }) {
     }
   } finally {
     line.splice(line.indexOf(me), 1);
-    line[0]?.call();
+    if (me.works && line.length > 0) gap = setTimeout(callFirst, GAP_MS);
+    else if (!gap) callFirst();
   }
 }
 

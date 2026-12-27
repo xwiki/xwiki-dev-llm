@@ -59,6 +59,20 @@ test("a triage goes first, then what is nearest to its end", async () => {
   assert.deepEqual(seen.slice(2), ["triage 4", "review 2", "fix 1", "fix 3", "reproduce 0"]);
 });
 
+test("an issue goes on with its next stage before one that is further from its end", async () => {
+  const seen = [];
+  const a = work("a fixes", seen);
+  const first = takeTurn(a.action, { root, stage: "fix", ...patient });
+  const other = takeTurn(() => seen.push("b reproduces"), { root, stage: "reproduce", ...patient });
+  a.end();
+  await first;
+  // What a run does between two stages.
+  await settle();
+  await takeTurn(() => seen.push("a is reviewed"), { root, stage: "review", ...patient });
+  await other;
+  assert.deepEqual(seen.slice(1), ["a fixes ends", "a is reviewed", "b reproduces"]);
+});
+
 test("a fix that was sent back goes before the first fix of another issue", () => {
   assert.equal(turnOf("fix", {}), "fix");
   assert.equal(turnOf("fix", { reviewer: { findings: [], rounds: 1 } }), "review");
