@@ -4,7 +4,7 @@
 import { readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { askAlone } from "./known-issues.mjs";
-import { openRecord, undecided } from "./record.mjs";
+import { undecided } from "./record.mjs";
 import { list, object, text } from "./schema.mjs";
 
 const JIRA = "https://jira.xwiki.org";
@@ -109,12 +109,17 @@ export async function chooseEasy({ root, projects, count, types, limits }, { eas
   return keys.length;
 }
 
-/** The easy issues to start now: as many as still miss, as those that cannot go on by themselves do not count. */
+/**
+ * The easy issues to start now: as many as still miss, as those that cannot go on by themselves do not count. One that
+ * the operator took off the board does, and is not started again.
+ */
 export async function nextEasy(root) {
   const { count = 0, keys = [] } = await readFile(easyFile(root), "utf8").then(JSON.parse).catch(() => ({}));
-  const known = new Set(await readdir(join(root, "runs")).catch(() => []));
+  // One that was taken off the board has a date after its key.
+  const known = new Set((await readdir(join(root, "runs")).catch(() => [])).map((name) => name.split(".")[0]));
   const isTaken = async (key) => {
-    const { data } = await openRecord(key, root);
+    const data = await readFile(join(root, "runs", key, "run.json"), "utf8").then(JSON.parse).catch(() => undefined);
+    if (!data?.stages) return true;
     const isStuck = ({ stopped, result }) => stopped || (result?.answer?.outcome ?? "done") !== "done";
     if (Object.values(data.stages).some(isStuck)) return false;
     return data.outcome ? data.outcome.state === "accepted" : !data.stages.triage?.result;

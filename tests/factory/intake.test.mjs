@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { chooseEasy, easiestIssues, nextEasy, openIssues } from "../../factory/lib/intake.mjs";
+import { tooMany, undecided } from "../../factory/lib/record.mjs";
 import { turnOf } from "../../factory/lib/queue.mjs";
 
 const answering = (issues, asked) => async (url) => {
@@ -76,4 +77,28 @@ test("another easy issue takes the place of one that cannot go on by itself", as
     keep("BLOG-1", stuck);
     assert.deepEqual(await nextEasy(root), ["BLOG-3"], JSON.stringify(stuck));
   }
+  // One that the operator took off the board is not started again, nor replaced.
+  renameSync(join(root, "runs", "BLOG-1"), join(root, "runs", "BLOG-1.2026-12-28T00-00-00-000Z"));
+  assert.deepEqual(await nextEasy(root), []);
+  assert.equal(existsSync(join(root, "runs", "BLOG-1")), false);
+});
+
+test("an easy issue takes no place of another until it has a pull request", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "factory-easy-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const keep = (data) => {
+    mkdirSync(join(root, "runs", "BLOG-1"), { recursive: true });
+    writeFileSync(join(root, "runs", "BLOG-1", "run.json"), JSON.stringify({ stages: {}, ...data }));
+  };
+  const accepted = { proposed: "easy", outcome: { state: "accepted" } };
+  for (const data of [{ proposed: "easy" }, accepted]) {
+    keep(data);
+    assert.equal(await tooMany("BLOG-2", 1, root), undefined);
+    assert.deepEqual(await undecided(root), []);
+  }
+  keep({ ...accepted, publish: { url: "https://github.com/a/b/pull/1" } });
+  assert.match(await tooMany("BLOG-2", 1, root), /^1 issues are under way \(BLOG-1\)/);
+  // One that the factory proposed by itself waits for the operator, and stops the next ones.
+  keep({ proposed: true });
+  assert.deepEqual(await undecided(root), ["BLOG-1"]);
 });
