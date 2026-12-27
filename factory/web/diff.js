@@ -41,12 +41,18 @@ const isLong = (words) => words.length > 400;
 export function changedWords(before, after) {
   const [one, other] = [wordsOf(before), wordsOf(after)];
   if (isLong(one) || isLong(other)) return undefined;
-  const pairs = common(one, other);
   const letters = (words) => words.join("").replace(/\s/g, "").length;
-  const same = letters(pairs.map(([i]) => one[i]));
-  if (same < Math.max(letters(one), letters(other)) * 0.6) return undefined;
+  const enough = Math.max(letters(one), letters(other)) * 0.6;
+  // Those in both, in any order: it takes no time, and is enough for most lines that are not alike.
+  const inBoth = new Set(other);
+  if (letters(one.filter((word) => inBoth.has(word))) < enough) return undefined;
+  const pairs = common(one, other);
+  if (letters(pairs.map(([i]) => one[i])) < enough) return undefined;
   return [partsOf(one, new Set(pairs.map(([i]) => i))), partsOf(other, new Set(pairs.map(([, j]) => j)))];
 }
+
+/** How far a new line can be from the place of the one it replaces: comparing all with all would take long. */
+const NEAR = 12;
 
 /** The lines of a patch of one file, `{ kind, parts }`, `kind` being "add", "del", "hunk" or undefined. */
 export function linesOf(lines) {
@@ -56,11 +62,13 @@ export function linesOf(lines) {
     if (found[at].kind !== "del") continue;
     const start = at;
     while (found[at]?.kind === "del") at += 1;
-    let next = at;
+    const first = at;
+    let next = first;
     while (found[at]?.kind === "add") at += 1;
     // Each line that is gone goes with the first new one that is like it, in the same order.
     for (let old = start; found[old]?.kind === "del"; old += 1) {
-      for (let now = next; now < at; now += 1) {
+      const place = first + old - start;
+      for (let now = Math.max(next, place - NEAR); now < Math.min(at, place + NEAR); now += 1) {
         const parts = changedWords(lines[old].slice(1), lines[now].slice(1));
         if (parts) {
           found[old].parts = [["-", false], ...parts[0]];

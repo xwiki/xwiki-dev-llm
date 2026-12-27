@@ -36,6 +36,15 @@ test("a line that is gone goes with the new one that is like it, and no text is 
   assert.deepEqual(linesOf(["-a = 1;"]).map(({ kind }) => kind), ["del"]);
 });
 
+test("a block that is all new is shown at once, however long", () => {
+  const long = (mark, word) => Array.from({ length: 400 }, (_, i) => `${mark}${`${word}${i} `.repeat(150)}`);
+  const start = performance.now();
+  const shown = linesOf([...long("-", "old"), ...long("+", "new")]);
+  assert.equal(shown.every(({ parts }) => parts.length === 1), true);
+  // Comparing all with all took minutes.
+  assert.ok(performance.now() - start < 3000);
+});
+
 /** A white picture with black squares, as [x, y, side]. */
 const picture = (width, height, ...squares) => {
   const data = new Uint8ClampedArray(width * height * 4).fill(255);

@@ -97,21 +97,23 @@ await loadTrackers();
     if (!test || test.failed) return undefined;
     const row = ({ what, result }) => el("tr", [el("td", result === "right" ? "✓ Right" : "✕ Wrong", result),
       el("td", what)]);
-    const caused = { fix: "Because of the fix", before: "Without the fix too" };
     const bad = test.checks.filter(({ result }) => result !== "right");
     const good = test.checks.filter(({ result }) => result === "right");
     const old = test.wrong.length >= bad.length && test.wrong.every(({ cause }) => cause === "before");
     const result = bad.length === 0 ? "all right" : `${bad.length} wrong${old ? " (also without the fix)" : ""}`;
     const mark = bad.length > 0 ? "" : "✓ ";
-    return { summary: `${mark}${count(test.checks.length, "situation")} tried in XWiki: ${result}${
-      test.notTried.length > 0 ? `, ${test.notTried.length} not tried` : ""}`,
-      wrong: test.wrong.map(({ title, what, steps, cause, picture: file }) => {
-        const node = el("details", [el("summary", `${caused[cause]}: ${title}`), el("p", what), el("p", "To see it:"),
+    const because = (wanted, says) => test.wrong.filter(({ cause }) => cause === wanted)
+      .map(({ title, what, steps, picture: file }) => {
+        const node = el("details", [el("summary", `${says}: ${title}`), el("p", what), el("p", "To see it:"),
           ...steps.split("\n").filter((line) => line.trim()).map((line) => el("p", line)),
           file && el("div", [shot(file, title, "what was seen")], "shots")]);
-        node.open = cause === "fix";
+        node.open = wanted === "fix";
         return node;
-      }), all: [el("p", "By a session that has not seen the code."),
+      });
+    return { summary: `${mark}${count(test.checks.length, "situation")} tried in XWiki: ${result}${
+      test.notTried.length > 0 ? `, ${test.notTried.length} not tried` : ""}`,
+      fix: because("fix", "Because of the fix"), before: because("before", "Without the fix too"),
+      all: [el("p", "By a session that has not seen the code."),
         el("div", [el("table", [...bad, ...good].map(row))], "picture"),
         ...test.notTried.length > 0 ? [el("p", "Not tried:"), list(test.notTried)] : []] };
   }
@@ -119,8 +121,8 @@ await loadTrackers();
     const { tried: test } = state.shown ?? {};
     if (!test) return [];
     if (test.failed) return part("Tried by hand in XWiki", el("p", `It could not be done. ${test.failed}`));
-    const { wrong, all } = tries();
-    return part("Tried by hand in XWiki, by a session that has not seen the code", ...wrong, ...all);
+    const { fix, before, all } = tries();
+    return part("Tried by hand in XWiki, by a session that has not seen the code", ...fix, ...before, ...all);
   }
   /** XWiki without the fix, and with it. */
   function pictures() {
@@ -139,6 +141,10 @@ await loadTrackers();
       state.url && views.length > 0
         && el("p", state.notUploaded ?? "The pull request keeps the screenshots it was opened with."));
   }
+  const oldLooks = () => {
+    const { old = [] } = state.shown?.looks ?? {};
+    return old.length > 0 ? [el("p", "Looks wrong without the fix too, so not corrected:"), list(old)] : [];
+  };
   /** Whether pictures() has more to say than that there is none. */
   const seen = () => {
     const { views = [], looks: { wrong } = { wrong: [] }, notThere = [] } = state.shown ?? {};
@@ -267,9 +273,8 @@ await loadTrackers();
   /** The evidence for the decision, a line each; `notRun` are the functional tests that could not run. */
   function evidence({ checks, notRun = [] }) {
     const { tried: test, nothing, failed, looks: { old } = { old: [] } } = state.shown ?? {};
-    const { summary, wrong = [], all } = tries() ?? {};
+    const { summary, fix = [], before: earlier = [], all } = tries() ?? {};
     const { open, before, closed } = findings();
-    const earlier = wrong.filter(({ open: isNew }) => !isNew);
     const older = old.length + before.length + earlier.length;
     const proven = proofs();
     const red = onlyTests() ? "red with a mistake in the code, green without" : "red without the fix, green with it";
@@ -280,20 +285,18 @@ await loadTrackers();
     failed && folded("No screenshot could be taken", el("p", failed)),
     nothing && !seen() && !all && folded("No screenshot", el("p", nothing)),
     all && folded(summary, nothing && !seen() && el("p", `No screenshot. ${nothing}`), ...all),
-    ...wrong.filter(({ open: isNew }) => isNew), test?.failed && folded("Not tried in XWiki", el("p", test.failed)),
+    ...fix, test?.failed && folded("Not tried in XWiki", el("p", test.failed)),
     covered(), ...open,
     closed.length > 0 && folded(`✓ ${count(closed.length, "remark")} of the reviewer answered`, ...closed),
-    older > 0 && folded(`${count(older, "older problem")}, for another issue`,
-      el("p", "They are there without the fix too. Discuss the fix to create an issue."),
-      ...old.length > 0 ? [list(old)] : [], ...before, ...earlier)]
-      .filter(Boolean);
+    ].filter(Boolean);
     // What is all right first, then what the operator may want to open.
-    const isGood = (node) => node.firstChild.textContent.startsWith("✓");
-    for (const node of chips) {
-      if (isGood(node)) node.className = "good";
-      else if (/^\d+ older problem/.test(node.firstChild.textContent)) node.className = "plain";
-    }
-    return [el("div", [...chips.filter(isGood), ...chips.filter((node) => !isGood(node))], "chips")];
+    const good = chips.filter((node) => node.firstChild.textContent.startsWith("✓"));
+    for (const node of good) node.className = "good";
+    const known = older > 0 && folded(`${count(older, "older problem")}, for another issue`,
+      el("p", "They are there without the fix too. Discuss the fix to create an issue."),
+      ...old.length > 0 ? [list(old)] : [], ...before, ...earlier);
+    if (known) known.className = "plain";
+    return [el("div", [...good, ...chips.filter((node) => !good.includes(node)), known], "chips")];
   }
 
   /** What the operator wrote and did not send, by run. */
@@ -508,7 +511,7 @@ await loadTrackers();
         `${state.proof.matches ? `The test shows ${
           onlyTests() ? "what the issue asks for" : "the reported bug"}.` : "It doubts the test."} ${state.proof.why}`),
     ],
-    show: (result) => result && [el("h2", "The fix in XWiki"), ...pictures(), ...tried(),
+    show: (result) => result && [el("h2", "The fix in XWiki"), ...pictures(), ...oldLooks(), ...tried(),
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     decision: () => {
@@ -527,7 +530,7 @@ await loadTrackers();
         ...evidence(checked),
         ...part("The change", el("p", answer.change), diff("fix.patch"),
           el("div", [], "actions beside")),
-        ...part("More", folded("Background", ...explain("", answer.background).slice(1)),
+        ...part("More", answer.background && folded("Background", ...explain("", answer.background).slice(1)),
           withPictures && answer.picture?.rows?.length > 0 && folded("An example", picture(answer.picture)),
           texts && folded("What the factory does once you agree, and the texts that it sends", ...next(texts))),
         ...discussion("decision"), el("div", [], "ask"),
