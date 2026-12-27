@@ -21,6 +21,7 @@ export const FOLLOW_ANSWER = object({
   commit: text,
   body: text,
   needsAccess: list(object({ site: text, why: text })),
+  guards: list(object({ test: text, why: text })),
 });
 
 const NAME = ["-c", "user.name=XWiki software factory", "-c", "user.email=factory@localhost"];

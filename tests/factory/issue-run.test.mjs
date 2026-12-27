@@ -2163,6 +2163,26 @@ test("the factory corrects a red build when asked, then looks for the correction
   assert.deepEqual(after.corrected, { master: ["m1"] });
 });
 
+test("the new tests of a correction must fail without it, and what the operator must look at comes first", async () => {
+  const test = "a/src/test/java/a/B.java";
+  const legacy = "a/x-legacy/src/main/java/a/C.java";
+  const changes = [{ ...change(test, "M"), added: ["@Test", "void again()", "{"] }, change(legacy, "M")];
+  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: [RED_MASTER] },
+    follows: [{}, { guards: [{ test: "B#again", why: "It keeps the order." }] }],
+    news: [{ problem: "These new tests pass without the correction" }, { check: "They keep what works." }],
+    follow: [changes, changes] });
+  assert.equal(await go(), 3);
+  assert.match(seen.follows[1].prompt, /pass without the correction/);
+  const [first, second] = seen.news.slice(-2);
+  assert.deepEqual([first.what, first.tests, first.guards],
+    ["the correction", [{ class: "a.B", method: "again" }], []]);
+  assert.equal(second.guards.length, 1);
+  const [{ checks }] = saved().after.followUps;
+  assert.match(checks[0], /^To look at, as the plan did not have it: It touches a\/x-legacy\/.*a legacy module/);
+  assert.match(checks[1], /^To look at, as it changes older tests: a\/src\/test\/java\/a\/B\.java/);
+  assert.equal(checks[2], "They keep what works.");
+});
+
 test("a correction that weakens a check goes back, and one that is impossible can be dropped", async () => {
   const { seen, go } = accepted({ says: ["c", "e"], asks: ["x"], builds: { master: [RED_MASTER, RED_MASTER] },
     follows: [{}, { outcome: "cannot", problem: "Not the fix" }], follow: [

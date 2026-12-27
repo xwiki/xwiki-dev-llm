@@ -81,7 +81,7 @@ import {
 import {
   addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, olderClasses, problemWithFix,
   problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
-  scriptsWithout, verify, weakened,
+  scriptsWithout, toLookAt, verify, weakened,
 } from "./verify.mjs";
 import {
   dependentsOf, hasBrowserTests, inBrowser, isLarge, modulesOf, packagesFor, readModules, runningWith,
@@ -1880,7 +1880,16 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
           || (!revert && problemWithTexts(answer, { key, title, model }))
           || await outside.problemWithNames({ checkout: folder, base, functionalTests, changes });
         if (problem) return { problem };
+        // The new tests of a backport did this for the fix, and the deliberate mistake is not in what was merged.
+        const without = of.kind !== "correction" || onlyTests(data) ? {}
+          : await proveNewTests({ term, record, config, folder, url, base, patch, changes, round, proven: [],
+            guards: answer.guards, what: "the correction" }, outside);
+        if (without.problem) return without;
         const checked = await check({ patch, changes, answer, round });
+        if (of.kind === "correction") {
+          return { ...checked, checks: [...toLookAt(changes, data.plan?.approved?.kinds), without.check,
+            ...checked.checks].filter(Boolean) };
+        }
         // An older branch can need it, for example in what Revapi accepts: the operator judges.
         const weaker = of.kind === "backport" && changes.map(weakened).find(Boolean);
         return weaker ? { ...checked, checks: [`To look at, as it makes a check weaker: ${weaker}`, ...checked.checks] }
