@@ -1,0 +1,268 @@
+// The pages as the operator has them, in a real browser: what they write stays, and what they decide on is right.
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { openPages } from "../../factory/lib/page.mjs";
+import { openRecord } from "../../factory/lib/record.mjs";
+import { CHROME, openChrome } from "./chrome.mjs";
+
+const JAVA = "m/src/main/java/A.java";
+/** A patch of a class that was there before, each hunk as its lines. */
+const patchOf = (...hunks) => [`diff --git a/${JAVA} b/${JAVA}`, `--- a/${JAVA}`, `+++ b/${JAVA}`,
+  ...hunks.flatMap((lines) => ["@@ -1,1 +1,2 @@", ...lines]), ""].join("\n");
+const ANSWER = { effect: "E", change: "C", watchOut: [], background: "", picture: { kind: "none" } };
+/** The record of a fix that waits for the operator. */
+const reviewed = () => ({ title: "T", outcome: { state: "accepted" }, look: [], review: { round: 1, comments: "" },
+  reviewer: { findings: [], places: [] }, stages: {
+    triage: { result: { answer: { work: "bug", tier: { level: "low", kinds: [], why: "" },
+      stillApplies: { answer: true }, failingCheck: { possible: true } } } },
+    reproduce: { result: { answer: { outcome: "done", tests: [] } } },
+    fix: { result: { answer: ANSWER, checked: { checks: ["ok"] } } }, review: { result: {} } } });
+const CHOICES = { a: "approve", s: "send back" };
+const REVIEW = { view: "decision", main: "a" };
+const quiet = async () => {};
+
+// In CI, a missing Chrome is a failure: nobody would see that the tests no longer run.
+const missing = !CHROME && "there is no Chrome here; CHROME_PATH can name its program";
+const skip = !process.env.CI && missing;
+describe("the pages in a browser", { skip }, () => {
+  let chrome;
+  before(() => {
+    if (missing) throw new Error(missing);
+    chrome = openChrome();
+  });
+  after(() => chrome?.close());
+
+  /** Opens the page `at` of a factory that has one run, whose record and `patch` are given; its own page by default. */
+  async function open(t, { at = "BLOG-1", data, patch = "", ...options } = {}) {
+    const root = mkdtempSync(join(chrome.folder, "run-"));
+    const pages = await openPages({ start: quiet, log() {}, tell: quiet, show: quiet, ...options });
+    let page;
+    t.after(async () => {
+      await page?.close();
+      await pages.close();
+    });
+    const record = await openRecord("BLOG-1", root);
+    Object.assign(record.data, reviewed(), data);
+    const setPatch = (text) => writeFileSync(record.path("fix.patch"), text);
+    setPatch(patch);
+    const { term } = pages.open("BLOG-1");
+    term.follow(record);
+    page = await chrome.open(`${pages.url}#${at}`);
+    const { run, until, type } = page;
+    const there = (selector) => until((one) => Boolean(document.querySelector(one)), selector);
+    return { ...page, term, record, setPatch, there,
+      /** What the page shows in each of these nodes. */
+      texts: (selector) => run((all) => [...document.querySelectorAll(all)].map((one) => one.innerText.trim()),
+        selector),
+      click: (selector, name) => until((all, text) => {
+        const node = [...document.querySelectorAll(all)].find((one) => one.textContent.includes(text));
+        node?.click();
+        return Boolean(node);
+      }, selector, name),
+      async unfold() {
+        await there("details");
+        await run(() => document.querySelectorAll("details").forEach((one) => {
+          one.open = true;
+        }));
+      },
+      /** Writes over what is in a field. */
+      async write(selector, words) {
+        await until((one) => {
+          const node = document.querySelector(one);
+          node?.select();
+          // While the page loads, neither is there.
+          return Boolean(node) && document.activeElement === node;
+        }, selector);
+        await type(words);
+      },
+      valueOf: (selector) => run((one) => document.querySelector(one).value, selector),
+      /** Waits until `act` had the page drawn again, or until the page did it by itself. */
+      async redrawn(selector, act = () => {}) {
+        await run((one) => {
+          document.querySelector(one).dataset.old = "yes";
+        }, selector);
+        act();
+        await until((one) => {
+          const node = document.querySelector(one);
+          return Boolean(node) && !node.dataset.old;
+        }, selector);
+      } };
+  }
+
+  test("what the operator writes stays when they look at another step, or the page is drawn again", async (t) => {
+    /** `ask(term)` asks something, and has the operator write in the `field`. */
+    const staysIn = async (field, ask, opens) => {
+      const page = await open(t);
+      const { term, click, valueOf } = page;
+      const answer = ask(term);
+      if (opens) await click(".decide button", opens);
+      await page.write(field, "My words");
+      await click("#steps button", "Fix and checks");
+      await page.until((one) => !document.querySelector(one), field);
+      await click("#steps button", "Your review");
+      await page.there(field);
+      assert.equal(await valueOf(field), "My words", field);
+      await page.redrawn(field, () => term.say("A note"));
+      assert.equal(await valueOf(field), "My words", field);
+      return { click, answer };
+    };
+    const line = await staysIn("#view textarea", (term) => term.line("What should change? "));
+    await line.click("#view button", "Send");
+    assert.equal(await line.answer, "My words");
+
+    let sent;
+    const publish = await staysIn("#text-body", (term) => term.ask("BLOG-1: publish the fix?", { p: "publish" },
+      { view: "decision", texts: { commit: "One", body: "Two", what: "" },
+        fields: ["commit", "body"].map((id) => ({ id, label: id })), apply: async (values) => {
+          sent = values;
+        } }));
+    await publish.click("#view button", "Publish");
+    await publish.answer;
+    assert.deepEqual(sent, { commit: "One", body: "My words" });
+
+    await staysIn("#message", (term) => term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" },
+      { ...REVIEW, write: { choice: "d", take() {} } }), "Discuss");
+  });
+
+  test("what is written for the next question stays when the factory confirms the answer before", async (t) => {
+    const { term, click, write, there, valueOf, run, until } = await open(t);
+    const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".decide button");
+    // The factory takes the answer at once, and the page only gets to know it when the test says so.
+    await run(() => {
+      const ask = window.fetch;
+      window.fetch = async (url, options) => {
+        const response = await ask(url, options);
+        if (url !== "answer") return response;
+        await new Promise((resolve) => {
+          window.confirmAnswer = resolve;
+        });
+        setTimeout(() => {
+          window.confirmed = true;
+        });
+        return response;
+      };
+    });
+    await click(".decide button", "Send back");
+    await review;
+    const line = term.line("What should change? ");
+    await write("#view textarea", "My words");
+    await until(() => Boolean(window.confirmAnswer));
+    await run(() => window.confirmAnswer());
+    await until(() => window.confirmed);
+    await click("#steps button", "Fix and checks");
+    await until(() => !document.querySelector("#view textarea"));
+    await click("#steps button", "Your review");
+    await there("#view textarea");
+    assert.equal(await valueOf("#view textarea"), "My words");
+    line.catch(() => {});
+  });
+
+  test("the places to look at are those of the last fix, and each is in sight", async (t) => {
+    const places = (...codes) => ({ findings: [], places: codes.map((code) => ({ path: JAVA, code, why: code })) });
+    const { term, record, setPatch, click, until, there, texts } = await open(t,
+      { data: { reviewer: places("one();") }, patch: patchOf(["+one();"]) });
+    const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".place");
+    assert.deepEqual(await texts(".guide button"), ["one();"]);
+    await click("#view button", "Send back");
+    await review;
+
+    term.step("Fix: working");
+    // Alone in its part, the import would be folded. The last place is in no code any more.
+    setPatch(patchOf(["+import a.internal.B;"], ["+two();"]));
+    record.data.reviewer = places("import a.internal.B;", "two();", "gone();");
+    await record.save();
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await until(() => document.querySelector("pre")?.textContent.includes("two();"));
+    assert.deepEqual(await texts(".guide button"), ["import a.internal.B;", "two();"]);
+    assert.deepEqual((await texts("pre .place")).map((text) => text.replace(/Next$/, "")),
+      ["1import a.internal.B;", "2two();"]);
+  });
+
+  test("the code shows the characters that nobody sees", async (t) => {
+    const { term, there, texts } = await open(t, { patch: patchOf(["+/*\u202E } \u2066if (admin)\u2069 */"]) });
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there("pre .add");
+    assert.deepEqual(await texts("pre .add"), ["+/*\\u{202E} } \\u{2066}if (admin)\\u{2069} */"]);
+  });
+
+  test("what was tried is not green when the fix made something wrong", async (t) => {
+    const { term, record, there, click, texts, redrawn } = await open(t);
+    const found = (cause) => {
+      Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
+        try: { result: { of: "1", answer: { checks: [{ what: "a", result: "right" }], notTried: [],
+          wrong: [{ cause, title: "No menu", what: "", steps: "", picture: "" }] } } } });
+      return record.save();
+    };
+    const green = () => texts(".chips > .good > summary");
+    await found("before");
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".chips");
+    assert.deepEqual(await green(), ["✓ Built and tested", "✓ 1 situation tried in XWiki: all right"]);
+    await redrawn(".chips", () => found("fix"));
+    assert.deepEqual(await green(), ["✓ Built and tested"]);
+    assert.deepEqual(await texts(".chips > details:not(.good) > summary"),
+      ["1 situation tried in XWiki: something is wrong because of the fix", "Because of the fix: No menu"]);
+  });
+
+  test("after the merge, the page shows what the question is about", async (t) => {
+    const { term, texts, until } = await open(t, { data: { review: { approved: { fix: "1" } },
+      publish: { url: "https://github.com/x/y/pull/1", fix: "1", sent: "1", ended: "merged" },
+      after: { merge: {}, branches: [], followUps: [{ number: 1, kind: "backport", branch: "stable-1.x",
+        state: "ready", why: "", answer: ANSWER, checks: [] }] } } });
+    const asked = async (title, choices, options) => {
+      term.ask(title, choices, { view: "after", ...options });
+      await until((name) => document.querySelector(".decide")?.textContent.includes(name), Object.values(choices)[0]);
+      return [...await texts("#view h2"), ...await texts(".decide button")];
+    };
+    assert.deepEqual(await asked("BLOG-1: stable-2.x is red. What now?", { W: "Wait" }),
+      ["The fix is merged", "Wait"]);
+    assert.deepEqual(await asked("BLOG-1: send the backport?", { M: "Merge it" }, { about: 1 }),
+      ["Send the backport to stable-1.x?", "Merge it"]);
+  });
+
+  const STARTED = "2026-12-27T10:00:00Z";
+  const spec = { started: STARTED, idea: "An idea", rounds: [], costUsd: 0, thinking: true };
+  const finding = { number: 1, title: "A bug", why: "", proof: "", places: [], size: "small",
+    issue: { type: "Bug", title: "", description: "" }, check: { verdict: "unchecked", why: "", better: "" } };
+  const search = { started: STARTED, key: "BLOG", part: "", kind: "bugs", costUsd: 0, looked: [], notLooked: [],
+    findings: [finding] };
+  const care = (...done) => ({ read: async () => ({ kinds: { bugs: { name: "Bugs" } }, places: [], tokens: {},
+    caring: { where: "blog", kind: "bugs" }, done }) });
+
+  test("the operator goes on writing where they were while a page is read again", async (t) => {
+    const goesOn = async (options, field) => {
+      const { write, type, run, redrawn, valueOf, unfold } = await open(t, options);
+      await unfold();
+      await write(field, "the changes");
+      await run(() => document.activeElement.setSelectionRange(3, 3));
+      await redrawn(field);
+      await type(" last");
+      assert.equal(await valueOf(field), "the last changes");
+    };
+    await goesOn({ at: "spec", specs: { read: async () => ({ places: [], tokens: {}, specs: [spec] }) } },
+      "#spec-idea");
+    await goesOn({ at: "care", care: care({ ...search, ended: STARTED }) }, "input[id^=why]");
+  });
+
+  test("a search that is under way asks for no decision, and one that was cut short says what is not checked",
+    async (t) => {
+      const { unfold, texts } = await open(t, { at: "care",
+        care: care(search, { ...search, started: `${STARTED}2`, stopped: "time cap" }) });
+      await unfold();
+      const [underWay, stopped] = await texts("#care > details");
+      assert.doesNotMatch(underWay, /Drop it/);
+      assert.match(stopped, /No second session checked it[^]*Drop it/);
+    });
+
+  test("a spec that waits is named without a repository when Claude did not find it yet", async (t) => {
+    const waits = { ...spec, waits: true, rounds: [{ answer: { title: "Digest", questions: [{}] } }] };
+    const { there, texts } = await open(t, { at: "waiting", specs: { read: async () => ({ specs: [waits] }) },
+      waiting: { read: async () => ({}) } });
+    await there("#waiting li");
+    assert.deepEqual(await texts("#waiting li"), ["Digest: it has questions for you"]);
+  });
+});

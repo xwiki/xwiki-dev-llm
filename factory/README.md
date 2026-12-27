@@ -297,4 +297,4 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/live.mjs` | What a session or a build is doing, from its output |
 | `lib/terminal.mjs` | The same questions in the terminal |
 
-Tests are in `tests/factory/` and need no `sbx`. After changing the policy or the check, also run the real check.
+Tests are in `tests/factory/` and need no `sbx`. Those of the pages open them in Chrome, and are skipped on a machine that has none. After changing the policy or the check, also run the real check.
