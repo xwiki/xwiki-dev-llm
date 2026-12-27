@@ -376,6 +376,7 @@ async function discussTriage({ term, record, config }, message, outside) {
     const now = `${JSON.stringify(issue, null, 2)}\n`;
     const [project, me] = [await outside.readProject(data.key.split("-")[0]), await outside.trackerUser(data.key)];
     const prompt = triageTalkPrompt({ message, posted: data.proposalUrl,
+      edited: data.proposalEdited && data.stages.triage.result.answer.proposal,
       ...from ? { issue: now === before ? undefined : issue }
       : { rules: await triagePrompt(issue, project, [], me), known: data.stages.triage.result.answer, said } });
     const folder = record.path("checkout");
@@ -401,6 +402,7 @@ async function discussTriage({ term, record, config }, message, outside) {
   }
   if (data.proposalUrl) result.answer.agreement.link ||= data.proposalUrl;
   data.stages.triage.result = result;
+  delete data.proposalEdited;
   talk.said.push({ by: "claude", text: result.answer.reply, ...shown });
   await record.save();
   printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
@@ -826,9 +828,9 @@ async function askTriage(term, record, { answer, fields }, talk) {
     headline: `The factory can take it. Risk: ${answer.tier.level}${
       isHigh(answer.tier) ? ", so you approve a plan before any code" : ""}. Spent: ${spent(record.data)}.`,
   });
-  const { key } = record.data;
+  const { key, proposalHeld } = record.data;
   const { agreement, proposal } = answer;
-  const forum = agreement.link ? {} : (proposal?.title && { o: "post the proposal" })
+  const forum = agreement.link || proposalHeld ? {} : (proposal?.title && { o: "post the proposal" })
     || (agreement.recommended ? { p: "prepare the proposal" } : {});
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,

@@ -20,7 +20,14 @@ export const canPost = () => account() !== undefined;
 
 // `![what it shows](<Design A.png>)`: Markdown wants the angle brackets around a name with spaces.
 const IMAGE = /!\[([^\]\n]*)\]\((?:<([^>\n]+)>|([^)\s]+))\)/g;
-const nameIn = (bracketed, plain) => bracketed ?? decodeURIComponent(plain);
+const nameIn = (bracketed, plain) => {
+  try {
+    return bracketed ?? decodeURIComponent(plain);
+  } catch {
+    // Such as `50%.png`.
+    return plain;
+  }
+};
 
 /** The names of the files that the pictures of `body` show, without those that are already somewhere else. */
 export const picturesIn = (body) => [...new Set([...body.matchAll(IMAGE)]
@@ -49,8 +56,9 @@ async function ask(path, options, { headers, request }) {
 }
 
 /**
- * Posts a proposal with its `pictures`, by name, as the operator. Resolves to the address of the topic. Nothing is
- * posted when the forum does not have its category or one of its tags, as it would create the tag.
+ * Posts a proposal with its `pictures`, by name, as the operator. Resolves to the address of the topic, or to
+ * undefined when a moderator must approve it first. Nothing is posted when the forum does not have its category or one
+ * of its tags, as it would create the tag.
  */
 export async function postProposal({ title, category, tags, body, pictures },
   { headers = account(), request = fetch } = {}) {
@@ -75,9 +83,7 @@ export async function postProposal({ title, category, tags, body, pictures },
     // It may be there all the same: a second try would then post it twice.
     throw new Error(`${error.message} Look at the forum before you try again.`);
   });
-  // A moderator may have to approve it first: it has no address yet.
-  if (!posted.topic_id) return `${FORUM}/my/activity/pending`;
-  return `${FORUM}/t/${posted.topic_slug}/${posted.topic_id}`;
+  return posted.topic_id && `${FORUM}/t/${posted.topic_slug}/${posted.topic_id}`;
 }
 
 const TITLE = { id: "title", label: "Title", file: "proposal-title.txt", rows: 1 };
@@ -94,8 +100,8 @@ export async function offerProposal({ term, record }, outside) {
   const { answer } = data.stages.triage.result;
   const { proposal } = answer;
   if (!outside.canPost()) {
-    term.say("The factory cannot post it, as DISCOURSE_API_KEY and DISCOURSE_API_USERNAME are not set where you "
-      + "started it. The text is in the discussion.");
+    term.say("The factory cannot post it, as the forum credentials of docs/setup.md are not set where you started it. "
+      + "The text is in the discussion.");
     return undefined;
   }
   await writeFile(record.path(TITLE.file), `${oneLine(proposal.title)}\n`);
@@ -115,6 +121,8 @@ export async function offerProposal({ term, record }, outside) {
     : { ...proposal, title: oneLine(await readFile(record.path(TITLE.file), "utf8")),
       tags: tagsIn(await readFile(record.path(TAGS.file), "utf8")),
       body: (await readFile(record.path(BODY.file), "utf8")).trim() };
+  // The session does not know what the operator changed.
+  if (JSON.stringify(answer.proposal) !== JSON.stringify(proposal)) data.proposalEdited = true;
   await record.save();
   if (choice !== "go") return choice === "later" ? choice : undefined;
   term.step("Triage: posting the proposal on the forum…");
@@ -125,8 +133,10 @@ export async function offerProposal({ term, record }, outside) {
     term.say(`The proposal is not posted. ${oneLine(error.message)}`);
     return undefined;
   }
-  answer.agreement.link = data.proposalUrl;
+  if (data.proposalUrl) answer.agreement.link = data.proposalUrl;
+  else data.proposalHeld = true;
   await record.save();
-  term.say(`The proposal is posted: ${data.proposalUrl}`);
+  term.say(data.proposalUrl ? `The proposal is posted: ${data.proposalUrl}`
+    : "The forum shows the proposal once a moderator approves it. Then give its address in the discussion.");
   return undefined;
 }

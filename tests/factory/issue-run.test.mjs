@@ -150,7 +150,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     canPost: () => token,
     postProposal: async (proposal) => {
       seen.posted.push(proposal);
-      if (posts.length > 0) throw new Error(posts.shift());
+      if (posts.length > 0) {
+        const problem = posts.shift();
+        if (problem) throw new Error(problem);
+        return undefined;
+      }
       return "https://forum.xwiki.org/t/a/7";
     },
     canCorrect: () => token, whoAmI: async () => "op",
@@ -452,7 +456,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       }
       seen.questions.push(title);
       seen.offered = Object.keys(choices);
-      return answers.shift();
+      const next = answers.shift();
+      return typeof next === "function" ? next() : next;
     },
   };
   return { seen, outside, go: (options) => runIssue(KEY, term, options, outside) };
@@ -1934,6 +1939,26 @@ test("a prepared proposal is posted once, when the operator says so, with the pi
   assert.deepEqual(seen.posted[1], { ...PREPARED.proposal, pictures: made });
   assert.ok(seen.said.some((text) => /not posted\. The forum answered 502/.test(text)));
   assert.equal(saved().stages.triage.result.answer.agreement.link, "https://forum.xwiki.org/t/a/7");
+  assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
+});
+
+test("the next answer of the discussion gets what the operator changed in the proposal", async () => {
+  const { seen, go } = play({ sessions: [{ answer: { ...PREPARED, reply: "" } }, { answer: PREPARED },
+    { answer: PREPARED }], answers: ["o", () => {
+    writeFileSync(join(root, "runs", KEY, "proposal-title.txt"), "Mine\n");
+    return "b";
+  }, "t", "Shorter", "t", "Again", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /edited `proposal`[^]*"title": "Mine"/);
+  assert.doesNotMatch(seen.prompts[2], /edited `proposal`/);
+});
+
+test("a proposal that a moderator must approve is not offered again", async () => {
+  const { seen, go } = play({ posts: [undefined], sessions: [{ answer: { ...PREPARED,
+    proposal: { ...PREPARED.proposal, body: "Hi" } } }], answers: ["o", "p", "q"] });
+  assert.equal(await go(), 3);
+  assert.equal(saved().stages.triage.result.answer.agreement.link, "");
+  assert.ok(seen.said.some((text) => /once a moderator approves it/.test(text)));
   assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
 });
 

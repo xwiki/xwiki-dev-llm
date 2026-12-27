@@ -44,7 +44,12 @@ test("a post without an answer may be there all the same", async () => {
   await assert.rejects(forum({ "/posts.json": new Error("timeout") }).post(), /timeout.*Look at the forum before/);
 });
 
+test("a post that waits for a moderator has no address yet", async () => {
+  assert.equal(await forum({ "/posts.json": { action: "enqueued" } }).post(), undefined);
+});
+
 test("the pictures of a text are its files, and Claude is credited once", () => {
   assert.deepEqual(picturesIn(BODY), ["Design A - Text.png", "b c.png"]);
+  assert.deepEqual(picturesIn("![chart](50%.png)"), ["50%.png"]);
   assert.equal(readyToPost(`Hi\n\n${CREDIT}\n`, {}), `Hi\n\n${CREDIT}`);
 });
