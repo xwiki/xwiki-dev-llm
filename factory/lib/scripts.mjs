@@ -72,6 +72,24 @@ export function scriptFailures(output) {
       .map(({ text }) => text).join("\n") }] : []];
 }
 
+/** What a title is written with for each of several cases: `%s`, `$name` or `${name}`. */
+const FILLED = /%[a-z%#$]|\$\{[^}]*\}|\$[\w.]+/gi;
+
+/** Does `title` name the test that has these `titles`, joined by Vitest: all of them, or the last ones? */
+export function titleMatches(title, titles) {
+  const words = title.split(FILLED).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return titles === title || new RegExp(`(^| > )${words.join(".*")}$`, "s").test(titles);
+}
+
+/** The titles of the tests that a change adds to a file. One that moved, or whose title was kept, is not new. */
+export function newTitles({ added, removed }) {
+  const titlesOf = (lines) => [...lines.join("\n").matchAll(
+    /(?:(?<![\w$.])(?:it|test)(?:\.\w+)*(?:\([^"'`]*?\))?|^\s*\]\))\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/gm)]
+    .map(([, , title]) => title.replace(/\\(.)/g, "$1"));
+  const old = titlesOf(removed);
+  return titlesOf(added).filter((title) => !old.includes(title));
+}
+
 /** Can a failure be the same as one of another build? Not when it was not told apart. */
 export const isNamed = (name) => !name.startsWith(UNKNOWN);
 

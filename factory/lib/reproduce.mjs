@@ -6,6 +6,7 @@ import { browserClasses, inBrowser, only } from "./modules.mjs";
 import { isPom, isReleased } from "./paths.mjs";
 import { withDownloads } from "./offline.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
+import { buildScripts, inScript, runScriptTests, tailOf } from "./script-tests.mjs";
 import { run } from "./sbx.mjs";
 import {
   functionalTestArgs, obstacleIn, problemWithBuild, problemWithGreen, testModulesArgs, weakened,
@@ -37,6 +38,11 @@ export function problemWithFiles(answer, files) {
   if (answer.tests.length === 0) return "You named no test.";
   for (const { module, class: name, method } of answer.tests) {
     if (!MODULE.test(module) || module.split("/").includes("..")) return `Not a module's folder: ${module}`;
+    if (inScript({ class: name })) {
+      if (!files.some(({ path }) => path === name)) return `You did not change the file of this test: ${name}`;
+      if (!method.trim() || method.includes("\n")) return `Not the titles of a test: ${method}`;
+      continue;
+    }
     if (!CLASS.test(name)) return `Not a full class name: ${name}`;
     if (!METHOD.test(method)) return `Not a method name: ${method}`;
   }
@@ -144,13 +150,17 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
 /**
  * Runs the new tests on the unfixed code, in the sandbox `name`. Those that need a browser run at the end, and `stop`
  * says why when they cannot run here. `beside` are the other changes in their classes, from browserTestsBeside(),
- * and `testModules` the changed modules that they are in.
+ * and `testModules` the changed modules that they are in. `packages` are built before the JavaScript tests run.
  */
 export async function checkRed(name, tests, { others = [], beside = { added: [], corrected: [] }, guards = [],
-  alone = false, testModules = [], say = () => {} } = {}, runner = run) {
-  const [unit, browser] = [tests.filter((test) => !inBrowser(test)), tests.filter(inBrowser)];
-  const first = unit.length > 0 ? await checkRedAlone(name, unit, { others, alone }, runner)
-    : { failures: [], log: "" };
+  alone = false, testModules = [], packages = [], say = () => {} } = {}, runner = run) {
+  const [browser, scripts] = [tests.filter(inBrowser), tests.filter(inScript)];
+  const unit = tests.filter((test) => !inBrowser(test) && !inScript(test));
+  let first = unit.length > 0 ? await checkRedAlone(name, unit, { others, alone }, runner) : { failures: [], log: "" };
+  if (!first.problem && scripts.length > 0) {
+    const red = await checkRedScripts(name, scripts, { others, alone, packages }, runner);
+    first = { ...red, failures: [...first.failures, ...red.failures ?? []], log: `${first.log}\n${red.log}` };
+  }
   if (first.problem || browser.length === 0) return first;
   const second = await checkRedInBrowser(name, browser, { others: [...beside.added, ...beside.corrected],
     added: beside.added, guards, alone, testModules, say }, runner);
@@ -174,6 +184,25 @@ async function checkRedAlone(name, tests, { others, alone }, runner) {
   const second = judgeRed(tests, single);
   const log = `${all.output}\n\n===== Alone =====\n\n${single.output}`;
   return second.problem ? { ...second, problem: `On a second run, alone: ${second.problem}`, log } : { ...second, log };
+}
+
+/** Runs the files of the new JavaScript tests, twice for the same reason. */
+async function checkRedScripts(name, tests, { others, alone, packages }, runner) {
+  const modules = [...new Set(tests.map(({ module }) => module))];
+  const built = await buildScripts(name, { modules, packages, alone }, runner);
+  if (built.code !== 0) return { problem: problemWithBuild({ ...built, reports: [] }, []), log: built.output };
+  let log = built.output;
+  let verdict;
+  for (const time of ["", "On a second run: "]) {
+    const result = await runScriptTests(name, tests, runner);
+    log += result.output;
+    verdict = judgeRed(tests, result, others);
+    if (verdict.problem) {
+      const cause = result.code === 0 ? "" : `\n${tailOf(result.output)}`;
+      return { ...verdict, problem: `${time}${verdict.problem}${cause}`, log };
+    }
+  }
+  return { ...verdict, log };
 }
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
