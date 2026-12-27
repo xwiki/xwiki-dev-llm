@@ -332,6 +332,28 @@ await loadTrackers();
       made(view, at, { files: files.filter((name) => sent.includes(name) && !seenLater(name, at)) }));
   }
 
+  /** The messages that the operator opened or closed by hand: they stay so when the page is drawn again. */
+  const opened = {};
+  const firstLine = (text) => text.split("\n").find((line) => line.trim())?.replace(/[`*#|]/g, "").trim() ?? "";
+  /** What was said, each message of the operator with its answer under it. Only the last one is open. */
+  function turns(step, said) {
+    const answer = (one, at) => el("div", [...markdown(one.text).map(render), ...made(step, at, one)], "said claude");
+    const starts = said.flatMap(({ by }, at) => by === "operator" ? [at] : []);
+    const upTo = (start, end) => said.slice(start, end).map((one, i) => answer(one, start + i));
+    return [...upTo(0, starts[0]), ...starts.map((at, i) => {
+      const answers = upTo(at + 1, starts[i + 1]);
+      const id = `${state.key} ${step} ${at}`;
+      const summary = el("summary", [el("strong", "You"), el("span", said[at].text.trim(), "mine"),
+        answers.length > 0 && el("span", `Claude: ${firstLine(said[at + 1].text)}`, "start")]);
+      const node = el("details", [summary, ...answers], "turn");
+      node.open = opened[id] ?? i === starts.length - 1;
+      summary.addEventListener("click", () => {
+        opened[id] = !node.open;
+      });
+      return node;
+    })];
+  }
+
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
     const { said = [], toApply = [], issues = [], created = [] } = talkOf(step);
@@ -352,9 +374,7 @@ await loadTrackers();
       if (await reply({ choice: state.question.write, text: words.value }, [send])) delete drafts[state.key];
     });
     return part(title,
-      ...said.map((one, at) => el("div", one.by === "claude"
-        ? [el("h3", "Claude"), ...markdown(one.text).map(render), ...made(step, at, one)]
-        : explain("You", one.text), `said ${one.by}`)),
+      ...turns(step, said),
       answering(step) && el("p", "Claude is answering. It can take a minute or two…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
       ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
