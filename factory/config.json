@@ -138,7 +138,7 @@
       "model": "opus",
       "budgetUsd": 4,
       "minutes": 40,
-      "rounds": 2,
+      "rounds": 3,
       "attempts": 2
     },
     "show": {

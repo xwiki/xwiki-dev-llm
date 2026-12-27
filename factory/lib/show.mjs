@@ -4,7 +4,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isReleased, isUi } from "./paths.mjs";
 import { CHECKOUT, sendPatch } from "./sandbox.mjs";
-import { execIn } from "./sbx.mjs";
+import { execIn, run, sbx } from "./sbx.mjs";
 import { NEEDS_ACCESS, object } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { describeWrong } from "./try.mjs";
@@ -58,13 +58,22 @@ export const NOTHING_TO_SHOW = { outcome: "nothing", problem: "The fix changes n
   wrong: [], notThere: [], needsAccess: [] };
 
 const SITES = new URL("../show/sites.sh", import.meta.url);
+const BUILT = "/home/agent/built.tar";
+
+/** Copies what startSites() built in the sandbox `name` to `file`, for the next sandbox that needs it. */
+export async function keepBuilt(name, file, runner = run) {
+  const { code, stderr } = await execIn(name, 'tar cf "$1" -C "$HOME" built', { args: [BUILT] }, runner);
+  if (code !== 0) throw new Error(`What was built could not be kept: ${oneLine(stderr, 300)}`);
+  await sbx(["cp", `${name}:${BUILT}`, file], { timeout: 300_000 }, runner);
+}
 
 /**
  * Starts the two XWikis in the sandbox `name`, which has the code of `repository` without the fix, and leaves the fix
  * in it. Resolves to their version. They run until the sandbox is removed. Without a `patch`, there is only the first
  * one. Of a large repository, only the `modules` of `large` are built, and first the JavaScript `packages` they need.
+ * With `built`, a file of keepBuilt() for the same fix, nothing is built.
  */
-export async function startSites(name, patch, repository, large, runner) {
+export async function startSites(name, patch, repository, { large, built } = {}, runner = run) {
   const input = await readFile(SITES);
   const step = async (what, ...args) => {
     const { code, stdout, stderr } = await execIn(name, 'exec bash -s "$@"',
@@ -77,10 +86,13 @@ export async function startSites(name, patch, repository, large, runner) {
   if (!/^\d+(\.\d+)+[\w.-]*$/.test(version)) throw new Error(`Not a version of XWiki: ${oneLine(version, 80)}`);
   const only = large ? [large.modules.join(","), large.packages.join(",")] : [];
   const builds = async () => {
-    await step("The build without the fix", "build", CHECKOUT, "before", ...only);
+    if (built) {
+      await sbx(["cp", built, `${name}:${BUILT}`], { timeout: 300_000 }, runner);
+      await step("Taking what was built before", "take", BUILT);
+    } else await step("The build without the fix", "build", CHECKOUT, "before", ...only);
     if (!patch) return;
     await sendPatch(name, patch, runner);
-    await step("The build with the fix", "build", CHECKOUT, "after", ...only);
+    if (!built) await step("The build with the fix", "build", CHECKOUT, "after", ...only);
   };
   await Promise.all([builds(), step("Getting XWiki", "xwiki", version)]);
   const ports = Object.entries(PORTS).slice(0, patch ? 2 : 1);
@@ -98,6 +110,23 @@ export async function startSites(name, patch, repository, large, runner) {
     step(`Installing the extension ${state === "before" ? "without" : "with"} the fix`, "install", state,
       String(port), ...isPart ? ["part"] : [])));
   return version;
+}
+
+/**
+ * Lets the browsers of this machine, and nothing else, reach the two XWikis of the sandbox `name`. Resolves to their
+ * addresses, `{ before, after }`, which log in as the administrator. Each has a name of its own: a browser gives the
+ * cookies of `127.0.0.1` to all its ports, so to what the fix runs, and mixes up the two sessions.
+ */
+export async function openSites(name, runner) {
+  const opened = JSON.parse(await sbx(["port", "publish", name, ...Object.values(PORTS).map(String), "--json"], {},
+    runner));
+  const login = "/xwiki/bin/loginsubmit/XWiki/XWikiLogin?j_username=Admin&j_password=admin&xredirect="
+    + encodeURIComponent("/xwiki/bin/view/Main/");
+  return Object.fromEntries(Object.entries(PORTS).map(([state, port]) => {
+    const { host_ip: ip, host_port: at } = opened.find((one) => one.sandbox_port === port) ?? {};
+    if (ip !== "127.0.0.1") throw new Error(`The port ${port} is not open to this machine alone`);
+    return [state, `http://${state}-the-fix.localhost:${at}${login}`];
+  }));
 }
 
 const MAX_PICTURE = 3 * 1024 * 1024;
