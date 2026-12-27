@@ -23,7 +23,7 @@ import { refusalFromAnswer } from "./triage.mjs";
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "care.js": ["care.js", "text/javascript"], "spec.js": ["spec.js", "text/javascript"],
-  "waiting.js": ["waiting.js", "text/javascript"],
+  "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
   "compare.js": ["compare.js", "text/javascript"], "diff.js": ["diff.js", "text/javascript"],

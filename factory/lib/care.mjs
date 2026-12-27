@@ -1,9 +1,9 @@
 // Care runs: a session looks for one kind of problem in a whole extension, with a proof of each, and another one tries
 // to refute them. Nothing changes in the extension: the operator reads what is left, and has an issue created for what
 // is worth it, which then goes through the factory as any other.
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { NEW_ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
+import { NEW_ISSUE, NO_PROJECT, problemWithNewIssues } from "./issue-fields.mjs";
 import { CHECK_ANSWER, askSession, problemWithChecks } from "./learn.mjs";
 import { isLarge } from "./modules.mjs";
 import { takeTurn } from "./queue.mjs";
@@ -83,6 +83,8 @@ function problemWithCare({ looked, findings }, { project, kind, pictures }) {
   return problemWithNewIssues(findings.map(({ issue }) => issue), project);
 }
 
+const hasPom = (folder) => access(join(folder, "pom.xml")).then(() => true, () => false);
+
 /** Waits for the machine: an issue that is under way comes first. */
 async function inTurn(root, action) {
   const { result } = await takeTurn(action, { root, stage: "care", wait: async (ready) => {
@@ -97,18 +99,25 @@ async function inTurn(root, action) {
 }
 
 /**
- * Looks for problems of `kind` in the extension of the project `key`, and keeps the result in `care`. Resolves to
- * it. Only one is under way on a machine: another one fails with the code BUSY.
+ * Looks for problems of `kind` in the repository that `where` names, as findTarget() reads it, or in the part of it
+ * that `only` says, and keeps the result in `care`. Resolves to it. Only one is under way on a machine:
+ * another one fails with the code BUSY.
  */
-export async function careRun({ root, config, key, kind }, outside) {
+export async function careRun({ root, config, where, only, kind }, outside) {
   const { care: limits } = config;
   if (!Object.hasOwn(KINDS, kind)) throw new Error("There is no such care run");
-  const repository = await outside.findRepository(key, config, root);
-  if (isLarge(config, repository)) throw new Error(`${repository} is too big to be searched whole.`);
+  if (!String(where ?? "").trim()) throw new Error("Say first where to look.");
+  const { repository, key } = await outside.findTarget(where, { config, root });
+  const part = oneLine(String(only ?? "").trim(), 300);
+  if (isLarge(config, repository)) {
+    if (!part) throw new Error(`${repository} is too big to be searched whole: say in which part of it.`);
+    if (KINDS[kind].site) throw new Error(`The pages of ${repository} cannot be searched yet: it is too big to build.`);
+  }
   return withLock(async () => {
-    const known = (await readCare(root)).filter((one) => one.key === key);
-    const care = { started: new Date(outside.now()).toISOString(), key, kind, costUsd: 0, looked: [], notLooked: [],
-      findings: [] };
+    const known = (await readCare(root))
+      .filter((one) => one.repository ? one.repository === repository : one.key === key);
+    const care = { started: new Date(outside.now()).toISOString(), repository, key, part, kind, costUsd: 0,
+      looked: [], notLooked: [], findings: [] };
     const name = nameOf(care);
     const folder = folderOf(root, name);
     await mkdir(folder, { recursive: true });
@@ -116,18 +125,23 @@ export async function careRun({ root, config, key, kind }, outside) {
     try {
       const url = await outside.checkout(repository, checkout);
       care.commit = await outside.commitOf(checkout);
-      const [project, issues] = await Promise.all([outside.readProject(key), outside.openTitles(key)]);
-      const last = known.find((one) => one.kind === kind && one.ended);
+      const [project, issues] = await Promise.all(key
+        ? [outside.readProject(key), outside.openTitles(key)] : [NO_PROJECT, []]);
+      const last = known.find((one) => one.kind === kind && one.ended && (one.part ?? "") === part);
       const site = KINDS[kind].site && ((sandbox) => outside.startSites(sandbox, undefined, repository));
       const context = { costs: care, folder, checkout, url, hide: [], tools: TOOLS,
         name: `factory-care-${kind}`, small: false, before: site };
       let pictures = {};
       const rules = async (stage) => [await trackerRules(key), await stageRules(stage), "\n",
         await stageRules(`care-${kind}`, { alone: true })].join("");
-      await inTurn(root, () => outside.readyTemplate(repository, { say: () => {} }));
+      // What Maven does not build needs nothing more than the common one.
+      if (key || await hasPom(checkout)) {
+        await inTurn(root, () => outside.readyTemplate(repository, { say: () => {} }));
+      }
       const { answer } = await inTurn(root, async () => askSession({ ...context, limits: limits.read, file: "read",
         schema: careAnswer(limits.most),
-        prompt: `${await rules("care")}\n${asData({ project: { key, ...project }, most: limits.most,
+        prompt: `${await rules("care")}\n${asData({ repository, project: key ? { key, ...project } : undefined,
+          only: part || undefined, most: limits.most,
           openIssues: issues, notLookedLastTime: last?.notLooked ?? [],
           known: known.flatMap(({ findings }) => findings)
             .map(({ title, check, dropped }) => ({ title, refuted: check?.verdict === "refuted", dropped })) })}`,
@@ -144,7 +158,7 @@ export async function careRun({ root, config, key, kind }, outside) {
           file: "check", schema: CARE_CHECK, prompt: `${await rules("care-check")}\n${asData(numbered)}`,
           problemWith: (found) => problemWithChecks(found, numbered.length) }, outside));
         care.findings = numbered.map((one) => withCheck(one, checks.find(({ number }) => number === one.number)));
-        for (const finding of care.findings.filter(({ check }) => check.verdict !== "refuted")) {
+        for (const finding of !key ? [] : care.findings.filter(({ check }) => check.verdict !== "refuted")) {
           finding.reported = await outside.alreadyReported(key, finding.issue, config.known);
         }
       }
@@ -180,6 +194,7 @@ export const fileFinding = (root, { title, description, ...asked }, outside) =>
     if (finding.issueKey) return finding.issueKey;
     // A tracker shows a new issue to everyone.
     if (finding.security) throw new Error("It may be a vulnerability: create it yourself, as a restricted issue.");
+    if (!care.key) throw new Error(`${care.repository} has no project in XWiki's trackers: create it yourself.`);
     if (!outside.canCorrect(care.key)) {
       throw new Error(`${trackerOf(care.key).token} is not set where you started the factory.`);
     }

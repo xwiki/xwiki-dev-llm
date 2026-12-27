@@ -42,6 +42,9 @@ const brief = { type: "string", maxLength: 160 };
 export const NEW_ISSUE = object({ type: { type: "string", enum: TYPES }, title: { type: "string", maxLength: 250 },
   description: { type: "string", maxLength: 6000 }, affects: list(text), components: list(text) });
 
+/** What the issues of a repository without a tracker can have. */
+export const NO_PROJECT = { versions: [], components: [] };
+
 export const ISSUE_FIELDS = object({
   corrections: list(object({ field: { type: "string", enum: Object.keys(FIELDS) }, values: list(text), why: brief })),
   links: list(object({ relation: { type: "string", enum: Object.keys(RELATIONS) }, key: text, why: brief })),

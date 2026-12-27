@@ -35,10 +35,14 @@ function world(answers, { made = [], token = true } = {}) {
       mkdirSync(folder);
       return "url";
     },
-    findRepository: async (key, { repositories }) => {
-      if (!repositories[key]) throw new Error(`No repository for ${key}`);
-      return repositories[key];
+    findTarget: async (where) => {
+      const found = { BLOG: { key: "BLOG", repository: "x/application-blog" },
+        "x/application-blog": { key: "BLOG", repository: "x/application-blog" },
+        "x/tool": { key: "", repository: "x/tool" } }[where];
+      if (!found) throw new Error(`No repository for ${where}`);
+      return found;
     },
+    listRepositories: async () => [{ name: "x/application-blog", about: "A blog" }, { name: "x/tool", about: "" }],
     readProject: async () => ({ versions: ["1.0"], components: [] }),
     openTitles: async () => ["BLOG-9: Known already"],
     prepare: async () => {
@@ -66,7 +70,7 @@ function world(answers, { made = [], token = true } = {}) {
   };
 }
 const begin = async (outside) => {
-  const started = await newSpec({ root, config, key: "BLOG", idea: " A digest by mail " }, outside);
+  const started = await newSpec({ root, config, where: "BLOG", idea: " A digest by mail " }, outside);
   return { started, think: () => thinkSpec({ root, config, started }, outside) };
 };
 
@@ -94,6 +98,38 @@ test("questions are asked in rounds by one session, until the spec is written", 
   const [end] = await readSpecs(root);
   assert.deepEqual([end.rounds[1].answer.spec, end.costUsd, outside.seen.sandboxes], ["# The digest", 4, 0]);
   assert.equal(existsSync(join(root, "specs", "2026-12-27T10-00-00-000Z", "checkout")), false);
+});
+
+const nowhere = async (outside) => {
+  const started = await newSpec({ root, config, where: " ", idea: "A digest by mail" }, outside);
+  return { started, think: () => thinkSpec({ root, config, started }, outside) };
+};
+const place = (name) => ({ name, why: "It has the posts" });
+
+test("Claude finds the repository of a spec that names none, then works in it", async () => {
+  const outside = world([{ sure: true, repositories: [place("x/other")] },
+    { sure: true, repositories: [place("x/application-blog")] }, written()]);
+  const spec = await (await nowhere(outside)).think();
+  assert.match(outside.seen.asked[1].prompt, /not in `repositories`: x\/other/);
+  assert.deepEqual([spec.repository, spec.key, spec.rounds.length, spec.stopped], ["x/application-blog", "BLOG", 1,
+    undefined]);
+  assert.match(outside.seen.asked[2].prompt, /"repository": "x\/application-blog"/);
+});
+
+test("the operator chooses when it could go in several repositories, and can correct a wrong name", async () => {
+  const outside = world([{ sure: false, repositories: [place("x/application-blog"), place("x/tool")] }, written()]);
+  const { started, think } = await nowhere(outside);
+  const { rounds: [{ answer: { questions: [asked] } }] } = await think();
+  assert.deepEqual(asked.options.map(({ name }) => name), ["x/application-blog", "x/tool"]);
+  await answerSpec(root, { started, choices: [{ text: "x/typo" }] });
+  const again = await think();
+  assert.deepEqual([again.stopped, isClaudes(again), again.repository], ["No repository for x/typo", false, undefined]);
+  await answerSpec(root, { started, choices: [{ option: 1 }] });
+  const spec = await think();
+  assert.deepEqual([spec.repository, spec.key, spec.rounds.length], ["x/tool", "", 2]);
+  // XWiki has no tracker for it.
+  assert.doesNotMatch(outside.seen.asked[1].prompt, /"project"|Known already/);
+  await assert.rejects(createFromSpec(root, { started, issues: [{ number: 1 }] }, outside), /no project/);
 });
 
 test("without its session, Claude goes on from what was decided", async () => {
@@ -241,7 +277,7 @@ test("the page starts a spec, shows its questions with their files, and sends th
     headers: { Origin: new URL(pages.url).origin } });
   const get = async (name) => (await fetch(`${pages.url}${name}`)).json();
   try {
-    assert.equal((await post("spec-start", { key: "BLOG", idea: "A digest" })).status, 204);
+    assert.equal((await post("spec-start", { where: "BLOG", idea: "A digest" })).status, 204);
     const { specs: [{ started, rounds }] } = await get("specs");
     assert.equal(rounds[0].answer.questions[0].title, "How often?");
     const file = (name) => fetch(`${pages.url}spec-file?${new URLSearchParams({ of: started, at: 0, name })}`);
@@ -258,8 +294,8 @@ test("the page starts a spec, shows its questions with their files, and sends th
 });
 
 test("a spec needs words and a project that has a repository", async () => {
-  await assert.rejects(newSpec({ root, config, key: "BLOG", idea: " " }, world([])), /what you want/);
-  await assert.rejects(newSpec({ root, config, key: "NONE", idea: "A" }, world([])), /No repository/);
+  await assert.rejects(newSpec({ root, config, where: "BLOG", idea: " " }, world([])), /what you want/);
+  await assert.rejects(newSpec({ root, config, where: "NONE", idea: "A" }, world([])), /No repository/);
   await assert.rejects(thinkSpec({ root, config, started: "../x" }, world([])), /no such spec/);
 });
 

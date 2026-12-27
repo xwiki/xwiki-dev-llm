@@ -1,10 +1,14 @@
 // The repository of each project: the factory takes the issues of any of them in the organizations of XWiki.
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keyOfProject } from "./openproject.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
+import { oneLine } from "./terminal.mjs";
 import { trackerOf } from "./trackers.mjs";
+
+const OWNERS = ["xwiki", "xwiki-contrib"];
+const DAY_MS = 24 * 3_600_000;
 
 /** The project of the issues that a pom.xml gives: `{ key }` in XWiki's JIRA or OpenProject, `{ url }` elsewhere. */
 export async function projectIn(pom, find = keyOfProject) {
@@ -49,6 +53,65 @@ export async function searchRepositories(project, runner = run, find = undefined
 /** The repositories found so far, by project, kept in `root`. */
 export const foundRepositories = async (root) =>
   JSON.parse(await readFile(join(root, "projects.json"), "utf8").catch(() => "{}"));
+
+/**
+ * The public repositories of XWiki that are not archived, as `{ name, about }`, read once a day and kept in `root`.
+ * Those of the last time are used when GitHub does not answer.
+ */
+export async function listRepositories(root, { now = Date.now, runner = run } = {}) {
+  const file = join(root, "repositories.json");
+  const kept = JSON.parse(await readFile(file, "utf8").catch(() => "{}"));
+  if (now() - Date.parse(kept.at) < DAY_MS) return kept.all;
+  try {
+    const pages = await Promise.all(OWNERS.map((owner) =>
+      gh([`orgs/${owner}/repos?type=public&per_page=100`, "--paginate", "--slurp"], {}, runner)));
+    const all = pages.flat(2).filter((one) => !one.archived && !one.private)
+      .map((one) => ({ name: one.full_name, about: oneLine(one.description ?? "", 160) }));
+    await mkdir(root, { recursive: true });
+    await writeFile(`${file}.new`, JSON.stringify({ at: new Date(now()).toISOString(), all }));
+    await rename(`${file}.new`, file);
+    return all;
+  } catch (error) {
+    if (kept.all) return kept.all;
+    throw error;
+  }
+}
+
+/**
+ * What the operator names: a repository, by its name or its address on GitHub, or a project, by its key or that of an
+ * issue. Resolves to the `repository`, and to the `key` of its project, empty when XWiki has no tracker for it.
+ */
+export async function findTarget(text, { config, root, find = findRepository, list = listRepositories, runner = run }) {
+  const words = String(text ?? "").trim();
+  if (/^[A-Z][A-Z0-9]*(-\d+)?$/.test(words)) {
+    return { key: words.split("-")[0], repository: await find(words, config, root) };
+  }
+  const path = words.replace(/^(https?:\/\/)?(www\.)?github\.com\//, "").replace(/(\.git)?\/?$/, "");
+  let name = /^[\w.-]+\/[\w.-]+/.exec(path)?.[0];
+  if (!name) {
+    const all = (await list(root)).map((one) => one.name);
+    const fits = all.filter((one) => one.split("/")[1].toLowerCase() === path.toLowerCase());
+    if (fits.length > 1) throw new Error(`Which one: ${fits.join(" or ")}?`);
+    [name] = fits;
+  }
+  if (!name) {
+    throw new Error(`XWiki has no public repository named "${oneLine(words, 80)}". Give its address on GitHub.`);
+  }
+  const found = await gh([`repos/${name}`], {}, runner).catch((error) => {
+    throw /404/.test(error.message) ? new Error(`GitHub has no repository ${name}.`) : error;
+  });
+  // Its sessions can read the web: nothing private may be near them.
+  if (found.private) throw new Error(`${name} is private: the factory only reads public code.`);
+  const repository = found.full_name;
+  const known = Object.entries({ ...await foundRepositories(root), ...config.repositories })
+    .find(([, one]) => one === repository)?.[0];
+  if (known || !OWNERS.includes(repository.split("/")[0])) return { repository, key: known ?? "" };
+  const pom = await readPom(repository, runner).catch((error) => {
+    if (/404/.test(error.message)) return "";
+    throw error;
+  });
+  return { repository, key: (await projectIn(pom)).key ?? "" };
+}
 
 /** One search at a time: GitHub limits them, and each one adds to the same file. */
 let last = Promise.resolve();

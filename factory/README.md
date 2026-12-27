@@ -149,7 +149,7 @@ What to expect:
 
 ## Write a spec
 
-For something that has no issue yet, open **Write a spec** on the board, say what you want and for whom, and choose the project. Nothing is created before you say so.
+For something that has no issue yet, open **Write a spec** on the board, and say what you want and for whom. Name the repository, any public one, or leave that empty: Claude then finds where it belongs, and asks you when it could go in several. Nothing is created before you say so.
 
 1. A Claude session, beside the issues under way, reads the code, the knowledge base, the documentation and the forum, then asks you what only you can decide. Each question has two to four options, the one that it recommends first, with what each brings and costs, and a mockup when users would see it. Choose, or answer in your own words. One button takes what it recommends where you chose nothing.
 2. Your answers bring the next questions, until nothing is left to decide. The page keeps what is decided and why, what comes later and what was left out.
@@ -159,7 +159,7 @@ It is the way of working of the `grilling`, `wayfinder` and `to-tickets` skills,
 
 ## Look for problems
 
-*Look for problems*, on the board, has a Claude session search a whole extension for one kind of problem, each with a proof:
+*Look for problems*, on the board, has a Claude session search a repository, any public one, for one kind of problem, each with a proof. You can limit it to a part, such as a module, which Platform needs, as it is too big to be searched whole:
 
 - **Tests that miss errors:** a wrong change to the code with which all the tests still pass.
 - **Code to simplify:** the same logic in several places, code that nothing uses, logic in a wiki page that only a browser can test.
@@ -243,7 +243,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/known-issues.mjs`, `stages/known.md` | The issues that already say the same, before one is proposed |
 | `lib/waiting.mjs`, `stages/waiting.md`, `web/waiting.js` | What waits for the operator everywhere |
 | `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in an extension |
-| `lib/spec.mjs`, `stages/spec.md`, `web/spec.js` | The specs of what has no issue yet: the rounds of questions, the spec and its issues |
+| `lib/spec.mjs`, `stages/spec.md`, `stages/where.md`, `web/spec.js` | The specs of what has no issue yet: the rounds of questions, the spec and its issues |
 | `stages/learn-code.md` | The review of the factory's own code |
 | `lib/knowledge.mjs`, `stages/learn-knowledge.md` | A missing rule, proposed for the knowledge base |
 | `lib/only-tests.mjs`, `stages/only-tests.md` | An issue that asks for a missing test |

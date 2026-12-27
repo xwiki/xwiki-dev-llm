@@ -103,16 +103,16 @@ export async function openBoard(options = {}, outside = world) {
   // The care run under way, and what is wrong with what was last asked.
   let caring;
   let careProblem;
-  const startCare = async ({ key, kind }) => {
+  const startCare = async ({ where, only, kind }) => {
     if (caring) return;
-    caring = { key, kind };
+    caring = { where, only, kind };
     careProblem = undefined;
     let end;
     try {
-      const { findings, stopped } = await careRun({ root, config, key, kind }, outside);
+      const { findings, stopped } = await careRun({ root, config, where, only, kind }, outside);
       const kept = findings.filter(({ check }) => check.verdict !== "refuted").length;
-      end = stopped ? `The search for problems in ${key} stopped. See Look for problems.`
-        : `${kept} ${kept === 1 ? "problem" : "problems"} to read for ${key} in Look for problems.`;
+      end = stopped ? `The search for problems in ${where} stopped. See Look for problems.`
+        : `${kept} ${kept === 1 ? "problem" : "problems"} to read for ${where} in Look for problems.`;
     } catch (error) {
       careProblem = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
     } finally {
@@ -208,16 +208,18 @@ export async function openBoard(options = {}, outside = world) {
     }
   };
 
+  /** What the operator can choose from. They can still write another one when GitHub does not answer. */
+  const places = async () => (await outside.listRepositories(root).catch(() => [])).map(({ name }) => name);
+  /** The tokens that are missing, by project. */
+  const missing = (all) => Object.fromEntries(all.filter(({ key }) => key && !outside.canCorrect(key))
+    .map(({ key }) => [key, trackerOf(key).token]));
   const care = config.care && { start: startCare, file, picture: (at, name) => carePicture(root, at, name),
     drop: (asked) => dropFinding(root, asked).catch((error) => {
       careProblem = error.message;
     }),
     read: async () => {
-      const projects = Object.keys({ ...repositories, ...await outside.foundRepositories(root) });
-      return { kinds: KINDS, caring, problem: careProblem, projects, done: await readCare(root),
-        // The tokens that are missing, by project.
-        tokens: Object.fromEntries(projects.filter((key) => !outside.canCorrect(key))
-          .map((key) => [key, trackerOf(key).token])) };
+      const done = await readCare(root);
+      return { kinds: KINDS, caring, problem: careProblem, places: await places(), done, tokens: missing(done) };
     } };
 
   // The specs that Claude works on, and what is wrong with what was last asked.
@@ -254,8 +256,8 @@ export async function openBoard(options = {}, outside = world) {
     }
   };
   const specs = config.spec && {
-    start: asked(async ({ key, idea }) => {
-      think(await newSpec({ root, config, key, idea }, outside));
+    start: asked(async ({ where, idea }) => {
+      think(await newSpec({ root, config, where, idea }, outside));
     }),
     answer: asked(async (body) => {
       await answerSpec(root, body);
@@ -271,11 +273,8 @@ export async function openBoard(options = {}, outside = world) {
     close: asked((body) => closeSpec(root, body)),
     file: (of) => specFile(root, of),
     read: async () => {
-      const projects = Object.keys({ ...repositories, ...await outside.foundRepositories(root) });
       const all = await readSpecs(root);
-      return { projects, problem: specProblem,
-        tokens: Object.fromEntries(projects.filter((key) => !outside.canCorrect(key))
-          .map((key) => [key, trackerOf(key).token])),
+      return { places: await places(), problem: specProblem, tokens: missing(all),
         specs: all.map(({ session, ...spec }) =>
           ({ ...spec, thinking: thinking.has(spec.started), waits: !isClaudes(spec) })) };
     } };
