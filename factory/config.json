@@ -42,6 +42,12 @@
     "most": 3,
     "types": ["Bug"]
   },
+  "easy": {
+    "most": 10,
+    "model": "sonnet",
+    "budgetUsd": 1,
+    "minutes": 10
+  },
   "oneDecision": {
     "codeLines": 40
   },

@@ -377,7 +377,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * Starts the pages, which only this machine can reach, and only with the secret in their address, which other pages of
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
  * operator types, and resolves to what is wrong with one; `propose()` has the factory look for issues to take, and
- * resolves to what it found; `report()` resolves to the past issues with their
+ * resolves to what it found; `fixEasy({ projects, count })` has it fix the easiest ones, and resolves to the same;
+ * `report()` resolves to the past issues with their
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
  * in the last one when it is `over`. `care` looks for problems in an extension: `read()` resolves to what it found, and
  * the others do what the operator asks.
@@ -387,7 +388,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * again. `sites` opens the two XWikis of a run, as createSites() makes it. `specs` makes the specs of what has no issue
  * yet: `read()` resolves to them. `log` prints in the terminal.
  */
-export async function openPages({ single, start, propose, care, report, past, learn, correct, learned, waiting,
+export async function openPages({ single, start, propose, fixEasy, care, report, past, learn, correct, learned, waiting,
   specs, sites, log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
@@ -397,7 +398,7 @@ export async function openPages({ single, start, propose, care, report, past, le
   const send = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
   const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
-    proposes: Boolean(propose) });
+    proposes: Boolean(propose), fixesEasy: Boolean(fixEasy) });
   /** What else waits for the operator, who goes from one to the next. */
   const others = (key) => board().runs.filter((one) => one.status === "waiting" && one.key !== key)
     .map(({ key: other, title, glance: of }) => ({ key: other, title,
@@ -427,8 +428,8 @@ export async function openPages({ single, start, propose, care, report, past, le
       return response.writeHead(problem ? 400 : 204, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" })
         .end(problem);
     }
-    if (name === "propose" && propose) {
-      const said = await propose();
+    if ((name === "propose" && propose) || (name === "easy" && fixEasy)) {
+      const said = await (name === "easy" ? fixEasy(body) : propose());
       return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(said);
     }
     if (name === "seen") {

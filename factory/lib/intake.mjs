@@ -1,12 +1,33 @@
 // The issues that the factory proposes by itself: the new ones of JIRA, and some of the backlog when the operator asks.
-// It only gives them a Triage. Then the operator decides.
+// It only gives them a Triage. Then the operator decides. Easy ones are fixed without asking, when the operator wants
+// so.
 import { readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { undecided } from "./record.mjs";
+import { askAlone } from "./known-issues.mjs";
+import { openRecord, undecided } from "./record.mjs";
+import { list, object, text } from "./schema.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 /** The most issues read at once. JIRA gives the first ones, by the order of the search. */
 const MOST = 200;
+/** How much of the description of each one tells whether it is easy. */
+const MOST_TEXT = 700;
+
+async function search(jql, fields, get) {
+  const response = await get(`${JIRA}/rest/api/2/search?validateQuery=false&maxResults=${MOST}&fields=${fields}&jql=${
+    encodeURIComponent(jql)}`, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`JIRA answered ${response.status} to the search of issues`);
+  return (await response.json()).issues;
+}
+
+/** The start of the search of the open issues of `projects` that nobody has, of one of `types`, but the `known`. */
+const freeIssues = ({ projects, types, known }) => {
+  const names = (all) => all.map((name) => `"${name}"`).join(",");
+  return [`project in (${names(projects)})`, "resolution is EMPTY", "status not in (Closed, Resolved)",
+    "assignee is EMPTY", `issuetype in (${names(types)})`,
+    // Left out by JIRA: they could otherwise fill all that it gives.
+    ...known.length > 0 ? [`key not in (${known.join(",")})`] : []].join(" AND ");
+};
 
 /**
  * The keys of the open issues of `projects` that nobody has, of one of `types`: those created after `since`, the oldest
@@ -14,19 +35,12 @@ const MOST = 200;
  * everyone can read.
  */
 export async function openIssues({ projects, types, since, known = [] }, get = fetch) {
-  const names = (list) => list.map((name) => `"${name}"`).join(",");
-  const query = [`project in (${names(projects)})`, "resolution is EMPTY", "status not in (Closed, Resolved)",
-    "assignee is EMPTY", `issuetype in (${names(types)})`,
-    // Left out by JIRA: they could otherwise fill all that it gives.
-    ...known.length > 0 ? [`key not in (${known.join(",")})`] : []].join(" AND ");
+  const query = freeIssues({ projects, types, known });
   // JIRA only takes minutes, in the time zone of its server: a day more is read, then left out here.
   const day = since && new Date(Date.parse(since) - 24 * 3_600_000).toISOString().slice(0, 10);
   const jql = since ? `${query} AND created >= "${day}" ORDER BY created ASC`
     : `${query} ORDER BY votes DESC, priority DESC, created DESC`;
-  const response = await get(`${JIRA}/rest/api/2/search?validateQuery=false&maxResults=${MOST}&fields=created&jql=${
-    encodeURIComponent(jql)}`, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`JIRA answered ${response.status} to the search of issues`);
-  const { issues } = await response.json();
+  const issues = await search(jql, "created", get);
   return issues.filter(({ fields }) => !since || Date.parse(fields.created) > Date.parse(since))
     .map(({ key }) => key);
 }
@@ -63,4 +77,49 @@ export async function toPropose({ root, projects, limits, backlog = false }, { n
   const known = await knownIssues(root, projects);
   const found = await read({ projects, types, known, ...backlog ? {} : { since } });
   return { keys: found.slice(0, most - waiting.length) };
+}
+
+const EASY = object({ easiest: list(object({ key: text, why: text })) });
+
+/**
+ * The issues of `projects` that nobody has and that look the easiest to fix and to review, the easiest first: at most
+ * `most` keys, that a session without any tool chose among the latest ones.
+ */
+export async function easiestIssues({ projects, types, known, most, limits }, get = fetch, ask = askAlone) {
+  const found = await search(`${freeIssues({ projects, types, known })} ORDER BY created DESC`,
+    "summary,description,priority,components,issuelinks", get);
+  if (found.length === 0) return [];
+  const { easiest } = await ask("easy", { most, issues: found.map(({ key, fields }) => ({ key, title: fields.summary,
+    priority: fields.priority?.name, components: (fields.components ?? []).map(({ name }) => name),
+    description: (fields.description ?? "").slice(0, MOST_TEXT) })) }, EASY, limits);
+  const keys = new Set(found.map(({ key }) => key));
+  return [...new Set(easiest.map(({ key }) => key))].filter((key) => keys.has(key)).slice(0, most);
+}
+
+const easyFile = (root) => join(root, "easy.json");
+
+/**
+ * Chooses the easy issues of `projects` to fix, for `count` fixes to review. Twice as many are chosen, as Triage finds
+ * some that are already fixed, or that need a decision. Resolves to how many were chosen.
+ */
+export async function chooseEasy({ root, projects, count, types, limits }, { easiestIssues: read }) {
+  const keys = await read({ projects, types, known: await knownIssues(root, projects), most: 2 * count, limits });
+  await writeFile(`${easyFile(root)}.new`, `${JSON.stringify({ projects, count, keys })}\n`);
+  await rename(`${easyFile(root)}.new`, easyFile(root));
+  return keys.length;
+}
+
+/** The easy issues to start now: as many as still miss, as those that cannot go on by themselves do not count. */
+export async function nextEasy(root) {
+  const { count = 0, keys = [] } = await readFile(easyFile(root), "utf8").then(JSON.parse).catch(() => ({}));
+  const known = new Set(await readdir(join(root, "runs")).catch(() => []));
+  const isTaken = async (key) => {
+    const { data } = await openRecord(key, root);
+    const isStuck = ({ stopped, result }) => stopped || (result?.answer?.outcome ?? "done") !== "done";
+    if (Object.values(data.stages).some(isStuck)) return false;
+    return data.outcome ? data.outcome.state === "accepted" : !data.stages.triage?.result;
+  };
+  const started = keys.filter((key) => known.has(key));
+  const taken = (await Promise.all(started.map(isTaken))).filter(Boolean).length;
+  return keys.filter((key) => !known.has(key)).slice(0, Math.max(0, count - taken));
 }

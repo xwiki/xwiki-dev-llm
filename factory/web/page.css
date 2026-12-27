@@ -45,7 +45,12 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 #back { color: #fff; display: inline-block; margin-right: 16px; }
 #board { max-width: none; }
 #start { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 28px; }
-#start label { margin: 0; }
+#easy { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: -12px 0 28px; }
+#easy[hidden] { display: none; }
+#easy small { color: var(--soft); }
+#easy-count { width: 5em; }
+#easy-projects { width: 12em; }
+#start label, #easy label { margin: 0; }
 #start p { margin: 0; width: 100%; }
 input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; min-height: 44px; padding: 8px 12px; width: 12em; }

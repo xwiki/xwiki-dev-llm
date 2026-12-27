@@ -2,7 +2,7 @@
 import { KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare } from "./care.mjs";
 import { correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
 import { runIssue, setAside, world } from "./issue-run.mjs";
-import { toPropose } from "./intake.mjs";
+import { chooseEasy, nextEasy, toPropose } from "./intake.mjs";
 import { createSites } from "./sites.mjs";
 import { isCodeDue, isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
@@ -22,7 +22,7 @@ export async function openBoard(options = {}, outside = world) {
   const { root } = outside;
   const config = await outside.readConfig();
   await outside.loadTrackers();
-  const { repositories, maxUnderWay, learn: limits, intake } = config;
+  const { repositories, maxUnderWay, learn: limits, intake, easy } = config;
   const active = new Set();
 
   let learning = false;
@@ -163,8 +163,9 @@ export async function openBoard(options = {}, outside = world) {
     const page = pages.open(key);
     page.begin();
     try {
-      const code = await runIssue(key, page.term, options, outside);
+      const code = await runIssue(key, page.term, options, { ...outside, waits: startEasy });
       active.delete(key);
+      startEasy();
       page.end(code === 0 ? "This run is finished." : "It stopped here.");
       if (code !== 0) offerMore(page);
       else if (page.refused()) offerAgain(page);
@@ -204,6 +205,33 @@ export async function openBoard(options = {}, outside = world) {
       return full ? `Decide first on ${full.join(", ")}.` : "There is no other open issue that nobody has.";
     } catch (error) {
       return `The issues could not be read: ${error.message}`;
+    } finally {
+      looking = false;
+    }
+  };
+
+  /** Starts the easy issues that still miss: another one takes the place of one that waits before it has a fix. */
+  const startEasy = async () => {
+    for (const key of await nextEasy(root)) go(key, { proposed: "easy" });
+  };
+  /** Has the easiest issues of `projects` fixed, until `count` fixes can be reviewed. Resolves to what it does. */
+  const fixEasy = async ({ projects: asked, count: wanted }) => {
+    if (looking) return "The factory is looking already.";
+    const projects = [...new Set(String(asked ?? "").toUpperCase().split(/[\s,]+/).filter(Boolean))];
+    const count = Number(wanted);
+    if (projects.length === 0 || projects.some((name) => !/^[A-Z][A-Z0-9]*$/.test(name))) {
+      return "Give the keys of the projects in JIRA, such as XWIKI.";
+    }
+    if (!(Number.isInteger(count) && count > 0 && count <= easy.most)) return `Ask for 1 to ${easy.most} fixes.`;
+    looking = true;
+    try {
+      for (const name of projects) await outside.findRepository(`${name}-1`, config, root);
+      const found = await chooseEasy({ root, projects, count, types: intake.types, limits: easy }, outside);
+      if (found === 0) return "No open issue that nobody has looks easy.";
+      await startEasy();
+      return `${found} issues look easy. The factory fixes them until ${count} can be reviewed.`;
+    } catch (error) {
+      return `The easy issues could not be chosen: ${error.message}`;
     } finally {
       looking = false;
     }
@@ -285,7 +313,7 @@ export async function openBoard(options = {}, outside = world) {
     changed: (key) => pages.changed(key) }, outside);
   await sites.clean();
   const pages = await openPages({ ...options, start, care, waiting, specs, sites,
-    ...intake && { propose: () => propose({ backlog: true }) },
+    ...intake && { propose: () => propose({ backlog: true }), ...easy && { fixEasy } },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       const found = await learned(root, limits);
       for (const one of found.done.flatMap(({ findings }) => findings)) {
@@ -322,6 +350,7 @@ export async function openBoard(options = {}, outside = world) {
   }
   if (!intake) return pages;
   propose();
+  startEasy();
   const timer = setInterval(propose, intake.everyMinutes * 60_000);
   return { ...pages, close: () => {
     clearInterval(timer);
