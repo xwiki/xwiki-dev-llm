@@ -885,7 +885,8 @@ async function assign({ term, record, back = false }, outside) {
 
 const triageScreen = (answer) => ({
   picture: answer.picture, watchOut: answer.watchOut,
-  fields: [["Background", answer.background], ["Problem", answer.problem], ["Cause", answer.cause],
+  fields: [["To settle first", answer.waitFor], ["Background", answer.background], ["Problem", answer.problem],
+    ["Cause", answer.cause],
     ["Affected", answer.affected], ["Fix", answer.fix], ["Proof", answer.proof],
     ["Forum", proposalAdvice(answer.agreement)]],
 });
@@ -905,7 +906,7 @@ async function askTriage(term, record, { answer, fields }, talk) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
       { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" },
         ...forum, ...ON_TRIAGE,
-        q: "decide later" }, { view: "triage", write: talk });
+        q: "decide later" }, { view: "triage", main: answer.waitFor ? "q" : "a", write: talk });
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer, fields)) {
       term.say();

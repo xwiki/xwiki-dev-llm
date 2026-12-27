@@ -60,7 +60,7 @@ A Mac does not go to sleep by itself while a sandbox works. When you close the l
 
 ## One decision for a usual fix
 
-Your time is what limits how many issues get fixed, so a usual fix asks for it once. The factory starts a low-risk issue without asking, unless a proposal on the forum is recommended first, and goes on up to a fix that passes every check and the reviewer. Then its page shows what the fix changes, what proves it, the code, and the texts that would go out. **Merge it once its checks pass** lets the factory do all the rest:
+Your time is what limits how many issues get fixed, so a usual fix asks for it once. The factory starts a low-risk issue without asking, unless a proposal on the forum is recommended first or something is to be settled, such as an open pull request for another issue that already fixes it, and goes on up to a fix that passes every check and the reviewer. Then its page shows what the fix changes, what proves it, the code, and the texts that would go out. **Merge it once its checks pass** lets the factory do all the rest:
 
 1. It corrects the issue in JIRA as shown, and opens the pull request under your name.
 2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A red check, a comment or a commit by someone else cancels this. Once that is dealt with, you merge it yourself or click *Merge it once its checks pass* again. *Leave the merge to me* cancels it too.

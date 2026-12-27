@@ -703,6 +703,8 @@ await loadTrackers();
         el("h2", refused ? (closed && "Nothing to fix") || "Not taken"
           : `Worth ${answer.work === "feature" ? "doing" : "fixing"}, ${answer.tier.level} risk`),
         refused && el("p", state.refusal),
+        !refused && answer.waitFor && el("div", [el("b", "To settle before it starts"), el("p", answer.waitFor)],
+          "careful"),
         ...refused ? [...discussion("triage"), el("div", [], "ask")] : [],
         ...explain("Background", answer.background),
         ...explain({ test: "What no test checks", feature: "What is missing" }[answer.work] ?? "The bug",

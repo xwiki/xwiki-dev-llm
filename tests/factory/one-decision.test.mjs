@@ -14,6 +14,7 @@ test("only a low-risk issue without a proposal to make starts alone, and only wh
   assert.equal(startsAlone({}, TRIAGE), false);
   assert.equal(startsAlone(config, { ...TRIAGE, tier: { level: "high" } }), false);
   assert.equal(startsAlone(config, { ...TRIAGE, agreement: { recommended: true } }), false);
+  assert.equal(startsAlone(config, { ...TRIAGE, waitFor: "Pull request 7645 already fixes it." }), false);
 });
 
 test("what the tester saw of a thing expected goes before what the reviewer found", () => {

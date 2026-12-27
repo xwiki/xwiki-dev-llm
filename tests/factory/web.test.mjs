@@ -233,6 +233,17 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal(await texts(".chips > .good > summary").then((all) => all.length), 1);
   });
 
+  test("what is to be settled before the work starts comes first", async (t) => {
+    const { term, record, there, texts } = await open(t);
+    record.data.stages = { triage: record.data.stages.triage };
+    Object.assign(record.data.stages.triage.result.answer, { agreement: { recommended: false, why: "" },
+      waitFor: "Pull request 7645 already fixes it." });
+    await record.save();
+    term.ask("BLOG-1: may the factory take this issue?", { a: "accept", q: "decide later" }, { view: "triage" });
+    await there(".careful");
+    assert.deepEqual(await texts(".careful"), ["To settle before it starts\n\nPull request 7645 already fixes it."]);
+  });
+
   test("the mistakes that the reviewer made on purpose say what the tests are worth", async (t) => {
     const { term, record, there, texts, redrawn, unfold } = await open(t);
     const made = (...seen) => {
