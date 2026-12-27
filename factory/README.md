@@ -72,7 +72,9 @@ The page and the board also count your time and your answers on each issue. The 
 
 A session that did not write the fix reads it first. It gets the issue, the code and what the checks measured, but not the author's explanations. What it finds, small remarks included, sends the fix back once by itself. The author can also refuse a finding, with a reason. You then see what is still open and why: on the page, in `fix.md` with the details, and on the lines themselves in the browser.
 
-The page also has a table of **what the reviewer checked**: behaviour, tests, security, performance, compatibility, accessibility, layout, translations, design and XWiki conventions. For each one, it says whether that was checked by running something or by reading the code, and what it showed, or why it was not checked. The reviewer fills it in, so it tells you what it claims to have done. The builds and tests that the factory ran itself are listed apart.
+The page shows what the fix changes, what to watch out for and the screenshots, then **what was checked**, then the code. What is all right takes one line there, such as "13 situations, all right", and opens on the details. What is wrong, and what the reviewer still asks, is always in view.
+
+One of these lines opens a table of **what the reviewer checked**: behaviour, tests, security, performance, compatibility, accessibility, layout, translations, design and XWiki conventions. For each one, it says whether that was checked by running something or by reading the code, and what it showed, or why it was not checked. The reviewer fills it in, so it tells you what it claims to have done. The builds and tests that the factory ran itself are listed apart.
 
 When users may see the change, the page also shows **screenshots without the fix and with it**. In one more sandbox, the factory builds the extension both ways, installs each in an XWiki of the version it is made for, and checks that each XWiki has the right build. A session then creates the same content in both and takes the same picture, after reading in the page that what must differ does. This takes about four minutes.
 
