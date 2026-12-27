@@ -104,7 +104,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
-  shown = [], marked = ["a.xml"], late = [], follows = [], picked = [], asks = [], follow = [], lines = [],
+  shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   noBrowser = false } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -112,7 +112,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     commits: [], hidden: [], corrected: [], assigned: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
     shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [],
-    moved: [], follows: [], branches: [], picks: [], templates: [] };
+    moved: [], follows: [], branches: [], picks: [], templates: [], posted: [] };
   let refusals = [];
   let clock = 0;
   const outside = {
@@ -147,6 +147,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       types: ["Bug"], priorities: ["Major"] }),
     loadTrackers: async () => {}, findRepository: async () => "xwiki-contrib/application-blog",
     readyTemplate: async (repository) => seen.templates.push(repository),
+    canPost: () => token,
+    postProposal: async (proposal) => {
+      seen.posted.push(proposal);
+      if (posts.length > 0) throw new Error(posts.shift());
+      return "https://forum.xwiki.org/t/a/7";
+    },
     canCorrect: () => token, whoAmI: async () => "op",
     correctIssue: async (key, changes) => {
       if (assignFails && changes[0].field === "assignee") throw new Error("JIRA answered 403");
@@ -1911,7 +1917,32 @@ test("a recommended proposal is prepared in the discussion with one click", asyn
   assert.match(seen.prompts[1], /writes to you before they decide:\n\nPrepare the proposal for the forum\./);
   assert.deepEqual(saved().triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
   assert.equal(saved().outcome, undefined);
-  assert.ok(!seen.offered.includes("p"));
+  // It answered without a text to post.
+  assert.ok(seen.offered.includes("p"));
+});
+
+const PREPARED = { ...DONE, reply: "Here it is.", agreement: { recommended: true, why: "It adds an API.", link: "" },
+  proposal: { title: "An API", category: "Development", tags: ["proposal"], body: "Hi\n\n![A](<Design A.png>)" } };
+
+test("a prepared proposal is posted once, when the operator says so, with the pictures of the discussion", async () => {
+  const made = { "Design A.png": Buffer.from("png") };
+  const { seen, go } = play({ shown: [{ files: made, left: [] }], posts: ["The forum answered 502."],
+    answers: ["p", "o", "p", "o", "p", "q"],
+    sessions: [{ answer: { ...PREPARED, proposal: undefined, reply: "" } }, { answer: PREPARED }] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.posted.length, 2);
+  assert.deepEqual(seen.posted[1], { ...PREPARED.proposal, pictures: made });
+  assert.ok(seen.said.some((text) => /not posted\. The forum answered 502/.test(text)));
+  assert.equal(saved().stages.triage.result.answer.agreement.link, "https://forum.xwiki.org/t/a/7");
+  assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
+});
+
+test("a proposal that shows a picture that the discussion does not have is not posted", async () => {
+  const { seen, go } = play({ answers: ["o", "p", "b", "q"], sessions: [{ answer: PREPARED }] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.posted, []);
+  assert.ok(seen.said.some((text) => /has no such picture: Design A\.png/.test(text)));
+  assert.ok(seen.offered.includes("o"));
 });
 
 test("the operator can go back from the texts to the review", async () => {
