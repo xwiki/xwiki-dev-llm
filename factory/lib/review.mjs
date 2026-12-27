@@ -11,7 +11,7 @@ import { isReleased } from "./paths.mjs";
 import { countTime, factoryRoot } from "./record.mjs";
 import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
-import { applyPatch, git, readChanges } from "./sandbox.mjs";
+import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 

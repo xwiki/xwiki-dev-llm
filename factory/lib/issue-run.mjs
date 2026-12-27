@@ -7,22 +7,20 @@ import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { commitOf } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
-import {
-  CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithMistake, problemWithWork, splitMistake,
-} from "./only-tests.mjs";
+import { CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithWork } from "./only-tests.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
-import { conflictItem, conflictText, mergeIntoMain, moveOnto, stillMarked } from "./conflict.mjs";
+import { conflictItem, mergeIntoMain, moveOnto, stillMarked, conflictText } from "./conflict.mjs";
 import {
   FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, openBranch, pickCommits,
   problemWithFollow, revertTexts, titleOf,
 } from "./follow-up.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
-import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
+import { correctPrompt, fixPrompt, fixDetails } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import {
-  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
+  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, reopenPlan, riskOf, planScreen,
 } from "./plan.mjs";
 import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
@@ -52,12 +50,13 @@ import {
   showDiff,
 } from "./review.mjs";
 import {
-  REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerDetails,
-  reviewerPrompt,
+  REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerPrompt,
+  reviewerDetails,
 } from "./reviewer.mjs";
 import { CHECKOUT,
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
+import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, verifyChange } from "./proof.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, keepPictures, mayShow, mayTry, picturesOf, problemWithViews,
@@ -71,8 +70,8 @@ import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import { chooseJava, sayHowToBuild, ensureTemplate, hasTemplate, knownImages, templateName } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
-  fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving,
+  CLOSE_ANSWER, ON_TRIAGE, askFields, fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues,
+  problemWithResolving, changesToResolve,
 } from "./issue-fields.mjs";
 import { earlierFiles, folderOf, keepFiles, sendFiles, takeFiles } from "./made.mjs";
 import {
@@ -80,9 +79,9 @@ import {
   triageDetails, triagePrompt, triageTalkPrompt,
 } from "./triage.mjs";
 import {
-  addedTests, browserTestsBeside, checkNewTests, forbidden, functionalContent, judgeDependents, judgeFunctional,
-  olderClasses, problemWithFix, problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout,
-  raisedRisk, releasedContent, runsByItself, scriptsWithout, testFiles, verify, weakened,
+  browserTestsBeside, checkNewTests, forbidden, functionalContent, problemWithFix, problemWithNames,
+  problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself, scriptsWithout,
+  verify, weakened, addedTests, olderClasses,
 } from "./verify.mjs";
 import {
   dependentsOf, hasBrowserTests, inBrowser, isLarge, modulesOf, packagesFor, readModules, runningWith,
@@ -91,8 +90,6 @@ import {
 import { giveNode } from "./node.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
-/** How many of the modules that use the changed ones are built too. */
-const MOST_DEPENDENTS = 15;
 /** How often the pull request is read while its checks run. */
 const WATCH_MS = 60_000;
 /** How often it is read once they ended: each read takes some of the requests GitHub allows the operator in an hour. */
@@ -375,110 +372,6 @@ async function discussTriage({ term, record, config }, message, outside) {
   printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
 }
 
-/**
- * Runs `action` with a sandbox that has the patch and that no session has used. Keeps its `log`. `unfixed` is for what
- * must fail there: when the issue only asks for tests, the sandbox then has the deliberate mistake too.
- */
-async function inCleanSandbox({ record, folder, url, patch, logName, unfixed = false }, action, outside) {
-  const name = `factory-${record.data.key.toLowerCase()}-check`;
-  await outside.prepare(name, { folder, url, plugin: false });
-  try {
-    if (patch) await outside.sendPatch(name, patch);
-    if (unfixed && onlyTests(record.data)) await outside.sendPatch(name, await readFile(record.path(MISTAKE)));
-    const { log, ...verdict } = await action(name);
-    await writeFile(record.path(logName), log);
-    return verdict;
-  } finally {
-    await outside.removeSandbox(name);
-  }
-}
-
-/** Puts in the sandbox `name` the Docker images that the tests with a browser start from. */
-const loadBrowser = async (name, config, outside) =>
-  outside.sendImages(name, [...new Set([...config.images, ...await outside.knownImages()])]);
-
-/** Proves in a clean sandbox that the `tests` of the bug fail on the unfixed code, where the `patch` puts them. */
-const proveRed = ({ term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) =>
-  inCleanSandbox({ record, folder, url, patch, logName, unfixed }, async (clean) => {
-    if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
-    return outside.checkRed(clean, tests, { ...more, testModules: testModulesOf(changes, poms(folder, changes)),
-      alone: isLarge(config, record.data.repository), say: term.step });
-  }, outside);
-
-/** Whether there is this pom.xml in the checkout `folder` with the `changes` that a fix makes in it. */
-const poms = (folder, changes) => (pom) => existsSync(join(folder, pom)) || changes.some(({ path }) => path === pom);
-
-/**
- * Runs the checks of a change in a clean sandbox, and the tests of the modules that use what it changes. When some of
- * these fail, or functional tests that it did not touch, or JavaScript tests, they run without the change too: only a
- * difference is its fault.
- */
-async function verifyChange({ term, record, config, folder, url, patch, changes, logName, modules: changed, ...asked },
-  outside) {
-  const alone = isLarge(config, record.data.repository);
-  const scripts = alone ? await outside.scriptModules(folder, changed) : undefined;
-  const modules = [...changed, ...scripts?.built ?? []];
-  const testModules = testModulesOf(changes, poms(folder, changes));
-  // Tests that change break no other module.
-  const dependents = releasedContent(changes) === "[]" ? undefined
-    : await outside.dependentsOf({ folder, modules, changes, most: MOST_DEPENDENTS });
-  const loadImages = async (clean) => loadBrowser(clean, config, outside);
-  const runChecks = () => inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
-    if (asked.functionalTests.length > 0) await loadImages(clean);
-    return outside.verify(clean, { modules, alone, dependents, testModules, scripts,
-      knownRed: record.data.knownRed, ...asked, say: term.step });
-  }, outside);
-  let { used, red = [], redScripts = [], ...result } = await runChecks();
-  if (alone && redScripts.length > 0) {
-    term.step("Verify: JavaScript tests are red, looking whether they are without the change too…");
-    const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-scripts.log") },
-      (clean) => outside.scriptsWithout(clean, modules, scripts), outside);
-    if (redScripts.some((one) => !without.includes(one))) return result;
-    record.data.knownRed = without;
-    ({ used, red = [], redScripts = [], ...result } = await runChecks());
-  }
-  if (red.length > 0) {
-    term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");
-    const { without } = await inCleanSandbox({ record, folder, url,
-      logName: logName.replace(".log", "-functional.log") },
-      async (clean) => {
-        await loadImages(clean);
-        return outside.redWithout(clean, { red, alone, say: (text) => term.step(`Verify: ${text}`) });
-      }, outside);
-    const { problem, checks, notRun } = judgeFunctional(red, without);
-    if (problem) return { ...result, problem };
-    Object.assign(result, { checks: [...result.checks, ...checks], notRun: [...result.notRun ?? [], ...notRun],
-      red: red.map(({ select }) => select) });
-  }
-  if (!used) return result;
-  term.step("Verify: something is wrong in modules that use the change, looking whether it is without it too…");
-  const before = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-users.log") },
-    (clean) => outside.buildDependents(clean, dependents.first), outside);
-  const { problem, check } = judgeDependents(used, before);
-  return problem ? { ...result, problem } : { ...result, checks: [...result.checks, check] };
-}
-
-/** Whether the new tests catch the mistake, alone, and everything passes without it. */
-async function checkOnlyTests({ term, record, config, folder, url, base, patch, changes, answer, round }, outside) {
-  const { tests, mistake } = splitMistake(changes);
-  const wrong = problemWithFiles(answer, tests) ?? problemWithMistake(mistake);
-  if (wrong) return { problem: wrong };
-  const only = (files) => outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
-  const proof = await only(tests);
-  await writeFile(record.path("reproduce.patch"), proof);
-  await writeFile(record.path(MISTAKE), await only(mistake));
-  term.step("Test: checking in a clean sandbox that the new test catches the mistake…");
-  const red = await proveRed({ term, record, config, folder, url, patch: proof, changes: tests, unfixed: true,
-    logName: `reproduce-check-${round}.log`, tests: answer.tests }, outside);
-  if (red.problem) return { problem: `With your mistake in the code: ${red.problem}` };
-  const { problem, checks, notRun } = await verifyChange({ term, record, config, folder, url, patch: proof,
-    changes: tests, logName: `fix-check-${round}.log`,
-    modules: modulesOf(tests, poms(folder, tests), isLarge(config, record.data.repository)), proofTests: answer.tests,
-    functionalTests: [] }, outside);
-  if (problem) return { problem: `Without your mistake: ${problem}` };
-  return { failures: red.failures, notRun, checks: [CAUGHT, ...checks] };
-}
-
 async function reproduce({ term, record, config }, outside) {
   const { data } = record;
   const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
@@ -662,26 +555,16 @@ async function fix({ term, record, config }, outside) {
       const wrong = await proveAgain({ base, patch, changes, guards: answer.guards ?? [], round });
       if (wrong) return wrong;
     }
-    const hasPom = poms(folder, changes);
-    const tests = addedTests(changes, reproduced.tests);
-    let without = {};
-    if (tests.length > 0) {
-      term.step("Fix: checking that the other new tests fail without the fix…");
-      const files = testFiles(changes);
-      const newTests = await outside.limitPatch(folder, base, patch, files);
-      const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), hasPom, alone);
-      without = await inCleanSandbox({ record, folder, url, patch: newTests, logName: `fix-without-${round}.log`,
-        unfixed: true }, (clean) =>
-        outside.checkNewTests(clean, { tests, modules, guards: answer.guards ?? [], alone }), outside);
-      if (without.problem) return without;
-    }
+    const without = await proveNewTests({ term, record, config, folder, url, base, patch, changes, round,
+      proven: reproduced.tests, guards: answer.guards }, outside);
+    if (without.problem) return without;
     // Those that passed on the same code, but for the unit tests, have nothing new to say.
     const of = hash(JSON.stringify([base, answer.functionalTests, functionalContent(changes)]));
     const known = data.functional?.of === of;
     const functionalTests = known ? [] : answer.functionalTests;
     const result = await verifyChange({ term, record, config, folder, url, patch, changes,
-      logName: `fix-check-${round}.log`, modules: modulesOf(changes, hasPom, alone), proofTests: reproduced.tests,
-      functionalTests }, outside);
+      logName: `fix-check-${round}.log`, modules: modulesOf(changes, poms(folder, changes), alone),
+      proofTests: reproduced.tests, functionalTests }, outside);
     if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;

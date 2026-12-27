@@ -8,7 +8,7 @@ import { BACKLOG, KNOWLEDGE_ANSWER, factTexts, problemWithFact } from "./knowled
 import { FACTORY, askSession, asData, copyRuns, pullRequestsOn, readReviews, withReviews } from "./learn.mjs";
 import { gh } from "./pull-request.mjs";
 import { modelName, quiet } from "./publish.mjs";
-import { REPLAYED, replay, writeRules } from "./replay.mjs";
+import { REPLAYED } from "./replay.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
