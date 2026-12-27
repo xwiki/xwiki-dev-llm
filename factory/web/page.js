@@ -2,7 +2,7 @@
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
-import { filesOf, foldsOf, linesOf, placesIn, visible } from "./diff.js";
+import { filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
 import { drawSpecs } from "./spec.js";
@@ -208,12 +208,20 @@ await loadTrackers();
     return node;
   };
 
+  /** What the fix says of a new test that passes without it too; undefined for any other. */
+  const guardOf = (path, name) => {
+    const ofJava = `${path.split("/").at(-1).split(".")[0]}#${name}`;
+    return state.results.fix?.answer?.guards?.find(({ test }) => test === ofJava || test.endsWith(`.${ofJava}`)
+      || test === name || test.endsWith(` > ${name}`));
+  };
+
   /** A file of a patch, which is drawn once opened. The name of a file says more than its folders. */
   function changedFile({ path, name, module, added, removed, lines, test }) {
     const summary = el("summary", [el("span", visible(name)), el("span", `+${added}`, "plus"),
       el("span", `−${removed}`, "minus"), el("small", visible(module))]);
     summary.title = visible(path);
     const node = el("details", [summary], "file");
+    const outline = test ? outlineOf(lines, path) : [];
     const drawLines = () => {
       if (!node.open || node.children.length > 1) return;
       if (lines.length === 0) {
@@ -227,10 +235,14 @@ await loadTrackers();
         note.id = placeId(number);
         return { at, line: shows[at], note };
       });
-      const folds = foldsOf(lines, path).filter(({ from, to }) => !noted.some(({ at }) => at >= from && at < to));
+      const folds = (outline.length > 0 ? outline : foldsOf(lines, path))
+        .filter(({ from, to }) => !noted.some(({ at }) => at >= from && at < to));
       // The last one first: the places of the others stay right.
-      for (const { from, to, what } of folds.reverse()) {
-        const unfold = el("button", `${what}: ${to - from} lines`, "fold");
+      for (const { from, to, what, test: name } of folds.reverse()) {
+        const kept = name && guardOf(path, name);
+        const unfold = el("button", [visible(what), el("small", `${to - from} lines`),
+          kept && el("small", "passes without the fix too")], name ? "fold test" : "fold");
+        if (kept) unfold.title = kept.why;
         unfold.type = "button";
         const hidden = shows.splice(from, to - from, unfold);
         unfold.addEventListener("click", () => unfold.replaceWith(...hidden));
@@ -239,7 +251,9 @@ await loadTrackers();
       for (const { line, note } of noted) line.before(note);
     };
     node.addEventListener("toggle", drawLines);
-    node.open = !test || places().some((place) => place.path === path);
+    // What changes in an existing test is what can hide a mistake.
+    const isNew = /^@@ -0,0 /.test(lines[0] ?? "");
+    node.open = !test || outline.length > 0 || !isNew || places().some((place) => place.path === path);
     drawLines();
     return node;
   }

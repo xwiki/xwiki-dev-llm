@@ -157,6 +157,9 @@ pre .hunk { background: var(--zone); color: var(--soft); }
 pre .fold { display: block; width: 100%; margin: 0; padding: 2px 10px; border: 0; border-radius: 0; text-align: left;
   font: inherit; font-size: 13px; background: var(--zone); color: var(--soft); }
 pre .fold:hover { color: var(--main); }
+pre .fold small { margin-left: 12px; font-size: 12px; color: var(--soft); }
+/* A new test, told by its name. */
+pre .test { font: 14px/1.6 system-ui, sans-serif; color: inherit; background: var(--add); }
 /* Where the reviewer says to look, and what to check there: on its line, and in a list above. */
 pre .place { width: auto; padding: 6px 12px; font: 600 14px/1.4 system-ui, sans-serif; white-space: normal;
   border-left: 4px solid var(--main); background: var(--zone); }
