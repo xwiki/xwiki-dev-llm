@@ -533,8 +533,10 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   const { stdout: left } = await execIn(name, 'tail -n +2 "$HOME/left-out" 2>/dev/null || true', {}, runner);
   const unrun = left.toString().split("\n").filter(Boolean)
     .map((line) => line.replace(".java", "").replaceAll("/", "."));
-  if (unrun.length > 0) checks.push(`Not run, as they fail in a sandbox without any change: ${unrun.join(", ")}.${
-    unit.unmeasured.length > 0 ? ` Coverage not checked without them: ${unit.unmeasured.join(", ")}.` : ""}`);
+  if (unrun.length > 0) checks.push(`Not run, as they fail in a sandbox without any change: ${unrun.join(", ")}.`);
+  if (unit.unmeasured.length > 0) {
+    checks.push(`Coverage not checked, as it is too low there without any change: ${unit.unmeasured.join(", ")}.`);
+  }
 
   if (testModules.length > 0) {
     say("Verify: quality checks of the functional tests…");

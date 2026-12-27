@@ -169,7 +169,7 @@ test("a red functional test is tried twice, and the second result is told apart"
   testModules = [];
   leftOut = "a/HTTPTest.java#proxy\n";
   output = "Unmeasured: Link Checker\n[WARNING] Rule violated for bundle Link Checker: 0.6, not 0.7\n";
-  assert.match((await play(green)).checks[1], /Coverage not checked without them: Link Checker\.$/);
+  assert.match((await play(green)).checks[2], /^Coverage not checked, as it is too low there .*: Link Checker\.$/);
   // Another module must keep its coverage, whatever a test prints.
   output += "Unmeasured: Core\n[WARNING] Rule violated for bundle Core: 0.8, not 0.9\n";
   assert.equal((await play(green)).problem, "Too little is covered by tests:\nCore: 0.8, not 0.9");

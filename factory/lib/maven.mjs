@@ -45,9 +45,9 @@ export const isOf = (test, result) => result.class === test.class && (isScriptTe
 export const named = ({ class: name, method }) => `${name}#${method}`;
 
 /**
- * Reads what JaCoCo said when it does not stop the build, which is where tests are left out: `uncovered` are the
- * modules with too little coverage, each with what it said, without the `unmeasured` ones, which lack it without any
- * change.
+ * Reads what JaCoCo said: `uncovered` are the modules with too little coverage, each with what it said, without the
+ * `unmeasured` ones, which lack it without any change. It does not stop a build where tests are left out, or where
+ * there are such modules.
  */
 export function readCoverage(output) {
   // Only what comes before Maven's own output: a test can print anything.
@@ -97,7 +97,7 @@ export async function maven(name, folder, args, reports, runner) {
     # Those of an earlier build are still in the modules that this one leaves alone.
     find . -path "*/target/$2-reports/TEST-*.xml" -delete
     shift 2
-    if [ -s "$HOME/left-out" ]; then
+    if [ -s "$HOME/left-out" ] || [ -s "$HOME/unmeasured" ]; then
       sed 's/^/Unmeasured: /' "$HOME/unmeasured" 2>/dev/null
       set -- "$@" -Djacoco.haltOnFailure=false
     fi
