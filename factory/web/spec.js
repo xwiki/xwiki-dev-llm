@@ -1,5 +1,6 @@
 // The page where a spec is made: what the operator wants, the questions of Claude, then the spec and its issues.
-import { trackerOf } from "./trackers.js";
+import { offerPlaces } from "./places.js";
+import { syntaxOf, trackerOf } from "./trackers.js";
 
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
@@ -16,7 +17,7 @@ export const withRecommended = (choices) => choices.map((one) =>
  * Draws the page in `root`. `render(markdown)` makes the nodes of a text, `figures(files, addressOf)` those of files,
  * and `ask(name, body)` sends what the operator wants.
  */
-export function drawSpecs(root, { projects, problem, tokens, specs }, { el, render, figures, ask }) {
+export function drawSpecs(root, { places, problem, tokens, specs }, { el, render, figures, ask }) {
   // Drawn again while Claude works: what the operator opened, chose or wrote stays.
   const nodes = (selector) => [...root.querySelectorAll(selector)];
   const seen = new Map(nodes("details").map(({ id, open }) => [id, open]));
@@ -85,7 +86,7 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
       });
       const [label, words] = field("input", `${id} text`, "In your words");
       const node = el("fieldset", [el("legend", `${i + 1}. ${question.title}`), ...render(question.text),
-        el("div", cards, "options"), el("p", `Why the first one: ${question.why}`, "why"),
+        el("div", cards, "options"), question.why ? el("p", `Why the first one: ${question.why}`, "why") : "",
         fold(`${id} more`, "Answer something else, or add a remark", [label, words])]);
       return { node, read: () => {
         const option = radios.findIndex(({ checked }) => checked);
@@ -109,10 +110,10 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
     const needs = after.length > 0 ? `, after ${after.join(" and ")}` : "";
     if (created) return { node: el("p", [`${number}. `, link(created), ` ${title}${needs}`]) };
     const [titleLabel, name] = field("input", `${id} title`, `The title of this ${type}`, { value: title });
-    const [textLabel, text] = field("textarea", `${id} text`, `Its description, in ${trackerOf(key).syntax}`,
+    const [textLabel, text] = field("textarea", `${id} text`, `Its description, in ${syntaxOf(key)}`,
       { value: description, rows: 12 });
     const read = () => ({ number, title: name.value, description: text.value });
-    const can = !tokens[key] && !security;
+    const can = key && !tokens[key] && !security;
     const create = (more) => ask("spec-create", { started, issues: [read()], ...more });
     return { read: can && read, node: fold(id, `${number}. ${title}${needs}`, [titleLabel, name, textLabel, text,
       security && el("p", "It may tell of a vulnerability: create it yourself, as a restricted issue."),
@@ -122,7 +123,7 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
 
   /** The spec once written, its issues, and how to change it. */
   function result(spec) {
-    const { key, started, rounds, unlinked = [] } = spec;
+    const { key, repository, started, rounds, unlinked = [] } = spec;
     const at = rounds.length - 1;
     const { answer, files } = rounds[at];
     // The spec names what was drawn for it in any round.
@@ -142,6 +143,8 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
       ...unlinked.map((text) => el("p", text)),
       tokens[key] && issues.length > 0 && el("p", `The factory cannot create them, as ${tokens[key]} is not set where `
         + "you started it."),
+      !key && issues.length > 0 && el("p", `${repository} has no project in XWiki's trackers: create them where its `
+        + "issues are."),
       left.length > 1 && row(button(`Create ${left.length === issues.length ? "all of them" : "the others"}`, () =>
         ask("spec-create", { started, issues: left.map(({ read }) => read()) }))),
       noteLabel, note, row(button("Send", () => ask("spec-answer", { started, note: note.value }))),
@@ -166,13 +169,15 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
   }
 
   function draw(spec, i) {
-    const { started, key, idea, rounds, costUsd, stopped, thinking, waits } = spec;
+    const { started, key, repository, idea, rounds, costUsd, stopped, thinking, waits } = spec;
     const last = rounds.at(-1)?.answer;
     let state;
     let body;
     if (thinking) {
       state = "Claude is at work";
-      body = [el("p", `Claude ${last ? "goes on with your answers" : "reads the code and looks for what to ask you"}. `
+      const starts = repository || key ? "reads the code and looks for what to ask you"
+        : "finds the repository it belongs to, then reads its code";
+      body = [el("p", `Claude ${last ? "goes on with your answers" : starts}. `
         + "It takes some minutes, and you get a notification.", "lead")];
     } else if (!waits) {
       state = "stopped";
@@ -180,12 +185,13 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
         row(button("Go on", () => ask("spec-again", { started }), true))];
     } else if (last.questions.length > 0) {
       state = plural(last.questions.length, "question");
-      body = questions(spec);
+      body = [stopped && el("p", stopped), ...questions(spec)];
     } else {
       state = "written";
       body = result(spec);
     }
-    const node = fold(started, `${last?.title ?? idea.split("\n")[0].slice(0, 80)} (${key}): ${state}`, [
+    const node = fold(started, `${last?.title ?? idea.split("\n")[0].slice(0, 80)}${
+      repository || key ? ` (${repository?.split("/")[1] ?? key})` : ""}: ${state}`, [
       ...last ? render(last.understood) : [], settled(spec), ...body,
       row(el("small", `$${costUsd.toFixed(2)} spent`),
         !thinking && button("Take it off this page", () => ask("spec-close", { started }))),
@@ -195,26 +201,20 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
   }
 
   const [ideaLabel, idea] = field("textarea", "spec-idea", "What do you want, and for whom?", { rows: 5 });
-  const keyLabel = el("label", "For");
-  const key = el("select", projects.map((one) => {
-    const option = el("option", one);
-    option.value = one;
-    return option;
-  }));
-  key.id = "spec-key";
-  keyLabel.htmlFor = key.id;
-  if (written.get(key.id)) key.value = written.get(key.id);
+  const [whereLabel, where] = field("input", "spec-where",
+    "In which repository? Leave it empty to have Claude find it.");
+  const known = offerPlaces(where, places, el);
   const start = button("Start", () => {
     const words = idea.value;
     // It stays when there is nothing to start with.
     if (words.trim()) idea.value = "";
-    return ask("spec-start", { key: key.value, idea: words });
+    return ask("spec-start", { where: where.value, idea: words });
   }, true);
   const alert = problem && el("p", problem);
   if (alert) alert.setAttribute("role", "alert");
   root.replaceChildren(...[
     el("p", "For something that has no issue yet. Claude reads the code, then asks you what only you can decide, with "
       + "what it recommends. In the end you get a spec, and the issues that make it, ready to create."),
-    fold("spec-new", "A new spec", [ideaLabel, idea, row(keyLabel, key, start)], specs.length === 0),
+    fold("spec-new", "A new spec", [ideaLabel, idea, whereLabel, where, known, row(start)], specs.length === 0),
     alert, ...specs.map(draw)].filter(Boolean));
 }

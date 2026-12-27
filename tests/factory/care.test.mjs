@@ -30,7 +30,8 @@ function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = t
       mkdirSync(folder);
       return "url";
     },
-    findRepository: async (key, { repositories }) => repositories[key],
+    findTarget: async (where) => where === "BLOG" ? { key: "BLOG", repository: "x/application-blog" }
+      : { key: "", repository: where },
     readyTemplate: async (repository) => assert.equal(repository, config.repositories.BLOG),
     commitOf: async () => "c1",
     readProject: async () => ({ versions: ["1.0"], components: [] }),
@@ -59,7 +60,7 @@ function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = t
     alreadyReported: async (project, { title }) => `${project} has ${title} already`,
   };
 }
-const go = (outside, kind = "tests") => careRun({ root, config, key: "BLOG", kind }, outside);
+const go = (outside, kind = "tests") => careRun({ root, config, where: "BLOG", kind }, outside);
 
 test("what a session finds is checked by another one, and both are kept", async () => {
   const outside = world([found(finding("One"), finding("Two")), checked("confirmed", "refuted")]);
@@ -78,7 +79,24 @@ test("what a session finds is checked by another one, and both are kept", async 
 
 test("a repository too big to be built whole is not searched", async () => {
   const large = { ...config, large: { [config.repositories.BLOG]: {} } };
-  await assert.rejects(careRun({ root, config: large, key: "BLOG", kind: "tests" }, world([])), /too big/);
+  const go = (more, outside = world([])) => careRun({ root, config: large, where: "BLOG", kind: "tests", ...more },
+    outside);
+  await assert.rejects(go(), /too big.*say in which part/);
+  await assert.rejects(go({ only: "the editor", kind: "ui" }), /too big to build/);
+  const outside = world([found()]);
+  assert.equal((await go({ only: " the editor " }, outside)).part, "the editor");
+  assert.match(outside.seen.asked[0].prompt, /"only": "the editor"/);
+});
+
+test("a repository without a project in the trackers can be searched, and gets no issue from the factory", async () => {
+  const outside = world([found(finding("One", { issue: { ...finding("One").issue, affects: [] } })),
+    checked("confirmed")]);
+  const care = await careRun({ root, config, where: "x/tool", kind: "tests" }, outside);
+  assert.deepEqual([care.repository, care.key, care.stopped, care.findings[0].reported], ["x/tool", "", undefined,
+    undefined]);
+  assert.doesNotMatch(outside.seen.asked[0].prompt, /"project"|Known already/);
+  await assert.rejects(fileFinding(root, { started: care.started, number: 1 }, outside), /no project/);
+  await assert.rejects(careRun({ root, config, where: " ", kind: "tests" }, outside), /where to look/);
 });
 
 test("the issue has the texts as the second session corrected them", async () => {
@@ -163,7 +181,7 @@ test("the page starts a search, shows what it found with its picture, and sends 
   const post = (name, body) => fetch(`${pages.url}${name}`, { method: "POST", body: JSON.stringify(body),
     headers: { Origin: new URL(pages.url).origin } });
   try {
-    assert.equal((await post("care-start", { key: "BLOG", kind: "ui" })).status, 204);
+    assert.equal((await post("care-start", { where: "BLOG", kind: "ui" })).status, 204);
     await ended;
     const { done: [{ started }] } = await (await fetch(`${pages.url}care`)).json();
     const picture = await fetch(`${pages.url}care-picture?of=${encodeURIComponent(started)}&file=cut.png`);

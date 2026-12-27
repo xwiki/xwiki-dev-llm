@@ -29,7 +29,7 @@ import {
 import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
-import { findRepository, foundRepositories } from "./projects.mjs";
+import { findRepository, findTarget, foundRepositories, listRepositories } from "./projects.mjs";
 import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { isFunctional, isTest } from "./paths.mjs";
 import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
@@ -128,7 +128,10 @@ async function git(...args) {
 
 /** Puts the tip of `repository`'s main branch in `target`, unless the run already has it, and resolves to its URL. */
 export async function checkout(repository, target) {
-  const clone = join(factoryRoot(), "repositories", repository.split("/")[1]);
+  const [owner, name] = repository.split("/");
+  // Two owners can have a repository of the same name.
+  const clone = join(factoryRoot(), "repositories", /^xwiki(-contrib)?$/.test(owner) && name !== ".github" ? name
+    : `${owner}--${name}`);
   const url = `https://github.com/${repository}.git`;
   if (!existsSync(target)) {
     if (!existsSync(clone)) {
@@ -211,7 +214,8 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 export const world = {
   now: Date.now, root: factoryRoot(), readConfig, allowAlways, ...trackers, openPullRequests, prepare,
   checkout: inClone(checkout),
-  readyTemplate, findRepository, foundRepositories, alreadyReported, loadTrackers: () => loadTrackers(factoryRoot()),
+  readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported,
+  loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,

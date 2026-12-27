@@ -3,8 +3,8 @@
 // created before the operator says so.
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { NEW_ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
-import { askSession } from "./learn.mjs";
+import { NEW_ISSUE, NO_PROJECT, problemWithNewIssues } from "./issue-fields.mjs";
+import { FACTORY, askSession } from "./learn.mjs";
 import { HOW_TO_SHOW, earlierFiles, folderOf, keepFiles, served } from "./made.mjs";
 import { checkKey, withLock } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
@@ -31,6 +31,10 @@ export const SPEC_ANSWER = object({
   issues: list(object({ ...NEW_ISSUE.properties, key: upTo(40), security: { type: "boolean" },
     after: { type: "array", items: { type: "integer" } } }), 15),
 });
+
+/** Where to work, for a spec that names no repository: the one that fits best first. */
+const WHERE_ANSWER = object({ sure: { type: "boolean" },
+  repositories: list(object({ name: upTo(120), why: brief }), 4) });
 
 const started = /^\d{4}-\d\d-\d\dT[\d-]+Z$/;
 const nameOf = (at) => String(at).replace(/[:.]/g, "-");
@@ -75,12 +79,16 @@ export async function readSpecs(root) {
     .sort((one, other) => Date.parse(other.started) - Date.parse(one.started));
 }
 
-/** Keeps a new spec about `idea`, for the extension of the project `key`. Resolves to when it started, its name. */
-export async function newSpec({ root, config, key, idea }, outside) {
+/**
+ * Keeps a new spec about `idea`, for the repository that `where` names, as findTarget() reads it, or for the one that
+ * Claude finds when it is empty. Resolves to when it started, its name.
+ */
+export async function newSpec({ root, config, where, idea }, outside) {
   const what = String(idea ?? "").trim();
   if (!what) throw new Error("Say first what you want.");
-  await outside.findRepository(key, config, root);
-  const spec = { started: new Date(outside.now()).toISOString(), key, idea: what, costUsd: 0, rounds: [], created: [] };
+  const target = String(where ?? "").trim() ? await outside.findTarget(where, { config, root }) : {};
+  const spec = { started: new Date(outside.now()).toISOString(), ...target, idea: what, costUsd: 0,
+    rounds: [], created: [] };
   await mkdir(folderFor(root, spec.started), { recursive: true });
   await save(root, spec);
   return spec.started;
@@ -122,7 +130,7 @@ function saidOf({ answer: { questions }, replies: { choices, note } }) {
 
 /** What the session is told: all of it the first time, or when it could not be kept, then only what is new. */
 async function promptOf(spec, { project, issues, resumed }) {
-  const { key, idea, rounds } = spec;
+  const { key, repository, idea, rounds } = spec;
   const last = rounds.at(-1);
   if (resumed) {
     return [`The operator answers, in their own words:\n\n${saidOf(last)}`,
@@ -134,9 +142,49 @@ async function promptOf(spec, { project, issues, resumed }) {
   const before = last && { decided: last.answer.decided, later: last.answer.later, outOfScope: last.answer.outOfScope,
     spec: text, issues: cut, created: spec.created };
   return [await trackerRules(key), await stageRules("spec"), "\n", HOW_TO_SHOW, "\n\n",
-    asData({ project: { key, ...project }, openIssues: issues, ...before && { before } }),
+    asData({ repository, project: key ? { key, ...project } : undefined, openIssues: issues, ...before && { before } }),
     `\nWhat the operator wants, in their own words:\n\n${idea}`,
     last ? `\n\nThey were asked questions before, and answered the last ones so:\n\n${saidOf(last)}` : ""].join("");
+}
+
+/**
+ * Finds the repository of a spec that names none. Resolves to it as findTarget() does, or to undefined after it asked
+ * the operator, as a round with one question.
+ */
+async function findWhere(spec, { root, config, record, checkout }, outside) {
+  const asked = spec.rounds.at(-1);
+  if (asked) {
+    const { choices: [{ option, text }], note } = asked.replies;
+    try {
+      return await outside.findTarget(asked.answer.questions[0].options[option]?.name || text || note,
+        { config, root });
+    } catch (error) {
+      // The question is asked again, with what is wrong.
+      delete asked.replies;
+      throw error;
+    }
+  }
+  const all = await outside.listRepositories(root);
+  // This session only reads a list. A sandbox needs some code: that of the factory is always there.
+  const url = await outside.checkout(FACTORY, checkout);
+  const { answer: { sure, repositories } } = await askSession({ costs: spec, folder: record.path(), file: "where",
+    checkout, url, hide: [], tools: ["Bash", "Read", "WebSearch"], schema: WHERE_ANSWER, limits: config.spec,
+    name: `factory-where-${nameOf(spec.started).toLowerCase()}`,
+    prompt: [await stageRules("where"), "\n", asData({ repositories: all }),
+      `\nWhat the operator wants, in their own words:\n\n${spec.idea}`].join(""),
+    problemWith: ({ sure: certain, repositories: found }) => {
+      const wrong = found.find(({ name }) => !all.some((one) => one.name === name));
+      if (wrong) return `This is not in \`repositories\`: ${oneLine(wrong.name)}`;
+      return found.length < (certain ? 1 : 2) ? "Name one repository when you are sure, and two at least otherwise."
+        : undefined;
+    } }, outside);
+  await rm(checkout, { recursive: true, force: true });
+  if (sure) return outside.findTarget(repositories[0].name, { config, root });
+  spec.rounds.push({ files: [], left: [], answer: { title: spec.idea.split("\n")[0].slice(0, 80), understood: "", decided: [],
+    later: [], outOfScope: [], spec: "", issues: [], questions: [{ title: "In which repository?",
+      text: "It could go in several. You can also write another one.", why: "",
+      options: repositories.map(({ name, why }) => ({ name, text: why, file: "" })) }] } });
+  return undefined;
 }
 
 /**
@@ -144,15 +192,23 @@ async function promptOf(spec, { project, issues, resumed }) {
  * the spec.
  */
 export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(root, at, async (spec) => {
-  const { key, rounds } = spec;
+  const { rounds } = spec;
   const record = recordOf(root, at);
   const limits = config.spec;
   if (!isClaudes(spec)) return spec;
   delete spec.stopped;
   const checkout = record.path("checkout");
   try {
-    const repository = await outside.findRepository(key, config, root);
-    const [project, issues, archive] = await Promise.all([outside.readProject(key), outside.openTitles(key),
+    if (!spec.repository) {
+      // The specs of an older version only have the key.
+      const found = spec.key ? await outside.findTarget(spec.key, { config, root })
+        : await findWhere(spec, { root, config, record, checkout }, outside);
+      if (!found) return spec;
+      Object.assign(spec, found);
+    }
+    const { key, repository } = spec;
+    const [project, issues, archive] = await Promise.all([key ? outside.readProject(key) : NO_PROJECT,
+      key ? outside.openTitles(key) : [],
       spec.session && readFile(record.path(SESSION)).catch(() => undefined)]);
     const resumed = archive && spec.session;
     const earlier = await earlierFiles(record, "spec", rounds);
@@ -216,6 +272,7 @@ export const answerSpec = (root, { started: at, choices = [], note }) => withSpe
 export const createFromSpec = (root, { started: at, issues }, outside) => withSpec(root, at, async (spec) => {
   const last = spec.rounds.at(-1);
   if (!last?.answer.spec || last.replies) throw new Error("The spec is not written yet.");
+  if (!spec.key) throw new Error(`${spec.repository} has no project in XWiki's trackers: create them yourself.`);
   if (!outside.canCorrect(spec.key)) {
     throw new Error(`${trackerOf(spec.key).token} is not set where you started the factory.`);
   }

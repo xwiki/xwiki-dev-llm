@@ -55,8 +55,11 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
 #waiting > section > ul > li, #waiting details > ul > li { margin-bottom: 14px; }
 #waiting small { color: var(--soft); font-size: 14px; white-space: nowrap; }
 #waiting button { margin-bottom: 16px; }
-#care form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 20px; }
+#care form { display: grid; grid-template-columns: max-content minmax(0, 34em); gap: 10px; align-items: center;
+  margin: 0 0 20px; }
 #care form label { margin: 0; }
+#care form input, #care form select { width: 100%; }
+#care form button { grid-column: 2; justify-self: start; }
 #care input[id^="title-"] { width: 100%; }
 #care img { display: block; max-width: 100%; }
 #care .actions { margin: 12px 0; }

@@ -4,7 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { findRepository, projectIn, searchRepositories } from "../../factory/lib/projects.mjs";
+import {
+  findRepository, findTarget, listRepositories, projectIn, searchRepositories,
+} from "../../factory/lib/projects.mjs";
 import { checkReady, describeReady } from "../../factory/lib/ready.mjs";
 import { chooseJava, firstTest, testsOf } from "../../factory/lib/template.mjs";
 
@@ -98,6 +100,44 @@ test("the Java of a project is the one its pom.xml asks for, or that of its XWik
     assert.match(choose({ "xwiki.java.version": "21" }), /has no Java 21/);
   } finally {
     rmSync(home, { recursive: true });
+  }
+});
+
+test("a repository is named by its name, its address or an issue, and its pom.xml tells its project", async () => {
+  const root = mkdtempSync(join(tmpdir(), "factory-target-"));
+  const repos = { "xwiki-contrib/figure": {}, "xwiki/tool": {}, "xwiki-contrib/gone": { archived: true },
+    "xwiki/hidden": { private: true }, "someone/figure": {} };
+  let lists = 0;
+  const runner = async (_, args) => {
+    const owner = /^orgs\/([^/]+)/.exec(args[1])?.[1];
+    if (owner) lists += 1;
+    const [, name, file] = /^repos\/([^/]+\/[^/]+)(\/contents)?/.exec(args[1]) ?? [];
+    const one = (full) => ({ full_name: full, description: "About it", private: false, ...repos[full] });
+    let answer = owner ? [Object.keys(repos).filter((full) => full.startsWith(`${owner}/`)).map(one)] : repos[name]
+      && one(name);
+    const pom = name === "xwiki-contrib/figure" && { content: Buffer.from(JIRA_ID).toString("base64") };
+    if (file) answer = pom;
+    return answer ? { code: 0, stdout: Buffer.from(JSON.stringify(answer)), stderr: "" }
+      : { code: 1, stdout: Buffer.alloc(0), stderr: "gh: Not Found (HTTP 404)" };
+  };
+  const target = (text) => findTarget(text, { config: { repositories: { TOOL: "xwiki/tool" } }, root, runner,
+    find: async (key) => `found/${key}`, list: () => listRepositories(root, { runner }) });
+  try {
+    const figure = await target("Figure");
+    assert.equal(figure.repository, "xwiki-contrib/figure");
+    assert.match(figure.key, /^[A-Z]+$/);
+    assert.deepEqual(await target("https://github.com/xwiki-contrib/figure/tree/master/src"), figure);
+    await assert.rejects(target("a: b"), /address on GitHub/);
+    assert.deepEqual(await target("xwiki/tool"), { repository: "xwiki/tool", key: "TOOL" });
+    assert.deepEqual(await target("someone/figure"), { repository: "someone/figure", key: "" });
+    assert.deepEqual(await target("XFIGURE-3"), { repository: "found/XFIGURE-3", key: "XFIGURE" });
+    await assert.rejects(target("gone"), /no public repository named "gone"/);
+    await assert.rejects(target("xwiki/hidden"), /is private/);
+    await assert.rejects(target("xwiki/none"), /has no repository xwiki\/none/);
+    // Read once a day, for both owners.
+    assert.equal(lists, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
