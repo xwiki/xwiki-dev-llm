@@ -1,5 +1,4 @@
 // The operator's discussion of a fix with the session that wrote it, before they decide.
-import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { FIX_ANSWER } from "./fix.mjs";
 import { NEW_ISSUE } from "./issue-fields.mjs";
@@ -7,7 +6,7 @@ import { HOW_TO_REPLY } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
 import { oneLine } from "./terminal.mjs";
-import { REPLY, brief, stageRules } from "./writing.mjs";
+import { REPLY, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
 
 const TALK_ANSWER = {
@@ -36,8 +35,6 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
   const parts = [];
   if (since) {
     parts.push(await stageRules("discuss"), HOW_TO_REPLY);
-    // What it holds cannot close the block: it cannot know the marker.
-    const marker = `DATA-${randomUUID()}`;
     const { reviewer, checks, project, seen } = since;
     const old = (reviewer?.findings ?? []).filter(({ severity }) => severity === "existing");
     const facts = { checks, reviewerFindings: findingsText(openFindings(reviewer?.findings)),
@@ -45,7 +42,7 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
       inXWiki: seen && { wrongWithTheFix: seen.wrong, wrongBeforeTheFix: seen.old, notThere: seen.notThere,
         triedByHand: seen.tried?.checks },
       reviewerChecked: reviewer?.covered, project, ...known };
-    parts.push(`${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}`);
+    parts.push(asData(facts).trimEnd());
     if (known) parts.push("You did not write this fix yourself: what its author said of it is in the data.");
     if (known && said.length > 0) {
       parts.push(`The discussion so far:\n\n${said.map(({ by, text }) => `${by}: ${text}`).join("\n\n")}`);

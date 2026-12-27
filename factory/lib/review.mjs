@@ -3,10 +3,10 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { diffTrees, withIndex } from "./patches.mjs";
 import { isReleased } from "./paths.mjs";
 import { countTime, factoryRoot } from "./record.mjs";
 import { itemsPrompt } from "./respond.mjs";
@@ -27,27 +27,15 @@ const NOT_REVIEWED = [".idea", ".vscode", ".settings", "target", "node_modules"]
  * The difference between the fix and the files of the copy, once the operator worked on it. Resolves to `{ patch,
  * edits }`: from the base commit to the copy, and from the fix to the copy, which is empty when nothing changed.
  */
-export async function readEdits(folder, fix, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-review-"));
-  try {
-    // An index of its own: whatever the operator's editor did to the copy's index does not count.
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    const tree = async () => (await git(folder, ["write-tree"], { env }, runner)).toString().trim();
-    const diff = (from, to) => git(folder, ["diff-tree", "-r", "--patch", "--binary", "--no-renames", "--no-ext-diff",
-      "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", from, to], {}, runner);
-    await git(folder, ["read-tree", "HEAD"], { env }, runner);
-    if (fix.length > 0) {
-      await git(folder, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: fix }, runner);
-    }
-    const fixed = await tree();
-    await git(folder, ["add", "--all", "--", ".", ...NOT_REVIEWED.map((path) => `:(exclude,glob)${path}`)],
-      { env }, runner);
-    const now = await tree();
-    return { patch: await diff("HEAD", now), edits: await diff(fixed, now) };
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-}
+export const readEdits = (folder, fix, runner = run) =>
+  // Whatever the operator's editor did to the copy's index does not count.
+  withIndex(folder, async (index) => {
+    await index.put("HEAD", fix.length > 0 ? fix : undefined);
+    const fixed = await index.tree();
+    await index.git(["add", "--all", "--", ".", ...NOT_REVIEWED.map((path) => `:(exclude,glob)${path}`)]);
+    const now = await index.tree();
+    return { patch: await diffTrees(folder, "HEAD", now, runner), edits: await diffTrees(folder, fixed, now, runner) };
+  }, runner);
 
 /**
  * Makes `folder` a copy of the code of `checkout` with `fix` applied. One that is already there is used again, so
@@ -180,39 +168,6 @@ export function openEditor(command, folder) {
 /** Whether the fix changed a test that proves the bug, which must then be proven again. */
 export const proofChanged = (changes, proof) => proof.some(({ path, id }) =>
   !isReleased(path) && changes.find((change) => change.path === path)?.id !== id);
-
-/** What changed between two patches of the commit `base`, as text. */
-export async function comparePatches(checkout, base, before, after, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-index-"));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    const trees = [];
-    for (const patch of [before, after]) {
-      await git(checkout, ["read-tree", base], { env }, runner);
-      await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
-      trees.push((await git(checkout, ["write-tree"], { env }, runner)).toString().trim());
-    }
-    const options = ["-r", "--patch", "--no-ext-diff", "--no-textconv", "--no-color"];
-    return (await git(checkout, ["diff-tree", ...options, ...trees], {}, runner)).toString();
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-}
-
-/** The part of `patch` that concerns `paths`. */
-export async function limitPatch(checkout, base, patch, paths, runner = run) {
-  const temporary = await mkdtemp(join(tmpdir(), "factory-index-"));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, "index") };
-    await git(checkout, ["read-tree", base], { env }, runner);
-    await git(checkout, ["apply", "--cached", "--whitespace=nowarn", "-"], { env, input: patch }, runner);
-    return await git(checkout, ["diff-index", "--cached", "--patch", "--binary", "--no-renames", "--no-ext-diff",
-      "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", base, "--",
-      ...paths.map((path) => `:(literal)${path}`)], { env }, runner);
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-}
 
 /** The button that creates the issue that the discussion prepared. `stages/discuss.md` tells Claude to name it. */
 export const CREATE_ISSUE = "create the new issue, after you check its text";

@@ -7,20 +7,17 @@ import { backlogErrors } from "../../scripts/kb-sources.mjs";
 import { quiet } from "./publish.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
+import { object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { issueUrl } from "./trackers.mjs";
 
 export const BACKLOG = "eval/backlog.json";
 const KB_FILE = /^kb\/[a-z]+\/[a-z0-9-]+\.md$/;
 
-const text = (maxLength) => ({ type: "string", maxLength });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
-
-export const KNOWLEDGE_ANSWER = object({ outcome: { type: "string", enum: ["done", "blocked"] }, problem: text(800),
-  title: text(100), fact: text(900), sources: { type: "array", maxItems: 3, items: object({ url: text(300),
-    version: text(20), sections: { type: "array", items: text(150), maxItems: 5 } }) },
-  target: text(100), probe: text(400), note: text(500) });
+export const KNOWLEDGE_ANSWER = object({ outcome: { type: "string", enum: ["done", "blocked"] }, problem: upTo(800),
+  title: upTo(100), fact: upTo(900), sources: { type: "array", maxItems: 3, items: object({ url: upTo(300),
+    version: upTo(20), sections: { type: "array", items: upTo(150), maxItems: 5 } }) },
+  target: upTo(100), probe: upTo(400), note: upTo(500) });
 
 /** `entries` with the fact of `answer`, after the last ones that wait for the same file of the knowledge base. */
 export function withFact(entries, { fact, sources, target, probe, note }) {

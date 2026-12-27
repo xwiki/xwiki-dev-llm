@@ -1,21 +1,18 @@
 // The Triage stage: what is known about an issue before any session, what the session is asked, and the verdict.
 // Whatever a script can check is decided here, not by the session.
-import { randomUUID } from "node:crypto";
 import { CLOSING, ISSUE_FIELDS, RESOLVE } from "./issue-fields.mjs";
 import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
-import { BACKGROUND, PICTURE, REPLY, brief, stageRules } from "./writing.mjs";
+import { NEEDS_ACCESS, object, text } from "./schema.mjs";
+import { BACKGROUND, PICTURE, REPLY, asData, brief, stageRules } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
 const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "assignee", "priority", "versions",
   "components", "labels", "security", "comment", "issuelinks", "fixVersions",
   CLOSING.documentation.id, CLOSING.releaseNotes.id];
 
-const text = { type: "string" };
 const yesNo = { type: "boolean" };
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 export const TRIAGE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
@@ -37,7 +34,7 @@ export const TRIAGE_ANSWER = object({
   closing: RESOLVE,
   // To what the operator said of an earlier answer.
   reply: REPLY,
-  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+  needsAccess: NEEDS_ACCESS,
 });
 
 /** Reads the issue without logging in, so a restricted issue is simply not found. */
@@ -143,9 +140,7 @@ export function triageDetails({ stillApplies, agreement, failingCheck, tier }, f
  */
 export async function triagePrompt(issue, project, mentionedIn = [], operator = "") {
   const rules = await stageRules("triage");
-  // The issue cannot close its own block: it cannot know the marker.
-  const marker = `ISSUE-${randomUUID()}`;
-  return `${rules}\n${marker}\n${JSON.stringify({ issue, project, mentionedIn, operator }, null, 2)}\n${marker}\n`;
+  return `${rules}\n${asData({ issue, project, mentionedIn, operator })}`;
 }
 
 /**
@@ -154,8 +149,7 @@ export async function triagePrompt(issue, project, mentionedIn = [], operator = 
  * with the answer `known` and what was `said` before.
  */
 export function triageTalkPrompt({ message, issue, rules, known, said = [] }) {
-  const marker = `DATA-${randomUUID()}`;
-  const data = (what) => `${marker}\n${JSON.stringify(what, null, 2)}\n${marker}`;
+  const data = (what) => asData(what).trimEnd();
   return [
     rules,
     rules && `Another session gave this answer. Trust it, except for what the message below puts in doubt:\n\n${

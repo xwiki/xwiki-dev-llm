@@ -1,12 +1,7 @@
 // The Review stage: a session that did not write the fix looks for what is wrong with it.
-import { randomUUID } from "node:crypto";
+import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine, plain } from "./terminal.mjs";
-import { brief, stageRules } from "./writing.mjs";
-
-const text = { type: "string" };
-const list = (items) => ({ type: "array", items });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+import { asData, brief, stageRules } from "./writing.mjs";
 
 /** What a fix is checked for, as the operator reads it. */
 const DOMAINS = {
@@ -30,14 +25,12 @@ export const REVIEW_ANSWER = object({
     domain: { type: "string", enum: Object.keys(DOMAINS) },
     title: brief, path: text, line: { type: "integer", minimum: 1 }, detail: text,
   })),
-  needsAccess: list(object({ site: text, why: text })),
+  needsAccess: NEEDS_ACCESS,
 });
 
 export async function reviewerPrompt(data) {
   const rules = await stageRules("review");
-  // The issue cannot close its own block: it cannot know the marker.
-  const marker = `DATA-${randomUUID()}`;
-  return `${rules}\n${marker}\n${JSON.stringify(data, null, 2)}\n${marker}\n`;
+  return `${rules}\n${asData(data)}`;
 }
 
 /** What is missing in an answer: the operator must know why something was not checked, or how it was. */

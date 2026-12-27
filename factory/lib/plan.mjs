@@ -1,11 +1,6 @@
 // What makes a change high risk, and the plan that the operator approves before any code of such a change is written.
-import { randomUUID } from "node:crypto";
-import { BACKGROUND, PICTURE, brief, stageRules } from "./writing.mjs";
-
-const text = { type: "string" };
-const list = (items) => ({ type: "array", items });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
+import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
 
 /** What each kind of risk is, for the operator. */
 const KINDS = {
@@ -74,7 +69,7 @@ export const PLAN_ANSWER = object({
   tests: text,
   compatibility: text,
   alternatives: text,
-  needsAccess: list(object({ site: text, why: text })),
+  needsAccess: NEEDS_ACCESS,
 });
 
 export const planScreen = (answer) => ({
@@ -97,9 +92,7 @@ export const planDetails = (answer, risk) => [
 /** `asked` is what the operator said of the earlier plans, the last one at the end. */
 export async function planPrompt(data, asked = []) {
   const rules = await stageRules("plan");
-  // The issue cannot close its own block: it cannot know the marker.
-  const marker = `DATA-${randomUUID()}`;
   const said = asked.map((one) => `- ${one}`).join("\n");
   const wanted = said && `\nWhat the operator said of your earlier plans, to act on:\n\n${said}\n`;
-  return `${rules}${wanted}\n${marker}\n${JSON.stringify(data, null, 2)}\n${marker}\n`;
+  return `${rules}${wanted}\n${asData(data)}`;
 }

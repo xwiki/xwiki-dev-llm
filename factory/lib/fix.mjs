@@ -1,13 +1,8 @@
 // The Fix stage: what its session is asked, and how its answer is shown.
-import { randomUUID } from "node:crypto";
 import { TIER } from "./plan.mjs";
 import { reviewPrompt } from "./review.mjs";
-import { BACKGROUND, PICTURE, brief, stageRules } from "./writing.mjs";
-
-const text = { type: "string" };
-const list = (items) => ({ type: "array", items });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
+import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
 
 export const FIX_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked", "cannot"] },
@@ -28,7 +23,7 @@ export const FIX_ANSWER = object({
   affects: text,
   design: text,
   replies: list(object({ comment: brief, reply: brief })),
-  needsAccess: list(object({ site: text, why: text })),
+  needsAccess: NEEDS_ACCESS,
 });
 
 /** The evidence behind an answer, as `[title, text]` pairs. */
@@ -59,8 +54,6 @@ export const correctPrompt = (review) => "The fix goes back to you. Your files h
  */
 export async function fixPrompt(data, review, browser = "") {
   const rules = `${await stageRules("fix")}${browser && `\n${browser}`}`;
-  // The issue cannot close its own block: it cannot know the marker.
-  const marker = `DATA-${randomUUID()}`;
   const asked = review ? `\nThe review of the fix, to act on:\n\n${reviewPrompt(review)}\n` : "";
-  return `${rules}${asked}\n${marker}\n${JSON.stringify(data, null, 2)}\n${marker}\n`;
+  return `${rules}${asked}\n${asData(data)}`;
 }

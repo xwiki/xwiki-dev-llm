@@ -1,14 +1,10 @@
 // The Manual test stage: a session that has not seen the code uses XWiki with the fix, as its users do, and says what
 // is wrong. It works in the sandbox of the screenshots, once they are taken.
-import { randomUUID } from "node:crypto";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
+import { NEEDS_ACCESS, object } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
-import { brief, stageRules } from "./writing.mjs";
-
-const text = { type: "string" };
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+import { asData, brief, stageRules } from "./writing.mjs";
 
 export const TRY_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
@@ -20,15 +16,13 @@ export const TRY_ANSWER = object({
     what: brief, steps: { type: "string", maxLength: 800 },
     picture: { type: "string", pattern: "^(tried-[a-z0-9-]{1,30}\\.png)?$" } }) },
   notTried: { type: "array", maxItems: 5, items: brief },
-  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+  needsAccess: NEEDS_ACCESS,
 });
 
 /** What the session is asked: what the users get, and nothing about the code. `earlier` is what one before it did. */
 export async function tryPrompt({ issue, fix, sites, earlier }) {
   const { background, effect, watchOut } = fix;
-  const marker = `DATA-${randomUUID()}`;
-  return `${await stageRules("try")}\n${sites}\n\n${marker}\n${
-    JSON.stringify({ issue, fix: { background, effect, watchOut }, earlier }, null, 2)}\n${marker}\n`;
+  return `${await stageRules("try")}\n${sites}\n\n${asData({ issue, fix: { background, effect, watchOut }, earlier })}`;
 }
 
 /** Removes the code from the sandbox `name`, with what the session of the screenshots said of it. */

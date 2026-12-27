@@ -1,4 +1,5 @@
 // What is missing or wrong in the fields of an issue: which corrections are possible, and how they reach JIRA.
+import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { CREDIT } from "./writing.mjs";
 
@@ -35,11 +36,7 @@ const RELATIONS = {
 /** How an issue can be closed without a fix. */
 const RESOLUTIONS = ["Duplicate", "Solved By", "Cannot Reproduce", "Won't Fix", "Invalid"];
 
-const text = { type: "string" };
 const brief = { type: "string", maxLength: 160 };
-const list = (items) => ({ type: "array", items });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 /** An issue to create: its description is in JIRA's own syntax. */
 export const NEW_ISSUE = object({ type: { type: "string", enum: TYPES }, title: { type: "string", maxLength: 250 },
@@ -229,7 +226,7 @@ export const CLOSE_ANSWER = object({
   resolution: object({ value: { type: "string", enum: ["Fixed", ""] }, why: brief }),
   backports: list(object({ branch: text, why: brief })),
   notes: list(brief),
-  needsAccess: list(object({ site: text, why: text })),
+  needsAccess: NEEDS_ACCESS,
 });
 
 /** What is wrong with the answer of the Close stage, which JIRA could not take; undefined when nothing is. */

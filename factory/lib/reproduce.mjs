@@ -1,6 +1,5 @@
 // The Reproduce stage: a test that fails today because of the bug. The session writes it; this script decides
 // whether it counts, by running it in a sandbox where no session ever ran.
-import { randomUUID } from "node:crypto";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
 import { browserClasses, inBrowser, only } from "./modules.mjs";
 import { isPom, isReleased } from "./paths.mjs";
@@ -8,14 +7,11 @@ import { withDownloads } from "./offline.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { buildScripts, inScript, runScriptTests, tailOf } from "./script-tests.mjs";
 import { run } from "./sbx.mjs";
+import { NEEDS_ACCESS, object, text } from "./schema.mjs";
 import {
   functionalTestArgs, obstacleIn, problemWithBuild, problemWithGreen, testModulesArgs, weakened,
 } from "./verify.mjs";
-import { brief, stageRules } from "./writing.mjs";
-
-const text = { type: "string" };
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+import { asData, brief, stageRules } from "./writing.mjs";
 
 export const REPRODUCE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked", "not reproducible"] },
@@ -27,7 +23,7 @@ export const REPRODUCE_ANSWER = object({
   tests: { type: "array", items: object({ module: text, class: text, method: text }) },
   why: text,
   laterChanges: text,
-  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+  needsAccess: NEEDS_ACCESS,
 });
 
 const CLASS = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*(\$\w+)*$/;
@@ -253,7 +249,5 @@ export const browserRules = async (alone) => (await stageRules("browser", { alon
 /** `browser` is what browserRules() says, when only a test with a browser can show the bug. */
 export async function reproducePrompt(issue, triage, browser = "") {
   const rules = `${await stageRules("reproduce")}${browser && `\n${browser}`}`;
-  // The issue cannot close its own block: it cannot know the marker.
-  const marker = `DATA-${randomUUID()}`;
-  return `${rules}\n${marker}\n${JSON.stringify({ issue, triage }, null, 2)}\n${marker}\n`;
+  return `${rules}\n${asData({ issue, triage })}`;
 }

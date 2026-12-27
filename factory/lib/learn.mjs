@@ -1,7 +1,6 @@
 // The factory reviews its own runs: every few issues that ended, a session reads what they told the operator and what
 // went wrong, then another one checks what it found. After some of these reviews, it reviews its own code the same way,
 // so that its corrections do not make it grow or decay. Nothing is changed here: correct.mjs corrects what is found.
-import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +8,9 @@ import { notesOf } from "./notes.mjs";
 import { pullRequestsOf } from "./policy.mjs";
 import { allRuns, finished, withLock } from "./record.mjs";
 import { execIn, run } from "./sbx.mjs";
+import { object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
-import { stageRules } from "./writing.mjs";
+import { asData, stageRules } from "./writing.mjs";
 
 /** Whose code is reviewed: this plugin's, as every developer gets it. */
 export const FACTORY = "xwiki/xwiki-dev-llm";
@@ -22,35 +22,31 @@ const MAX_KNOWN = 30;
 const KEPT = ["issue.json", "lessons.md", "triage.md", "reproduce.md", "plan.md", "fix.md", "pull-request.md",
   "commit-message.txt", "fix.patch", "reproduce.patch", "shots"];
 
-const text = (maxLength) => ({ type: "string", maxLength });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
-
 /** What is looked for in the factory's own code, each in its turn. */
 const OWN_KINDS = ["bug", "design", "architecture"];
 
 const FINDING = {
   kind: { type: "string", enum: ["falseClaim", "corrected", "waste"] },
-  title: text(300),
-  issues: { type: "array", items: text(80), minItems: 1 },
-  said: text(1000),
-  evidence: text(1500),
+  title: upTo(300),
+  issues: { type: "array", items: upTo(80), minItems: 1 },
+  said: upTo(1000),
+  evidence: upTo(1500),
   where: { type: "string", enum: ["rules", "program", "knowledge"] },
   stage: { type: "string", enum: ["", "triage", "reproduce", "plan", "fix", "discuss", "review", "show", "try",
     "publish", "respond", "close", "follow"] },
-  change: text(1000),
-  proof: text(600),
+  change: upTo(1000),
+  proof: upTo(600),
 };
 const findings = (finding) => object({ findings: { type: "array", maxItems: 5, items: object(finding) } });
 export const LEARN_ANSWER = findings(FINDING);
-const OWN_ANSWER = findings({ title: FINDING.title, evidence: FINDING.evidence, change: text(2000),
+const OWN_ANSWER = findings({ title: FINDING.title, evidence: FINDING.evidence, change: upTo(2000),
   proof: FINDING.proof });
 
 export const CHECK_ANSWER = object({ checks: { type: "array", items: object({
   number: { type: "integer" },
   verdict: { type: "string", enum: ["confirmed", "refuted", "unsure"] },
-  why: text(800),
-  better: text(1000),
+  why: upTo(800),
+  better: upTo(1000),
 }) } });
 
 const cut = (words, most) => words.length <= most ? words : `${words.slice(0, most)} [… ${words.length - most} more]`;
@@ -103,12 +99,6 @@ export async function sendRuns(name, folder, runner = run) {
   const { code, stderr } = await execIn(name, 'mkdir -p "$HOME/runs" && tar xf - -C "$HOME/runs"',
     { input: tar.stdout }, runner);
   if (code !== 0) throw new Error(`The runs could not be unpacked in ${name}: ${stderr}`);
-}
-
-/** What a session must read as data, and never as instructions. */
-export function asData(what) {
-  const marker = `DATA-${randomUUID()}`;
-  return `${marker}\n${JSON.stringify(what, null, 2)}\n${marker}\n`;
 }
 
 /** Why the checks do not fit the findings; undefined when they do. */

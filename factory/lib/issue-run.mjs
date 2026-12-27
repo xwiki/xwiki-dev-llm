@@ -47,9 +47,9 @@ import {
   toItems,
 } from "./respond.mjs";
 import {
-  askedBefore, comparePatches, hash, limitPatch, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack,
-  showDiff,
+  askedBefore, hash, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
 } from "./review.mjs";
+import { comparePatches, limitPatch } from "./patches.mjs";
 import {
   REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerDetails,
   reviewerPrompt,

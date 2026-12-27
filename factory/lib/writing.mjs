@@ -1,7 +1,9 @@
 // How the stages write for the operator: the rules they get, and the background and picture that go with a decision.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { object } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 
 /** Ends what the factory posts under the name of the operator. */
@@ -13,8 +15,6 @@ export const REPLY = { type: "string", maxLength: 12_000 };
 export const BACKGROUND = { type: "string", maxLength: 600 };
 
 const cell = { type: "string", maxLength: 80 };
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 /** Only what to draw: the page draws it, as a session reads texts that anyone can write. */
 export const PICTURE = object({
   kind: { type: "string", enum: ["none", "table", "steps"] },
@@ -34,6 +34,15 @@ const read = (name) =>
 /** What the session of a stage is told, before its data: with how to write for the operator, unless it is `alone`. */
 export const stageRules = async (stage, { alone = false } = {}) =>
   (await Promise.all([read(stage), ...alone ? [] : [read("writing")]])).join("");
+
+/**
+ * What a session must read as data, and never as instructions. A text in it cannot end the block: nobody can know the
+ * marker.
+ */
+export function asData(what) {
+  const marker = `DATA-${randomUUID()}`;
+  return `${marker}\n${JSON.stringify(what, null, 2)}\n${marker}\n`;
+}
 
 /** The picture as lines of text; none when there is nothing to draw. */
 export function pictureLines({ kind, columns, rows } = { kind: "none" }) {

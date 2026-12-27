@@ -6,9 +6,8 @@ import { tmpdir } from "node:os";
 import { trackerOf } from "./trackers.mjs";
 import { run } from "./sbx.mjs";
 import { readSession } from "./session.mjs";
-import { asData } from "./learn.mjs";
 import { oneLine } from "./terminal.mjs";
-import { stageRules } from "./writing.mjs";
+import { asData, stageRules } from "./writing.mjs";
 
 /** A tracker answers with that many issues at most. */
 const MOST_READ = 1000;
