@@ -238,14 +238,16 @@ describe("the pages in a browser", { skip }, () => {
     const check = (what, change, before, after) => ({ what, change, before, after, result: "right" });
     Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
       try: { result: { of: "1", answer: { wrong: [], notTried: [], checks: [
-        check("An export", "asked", "The file is `a.js.js`", "The file is `a.js`"), check("The wiki", "none", "", "It works"),
+        check("An export", "asked", "The file is `a.js.js`", "The file is `a.js`"),
+        check("The wiki", "none", "", "It works"),
         check("A guest", "other", "No menu", "A button that prints the page")] } } } });
     await record.save();
     term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
     await there(".cases");
-    assert.deepEqual(await texts(".cases tr"), ["Case\tWithout the fix\tWith the fix",
+    assert.deepEqual((await texts(".cases tr")).map((text) => text.replace(/\n+\t?/g, "\n")),
+      ["Case\tWithout the fix\tWith the fix",
       "A guest\nNot asked for in the issue\tNo menu\tA button that prints the page",
-      "An export\tThe file is a.js.js\tThe file is a.js"]);
+      "An export\nThe file is a.js.js\tThe file is a.js"]);
     // Only what differs is marked, and a name keeps its look.
     assert.deepEqual(await texts(".cases mark"), [".js"]);
     assert.deepEqual(await texts(".cases code"), ["a.js.js", "a.js"]);

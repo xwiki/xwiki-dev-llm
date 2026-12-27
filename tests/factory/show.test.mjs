@@ -57,7 +57,7 @@ test("what the tester answers can be shown", () => {
     after: now }], wrong: [] }, {});
   assert.deepEqual([differs("Whole."), differs("Cut.")?.slice(-9), differs("")?.slice(-9)],
     [undefined, "The page.", "The page."]);
-  const told = (found, more) => problemWithTry({ checks: [{ what: "It", before: "", after: "It works.", change: "none", result: "right" }], wrong: [], ...more,
+  const told = (found, more) => problemWithTry({ checks: [{ ...checks[0], result: "right" }], wrong: [], ...more,
     expected: found }, {}, ["It is kept."]);
   const found = { holds: false, how: "ran", why: "Gone." };
   // What was expected is a check of its own.

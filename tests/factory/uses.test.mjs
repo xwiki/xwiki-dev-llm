@@ -12,8 +12,8 @@ const dataOf = (uses, { own = [], notRun = [], tests } = {}) => ({ reviewer: { u
   ...tests && { uses: { result: { tests } } } } });
 
 test("the tests of what else uses a change run once each, but for those that ran with it", () => {
-  const data = dataOf([use("A", at("A")), use("B", NO_TEST), use("C", at("C")), use("again", at("A")), use("D", at("D"))],
-    { own: [at("C")] });
+  const data = dataOf([use("A", at("A")), use("B", NO_TEST), use("C", at("C")), use("again", at("A")),
+    use("D", at("D"))], { own: [at("C")] });
   assert.deepEqual(testsOfUses(data, 9), [at("A"), at("D")]);
   assert.deepEqual(testsOfUses(data, 1), [at("A")]);
   // The review of an older version of the factory did not say it.
@@ -37,7 +37,8 @@ test("the operator sees what breaks, then what was not checked, then what is rig
 });
 
 test("a test that cannot run is refused before anything is built", async () => {
-  const exist = async (tests) => tests.some(({ select }) => select.includes("Gone")) ? "There is no such test." : undefined;
+  const exist = async (tests) => tests.some(({ select }) => select.includes("Gone"))
+    ? "There is no such test." : undefined;
   assert.equal(await problemWithUses([use("A", at("A")), use("B", NO_TEST)], exist), undefined);
   assert.equal(await problemWithUses(undefined, exist), undefined);
   assert.match(await problemWithUses([use("A", at("Gone"))], exist), /^In `uses`: There is no such test\. Leave /);
