@@ -11,6 +11,7 @@ import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { notify } from "./terminal.mjs";
 import { trackerOf } from "./trackers.mjs";
+import { isOld, readWaiting, updateWaiting } from "./waiting.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
@@ -70,6 +71,27 @@ export async function openBoard(options = {}, outside = world) {
     const next = limits.correct?.auto && await nextToCorrect(root, outside).catch(() => undefined);
     if (next) await correct({ ...next, auto: true });
   };
+
+  // What waits for the operator everywhere is read once a day, when they first look at it, and when they ask.
+  let updating = false;
+  let notUpdated;
+  const update = async () => {
+    if (updating) return;
+    updating = true;
+    notUpdated = undefined;
+    try {
+      await updateWaiting({ root, limits: config.waiting }, outside);
+    } catch (error) {
+      notUpdated = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
+    } finally {
+      updating = false;
+    }
+  };
+  const waiting = config.waiting && { update, read: async () => {
+    const found = await readWaiting(root);
+    if (isOld(found, outside.now()) && !notUpdated) update();
+    return { waiting: found, updating, refused: notUpdated };
+  } };
 
   // The care run under way, and what is wrong with what was last asked.
   let caring;
@@ -191,7 +213,7 @@ export async function openBoard(options = {}, outside = world) {
           .map((key) => [key, trackerOf(key).token])) };
     } };
 
-  const pages = await openPages({ ...options, start, care,
+  const pages = await openPages({ ...options, start, care, waiting,
     ...intake && { propose: () => propose({ backlog: true }) },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       const found = await learned(root, limits);

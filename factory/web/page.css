@@ -48,7 +48,13 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
 .stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 28px 0; }
 .stages section { background: var(--zone); border-radius: 6px; padding: 12px; min-height: 220px; }
 .stages h3 { margin: 0 0 10px; }
-#to-care { margin-left: auto; }
+#to-waiting { margin-left: auto; }
+#waiting h2, #waiting summary { font-size: 20px; font-weight: 700; margin: 32px 0 12px; }
+#waiting ul { padding-left: 0; list-style: none; }
+#waiting li > ul { padding-left: 16px; border-left: 2px solid var(--line); }
+#waiting > section > ul > li, #waiting details > ul > li { margin-bottom: 14px; }
+#waiting small { color: var(--soft); font-size: 14px; white-space: nowrap; }
+#waiting button { margin-bottom: 16px; }
 #care form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 20px; }
 #care form label { margin: 0; }
 #care input[id^="title-"] { width: 100%; }
