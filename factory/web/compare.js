@@ -190,7 +190,8 @@ async function difference(images, ...least) {
   const found = differences(before, after);
   if (found.length === 0) return undefined;
   const boxes = withoutMoves(before, after, found);
-  return { part: partAround(boxes.flat(), { width: before.width, height: Math.max(before.height, after.height) }, ...least),
+  const whole = { width: before.width, height: Math.max(before.height, after.height) };
+  return { part: partAround(boxes.flat(), whole, ...least),
     // Frames around everything would show nothing.
     boxes: boxes.map((own) => own.length > 12 ? [] : own) };
 }
@@ -213,7 +214,8 @@ const IN_CARD = 520;
 export async function changeIn(images) {
   const found = await difference(images, IN_CARD, 0);
   const [, after] = images;
-  return found && found.part.y + AROUND + CELL < after.naturalHeight ? canvasOf(after, found.part, found.boxes[1]) : undefined;
+  return found && found.part.y + AROUND + CELL < after.naturalHeight
+    ? canvasOf(after, found.part, found.boxes[1]) : undefined;
 }
 
 /**
