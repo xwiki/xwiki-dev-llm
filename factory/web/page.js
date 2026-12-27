@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
+import { byEffort, drawBoard, drawHistory, drawLearned, drawPast, effort, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
 import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
@@ -487,7 +487,7 @@ await loadTrackers();
     const tested = uses.filter(({ tone, test }) => tone === "right" && test).length;
     const left = unknown.length > 0 ? `${unknown.length} not checked` : "";
     const summary = wrong.length > 0 ? [`It breaks: ${wrong.map(({ who }) => who).join(", ")}`, left]
-      : [`${left ? "" : "✓ "}${count(uses.length, "other use")} looked at`,
+      : [`${left ? "" : "✓ "}Nothing else broken: ${count(uses.length, "other use")} looked at`,
         tested > 0 ? `${tested} by ${tested > 1 ? "their" : "its"} functional test${tested > 1 ? "s" : ""}` : "", left];
     const row = ({ who, how, why, test, tone }) => {
       const title = el("th", who);
@@ -949,6 +949,15 @@ await loadTrackers();
         body: JSON.stringify({ run: state.key, id: state.offer?.id, choice }) }));
       return node;
     }));
+    // Nothing is asked here: what else waits for them, the quickest first.
+    const [next] = state.question ? [] : (state.others ?? []).toSorted(byEffort);
+    $("next").hidden = !next;
+    if (next) {
+      $("next").href = `#${next.key}`;
+      $("next").title = next.title ?? "";
+      $("next").textContent = `Next for you: ${[next.key, next.glance && effort(next.glance)].filter(Boolean)
+        .join(", ")} →`;
+    }
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
       after, talk, triageTalk, uses } = state;

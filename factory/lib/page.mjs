@@ -396,7 +396,12 @@ export async function openPages({ single, start, propose, care, report, past, le
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
   const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
     proposes: Boolean(propose) });
-  const stateOf = (key) => ({ ...runs.get(key).state(), board: !single, sites: sites && (sites.of(key) ?? {}) });
+  /** What else waits for the operator, who goes from one to the next. */
+  const others = (key) => board().runs.filter((one) => one.status === "waiting" && one.key !== key)
+    .map(({ key: other, title, glance: of }) => ({ key: other, title,
+      glance: of && { lines: of.lines, points: of.points } }));
+  const stateOf = (key) => ({ ...runs.get(key).state(), board: !single, others: others(key),
+    sites: sites && (sites.of(key) ?? {}) });
   const changed = (key) => {
     if (runs.has(key)) for (const client of showing(key)) send(client, "state", stateOf(key));
     for (const client of showing(undefined)) send(client, "board", board());
