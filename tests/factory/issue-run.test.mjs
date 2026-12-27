@@ -1193,6 +1193,19 @@ test("a test that does not pass its check goes back to the same session, three a
 });
 
 const DOCKER = "blog-test/blog-test-docker";
+
+test("older tests that fail beside the one of the bug are run without it before it is blamed", async () => {
+  const beside = (...tests) => ({ ...RED, problem: "Other tests fail too", older: [{ module: DOCKER, select: "XIT",
+    tests }] });
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }], verdicts: [beside("a.IT#old")] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.checked, seen.without, saved().knownRed], [1, [["XIT"]], ["a.IT#old"]]);
+  const blamed = accepted({ sessions: [{ answer: REPRODUCED }, { answer: REPRODUCED }],
+    verdicts: [beside("a.IT#old", "a.IT#other"), RED] });
+  assert.equal(await blamed.go({ restart: true }), 0);
+  assert.match(blamed.seen.prompts[2], /does not pass:\n\nOther tests fail too/);
+});
+
 const IN_BROWSER = { ...REPRODUCED,
   tests: [{ module: DOCKER, class: "a.AllIT$NestedPostIT", method: "height" }] };
 const NEW_IT = [change(`${DOCKER}/src/test/it/a/PostIT.java`, "M", { grows: true, added: ["  void height()"] }),

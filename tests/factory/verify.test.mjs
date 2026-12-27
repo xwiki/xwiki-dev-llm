@@ -129,6 +129,7 @@ test("a red functional test is tried twice, and the second result is told apart"
   let code = 0;
   let testModules = [];
   let proofTests = WANTED;
+  let knownRed;
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
@@ -145,7 +146,7 @@ test("a red functional test is tried twice, and the second result is told apart"
         stdout: Buffer.from(isBuild ? output : reports.shift()), stderr: "" };
     };
     const options = { modules: ["ui"], proofTests, functionalTests: ANSWER.functionalTests, say: () => {},
-      testModules };
+      testModules, knownRed };
     return { builds, downloads, ...await verify("box", options, runner) };
   };
   const red = '<testcase name="t" classname="a.IT"><failure message="m" type="t"></failure></testcase>';
@@ -160,6 +161,14 @@ test("a red functional test is tried twice, and the second result is told apart"
   const own = '<testcase name="height(TestUtils)" classname="org.x.AllIT$NestedBlogCategoriesIT"/>';
   assert.match((await play(own)).checks[1], /that of the bug included/);
   assert.match((await play(green, green)).problem, /did not run: .*#height/);
+  // An older one that fails without the change too stops Maven, and says nothing of the change.
+  knownRed = ["a.IT#t"];
+  code = 1;
+  output = "[ERROR] Tests run: 2, Failures: 1";
+  assert.match((await play(`${own}${red}`)).checks[1], /passes \(1 tests.*These older ones fail .* too: a\.IT#t\.$/);
+  assert.match((await play(`${red}${red.replace('"t"', '"u"')}`, red)).problem, /did not run/);
+  assert.match((await play(red, `${own}${red}${red.replace('"t"', '"u"')}`)).problem, /twice\. Tests fail:\na\.IT#u/);
+  [knownRed, code, output] = [undefined, 0, "log"];
   proofTests = WANTED;
   // The page objects that a fix changes are in no snapshot, and only their own build checks their code.
   testModules = ["objects"];

@@ -148,7 +148,13 @@ test("the class of a test with a browser runs whole, twice, once its page object
   // Another test of the class can fail once by chance, not twice, unless the fix corrects its class.
   const both = [red[0], one("older", FAILURE)];
   assert.equal((await play({ runs: [[], both, red] })).failures.length, 1);
-  assert.match((await play({ runs: [[], both, both] })).problem, /too, twice: .*#older/);
+  const older = await play({ runs: [[], both, both] });
+  assert.match(older.problem, /too, twice: .*#older/);
+  // A run without the new test tells whether it is the cause.
+  assert.deepEqual([older.failures.length, older.older],
+    [1, [{ module: own.module, select: "AllIT$NestedPostIT", tests: [`${name}#older(TestUtils)`] }]]);
+  const known = await play({ runs: [[], both, both], knownRed: older.older[0].tests });
+  assert.deepEqual([known.failures.length, known.problem, known.older], [1, undefined, undefined]);
   assert.equal((await play({ runs: [[], both, both], beside: { added: [], corrected: [{ class: name }] } })).failures
     .length, 1);
   assert.match((await play({ runs: [[], red, [one("height")]] })).problem, /On a second run: .*it passed/);

@@ -10,8 +10,8 @@ import { stageRules } from "./writing.mjs";
 export const MISTAKE = "mistake.patch";
 const MAX_LINES = 15;
 /** What the factory checked of the new tests, for the operator. */
-export const CAUGHT = "With a deliberate mistake in the code, each new test fails, and no other test of its module "
-  + "does.";
+export const CAUGHT = "With a deliberate mistake in the code, each new test fails, and every other test of its "
+  + "module that passes without it still passes.";
 
 /** Whether the issue of the run asks for tests only, as the Triage says. */
 export const onlyTests = ({ stages }) => stages?.triage?.result?.answer?.work === "test";
