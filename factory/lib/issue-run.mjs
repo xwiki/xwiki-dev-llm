@@ -1099,7 +1099,8 @@ async function decideOnce({ term, record, config, talk }, outside) {
       for (;;) {
         const problem = await tooMany(data.key, config.maxUnderWay, outside.root, { accepting: true });
         if (!problem) break;
-        const now = await term.ask(`${data.key}: ${problem}`, { a: "accept it now", q: "decide later" },
+        term.say(problem);
+        const now = await term.ask(`${data.key}: accept it all the same?`, { a: "accept it now", q: "decide later" },
           { view: "triage" });
         if (now !== "a") return 3;
       }
@@ -2446,6 +2447,12 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
       agreed = true;
     };
     const term = keepingAnswers(given, record, { onAnswer: agree });
+    for (const talk of [data.triageTalk, data.talk]) {
+      if (talk?.said.at(-1)?.by !== "operator") continue;
+      const { text } = talk.said.pop();
+      await record.save();
+      term.say(`The factory stopped before Claude answered. Your message was: ${text}`);
+    }
     const mayWork = async (label) => {
       if (agreed) return true;
       term.say("The factory was started again while this issue was under way. It goes on where it was.");

@@ -2,7 +2,7 @@
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
-import { filesOf, foldsOf, linesOf, placesIn } from "./diff.js";
+import { filesOf, foldsOf, linesOf, placesIn, visible } from "./diff.js";
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
 import { drawSpecs } from "./spec.js";
@@ -101,9 +101,11 @@ await loadTrackers();
     const bad = test.checks.filter(({ result }) => result !== "right");
     const good = test.checks.filter(({ result }) => result === "right");
     const old = test.wrong.length >= bad.length && test.wrong.every(({ cause }) => cause === "before");
-    const right = old ? "nothing wrong because of the fix" : `${bad.length} wrong`;
-    const result = bad.length === 0 ? "all right" : right;
-    const mark = bad.length > 0 && !old ? "" : "✓ ";
+    const caused = test.wrong.some(({ cause }) => cause === "fix");
+    let result = "all right";
+    if (caused) result = "something is wrong because of the fix";
+    else if (bad.length > 0) result = old ? "nothing wrong because of the fix" : `${bad.length} wrong`;
+    const mark = caused || (bad.length > 0 && !old) ? "" : "✓ ";
     const because = (wanted, says) => test.wrong.filter(({ cause }) => cause === wanted)
       .map(({ title, what, steps, picture: file }) => {
         const node = el("details", [el("summary", `${says}: ${title}`), el("p", what), el("p", "To see it:"),
@@ -208,9 +210,9 @@ await loadTrackers();
 
   /** A file of a patch, which is drawn once opened. The name of a file says more than its folders. */
   function changedFile({ path, name, module, added, removed, lines, test }) {
-    const summary = el("summary", [el("span", name), el("span", `+${added}`, "plus"),
-      el("span", `−${removed}`, "minus"), el("small", module)]);
-    summary.title = path;
+    const summary = el("summary", [el("span", visible(name)), el("span", `+${added}`, "plus"),
+      el("span", `−${removed}`, "minus"), el("small", visible(module))]);
+    summary.title = visible(path);
     const node = el("details", [summary], "file");
     const drawLines = () => {
       if (!node.open || node.children.length > 1) return;
@@ -219,21 +221,22 @@ await loadTrackers();
         return;
       }
       const shows = linesOf(lines).map(({ kind, parts }) =>
-        el("span", parts.map(([text, changed]) => changed ? el("mark", text) : text), kind));
+        el("span", parts.map(([text, changed]) => changed ? el("mark", visible(text)) : visible(text)), kind));
       const noted = placesIn(lines, places().filter((place) => place.path === path)).map(({ at, number, why }) => {
         const note = el("span", [el("b", String(number)), why], "place");
         note.id = placeId(number);
-        return [shows[at], note];
+        return { at, line: shows[at], note };
       });
+      const folds = foldsOf(lines, path).filter(({ from, to }) => !noted.some(({ at }) => at >= from && at < to));
       // The last one first: the places of the others stay right.
-      for (const { from, to, what } of foldsOf(lines, path).reverse()) {
+      for (const { from, to, what } of folds.reverse()) {
         const unfold = el("button", `${what}: ${to - from} lines`, "fold");
         unfold.type = "button";
         const hidden = shows.splice(from, to - from, unfold);
         unfold.addEventListener("click", () => unfold.replaceWith(...hidden));
       }
       node.append(el("pre", shows));
-      for (const [line, note] of noted) line.before(note);
+      for (const { line, note } of noted) line.before(note);
     };
     node.addEventListener("toggle", drawLines);
     node.open = !test || places().some((place) => place.path === path);
@@ -241,6 +244,8 @@ await loadTrackers();
     return node;
   }
 
+  /** What the operator wrote in answer to a question and did not send, by run. */
+  const unsent = {};
   /** The patches read so far: they are still shown once the factory has stopped. */
   const patches = {};
 
@@ -265,7 +270,6 @@ await loadTrackers();
     const box = el("div");
     const show = (patch) => {
       box.replaceChildren(...filesOf(patch, isTest).map(changedFile));
-      keepFound(list, box);
     };
     const file = `${name}?run=${encodeURIComponent(state.key)}`;
     // What was read before is there at once: the page keeps its place.
@@ -276,7 +280,8 @@ await loadTrackers();
       patches[file] = patch;
     }).catch(() => {
       if (!patches[file]) box.textContent = "It could not be read.";
-    });
+      // Only then: what was read before may be the code of an earlier fix.
+    }).finally(() => keepFound(list, box));
     return box;
   }
 
@@ -288,6 +293,15 @@ await loadTrackers();
     return el("p", [node]);
   }
 
+  /** Gives `area` what the operator had written in it for this question, or `text`, and keeps what they write. */
+  function keepDraft(area, id, text = "") {
+    const name = `${state.question.id} ${id}`;
+    const own = unsent[state.key] ??= {};
+    area.value = own[name] ?? text;
+    area.addEventListener("input", () => {
+      own[name] = area.value;
+    });
+  }
   /** What the operator can edit before it goes out. */
   const fields = () => state.question.fields.flatMap(({ id, label: title, rows }) => {
     const label = el("label", title);
@@ -295,7 +309,7 @@ await loadTrackers();
     area.id = `text-${id}`;
     label.htmlFor = area.id;
     area.rows = rows;
-    area.value = state.question.texts[id];
+    keepDraft(area, id, state.question.texts[id]);
     return [label, area];
   });
   /** The question of the operator without its issue, which the page already names. */
@@ -656,8 +670,8 @@ await loadTrackers();
       const { after } = state;
       if (!after) return undefined;
       const { branches, updated = [], notes: left = [], lessons = [], followUps = [], done } = after;
-      const ready = followUps.find((one) => one.state === "ready");
-      if (ready && !done) return deciding(ready);
+      const asked = followUps.find(({ number }) => number === state.question?.about);
+      if (asked) return deciding(asked);
       return [
         el("h2", done ? "Merged, and followed to its end" : "The fix is merged"), el("div", [], "ask"),
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
@@ -705,7 +719,8 @@ await loadTrackers();
     try {
       const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run: state.key, id: state.question.id, values, attention: taken(), ...answer }) });
-      if (!ok) $("status").textContent = "The factory did not take this answer. Was it already answered?";
+      if (ok) delete unsent[state.key];
+      else $("status").textContent = "The factory did not take this answer. Was it already answered?";
       return ok;
     } catch {
       $("status").textContent = "The factory did not get your answer. Is it still running?";
@@ -752,6 +767,7 @@ await loadTrackers();
       const words = el("textarea");
       words.rows = 5;
       words.setAttribute("aria-label", question.title.trim());
+      keepDraft(words, "text");
       box.append(words, el("div", [button("send", () => ({ text: words.value }), true),
         question.cancel && button("back", () => ({ choice: "cancel" }))], "actions"));
     }

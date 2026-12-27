@@ -167,6 +167,16 @@ test("a round that fails can be done again, and what it cost counts", async () =
   assert.deepEqual([again.stopped, again.rounds.length], [undefined, 1]);
 });
 
+test("a session that fails twice is left, and the spec goes on from what was decided", async () => {
+  const outside = world([asks(question("A?", option("1"), option("2"))), new Error("cut"), new Error("cut"),
+    written()]);
+  const { started, think } = await begin(outside);
+  await think();
+  await answerSpec(root, { started, choices: [{ option: 0 }] });
+  for (const stopped of [/cut/, /cut/, /^$/]) assert.match((await think()).stopped ?? "", stopped);
+  assert.deepEqual(outside.seen.asked.map(({ resume }) => resume), [undefined, "s", "s", undefined]);
+});
+
 test("an answer that cannot be shown or created goes back to the session", () => {
   const project = { versions: ["1.0"], components: [] };
   const problem = (one, files = []) => problemWithSpec(one, { project, files });

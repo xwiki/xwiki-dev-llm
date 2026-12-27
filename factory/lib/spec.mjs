@@ -198,6 +198,7 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
   if (!isClaudes(spec)) return spec;
   delete spec.stopped;
   const checkout = record.path("checkout");
+  let resumed;
   try {
     if (!spec.repository) {
       // The specs of an older version only have the key.
@@ -210,7 +211,7 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
     const [project, issues, archive] = await Promise.all([key ? outside.readProject(key) : NO_PROJECT,
       key ? outside.openTitles(key) : [],
       spec.session && readFile(record.path(SESSION)).catch(() => undefined)]);
-    const resumed = archive && spec.session;
+    resumed = archive && spec.session;
     const earlier = await earlierFiles(record, "spec", rounds);
     let shown;
     const url = await outside.checkout(repository, checkout);
@@ -242,6 +243,9 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
     rounds.push({ answer, files: await keepFiles(record, "spec", rounds.length, shown.files), left: shown.left });
   } catch (error) {
     spec.stopped = oneLine(error.message);
+    // The next try goes on with that session once more, then without it, from what was decided.
+    if (resumed?.failed) delete spec.session;
+    else if (resumed && spec.session === resumed) resumed.failed = true;
   } finally {
     await rm(checkout, { recursive: true, force: true });
   }

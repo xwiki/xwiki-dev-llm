@@ -1,5 +1,6 @@
 // The page where a spec is made: what the operator wants, the questions of Claude, then the spec and its issues.
 import { offerPlaces } from "./places.js";
+import { redraw } from "./redraw.js";
 import { syntaxOf, trackerOf } from "./trackers.js";
 
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -212,9 +213,9 @@ export function drawSpecs(root, { places, problem, tokens, specs }, { el, render
   }, true);
   const alert = problem && el("p", problem);
   if (alert) alert.setAttribute("role", "alert");
-  root.replaceChildren(...[
+  redraw(root, [
     el("p", "For something that has no issue yet. Claude reads the code, then asks you what only you can decide, with "
       + "what it recommends. In the end you get a spec, and the issues that make it, ready to create."),
     fold("spec-new", "A new spec", [ideaLabel, idea, whereLabel, where, known, row(start)], specs.length === 0),
-    alert, ...specs.map(draw)].filter(Boolean));
+    alert, ...specs.map(draw)]);
 }

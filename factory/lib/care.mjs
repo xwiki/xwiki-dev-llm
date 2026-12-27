@@ -61,6 +61,16 @@ async function save(root, name, care) {
   await writeFile(`${file}.new`, `${JSON.stringify(care, null, 2)}\n`);
   await rename(`${file}.new`, file);
 }
+/** Whether it is under way, or was when the factory stopped. */
+export const isPending = ({ ended, stopped }) => !ended && !stopped;
+/** Says of the runs that did not end, none being under way, that they were stopped, and removes their code. */
+async function closePending(root) {
+  for (const care of (await readCare(root)).filter(isPending)) {
+    care.stopped = "The factory was stopped before its end.";
+    await rm(join(folderOf(root, nameOf(care)), "checkout"), { recursive: true, force: true });
+    await save(root, nameOf(care), care);
+  }
+}
 const nameOf = ({ started: at }) => at.replace(/[:.]/g, "-");
 
 /** The care runs of this machine, the last one first. */
@@ -114,6 +124,7 @@ export async function careRun({ root, config, where, only, kind }, outside) {
     if (KINDS[kind].site) throw new Error(`The pages of ${repository} cannot be searched yet: it is too big to build.`);
   }
   return withLock(async () => {
+    await closePending(root);
     const known = (await readCare(root))
       .filter((one) => one.repository ? one.repository === repository : one.key === key);
     const care = { started: new Date(outside.now()).toISOString(), repository, key, part, kind, costUsd: 0,
@@ -122,6 +133,7 @@ export async function careRun({ root, config, where, only, kind }, outside) {
     const folder = folderOf(root, name);
     await mkdir(folder, { recursive: true });
     const checkout = join(folder, "checkout");
+    await save(root, name, care);
     try {
       const url = await outside.checkout(repository, checkout);
       care.commit = await outside.commitOf(checkout);
@@ -154,6 +166,9 @@ export async function careRun({ root, config, where, only, kind }, outside) {
       if (answer.findings.length > 0) {
         await keepPictures(join(folder, "shots"), pictures);
         const numbered = answer.findings.map((one, i) => ({ number: i + 1, ...one }));
+        // They cost most of the search: they stay when the second session fails.
+        care.findings = numbered.map((one) => ({ ...one, check: { verdict: "unchecked", why: "", better: "" } }));
+        await save(root, name, care);
         const { answer: { checks } } = await inTurn(root, async () => askSession({ ...context, limits: limits.check,
           file: "check", schema: CARE_CHECK, prompt: `${await rules("care-check")}\n${asData(numbered)}`,
           problemWith: (found) => problemWithChecks(found, numbered.length) }, outside));

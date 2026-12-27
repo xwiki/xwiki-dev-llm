@@ -165,7 +165,8 @@ test("what was not checked comes first, with the number of findings still open",
     assert.deepEqual(notChecked(tried), ["Security", "Layout"]);
   }
   assert.deepEqual(notChecked(looked), ["Security"]);
-  assert.equal(coverage(unseen, looked).find(({ name }) => name === "Layout").why, "The reviewer could not: No browser.");
+  assert.equal(coverage(unseen, looked).find(({ name }) => name === "Layout").why,
+    "The reviewer could not: No browser.");
   assert.deepEqual(coverage({ findings: [] }), []);
 });
 

@@ -24,6 +24,7 @@ const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "care.js": ["care.js", "text/javascript"], "spec.js": ["spec.js", "text/javascript"],
   "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
+  "redraw.js": ["redraw.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
   "compare.js": ["compare.js", "text/javascript"], "diff.js": ["diff.js", "text/javascript"],
@@ -352,11 +353,12 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       /**
        * `view` is the step whose content goes with the question, `main` the answer that stands out, `beside` those that
        * only help to look at the code, `texts` what the operator can edit in `fields`: `apply` gets it as they left it,
-       * before the answer. `write.choice` is the answer that comes with a message, which `write.take` gets. Once
+       * before the answer. `about` is the number of the change after the merge that it
+       * decides on. `write.choice` is the answer that comes with a message, which `write.take` gets. Once
        * `ready` resolves, there is no need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, beside, texts, fields, files, apply, write, ready } = {}) =>
-        wait(title, { choices, view, main, beside, texts, fields, files, write: write?.choice },
+      ask: (title, choices, { view, main, beside, texts, fields, files, apply, write, ready, about } = {}) =>
+        wait(title, { choices, view, main, beside, texts, fields, files, write: write?.choice, about },
           { apply, take: write?.take, ready }),
       tell,
       pause,

@@ -1919,6 +1919,19 @@ test("a discussion that fails keeps the fix and the message, and then starts afr
   assert.equal(saved().fixSession.wrote, true);
 });
 
+test("a message that the factory did not answer before it stopped is given back", async () => {
+  const first = accepted({ reviews: ["d", "One?", "q"], talks: [{ reply: "Yes", toApply: [] }] });
+  await first.go();
+  const file = join(root, "runs", saved().key, "run.json");
+  const run = JSON.parse(readFileSync(file, "utf8"));
+  run.talk.said.push({ by: "operator", text: "Two?" });
+  writeFileSync(file, JSON.stringify(run));
+  const { seen, go } = play({ reviews: ["q"] });
+  await go();
+  assert.ok(seen.said.some((text) => /stopped before Claude answered\. Your message was: Two\?/.test(text)));
+  assert.deepEqual(saved().talk.said.map(({ text }) => text), ["One?", "Yes"]);
+});
+
 test("a review that was stopped starts again, without a new fix", async () => {
   const first = accepted();
   const session = first.outside.runSession;

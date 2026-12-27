@@ -51,6 +51,13 @@ export function changedWords(before, after) {
   return [partsOf(one, new Set(pairs.map(([i]) => i))), partsOf(other, new Set(pairs.map(([, j]) => j)))];
 }
 
+/**
+ * `text` with the characters that nobody sees written out, such as those that change the direction of what follows:
+ * with them, a comment can look like code.
+ */
+export const visible = (text) => text.replace(/[^\P{C}\t]|[\u2028\u2029]/gu, (one) =>
+  `\\u{${one.codePointAt(0).toString(16).toUpperCase()}}`);
+
 /** How far a new line can be from the place of the one it replaces: comparing all with all would take long. */
 const NEAR = 12;
 
@@ -155,7 +162,7 @@ export function foldsOf(lines, path) {
 
 /** The files of a patch, those with the most code first and tests last. `module` is the folder that has `src`. */
 export function filesOf(patch, isTest) {
-  const files = patch.split(/^(?=diff --git )/m).filter(Boolean).map((text) => {
+  const files = patch.split(/(?<=^|\n)(?=diff --git )/).filter(Boolean).map((text) => {
     const all = text.replace(/\n$/, "").split("\n");
     const start = all.findIndex((line) => line.startsWith("@@"));
     const path = / b\/(.*)$/.exec(all[0])?.[1] ?? all[0];

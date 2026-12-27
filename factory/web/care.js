@@ -1,8 +1,10 @@
 // The page that looks for problems in a repository: what to look for and where, then what was found.
 import { offerPlaces } from "./places.js";
+import { redraw } from "./redraw.js";
 import { syntaxOf, trackerOf } from "./trackers.js";
 
-const VERDICTS = { confirmed: "A second session saw it too", unsure: "A second session could not tell" };
+const VERDICTS = { confirmed: "A second session saw it too", unsure: "A second session could not tell",
+  unchecked: "No second session checked it, and the tracker was not searched for it" };
 const SIZES = { small: "a few lines", medium: "a few files", large: "a big change" };
 const placeOf = (where, part) => part ? `${where}, ${part}` : where;
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -104,7 +106,8 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
     shows.open = opened.has(shows.id);
     const node = el("details", [
       el("summary", title.replaceAll("`", "") + state), el("p", why), image && el("figure", [image]),
-      ...explain(VERDICTS[check.verdict], check.why), ...explain("What it corrected", check.better),
+      ...check.why ? explain(VERDICTS[check.verdict], check.why) : [el("p", `${VERDICTS[check.verdict]}.`)],
+      ...explain("What it corrected", check.better),
       ...explain("Size of the change", SIZES[size]), shows, ...decide(run, one),
     ].filter(Boolean));
     node.id = `${started} ${number}`;
@@ -112,7 +115,7 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
     return node;
   };
   const search = (run) => {
-    const { started, key, repository, part, kind, costUsd, looked, notLooked, findings, stopped } = run;
+    const { started, key, repository, part, kind, costUsd, looked, notLooked, findings, stopped, ended } = run;
     const kept = findings.filter(({ check }) => check.verdict !== "refuted");
     const refuted = findings.length - kept.length;
     const covered = el("details", [el("summary", `What was looked at (${looked.length})`),
@@ -120,8 +123,9 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
       ...explain("Left for the next time", notLooked.map((one) => `- ${one}`).join("\n"))]);
     covered.id = `${started} looked`;
     covered.open = opened.has(covered.id);
-    const result = stopped ? `It stopped: ${stopped}`
-      : `${kept.length === 0 ? "Nothing to correct" : plural(kept.length, "problem")}${
+    const unended = stopped ? `It stopped: ${stopped}`
+      : !ended && "It did not end: the factory was stopped, or another window of it is at it.";
+    const result = unended || `${kept.length === 0 ? "Nothing to correct" : plural(kept.length, "problem")}${
         refuted > 0 ? `, ${refuted} left out because the second session refuted them` : ""}.`;
     return [
       el("h2", `${placeOf(repository ?? key, part)}: ${kinds[kind].name}`),
@@ -149,10 +153,10 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
   start.addEventListener("submit", (event) => event.preventDefault());
   const alert = problem && el("p", problem);
   if (alert) alert.setAttribute("role", "alert");
-  root.replaceChildren(...[
+  redraw(root, [
     el("p", "A Claude session looks for one kind of problem in a repository, and proves each one. Another session "
       + "then tries to refute them. Nothing changes until you decide."),
     caring ? el("p", `Looking in ${placeOf(caring.where, caring.only)}: ${kinds[caring.kind].name.toLowerCase()}. `
       + "It can take an hour or more, as it waits for the issues under way. You get a notification at the end.") : start,
-    alert, ...done.flatMap(search)].filter(Boolean));
+    alert, ...done.flatMap(search)]);
 }
