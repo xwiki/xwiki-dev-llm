@@ -79,7 +79,10 @@ test("the other JavaScript tests of a fix must fail without it", async () => {
     sandbox({ runs: [one(own.method) + one(other.method, body)] }).runner);
   assert.match((await play(WRONG)).check, /fail too, as they must \(1\)/);
   assert.match((await play("")).problem, /pass without the fix.*keeps the order/);
-  assert.match((await play("", [{ test: "load > keeps the order", why: "It worked" }])).check, /others keep/);
+  for (const name of ["load > keeps the order", "keeps the order", `${FILE}#load > keeps the order`]) {
+    assert.match((await play("", [{ test: name, why: "It worked" }])).check, /others keep/, name);
+  }
+  assert.match((await play("", [{ test: `${FILE}#never keeps the order`, why: "It worked" }])).problem, /pass without/);
 });
 
 test("the titles that a change adds are found, and match what Vitest prints", () => {

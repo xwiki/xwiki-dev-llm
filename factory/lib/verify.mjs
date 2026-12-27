@@ -258,8 +258,10 @@ export function toLookAt(changes, allowed) {
 
 /** What is wrong with new tests that are `green` without the fix; undefined when `guards` says what each one keeps. */
 export function problemWithGreen(green, guards, what = "the fix") {
-  const silent = green.filter((test) => !guards.some((guard) => guard.why
-    && guard.test.endsWith(inScript(test) ? test.method : `#${test.method}`)));
+  const isAbout = (guard, test) => inScript(test)
+    ? [guard.test, guard.test.replace(/^\S+?#/, "")].some((titles) => titleMatches(test.method, titles))
+    : guard.test.endsWith(`#${test.method}`);
+  const silent = green.filter((test) => !guards.some((guard) => guard.why && isAbout(guard, test)));
   return silent.length === 0 ? undefined : `These new tests pass without ${what}, so they do not test it: `
     + `${silent.map(named).join(", ")}. `
     + "Make them fail without it. If one is there to keep what already works, say so in guards.";

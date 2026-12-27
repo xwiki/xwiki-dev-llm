@@ -40,7 +40,7 @@ export async function runScriptTests(name, tests, runner) {
     const printed = stdout.toString();
     const results = (await readScriptReports(name, printed, runner)).flatMap(([, found]) => found)
       // Vitest takes any file whose path has these words, and names each from the folder of its package.
-      .filter((result) => file.endsWith(`/${result.class}`))
+      .filter((result) => `/${file}`.endsWith(`/${result.class}`))
       .map((result) => ({ ...result, class: file,
         state: result.state === "failed" && !ASSERTION.test(result.type) ? "error" : result.state }));
     if (results.length === 0) code = 1;
