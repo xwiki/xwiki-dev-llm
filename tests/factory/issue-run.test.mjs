@@ -670,8 +670,8 @@ test("a fix that goes back for its pictures is not tried yet, and a test that fa
   assert.deepEqual(saved().look, []);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   // An answer that says nothing is asked again.
-  const asked = await looked(["one"], [{}], { tries: [{ checks: [] }, { wrong: [{ ...LOST, cause: "before" }] }] });
-  assert.match(asked.seen.tries[1].prompt, /does not say what you tried/);
+  const asked = await looked(["one"], [{}], { tries: [{ expected: [] }, { wrong: [{ ...LOST, cause: "before" }] }] });
+  assert.match(asked.seen.tries[1].prompt, /has 0 answers for the 1 things expected/);
   assert.match(asked.seen.said.join("\n"), /without the fix too: The filter is lost/);
 });
 

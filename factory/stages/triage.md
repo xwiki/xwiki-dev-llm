@@ -38,7 +38,7 @@ The operator decides from these fields, written as the last section says:
 - `affected`: who meets it: which pages, users or wikis. Say it when nothing that ships with the extension does.
 - `fix`: what would change, and how big it is.
 - `proof`: how a test would show the bug.
-- `expected`: two to five things that must be true once it is done, each in one short sentence that someone can check without reading the code, such as "Deleting a category that has no parent keeps its subcategories in the tree." The bug itself comes first, then the other cases it covers, then what must not change around it. The factory has each one checked on the finished fix, and the operator reads those ticks first. No file, class or test in it. Empty when `work` is `test`, or when nothing is to be done.
+- `expected`: one to five things that must be true once it is done, each in one short sentence that someone can check without reading the code, such as "Deleting a category that has no parent keeps its subcategories in the tree." The bug itself comes first, then the other cases it covers, then what must not change around it. The factory has each one checked on the finished fix, and the operator reads those ticks first. No file, class or test in it. Empty when `work` is `test`, or when nothing is to be done.
 - `watchOut`: up to three things that could change the decision, one or two short sentences each, such as a fix that is incomplete, a duplicate or an existing test that must change. Leave it empty when there is none.
 
 Put the evidence, with its files and lines, in the other fields. Keep those short too.

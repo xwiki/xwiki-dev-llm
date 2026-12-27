@@ -19,7 +19,7 @@ import {
 import { alreadyReported } from "./known-issues.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
-import { expectedOf } from "./expected.mjs";
+import { expectedOf, problemWithExpected } from "./expected.mjs";
 import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import {
@@ -330,8 +330,10 @@ async function askTriageSession({ term, record, config, name, issue, project, me
   const result = await stageSession({
     term, record, config, id: "triage", label: talking ? "Discussion" : "Triage", name, prompt, schema: TRIAGE_ANSWER,
     tools: READ_TOOLS, from, quiet: talking,
-    check: ({ closing, reply, work, tier }) => {
+    check: (answer) => {
+      const { closing, reply, work, tier } = answer;
       const problem = problemWithResolving(closing, project, me) ?? problemWithWork(work, tier)
+        ?? problemWithExpected(answer)
         ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined);
       return problem && { problem };
     },

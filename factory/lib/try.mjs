@@ -1,6 +1,6 @@
 // The Manual test stage: a session that has not seen the code uses XWiki with the fix, as its users do, and says what
 // is wrong. It works in the sandbox of the screenshots, once they are taken.
-import { FOUND, problemWithFound } from "./expected.mjs";
+import { SEEN, problemWithFound } from "./expected.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
 import { NEEDS_ACCESS, object } from "./schema.mjs";
@@ -10,7 +10,7 @@ import { asData, brief, stageRules } from "./writing.mjs";
 export const TRY_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   problem: brief,
-  expected: FOUND,
+  expected: SEEN,
   checks: { type: "array", maxItems: 20, items: object({
     what: { type: "string", maxLength: 250 }, result: { type: "string", enum: ["right", "wrong"] } }) },
   wrong: { type: "array", maxItems: 5, items: object({
@@ -42,7 +42,7 @@ export const picturesTried = ({ wrong }) => [...new Set(wrong.map(({ picture }) 
  * can be used.
  */
 export function problemWithTry(answer, pictures, expected = []) {
-  if (answer.checks.length === 0) return "`checks` does not say what you tried.";
+  if (answer.checks.length + expected.length === 0) return "`checks` does not say what you tried.";
   const unsaid = problemWithFound(expected, answer.expected);
   if (unsaid) return unsaid;
   const broken = answer.expected?.findIndex(({ holds, how }) => how !== "notChecked" && !holds) ?? -1;

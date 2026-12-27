@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { expectations } from "../../factory/lib/expected.mjs";
 import { startsAlone, whyLook } from "../../factory/lib/one-decision.mjs";
 
 const config = { oneDecision: { codeLines: 3 } };
@@ -13,6 +14,16 @@ test("only a low-risk issue without a proposal to make starts alone, and only wh
   assert.equal(startsAlone({}, TRIAGE), false);
   assert.equal(startsAlone(config, { ...TRIAGE, tier: { level: "high" } }), false);
   assert.equal(startsAlone(config, { ...TRIAGE, agreement: { recommended: true } }), false);
+});
+
+test("what the tester saw of a thing expected goes before what the reviewer found", () => {
+  const triage = { result: { answer: { expected: ["A", "B", "C", "D"] } } };
+  const found = (holds, how) => ({ holds, how, why: "" });
+  const expected = [found(true, "read"), found(true, "read"), found(false, "ran"), found(true, "notChecked")];
+  const marks = expectations({ stages: { triage }, reviewer: { expected } },
+    { expected: [found(false, "ran"), found(true, "notChecked")] });
+  assert.deepEqual(marks.map(({ mark, how }) => `${mark}: ${how}`), ["wrong: Seen in XWiki",
+    "right: By reading the code", "wrong: By running it", "unknown: Not checked"]);
 });
 
 test("what was expected and is not true, or that nobody could check, needs a full review", () => {
