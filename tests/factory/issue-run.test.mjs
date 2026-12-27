@@ -313,6 +313,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.verified.push(options);
       return verified.shift() ?? GREEN;
     },
+    keepBuilt: async () => {},
     startSites: async (name, patch, repository) => {
       assert.deepEqual([name, repository], ["factory-blog-272-show", "xwiki-contrib/application-blog"]);
       seen.sites.push(patch.toString());

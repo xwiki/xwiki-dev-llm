@@ -1251,8 +1251,8 @@ export async function startBoth(name, { record, config, folder, patch }, outside
     large: isLarge(config, repository) ? await sitesModules(folder, changes) : undefined });
   await dropBuilt(record);
   // Without it, the next one builds again.
-  await outside.keepBuilt(name, record.path("built.new")).then(() => rename(record.path("built.new"),
-    record.path(file)), () => {});
+  await outside.keepBuilt(name, record.path("built.new"))
+    .then(() => rename(record.path("built.new"), record.path(file))).catch(() => {});
   return version;
 }
 
