@@ -156,10 +156,17 @@ const FOR_THE_FILE = new RegExp([/\b(?:describe|it|test)\.(?:\w+\.)*only\b/, /\b
   /\b(?:vi|jest)\.(?:mock|doMock|hoisted|useFakeTimers|setSystemTime|stubGlobal|stubEnv)\(/]
   .map(({ source }) => source).join("|"));
 
+/** The start of a function that the tests of a file share. */
+const SHARED_FUNCTION = /^(?:async )?function (\w+)(?:\(|[(<][^;]*\{)$/;
+/** The start of a TypeScript type, which is gone when the tests run. */
+const TYPE = /^(?:export )?(?:type \w+ = |interface \w+ )\{$/;
+const MEMBER = /^ +\w+\??: [^{};]+;$/;
+
 /**
- * Whether a diff with the whole file only adds JavaScript tests, imports and comments. Anything else that is new, such
- * as a `beforeEach` in an older group, or a mock, which counts for the whole file wherever it is, can change an older
- * test. Not seen: an import or a new group that changes a global object by itself.
+ * Whether a diff with the whole file only adds JavaScript tests, imports, comments, types, members of one, and
+ * functions whose name is new in the file. Anything else that is new, such as a `beforeEach` in an older group, or a
+ * mock, which counts for the whole file wherever it is, can change an older test. Not seen: an import or a new group
+ * that changes a global object by itself.
  */
 function onlyAddsScriptTests(lines) {
   if (lines.some((line) => line.startsWith("-"))) return false;
@@ -173,9 +180,14 @@ function onlyAddsScriptTests(lines) {
       continue;
     }
     if (/^import .* from .*;$|^ *\/\//.test(after[i])) continue;
+    if (MEMBER.test(after[i]) && TYPE.test(after.slice(0, i).findLast((line) => !line.startsWith(" ")))) continue;
+    const [, shared] = SHARED_FUNCTION.exec(after[i]) ?? [];
+    if (shared && before.some((line) => line.split(/\W+/).includes(shared))) return false;
+    const block = shared || TYPE.test(after[i]);
     const [, indent] = SCRIPT_TEST.exec(after[i]) ?? [];
-    if (indent === undefined) return false;
-    const ends = (line) => line.startsWith(indent) && line[indent.length] !== " " && line.endsWith(");");
+    if (!block && indent === undefined) return false;
+    const ends = (line) => block ? /^\};?$/.test(line)
+      : line.startsWith(indent) && line[indent.length] !== " " && line.endsWith(");");
     const end = after.findIndex((line, j) => j >= i && ends(line));
     if (end < 0 || after.slice(i, end + 1).some((line) => FOR_THE_FILE.test(line))) return false;
     i = end;
