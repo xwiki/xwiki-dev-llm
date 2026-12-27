@@ -133,12 +133,14 @@ function methodsIn(lines) {
     return [lines.slice(above + 1, lines.indexOf("    }", open) + 1).join("\n")];
   });
 }
-/** What makes a new method of a class count for its older ones too. */
-const FOR_THE_CLASS = /^\+\s*@(?:Before|After)(?:Each|All)\b|^\+\s*@Override\b/;
+/** A new member of a class that also counts for its older ones: what runs around them, a constructor or an override. */
+const FOR_THE_CLASS = new RegExp([/@(?:(?:Before|After)(?:Each|All|Class)?|(?:Class)?Rule|Override)\b/,
+  /(?:(?:public|protected|private) )?[A-Z]\w*\(/, /static(?: \{)?$/]
+  .map(({ source }) => `^\\+ {4}${source}`).join("|"));
 
 /**
  * Whether a diff with the whole file only adds to it: nothing is removed, each older method is there as it was, and no
- * new one runs around them.
+ * new member runs around them. Not seen: a new field whose value comes from a call.
  */
 function onlyAdds(lines) {
   const without = (sign) => lines.filter((line) => line[0] && line[0] !== sign).map((line) => line.slice(1));

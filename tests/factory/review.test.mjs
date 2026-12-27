@@ -92,10 +92,15 @@ test("a test class that only gets more tests is told from one whose older tests 
   assert.equal(await grows(type("    @Disabled", ...one, "", ...two)), false);
   assert.equal(await grows(type(...one, "", ...three)), false);
   // A new method that runs around the older ones.
-  for (const annotation of ["@BeforeEach", "@AfterAll", "@Override"]) {
+  for (const annotation of ["@BeforeEach", "@AfterAll", "@Before", "@AfterClass", "@Override"]) {
     const around = [`    ${annotation}`, ...three.slice(1)];
     assert.equal(await grows(type(...one, "", ...two, "", ...around)), false, annotation);
   }
+  for (const start of ["public ATest()", "static", "@Rule public A a = b;"]) {
+    assert.equal(await grows(type(`    ${start}`, "    {", "    }", "", ...one, "", ...two)), false, start);
+  }
+  const inside = method("three", "        new A() {", "            @Override", "            void b() {}", "        };");
+  assert.equal(await grows(type(...one, "", ...two, "", ...inside)), true);
   path = "a-test/a-test-pageobjects/src/main/java/APage.java";
   commit();
   assert.equal(await grows(type(...one, "", ...two, "", ...three)), true);
