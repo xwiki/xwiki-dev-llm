@@ -774,11 +774,13 @@ async function askTriage(term, record, { answer, fields }, talk) {
     headline: `The factory can take it. Risk: ${answer.tier.level}${
       isHigh(answer.tier) ? ", so you approve a plan before any code" : ""}. Spent: ${spent(record.data)}.`,
   });
-  const { key } = record.data;
+  const { key, triageTalk } = record.data;
+  const noProposal = answer.agreement.recommended && !answer.agreement.link
+    && !triageTalk?.said.some(({ text }) => text === PREPARE_PROPOSAL);
   for (;;) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
       { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" },
-        ...answer.agreement.recommended && !answer.agreement.link ? { p: "prepare the proposal" } : {}, ...ON_TRIAGE,
+        ...noProposal ? { p: "prepare the proposal" } : {}, ...ON_TRIAGE,
         q: "decide later" }, { view: "triage", write: talk });
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer, fields)) {
