@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
 import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
@@ -152,7 +153,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.posted.push(proposal);
       if (posts.length > 0) {
         const problem = posts.shift();
-        if (problem) throw new Error(problem);
+        if (problem) throw problem instanceof Error ? problem : new Error(problem);
         return undefined;
       }
       return "https://forum.xwiki.org/t/a/7";
@@ -1936,10 +1937,30 @@ test("a prepared proposal is posted once, when the operator says so, with the pi
     sessions: [{ answer: { ...PREPARED, proposal: undefined, reply: "" } }, { answer: PREPARED }] });
   assert.equal(await go(), 3);
   assert.equal(seen.posted.length, 2);
-  assert.deepEqual(seen.posted[1], { ...PREPARED.proposal, pictures: made });
+  const body = `${PREPARED.proposal.body}\n\n${CREDIT_LINE}`;
+  assert.deepEqual(seen.posted[1], { ...PREPARED.proposal, body, pictures: made });
   assert.ok(seen.said.some((text) => /not posted\. The forum answered 502/.test(text)));
   assert.equal(saved().stages.triage.result.answer.agreement.link, "https://forum.xwiki.org/t/a/7");
   assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
+});
+
+test("a post without an answer is said to be there perhaps, also after a restart", async () => {
+  const proposal = { ...PREPARED.proposal, body: "Hi" };
+  const first = play({ posts: [Object.assign(new Error("timeout"), { unsure: true })], answers: ["o", "p", "q"],
+    sessions: [{ answer: { ...PREPARED, proposal } }] });
+  assert.equal(await first.go(), 3);
+  assert.ok(first.seen.said.some((text) => /may be posted\. timeout/.test(text)));
+  const again = play({ answers: ["o", "q"] });
+  assert.equal(await again.go(), 3);
+  assert.ok(again.seen.said.some((text) => /may be on the forum already/.test(text)));
+});
+
+test("a picture that the forum would not get stops the post", async () => {
+  const proposal = { ...PREPARED.proposal, body: "![A](Design A.png)" };
+  const { seen, go } = play({ answers: ["o", "p", "b", "q"], sessions: [{ answer: { ...PREPARED, proposal } }] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.posted, []);
+  assert.ok(seen.said.some((text) => /A picture must be written as/.test(text)));
 });
 
 test("the next answer of the discussion gets what the operator changed in the proposal", async () => {

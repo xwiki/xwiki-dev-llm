@@ -162,9 +162,11 @@ const showText = (term, text) => {
  * Shows the texts that would go out, each in its file, until the operator decides. What is sent is what was shown: a
  * text edited since is shown again first. `check(texts)` says what is wrong with them. Resolves to `{ choice, texts }`,
  * where the choice is "go", "back" or "later". `go` names the first one, and `view` the step it is shown in.
+ * `files(texts)` names the files of the discussion that go out with them.
  */
 export async function askTexts(
-  { term, record, title, what, fields, back, go = "publish", view = "publish", check = () => undefined }) {
+  { term, record, title, what, fields, back, go = "publish", view = "publish", check = () => undefined,
+    files = () => undefined }) {
   const read = async () => Object.fromEntries(await Promise.all(fields.map(async ({ id, file }) =>
     [id, await readFile(record.path(file), "utf8")])));
   const same = (one, other) => fields.every(({ id }) => one[id] === other?.[id]);
@@ -199,12 +201,17 @@ export async function askTexts(
     const choice = await term.ask(`${record.data.key}: ${title}`, { p: go,
       ...term.page ? {} : { c: "check the texts again" }, b: back, q: "decide later" },
       { view, texts: { ...texts, what }, fields: fields.map(({ id, label, rows }) => ({ id, label, rows })),
+        files: files(texts),
         apply });
     if (choice === "b") return { choice: "back" };
     if (choice === undefined || choice === "q") return { choice: "later" };
     if (choice === "c") continue;
     if (!same(await read(), shown)) {
       if (term.page) term.say("The texts were changed outside this page. They are now as below.");
+      continue;
+    }
+    if (`${files(shown)}` !== `${files(texts)}`) {
+      term.say("\nThe pictures of the text changed. Look at them before you go on.");
       continue;
     }
     const problem = check(shown);

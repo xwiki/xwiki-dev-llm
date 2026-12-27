@@ -34,14 +34,18 @@ export const picturesIn = (body) => [...new Set([...body.matchAll(IMAGE)]
   .filter(([, , bracketed, plain]) => !/^(https?|upload):/.test(bracketed ?? plain))
   .map(([, , bracketed, plain]) => nameIn(bracketed, plain)))];
 
-/** `body` with the address of each uploaded picture in place of its name, and with the line that credits Claude. */
-export function readyToPost(body, uploaded) {
-  const shown = body.replace(IMAGE, (whole, what, bracketed, plain) => {
+/** Whether `body` has a picture written in a way that IMAGE does not read: its file would not be sent. */
+const hasOther = (body) => /!\[[^\n]*\]\(/.test(body.replace(IMAGE, ""));
+
+/** `body` with the address of each uploaded picture in place of its name. */
+export const withAddresses = (body, uploaded) =>
+  body.replace(IMAGE, (whole, what, bracketed, plain) => {
     const address = /^(https?|upload):/.test(bracketed ?? plain) ? undefined : uploaded[nameIn(bracketed, plain)];
     return address ? `![${what}](${address})` : whole;
-  }).trim();
-  return shown.includes(CREDIT) ? shown : `${shown}\n\n${CREDIT}`;
-}
+  });
+
+/** `body` with the line that credits Claude: it is added before the operator reads the text. */
+const credited = (body) => body.includes(CREDIT) ? body.trim() : `${body.trim()}\n\n${CREDIT}`;
 
 async function ask(path, options, { headers, request }) {
   let response;
@@ -51,7 +55,10 @@ async function ask(path, options, { headers, request }) {
   } catch (error) {
     throw new Error(`The forum did not answer (${error.message}).`);
   }
-  if (!response.ok) throw new Error(`The forum answered ${response.status}. ${oneLine(await response.text())}`.trim());
+  if (!response.ok) {
+    throw Object.assign(new Error(`The forum answered ${response.status}. ${oneLine(await response.text())}`.trim()),
+      { refused: response.status < 500 });
+  }
   return response.json();
 }
 
@@ -77,11 +84,11 @@ export async function postProposal({ title, category, tags, body, pictures },
     form.set("file", new Blob([content]), name);
     uploaded[name] = (await ask("/uploads.json", { method: "POST", body: form }, as)).short_url;
   }
-  const post = { title, raw: readyToPost(body, uploaded), category: id, tags };
+  const post = { title, raw: withAddresses(body, uploaded), category: id, tags };
   const posted = await ask("/posts.json", { method: "POST", body: JSON.stringify(post),
     headers: { "Content-Type": "application/json" } }, as).catch((error) => {
     // It may be there all the same: a second try would then post it twice.
-    throw new Error(`${error.message} Look at the forum before you try again.`);
+    throw error.refused ? error : Object.assign(new Error(error.message), { unsure: true });
   });
   return posted.topic_id && `${FORUM}/t/${posted.topic_slug}/${posted.topic_id}`;
 }
@@ -106,15 +113,18 @@ export async function offerProposal({ term, record }, outside) {
   }
   await writeFile(record.path(TITLE.file), `${oneLine(proposal.title)}\n`);
   await writeFile(record.path(TAGS.file), `${proposal.tags.join(", ")}\n`);
-  await writeFile(record.path(BODY.file), `${proposal.body.trim()}\n`);
+  await writeFile(record.path(BODY.file), `${credited(proposal.body)}\n`);
   const files = await earlierFiles(record, "triage", data.triageTalk?.said ?? []);
   const lacking = (body) => picturesIn(body).filter((name) => !Object.hasOwn(files, name));
   const { choice, texts } = await askTexts({ term, record, title: "post this proposal on the forum?", go: "post it",
     view: "triage", back: "back to the Triage", fields: [TITLE, TAGS, BODY],
     what: `It posts this topic on forum.xwiki.org under your name, in the category ${proposal.category}. Its `
-      + "pictures are shown below, and take the place of their names in the text.",
+      + "pictures are shown below, and take the place of their names in the text."
+      + (data.proposalTried ? " It may be on the forum already, as the last try had no answer: look there first." : ""),
+    files: ({ body }) => picturesIn(body),
     check: ({ title, tags, body }) => !title.trim() && "A topic needs a title."
       || !tagsIn(tags).includes("proposal") && "Its tags must have `proposal`."
+      || hasOther(body) && "A picture must be written as `![what it shows](<name.png>)`."
       || lacking(body).length > 0 && `The discussion has no such picture: ${lacking(body).join(", ")}.` || undefined });
   const [title, tags, body] = [TITLE, TAGS, BODY].map(({ id }) => texts?.[id]);
   answer.proposal = texts ? { ...proposal, title: oneLine(title), tags: tagsIn(tags), body: body.trim() }
@@ -126,15 +136,22 @@ export async function offerProposal({ term, record }, outside) {
   await record.save();
   if (choice !== "go") return choice === "later" ? choice : undefined;
   term.step("Triage: posting the proposal on the forum…");
+  // Kept before: the factory can stop before it gets the answer.
+  data.proposalTried = true;
+  await record.save();
   try {
     const pictures = Object.fromEntries(picturesIn(body).map((name) => [name, files[name]]));
     data.proposalUrl = await outside.postProposal({ ...answer.proposal, pictures });
   } catch (error) {
-    term.say(`The proposal is not posted. ${oneLine(error.message)}`);
+    if (!error.unsure) delete data.proposalTried;
+    await record.save();
+    term.say(error.unsure ? `The proposal may be posted. ${oneLine(error.message)} Look at the forum.`
+      : `The proposal is not posted. ${oneLine(error.message)}`);
     return undefined;
   }
   if (data.proposalUrl) answer.agreement.link = data.proposalUrl;
   else data.proposalHeld = true;
+  delete data.proposalTried;
   await record.save();
   term.say(data.proposalUrl ? `The proposal is posted: ${data.proposalUrl}`
     : "The forum shows the proposal once a moderator approves it. Then give its address in the discussion.");

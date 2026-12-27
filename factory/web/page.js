@@ -193,9 +193,9 @@ await loadTrackers();
   /** What the operator can edit before it goes out. */
   const fields = () => state.question.fields.flatMap(({ id, label: title, rows }) => {
     const label = el("label", title);
-    label.htmlFor = id;
     const area = el("textarea");
-    area.id = id;
+    area.id = `text-${id}`;
+    label.htmlFor = area.id;
     area.rows = rows;
     area.value = state.question.texts[id];
     return [label, area];
@@ -323,12 +323,13 @@ await loadTrackers();
     return [...shows, left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`)];
   }
 
-  /** The files of the discussion that the text of a question names, each as it was last shown. */
-  function picturesOf({ view, texts: { body = "" } }) {
-    const { said = [] } = Object.hasOwn(TALKS, view) ? talkOf(view) : {};
+  /** The files of the discussion that go out with a question, each as it was last shown. */
+  function picturesOf({ view, files: sent = [] }) {
+    if (sent.length === 0) return [];
+    const { said = [] } = talkOf(view);
     const seenLater = (name, at) => said.slice(at + 1).some(({ files = [] }) => files.includes(name));
     return said.flatMap(({ files = [] }, at) =>
-      made(view, at, { files: files.filter((name) => body.includes(name) && !seenLater(name, at)) }));
+      made(view, at, { files: files.filter((name) => sent.includes(name) && !seenLater(name, at)) }));
   }
 
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
@@ -539,7 +540,7 @@ await loadTrackers();
   async function reply(answer, buttons) {
     for (const button of buttons) button.disabled = true;
     const values = state.question.fields
-      && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(id).value]));
+      && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(`text-${id}`).value]));
     try {
       const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run: state.key, id: state.question.id, values, attention: taken(), ...answer }) });

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { picturesIn, postProposal, readyToPost } from "../../factory/lib/forum.mjs";
-import { CREDIT } from "../../factory/lib/writing.mjs";
+import { picturesIn, postProposal } from "../../factory/lib/forum.mjs";
 
 const BODY = "Hi\n\n![A: text](<Design A - Text.png>)\n![b](b%20c.png) ![d](https://x.org/d.png) [e](e.png)";
 const PROPOSAL = { title: "A title", category: "Development", tags: ["proposal", "ui"], body: BODY,
@@ -17,6 +16,7 @@ function forum(answers = {}) {
     const path = new URL(url).pathname;
     if (method !== "GET") sent.push({ path, body, headers });
     if (replies[path] instanceof Error) throw replies[path];
+    if (replies[path] instanceof Response) return replies[path];
     return Response.json(replies[path] ?? { short_url: `upload://${body.get("file").name.length}` });
   };
   return { sent, post: () => postProposal(PROPOSAL, { headers: { "Api-Key": "k" }, request }) };
@@ -28,7 +28,7 @@ test("a proposal is posted with its pictures in place of their names", async () 
   assert.deepEqual(sent.map(({ path }) => path), ["/uploads.json", "/uploads.json", "/posts.json"]);
   assert.ok(sent.every(({ headers }) => headers["Api-Key"] === "k"));
   assert.deepEqual(JSON.parse(sent[2].body), { title: "A title", category: 13, tags: ["proposal", "ui"],
-    raw: `Hi\n\n![A: text](upload://19)\n![b](upload://7) ![d](https://x.org/d.png) [e](e.png)\n\n${CREDIT}` });
+    raw: `Hi\n\n![A: text](upload://19)\n![b](upload://7) ![d](https://x.org/d.png) [e](e.png)` });
 });
 
 test("nothing goes to the forum when it has no such category or tag, rather than a new tag", async () => {
@@ -41,15 +41,16 @@ test("nothing goes to the forum when it has no such category or tag, rather than
 });
 
 test("a post without an answer may be there all the same", async () => {
-  await assert.rejects(forum({ "/posts.json": new Error("timeout") }).post(), /timeout.*Look at the forum before/);
+  await assert.rejects(forum({ "/posts.json": new Error("timeout") }).post(), { unsure: true });
+  const refused = { "/posts.json": Response.json({ errors: ["Title is too short"] }, { status: 422 }) };
+  await assert.rejects(forum(refused).post(), (error) => /422.*too short/.test(error.message) && !error.unsure);
 });
 
 test("a post that waits for a moderator has no address yet", async () => {
   assert.equal(await forum({ "/posts.json": { action: "enqueued" } }).post(), undefined);
 });
 
-test("the pictures of a text are its files, and Claude is credited once", () => {
+test("the pictures of a text are its files", () => {
   assert.deepEqual(picturesIn(BODY), ["Design A - Text.png", "b c.png"]);
   assert.deepEqual(picturesIn("![chart](50%.png)"), ["50%.png"]);
-  assert.equal(readyToPost(`Hi\n\n${CREDIT}\n`, {}), `Hi\n\n${CREDIT}`);
 });
