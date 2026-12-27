@@ -110,7 +110,10 @@ async function http(url, headers = {}) {
       signal: AbortSignal.timeout(60_000) }).catch((error) => {
       if (attempt >= 4) throw new Error(`${url.split("?")[0]}: ${error.cause?.message ?? error.message}`);
     });
-    if (!res) continue;
+    if (!res) {
+      sleep(5000 * (attempt + 1));
+      continue;
+    }
     if (res.ok) return res.json();
     if (attempt < 4 && (res.status === 429 || res.status >= 502)) {
       sleep((Number(res.headers.get("retry-after")) || 5 * (attempt + 1)) * 1000);
@@ -621,8 +624,8 @@ async function collect(opts) {
   const cfg = config();
   const only = opts.only ? new Set(String(opts.only).split(",")) : null;
   // The newest first: two runs of a day have the same date.
-  const earlier = opts.full ? [] : readdirSync(runsDir).filter((name) => /^[\d-]+(\.[a-z-]+)?\.json$/.test(name))
-    .sort().slice(-10).map((name) => readJson(join(runsDir, name)))
+  const earlier = opts.full ? [] : readdirSync(runsDir).filter((name) => /^[\d-]+(\.[a-z-]+)?\.json$/.test(name)
+    && !name.endsWith(".answers.json")).sort().slice(-10).map((name) => readJson(join(runsDir, name)))
     .sort((a, b) => (b.collectedAt ?? "").localeCompare(a.collectedAt ?? ""));
   const run = { date: today, collectedAt: new Date().toISOString(), partial: Boolean(only), identities: {},
     skipped: {}, errors: {}, items: [] };
