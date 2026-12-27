@@ -177,16 +177,17 @@ export const drawHistory = ({ earlier, notes }, el) => [
       dollars(costUsd)}.${reason ? ` ${reason}` : ""}`))),
 ].filter(Boolean);
 
-const KINDS = { falseClaim: "Told wrongly", corrected: "You had to correct it", waste: "Lost time" };
+const KINDS = { falseClaim: "Told wrongly", corrected: "You had to correct it", waste: "Lost time", bug: "Bug",
+  design: "Code to simplify", architecture: "Architecture to improve" };
 const PLACES = { rules: "What a session is told", program: "The program of the factory",
   knowledge: "The knowledge base of the plugin, not the factory" };
 const VERDICTS = { confirmed: "A second session confirmed it", unsure: "A second session could not tell" };
 
 /**
- * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text. `ask()` has the
- * factory review the issues that wait, and `correct({ started, number })` correct one of the findings.
+ * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text. `ask({ own })` has
+ * the factory review the issues that wait or its own code, and `correct({ started, number })` correct a finding.
  */
-export function drawLearned(root, { every, waiting, learning, correcting, refused, done },
+export function drawLearned(root, { every, own, waiting, learning, correcting, refused, done },
   { el, explain, ask, correct }) {
   const busy = learning || Boolean(correcting);
   // Drawn again while something is under way: what the operator opened stays open.
@@ -205,21 +206,29 @@ export function drawLearned(root, { every, waiting, learning, correcting, refuse
     }
     if (correction?.url) return [el("p", [el("span", rule ? "Proposed: " : "Its correction: "), link(correction.url)])];
     if (!correctable) return [];
-    const start = el("button", (correction && "Try again")
+    const ready = correction?.ready;
+    const drop = el("button", "I do not want this change");
+    drop.addEventListener("click", () => correct({ started, number, drop: true }));
+    const start = el("button", (ready && "Open its pull request") || (correction && "Try again")
       || (rule ? "Propose it for the knowledge base" : "Correct it, and open the pull request"));
     start.disabled = busy;
     start.addEventListener("click", () => {
       start.disabled = true;
       correct({ started, number });
     });
-    return [correction && el("p",
-      `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`), start].filter(Boolean);
+    return [...ready ? explain("The factory prepared this change and proved it",
+      ready.texts.body.replace(/^#+ /gm, "").replace(/^\* /gm, "- ").replaceAll("**", "")) : [],
+      correction?.stopped && el("p", `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`),
+      start, ready && drop].filter(Boolean);
   };
-  const button = el("button", "Review them now");
-  button.addEventListener("click", () => {
-    button.disabled = true;
-    ask();
-  });
+  const button = (label, what) => {
+    const node = el("button", label);
+    node.addEventListener("click", () => {
+      node.disabled = true;
+      ask(what);
+    });
+    return node;
+  };
   const finding = (started, one) => {
     const { kind, title, issues, said, evidence, where, change, proof, check, number } = one;
     const details = el("details", [
@@ -233,22 +242,26 @@ export function drawLearned(root, { every, waiting, learning, correcting, refuse
     details.open = opened.has(details.id);
     return details;
   };
-  const review = ({ started, runs, costUsd, findings, stopped }) => {
+  const review = ({ started, kind, runs, costUsd, findings, stopped }) => {
     const kept = findings.filter(({ check }) => check.verdict !== "refuted");
     const refuted = findings.length - kept.length;
     return [
-      el("h3", `${new Date(started).toLocaleDateString()}: ${runs.map(({ key }) => key).join(", ")}`),
+      el("h3", `${new Date(started).toLocaleDateString()}: ${
+        kind ? `its own code, ${KINDS[kind].toLowerCase()}` : runs.map(({ key }) => key).join(", ")}`),
       el("p", stopped ? `It stopped: ${stopped}`
         : `${kept.length === 0 ? "Nothing to correct" : `${kept.length} to look at`}${
           refuted > 0 ? `, ${refuted} left out because the second session refuted them` : ""}. ${dollars(costUsd)}.`),
       ...kept.map((one) => finding(started, one)),
     ];
   };
-  const state = learning ? "Claude is reading the runs of the last issues. It takes some minutes, and you get a "
-    + "notification at the end."
+  const state = learning ? "Claude is reading the runs of the last issues, or the code of the factory. It takes some "
+    + "minutes, and you get a notification at the end."
     : `${waiting.length === 0 ? "No issue ended" : `${waiting.join(", ")} ended`} since the last review.${
-      every ? ` One starts by itself when an issue ends and ${every} wait for it.` : ""}`;
+      every ? ` One starts by itself when an issue ends and ${every} wait for it.` : ""}${
+      own ? ` After ${own.every} of them, the factory reviews its own code.` : ""}`;
   root.replaceChildren(el("h2", "What the factory can do better"), el("p", state),
-    ...refused ? [el("p", `Not corrected: ${refused}`)] : [], ...!busy && waiting.length > 0 ? [button] : [],
+    ...refused ? [el("p", `Not corrected: ${refused}`)] : [],
+    ...!busy && waiting.length > 0 ? [button("Review them now", {})] : [],
+    ...!busy && own ? [button("Review its own code now", { own: true })] : [],
     ...done.flatMap(review));
 }

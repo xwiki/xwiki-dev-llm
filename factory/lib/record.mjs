@@ -16,6 +16,12 @@ export function checkKey(key) {
   return key;
 }
 
+/** Checks the name of the folder of a run: its key, and when it was set aside, if it was. Resolves to the name. */
+export function checkRun(name) {
+  checkKey(name.replace(/\.[\dTZ-]+$/, ""));
+  return name;
+}
+
 /** Opens the record of the run on `key`, new when there is none. */
 export async function openRecord(key, root = factoryRoot()) {
   const folder = join(root, "runs", checkKey(key));
@@ -125,11 +131,14 @@ export async function withLock(action, root = factoryRoot(), name = "lock") {
 }
 
 /** The keys of the runs kept in `root`, without those that were set aside. */
-export async function keptRuns(root) {
+export const keptRuns = async (root) => (await allRuns(root)).filter((name) => !name.includes("."));
+
+/** The same, with those that were set aside, by the name of their folder. */
+export async function allRuns(root) {
   const names = await readdir(join(root, "runs")).catch(() => []);
   return names.filter((name) => {
     try {
-      return existsSync(join(root, "runs", checkKey(name), "run.json"));
+      return existsSync(join(root, "runs", checkRun(name), "run.json"));
     } catch {
       return false;
     }

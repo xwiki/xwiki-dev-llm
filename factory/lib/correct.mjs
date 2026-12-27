@@ -1,14 +1,18 @@
-// The factory corrects itself: a session changes its program, or what a stage is told, for a finding that the operator
-// chose, or proposes the rule on XWiki that was missing. The change is proven in sandboxes, by tests or by the stage
-// run again, and goes out as a pull request that the operator merges. This machine runs none of that code.
+// The factory corrects itself: a session changes its program, or what a stage is told, for a finding of its reviews, or
+// proposes the rule on XWiki that was missing. The operator chooses the finding, or the factory takes the first one
+// that waits when `auto` is set. The change is proven in sandboxes, by tests or by the stage run again. It goes out as
+// a pull request only when the operator asks for it, and they merge it. This machine runs none of that code.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { BACKLOG, KNOWLEDGE_ANSWER, factTexts, problemWithFact } from "./knowledge.mjs";
-import { FACTORY, askSession, asData, copyRuns, pullRequestsOn, readReviews, withReviews } from "./learn.mjs";
+import {
+  FACTORY, askSession, asData, copyRuns, pullRequestsOn, readReviews, runsOf, withReviews,
+} from "./learn.mjs";
+import { codeIn } from "./one-decision.mjs";
 import { gh } from "./pull-request.mjs";
 import { modelName, quiet } from "./publish.mjs";
-import { REPLAYED } from "./replay.mjs";
+import { REPLAYED, whyNoReplay } from "./replay.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -41,11 +45,19 @@ const rulesOf = (stage) => [`factory/stages/${stage}.md`, "factory/stages/writin
 /** How often the stage must do without the error, with the change. */
 const TIMES = 2;
 
+/** The kinds of findings whose correction changes the shape of the code, and nothing of what it does. */
+const RESHAPES = ["design", "architecture"];
+
+/** By how many lines of code the changes make the program longer, without its tests, its comments nor its texts. */
+export const growth = (changes) => changes.filter(({ path }) => /^factory\/(lib|web)\//.test(path))
+  .reduce((sum, { path, added, removed }) => sum + codeIn(path, added) - codeIn(path, removed), 0);
+
 /**
  * Why these changes cannot be a correction; undefined when they can. `stage` is the one that is run again to prove
- * them, if any: only what else they change needs a test.
+ * them, if any: only what else they change needs a test. A correction of one `kind` of RESHAPES makes the program
+ * shorter, and any other adds `mostLines` lines to it at most: the factory would otherwise only ever grow.
  */
-export function problemWithCorrection(changes, stage) {
+export function problemWithCorrection(changes, stage, { kind, mostLines = Infinity } = {}) {
   if (changes.length === 0) return "You changed no file.";
   const outside = changes.find(({ path }) => !path.startsWith("factory/") && !path.startsWith("tests/factory/"));
   if (outside) return `Change only files of \`factory/\` and \`tests/factory/\`, not \`${outside.path}\`.`;
@@ -57,6 +69,19 @@ export function problemWithCorrection(changes, stage) {
   }
   const gone = changes.find(({ path, status }) => TESTS.test(path) && status === "D");
   if (gone) return `Do not delete the tests of \`${gone.path}\`.`;
+  const lines = growth(changes);
+  if (RESHAPES.includes(kind)) {
+    const tests = (of) => changes.filter(({ path }) => TESTS.test(path))
+      .flatMap((one) => one[of]).filter((line) => /^test\(/.test(line)).length;
+    if (tests("removed") > tests("added")) return "Keep every test: the program must still do all that it did.";
+    return lines < 0 ? undefined
+      : `The program must get shorter, and it gets ${lines} lines longer. Remove more than you add, or answer `
+        + '"blocked".';
+  }
+  if (lines > mostLines) {
+    return `The program gets ${lines} lines longer, and a correction may add ${mostLines} at most. Correct it with `
+      + 'less code, or answer "blocked".';
+  }
   if (stage && !changes.some(({ path }) => rulesOf(stage).includes(path))) {
     return `Change what the session of the stage is told, in \`factory/stages/${stage}.md\`.`;
   }
@@ -86,10 +111,11 @@ const failed = (output) => [...output.matchAll(/^not ok \d+ - (.*)$/gm)]
   .map(([, name]) => oneLine(name.replace(/\\([\\#])/g, "$1"), 200));
 
 /**
- * Runs, in the sandbox `name`, all the tests with the `patch`, then those it changed without the rest of it. Resolves
- * to `{ problem }`, or to how many tests passed and which ones `fail` without the change.
+ * Runs, in the sandbox `name`, all the tests with the `patch`, then those it changed without the rest of it, unless it
+ * `reshapes` the code, which no new test can show. Resolves to `{ problem }`, or to how many tests passed and which
+ * ones `fail` without the change.
  */
-export async function proveCorrection(name, { patch, changes }, runner = run) {
+export async function proveCorrection(name, { patch, changes, reshapes = false }, runner = run) {
   const inProject = (script, options) =>
     execIn(name, `. "$HOME/env.sh"\ncd "$1"\nshift\n${script}`, { ...options, args: [CHECKOUT, ...options.args ?? []] },
       runner);
@@ -107,7 +133,7 @@ export async function proveCorrection(name, { patch, changes }, runner = run) {
   }
   const passed = Number(/^# pass (\d+)$/m.exec(output)?.[1] ?? 0);
   const tests = changes.map(({ path }) => path).filter((path) => TESTS.test(path));
-  if (tests.length === 0) return { passed, fail: [] };
+  if (tests.length === 0 || reshapes) return { passed, fail: [] };
   const without = await inProject(`
     git reset --quiet --hard HEAD
     git apply --include='tests/factory/*' --whitespace=nowarn "$HOME/correction.patch" || exit 3
@@ -130,11 +156,12 @@ function replayLines({ stage, issues: [key] }, { without, changed }) {
 }
 
 /** The commit and the pull request. What was run is written here, from what was seen. */
-export function correctionTexts({ finding, answer, changes, proof, model }) {
+export function correctionTexts({ finding, answer, changes, proof, model, auto = false }) {
   const title = `[Misc] Software factory: ${oneLine(answer.title)}`;
   const bullets = (lines) => lines.map((line) => `* ${line}`).join("\n");
   const one = (line) => quiet(oneLine(line, 400));
   const issues = finding.issues.map((key) => `[${key}](${issueUrl(key)})`).join(", ");
+  const lines = growth(changes);
   return { title,
     commit: `${title}\n\n${bullets(answer.commit.map(one))}\n\nCo-Authored-By: ${model} <noreply@anthropic.com>\n`,
     body: `# Changes
@@ -146,8 +173,11 @@ ${quiet(answer.description.trim())}
 ## Clarifications
 
 ${bullets([
-    `The factory found the problem by reviewing its run on ${issues}, a second session confirmed it, and the operator `
-      + "asked for this correction.",
+    `The factory found the problem by reviewing ${issues ? `its run on ${issues}` : "its own code"}, a second session `
+      + `confirmed it, and ${
+        auto ? "the factory prepared this correction by itself" : "the operator asked for this correction"}.`,
+    ...lines === 0 ? []
+      : [`The program of the factory gets ${Math.abs(lines)} lines of code ${lines < 0 ? "shorter" : "longer"}.`],
     ...cautions(changes, proof.replayed && finding.stage), ...answer.clarifications.map(one)])}
 
 # Executed Tests
@@ -177,31 +207,81 @@ export const whyNot = ({ where, stage, check, correction } = {}) => {
   return correction?.url && "This finding has its pull request already.";
 };
 
+/** The pull request of a correction that is still open; undefined when there is none. */
+async function openCorrection(reviews, outside) {
+  for (const { correction } of reviews.flatMap(({ findings }) => findings)) {
+    if (correction?.url && await outside.isOpen(correction.url)) return correction.url;
+  }
+  return undefined;
+}
+
 /**
- * Corrects the finding `number` of the review that `started` then, and opens the pull request. Resolves to what is kept
- * with the finding: the `url`, or why it `stopped`. Fails, before any cost, while another correction is open.
+ * The next finding to correct without being asked, the oldest first, as `{ started, number }`; undefined when there is
+ * none, or while another correction waits for the operator: its pull request is open, or ready to be. One whose
+ * correction stopped is theirs to try again.
  */
-export async function correctFinding({ root, config, started, number }, outside) {
+export async function nextToCorrect(root, outside) {
+  const reviews = (await readReviews(root)).reverse();
+  if (reviews.some(({ findings }) => findings.some(({ correction }) => correction?.ready && !correction.url))
+    || await openCorrection(reviews, outside)) return undefined;
+  for (const { started, findings } of reviews) {
+    for (const finding of findings.filter((one) => !one.correction && !whyNot(one))) {
+      if (finding.where !== "rules" || !await whyNoReplay(root, finding).catch(() => "It cannot be read")) {
+        return { started, number: finding.number };
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Corrects the finding `number` of the review that `started` then, and opens the pull request. When the operator did
+ * not ask for it, with `auto`, all is made but the pull request, which is `ready`: asked again without `auto`, it
+ * opens. With `drop`, the operator does not want what is ready.
+ * Resolves to what is kept with the finding: the `url`, what is `ready`, or why it `stopped`. Fails, before any cost,
+ * while another correction is open.
+ */
+export async function correctFinding({ root, config, started, number, auto, drop }, outside) {
   return withReviews(root, async () => {
     const reviews = await readReviews(root);
     const review = reviews.find((one) => one.started === started);
     const finding = review?.findings.find((one) => one.number === number);
     const refusal = whyNot(finding);
     if (refusal) throw new Error(refusal);
-    for (const { correction } of reviews.flatMap(({ findings }) => findings)) {
-      if (correction?.url && await outside.isOpen(correction.url)) {
-        throw new Error(`One correction at a time: merge or close ${correction.url} first.`);
-      }
+    if (drop) {
+      delete finding.correction?.ready;
+      finding.correction = { ...finding.correction, stopped: "You did not want this change." };
+      await writeFile(join(root, "reviews", started.replace(/[:.]/g, "-"), "review.json"),
+        `${JSON.stringify(review, null, 2)}\n`);
+      return finding.correction;
     }
+    const open = await openCorrection(reviews, outside);
+    if (open) throw new Error(`One correction at a time: merge or close ${open} first.`);
     const id = new Date(outside.now()).toISOString().replace(/[:.]/g, "-");
     const { correct: limits, judge } = config.learn;
+    const ready = auto ? undefined : finding.correction?.ready;
     const stage = finding.where === "rules" ? finding.stage : undefined;
     const correction = { started: new Date(outside.now()).toISOString(), costUsd: finding.correction?.costUsd ?? 0 };
     const folder = join(root, "reviews", started.replace(/[:.]/g, "-"), `correction-${id}`);
     const checkout = join(folder, "checkout");
     await mkdir(folder, { recursive: true });
+    const keep = async () => {
+      finding.correction = correction;
+      await writeFile(join(folder, "..", "review.json"), `${JSON.stringify(review, null, 2)}\n`);
+      return correction;
+    };
     try {
       const url = await outside.checkout(FACTORY, checkout);
+      const finish = async ({ patch, texts }) => {
+        await writeFile(join(folder, "correction.patch"), patch);
+        if (auto) correction.ready = { folder: basename(folder), texts };
+        else correction.url = await send({ patch, checkout, folder, id, texts }, outside);
+      };
+      if (ready) {
+        await finish({ texts: ready.texts,
+          patch: await readFile(join(folder, "..", ready.folder, "correction.patch")) });
+        return await keep();
+      }
       /** Runs the stage again with what it is told once `patch` is applied. */
       const again = async (file, base, patch) => {
         const rules = join(folder, `rules-${file}`);
@@ -210,16 +290,17 @@ export async function correctFinding({ root, config, started, number }, outside)
           outside);
       };
       if (finding.where === "knowledge") {
-        correction.url = await proposeFact({ costs: correction, folder, checkout, url, limits, finding, id,
-          hide: await pullRequestsOn(root, finding.issues) }, outside);
+        await finish(await writeFact({ costs: correction, folder, checkout, url, limits, finding,
+          hide: await pullRequestsOn(root, runsOf(finding)) }, outside));
+        return await keep();
       }
       const without = stage && await again("without", "HEAD");
       if (without && without.again !== "yes") {
         throw new Error(`Nothing would prove a correction: run again on ${finding.issues[0]} as it is, the stage did `
           + `not make this error. ${without.why}`);
       }
-      correction.url ??= await copyRuns(root, finding.issues, async (copies, hide) => {
-        let ready;
+      await finish(await copyRuns(root, runsOf(finding), async (copies, hide) => {
+        let proven;
         let round = 0;
         const { answer, log } = await askSession({ costs: correction, folder, copies, hide, checkout, url,
           limits, tools: TOOLS, file: "correct", schema: CORRECT_ANSWER,
@@ -228,12 +309,13 @@ export async function correctFinding({ root, config, started, number }, outside)
             if (given.outcome === "blocked") return undefined;
             const { patch, changes } = await outside.takePatch(name, base, checkout);
             await writeFile(join(folder, "correction.patch"), patch);
-            const problem = problemWithCorrection(changes, stage);
+            const problem = problemWithCorrection(changes, stage,
+              { kind: finding.kind, mostLines: limits.mostLines });
             if (problem) return problem;
             const told = tellsWhere(patch.toString(), JSON.stringify(given));
             if (told) return told;
             const proof = await inProofSandbox({ checkout, url }, (other) =>
-              outside.proveCorrection(other, { patch, changes }), outside);
+              outside.proveCorrection(other, { patch, changes, reshapes: RESHAPES.includes(finding.kind) }), outside);
             if (proof.problem) return proof.problem;
             if (stage) {
               round += 1;
@@ -251,21 +333,21 @@ export async function correctFinding({ root, config, started, number }, outside)
               }
               proof.replayed = { without, changed };
             }
-            ready = { patch, changes, proof };
+            proven = { patch, changes, proof };
             return undefined;
           } }, outside);
         if (answer.outcome === "blocked") throw new Error(answer.problem);
-        return send({ patch: ready.patch, checkout, folder, id,
-          texts: correctionTexts({ ...ready, finding, answer, model: modelName(log) }) }, outside);
-      });
+        return { patch: proven.patch,
+          texts: correctionTexts({ ...proven, finding, answer, auto, model: modelName(log) }) };
+      }));
     } catch (error) {
       correction.stopped = oneLine(error.message, 1000);
+      // It costs nothing to open it again.
+      if (ready) correction.ready = ready;
     } finally {
       await rm(checkout, { recursive: true, force: true });
     }
-    finding.correction = correction;
-    await writeFile(join(folder, "..", "review.json"), `${JSON.stringify(review, null, 2)}\n`);
-    return correction;
+    return keep();
   });
 }
 
@@ -284,8 +366,8 @@ async function inProofSandbox({ checkout, url }, action, outside) {
 const tellsWhere = (...texts) => texts.some((one) => one.includes(homedir()))
   ? `Leave out the operator's own folder, ${homedir()}: a pull request is public.` : undefined;
 
-/** Opens the pull request that adds a missing rule to those that the knowledge base will measure. */
-async function proposeFact({ costs, folder, hide, checkout, url, limits, finding, id }, outside) {
+/** What adds a missing rule to those that the knowledge base will measure, as `{ patch, texts }`. */
+async function writeFact({ costs, folder, hide, checkout, url, limits, finding }, outside) {
   const entries = JSON.parse(await readFile(join(checkout, BACKLOG), "utf8"));
   const { answer, log } = await askSession({ costs, folder, checkout, url, limits, hide, file: "knowledge",
     schema: KNOWLEDGE_ANSWER, prompt: `${await stageRules("learn-knowledge")}\n${asData(finding)}`,
@@ -296,8 +378,7 @@ async function proposeFact({ costs, folder, hide, checkout, url, limits, finding
   const proof = await inProofSandbox({ checkout, url }, (name) =>
     outside.proveCorrection(name, { patch, changes: [] }), outside);
   if (proof.problem) throw new Error(proof.problem);
-  return send({ patch, checkout, folder, id,
-    texts: factTexts({ finding, title: answer.title, entry, proof, model: modelName(log) }) }, outside);
+  return { patch, texts: factTexts({ finding, title: answer.title, entry, proof, model: modelName(log) }) };
 }
 
 async function send({ patch, texts: { title, commit: message, body }, checkout, folder, id }, outside) {

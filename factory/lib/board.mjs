@@ -1,9 +1,9 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
 import { KINDS, carePicture, careRun, dropFinding, fileFinding, readCare } from "./care.mjs";
-import { correctFinding, whyNot } from "./correct.mjs";
+import { correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
 import { runIssue, setAside, world } from "./issue-run.mjs";
 import { toPropose } from "./intake.mjs";
-import { isDue, learned, reviewRuns } from "./learn.mjs";
+import { isCodeDue, isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
 import { checkKey, finished, keptRuns, openRecord, tooMany } from "./record.mjs";
@@ -21,16 +21,17 @@ export async function openBoard(options = {}, outside = world) {
   const active = new Set();
 
   let learning = false;
-  /** Reviews the runs that wait for it, unless it is under way. The operator can go on meanwhile. */
-  const learn = async () => {
+  /** Reviews the runs that wait for it, or its `own` code, unless it is under way. The operator can go on meanwhile. */
+  const learn = async ({ own = false } = {}) => {
     if (learning || correcting) return;
     learning = true;
     let end;
     try {
-      const review = await reviewRuns({ root, limits }, outside);
+      const review = await reviewRuns({ root, limits, own }, outside);
       const found = review?.findings.filter(({ check }) => check.verdict !== "refuted").length;
-      if (review?.stopped) end = "The review of the past issues stopped. See Past issues.";
-      else if (review) end = `The factory reviewed ${review.runs.length} past issues: ${found} to read in Past issues.`;
+      const what = own ? "its own code" : `${review?.runs.length} past issues`;
+      if (review?.stopped) end = `The review of ${own ? "its own code" : "the past issues"} stopped. See Past issues.`;
+      else if (review) end = `The factory reviewed ${what}: ${found} to read in Past issues.`;
     } catch (error) {
       // Another window of the factory does it.
       if (error.code !== "BUSY") end = `The past issues could not be reviewed: ${error.message}`;
@@ -43,21 +44,31 @@ export async function openBoard(options = {}, outside = world) {
   let correcting;
   let refused;
   /** Corrects a finding of a review, one at a time. */
-  const correct = async ({ started, number }) => {
+  const correct = async ({ started, number, auto, drop }) => {
     if (learning || correcting) return;
     correcting = { started, number };
     refused = undefined;
     let end;
     try {
-      const { url } = await correctFinding({ root, config, started, number }, outside);
-      end = url ? `The correction of the factory is ready for you: ${url}`
-        : "The correction of the factory stopped. See Past issues.";
+      const { url, ready } = await correctFinding({ root, config, started, number, auto, drop }, outside);
+      end = drop ? undefined : (url && `The correction of the factory is ready for you: ${url}`)
+        || (ready && "The factory prepared a correction of itself. See Past issues to open its pull request.")
+        || "The correction of the factory stopped. See Past issues.";
     } catch (error) {
       refused = error.code === "BUSY" ? "Another window of the factory is at it: wait for its end." : error.message;
     } finally {
       correcting = undefined;
     }
     if (end) await (options.tell ?? notify)(end);
+  };
+
+  /** What the factory does to get better once a run ended: the reviews that are due, then a correction to propose. */
+  const improve = async () => {
+    if (!limits) return;
+    if (await isDue(root, limits)) await learn();
+    if (await isCodeDue(root, limits)) await learn({ own: true });
+    const next = limits.correct?.auto && await nextToCorrect(root, outside).catch(() => undefined);
+    if (next) await correct({ ...next, auto: true });
   };
 
   // The care run under way, and what is wrong with what was last asked.
@@ -104,6 +115,7 @@ export async function openBoard(options = {}, outside = world) {
       try {
         await setAside(key, page.term.say, outside);
         pages.drop(key);
+        improve();
       } catch (error) {
         stop(page, error);
       }
@@ -126,7 +138,7 @@ export async function openBoard(options = {}, outside = world) {
       page.end(code === 0 ? "This run is finished." : "It stopped here.");
       if (code !== 0) offerMore(page);
       else if (page.refused()) offerAgain(page);
-      if (code === 0 && await isDue(root, limits)) learn();
+      if (code === 0) improve();
     } catch (error) {
       active.delete(key);
       stop(page, error);
@@ -185,7 +197,8 @@ export async function openBoard(options = {}, outside = world) {
       const found = await learned(root, limits);
       for (const one of found.done.flatMap(({ findings }) => findings)) {
         one.correctable = Boolean(limits.correct) && !whyNot(one)
-          && (one.where !== "rules" || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
+          && (one.where !== "rules" || Boolean(one.correction?.ready)
+            || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
       }
       return { ...found, learning, correcting, refused };
     } },

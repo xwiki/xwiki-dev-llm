@@ -4,8 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { cautions, correctFinding, correctionTexts, problemWithCorrection, proveCorrection }
-  from "../../factory/lib/correct.mjs";
+import {
+  cautions, correctFinding, correctionTexts, nextToCorrect, problemWithCorrection, proveCorrection,
+} from "../../factory/lib/correct.mjs";
 import { run } from "../../factory/lib/sbx.mjs";
 
 const TEST = "tests/factory/count.test.mjs";
@@ -42,6 +43,24 @@ test("a correction stays in the factory, away from what protects this machine, a
   }
   assert.match(problemWithCorrection([...CHANGES, change("tests/factory/a.test.mjs", { status: "D" })]), /not delete/);
   assert.match(problemWithCorrection([CHANGES[0], change(TEST, { added: ["  assert.ok(true);"] })]), /Add a test/);
+});
+
+test("a correction adds little code, and one of the shape of the code removes some and keeps every test", () => {
+  const code = (added, removed) => change("factory/lib/count.mjs", { added: Array(added).fill("  count();"),
+    removed: Array(removed).fill("  count();") });
+  const limits = { kind: "bug", mostLines: 3 };
+  assert.equal(problemWithCorrection([code(4, 1), CHANGES[1]], undefined, limits), undefined);
+  // Comments and tests are free.
+  const free = [change("factory/lib/a.mjs", { added: ["// Why", "", " * What"] }), change("factory/README.md",
+    { added: ["More"] })];
+  assert.equal(problemWithCorrection([code(3, 0), ...free, CHANGES[1]], undefined, limits), undefined);
+  assert.match(problemWithCorrection([code(4, 0), CHANGES[1]], undefined, limits), /4 lines longer, .* add 3 at most/);
+  for (const kind of ["design", "architecture"]) {
+    assert.equal(problemWithCorrection([code(1, 2)], undefined, { kind }), undefined);
+    assert.match(problemWithCorrection([code(2, 2)], undefined, { kind }), /must get shorter/);
+    assert.match(problemWithCorrection([code(1, 2), change(TEST, { removed: ['test("older", () => {'] })], undefined,
+      { kind }), /Keep every test/);
+  }
 });
 
 test("what a session is told needs no test, but nothing else goes without one", () => {
@@ -111,12 +130,12 @@ test("${name}", () => assert.equal(count(), ${expected}));
     return run("env", ["-u", "NODE_TEST_CONTEXT", `HOME=${root}`, "bash", "-c", script, name, project, ...more],
       options);
   };
-  const prove = async (files) => {
+  const prove = async (files, more) => {
     for (const [path, content] of Object.entries(files)) write(path, content);
     git("add", ".");
     const patch = git("diff", "--cached", "--binary");
     git("reset", "--quiet", "--hard");
-    const result = await proveCorrection("sandbox", { patch, changes: CHANGES }, local);
+    const result = await proveCorrection("sandbox", { patch, changes: CHANGES, ...more }, local);
     git("reset", "--quiet", "--hard");
     git("clean", "-fdq");
     return result;
@@ -127,6 +146,8 @@ test("${name}", () => assert.equal(count(), ${expected}));
   assert.match((await prove({ "factory/lib/count.mjs": right, [TEST]: counting(3) })).problem, /fails .*\n- it counts/);
   assert.match((await prove({ "factory/lib/count.mjs": `${right}//\n`, [TEST]: counting("count()") })).problem,
     /also pass without your change/);
+  assert.deepEqual(await prove({ "factory/lib/count.mjs": `${right}//\n`, [TEST]: counting("count()") },
+    { reshapes: true }), { passed: 2, fail: [] });
   assert.match((await prove({ "scripts/validate.mjs": 'console.error("Too long"); process.exit(1);\n',
     [TEST]: counting(5) })).problem, /validate\.mjs` fails:\nToo long/);
 });
@@ -179,7 +200,7 @@ function correct({ answers = [ANSWER], proofs = [{ passed: 9, fail: ["it counts"
     ...more,
   };
   return { seen, kept: () => JSON.parse(readFileSync(file, "utf8")).findings[0].correction,
-    go: () => correctFinding({ root, started: STARTED, number: 1,
+    go: (auto, drop) => correctFinding({ root, started: STARTED, number: 1, auto, drop,
       config: { learn: { correct: LIMITS, judge: LIMITS } } }, outside), folder };
 }
 
@@ -201,6 +222,33 @@ test("a finding is corrected, proven where no session worked, and goes out as a 
   assert.match(seen.sent.body, /\(9 tests pass\)/);
   assert.equal(existsSync(join(folder, "correction-2026-12-26T10-00-00-000Z", "checkout")), false);
   assert.equal(readFileSync(join(folder, "correction-2026-12-26T10-00-00-000Z", "correction.patch"), "utf8"), "patch");
+});
+
+test("a correction that nobody asked for is made and proven, and goes out once the operator asks", async () => {
+  const { seen, kept, go } = correct();
+  const { ready, url, stopped } = await go(true);
+  assert.deepEqual([url, stopped, seen.sent, seen.asked.length], [undefined, undefined, undefined, 1]);
+  assert.match(ready.texts.body, /the factory prepared this correction by itself/);
+  assert.deepEqual(kept().ready, ready);
+  assert.equal((await go()).url, "https://github.com/xwiki/xwiki-dev-llm/pull/9");
+  // No session works again.
+  assert.equal(seen.asked.length, 1);
+  assert.equal(seen.sent.body, ready.texts.body);
+  assert.deepEqual([kept().costUsd, kept().ready], [1, undefined]);
+});
+
+test("a prepared correction outlives a pull request that could not open, and goes when nobody wants it", async () => {
+  const failures = [new Error("502")];
+  const { seen, kept, go } = correct({ more: { checkBase: async () => {
+    if (failures.length > 0) throw failures.shift();
+    return { base: "master", problem: "" };
+  } } });
+  const { ready } = await go(true);
+  await go();
+  assert.deepEqual([kept().ready, kept().stopped, kept().url], [ready, "502", undefined]);
+  await go(false, true);
+  assert.deepEqual([kept().ready, kept().stopped, kept().costUsd], [undefined, "You did not want this change.", 1]);
+  assert.deepEqual([seen.asked.length, seen.sent], [1, undefined]);
 });
 
 const TOLD = { finding: { where: "rules", stage: "triage" }, changes: [change("factory/stages/triage.md")] };
@@ -286,6 +334,26 @@ test("a missing rule is proposed for the knowledge base, or the operator is told
   const blocked = correct(given([{ ...fact, outcome: "blocked", problem: "No page says it" }], []));
   assert.match((await blocked.go()).stopped, /No page says it/);
   assert.equal(blocked.seen.sent, undefined);
+});
+
+test("the oldest finding that waits is corrected by itself, unless a pull request is open", async () => {
+  const url = "https://github.com/xwiki/xwiki-dev-llm/pull/8";
+  const later = { ...FINDING, number: 2, kind: "design", issues: [] };
+  const next = (given, open = false) => {
+    correct(given);
+    return nextToCorrect(root, { isOpen: async () => open });
+  };
+  assert.deepEqual(await next({ others: [later] }), { started: STARTED, number: 1 });
+  assert.deepEqual(await next({ finding: { correction: { url } }, others: [later] }), { started: STARTED, number: 2 });
+  assert.equal(await next({ finding: { correction: { url } }, others: [later] }, true), undefined);
+  assert.equal(await next({ finding: { correction: { ready: {} } }, others: [later] }), undefined);
+  // One that stopped, or whose run cannot be played again, is left to the operator.
+  assert.equal(await next({ finding: { correction: { stopped: "x" } },
+    others: [{ ...later, where: "rules", stage: "triage", issues: ["BLOG-9"] }] }), undefined);
+  const { body } = correctionTexts({ finding: later, answer: ANSWER, auto: true, model: "Claude",
+    changes: [change("factory/lib/a.mjs", { removed: ["a();", "b();"] })], proof: { passed: 9, fail: [] } });
+  assert.match(body, /by reviewing its own code, .* the factory prepared this correction by itself\./);
+  assert.match(body, /gets 2 lines of code shorter\./);
 });
 
 test("only a confirmed finding on the program is corrected, once, and while no other correction is open", async () => {
