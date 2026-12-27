@@ -829,7 +829,7 @@ async function critique({ term, record, config }, outside) {
     operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     ...before ? {
       earlier: { findings: reviewer.findings, covered: reviewer.covered, uses: reviewer.uses,
-        authorSays: fixed.replies ?? [] },
+        mistakes: reviewer.mistakes, authorSays: fixed.replies ?? [] },
       changedSince: await outside.comparePatches(folder, "HEAD", before, patch),
     } : {},
   });
@@ -853,6 +853,7 @@ async function critique({ term, record, config }, outside) {
     reviewer.expected = result.answer.expected;
     reviewer.places = result.answer.places;
     reviewer.uses = result.answer.uses;
+    reviewer.mistakes = result.answer.mistakes;
     reviewer.last = `reviewed-${data.stages.review.attempts}.patch`;
     await writeFile(record.path(reviewer.last), patch);
     return { ...result, added: addFindings(reviewer.findings, result.answer).map(({ number }) => number) };

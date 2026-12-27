@@ -485,6 +485,18 @@ await loadTrackers();
       others.length > 0 && el("p", `The change cannot affect: ${others.join(", ")}.`));
   }
 
+  /** The mistakes that the reviewer made on purpose in the new code, to see whether a test sees them. */
+  function mistakes() {
+    const all = state.mistakes;
+    if (all.length === 0) return false;
+    const missed = all.filter(({ seen: caught }) => !caught);
+    const made = `${count(all.length, "mistake")} made on purpose in the new code`;
+    const line = ({ mistake, seen: caught }) => `${caught ? "✓ Seen" : "Not seen"}: ${mistake}`;
+    return folded(missed.length === 0 ? `✓ ${made}, ${all.length > 1 ? "all " : ""}seen by the tests`
+      : `${made}, ${missed.length} not seen by any test`,
+    list([...missed, ...all.filter(({ seen: caught }) => caught)].map(line)));
+  }
+
   /** What else uses what the change touches, and how each was checked. */
   function otherUses() {
     const { uses } = state;
@@ -521,7 +533,7 @@ await loadTrackers();
     nothing && !seen() && !all && calm(folded("No screenshot", el("p", nothing))),
     all && folded(summary, nothing && !seen() && el("p", `No screenshot. ${nothing}`), ...all),
     ...fix, test?.failed && folded("Not tried in XWiki", el("p", test.failed)),
-    otherUses(), covered(), ...open,
+    mistakes(), otherUses(), covered(), ...open,
     closed.length > 0 && folded(`✓ ${count(closed.length, "remark")} of the reviewer answered`, ...closed),
     ].filter(Boolean);
     // What is all right first, then what is to decide, then what is only good to know.
@@ -973,10 +985,10 @@ await loadTrackers();
     }
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
-      after, talk, triageTalk, uses, told } = state;
+      after, talk, triageTalk, uses, told, mistakes: made } = state;
     const asked = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      corrected, after, talk, triageTalk, uses, told]);
+      corrected, after, talk, triageTalk, uses, told, made]);
     // They open while the operator reads or writes: only their own part is drawn again.
     if (key === drawn) return drawSites();
     drawn = key;

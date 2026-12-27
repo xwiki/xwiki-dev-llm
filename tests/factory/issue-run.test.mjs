@@ -698,14 +698,15 @@ const PASSES = [{ state: "passed", text: "Functional test AllIT$NestedCommentIT 
 const redWith = (test) => [{ state: "red", tests: [`a.IT#${test}: t m`], passed: 2, problem: `It fails: ${test}` }];
 
 test("a fix that breaks another feature goes back, and its tests run again only for other code", async () => {
-  const uses = { critiques: [{ uses: [USE] }, { uses: [USE] }, { uses: [USE] }] };
+  const mistakes = [{ mistake: "A script is loaded twice", seen: true }];
+  const uses = { critiques: [{ uses: [USE], mistakes }, { uses: [USE] }, { uses: [USE] }] };
   const { seen } = await looked(["one", "two", "two"], [{}], { ...uses, used: [redWith("new"), PASSES],
     reviews: ["s", "Say it better", "q"] });
   assert.deepEqual(seen.used, [[[USE.test.select], ["."]], [[USE.test.select], ["."]]]);
   assert.match(seen.prompts[3], /pass without the fix, and fail with it\.[^]*It fails: new/);
   // The pictures wait for a fix that breaks nothing.
   assert.deepEqual(seen.sites, ["two"]);
-  assert.match(seen.critiques[1].prompt, /"uses": \[[^]*Editing a comment/);
+  assert.match(seen.critiques[1].prompt, /"uses": \[[^]*Editing a comment[^]*A script is loaded twice/);
   assert.match(seen.composed[0], /NestedCommentIT passes[^]*-Dit\.test=AllIT\$NestedCommentIT/);
   assert.deepEqual(saved().look, []);
 });
