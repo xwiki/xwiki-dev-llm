@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { differences, partAround } from "../../factory/web/compare.js";
-import { changedWords, filesOf, linesOf } from "../../factory/web/diff.js";
+import { changedWords, filesOf, foldsOf, linesOf } from "../../factory/web/diff.js";
 
 const isTest = (path) => path.includes("/src/test/");
 const file = (path, ...lines) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${
@@ -72,4 +73,30 @@ test("the part shown keeps what is beside while it can be read", () => {
   assert.deepEqual(partAround(boxes, { width: 2000, height: 1000 }, 520), { x: 460, y: 260, width: 520, height: 100 });
   assert.deepEqual(partAround([{ x: 1900, y: 0, width: 100, height: 20 }], { width: 2000, height: 40 }),
     { x: 1100, y: 0, width: 900, height: 40 });
+});
+
+test("what nobody has to read in a patch is folded, and only that", () => {
+  const license = readFileSync(new URL("license.txt", import.meta.url), "utf8").trimEnd().split("\n");
+  const java = ["/*", ...license.map((line) => ` * ${line}`.trimEnd()), " */", "package org.a;"];
+  const added = (lines) => lines.map((line) => `+${line}`);
+  assert.deepEqual(foldsOf(["@@ -0,0 +1 @@", ...added(java)]), [{ from: 1, to: java.length, what: "The license" }]);
+  const inXml = ["<!--", ...license.map((line) => ` * ${line}`), "-->", ""];
+  assert.equal(foldsOf(added(inXml))[0].to, license.length + 2);
+  assert.deepEqual(foldsOf(added(["## ----", "##", ...license.map((line) => `## ${line}`), "##", "#set($a = 1)"])),
+    [{ from: 1, to: license.length + 3, what: "The license" }]);
+  // One more word, or a line that changed.
+  assert.deepEqual(foldsOf(added(java.map((line) => line.replace("hope", "vain hope")))), []);
+  assert.deepEqual(foldsOf(added(java).with(3, "-gone")), []);
+
+  const page = ["<xwikidoc>", "<class>", "<name>A.B</name>", "</class>", "<object>", "<className>A.B</className>",
+    "<class>", "<name>A.B</name>", "</class>", "<property>", "</property>", "</object>"];
+  assert.deepEqual(foldsOf(added(page)), [{ from: 6, to: 9, what: "The copy of the xclass" }]);
+  assert.deepEqual(foldsOf(page.map((line, i) => `${i === 7 ? "+" : " "}${line}`)), []);
+  assert.deepEqual(foldsOf(added(page.slice(0, 8))), []);
+
+  const patch = [["A.xml", page], ["B.java", "abcdefghij".split("")]].map(([name, lines]) =>
+    `diff --git a/${name} b/${name}\n@@ -0,0 +1 @@\n${added(lines).join("\n")}\n`).join("");
+  // The one with the most to read comes first.
+  assert.deepEqual(filesOf(patch, () => false).map(({ name, toRead }) => [name, toRead]), [["B.java", 10],
+    ["A.xml", 9]]);
 });

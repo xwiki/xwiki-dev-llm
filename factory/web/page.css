@@ -149,6 +149,9 @@ pre span { display: block; width: max-content; min-width: 100%; padding: 0 12px;
 pre .add { background: var(--add); }
 pre .del { background: var(--del); }
 pre .hunk { background: var(--zone); color: var(--soft); }
+pre .fold { display: block; width: 100%; margin: 0; padding: 2px 10px; border: 0; border-radius: 0; text-align: left;
+  font: inherit; font-size: 13px; background: var(--zone); color: var(--soft); }
+pre .fold:hover { color: var(--main); }
 progress { width: 100%; max-width: 480px; accent-color: var(--main); }
 #feed { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 #feed li { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 5px 0; overflow-wrap: anywhere; }

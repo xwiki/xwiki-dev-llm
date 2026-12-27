@@ -83,6 +83,55 @@ export function linesOf(lines) {
   return found;
 }
 
+const LICENSE = `See the NOTICE file distributed with this work for additional information regarding copyright
+  ownership. This is free software; you can redistribute it and/or modify it under the terms of the GNU Lesser General
+  Public License as published by the Free Software Foundation; either version 2.1 of the License, or (at your option)
+  any later version. This software is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+  even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public
+  License for more details. You should have received a copy of the GNU Lesser General Public License along with this
+  software; if not, write to the Free Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA,
+  or see the FSF site: http://www.fsf.org.`.split(/\s+/).join(" ");
+/** What a comment says, without what draws it. */
+const saidIn = (lines) => lines.map((line) => line.slice(1).replace(/^\s*(?:<!--|-->|\/\*+|\*+\/|\*|##?)?/, ""))
+  .join(" ").trim().split(/\s+/).join(" ");
+const LONGEST_LICENSE = 24;
+
+/**
+ * The lines of a patch of one file that nobody has to read, as `{ from, to, what }`, `to` being after the last one: the
+ * license, word for word, and in a wiki page the copy of the xclass that each xobject has. All the lines of one are
+ * new, or all are gone: a change inside is shown.
+ */
+export function foldsOf(lines) {
+  const folds = [];
+  const same = (from, to) => {
+    const [kind] = lines[from];
+    return /[+-]/.test(kind) && lines.slice(from, to).every(([mark]) => mark === kind);
+  };
+  let inObject = false;
+  for (let from = 0; from < lines.length; from += 1) {
+    const line = lines[from].slice(1).trim();
+    if (line === "<object>" || line === "</object>") inObject = line === "<object>";
+    let to = -1;
+    let what;
+    if (/^(?:<!--|\/\*+|##)$/.test(line)) {
+      const end = lines.slice(from + 1, from + LONGEST_LICENSE)
+        .findIndex((other) => /http:\/\/www\.fsf\.org\.$/.test(other));
+      if (end >= 0) to = from + end + 2;
+      // What closes the comment.
+      if (/^(?:-->|\*+\/|##)$/.test(lines[to]?.slice(1).trim())) to += 1;
+      what = "The license";
+      if (to > 0 && saidIn(lines.slice(from, to)) !== LICENSE) to = -1;
+    } else if (inObject && line === "<class>") {
+      to = lines.findIndex((other, at) => at > from && other.slice(1).trim() === "</class>") + 1;
+      what = "The copy of the xclass";
+    }
+    if (to <= from || !same(from, to)) continue;
+    folds.push({ from, to, what });
+    from = to - 1;
+  }
+  return folds;
+}
+
 /** The files of a patch, those with the most code first and tests last. `module` is the folder that has `src`. */
 export function filesOf(patch, isTest) {
   const files = patch.split(/^(?=diff --git )/m).filter(Boolean).map((text) => {
@@ -94,9 +143,9 @@ export function filesOf(patch, isTest) {
     const folders = path.split("/").slice(0, -1);
     const source = folders.indexOf("src");
     return { path, name: path.split("/").at(-1), module: source > 0 ? folders[source - 1] : folders.join("/"),
-      added: count("+"), removed: count("-"), lines, test: isTest(path) };
+      added: count("+"), removed: count("-"), lines, test: isTest(path),
+      toRead: count("+") + count("-") - foldsOf(lines).reduce((sum, { from, to }) => sum + to - from, 0) };
   });
   const rank = ({ test, name }) => Number(test) * 2 + Number(name === "pom.xml");
-  return files.sort((one, other) => rank(one) - rank(other)
-    || other.added + other.removed - one.added - one.removed);
+  return files.sort((one, other) => rank(one) - rank(other) || other.toRead - one.toRead);
 }
