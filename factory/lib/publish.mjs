@@ -1,6 +1,5 @@
 // The Publish stage: the commit and the pull request, sent only as the operator approved them. A session writes their
 // texts by the rules of the plugin, from what the earlier stages said and the checks measured.
-import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,20 +8,18 @@ import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
 import { only } from "./modules.mjs";
+import { NEEDS_ACCESS, object, text } from "./schema.mjs";
 import { picturesOf, shown } from "./show.mjs";
-import { CREDIT, brief, stageRules } from "./writing.mjs";
+import { CREDIT, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
 
-const text = { type: "string" };
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 export const PUBLISH_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   problem: brief,
   commit: text,
   body: text,
-  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+  needsAccess: NEEDS_ACCESS,
 });
 
 /** GitHub notifies the owner of any `@name`, and links any `#123` to an unrelated pull request, unless in backticks. */
@@ -45,7 +42,6 @@ export async function publishPrompt(
   { key, title, type, url, fix, commitDoes, checks, proof, modules, model, views = [], tried = [],
     deliberateMistake, alone = false, testModules = [] }) {
   const { change, effect, watchOut, changedTests, functionalTests } = fix;
-  const marker = `DATA-${randomUUID()}`;
   const facts = { issue: { key, title, type }, pullRequest: url ?? "", commitDoes,
     fix: { change, effect, watchOut, changedTests }, provenBy: proof.map((test) => named(test)), checks,
     deliberateMistake,
@@ -58,7 +54,7 @@ export async function publishPrompt(
     // The text is public: a defect that was there before, a security problem perhaps, is for the operator alone.
     triedByHand: tried.filter(({ result }) => result === "right").map(({ what }) => what),
     writtenBy: model, how: "in a run of the XWiki software factory, reviewed by its operator" };
-  return `${await stageRules("publish")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
+  return `${await stageRules("publish")}\n${asData(facts)}`;
 }
 
 /** Why the texts cannot go out as they are; undefined when they can. The rest is for the operator to judge. */

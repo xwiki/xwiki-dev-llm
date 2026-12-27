@@ -4,15 +4,16 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NEW_ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
-import { CHECK_ANSWER, asData, askSession, problemWithChecks } from "./learn.mjs";
+import { CHECK_ANSWER, askSession, problemWithChecks } from "./learn.mjs";
 import { isLarge } from "./modules.mjs";
 import { takeTurn } from "./queue.mjs";
 import { checkKey, withLock } from "./record.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
+import { list, object, upTo } from "./schema.mjs";
 import { PICTURE as PICTURE_NAME, keepPictures } from "./show.mjs";
 import { oneLine } from "./terminal.mjs";
-import { brief, stageRules } from "./writing.mjs";
+import { asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf, trackerRules } from "./trackers.mjs";
 
 /** What can be looked for. `site` is there when it needs an XWiki with the extension. */
@@ -24,20 +25,16 @@ export const KINDS = {
 };
 const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
 
-const text = (maxLength) => ({ type: "string", maxLength });
-const list = (items, maxItems) => ({ type: "array", items, maxItems });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 /** What a session answers; at most `most` findings. */
 export const careAnswer = (most) => object({
-  looked: list(object({ what: text(200), result: text(300) }), 60),
-  notLooked: list(text(300), 20),
+  looked: list(object({ what: upTo(200), result: upTo(300) }), 60),
+  notLooked: list(upTo(300), 20),
   findings: list(object({
-    title: text(200), why: brief, proof: text(2500), places: list(text(300), 12),
+    title: upTo(200), why: brief, proof: upTo(2500), places: list(upTo(300), 12),
     size: { type: "string", enum: ["small", "medium", "large"] },
     security: { type: "boolean" },
-    picture: text(45),
+    picture: upTo(45),
     issue: NEW_ISSUE,
   }), most),
 });

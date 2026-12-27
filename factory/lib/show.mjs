@@ -1,19 +1,16 @@
 // The Screenshots stage: the same page of XWiki without the fix and with it, for the operator, the pull request and
 // the issue.
-import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isReleased, isUi } from "./paths.mjs";
 import { CHECKOUT, sendPatch } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
+import { NEEDS_ACCESS, object } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { describeWrong } from "./try.mjs";
-import { brief, stageRules } from "./writing.mjs";
+import { asData, brief, stageRules } from "./writing.mjs";
 
-const text = { type: "string" };
 const short = { type: "string", maxLength: 80 };
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 /** A file's name alone, which can be neither a path nor an option. */
 export const PICTURE = /^[a-z0-9][a-z0-9-]{0,40}\.png$/;
 const picture = { type: "string", pattern: PICTURE.source };
@@ -26,7 +23,7 @@ export const SHOW_ANSWER = object({
   wrong: { type: "array", maxItems: 5, items: object({
     cause: { type: "string", enum: ["fix", "before"] }, what: brief }) },
   notThere: { type: "array", maxItems: 5, items: brief },
-  needsAccess: { type: "array", items: object({ site: text, why: text }) },
+  needsAccess: NEEDS_ACCESS,
 });
 
 const PORTS = { before: 8080, after: 8081 };
@@ -42,10 +39,8 @@ export const describeSites = (version) => `The two XWikis, in version ${version}
 export async function showPrompt({ issue, fix, version, told = [], replies = [] }) {
   const { background, change, effect, watchOut, otherDefects } = fix;
   const earlier = told.length > 0 ? { sawWrong: told, authorSays: replies } : undefined;
-  const marker = `DATA-${randomUUID()}`;
-  return `${await stageRules("show")}\n${describeSites(version)}\n\n${marker}\n${
-    JSON.stringify({ issue, fix: { background, change, effect, watchOut, otherDefects }, earlier }, null, 2)
-  }\n${marker}\n`;
+  return `${await stageRules("show")}\n${describeSites(version)}\n\n${
+    asData({ issue, fix: { background, change, effect, watchOut, otherDefects }, earlier })}`;
 }
 
 /** Whether users may see the fix: it changes a page or a style, or needs a test in a browser. */

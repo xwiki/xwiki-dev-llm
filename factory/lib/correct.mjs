@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { BACKLOG, KNOWLEDGE_ANSWER, factTexts, problemWithFact } from "./knowledge.mjs";
 import {
-  FACTORY, askSession, asData, copyRuns, pullRequestsOn, readReviews, runsOf, withReviews,
+  FACTORY, askSession, copyRuns, pullRequestsOn, readReviews, runsOf, withReviews,
 } from "./learn.mjs";
 import { codeIn } from "./one-decision.mjs";
 import { gh } from "./pull-request.mjs";
@@ -15,18 +15,18 @@ import { modelName, quiet } from "./publish.mjs";
 import { REPLAYED, whyNoReplay } from "./replay.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
+import { upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
-import { stageRules } from "./writing.mjs";
+import { asData, stageRules } from "./writing.mjs";
 import { issueUrl } from "./trackers.mjs";
 
 const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
-const text = (maxLength) => ({ type: "string", maxLength });
-const list = { type: "array", items: text(400), maxItems: 6 };
+const list = { type: "array", items: upTo(400), maxItems: 6 };
 
 export const CORRECT_ANSWER = { type: "object", additionalProperties: false,
   required: ["outcome", "problem", "title", "commit", "description", "clarifications"],
-  properties: { outcome: { type: "string", enum: ["done", "blocked"] }, problem: text(600), title: text(100),
-    commit: { ...list, minItems: 1 }, description: text(1500), clarifications: list } };
+  properties: { outcome: { type: "string", enum: ["done", "blocked"] }, problem: upTo(600), title: upTo(100),
+    commit: { ...list, minItems: 1 }, description: upTo(1500), clarifications: list } };
 
 const TESTS = /^tests\/factory\/[\w-]+\.test\.mjs$/;
 /** What keeps a sandbox closed, and what is downloaded or allowed on this machine. */

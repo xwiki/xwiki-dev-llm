@@ -1,10 +1,9 @@
 // An issue that asks for a test: nothing is wrong today, so no test can fail on the code as it is. The session also
 // makes a deliberate mistake in the code, which no test catches so far. That code then stands for the "unfixed" one:
 // the new tests must fail there, alone, and everything must pass without the mistake, which goes nowhere else.
-import { asData } from "./learn.mjs";
 import { isPom, isTest } from "./paths.mjs";
 import { isHigh } from "./plan.mjs";
-import { stageRules } from "./writing.mjs";
+import { asData, stageRules } from "./writing.mjs";
 
 /** The file of the run that has the mistake. */
 export const MISTAKE = "mistake.patch";

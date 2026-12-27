@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FIX_ANSWER, fixPrompt } from "./fix.mjs";
-import { asData, runsOf, transcript } from "./learn.mjs";
+import { runsOf, transcript } from "./learn.mjs";
 import { onlyTests } from "./only-tests.mjs";
 import { pullRequestsOf } from "./policy.mjs";
 import { REPRODUCE_ANSWER, reproducePrompt } from "./reproduce.mjs";
@@ -13,7 +13,7 @@ import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { READ_TOOLS, WRITE_TOOLS } from "./stage.mjs";
 import { TRIAGE_ANSWER, triagePrompt } from "./triage.mjs";
-import { stageRules, withRules } from "./writing.mjs";
+import { asData, stageRules, withRules } from "./writing.mjs";
 
 /** How to ask each stage again, from the `issue` and the answers of the stages before it. */
 const STAGES = {

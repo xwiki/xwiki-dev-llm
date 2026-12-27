@@ -1,15 +1,11 @@
 // What a merged fix can still need in the code: a backport to an older branch, a correction when it made CI red, or to
 // be taken out again. Each one is prepared, checked, then sent as a pull request of its own once the operator agrees.
-import { randomUUID } from "node:crypto";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
+import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
-import { brief, stageRules } from "./writing.mjs";
+import { asData, brief, stageRules } from "./writing.mjs";
 
-const text = { type: "string" };
-const list = (items) => ({ type: "array", items });
-const object = (properties) =>
-  ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 export const FOLLOW_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked", "cannot"] },
@@ -20,7 +16,7 @@ export const FOLLOW_ANSWER = object({
   functionalTests: list(object({ module: text, select: text })),
   commit: text,
   body: text,
-  needsAccess: list(object({ site: text, why: text })),
+  needsAccess: NEEDS_ACCESS,
   guards: list(object({ test: text, why: text })),
 });
 
@@ -81,8 +77,7 @@ export async function openBranch({ clone, folder, branch, keep = false }, runner
 
 /** What the session of the Follow stage is asked. The facts and what git says are data. */
 export async function followPrompt(facts) {
-  const marker = `DATA-${randomUUID()}`;
-  return `${await stageRules("follow")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
+  return `${await stageRules("follow")}\n${asData(facts)}`;
 }
 
 const CREDIT = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";

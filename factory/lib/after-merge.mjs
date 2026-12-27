@@ -1,6 +1,5 @@
 // After the merge: where the fix landed, how it does on CI there, what is left to fill in the issue, and what had to be
 // corrected on the way.
-import { randomUUID } from "node:crypto";
 import { diagnose } from "../../xwiki/skills/xwiki-ci-check/tools/lib/logs.mjs";
 import {
   MAIN_FOLDER, buildRevision, buildSummaries, jobUrl, outcomes, testResults,
@@ -10,7 +9,7 @@ import { inScript } from "./script-tests.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
-import { stageRules } from "./writing.mjs";
+import { asData, stageRules } from "./writing.mjs";
 
 /** The folder of ci.xwiki.org for the repositories of each GitHub organization. */
 export const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
@@ -169,8 +168,7 @@ export function lessonsOf({ plan, review, reviewer, respond, after }) {
 
 /** What the session of the Close stage is asked. */
 export async function closePrompt(facts) {
-  const marker = `DATA-${randomUUID()}`;
-  return `${await stageRules("close")}\n${marker}\n${JSON.stringify(facts, null, 2)}\n${marker}\n`;
+  return `${await stageRules("close")}\n${asData(facts)}`;
 }
 
 export const lessonsPage = (key, lessons) => `# ${key}: what had to be corrected\n\n${lessons.length === 0
