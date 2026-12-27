@@ -234,3 +234,4 @@ mark { color: inherit; border-radius: 3px; background: transparent; }
 #spec img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
 #spec iframe { width: 100%; height: 360px; resize: vertical; border: 1px solid var(--line); border-radius: 6px;
   background: #fff; }
+.steps { margin: 4px 0 12px; }

@@ -63,7 +63,8 @@ import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, verifyChang
 import { showResult, spent, writePage } from "./screens.mjs";
 import { refreshSnapshots, unpublished, unpublishedText } from "./snapshots.mjs";
 import {
-  NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, keepPictures, mayShow, mayTry, picturesOf, problemWithViews,
+  NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, allPicturesOf, keepPictures, mayShow, mayTry, picturesOf,
+  problemWithViews,
   sendPictures, showPrompt, shown, startSites, takePictures,
 } from "./show.mjs";
 import { TRY_ANSWER, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
@@ -677,7 +678,7 @@ async function fix({ term, record, config }, outside) {
     if (browser) await loadBrowser(name, config, outside);
     if (sent?.seen) {
       const { views = [], tried } = shown(data) ?? {};
-      await outside.sendPictures(name, record.path("shots"), picturesOf(views));
+      await outside.sendPictures(name, record.path("shots"), allPicturesOf(views));
       if (tried?.wrong) await outside.sendPictures(name, record.path("tried"), picturesTried(tried));
     }
     proven = await outside.readChanges(folder, base, proof);
@@ -1246,7 +1247,8 @@ async function show({ term, record, config, of, visible }, outside) {
         prompt: await showPrompt({ issue, fix: fixed, version, ...data.pictured }),
         check: async (answer) => {
           if (answer.outcome === "blocked") return undefined;
-          const pictures = answer.outcome === "done" ? await outside.takePictures(name, picturesOf(answer.views)) : {};
+          const pictures = answer.outcome === "done" ? await outside.takePictures(name, allPicturesOf(answer.views))
+            : {};
           const problem = problemWithViews(answer, pictures);
           if (problem) return { problem };
           await keepPictures(record.path("shots"), pictures);

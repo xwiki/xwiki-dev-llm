@@ -32,6 +32,12 @@ test("views that do not show the fix are refused", () => {
   assert.match(check({}, { "before.png": png("one") }), /no PNG picture .*after\.png/);
   assert.match(check({}, { "before.png": png("one"), "after.png": png("one") }), /are the same/);
   assert.match(check({ views: [{ ...VIEW, foundAfter: "A button " }] }), /the same thing in both/);
+  const steps = [{ does: "Opens the menu", before: "one.png", after: "two.png" }];
+  assert.match(check({ views: [{ ...VIEW, steps }] }), /no PNG picture .*one\.png/);
+  // Nothing differs yet while users get there.
+  assert.equal(check({ views: [{ ...VIEW, steps }] },
+    { ...PICTURES, "one.png": png("same"), "two.png": png("same") }), undefined);
+  assert.match(check({ views: [{ ...VIEW, steps: [{ ...steps[0], after: "after.png" }] }] }), /its own file name/);
   assert.match(check({ outcome: "nothing", views: [] }), /Say in `problem`/);
   assert.equal(check({ outcome: "nothing", problem: "Only in the logs.", views: [] }), undefined);
 });
