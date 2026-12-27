@@ -74,11 +74,20 @@ const REFRESH = `set -euo pipefail
   new="$(mktemp -d)"
   [ ! -d org/xwiki ] || find org/xwiki -path '*-SNAPSHOT/maven-metadata-xwiki-snapshots.xml' > "$new/list"
   [ -s "$new/list" ] || { echo 0; exit; }
-  get() { curl -s --fail --retry 2 --max-time 300 --create-dirs --parallel --parallel-max 20 -K "$1" || true; }
+  # One that stalls is given up, and one that is cut leaves no file.
+  get() {
+    curl -s --fail --connect-timeout 10 --speed-limit 1000 --speed-time 20 --retry 1 --remove-on-error --create-dirs \\
+      --parallel --parallel-max 20 -K "$1" || true
+  }
   value() { sed -n "s|.*<$1>\\([0-9.]*\\)</$1>.*|\\1|p" "$2" | head -n 1; }
   while read -r file; do
     printf 'url = "%s/%s/maven-metadata.xml"\noutput = "%s/%s"\n' "$1" "$(dirname "$file")" "$new" "$file"
   done < "$new/list" > "$new/asked"
+  # The first one tells whether the site answers, whatever it says of this module.
+  answer=0
+  curl -s --connect-timeout 10 --max-time 20 -o "$new/answer" "$(sed -n '1s/^url = "\\(.*\\)"$/\\1/p' "$new/asked")" \\
+    || answer=$?
+  case "$answer" in 5 | 6 | 7 | 28 | 35 | 56) echo 0; exit ;; esac
   get "$new/asked"
   while read -r file; do
     if [ -s "$new/$file" ] && [ "$(value lastUpdated "$file")" != "$(value lastUpdated "$new/$file")" ]; then

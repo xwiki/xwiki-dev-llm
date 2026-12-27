@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -72,7 +73,7 @@ test("what a merge brings counts from the merge, and a new module by its own nam
   assert.deepEqual(await unpublished(folder, ci({ root: 0.5, new: 2 })), ["new"]);
 });
 
-test("the snapshots that the CI published again are replaced in a sandbox, or left to Maven when one is missing", async () => {
+test("the snapshots published again are replaced in a sandbox, or left to Maven when a file is missing", async () => {
   const home = mkdtempSync(join(tmpdir(), "home-"));
   const site = mkdtempSync(join(tmpdir(), "nexus-"));
   const put = (file, text) => {
@@ -109,4 +110,28 @@ test("the snapshots that the CI published again are replaced in a sandbox, or le
   assert.equal(readFileSync(join(folder("old"), "old-2-SNAPSHOT-tests.jar"), "utf8"), "after");
   assert.deepEqual([has("same"), has("unanswered"), has("partial")], [same, unanswered, undefined]);
   assert.equal(await refresh(), 0);
+});
+
+test("a download that is cut is not taken for a good one, and a site that does not answer changes nothing", async () => {
+  const home = mkdtempSync(join(tmpdir(), "home-"));
+  const folder = join(home, ".m2/repository/org/xwiki/platform/a/2-SNAPSHOT");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "maven-metadata-xwiki-snapshots.xml"), "<lastUpdated>1</lastUpdated>");
+  writeFileSync(join(folder, "a-2-SNAPSHOT.jar"), "before");
+  const local = (program, args, options) => run("bash", args.slice(4), { ...options, env: { HOME: home } });
+  const server = createServer((request, response) => {
+    if (request.url.endsWith("maven-metadata.xml")) {
+      response.end("<timestamp>2.2</timestamp>\n<buildNumber>2</buildNumber>\n<lastUpdated>2</lastUpdated>");
+    } else {
+      response.writeHead(200, { "Content-Length": 100_000 });
+      response.write("x".repeat(5000), () => response.destroy());
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const from = `http://127.0.0.1:${server.address().port}`;
+  assert.equal(await refreshSnapshots("in", { runner: local, from: "http://127.0.0.1:1" }), 0);
+  assert.equal(readFileSync(join(folder, "a-2-SNAPSHOT.jar"), "utf8"), "before");
+  assert.equal(await refreshSnapshots("in", { runner: local, from }), 1);
+  assert.ok(!existsSync(folder));
+  server.close();
 });
