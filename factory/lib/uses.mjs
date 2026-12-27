@@ -31,17 +31,21 @@ export function testsOfUses({ reviewer, stages }, most) {
     ...[...tests.values()].filter((test) => !own.map(idOf).includes(idOf(test))).slice(0, most)];
 }
 
-/** Moves to what was checked of the fix its own tests that could not run before, and that say now that it is right. */
+/**
+ * Moves to what was checked of the fix its own tests that could not run before, and that say now that it is right. What
+ * was said of those tried again goes away.
+ */
 export function settleOwn({ stages: { fix: { result }, uses } }) {
   const { tests } = uses.result;
-  const settled = tests.filter((test) => isNotRun(result)(test) && ["passed", "before"].includes(test.state));
-  if (settled.length === 0) return;
+  const retried = tests.filter(isNotRun(result));
+  if (retried.length === 0) return;
+  const settled = retried.filter(({ state }) => ["passed", "before"].includes(state));
   uses.result.tests = tests.filter((test) => !settled.includes(test));
   const { checked } = result;
   checked.notRun = checked.notRun.filter((select) => !settled.some((test) => test.select === select));
-  for (const { select, text: said } of settled) {
-    checked.checks = [...checked.checks.filter((one) => !one.startsWith(`Functional test ${select} `)), said];
-  }
+  const isOld = (one) => retried.some(({ select }) =>
+    [" ", ":"].some((next) => one.startsWith(`Functional test ${select}${next}`)));
+  checked.checks = [...checked.checks.filter((one) => !isOld(one)), ...settled.map(({ text: said }) => said)];
 }
 
 const RESULTS = {
