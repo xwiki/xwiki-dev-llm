@@ -23,6 +23,7 @@
   "images": [
     { "arm64": "seleniarm/standalone-firefox:latest", "x64": "selenium/standalone-firefox:latest" },
     "testcontainers/vnc-recorder:1.3.0",
+    "testcontainers/ryuk:0.14.0",
     "testcontainers/ryuk:0.12.0",
     "testcontainers/ryuk:0.9.0",
     "testcontainers/ryuk:0.6.0",

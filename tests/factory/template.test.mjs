@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { missingArtifacts, missingRanges } from "../../factory/lib/offline.mjs";
-import { describeRefused, missingImages } from "../../factory/lib/template.mjs";
+import { missingArtifacts, missingRanges, withDownloads } from "../../factory/lib/offline.mjs";
+import { loadNewVersions, missingImages } from "../../factory/lib/images.mjs";
+import { describeRefused } from "../../factory/lib/template.mjs";
 
 test("the template downloads what XWiki did not find when it installed the extension", () => {
   const logs = `Could not transfer artifact org.apache.httpcomponents:httpasyncclient:pom:4.1.4 from/to apache.snapshots
@@ -22,6 +23,40 @@ test("the Docker images that a test did not find are read from its output", () =
   assert.deepEqual(missingImages('failed to resolve reference \\"docker.io/selenium/standalone-firefox:latest\\"'),
     ["selenium/standalone-firefox:latest"]);
   assert.deepEqual(missingImages("BUILD SUCCESS"), []);
+});
+
+test("a new version of a Docker image that the tests use is loaded, and nothing else", async () => {
+  const there = async () => ({ code: 0, stderr: "", stdout: Buffer.from("testcontainers/ryuk:0.12.0\nalpine:3.17\n") });
+  const ask = async (...names) => {
+    const seen = [];
+    const loaded = await loadNewVersions("box", names.map((one) =>
+      `failed to resolve reference "docker.io/${one}": 403`).join("\n"), there, {
+      send: async (name, images) => seen.push(["send", name, ...images]),
+      remember: async (images) => seen.push(["remember", ...images]) });
+    return { loaded, seen };
+  };
+  assert.deepEqual(await ask("testcontainers/ryuk:0.14.0", "someone/miner:1"), { loaded: ["testcontainers/ryuk:0.14.0"],
+    seen: [["send", "box", "testcontainers/ryuk:0.14.0"], ["remember", "testcontainers/ryuk:0.14.0"]] });
+  assert.deepEqual(await ask("someone/ryuk:0.14.0"), { loaded: [], seen: [] });
+  const digest = `testcontainers/ryuk@sha256:${"a".repeat(64)}`;
+  assert.deepEqual(await ask(digest), { loaded: [], seen: [] });
+  const missing = 'failed to resolve reference "docker.io/testcontainers/ryuk:9": 403';
+  const none = await loadNewVersions("box", missing, there, { send: async () => {
+    throw new Error("docker could not download it");
+  }, remember: async () => assert.fail("It is not there") });
+  assert.deepEqual(none, []);
+  // It was loaded, and is not why the test cannot run.
+  assert.deepEqual(await ask("testcontainers/ryuk:0.12.0"), { loaded: [], seen: [] });
+});
+
+test("a functional test runs again once the new version of an image is there, and once only", async () => {
+  const steps = [];
+  const results = [{ code: 1, output: "asks for ryuk:2" }, { code: 1, output: "still asks for ryuk:2" }];
+  const last = await withDownloads({ name: "box", build: async () => results.shift(), say: (text) => steps.push(text),
+    load: async (name, output) => output.includes("ryuk:2") ? ["ryuk:2"] : [] },
+  async () => ({ code: 0, stdout: Buffer.from(""), stderr: "" }));
+  assert.equal(last.output, "still asks for ryuk:2");
+  assert.deepEqual(steps, ["Its new Docker images were loaded, running it again: ryuk:2…"]);
 });
 
 test("a build that fails names the closed sites, for the operator to decide", () => {

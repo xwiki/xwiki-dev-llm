@@ -52,7 +52,7 @@ The next session makes the fix, following the plan if there is one. The factory 
 1. **No check got weaker.** It refuses a change to the test that proves the bug, a deleted or disabled test, a lower coverage ratio, a silenced rule or a skipped check. An existing test can change only with a reason, which you see.
 2. **Each new unit test fails without the fix.** One that passes there says nothing about the fix. It is refused, unless the session says what existing behaviour it keeps, which you see.
 3. **The build, unit tests and quality checks** of the changed modules, in a clean sandbox. The Reproduce test must be among those that pass.
-4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more. One that needs a Docker image missing from `images` in `config.json` cannot run: the fix then needs your full review. It is not run again when a correction only changes unit tests. When only a browser can show the bug, the test that proves it is one of these: its class runs twice without the fix, where that test must fail, then with it.
+4. **The functional test** that covers the change, with a browser, when the change shows in the UI or is high risk. A red one is tried once more. When it needs another version of a Docker image that the tests already use, as after XWiki upgrades its test framework, the factory loads it by itself. Any other image missing from `images` in `config.json` stops the test, and the fix then needs your full review. It is not run again when a correction only changes unit tests. When only a browser can show the bug, the test that proves it is one of these: its class runs twice without the fix, where that test must fail, then with it.
 
 A change that only now turns out to be high risk goes back to a plan, and so does one whose approved plan did not work. At the end, the folder holds `fix.md` and `fix.patch`.
 
@@ -266,6 +266,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/issue-run.mjs` | A run: its stages in order, and what the operator is asked |
 | `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
 | `lib/sum.mjs`, `stages/sum.md` | What you read first about a fix, corrected once everything was checked |
+| `lib/images.mjs` | The Docker images of the functional tests |
 | `lib/one-decision.mjs` | When a fix is usual enough for a single decision |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |

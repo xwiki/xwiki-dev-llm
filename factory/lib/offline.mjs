@@ -1,5 +1,6 @@
 // What a functional test needs and does not find in a sandbox. It runs offline, or it would ask Docker Hub for its
 // images, which is closed: XWiki and its extensions are then only looked for in Maven's local repository.
+import { loadNewVersions } from "./images.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
 
@@ -55,10 +56,10 @@ export const missingRanges = (output) => [...new Set(
 
 /**
  * Has `build` run a functional test in the sandbox `name`, again as long as it shows something more that it needs,
- * which is downloaded. `also` adds something else that it needs, from the result of the build, and tells if it did.
- * Resolves to the last result.
+ * which is downloaded, `load` being for a new version of a Docker image. `also` adds something else that it needs, from
+ * the result of the build, and tells if it did. Resolves to the last result.
  */
-export async function withDownloads({ name, build, say, also = async () => false }, runner) {
+export async function withDownloads({ name, build, say, also = async () => false, load = loadNewVersions }, runner) {
   const inside = async (script, args = []) => {
     const { code, stdout, stderr } = await execIn(name, script, { args, timeout: 1_800_000 }, runner);
     if (code !== 0) throw new Error(`What a functional test needs could not be downloaded: ${stderr.trim()}`);
@@ -69,6 +70,12 @@ export async function withDownloads({ name, build, say, also = async () => false
     const result = await build();
     if (result.code === 0) return result;
     if (await also(result)) continue;
+    const images = await load(name, result.output, runner);
+    if (images.some((image) => !tried.includes(image))) {
+      tried.push(...images);
+      say(`Its new Docker images were loaded, running it again: ${images.join(", ")}…`);
+      continue;
+    }
     const isNew = (artifact) => !tried.includes(artifact);
     const ranges = missingRanges(result.output).filter(isNew);
     const missing = missingArtifacts(result.output, await inside(JOB_LOGS)).filter(isNew);
