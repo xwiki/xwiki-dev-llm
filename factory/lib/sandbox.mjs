@@ -3,7 +3,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isScriptTest } from "./paths.mjs";
+import { isFunctional, isScriptTest, isTest } from "./paths.mjs";
 import { policyCommands } from "./policy.mjs";
 import { execIn, pipe, run, sbx } from "./sbx.mjs";
 
@@ -133,11 +133,19 @@ function methodsIn(lines) {
     return [lines.slice(above + 1, lines.indexOf("    }", open) + 1).join("\n")];
   });
 }
-/** Whether a diff with the whole file only adds to it: nothing is removed, and each older method is there as it was. */
+/** A new member of a class that also counts for its older ones: what runs around them, a constructor or an override. */
+const FOR_THE_CLASS = new RegExp([/@(?:(?:Before|After)(?:Each|All|Class)?|(?:Class)?Rule|Override)\b/,
+  /(?:(?:public|protected|private) )?[A-Z]\w*\(/, /static(?: \{)?$/]
+  .map(({ source }) => `^\\+ {4}${source}`).join("|"));
+
+/**
+ * Whether a diff with the whole file only adds to it: nothing is removed, each older method is there as it was, and no
+ * new member runs around them. Not seen: a new field whose value comes from a call.
+ */
 function onlyAdds(lines) {
   const without = (sign) => lines.filter((line) => line[0] && line[0] !== sign).map((line) => line.slice(1));
   const [before, after] = [methodsIn(without("+")), methodsIn(without("-"))];
-  return !lines.some((line) => line.startsWith("-")) && before.length > 0
+  return !lines.some((line) => line.startsWith("-") || FOR_THE_CLASS.test(line)) && before.length > 0
     && before.every((method) => after.includes(method));
 }
 
@@ -182,7 +190,8 @@ function onlyAddsScriptTests(lines) {
  *
  * Refuses a patch that adds, changes or removes a symbolic link or a submodule. A link can point at any file of this
  * machine, and whatever later reads the checkout here would follow it.
- * `grows` tells that a Java test class or a file of JavaScript tests only got more tests: no older one changed.
+ * `grows` tells that a Java test class, a page object or a file of JavaScript tests only got more methods or tests: no
+ * older one changed.
  */
 export async function readChanges(checkout, base, patch, runner = run) {
   if (patch.length === 0) return [];
@@ -203,7 +212,8 @@ export async function readChanges(checkout, base, patch, runner = run) {
       throw new Error("The files of the patch could not be read");
     }
     const grows = async ({ path, status }) => {
-      const adds = /(^|\/)src\/test\/.*\.java$/.test(path) ? onlyAdds : isScriptTest(path) && onlyAddsScriptTests;
+      const java = path.endsWith(".java") && (isTest(path) || isFunctional(path));
+      const adds = java ? onlyAdds : isScriptTest(path) && onlyAddsScriptTests;
       if (status !== "M" || !adds) return false;
       const whole = await git(checkout, ["diff-index", "--cached", "--no-renames", "--patch", "--unified=1000000",
         "--no-ext-diff", "--no-textconv", "--no-color", base, "--", `:(top,literal)${path}`], { env }, runner);
