@@ -137,6 +137,35 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
   return problem ? { ...result, problem } : { ...result, checks: [...result.checks, check] };
 }
 
+/**
+ * Runs the functional `tests` of other features with the change, and those that fail without it too: only a difference
+ * is its fault. Resolves to them, each with its `state`, one of "passed", "before", "broken" and "notRun", and a
+ * `text` about it.
+ */
+export async function runUses({ term, record, config, folder, url, patch, changes, tests }, outside) {
+  const alone = isLarge(config, record.data.repository);
+  const say = (text) => term.step(`Other uses: ${text}`);
+  const changed = modulesOf(changes, poms(folder, changes), alone);
+  const scripts = alone ? await outside.scriptModules(folder, changed) : undefined;
+  const { tests: ran } = await inCleanSandbox({ record, folder, url, patch, logName: "uses.log" }, async (clean) => {
+    await loadBrowser(clean, config, outside);
+    return outside.checkUses(clean, { modules: [...changed, ...scripts?.built ?? []], alone, tests, say,
+      testModules: testModulesOf(changes, poms(folder, changes)), packages: scripts?.packages ?? [],
+      knownRed: record.data.knownRed });
+  }, outside);
+  const red = ran.filter(({ state }) => state === "red");
+  if (red.length === 0) return ran;
+  say("some are red, looking whether they are without the change…");
+  const without = await redBefore({ term, record, config, folder, url, red, logName: "uses-before.log", say }, outside);
+  return ran.map((one) => {
+    const at = red.indexOf(one);
+    if (at < 0) return one;
+    const { problem, checks, notRun } = judgeFunctional([one], [without[at]]);
+    const state = problem ? "broken" : notRun.length > 0 ? "notRun" : "before";
+    return { module: one.module, select: one.select, state, text: problem ?? checks[0] };
+  });
+}
+
 /** Whether the new tests catch the mistake, alone, and everything passes without it. */
 export async function checkOnlyTests({ term, record, config, folder, url, base, patch, changes, answer, round },
   outside) {

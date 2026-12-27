@@ -2,6 +2,7 @@
 import { FOUND, problemWithFound } from "./expected.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine, plain } from "./terminal.mjs";
+import { USES } from "./uses.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
 /** What a fix is checked for, as the operator reads it. */
@@ -27,6 +28,7 @@ export const REVIEW_ANSWER = object({
     domain: { type: "string", enum: Object.keys(DOMAINS) },
     title: brief, path: text, line: { type: "integer", minimum: 1 }, detail: text,
   })),
+  uses: USES,
   places: list(object({ path: text, code: text, why: brief }), 5),
   needsAccess: NEEDS_ACCESS,
 });

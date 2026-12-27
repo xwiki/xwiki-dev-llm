@@ -116,10 +116,8 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
       return `You changed an existing test without saying why in changedTests: ${path}.`;
     }
   }
-  for (const { module, select } of answer.functionalTests) {
-    if (!MODULE.test(module) || module.split("/").includes("..")) return `Not a module's folder: ${module}`;
-    if (!/^[A-Za-z_][\w$.#+]*$/.test(select)) return `Not a test to select: ${select}`;
-  }
+  const wrong = problemWithSelected(answer.functionalTests);
+  if (wrong) return wrong;
   const selected = (path) => {
     const name = path.split("/").at(-1).replace(".java", "");
     return answer.functionalTests.some(({ select }) => select.includes(name));
@@ -130,6 +128,15 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   if (answer.functionalTests.length === 0 && !answer.noFunctionalTest && (high || shows)) {
     return `The change ${shows ? "shows in the UI" : "is high risk"}: name in functionalTests the test that covers it, `
       + "or say in noFunctionalTest why there is none.";
+  }
+  return undefined;
+}
+
+/** Why Maven cannot be given these functional tests; undefined when it can. */
+export function problemWithSelected(functionalTests) {
+  for (const { module, select } of functionalTests) {
+    if (!MODULE.test(module) || module.split("/").includes("..")) return `Not a module's folder: ${module}.`;
+    if (!/^[A-Za-z_][\w$.#+]*$/.test(select)) return `Not a test to select: ${select}.`;
   }
   return undefined;
 }
@@ -359,12 +366,12 @@ export function problemWithBuild({ code, reports, output, uncovered = [] }, want
  * takes the change from what the builds before installed, which a newer snapshot must not replace. The checks of the
  * code are off, as on ci.xwiki.org: a module that the fix does not change can fail them.
  */
+const UNCHECKED = ["checkstyle", "surefire.captureconsole", "revapi", "spoon", "enforcer"].map((check) =>
+  `-Dxwiki.${check}.skip=true`);
 export const functionalTestArgs = ({ module, select }, { offline = true, alone = false } = {}) => [
   "-Plegacy,docker,integration-tests", ...only([module], alone), ...alone ? ["-nsu"] : [],
   `-Dit.test=${select}`, "-Dfailsafe.failIfNoSpecifiedTests=false", `-Dxwiki.test.ui.offline=${offline}`,
-  "-Dtest=NoUnitTest", "-Dsurefire.failIfNoSpecifiedTests=false",
-  ...["checkstyle", "surefire.captureconsole", "revapi", "spoon", "enforcer"].map((check) =>
-    `-Dxwiki.${check}.skip=true`),
+  "-Dtest=NoUnitTest", "-Dsurefire.failIfNoSpecifiedTests=false", ...UNCHECKED,
 ];
 
 /**
@@ -522,6 +529,71 @@ export function judgeFunctional(red, without) {
   return problems.length > 0 ? { problem: problems.join("\n") } : { checks, notRun };
 }
 
+/**
+ * Runs a functional test in the sandbox `name`, a second time when it is red. Resolves to its `result`, why it is
+ * `red`, the `obstacle` when it could not start XWiki, and how many `tries` it took.
+ */
+async function runFunctional(name, test, { alone, knownRed, proof = [], build, say }, runner) {
+  const args = functionalTestArgs(test, { alone });
+  const first = withoutKnown(await withDownloads({ name, build: () => build(args, "failsafe"), say }, runner),
+    knownRed);
+  const red = problemWithBuild(first, proof);
+  const obstacle = red && obstacleIn(first);
+  // Nothing ran: it would be the same again.
+  if (!red || obstacle || /No tests were executed!/.test(first.output)) {
+    return { result: first, red, obstacle, tries: 1 };
+  }
+  say("it is red, trying once more…");
+  const result = withoutKnown(await build(args, "failsafe"), knownRed);
+  return { result, red: problemWithBuild(result, proof), tries: 2 };
+}
+
+/**
+ * Runs in the sandbox `name`, which has the change and was never used, the functional `tests` of other features. The
+ * changed `modules`, those of functional tests and the JavaScript `packages` are built before, without any check: they
+ * passed them already. Resolves to `{ log, tests }`, each of these with its `state`: "passed", "notRun", or "red" as
+ * for verify().
+ */
+export async function checkUses(name, { modules, testModules, packages, tests, alone, knownRed = [], say },
+  runner = run) {
+  let log = "";
+  const build = async (args, reports) => {
+    const result = await maven(name, CHECKOUT, args, reports, runner);
+    log += `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`;
+    return result;
+  };
+  // Each test builds what it needs in a small repository.
+  if (alone) {
+    say("building the change…");
+    if (packages.length > 0) {
+      const first = await buildPackages(name, CHECKOUT, only(packages, true), runner);
+      log += first.output;
+      if (first.code !== 0) throw new Error(`The JavaScript packages do not build:\n${errorsOf(first.output)}`);
+    }
+    const built = await build(["-Plegacy,docker,integration-tests", ...only([...modules, ...testModules], true),
+      "-nsu", "-DskipTests", ...UNCHECKED], "failsafe");
+    if (built.code !== 0) throw new Error(`The change does not build there:\n${errorsOf(built.output)}`);
+  }
+  const done = [];
+  for (const test of tests) {
+    say(`functional test ${test.select}…`);
+    const { result, red, obstacle, tries } = await runFunctional(name, test, { alone, knownRed, build, say }, runner);
+    const passed = result.reports.filter(({ state }) => state === "passed").length;
+    const failing = result.reports.filter(failed).map(describe);
+    if (!red) {
+      done.push({ ...test, state: "passed", text: `Functional test ${test.select} passes${
+        tries > 1 ? " on the second try only" : ""} (${passed} tests).` });
+    } else if (obstacle || failing.length === 0) {
+      done.push({ ...test, state: "notRun", text: `Functional test ${test.select} could not run here: ${
+        obstacle ?? red}` });
+    } else {
+      done.push({ ...test, state: "red", tests: failing, passed,
+        problem: `Functional test ${test.select}, twice. ${red}` });
+    }
+  }
+  return { log, tests: done };
+}
+
 /** How many modules use the change and were built, for the operator. */
 const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module that uses" : `the ${
   first.length} modules that use`} it directly${more > 0 ? `, ${more} others being left out` : ""}`;
@@ -618,13 +690,10 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   }
   for (const { module, select } of functionalTests) {
     say(`Verify: functional test ${select}…`);
-    const args = functionalTestArgs({ module, select }, { alone });
-    let result = withoutKnown(await withDownloads({ name, build: () => build(args, "failsafe"),
-      say: (text) => say(`Verify: ${text}`) }, runner), knownRed);
     const proof = proofTests.filter((test) => inBrowser(test) && test.module === module
       && select.split(".").at(-1) === test.class.split(".").at(-1));
-    let red = problemWithBuild(result, proof);
-    const obstacle = red && obstacleIn(result);
+    const { result, red, obstacle, tries } = await runFunctional(name, { module, select },
+      { alone, knownRed, proof, build, say: (text) => say(`Verify: ${text}`) }, runner);
     if (obstacle && proof.length > 0) {
       return { stop: `The test of the bug could not run with the fix: ${obstacle}`, log, checks, notRun };
     }
@@ -632,14 +701,6 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
       notRun.push(select);
       checks.push(`Functional test ${select} could not run here: ${obstacle}`);
       continue;
-    }
-    let tries = 1;
-    // Nothing ran: it would be the same again.
-    if (red && !/No tests were executed!/.test(result.output)) {
-      say("Verify: it is red, trying once more…");
-      tries += 1;
-      result = withoutKnown(await build(args, "failsafe"), knownRed);
-      red = problemWithBuild(result, proof);
     }
     if (red) {
       const problem = `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`;

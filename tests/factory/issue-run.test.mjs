@@ -111,7 +111,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  noBrowser = false, page = false } = {}) {
+  noBrowser = false, page = false, used = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -136,6 +136,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2, rounds: 2 },
         ...(follows.length > 0 || picked.length > 0)
           && { follow: { model: "m", budgetUsd: 5, minutes: 60, attempts: 2 } },
+        ...used.length > 0 && { uses: { most: 4, rounds: 2 } },
         ...tries && { try: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2 } },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
         publish: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 },
@@ -312,6 +313,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       assert.equal(name, "factory-blog-272-check");
       seen.verified.push(options);
       return verified.shift() ?? GREEN;
+    },
+    checkUses: async (name, { tests, modules }) => {
+      seen.used = [...seen.used ?? [], [tests.map(({ select }) => select), modules]];
+      const next = used.shift();
+      if (next instanceof Error) throw next;
+      return { log: "", tests: tests.map((one, i) => ({ ...one, ...next[i] })) };
     },
     keepBuilt: async () => {},
     commitOf: async () => "c1",
@@ -669,6 +676,47 @@ test("a session that has not seen the code tries the fix, and what it breaks is 
   assert.deepEqual(saved().look, []);
   assert.match(seen.said.join("\n"), /right: On the home page, the button is gone\./);
   assert.match(seen.composed[0], /"triedByHand": \[\s*"On the home page, the button is gone\."\s*\]/);
+});
+
+const USE = { who: "Editing a comment", test: { module: "comment-test", select: "AllIT$NestedCommentIT" }, how: "read",
+  why: "It loads the same script." };
+const PASSES = [{ state: "passed", text: "Functional test AllIT$NestedCommentIT passes (3 tests)." }];
+const redWith = (test) => [{ state: "red", tests: [`a.IT#${test}: t m`], passed: 2, problem: `It fails: ${test}` }];
+
+test("a fix that breaks another feature goes back, and its tests run again only for other code", async () => {
+  const uses = { critiques: [{ uses: [USE] }, { uses: [USE] }, { uses: [USE] }] };
+  const { seen } = await looked(["one", "two", "two"], [{}], { ...uses, used: [redWith("new"), PASSES],
+    reviews: ["s", "Say it better", "q"] });
+  assert.deepEqual(seen.used, [[[USE.test.select], ["."]], [[USE.test.select], ["."]]]);
+  assert.match(seen.prompts[3], /pass without the fix, and fail with it\.[^]*It fails: new/);
+  // The pictures wait for a fix that breaks nothing.
+  assert.deepEqual(seen.sites, ["two"]);
+  assert.match(seen.critiques[1].prompt, /"uses": \[[^]*Editing a comment/);
+  assert.match(seen.composed[0], /NestedCommentIT passes[^]*-Dit\.test=AllIT\$NestedCommentIT/);
+  assert.deepEqual(saved().look, []);
+});
+
+test("what fails without the fix too stops nothing, and what still breaks or cannot run is told", async () => {
+  const uses = { critiques: [{ uses: [USE] }, { uses: [USE] }, { uses: [USE] }] };
+  const look = async (used, patches = ["one", "two", "three"]) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen } = await looked(patches, [{}], { ...uses, critiques: [...uses.critiques], used });
+    return [seen.used.length, saved().look];
+  };
+  assert.deepEqual(await look([redWith("old")]), [1, []]);
+  assert.deepEqual(await look([redWith("a"), redWith("b"), redWith("c")]), [3, ["It breaks another feature."]]);
+  // The author can refuse: the same code is not tried again.
+  assert.deepEqual(await look([redWith("a")], ["one", "one", "one"]), [1, ["It breaks another feature."]]);
+  assert.deepEqual(await look([new Error("No room left")]),
+    [1, ["Something else that uses it could not be checked."]]);
+  assert.match(saved().stages.uses.result.tests[0].text, /could not run here: No room left$/);
+});
+
+test("the reviewer names tests that exist", async () => {
+  const { seen } = await looked(["one"], [{}], { critiques: [{ uses: [USE] }, { uses: [] }], used: [PASSES],
+    unnamed: [undefined, "There is no such test."] });
+  assert.match(seen.critiques[1].prompt, /In `uses`: There is no such test\./);
+  assert.equal(seen.used, undefined);
 });
 
 test("a fix that goes back for its pictures is not tried yet, and a test that fails stops nothing", async () => {

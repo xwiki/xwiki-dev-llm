@@ -15,7 +15,8 @@ await loadTrackers();
 {
   const $ = (id) => document.getElementById(id);
   const NAMES = { triage: "Triage", reproduce: "Reproduce", plan: "Plan", fix: "Fix and checks",
-    review: "Second opinion", show: "In XWiki", decision: "Your review", publish: "Publish", respond: "Pull request",
+    review: "Second opinion", uses: "Other uses", show: "In XWiki", decision: "Your review", publish: "Publish",
+    respond: "Pull request",
     after: "After the merge" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
@@ -437,6 +438,25 @@ await loadTrackers();
       el("div", [el("table", state.covered.map(row))], "picture"));
   }
 
+  /** What else uses what the change touches, and how each was checked. */
+  function otherUses() {
+    const { uses } = state;
+    if (uses.length === 0) return false;
+    const [wrong, unknown] = ["wrong", "unknown"].map((tone) => uses.filter((one) => one.tone === tone));
+    const tested = uses.filter(({ tone, test }) => tone === "right" && test).length;
+    const left = unknown.length > 0 ? `${unknown.length} not checked` : "";
+    const summary = wrong.length > 0 ? [`It breaks: ${wrong.map(({ who }) => who).join(", ")}`, left]
+      : [`${left ? "" : "✓ "}${count(uses.length, "other use")} looked at`,
+        tested > 0 ? `${tested} by ${tested > 1 ? "their" : "its"} functional test${tested > 1 ? "s" : ""}` : "", left];
+    const row = ({ who, how, why, test, tone }) => {
+      const title = el("th", who);
+      title.scope = "row";
+      return el("tr", [title, el("td", test ? `${how}: \`${test}\`` : how, tone === "right" ? "" : "wrong"),
+        el("td", why)]);
+    };
+    return folded(summary.filter(Boolean).join(", "), el("div", [el("table", uses.map(row))], "picture"));
+  }
+
   /** The evidence for the decision, a line each; `notRun` are the functional tests that could not run. */
   function evidence({ checks, notRun = [] }, asSeen) {
     const { tried: test, nothing, failed, looks: { old } = { old: [] } } = state.shown ?? {};
@@ -454,7 +474,7 @@ await loadTrackers();
     nothing && !seen() && !all && calm(folded("No screenshot", el("p", nothing))),
     all && folded(summary, nothing && !seen() && el("p", `No screenshot. ${nothing}`), ...all),
     ...fix, test?.failed && folded("Not tried in XWiki", el("p", test.failed)),
-    covered(), ...open,
+    otherUses(), covered(), ...open,
     closed.length > 0 && folded(`✓ ${count(closed.length, "remark")} of the reviewer answered`, ...closed),
     ].filter(Boolean);
     // What is all right first, then what is to decide, then what is only good to know.
@@ -890,10 +910,10 @@ await loadTrackers();
     }));
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
-      after, talk, triageTalk } = state;
+      after, talk, triageTalk, uses } = state;
     const asked = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      corrected, after, talk, triageTalk]);
+      corrected, after, talk, triageTalk, uses]);
     // They open while the operator reads or writes: only their own part is drawn again.
     if (key === drawn) return drawSites();
     drawn = key;

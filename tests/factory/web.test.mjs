@@ -208,6 +208,31 @@ describe("the pages in a browser", { skip }, () => {
       ["1 situation tried in XWiki: something is wrong because of the fix", "Because of the fix: No menu"]);
   });
 
+  test("what else uses the change says what was not checked, and what it breaks", async (t) => {
+    const name = "AllIT$NestedCommentIT";
+    const use = (who, how, select = "") => ({ who, how, why: "", test: { module: select && "m", select } });
+    const { term, record, there, texts, redrawn } = await open(t);
+    const uses = (all, state) => {
+      record.data.reviewer.uses = all;
+      record.data.stages.uses = { result: { tests: [{ module: "m", select: name, state, text: "It ran." }] } };
+      return record.save();
+    };
+    const [tested, read] = [use("Comments", "read", name), use("History", "read")];
+    await uses([tested, read], "passed");
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".chips");
+    const shown = async (all, state) => {
+      await redrawn(".chips", () => uses(all, state));
+      return (await texts(".chips > details > summary")).filter((text) => text !== "✓ Built and tested");
+    };
+    assert.deepEqual(await texts(".chips > .good > summary"),
+      ["✓ Built and tested", "✓ 2 other uses looked at, 1 by its functional test"]);
+    assert.deepEqual(await shown([tested, use("History", "notChecked")], "passed"),
+      ["2 other uses looked at, 1 by its functional test, 1 not checked"]);
+    assert.deepEqual(await shown([tested, read], "broken"), ["It breaks: Comments"]);
+    assert.equal(await texts(".chips > .good > summary").then((all) => all.length), 1);
+  });
+
   test("after the merge, the page shows what the question is about", async (t) => {
     const { term, texts, until } = await open(t, { data: { review: { approved: { fix: "1" } },
       publish: { url: "https://github.com/x/y/pull/1", fix: "1", sent: "1", ended: "merged" },
