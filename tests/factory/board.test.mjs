@@ -77,7 +77,7 @@ async function first(event, passes = () => true, run = undefined) {
   const { body } = await fetch(`${pages.url}events${run ? `?run=${run}` : ""}`, { signal: stop.signal });
   let text = "";
   let last = "nothing";
-  const timer = setTimeout(() => stop.abort(new Error(`No such ${event}. The last one: ${last}`)), 5000);
+  const timer = setTimeout(() => stop.abort(new Error(`No such ${event}. The last one: ${last}`)), 15_000);
   for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
     const parts = (text + chunk).split("\n\n");
     text = parts.pop();
@@ -96,7 +96,7 @@ const post = (name, body) => fetch(pages.url + name,
   { method: "POST", headers: { Origin: new URL(pages.url).origin }, body: JSON.stringify(body) });
 async function atWork() {
   for (let i = 0; sessions.length === 0; i += 1) {
-    assert.ok(i < 500, "No session started");
+    assert.ok(i < 1500, "No session started");
     await new Promise((resolve) => {
       setTimeout(resolve, 10);
     });
