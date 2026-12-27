@@ -201,10 +201,11 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
   [comments, more, edits].filter(Boolean).join("\n\n"));
 
 /**
- * Asks the operator about the fix until they decide. Resolves to "approved", "later", "again" when what
- * failed in a running XWiki has to be done again, or "sent": the Fix stage then has no result any more, and `record.data.review.sent` says what the operator wants. With the `texts` of
- * the pull request, they can also let the factory do all that follows, up to the merge. `discuss` has what they say
- * answered, and keeps in `record.data.talk` what they agree on. `create` creates an issue that came out of it.
+ * Asks the operator about the fix until they decide. Resolves to "approved", "later", "again" when what failed in a
+ * running XWiki has to be done again, or "sent": the Fix stage then has no result any more, and
+ * `record.data.review.sent` says what the operator wants. With the `texts` of the pull request, they can also let the
+ * factory do all that follows, up to the merge. `discuss` has what they say answered, and keeps in `record.data.talk`
+ * what they agree on. `create` creates an issue that came out of it.
  */
 export async function reviewFix({ term, record, texts, discuss, create }, outside) {
   const { data } = record;

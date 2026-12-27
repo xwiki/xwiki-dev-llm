@@ -8,7 +8,7 @@ const SBX_FAILED = 125;
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
 /** What `sbx` says, having done nothing, while the machine wakes up or has no network. */
-const NOT_NOW = /docker login service unavailable[^]*try again/;
+const NOT_NOW = /^error: .*docker login service unavailable[^]*try again/m;
 const TRIES = 30;
 
 /**
@@ -21,7 +21,7 @@ export function afterAwake(ms, done, { now = Date.now, every = Math.min(ms, 5000
   const timer = setInterval(() => {
     const at = now();
     // Much more than one interval: it slept.
-    left -= Math.min(at - last, every * 2);
+    left -= Math.max(0, Math.min(at - last, every * 2));
     last = at;
     if (left > 0) return;
     clearInterval(timer);
@@ -36,10 +36,10 @@ function keepAwake(pid) {
   spawn("caffeinate", ["-i", "-w", String(pid)], { stdio: "ignore" }).on("error", () => {}).unref();
 }
 
-/** Runs `sbx`, again while it only answers that it cannot now. */
-async function runSbx(args, options, runner) {
+/** Runs what starts `sbx`, again while it only answers that it cannot now. */
+async function whenAwake(start) {
   for (let i = 1; ; i += 1) {
-    const result = await runner("sbx", args, options);
+    const result = await start();
     if (result.code === 0 || i === TRIES || !NOT_NOW.test(result.stderr)) return result;
     await new Promise((resolve) => {
       setTimeout(resolve, 10_000);
@@ -91,7 +91,8 @@ export function run(program, args, { input, timeout = 120_000, cwd, env, watch }
 
 /** Runs an `sbx` command that must succeed, and resolves to its standard output as text. */
 export async function sbx(args, options = {}, runner = run) {
-  const { code, stdout, stderr } = await runSbx(["--no-input", ...args], options, runner);
+  const { code, stdout, stderr } = await whenAwake(() =>
+    runner("sbx", ["--no-input", ...args], options));
   if (code !== 0) throw new Error(`sbx ${args.slice(0, 3).join(" ")} failed (${code}): ${stderr.trim() || stdout}`);
   return stdout.toString();
 }
@@ -101,26 +102,40 @@ export async function sbx(args, options = {}, runner = run) {
  * script's own. `args` become `$1`, `$2`…, never part of the script text.
  */
 export async function execIn(name, script, { args = [], ...options } = {}, runner = run) {
-  const result = await runSbx(["exec", "-i", name, "bash", "-c", script, "factory", ...args], options, runner);
+  const result = await whenAwake(() =>
+    runner("sbx", ["exec", "-i", name, "bash", "-c", script, "factory", ...args], options));
   if (result.code === SBX_FAILED) throw new Error(`sbx could not run a command in ${name}: ${result.stderr.trim()}`);
   return result;
 }
 
 /** Sends the output of one program to another, for what is too big to hold in memory. Both must succeed. */
 export async function pipe([from, ...fromArgs], [to, ...toArgs], { timeout = 900_000 } = {}) {
-  const source = spawn(from, fromArgs, { stdio: ["ignore", "pipe", "pipe"], timeout });
-  const target = spawn(to, toArgs, { stdio: [source.stdout, "ignore", "pipe"], timeout });
-  source.stdout.destroy();
-  const end = (child, name) => new Promise((resolve, reject) => {
-    let errors = "";
-    child.stderr.on("data", (chunk) => {
-      errors = (errors + chunk).slice(-2000);
+  const { failed } = await whenAwake(async () => {
+    const source = spawn(from, fromArgs, { stdio: ["ignore", "pipe", "pipe"] });
+    const target = spawn(to, toArgs, { stdio: [source.stdout, "ignore", "pipe"] });
+    source.stdout.destroy();
+    keepAwake(target.pid);
+    let late = "";
+    const cancel = afterAwake(timeout, () => {
+      late = `no answer within ${timeout / 1000} s`;
+      for (const child of [source, target]) child.kill("SIGKILL");
     });
-    child.on("error", reject);
-    child.on("close", (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`${name} failed (${code}): ${errors.trim()}`));
+    const end = (child, name) => new Promise((resolve, reject) => {
+      let stderr = "";
+      child.stderr.on("data", (chunk) => {
+        stderr = (stderr + chunk).slice(-2000);
+      });
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ name, code, stderr: late || stderr.trim() }));
     });
+    try {
+      const ends = await Promise.all([end(target, to), end(source, from)]);
+      // What receives says why: the other one then only finds its pipe closed.
+      const broken = ends.find(({ code }) => code !== 0);
+      return { code: broken ? 1 : 0, stderr: broken?.stderr, failed: broken };
+    } finally {
+      cancel();
+    }
   });
-  await Promise.all([end(source, from), end(target, to)]);
+  if (failed) throw new Error(`${failed.name} failed (${failed.code}): ${failed.stderr}`);
 }
