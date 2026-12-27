@@ -315,6 +315,8 @@ const errorsOf = (output) => [...new Set(javaFailures(output)), sourceErrors(out
   || output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 40).join("\n");
 
 const describe = (result) => `${named(result)}: ${result.type} ${result.message}`;
+/** The name of a test in what describe() writes. */
+export const testOf = (text) => text.split(": ")[0];
 
 /**
  * What is wrong with a build where everything must pass; undefined when nothing is. One of `scripts` alone, the modules
@@ -350,6 +352,17 @@ export const functionalTestArgs = ({ module, select }, { offline = true, alone =
   ...["checkstyle", "surefire.captureconsole", "revapi", "spoon", "enforcer"].map((check) =>
     `-Dxwiki.${check}.skip=true`),
 ];
+
+/**
+ * The result of a functional test without its tests that are `known` to fail without the change too, in `older`. When
+ * nothing else fails, they are why Maven stopped.
+ */
+function withoutKnown(result, known) {
+  const isKnown = (one) => failed(one) && known.includes(named(one));
+  const [older, reports] = [result.reports.filter(isKnown), result.reports.filter((one) => !isKnown(one))];
+  return { ...result, reports, older: older.map(named),
+    ...older.length > 0 && !reports.some(failed) && { code: 0, output: "" } };
+}
 
 /** Maven's arguments to build the modules of functional tests, with all checks and without running any test. */
 export const testModulesArgs = (modules, alone) =>
@@ -449,17 +462,16 @@ export async function scriptsWithout(name, modules, scripts, runner = run) {
  * are those that nothing can be said of: XWiki did not start without the change, for what may be another reason.
  */
 export function judgeFunctional(red, without) {
-  const nameOf = (one) => one.split(": ")[0];
   const problems = [];
   const checks = [];
   const notRun = [];
   for (const [i, { select, tests, passed, problem }] of red.entries()) {
-    const names = tests.map(nameOf).join(", ");
+    const names = tests.map(testOf).join(", ");
     if (without[i].some(isSetup)) {
       notRun.push(select);
       checks.push(`Functional test ${select}: these fail, and it could not start without the change either: ${names}. `
         + "Nothing tells whether the change is the cause.");
-    } else if (tests.every((one) => without[i].map(nameOf).includes(nameOf(one)))) {
+    } else if (tests.every((one) => without[i].map(testOf).includes(testOf(one)))) {
       checks.push(`Functional test ${select}: ${passed} tests pass. These fail without the change too: ${names}.`);
     } else problems.push(problem);
   }
@@ -479,7 +491,7 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
  * in which case `used` has what buildDependents() says when something is wrong there. `red` are the functional tests
  * that fail and that the change did not touch: whether they are its fault is only known by a run without it. `scripts`
  * comes from scriptModules(): its packages are built first. When JavaScript tests fail that are not `knownRed`, to fail
- * without the change too, `redScripts` are their names.
+ * without the change too, `redScripts` are their names. The functional tests of `knownRed` are left out.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say, alone = false,
   testModules = [], dependents = { first: [], more: 0 }, scripts, knownRed = [] }, runner = run) {
@@ -552,8 +564,8 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   for (const { module, select } of functionalTests) {
     say(`Verify: functional test ${select}…`);
     const args = functionalTestArgs({ module, select }, { alone });
-    let result = await withDownloads({ name, build: () => build(args, "failsafe"),
-      say: (text) => say(`Verify: ${text}`) }, runner);
+    let result = withoutKnown(await withDownloads({ name, build: () => build(args, "failsafe"),
+      say: (text) => say(`Verify: ${text}`) }, runner), knownRed);
     const proof = proofTests.filter((test) => inBrowser(test) && test.module === module
       && select.split(".").at(-1) === test.class.split(".").at(-1));
     let red = problemWithBuild(result, proof);
@@ -571,7 +583,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
     if (red && !/No tests were executed!/.test(result.output)) {
       say("Verify: it is red, trying once more…");
       tries += 1;
-      result = await build(args, "failsafe");
+      result = withoutKnown(await build(args, "failsafe"), knownRed);
       red = problemWithBuild(result, proof);
     }
     if (red) {
@@ -583,7 +595,8 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
       continue;
     }
     checks.push(`Functional test ${select} passes${tries > 1 ? " on the second try only" : ""} (${
-      result.reports.length} tests${proof.length > 0 ? ", that of the bug included" : ""}).`);
+      result.reports.length} tests${proof.length > 0 ? ", that of the bug included" : ""}).${result.older.length > 0
+      ? ` These older ones fail without the change too: ${result.older.join(", ")}.` : ""}`);
   }
   if (users && alone) {
     say(`Verify: ${users}…`);

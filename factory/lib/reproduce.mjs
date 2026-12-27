@@ -109,15 +109,17 @@ export function judgeRed(tests, { code, reports, output }, others = []) {
   return { failures };
 }
 
-/** Judges two runs of a class of browser tests, where another test than those of the bug can fail once by chance. */
+/**
+ * Judges two runs of a class of browser tests, where another test than those of the bug can fail once by chance. When
+ * only `older` ones are wrong, twice, their names come with the `failures`.
+ */
 function judgeTwice(tests, runs, others) {
   const verdicts = runs.map((result) => judgeRed(tests, result, others));
   const wrong = verdicts.find(({ problem, unexpected }) => problem && !unexpected);
   if (wrong) return wrong;
   const [first, second] = verdicts.map(({ unexpected = [] }) => unexpected);
   const both = first.filter((test) => second.includes(test));
-  return both.length > 0 ? { problem: `Other tests fail too, twice: ${both.join(", ")}.` }
-    : { failures: verdicts[0].failures };
+  return { failures: verdicts[0].failures, older: both };
 }
 
 /**
@@ -139,6 +141,7 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
     }
   }
   const failures = [];
+  const older = [];
   for (const { module, select } of browserClasses(tests)) {
     const own = tests.filter((test) => test.module === module && test.class.split(".").at(-1) === select);
     const runs = [];
@@ -158,20 +161,25 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
     const verdict = judgeTwice(own, runs, others);
     if (verdict.problem) return { ...verdict, log };
     failures.push(...verdict.failures);
+    if (verdict.older.length > 0) older.push({ module, select, tests: verdict.older });
     const problem = problemWithGreen(added.filter((test) => test.class === own[0].class
       && runs[0].reports.some((result) => isOf(test, result) && result.state === "passed")), guards);
     if (problem) return { problem, log };
   }
-  return { failures, log };
+  const names = older.flatMap((one) => one.tests);
+  return names.length === 0 ? { failures, log }
+    : { problem: `Other tests fail too, twice: ${names.join(", ")}.`, failures, older, log };
 }
 
 /**
  * Runs the new tests on the unfixed code, in the sandbox `name`. Those that need a browser run at the end, and `stop`
  * says why when they cannot run here. `beside` are the other changes in their classes, from browserTestsBeside(),
  * and `testModules` the changed modules that they are in. `packages` are built before the JavaScript tests run.
+ * The browser tests of `knownRed` fail without the new tests too. When all that is wrong is that `older` ones fail,
+ * only a run without the new tests tells whether these are the cause: the `failures` then come with the `problem`.
  */
 export async function checkRed(name, tests, { others = [], beside = { added: [], corrected: [] }, guards = [],
-  alone = false, testModules = [], packages = [], say = () => {} } = {}, runner = run) {
+  alone = false, testModules = [], packages = [], knownRed = [], say = () => {} } = {}, runner = run) {
   const [browser, scripts] = [tests.filter(inBrowser), tests.filter(inScript)];
   const unit = tests.filter((test) => !inBrowser(test) && !inScript(test));
   let first = unit.length > 0 ? await checkRedAlone(name, unit, { others, alone }, runner) : { failures: [], log: "" };
@@ -180,10 +188,11 @@ export async function checkRed(name, tests, { others = [], beside = { added: [],
     first = { ...red, failures: [...first.failures, ...red.failures ?? []], log: `${first.log}\n${red.log}` };
   }
   if (first.problem || browser.length === 0) return first;
-  const second = await checkRedInBrowser(name, browser, { others: [...beside.added, ...beside.corrected],
+  const known = knownRed.map((test) => ({ class: test.split("#")[0], method: test.slice(test.indexOf("#") + 1) }));
+  const second = await checkRedInBrowser(name, browser, { others: [...beside.added, ...beside.corrected, ...known],
     added: beside.added, guards, alone, testModules, say }, runner);
   const log = `${first.log}\n${second.log}`;
-  return second.failures ? { failures: [...first.failures, ...second.failures], log } : { ...second, log };
+  return { ...second, log, ...second.failures && { failures: [...first.failures, ...second.failures] } };
 }
 
 /**
