@@ -16,6 +16,7 @@ import {
   FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, openBranch, pickCommits,
   problemWithFollow, revertTexts, titleOf,
 } from "./follow-up.mjs";
+import { knownImages } from "./images.mjs";
 import { easiestIssues } from "./intake.mjs";
 import { alreadyReported } from "./known-issues.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
@@ -78,7 +79,7 @@ import { SUM_ANSWER, problemWithSum, sumFacts, sumPrompt, toldOf } from "./sum.m
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import {
-  chooseJava, ensureTemplate, giveXWiki, hasTemplate, knownImages, sayHowToBuild, templateName,
+  chooseJava, ensureTemplate, giveXWiki, hasTemplate, sayHowToBuild, templateName,
 } from "./template.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
@@ -221,7 +222,7 @@ export const world = {
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
-  sendImages, knownImages: () => knownImages(factoryRoot()), checkRed, verify, checkUses, dependentsOf, buildDependents,
+  sendImages, knownImages: () => knownImages(), checkRed, verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
   comparePatches, limitPatch, canPost, postProposal,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { allowAccess, takeRefusals } from "./access.mjs";
+import { knownImages, missingImages, rememberImages } from "./images.mjs";
 import { checkIsolation } from "./isolation.mjs";
 import { withLock } from "./record.mjs";
 import { CHECKOUT, createSandbox, git, imagesFor, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
@@ -92,12 +93,6 @@ export function describeRefused(refusals) {
   return sites.length > 0 ? `\nIt was refused these sites, which may be the cause: ${sites.join(", ")}. Opening one is `
     + "for you to decide, in `MAVEN_SITES` in factory/lib/policy.mjs." : "";
 }
-
-/** The Docker images that a functional test asked for and that the sandbox does not have, from its output. */
-export const missingImages = (output) => [...new Set([
-  ...output.matchAll(/Can't get Docker image: RemoteDockerImage\(imageName=([^,\s)]+)/g),
-  ...output.matchAll(/failed to resolve reference \\?"docker\.io\/(?:library\/)?([^"\\]+)/g),
-].map(([, image]) => image))];
 
 /** Removes what a build installed: Maven keeps the file maven-metadata-local.xml beside it. */
 const FORGET_BUILT = `
@@ -211,10 +206,6 @@ export const leftOut = (tests) => ["**/*$*", ...tests.map((test) => {
   return `${name.replaceAll(".", "/")}.java${method ? `#${method}` : ""}`;
 }), ""].join("\n");
 
-/** The Docker images that the functional tests of earlier templates asked for, kept in `root`. */
-export const knownImages = async (root) =>
-  JSON.parse(await readFile(join(root, "images.json"), "utf8").catch(() => "[]"));
-
 /**
  * Builds and saves the template of a repository, from its main branch, which `checkout` puts in a folder. A functional
  * test runs once: it downloads the XWiki it tests, which takes minutes. When it cannot pass, only the fixes that need
@@ -270,15 +261,13 @@ async function buildFor(repository, { root, say, checkout, images, large }) {
     say(`Running ${functional.select}, to download the XWiki it needs…`);
     // The checks of a fix do not build these modules, unless it changes them: the published ones must be there.
     if (alone) await inside(name, FORGET_BUILT);
-    const known = await knownImages(root);
-    const asked = [...new Set([...imagesFor(images), ...known])];
+    const asked = [...new Set([...imagesFor(images), ...await knownImages(root)])];
     await sendImages(name, asked);
     const load = async (images) => {
       say(`Loading the Docker images that it asks for: ${images.join(", ")}…`);
       await sendImages(name, images);
       asked.push(...images);
-      known.push(...images);
-      await writeFile(join(root, "images.json"), `${JSON.stringify(known, null, 2)}\n`);
+      await rememberImages(images, root);
     };
     const missingIn = (output) => missingImages(output).filter((image) => !asked.includes(image));
     // This one downloads XWiki, then always fails on Docker Hub. Anything else is a download that broke.
