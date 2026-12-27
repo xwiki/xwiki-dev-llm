@@ -183,18 +183,19 @@ export const withReviews = (root, action) => withLock(action, root, join("review
  * Runs a session on the code in `checkout`, with the runs in `copies` if any, after `before(name)`, and resolves to its
  * `answer` and its `log`. It cannot read the pull requests in `hide`. It is asked again, `limits.rounds` times in all,
  * when `problemWith(answer, { name, base })` says why, from the sandbox `name` made at the commit `base`. Its cost is
- * added to `costs.costUsd`.
+ * added to `costs.costUsd`. `resumed`, the `{ id, costUsd }` that `after(name, session)` got at the end of another one,
+ * goes on with it, once `before` put it back in the sandbox.
  */
 export async function askSession(
   { costs, folder, copies, hide, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith,
-    name = "factory-learn", small = true, before }, outside) {
+    name = "factory-learn", small = true, before, after, resumed }, outside) {
   const base = await outside.prepare(name, { folder: checkout, url, small, hide });
   try {
     if (copies) await outside.sendRuns(name, copies);
     await before?.(name);
-    let counted = 0;
+    let counted = resumed?.costUsd ?? 0;
     let words = prompt;
-    let resume;
+    let resume = resumed?.id;
     for (let round = 1; ; round += 1) {
       const session = await outside.runSession(name, { prompt: words, schema, model: limits.model,
         budgetUsd: limits.budgetUsd, minutes: limits.minutes, tools, resume, quiet: true });
@@ -207,7 +208,10 @@ export async function askSession(
         throw new Error(`The session ended early (${session.status}). ${session.detail ?? ""}`.trim());
       }
       const problem = await problemWith?.(session.answer, { name, base });
-      if (!problem) return { answer: session.answer, log: session.log };
+      if (!problem) {
+        await after?.(name, { id: session.id, costUsd });
+        return { answer: session.answer, log: session.log };
+      }
       if (round === (limits.rounds ?? 2)) throw new Error(problem);
       resume = session.id;
       words = problem;

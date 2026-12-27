@@ -12,12 +12,10 @@ const TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"
   ".webp": "image/webp", ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8",
   ".htm": "text/html; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8" };
 
-/** What the session of a discussion is told of how it can answer. */
-export const HOW_TO_REPLY = [
-  "`reply` is Markdown, shown as such: lists, tables, code blocks. Keep it short, unless the question needs more.",
-  "",
-  "You can show the operator more than text: each file that you put in `~/files` is shown under your reply, a picture "
-    + "or an HTML page as it looks, any other to download. When they ask to see something, such as a mockup, a diagram "
+/** What a session is told of the files that it can show. */
+export const HOW_TO_SHOW = [
+  "You can show the operator more than text: each file that you put in `~/files` is shown with your answer, a picture "
+    + "or an HTML page as it looks, any other to download. When something is better seen, such as a mockup, a diagram "
     + "or a comparison, make it and show it, rather than describe it in text.",
   "- An HTML page is shown without its scripts and loads nothing from elsewhere: put its styles in it, and its "
     + "pictures as `data:` addresses.",
@@ -29,9 +27,13 @@ export const HOW_TO_REPLY = [
     + "picture when they may post it elsewhere. Say that it is a drawing, and not a running XWiki.",
   `- At most ${MAX_FILES} files, without folders, of less than ${MAX_FILE / 1024 / 1024} MB each, whose names have `
     + "only letters without accents, digits, spaces, `.`, `_` and `-`. Name each after what it shows, and refer to it "
-    + "by its name in `reply`.",
+    + "by its name in your answer.",
   "- What you showed earlier in this discussion is still there. Only new or changed files are shown again.",
 ].join("\n");
+
+/** What the session of a discussion is told of how it can answer. */
+export const HOW_TO_REPLY = "`reply` is Markdown, shown as such: lists, tables, code blocks. Keep it short, unless the "
+  + `question needs more.\n\n${HOW_TO_SHOW}`;
 
 /** Where the files of the reply `at` of the discussion `of` are kept, in the folder of the run. */
 export const folderOf = (of, at) => `made-${of}-${at}`;
@@ -102,6 +104,11 @@ export async function madeFile(record, { of, at, name }) {
   const reply = new Map([["triage", triageTalk], ["decision", talk]]).get(of)?.said?.[at];
   if (!reply?.files?.includes(name)) return undefined;
   const content = await readFile(record.path(folderOf(of, at), name)).catch(() => undefined);
+  return served(name, content);
+}
+
+/** `content` as the browser gets it, `{ content, headers }`, under this `name`; undefined without it. */
+export function served(name, content) {
   const type = TYPES[extname(name).toLowerCase()];
   return content && { content, headers: {
     "Content-Type": type ?? "application/octet-stream",

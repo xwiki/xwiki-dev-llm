@@ -5,6 +5,7 @@ import { compare } from "./compare.js";
 import { filesOf, linesOf } from "./diff.js";
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
+import { drawSpecs } from "./spec.js";
 import { loadTrackers } from "./trackers.js";
 import { drawWaiting } from "./waiting.js";
 
@@ -322,10 +323,10 @@ await loadTrackers();
     if (tag === "a") Object.assign(node, { target: "_blank", rel: "noreferrer" });
     return tag === "table" ? el("div", [node], "picture") : node;
   };
-  /** The files that came with the reply `at` of the discussion of a step. */
-  function made(step, at, { files = [], left = [] }) {
-    const shows = files.map((name) => {
-      const address = `made?${new URLSearchParams({ run: state.key, of: step, at, name })}`;
+  /** Shows files that a session made: pictures and pages as they look, and the others to download. */
+  function figures(files, addressOf) {
+    return files.map((name) => {
+      const address = addressOf(name);
       const open = el("a", name);
       open.href = address;
       open.target = "_blank";
@@ -346,6 +347,10 @@ await loadTrackers();
       frame.src = address;
       return el("figure", [caption, frame]);
     });
+  }
+  /** The files that came with the reply `at` of the discussion of a step. */
+  function made(step, at, { files = [], left = [] }) {
+    const shows = figures(files, (name) => `made?${new URLSearchParams({ run: state.key, of: step, at, name })}`);
     return [...shows, left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`)];
   }
 
@@ -805,6 +810,19 @@ await loadTrackers();
     });
   }
 
+  /** The specs, read again while Claude works on one. */
+  function showSpecs() {
+    clearTimeout(reading);
+    read("#spec", "specs", (data) => {
+      const ask = async (name, body) => {
+        await send(name, body);
+        showSpecs();
+      };
+      drawSpecs($("spec"), data, { el, figures, ask, render: (text) => markdown(text).map(render) });
+      if (data.specs.some(({ thinking }) => thinking)) reading = setTimeout(showSpecs, 5000);
+    });
+  }
+
   /** What the searches for problems found, read again while one is under way. */
   function showCare() {
     clearTimeout(reading);
@@ -837,7 +855,8 @@ await loadTrackers();
     const past = location.hash === "#past";
     const care = location.hash === "#care";
     const waiting = location.hash === "#waiting";
-    const key = past || care || waiting ? "" : location.hash.slice(1);
+    const spec = location.hash === "#spec";
+    const key = past || care || waiting || spec ? "" : location.hash.slice(1);
     taken();
     state = undefined;
     chosen = undefined;
@@ -852,7 +871,7 @@ await loadTrackers();
       act(JSON.parse(data));
     });
     const show = (id) => {
-      for (const one of ["board", "run", "past", "care", "waiting"]) $(one).hidden = one !== id;
+      for (const one of ["board", "run", "past", "care", "waiting", "spec"]) $(one).hidden = one !== id;
     };
     on("start", (activity) => {
       feed = activity;
@@ -879,20 +898,21 @@ await loadTrackers();
     });
     on("board", ({ runs, proposes }) => {
       $("propose").hidden = !proposes;
-      show((past && "past") || (care && "care") || (waiting && "waiting") || "board");
-      $("back").hidden = !past && !care && !waiting;
+      show((past && "past") || (care && "care") || (waiting && "waiting") || (spec && "spec") || "board");
+      $("back").hidden = !past && !care && !waiting && !spec;
       $("key").textContent = "";
       $("title").textContent = (past && "Past issues") || (care && "Look for problems")
-        || (waiting && "Waiting for you") || "XWiki software factory";
+        || (waiting && "Waiting for you") || (spec && "Write a spec") || "XWiki software factory";
       $("spent").textContent = "";
       const count = runs.filter(({ status }) => status === "waiting").length;
       document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
       const ended = runs.filter(({ status }) => status === "done");
       const what = JSON.stringify(past ? ended.map(({ key: one, text }) => [one, text]) : runs);
-      if (what === drawn || ((care || waiting) && drawn)) return;
+      if (what === drawn || ((care || waiting || spec) && drawn)) return;
       drawn = what;
       if (care) return showCare();
       if (waiting) return showWaiting();
+      if (spec) return showSpecs();
       if (past) showPast();
       else drawBoard($("runs"), runs, el, see);
     });

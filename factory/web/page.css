@@ -197,3 +197,24 @@ mark { color: inherit; border-radius: 3px; background: transparent; }
 .shots.same-place figure + figure figcaption { text-align: right; }
 .slider { display: none; width: min(100%, 420px); min-height: 28px; padding: 0; }
 .shots.same-place + .slider { display: block; }
+#spec > .spec { border: 1px solid var(--line); border-radius: 6px; padding: 4px 18px; margin: 20px 0; }
+#spec > .spec > summary { font-size: 20px; font-weight: 700; padding: 10px 0; }
+#spec textarea, #spec input:not([type="radio"]) { width: 100%; }
+#spec fieldset { border: 0; border-top: 1px solid var(--line); margin: 28px 0 0; padding: 18px 0 0; min-width: 0; }
+#spec legend { float: left; width: 100%; font-size: 20px; font-weight: 700; padding: 0; margin: 0 0 8px; }
+#spec legend + * { clear: both; }
+#spec small, #spec .why { color: var(--soft); font-size: 14px; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px;
+  margin: 14px 0; }
+.option { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; min-width: 0; }
+.option:has(:checked) { border-color: var(--main); box-shadow: 0 0 0 1px var(--main); }
+.option label { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; margin: 0 0 8px;
+  cursor: pointer; }
+.option label small { grid-column: 2; }
+/* What it shows is the option of its title. */
+.option figure:has(img) figcaption { display: none; }
+.option figure { margin: 0 0 10px; }
+.option input { width: auto; min-height: 24px; margin: 0; }
+#spec img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+#spec iframe { width: 100%; height: 360px; resize: vertical; border: 1px solid var(--line); border-radius: 6px;
+  background: #fff; }

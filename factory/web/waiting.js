@@ -22,7 +22,7 @@ export function grouped(units) {
 }
 
 /** Draws the page in `root`. `runs` are the issues of the factory that wait, and `update()` reads everything again. */
-export function drawWaiting(root, { waiting, updating, refused, runs }, { el, update }) {
+export function drawWaiting(root, { waiting, updating, refused, runs, specs = [] }, { el, update }) {
   // Drawn again while something is under way: what the operator opened stays.
   const opened = new Set([...root.querySelectorAll("details[open]")].map(({ id }) => id));
   const link = (label, url) => {
@@ -57,13 +57,20 @@ export function drawWaiting(root, { waiting, updating, refused, runs }, { el, up
     a.href = `#${key}`;
     return el("li", [a, ` ${title ?? ""}: ${text}`]);
   });
+  const written = specs.map(({ key, idea, rounds }) => {
+    const { title, questions } = rounds.at(-1).answer;
+    const a = el("a", title || idea.slice(0, 80));
+    a.href = "#spec";
+    return el("li", [a, ` (${key}): ${questions.length > 0 ? "it has questions for you" : "the spec is written"}`]);
+  });
   root.replaceChildren(...[
     el("p", state || "Nothing was read yet."), button,
     refused && el("p", `Not updated: ${refused}`),
     waiting?.problem && el("p", `Something went wrong: ${waiting.problem}`),
     missing.length > 0 && el("div", [el("p", "Not read, so missing below:"),
       el("ul", missing.map((one) => el("li", one)))]),
-    here.length > 0 && el("section", [el("h2", `In the factory (${here.length})`), el("ul", here)]),
+    here.length + written.length > 0 && el("section", [el("h2", `In the factory (${here.length + written.length})`),
+      el("ul", [...here, ...written])]),
     ...grouped(ranked?.units ?? []).map(([name, units]) => {
       const title = `${name} (${units.length})`;
       const items = el("ul", units.map(unit));

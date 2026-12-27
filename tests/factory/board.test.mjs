@@ -263,7 +263,7 @@ test("an issue that the factory suggests counts once it is accepted", async () =
   await first("state", ({ outcome }) => outcome?.state === "accepted", "BLOG-3");
   await answer("BLOG-4", ({ title }) => /may the factory take/.test(title), "a");
   await answer("BLOG-4", ({ title }) => /3 issues are under way/.test(title), "q");
-  await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-4").status === "stopped");
+  await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-4").status === "later");
   assert.equal(saved("BLOG-4").outcome, undefined);
 });
 
@@ -281,6 +281,9 @@ test("the board has what others may see, and nothing else", () => {
   assert.deepEqual([{ pictured: { rounds: 0 } }, { seen: { rounds: 0 } }, { seen: true }].map((one) =>
     summary({ ...over, ...one }, { phase }).unseen), [true, true, false]);
   const outcome = { state: "refused", reason: "Already fixed by BLOG-2.", closed: "Solved By" };
+  const stopped = (put) => summary(data, { phase, put, ended: { text: "It stopped here." } });
+  assert.deepEqual([stopped(true), stopped(false)].map(({ status, text }) => [status, text]),
+    [["later", "Open it to go on"], ["stopped", "Open it to see why"]]);
   const refused = summary({ ...data, outcome }, { phase });
   assert.deepEqual([refused.status, refused.text, refused.reason, refused.closed],
     ["done", "not taken", "Already fixed by BLOG-2.", "Solved By"]);
@@ -442,7 +445,7 @@ test("the time that the operator spends on a run is counted, and never more than
   assert.equal((await post("attention", { run: "BLOG-1", ms: 12_000 })).status, 204);
   for (const ms of [9e9, -5, "x"]) await post("attention", { run: "BLOG-1", ms });
   await post("answer", { run: "BLOG-1", id: question.id, choice: "q", attention: 3000 });
-  const { runs } = await board("BLOG-1 stopped");
+  const { runs } = await board("BLOG-1 later");
   assert.deepEqual([runs[0].operatorMs, runs[0].answers], [45_000, 1]);
   assert.equal(saved("BLOG-1").operatorMs, 45_000);
 });

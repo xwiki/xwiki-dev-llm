@@ -20,7 +20,8 @@ import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
-  "care.js": ["care.js", "text/javascript"], "waiting.js": ["waiting.js", "text/javascript"],
+  "care.js": ["care.js", "text/javascript"], "spec.js": ["spec.js", "text/javascript"],
+  "waiting.js": ["waiting.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
   "compare.js": ["compare.js", "text/javascript"], "diff.js": ["diff.js", "text/javascript"],
@@ -36,6 +37,9 @@ const HEADERS = {
 };
 /** What the operator asks of the care runs, by the name of its request. */
 const CARE = { "care-start": "start", "care-file": "file", "care-drop": "drop" };
+/** And of the specs. */
+const SPECS = { "spec-start": "start", "spec-answer": "answer", "spec-again": "again", "spec-create": "create",
+  "spec-close": "close" };
 const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 /** The browser says it more often than that. */
@@ -72,14 +76,17 @@ export function steps(data, doing, asked) {
 /** Whether a run ended and its operator did not look at it since. One of an older version does not say when it did. */
 const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen !== true;
 
+/** What the answer that puts a decision off is called, whatever is asked. */
+const LATER = "decide later";
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
   show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
 
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
- * "done", "waiting" (for the operator), "stopped", "queued", "watching" (its pull request, or CI) or "running".
+ * "done", "waiting" (for the operator), "later" (they `put` it off), "stopped", "queued", "watching" (its pull request,
+ * or CI) or "running".
  */
-export function summary(data, { question, ended, phase, offer }) {
+export function summary(data, { question, ended, phase, offer, put }) {
   const { key, title, costUsd, outcome, publish, operator, proposed } = data;
   const at = steps(data, "running")
     .find(({ state }) => !["done", "todo"].includes(state));
@@ -97,6 +104,7 @@ export function summary(data, { question, ended, phase, offer }) {
     status = "stopped";
     // Why may name a file of this machine.
     text = data.respond?.stopped ? "not watched" : "Open it to see why";
+    if (put) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
   return { key, title, costUsd, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
@@ -135,6 +143,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   let accept;
   let phase = { text: "Starting…", since: Date.now() };
   let ended;
+  // Whether the operator's last answer was to decide later.
+  let put = false;
   // Only one run works at a time: what a session or a build does is of that one.
   let atWork = working;
 
@@ -205,6 +215,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       if (typeof text !== "string" || !text.trim()) return false;
       take(text.trim());
     }
+    put = question.choices?.[choice] === LATER;
     goOn();
     // The browser needs no wait for what follows.
     (async () => {
@@ -268,7 +279,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       record.data.seen = true;
       await record.save();
     },
-    summary: () => summary({ ...data(), key }, { question, ended, phase, offer }),
+    summary: () => summary({ ...data(), key }, { question, ended, phase, offer, put }),
     /** A picture of the fix as it is now; undefined for any other name. */
     picture(name) {
       const { views = [], tried } = record && shown(record.data) || {};
@@ -350,9 +361,9 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * `learn({ own })` has the factory review its past runs or its own code, `correct({ started, number, drop })`
  * corrects what one of these reviews found, or drops the correction that is ready, and `learned()` resolves to all they
  * found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found, and `update()` looks
- * again. `log` prints in the terminal.
+ * again. `specs` makes the specs of what has no issue yet: `read()` resolves to them. `log` prints in the terminal.
  */
-export async function openPages({ single, start, propose, care, report, past, learn, correct, learned, waiting,
+export async function openPages({ single, start, propose, care, report, past, learn, correct, learned, waiting, specs,
   log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
@@ -418,6 +429,10 @@ export async function openPages({ single, start, propose, care, report, past, le
       if (name !== "care-start") await done;
       return response.writeHead(204, HEADERS).end();
     }
+    if (Object.hasOwn(SPECS, name) && specs) {
+      await specs[SPECS[name]](body);
+      return response.writeHead(204, HEADERS).end();
+    }
     if (name === "attention") {
       runs.get(body.run ?? single)?.attend(body.ms);
       return response.writeHead(204, HEADERS).end();
@@ -455,8 +470,15 @@ export async function openPages({ single, start, propose, care, report, past, le
       const content = await care.picture(searchParams.get("of"), searchParams.get("file") ?? "");
       return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
     }
+    if (name === "specs" && specs) return reply("application/json", JSON.stringify(await specs.read()));
+    if (name === "spec-file" && specs) {
+      const { of, at, name: wanted } = Object.fromEntries(searchParams);
+      const made = await specs.file({ of, at, name: wanted });
+      return made ? response.writeHead(200, { ...HEADERS, ...made.headers }).end(made.content) : refuse(404);
+    }
     if (name === "waiting" && waiting) {
       return reply("application/json", JSON.stringify({ ...await waiting.read(),
+        specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
         runs: board().runs.filter(({ status }) => status === "waiting") }));
     }
     if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
