@@ -203,7 +203,7 @@ await loadTrackers();
       const shows = linesOf(lines).map(({ kind, parts }) =>
         el("span", parts.map(([text, changed]) => changed ? el("mark", text) : text), kind));
       // The last one first: the places of the others stay right.
-      for (const { from, to, what } of foldsOf(lines).reverse()) {
+      for (const { from, to, what } of foldsOf(lines, path).reverse()) {
         const unfold = el("button", `${what}: ${to - from} lines`, "fold");
         unfold.type = "button";
         const hidden = shows.splice(from, to - from, unfold);

@@ -91,42 +91,49 @@ const LICENSE = `See the NOTICE file distributed with this work for additional i
   License for more details. You should have received a copy of the GNU Lesser General Public License along with this
   software; if not, write to the Free Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA,
   or see the FSF site: http://www.fsf.org.`.split(/\s+/).join(" ");
-/** What a comment says, without what draws it. */
-const saidIn = (lines) => lines.map((line) => line.slice(1).replace(/^\s*(?:<!--|-->|\/\*+|\*+\/|\*|##?)?/, ""))
-  .join(" ").trim().split(/\s+/).join(" ");
 const LONGEST_LICENSE = 24;
+/** How a comment starts, what each of its lines starts with, and how it ends. */
+const COMMENTS = [[/^<!--$/, /^ ?\*? ?/, /^-->$/], [/^\/\*\*?$/, /^ \* ?/, /^ \*\/$/],
+  [/^##( -*)?$/, /^## ?/, /^##( -*)?$/]];
+
+/** Where the license that starts at `from` ends in `lines`: -1 when it is not that, word for word. */
+function licenseEnd(lines, from) {
+  const [, start, close] = COMMENTS.find(([open]) => open.test(lines[from])) ?? [];
+  if (!start) return -1;
+  const last = lines.slice(from, from + LONGEST_LICENSE).findIndex((line) => /http:\/\/www\.fsf\.org\.$/.test(line));
+  const body = lines.slice(from + 1, from + last + 1);
+  // Those of Velocity have a line of their own around the text.
+  const isWhole = last >= 0 && close.test(lines[from + last + 1] ?? "");
+  if (!isWhole || body.some((line) => line && !start.test(line))) return -1;
+  const said = body.map((line) => line.replace(start, "")).join(" ").trim().split(/\s+/).join(" ");
+  return said.replace(/^-+ /, "") === LICENSE ? from + last + 2 : -1;
+}
+
+/** Where the copy of an xclass that starts at `from` ends: -1 when one of its lines has more than plain tags. */
+function classEnd(lines, from) {
+  if (!/^ +<class>$/.test(lines[from])) return -1;
+  const end = lines.findIndex((line, at) => at > from && line.includes("</class>"));
+  const plain = (line) => /^ +<[\w.-]+(?:\/>|>[^<>]*<\/[\w.-]+>|>)$|^ +<\/[\w.-]+>$/.test(line);
+  return end > 0 && lines.slice(from, end + 1).every(plain) && lines[end].trim() === "</class>" ? end + 1 : -1;
+}
 
 /**
- * The lines of a patch of one file that nobody has to read, as `{ from, to, what }`, `to` being after the last one: the
- * license, word for word, and in a wiki page the copy of the xclass that each xobject has. All the lines of one are
- * new, or all are gone: a change inside is shown.
+ * The lines of the patch of a new file that nobody has to read, as `{ from, to, what }`, `to` being after the last one:
+ * the license, word for word, and in a wiki page the copy of the xclass that each xobject has. In a file that was there
+ * before, everything is shown.
  */
-export function foldsOf(lines) {
+export function foldsOf(lines, path) {
+  if (!/^@@ -0,0 /.test(lines[0] ?? "")) return [];
+  const added = lines.map((line) => line.slice(1));
   const folds = [];
-  const same = (from, to) => {
-    const [kind] = lines[from];
-    return /[+-]/.test(kind) && lines.slice(from, to).every(([mark]) => mark === kind);
-  };
   let inObject = false;
-  for (let from = 0; from < lines.length; from += 1) {
-    const line = lines[from].slice(1).trim();
-    if (line === "<object>" || line === "</object>") inObject = line === "<object>";
-    let to = -1;
-    let what;
-    if (/^(?:<!--|\/\*+|##)$/.test(line)) {
-      const end = lines.slice(from + 1, from + LONGEST_LICENSE)
-        .findIndex((other) => /http:\/\/www\.fsf\.org\.$/.test(other));
-      if (end >= 0) to = from + end + 2;
-      // What closes the comment.
-      if (/^(?:-->|\*+\/|##)$/.test(lines[to]?.slice(1).trim())) to += 1;
-      what = "The license";
-      if (to > 0 && saidIn(lines.slice(from, to)) !== LICENSE) to = -1;
-    } else if (inObject && line === "<class>") {
-      to = lines.findIndex((other, at) => at > from && other.slice(1).trim() === "</class>") + 1;
-      what = "The copy of the xclass";
-    }
-    if (to <= from || !same(from, to)) continue;
-    folds.push({ from, to, what });
+  for (let from = 1; from < added.length; from += 1) {
+    if (/^ +<\/?object>$/.test(added[from])) inObject = !added[from].includes("/");
+    const license = licenseEnd(added, from);
+    const copy = inObject && path.endsWith(".xml") ? classEnd(added, from) : -1;
+    const to = Math.max(license, copy);
+    if (to < 0) continue;
+    folds.push({ from, to, what: license > 0 ? "The license" : "The copy of the xclass" });
     from = to - 1;
   }
   return folds;
@@ -144,7 +151,7 @@ export function filesOf(patch, isTest) {
     const source = folders.indexOf("src");
     return { path, name: path.split("/").at(-1), module: source > 0 ? folders[source - 1] : folders.join("/"),
       added: count("+"), removed: count("-"), lines, test: isTest(path),
-      toRead: count("+") + count("-") - foldsOf(lines).reduce((sum, { from, to }) => sum + to - from, 0) };
+      toRead: count("+") + count("-") - foldsOf(lines, path).reduce((sum, { from, to }) => sum + to - from, 0) };
   });
   const rank = ({ test, name }) => Number(test) * 2 + Number(name === "pom.xml");
   return files.sort((one, other) => rank(one) - rank(other) || other.toRead - one.toRead);
