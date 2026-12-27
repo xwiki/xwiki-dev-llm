@@ -45,11 +45,14 @@ export const codeIn = (path, lines) => {
   return lines.filter((line) => line.trim() !== "" && !comment?.test(line)).length;
 };
 
+/** How many lines of code outside the tests the `changes` of a fix make, which is what the operator reads. */
+export const codeSize = (changes) => changes.filter((one) => isReleased(one.path) && !onlyForTests(one))
+  .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
+
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
   const own = changes.filter((one) => !onlyForTests(one));
-  const lines = own.filter(({ path }) => isReleased(path))
-    .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
+  const lines = codeSize(changes);
   const show = shown(data);
   const expects = (mark) => expectations(data, show?.tried).some((one) => one.mark === mark);
   return [

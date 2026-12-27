@@ -89,7 +89,8 @@ const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "f
 function glance(data) {
   const { views: [view] = [], tried } = shown(data) ?? {};
   const marks = expectations(data, tried).map(({ mark }) => mark);
-  return { effect: oneLine(data.stages.fix.result.answer.effect), marks,
+  return { effect: oneLine(data.stages.fix.result.answer.effect), marks, lines: data.lines,
+    points: data.look?.length ?? 0,
     view: view && { ...view, of: data.stages.show.result.of } };
 }
 

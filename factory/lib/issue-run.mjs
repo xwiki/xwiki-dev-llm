@@ -30,7 +30,7 @@ import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { findRepository, findTarget, foundRepositories, listRepositories } from "./projects.mjs";
-import { mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
+import { codeSize, mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { isFunctional, isTest } from "./paths.mjs";
 import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
@@ -1689,12 +1689,11 @@ async function repair({ term, record, config }, outside) {
     }
     let decision = "approved";
     if (!data.review?.approved) {
-      if (config.oneDecision) {
-        const changes = await outside.readChanges(record.path("checkout"), "HEAD",
-          await readFile(record.path("fix.patch")));
-        data.look = whyLook(config, data, changes);
-        await record.save();
-      }
+      const changes = await outside.readChanges(record.path("checkout"), "HEAD",
+        await readFile(record.path("fix.patch")));
+      data.lines = codeSize(changes);
+      if (config.oneDecision) data.look = whyLook(config, data, changes);
+      await record.save();
       const texts = data.look?.length === 0;
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, data.stages.fix.result);

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { openBoard } from "../../factory/lib/board.mjs";
 import { live } from "../../factory/lib/live.mjs";
 import { summary } from "../../factory/lib/page.mjs";
-import { ticks } from "../../factory/web/board.js";
+import { byEffort, effort, ticks } from "../../factory/web/board.js";
 
 const TRIAGED = { attempts: 1, refusals: [], result: { answer: {
   outcome: "done", problem: "P", fix: "F", proof: "T", watchOut: [],
@@ -276,11 +276,12 @@ test("a fix that waits for its operator shows on the board what it does", () => 
   const stages = { triage: { result: { answer: { expected: ["A", "B"] } } }, fix, review: { result: {} },
     reproduce: { result: { answer: { outcome: "done" } } },
     show: { result: { of: "f", answer: { outcome: "done", views: [view, view] } } } };
-  const data = { key: "BLOG-1", stages, outcome: { state: "accepted" }, reviewer: { expected: [
-    { holds: true, how: "read" }, { holds: false, how: "notChecked" }] } };
+  const data = { key: "BLOG-1", lines: 12, look: ["Why"], stages, outcome: { state: "accepted" },
+    reviewer: { expected: [{ holds: true, how: "read" }, { holds: false, how: "notChecked" }] } };
   const phase = { text: "" };
   assert.deepEqual(summary(data, { phase, question: { title: "BLOG-1: review the fix", view: "decision" } }).glance,
-    { effect: "Users see why. In XWiki 18.10, too.", marks: ["right", "unknown"], view: { ...view, of: "f" } });
+    { effect: "Users see why. In XWiki 18.10, too.", marks: ["right", "unknown"], lines: 12, points: 1,
+      view: { ...view, of: "f" } });
   assert.equal(summary(data, { phase }).glance, undefined);
   // What is asked is not about the fix: the card says what it is.
   for (const question of [{ title: "BLOG-1: allow access to a.org?" }, { title: "Post it?", view: "decision",
@@ -288,6 +289,16 @@ test("a fix that waits for its operator shows on the board what it does", () => 
     const { glance, text } = summary(data, { phase, question });
     assert.deepEqual([glance, text], [undefined, question.title.replace("BLOG-1: ", "")]);
   }
+});
+
+test("what takes the operator less time comes first: the fixes with nothing to decide, then the short ones", () => {
+  const fix = (key, lines, points) => ({ key, glance: { lines, points } });
+  const runs = [{ key: "question" }, fix("one point", 3, 1), fix("long", 65, 0), fix("older factory", undefined, 0),
+    fix("short", 11, 0), { key: "later question" }];
+  assert.deepEqual(runs.sort(byEffort).map(({ key }) => key),
+    ["short", "long", "older factory", "one point", "question", "later question"]);
+  assert.deepEqual([[1, 0], [30, 2], [undefined, 1]].map(([lines, points]) => effort({ lines, points })),
+    ["1 line of code", "30 lines of code, 2 points to look at", "1 point to look at"]);
 });
 
 test("the board counts what was expected and is true", () => {
