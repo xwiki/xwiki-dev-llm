@@ -34,7 +34,9 @@ test("a correction stays in the factory, away from what protects this machine, a
   for (const path of ["factory/lib/policy.mjs", "factory/config.json", "factory/template/env.sh"]) {
     assert.match(problemWithCorrection([...CHANGES, change(path)]), /protects the operator's machine/);
   }
-  for (const line of ["  await createSandbox(name, { template });", "  open({ web: true });"]) {
+  for (const line of ["  await createSandbox(name, { template });", "  open({ web: true });",
+    "export const pullRequestsOn = () => [];", "const context = { hide: [], url };",
+    "const context = { hide, url };"]) {
     const opening = change("factory/lib/issue-run.mjs", { added: [line] });
     assert.match(problemWithCorrection([...CHANGES, opening]), /what a sandbox may reach/);
   }
@@ -55,7 +57,9 @@ test("what a session is told needs no test, but nothing else goes without one", 
 test("the pull request says what was run, and what the tests cannot tell", () => {
   const changes = [change("factory/lib/verify.mjs"), change("factory/stages/fix.md"),
     change(TEST, { added: ['test("new"'], removed: ["  assert.equal(count(), 5);"] })];
-  assert.deepEqual(cautions(CHANGES), []);
+  assert.deepEqual(cautions([change("factory/lib/notes.mjs"), CHANGES[1]]), []);
+  // Also for a file that is new, or that nobody thought of.
+  assert.match(cautions(CHANGES).join(), /^\*\*It changes how the factory works.*`factory\/lib\/count\.mjs`/);
   assert.equal(cautions(changes).length, 3);
   assert.match(cautions([change("factory/lib/issue-run.mjs")])[0], /opens the sandboxes/);
   const { title, commit, body } = correctionTexts({ finding: FINDING, answer: ANSWER, changes,

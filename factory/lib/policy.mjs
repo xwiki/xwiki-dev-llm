@@ -88,6 +88,10 @@ export function policyCommands(name, { web = true } = {}) {
   ];
 }
 
+/** The addresses of the pull requests that a run opened: its own, then those of its backports and corrections. */
+export const pullRequestsOf = ({ publish, after }) =>
+  [publish?.url, ...(after?.followUps ?? []).map(({ url }) => url)].filter(Boolean);
+
 /**
  * The `sbx policy` arguments that hide the pull request at `url` from the sandbox `name`: anyone can comment there, and
  * the operator decides which comments a stage gets. The repository's other pull requests stay readable.
