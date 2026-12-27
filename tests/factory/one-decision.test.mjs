@@ -20,10 +20,16 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   assert.deepEqual(why([change("a/src/main/A.java", 3), change("a/src/test/java/ATest.java", 500)]), []);
   assert.deepEqual(why([change("a/src/main/A.java", 2), change("a/src/main/B.java", 2)]),
     ["It changes 4 lines of code outside the tests."]);
-  const written = (added) => why([{ path: "a/src/main/A.java", added, removed: [] }]).length === 0;
-  assert.equal(written(["a", "b", "c", "", "  /**", "   * Says why.", "   *", "   */", "// Why", "## Why", "# Why",
-    "<!-- Why -->"]), true);
-  assert.equal(written(["a", "b", "#set ($a = 1)", "#menu {"]), false);
+  const counted = (path, ...lines) => {
+    const [size] = why([{ path, added: [...lines, "a", "b", "c", "d"], removed: [] }]);
+    return Number(/changes (\d+) lines of code/.exec(size)?.[1]) - 4;
+  };
+  assert.equal(counted("a/src/main/A.java", "", "  /**", "   * Says why.", "   *", "   */", "// Why", "/* Why */"), 0);
+  assert.equal(counted("a/src/main/A.java", "/* a */ x = 1;", "*/ foo();", "# x"), 3);
+  assert.equal(counted("a/src/main/a.css", "* {", "#menu {", " * Why"), 2);
+  assert.equal(counted("a/src/main/resources/A.xml", "* [[Page]]", "#set ($a = 1)", "## Why", "<!-- Why -->"), 2);
+  assert.equal(counted("a/src/main/resources/A.properties", "# Why", "a=b"), 1);
+  assert.equal(counted("a/README.md", "# Title", "* item"), 2);
   assert.match(why([change("a/pom.xml", 1)]).join(), /how the project is built/);
   const ratio = (value) => `    <xwiki.jacoco.instructionRatio>${value}</xwiki.jacoco.instructionRatio>`;
   const pom = (removed, added) => why([{ ...change("a/pom.xml", 0), removed, added }]).join();

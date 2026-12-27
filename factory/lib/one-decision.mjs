@@ -15,13 +15,24 @@ const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]
 /** Whether all that changes in the file is a higher test coverage to reach, as when a fix comes with its tests. */
 const onlyCoversMore = ({ added, removed }) => ratioIn(added) > ratioIn(removed);
 
-/** Neither blank nor a comment, in the languages of XWiki: Java, JavaScript, CSS, Velocity, XML and properties. */
-const isCode = (line) => !/^\s*($|\/\/|\/\*|\*($|[\s/])|#[#*]|# |<!--.*-->\s*$)/.test(line);
+/**
+ * The lines that are only a comment, by type of file. A wiki page can have a list, which starts with a star too. Any
+ * other line counts, such as one inside a comment of an XML file: a count that is too high only asks for more review.
+ */
+const COMMENTS = [
+  [/\.(java|aj|js|mjs|ts|tsx|vue|css|less|scss)$/, /^\s*(\/\/|\/\*(?!.*\*\/.*\S)|\*\/\s*$|\*(\s[^{]*)?$)/],
+  [/\.(xml|vm|html)$/, /^\s*(##|<!--.*-->\s*$)/],
+  [/\.properties$/, /^\s*#/],
+];
+const codeIn = ({ path, added, removed }) => {
+  const [, comment] = COMMENTS.find(([type]) => type.test(path)) ?? [];
+  return [...added, ...removed].filter((line) => line.trim() !== "" && !comment?.test(line)).length;
+};
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
 export function whyLook({ oneDecision }, data, changes) {
   const lines = changes.filter(({ path }) => isReleased(path))
-    .reduce((sum, { added, removed }) => sum + [...added, ...removed].filter(isCode).length, 0);
+    .reduce((sum, one) => sum + codeIn(one), 0);
   const show = shown(data);
   return [
     [hasPlan(data), "It is a high-risk change."],
