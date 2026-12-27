@@ -2,6 +2,7 @@
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { markdown } from "./markdown.js";
+import { isTest } from "./paths.mjs";
 import { loadTrackers } from "./trackers.js";
 
 await loadTrackers();
@@ -137,7 +138,7 @@ await loadTrackers();
         el("span", line || " ", { "+": "add", "-": "del", "@": "hunk" }[line[0]]))));
     };
     node.addEventListener("toggle", drawLines);
-    node.open = !path.includes("src/test/");
+    node.open = !isTest(path);
     return node;
   }
 

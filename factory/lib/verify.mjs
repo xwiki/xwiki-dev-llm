@@ -4,22 +4,18 @@ import { CHECKOUT } from "./sandbox.mjs";
 import { isHigh } from "./plan.mjs";
 import { MODULE, buildPackages, isOf, maven, named } from "./maven.mjs";
 import { missingArtifacts, missingRanges, withDownloads } from "./offline.mjs";
-import { inBrowser, isFunctional, only } from "./modules.mjs";
+import { inBrowser, only } from "./modules.mjs";
+import { isFunctional, isPom, isReleased, isScriptTest, isTest, isUi } from "./paths.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { isNamed, javaFailures, scriptFailures, sourceErrors } from "./scripts.mjs";
 
-const isTest = (path) => /(^|\/)src\/test\//.test(path);
-const isPom = (path) => /(^|\/)pom\.xml$/.test(path);
 const contentOf = (changes) => JSON.stringify(changes.map(({ path, status, id }) => [path, status, id]));
 /** What a fix changes in the released files. It stays the same when only tests, or their page objects, change. */
 export const releasedContent = (changes) =>
-  contentOf(changes.filter(({ path }) => !isTest(path) && !isFunctional(path)));
+  contentOf(changes.filter(({ path }) => isReleased(path)));
 /** What a functional test depends on in a fix. It stays the same when only unit tests change. */
 export const functionalContent = (changes) =>
   contentOf(changes.filter(({ path }) => !isTest(path) || isFunctional(path)));
-/** What users see: wiki pages, templates and skin files. */
-export const isUi = (path) => /(^|\/)src\/main\/(resources|webapp|webjar)\/.*\.(xml|vm|js|css|less|html)$/.test(path)
-  && !/(^|\/)META-INF\//.test(path);
 
 /** What runs by itself: in CI, in any Maven build, or when an editor opens the project. */
 const PROTECTED = /(^|\/)(\.github|\.mvn|\.idea|\.run|\.vscode)\/|(^|\/)Jenkinsfile$/;
@@ -30,6 +26,12 @@ const ratioOf = (lines) => lines.map((line) => /<xwiki\.jacoco\.instructionRatio
 // Each of these makes a check weaker or silent.
 const WEAKER = [
   [isTest, /@Disabled|@Ignore\b|\bassum(e|ing)\w*\(/, "turns a test off"],
+  // Not after a dot: `editor.fit()` is a call of the code under test.
+  [isScriptTest,
+    /(?<![\w$.])((it|test|describe|suite)(\.\w+)*\.(skip|skipIf|runIf|todo|fails|fixme)\b|(xit|xtest|xdescribe)\()/,
+    "turns a test off"],
+  [isScriptTest, /(?<![\w$.])((it|test|describe|suite)(\.\w+)*\.only\b|(fit|fdescribe)\()/,
+    "turns the other tests off"],
   [isPom, /<(\w+\.)*skip\w*>\s*true|\.skip>\s*true|<skipTests>|<testFailureIgnore>/, "skips a check"],
   [isPom, /<(ex|in)cludes?>|<test>|<(excludedG|g)roups>/, "chooses which tests run"],
   [isPom, /revapi/i, "changes what Revapi accepts"],
@@ -44,7 +46,9 @@ export function weakened({ path, status, added, removed }) {
     if (line) return `${path} ${what}: ${line.trim()}`;
   }
   // One that is only in a comment does not run.
-  const count = (lines) => lines.filter((line) => /^\s*@(Test|ParameterizedTest|RepeatedTest)\b/.test(line)).length;
+  const declares = isScriptTest(path) ? /^\s*(it|test)(\.\w+)*\s*[(`]/
+    : /^\s*@(Test|ParameterizedTest|RepeatedTest)\b/;
+  const count = (lines) => lines.filter((line) => declares.test(line)).length;
   if (isTest(path) && count(removed) > count(added)) return `${path} has fewer tests than before.`;
   if (isPom(path)) {
     const [before, after] = [ratioOf(removed), ratioOf(added)];
@@ -95,7 +99,7 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
     }
   }
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
-  const code = mine.find(({ path }) => !isTest(path) && !isPom(path) && !isFunctional(path));
+  const code = mine.find(({ path }) => isReleased(path) && !isPom(path));
   if (testsOnly && code) return `The issue only asks for tests: undo what you changed in ${code.path}.`;
   if (!testsOnly && !code) return "Nothing but tests changed.";
   // The Reproduce stage already refused such a change in its own files.

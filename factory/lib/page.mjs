@@ -22,7 +22,9 @@ const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "care.js": ["care.js", "text/javascript"], "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
-  "page.css": ["page.css", "text/css"] };
+  "page.css": ["page.css", "text/css"],
+  // The page and the factory must agree on what a test is.
+  "paths.mjs": ["../lib/paths.mjs", "text/javascript"] };
 const PATCHES = /^(?:fix|reproduce|mistake|follow-\d+)\.patch$/;
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",

@@ -2,7 +2,8 @@
 // whether it counts, by running it in a sandbox where no session ever ran.
 import { randomUUID } from "node:crypto";
 import { MODULE, isOf, maven, named } from "./maven.mjs";
-import { browserClasses, inBrowser, isFunctional, only } from "./modules.mjs";
+import { browserClasses, inBrowser, only } from "./modules.mjs";
+import { isPom, isReleased } from "./paths.mjs";
 import { withDownloads } from "./offline.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
@@ -41,8 +42,7 @@ export function problemWithFiles(answer, files) {
   }
   if (files.length === 0) return "You changed no file.";
   // The page objects of the tests with a browser are not under src/test/.
-  const outside = files.filter(({ path }) => !/(^|\/)src\/test\//.test(path) && !/(^|\/)pom\.xml$/.test(path)
-    && !isFunctional(path));
+  const outside = files.filter(({ path }) => isReleased(path) && !isPom(path));
   if (outside.length > 0) {
     return `Only tests can change in this stage, not ${outside.map(({ path }) => path).join(", ")}.`;
   }
