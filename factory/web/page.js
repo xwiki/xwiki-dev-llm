@@ -334,7 +334,9 @@ await loadTrackers();
 
   /** The messages that the operator opened or closed by hand: they stay so when the page is drawn again. */
   const opened = {};
-  const firstLine = (text) => text.split("\n").find((line) => line.trim())?.replace(/[`*#|]/g, "").trim() ?? "";
+  /** The first words of an answer, which can start with a table or a block of code. */
+  const firstLine = (text) => text.split("\n").find((line) => /^[^`|]*\p{L}/u.test(line) || /^`[^`]/.test(line))
+    ?.replace(/[`*#]/g, "").trim() || "open it to see what it shows.";
   /** What was said, each message of the operator with its answer under it. Only the last one is open. */
   function turns(step, said) {
     const answer = (one, at) => el("div", [...markdown(one.text).map(render), ...made(step, at, one)], "said claude");
@@ -343,7 +345,7 @@ await loadTrackers();
     return [...upTo(0, starts[0]), ...starts.map((at, i) => {
       const answers = upTo(at + 1, starts[i + 1]);
       const id = `${state.key} ${step} ${at}`;
-      const summary = el("summary", [el("strong", "You"), el("span", said[at].text.trim(), "mine"),
+      const summary = el("summary", [el("strong", "You"), el("p", said[at].text.trim(), "mine"),
         answers.length > 0 && el("span", `Claude: ${firstLine(said[at + 1].text)}`, "start")]);
       const node = el("details", [summary, ...answers], "turn");
       node.open = opened[id] ?? i === starts.length - 1;

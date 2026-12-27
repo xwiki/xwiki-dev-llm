@@ -106,7 +106,7 @@ ul + p { margin-top: 10px; }
 .turn > summary strong { color: var(--main); }
 .turn > summary strong::before { content: "▸ "; }
 .turn[open] > summary strong::before { content: "▾ "; }
-.turn .mine { white-space: pre-line; font-weight: 600; max-width: 75ch; }
+.turn .mine { font-weight: 600; margin: 0; }
 .turn .start { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turn:not([open]) .mine { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .turn[open] .start { display: none; }
