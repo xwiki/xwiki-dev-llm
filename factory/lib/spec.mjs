@@ -129,8 +129,10 @@ async function promptOf(spec, { project, issues, resumed }) {
       spec.created.length > 0 && `These issues are created: ${listOf(spec.created)}.`]
       .filter(Boolean).join("\n\n");
   }
+  // Questions can come after a spec, which is then to be written again.
+  const { spec: text, issues: cut } = rounds.findLast(({ answer }) => answer.spec)?.answer ?? {};
   const before = last && { decided: last.answer.decided, later: last.answer.later, outOfScope: last.answer.outOfScope,
-    spec: last.answer.spec, issues: last.answer.issues, created: spec.created };
+    spec: text, issues: cut, created: spec.created };
   return [await trackerRules(key), await stageRules("spec"), "\n", HOW_TO_SHOW, "\n\n",
     asData({ project: { key, ...project }, openIssues: issues, ...before && { before } }),
     `\nWhat the operator wants, in their own words:\n\n${idea}`,

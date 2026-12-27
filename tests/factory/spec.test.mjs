@@ -183,7 +183,10 @@ test("a spec that is written again keeps the issues that are created, wherever t
   await think();
   assert.match(outside.seen.asked[1].prompt, /These issues are created: BLOG-51 \(One\)\./);
   await answerSpec(root, { started, choices: [{ option: 0 }] });
+  // Its session is lost: the next one gets the spec that was written before the questions.
+  rmSync(join(root, "specs", "2026-12-27T10-00-00-000Z", "session.tar"));
   await think();
+  assert.match(outside.seen.asked[2].prompt, /# The digest[^]*"title": "Three"/);
   assert.deepEqual(await createFromSpec(root, { started, issues: [{ number: 1 }, { number: 3 }] }, outside),
     ["BLOG-52", "BLOG-53"]);
   assert.deepEqual(outside.seen.links, ["BLOG-53 depends on BLOG-52", "BLOG-53 depends on BLOG-51"]);

@@ -78,7 +78,8 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
         const shows = file ? figures([file], lastOf(started, rounds)) : [];
         const card = el("div", [title, ...shows, ...render(text)], "option");
         card.addEventListener("click", ({ target }) => {
-          if (!target.closest("a, label")) radios[j].click();
+          // The end of a selection is a click too.
+          if (!target.closest("a, label") && getSelection().isCollapsed) radios[j].click();
         });
         return card;
       });
@@ -125,8 +126,9 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
     const at = rounds.length - 1;
     const { answer, files } = rounds[at];
     // The spec names what was drawn for it in any round.
+    const words = answer.spec.split(/[^\w.-]+/).map((word) => word.replace(/\.$/, ""));
     const named = [...new Set(rounds.flatMap((round) => round.files))]
-      .filter((name) => files.includes(name) || answer.spec.includes(name));
+      .filter((name) => files.includes(name) || words.includes(name));
     const issues = answer.issues.map((one, i) => issue(spec, at, one, i));
     const left = issues.filter(({ read }) => read);
     const file = el("a", "Download it");
