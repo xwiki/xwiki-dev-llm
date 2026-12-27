@@ -517,10 +517,34 @@ const authorLog = ({ data: { stages: { fix: { attempts }, reproduce } }, path })
   readFile(path(attempts > 0 ? `fix-${attempts}-1.jsonl` : `reproduce-${reproduce.attempts}-1.jsonl`), "utf8")
     .catch(() => "");
 
+/**
+ * Has a fix that goes back start from the main branch as it is now. The rest of a large repository comes from the
+ * snapshots of that branch: with the commit that the fix started from, days ago, the module may not build any more. It
+ * stays there when git finds a conflict, which is solved before the pull request, or when nobody answers.
+ */
+async function followMain({ data: { review, reviewer }, path, save }, outside) {
+  const files = [review.sentPatch, "reproduce.patch", ...reviewer?.last ? [reviewer.last] : []];
+  const checkout = path("checkout");
+  const moved = await outside.mergeIntoMain({ checkout, patches: await Promise.all(files.map((file) =>
+    readFile(path(file)))) }).catch(() => undefined);
+  if (!moved || moved.files.length > 0 || moved.onto === await outside.commitOf(checkout)) return;
+  const [sent, proof, reviewed] = files.map((file) => `main-${review.round}-${file}`);
+  await Promise.all([sent, proof, reviewed].slice(0, files.length).map((file, i) =>
+    writeFile(path(file), moved.patches[i])));
+  // The operator's copy still holds the fix as it was.
+  review.operatorPatch ??= review.sentPatch;
+  review.sentPatch = sent;
+  if (reviewed) reviewer.last = reviewed;
+  review.sent.onto = { commit: moved.onto, proof };
+  await save();
+}
+
 async function fix({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
   const url = await outside.checkout(data.repository, folder);
+  const alone = isLarge(config, data.repository);
+  if (alone && data.review?.sent && !data.review.sent.onto && !onlyTests(data)) await followMain(record, outside);
   // After a review, the session starts from the reviewed fix, with what the operator changed in it.
   const { sent, sentPatch, previous } = data.review ?? {};
   if (sent?.onto) {
@@ -551,7 +575,6 @@ async function fix({ term, record, config }, outside) {
   let proven;
   // The main branch may not have the bug any more.
   let moved = Boolean(sent?.onto);
-  const alone = isLarge(config, data.repository);
   /** The files that prove the bug: a test with a browser can also use page objects that the fix changes. */
   const proofIn = (changes) => changes.filter(({ path }) => proven.some((file) => file.path === path)
     || (reproduced.tests.some(inBrowser) && isFunctional(path)));
