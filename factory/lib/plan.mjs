@@ -1,5 +1,6 @@
 // What makes a change high risk, and the plan that the operator approves before any code of such a change is written.
 import { isFeature } from "./feature.mjs";
+import { HOW_TO_SHOW } from "./made.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
 
@@ -98,5 +99,5 @@ export async function planPrompt(data, asked = []) {
   const rules = await stageRules("plan");
   const said = asked.map((one) => `- ${one}`).join("\n");
   const wanted = said && `\nWhat the operator said of your earlier plans, to act on:\n\n${said}\n`;
-  return `${rules}${wanted}\n${asData(data)}`;
+  return `${rules}\n${HOW_TO_SHOW}\n${wanted}\n${asData(data)}`;
 }

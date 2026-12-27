@@ -472,9 +472,10 @@ async function plan({ term, record, config }, outside) {
   const name = `factory-${data.key.toLowerCase()}-plan`;
   return inSandbox(name, { record, config, folder, url }, async () => {
     if (patch.length > 0) await outside.sendPatch(name, patch);
-    return stageSession({
+    const { result, shown: drawn } = await withFiles({ record, name, of: "plan", said: [] }, () => stageSession({
       term, record, config, id: "plan", label: "Plan", name, prompt, schema: PLAN_ANSWER, tools: READ_TOOLS,
-    }, outside);
+    }, outside), outside);
+    return { ...result, drawn };
   }, outside);
 }
 

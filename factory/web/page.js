@@ -521,7 +521,7 @@ await loadTrackers();
       ...onlyTests() ? part("The deliberate mistake, which goes nowhere", diff("mistake.patch")) : [],
       ...part("Details", more(onlyTests() ? "Why no other test catches it" : "Why it proves the bug", answer.why))];
     },
-    plan: ({ answer } = {}) => {
+    plan: ({ answer, drawn } = {}) => {
       if (!answer) return undefined;
       const risks = state.risk.why.length === 0 ? [] : part("Why it is high risk",
         state.risk.what.length > 0 && list(state.risk.what.map(capital)),
@@ -531,7 +531,7 @@ await loadTrackers();
       }
       return [
         el("h2", "The plan"), ...explain("Background", answer.background),
-        ...explain("What would change", answer.change), picture(answer.picture),
+        ...explain("What would change", answer.change), ...made("plan", 1, drawn ?? {}), picture(answer.picture),
         ...explain("What could go wrong", answer.risk), ...explain("What protects from it", answer.safety),
         ...watchOut(answer.watchOut), el("div", [], "ask"), ...risks,
         ...part("Details", more("What would change, file by file", answer.steps.join("\n\n")),

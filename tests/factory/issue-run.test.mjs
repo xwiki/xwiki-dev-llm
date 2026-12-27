@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
 import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
+import { madeFile } from "../../factory/lib/made.mjs";
 import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
@@ -1532,12 +1533,18 @@ test("something new is planned with the operator, then built with its tests, wit
   const { seen, go } = play({ sessions: [{ answer: NEW }, { answer: PLAN_OF_NEW }, { answer: FIXED }],
     answers: ["a", "a"], reviews: ["a"], config: { oneDecision: true },
     fixes: [[...FIX, change("a/src/test/java/a/NewTest.java", "A", { added: ["  void shows()"] })]],
-    news: [{ check: "Nothing shows that they test the fix", unbuilt: true }] });
+    news: [{ check: "Nothing shows that they test the fix", unbuilt: true }],
+    shown: [{ files: { "page.png": Buffer.from("drawn") }, left: [] }] });
   assert.equal(await go(), 0);
   // Neither the start nor the end is left to the factory.
   assert.equal(seen.questions.length, 2);
   assert.match(seen.prompts[1], /You are the Plan stage/);
   assert.match(seen.prompts[2], /You are the Fix stage[^]*"work": "feature"/);
+  assert.deepEqual(saved().stages.plan.result.drawn, { files: ["page.png"], left: [] });
+  const drawn = (at) => madeFile({ data: saved(), path: (...names) => join(root, "runs", KEY, ...names) },
+    { of: "plan", at, name: "page.png" });
+  assert.equal((await drawn("1")).content.toString(), "drawn");
+  assert.equal(await drawn("0"), undefined);
   assert.match(seen.critiques[0].prompt, /"somethingNew": true/);
   assert.equal(seen.checked, 0);
   assert.equal(seen.news.length, 1);
