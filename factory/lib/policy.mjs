@@ -15,6 +15,9 @@ const READ_ONLY = ["--method", "GET,HEAD", "--path", "/**"];
 /** The `sbx policy` arguments to read any site on `port`: research needs that. Only GET and HEAD pass. */
 export const readAnySite = (port) => ["allow", "network", `**:${port}`, ...READ_ONLY];
 
+/** What `git clone` sends to read a public repository. A push uses another address, `git-receive-pack`. */
+const CLONE = ["github.com:443", "--method", "POST", "--path", "/*/*/git-upload-pack"];
+
 /** The `sbx policy` arguments that take back readAnySite(). */
 export const stopReadingAnySite = (port) =>
   ["rm", "network", "--force", "--resource", `**:${port}`, ...READ_ONLY];
@@ -84,7 +87,7 @@ export function policyCommands(name, { web = true } = {}) {
       .map((path) => rule("deny", CLAUDE_API, "--method", "POST", "--path", path)),
     ...MAVEN_SITES.map((site) => rule("allow", site)),
     rule("allow", NPM_SITE, ...READ_ONLY),
-    ...web ? [["policy", ...readAnySite(443), "--sandbox", name]] : [],
+    ...web ? [["policy", ...readAnySite(443), "--sandbox", name], rule("allow", ...CLONE)] : [],
   ];
 }
 

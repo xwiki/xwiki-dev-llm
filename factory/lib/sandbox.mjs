@@ -3,6 +3,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isScriptTest } from "./paths.mjs";
 import { policyCommands } from "./policy.mjs";
 import { execIn, pipe, run, sbx } from "./sbx.mjs";
 
@@ -140,6 +141,39 @@ function onlyAdds(lines) {
     && before.every((method) => after.includes(method));
 }
 
+
+/** The start of a JavaScript test, or of a group of them. One that runs alone would stop the older ones. */
+const SCRIPT_TEST = /^( *)(?:describe|it|test)(?:\.each)?\(/;
+/** What counts for a whole JavaScript test file, wherever it is written. */
+const FOR_THE_FILE = /\b(?:vi|jest)\.(?:mock|doMock|hoisted)\(/;
+
+/**
+ * Whether a diff with the whole file only adds JavaScript tests, imports and comments. Anything else that is new, such
+ * as a `beforeEach` in an older group, or a mock, which counts for the whole file wherever it is, can change an older
+ * test.
+ */
+function onlyAddsScriptTests(lines) {
+  if (lines.some((line) => line.startsWith("-"))) return false;
+  const kept = (all) => all.map((line) => line.slice(1)).filter((line) => line.trim() !== "");
+  const before = kept(lines.filter((line) => line.startsWith(" ")));
+  const after = kept(lines.filter((line) => /^[ +]/.test(line)));
+  let old = 0;
+  for (let i = 0; i < after.length; i++) {
+    if (after[i] === before[old]) {
+      old++;
+      continue;
+    }
+    if (/^import .* from .*;$|^ *\/\//.test(after[i])) continue;
+    const [, indent] = SCRIPT_TEST.exec(after[i]) ?? [];
+    if (indent === undefined) return false;
+    const ends = (line) => line.startsWith(indent) && line[indent.length] !== " " && line.endsWith(");");
+    const end = after.findIndex((line, j) => j >= i && ends(line));
+    if (end < 0 || after.slice(i, end + 1).some((line) => FOR_THE_FILE.test(line))) return false;
+    i = end;
+  }
+  return old === before.length;
+}
+
 /**
  * What a patch does to the tree `base` of `checkout`: `{ status, path, id, added, removed }` per file, a renamed one
  * being deleted and added, `id` its new content's and the last two its lines. A stage controls the patch's text, and
@@ -147,7 +181,7 @@ function onlyAdds(lines) {
  *
  * Refuses a patch that adds, changes or removes a symbolic link or a submodule. A link can point at any file of this
  * machine, and whatever later reads the checkout here would follow it.
- * `grows` tells that a Java test class only got more tests: no older one changed.
+ * `grows` tells that a Java test class or a file of JavaScript tests only got more tests: no older one changed.
  */
 export async function readChanges(checkout, base, patch, runner = run) {
   if (patch.length === 0) return [];
@@ -167,10 +201,13 @@ export async function readChanges(checkout, base, patch, runner = run) {
     if (files.length === 0 || files.length * 2 !== raw.split("\0").length - 1 || texts.length !== files.length) {
       throw new Error("The files of the patch could not be read");
     }
-    const grows = async ({ path, status }) => status === "M" && /(^|\/)src\/test\/.*\.java$/.test(path)
-      && onlyAdds((await git(checkout, ["diff-index", "--cached", "--no-renames", "--patch", "--unified=1000000",
-        "--no-ext-diff", "--no-textconv", "--no-color", base, "--", `:(top,literal)${path}`], { env }, runner))
-        .toString().split(/^@@ .*\n/m).slice(1).join("").split("\n"));
+    const grows = async ({ path, status }) => {
+      const adds = /(^|\/)src\/test\/.*\.java$/.test(path) ? onlyAdds : isScriptTest(path) && onlyAddsScriptTests;
+      if (status !== "M" || !adds) return false;
+      const whole = await git(checkout, ["diff-index", "--cached", "--no-renames", "--patch", "--unified=1000000",
+        "--no-ext-diff", "--no-textconv", "--no-color", base, "--", `:(top,literal)${path}`], { env }, runner);
+      return adds(whole.toString().split(/^@@ .*\n/m).slice(1).join("").split("\n"));
+    };
     const growing = await Promise.all(files.map(grows));
     return files.map(({ modes, id, status, path }, i) => {
       if (modes.includes("120000")) throw new Error("The patch touches a symbolic link");

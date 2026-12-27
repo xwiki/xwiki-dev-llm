@@ -186,7 +186,7 @@ The factory never opens such a pull request without your click. The project's [A
 An agent working on an issue reads text that anyone can write, so it never runs directly on your machine. Each stage gets a virtual machine of its own, made by [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`):
 
 - **No shared folder.** Commits go in as a git bundle. A patch comes out, and is refused when it touches a symbolic link or a submodule.
-- **Network closed by default.** The Maven repositories, `nexus.xwiki.org` included, and Claude's message calls are open. Any other site can be read over https but not written to. This machine and its local network are closed. The rest of your Claude account and your claude.ai connectors are not reachable.
+- **Network closed by default.** The Maven repositories, `nexus.xwiki.org` included, and Claude's message calls are open. Any other site can be read over https but not written to: a public repository of GitHub can be cloned, and nothing can be pushed. This machine and its local network are closed. The rest of your Claude account and your claude.ai connectors are not reachable.
 - **No credentials.** The Claude login stays on your machine; the sandbox only holds a placeholder.
 
 The agent is administrator inside its virtual machine, so nothing inside it, the plugin's hooks included, counts as protection.
