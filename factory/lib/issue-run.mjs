@@ -62,7 +62,7 @@ import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, keepPictures, mayShow, mayTry, picturesOf, problemWithViews,
   sendPictures, showPrompt, shown, startSites, takePictures,
 } from "./show.mjs";
-import { TRY_ANSWER, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
+import { TRY_ANSWER, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
@@ -770,7 +770,9 @@ const triedText = ({ checks, wrong }) => {
 
 async function showFix(term, record, { answer, checked }) {
   const { reviewer } = record.data;
-  const { views = [], wrong = [], old = [], nothing, failed, tried } = shown(record.data) ?? {};
+  const { views = [], looks = { wrong: [], old: [] }, nothing, failed, tried } = shown(record.data) ?? {};
+  // The steps are in the details.
+  const titles = (origin) => (tried?.wrong ?? []).filter(({ cause }) => cause === origin).map(({ title }) => title);
   const screen = {
     picture: answer.picture,
     fields: [["Background", answer.background], ["Change", answer.change], ["Effect", answer.effect],
@@ -779,14 +781,16 @@ async function showFix(term, record, { answer, checked }) {
       ["Tried by hand", tried?.failed ? `It could not be done: ${tried.failed}`
         : tried && triedText(tried)]],
     watchOut: [
-      ...wrong.map((text) => `In XWiki: ${text}`),
+      ...[...looks.wrong, ...titles("fix")].map((text) => `In XWiki: ${text}`),
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
       ...answer.watchOut,
-      ...old.map((text) => `In XWiki, without the fix too: ${text}`),
+      ...[...looks.old, ...titles("before")].map((text) => `In XWiki, without the fix too: ${text}`),
     ],
   };
   await writePage(record, "fix.md",
-    { ...screen, details: [...reviewerDetails(reviewer), ...fixDetails(answer, checked.checks)] });
+    { ...screen, details: [...tried?.wrong?.length > 0
+      ? [["What is wrong in XWiki, and how to see it", tried.wrong.map(describeWrong).join("\n\n")]] : [],
+    ...reviewerDetails(reviewer), ...fixDetails(answer, checked.checks)] });
   showResult(term, record, {
     ...screen,
     headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
@@ -1041,7 +1045,8 @@ async function agreeOnPlan({ term, record, config }, outside) {
 
 /**
  * Has another session review the fix, and sends it back with what it found, the nits too: the operator should not have
- * to ask for them. The last review the factory does by itself leaves what it finds to them. Resolves to "sent",
+ * to ask for them. The last review the factory does by itself leaves what it finds to them. Code that was written
+ * because of what the tester saw gets one more, when something important is wrong with it. Resolves to "sent",
  * "stopped", or "ready" for the operator.
  */
 async function reviewAlone({ term, record, config }, outside) {
@@ -1052,7 +1057,8 @@ async function reviewAlone({ term, record, config }, outside) {
   const { added } = data.stages.review.result;
   const found = openFindings(data.reviewer.findings).filter(({ number }) => added.includes(number));
   if (found.length === 0) return "ready";
-  if (data.reviewer.rounds >= config.stages.review.rounds) {
+  const more = found.some(({ severity }) => severity === "important") ? data.pictured?.rounds ?? 0 : 0;
+  if (data.reviewer.rounds >= config.stages.review.rounds + more) {
     for (const finding of found) finding.why = "Found in the last review before yours, so it was not sent back.";
     await record.save();
     return "ready";
