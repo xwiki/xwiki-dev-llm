@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare,
+  KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare, titlesAbout, wordsOf,
 } from "../../factory/lib/care.mjs";
 import { openPages } from "../../factory/lib/page.mjs";
+import { costOf } from "../../factory/web/care.js";
 
 const LIMITS = { model: "m", budgetUsd: 5, minutes: 1 };
 const config = { repositories: { BLOG: "x/application-blog" }, care: { most: 5, read: LIMITS, check: LIMITS } };
@@ -25,7 +26,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 /** What a care run does outside, where each session gives the next of `answers`. */
-function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = true } = {}) {
+function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = true, partial = false } = {}) {
   const seen = { asked: [], sandboxes: 0, sites: 0, created: [], attached: [] };
   return { seen, root, now: () => Date.parse(now), canCorrect: () => token,
     checkout: async (_, folder) => {
@@ -37,7 +38,10 @@ function world(answers, { now = "2026-12-26T10:00:00Z", pictures = {}, token = t
     readyTemplate: async (repository) => assert.equal(repository, config.repositories.BLOG),
     commitOf: async () => "c1",
     readProject: async () => ({ versions: ["1.0"], components: [] }),
-    openTitles: async () => ["BLOG-9: Known already"],
+    titlesAbout: async (...asked) => {
+      seen.about = asked;
+      return { titles: ["BLOG-9: Known already"], partial };
+    },
     prepare: async () => {
       seen.sandboxes += 1;
     },
@@ -96,7 +100,9 @@ test("a search that the factory did not end is still there, and the next one clo
   assert.ok(isPending((await readCare(root))[0]));
   await assert.rejects(dropFinding(root, { started: cut.started, number: 1, reason: "No" }), /still under way/);
   await closeCare(root);
-  assert.match((await readCare(root))[0].stopped, /was stopped/);
+  const [stopped] = await readCare(root);
+  assert.match(stopped.stopped, /was stopped/);
+  assert.deepEqual([costOf(stopped), costOf({ ...stopped, costUsd: 0 })], ["more than $2.00", "cost not known"]);
   writeFileSync(join(folder, "care.json"), JSON.stringify(cut));
   await go(world([found()]));
   const [, closed] = await readCare(root);
@@ -122,6 +128,69 @@ test("a repository too big to be built whole is not searched", async () => {
   const outside = world([found()]);
   assert.equal((await go({ only: " the editor " }, outside)).part, "the editor");
   assert.match(outside.seen.asked[0].prompt, /"only": "the editor"/);
+});
+
+test("the cost of a search is told as far as it is known", () => {
+  assert.equal(costOf({ costUsd: 3.456, ended: "now" }), "$3.46");
+  // One that reached its limits is counted whole.
+  assert.equal(costOf({ costUsd: 8, stopped: "The session ended early (time cap)." }), "$8.00");
+  assert.equal(costOf({ costUsd: 0 }), "cost not known");
+});
+
+test("a session gets the issues of its part, and is told when there are others", async () => {
+  const outside = world([found()], { partial: true });
+  outside.readProject = async () => ({ versions: [], components: ["Icon"] });
+  await careRun({ root, config, where: "BLOG", kind: "tests", only: "xwiki-platform-icon" }, outside);
+  assert.deepEqual(outside.seen.about, ["BLOG", { part: "xwiki-platform-icon", components: ["Icon"] }]);
+  assert.match(outside.seen.asked[0].prompt, /"openIssuesPartial": true/);
+  const all = world([found()], { now: "2026-12-27T10:00:00Z" });
+  await go(all);
+  assert.doesNotMatch(all.seen.asked[0].prompt, /"openIssuesPartial"/);
+});
+
+test("a part is named by the component of its modules, or by its words", () => {
+  assert.deepEqual(wordsOf("xwiki-platform-core/xwiki-platform-icon"), ["icon"]);
+  assert.deepEqual(wordsOf("xwiki-platform-core/xwiki-platform-search/xwiki-platform-search-solr/src/main/java"),
+    ["search"]);
+  assert.deepEqual(wordsOf("xwiki-platform-notifications-filters-default, xwiki-platform-icon"),
+    ["notifications", "icon"]);
+  assert.deepEqual(wordsOf("the Live Data module"), ["live", "data"]);
+  assert.deepEqual(wordsOf("xwiki-platform-core"), []);
+});
+
+/** A JIRA with `total` open issues, which answers each search after the first one with the next of `answers`. */
+function jira(total, ...answers) {
+  const asked = [];
+  const reply = (count, keys) => Response.json({ total: count,
+    issues: keys.map((key) => ({ key, fields: { summary: "S" } })) });
+  return { asked, get: async (url) => {
+    asked.push(new URL(url).searchParams.get("jql"));
+    return asked.length === 1 ? reply(total, ["X-9"]) : reply(1, answers.shift());
+  } };
+}
+
+test("in a big project, the issues of the part come instead of the last ones", async () => {
+  const components = ["Icon", "Icon - Icon Themes", "Image", "Old Core", "Live Data", "{Unused} Core"];
+  const { asked, get } = jira(4000, ["X-3", "X-2"], ["X-4", "X-3"]);
+  assert.deepEqual(await titlesAbout("X", { part: "xwiki-platform-core/xwiki-platform-icon", components }, get),
+    { titles: ["X-3: S", "X-2: S", "X-4: S"], partial: true });
+  assert.match(asked[1], /EMPTY AND \(component in \("Icon","Icon - Icon Themes"\) OR summary ~ "icon"\) ORDER/);
+  assert.match(asked[2], /EMPTY AND \(description ~ "icon"\) ORDER/);
+  const other = jira(4000, [], []);
+  await titlesAbout("X", { part: "xwiki-platform-oldcore, live data", components }, other.get);
+  assert.match(other.asked[1], /component in \("Old Core","Live Data"\)/);
+  // The descriptions do not take the place of what is closer.
+  const full = jira(4000, Array.from({ length: 300 }, (_, i) => `X-${i}`));
+  assert.equal((await titlesAbout("X", { part: "zip", components }, full.get)).titles.length, 300);
+  assert.deepEqual([full.asked.length, full.asked[1].includes("component")], [2, false]);
+});
+
+test("a small project gives all its issues, and a search without a part gets the last ones", async () => {
+  for (const [total, part, partial] of [[1, "xwiki-platform-icon", false], [4000, "", true]]) {
+    const { asked, get } = jira(total);
+    assert.deepEqual(await titlesAbout("X", { part, components: [] }, get), { titles: ["X-9: S"], partial });
+    assert.equal(asked.length, 1);
+  }
 });
 
 test("a repository without a project in the trackers can be searched, and gets no issue from the factory", async () => {

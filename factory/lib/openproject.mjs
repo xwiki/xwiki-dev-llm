@@ -117,12 +117,15 @@ export async function readProject(key, request) {
 const OPEN = { status: { operator: "o", values: [] } };
 const NOBODY = { assignee: { operator: "!*", values: [] } };
 
+/** The most issues that a search gives. */
+const MOST_FOUND = 200;
+
 /** The issues of `projects` that pass `filters`, the last created first. */
 async function search(projects, filters, request) {
   const ids = await Promise.all(projects.map(async (key) => String((await need(`projects/${key}`, { request })).id)));
   const all = [{ project: { operator: "=", values: ids } }, ...filters];
-  return elements(await need(`work_packages?pageSize=200&sortBy=${asParameter([["createdAt", "desc"]])}&filters=${
-    asParameter(all)}`, { request }));
+  return elements(await need(`work_packages?pageSize=${MOST_FOUND}&sortBy=${
+    asParameter([["createdAt", "desc"]])}&filters=${asParameter(all)}`, { request }));
 }
 
 /** The keys of the open issues that nobody has, as openIssues() of intake.mjs gives those of JIRA. */
@@ -138,6 +141,12 @@ export async function openIssues({ projects, types, since, known = [] }, request
 /** The open issues of a project, as `KEY: title`, the last ones first. */
 export const openTitles = async (project, request) =>
   (await search([project], [OPEN], request)).map(({ displayId, subject }) => `${displayId}: ${subject}`);
+
+/** The same for a search in a part of a repository: its projects are small, so it gets the last ones of all. */
+export async function titlesAbout(project, _, request) {
+  const titles = await openTitles(project, request);
+  return { titles, partial: titles.length >= MOST_FOUND };
+}
 
 /** The issues of a project that can say the same as another one: those that the owner of `token` can read. */
 export async function readLikely(project, _, { token = TOKEN(), request } = {}) {

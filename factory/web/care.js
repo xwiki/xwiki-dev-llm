@@ -9,6 +9,12 @@ const SIZES = { small: "a few lines", medium: "a few files", large: "a big chang
 const placeOf = (where, part) => part ? `${where}, ${part}` : where;
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
+/** What a search cost, as far as it is known: a session only tells its cost when it ends. */
+export function costOf({ costUsd, cut, stopped, ended }) {
+  if (!cut && (stopped || ended)) return `$${costUsd.toFixed(2)}`;
+  return costUsd > 0 ? `more than $${costUsd.toFixed(2)}` : "cost not known";
+}
+
 /**
  * Draws the page in `root`. `explain(title, text)` makes a part of a text, and `ask(name, body)` sends what the
  * operator wants.
@@ -116,7 +122,7 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
     return node;
   };
   const search = (run) => {
-    const { started, key, repository, part, kind, costUsd, looked, notLooked, findings, stopped, ended } = run;
+    const { started, key, repository, part, kind, looked, notLooked, findings, stopped, ended } = run;
     const kept = findings.filter(({ check }) => check.verdict !== "refuted");
     const refuted = findings.length - kept.length;
     const covered = el("details", [el("summary", `What was looked at (${looked.length})`),
@@ -130,7 +136,7 @@ export function drawCare(root, { kinds, places, caring, problem, tokens, done },
         refuted > 0 ? `, ${refuted} left out because the second session refuted them` : ""}.`;
     return [
       el("h2", `${placeOf(repository ?? key, part)}: ${kinds[kind].name}`),
-      el("p", `${new Date(started).toLocaleDateString()}, $${costUsd.toFixed(2)}. ${result}`),
+      el("p", `${new Date(started).toLocaleDateString()}, ${costOf(run)}. ${result}`),
       ...kept.map((one) => finding(run, one)), looked.length > 0 && covered,
     ].filter(Boolean);
   };
