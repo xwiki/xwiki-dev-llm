@@ -206,11 +206,12 @@ mark { color: inherit; border-radius: 3px; background: transparent; }
 #spec small, #spec .why { color: var(--soft); font-size: 14px; }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px;
   margin: 14px 0; }
-.option { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; min-width: 0; }
+.option { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; min-width: 0; cursor: pointer; }
 .option:has(:checked) { border-color: var(--main); box-shadow: 0 0 0 1px var(--main); }
-.option label { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; margin: 0 0 8px;
+.option label { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: start; margin: 0 0 8px;
   cursor: pointer; }
 .option label small { grid-column: 2; }
+.drawings { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 /* What it shows is the option of its title. */
 .option figure:has(img) figcaption { display: none; }
 .option figure { margin: 0 0 10px; }

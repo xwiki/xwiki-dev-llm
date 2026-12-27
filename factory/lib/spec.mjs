@@ -27,7 +27,8 @@ export const SPEC_ANSWER = object({
   later: list(brief, 12),
   outOfScope: list(brief, 12),
   spec: upTo(20_000),
-  issues: list(object({ ...NEW_ISSUE.properties, security: { type: "boolean" },
+  // `key` is that of an issue that was created from an earlier version of the spec.
+  issues: list(object({ ...NEW_ISSUE.properties, key: upTo(40), security: { type: "boolean" },
     after: { type: "array", items: { type: "integer" } } }), 15),
 });
 
@@ -79,14 +80,18 @@ export async function newSpec({ root, config, key, idea }, outside) {
   const what = String(idea ?? "").trim();
   if (!what) throw new Error("Say first what you want.");
   await outside.findRepository(key, config, root);
-  const spec = { started: new Date(outside.now()).toISOString(), key, idea: what, costUsd: 0, rounds: [], created: {} };
+  const spec = { started: new Date(outside.now()).toISOString(), key, idea: what, costUsd: 0, rounds: [], created: [] };
   await mkdir(folderFor(root, spec.started), { recursive: true });
   await save(root, spec);
   return spec.started;
 }
 
-/** What is wrong with an answer, `files` being all that the session has shown; undefined when it can be used. */
-export function problemWithSpec({ questions, spec, issues }, { project, files }) {
+const listOf = (created) => created.map(({ key, title }) => `${key} (${title})`).join(", ");
+/**
+ * What is wrong with an answer, `files` being all that the session has shown and `created` the issues that exist
+ * already; undefined when it can be used.
+ */
+export function problemWithSpec({ questions, spec, issues }, { project, files, created = [] }) {
   if (Boolean(spec.trim()) === questions.length > 0) {
     return "Answer with `questions`, or with `spec` once nothing is left to ask: one of them, and never both.";
   }
@@ -97,6 +102,11 @@ export function problemWithSpec({ questions, spec, issues }, { project, files })
   if (missing) return `There is no such file in \`~/files\`: ${oneLine(missing.file)}`;
   const wrong = issues.findIndex(({ after }, i) => after.some((number) => number < 1 || number > i));
   if (wrong >= 0) return `\`after\` of the issue ${wrong + 1} must only have the numbers of issues before it.`;
+  const keys = issues.map(({ key }) => key).filter(Boolean);
+  if (spec && (keys.length !== created.length || created.some(({ key }) => !keys.includes(key)))) {
+    return "In `issues`, `key` must be there once for each issue that is created already, and empty for the others. "
+      + `Created: ${listOf(created) || "none"}.`;
+  }
   return problemWithNewIssues(issues, project);
 }
 
@@ -115,9 +125,8 @@ async function promptOf(spec, { project, issues, resumed }) {
   const { key, idea, rounds } = spec;
   const last = rounds.at(-1);
   if (resumed) {
-    const created = Object.values(spec.created);
     return [`The operator answers, in their own words:\n\n${saidOf(last)}`,
-      created.length > 0 && `These issues are created, so leave them as they are: ${created.join(", ")}.`]
+      spec.created.length > 0 && `These issues are created: ${listOf(spec.created)}.`]
       .filter(Boolean).join("\n\n");
   }
   const before = last && { decided: last.answer.decided, later: last.answer.later, outOfScope: last.answer.outOfScope,
@@ -160,7 +169,8 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
       },
       problemWith: async (found, { name }) => {
         shown = await outside.takeFiles(name, earlier);
-        return problemWithSpec(found, { project, files: Object.keys({ ...earlier, ...shown.files }) });
+        return problemWithSpec(found, { project, files: Object.keys({ ...earlier, ...shown.files }),
+          created: spec.created });
       },
       after: async (name, session) => {
         spec.session = undefined;
@@ -214,15 +224,15 @@ export const createFromSpec = (root, { started: at, issues }, outside) => withSp
     if (!issue) throw new Error("There is no such issue in the spec.");
     // A tracker shows a new issue to everyone.
     if (issue.security) throw new Error("It may be a vulnerability: create it yourself, as a restricted issue.");
-    if (!spec.created[number]) {
+    if (!issue.key) {
       if (typeof title === "string" && title.trim()) issue.title = oneLine(title, 255);
       if (typeof description === "string" && description.trim()) issue.description = description.trim();
-      spec.created[number] = checkKey(await outside.createIssue(spec.key, issue));
+      issue.key = checkKey(await outside.createIssue(spec.key, issue));
+      spec.created.push({ key: issue.key, title: issue.title });
       // Kept at once: it must not be created again if what follows fails.
       await save(root, spec);
-      const needs = issue.after.map((one) => [spec.created[number], spec.created[one]]);
-      const needed = last.answer.issues.flatMap(({ after }, i) =>
-        after.includes(number) ? [[spec.created[i + 1], spec.created[number]]] : []);
+      const needs = issue.after.map((one) => [issue.key, last.answer.issues[one - 1].key]);
+      const needed = last.answer.issues.flatMap(({ after, key }) => after.includes(number) ? [[key, issue.key]] : []);
       for (const [from, to] of [...needs, ...needed].filter((pair) => pair.every(Boolean))) {
         try {
           await outside.correctIssue(from, [{ field: "link", relation: "depends on", key: to,
@@ -232,7 +242,7 @@ export const createFromSpec = (root, { started: at, issues }, outside) => withSp
         }
       }
     }
-    keys.push(spec.created[number]);
+    keys.push(issue.key);
   }
   if (unlinked.length > 0) spec.unlinked = [...spec.unlinked ?? [], ...unlinked];
   return keys;

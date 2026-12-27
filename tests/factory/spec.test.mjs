@@ -13,7 +13,7 @@ const config = { repositories: { BLOG: "x/application-blog" }, spec: { model: "m
 const option = (name, file = "") => ({ name, text: "It costs little", file });
 const question = (title, ...options) => ({ title, text: "?", why: "It is simple", options });
 const issue = (title, more = {}) =>
-  ({ type: "Bug", title, description: "D", affects: [], components: [], security: false, after: [], ...more });
+  ({ type: "Bug", title, description: "D", affects: [], components: [], security: false, key: "", after: [], ...more });
 const answer = (more = {}) => ({ title: "Digest", understood: "A digest", decided: [], questions: [], later: [],
   outOfScope: [], spec: "", issues: [], ...more });
 const asks = (...questions) => answer({ questions });
@@ -172,6 +172,28 @@ test("issues are created once, with the texts of the operator and a link to thos
     /is not set/);
 });
 
+test("a spec that is written again keeps the issues that are created, wherever they are in it", async () => {
+  const outside = world([written(issue("One"), issue("Two"), issue("Three", { after: [1] })), asks(TWO),
+    written(issue("New"), issue("One", { key: "BLOG-51" }), issue("Four", { after: [1, 2] }))],
+  { made: [{}, { "daily.png": Buffer.from("P") }] });
+  const { started, think } = await begin(outside);
+  await think();
+  await createFromSpec(root, { started, issues: [{ number: 1 }] }, outside);
+  await answerSpec(root, { started, note: "Drop the second" });
+  await think();
+  assert.match(outside.seen.asked[1].prompt, /These issues are created: BLOG-51 \(One\)\./);
+  await answerSpec(root, { started, choices: [{ option: 0 }] });
+  await think();
+  assert.deepEqual(await createFromSpec(root, { started, issues: [{ number: 1 }, { number: 3 }] }, outside),
+    ["BLOG-52", "BLOG-53"]);
+  assert.deepEqual(outside.seen.links, ["BLOG-53 depends on BLOG-52", "BLOG-53 depends on BLOG-51"]);
+  const wrong = (...issues) => problemWithSpec(written(...issues), { project: { versions: [], components: [] },
+    files: [], created: [{ key: "BLOG-51", title: "One" }] });
+  assert.match(wrong(issue("New")), /`key` must be there once .*BLOG-51 \(One\)/);
+  assert.match(wrong(issue("One", { key: "BLOG-51" }), issue("One", { key: "BLOG-51" })), /must be there once/);
+  assert.equal(wrong(issue("One", { key: "BLOG-51" })), undefined);
+});
+
 test("an issue that was created stays so when its link fails", async () => {
   const outside = world([written(issue("One"), issue("Two", { after: [1] }))]);
   const { started, think } = await begin(outside);
@@ -181,7 +203,7 @@ test("an issue that was created stays so when its link fails", async () => {
   };
   await createFromSpec(root, { started, issues: [{ number: 1 }, { number: 2 }] }, outside);
   const [{ created, unlinked }] = await readSpecs(root);
-  assert.deepEqual(created, { 1: "BLOG-51", 2: "BLOG-52" });
+  assert.deepEqual(created.map(({ key }) => key), ["BLOG-51", "BLOG-52"]);
   assert.match(unlinked[0], /BLOG-52 depends on BLOG-51.*JIRA is off/);
 });
 

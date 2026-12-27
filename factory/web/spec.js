@@ -72,7 +72,12 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
         const title = el("label", [radios[j], el("b", name), j === 0 ? el("small", "Recommended") : ""]);
         title.htmlFor = radios[j].id;
         const from = rounds.findLastIndex((round) => round.files.includes(file));
-        return el("div", [title, ...file ? figures([file], addressOf(started, from)) : [], ...render(text)], "option");
+        const shows = file ? figures([file], addressOf(started, from)) : [];
+        const card = el("div", [title, ...shows, ...render(text)], "option");
+        card.addEventListener("click", ({ target }) => {
+          if (!target.closest("a, label")) radios[j].click();
+        });
+        return card;
       });
       const [label, words] = field("input", `${id} text`, "In your words");
       const node = el("fieldset", [el("legend", `${i + 1}. ${question.title}`), ...render(question.text),
@@ -86,7 +91,7 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
     const [noteLabel, note] = field("textarea", `${started} ${at} note`, "Anything else", { rows: 3 });
     const send = (change = (choices) => choices) =>
       ask("spec-answer", { started, choices: change(asked.map(({ read }) => read())), note: note.value });
-    return [...figures(files.filter((name) => !inOptions.includes(name)), addressOf(started, at)),
+    return [el("div", figures(files.filter((name) => !inOptions.includes(name)), addressOf(started, at)), "drawings"),
       left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`),
       ...asked.map(({ node }) => node), noteLabel, note,
       row(button("Send my answers", () => send(), true),
@@ -94,13 +99,11 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
   }
 
   /** An issue of the spec: `read` gives its texts when the factory can create it. */
-  function issue({ key, started, created }, at, { type, title, description, after, security }, i) {
+  function issue({ key, started }, at, { key: created, type, title, description, after, security }, i) {
     const number = i + 1;
     const id = `${started} ${at} issue ${number}`;
     const needs = after.length > 0 ? `, after ${after.join(" and ")}` : "";
-    if (created[number]) {
-      return { node: el("p", [`${number}. `, link(created[number]), ` ${title}${needs}`]) };
-    }
+    if (created) return { node: el("p", [`${number}. `, link(created), ` ${title}${needs}`]) };
     const [titleLabel, name] = field("input", `${id} title`, `The title of this ${type}`, { value: title });
     const [textLabel, text] = field("textarea", `${id} text`, `Its description, in ${trackerOf(key).syntax}`,
       { value: description, rows: 12 });
@@ -126,7 +129,7 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
     const [noteLabel, note] = field("textarea", `${started} ${at} note`, "Something to change or to ask", { rows: 3 });
     return [
       fold(`${started} ${at} spec`, "The spec", [...render(answer.spec), el("p", [file])], true),
-      ...figures(files, addressOf(started, at)),
+      el("div", figures(files, addressOf(started, at)), "drawings"),
       el("h3", `${plural(issues.length, "issue")} to make it`), ...issues.map(({ node }) => node),
       ...unlinked.map((text) => el("p", text)),
       tokens[key] && issues.length > 0 && el("p", `The factory cannot create them, as ${tokens[key]} is not set where `
@@ -137,10 +140,10 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
     ];
   }
 
-  /** What is settled, each part folded. */
-  function settled({ started, rounds }) {
-    const { decided, later, outOfScope } = rounds.at(-1).answer;
-    return [
+  /** What was asked and what is settled, each part folded, in one row. */
+  function settled({ started, idea, rounds }) {
+    const { decided, later, outOfScope } = rounds.at(-1)?.answer ?? { decided: [], later: [], outOfScope: [] };
+    const parts = [fold(`${started} idea`, "What you asked", [el("p", idea, "mine")]),
       decided.length > 0 && fold(`${started} decided`, `${plural(decided.length, "decision")} taken`,
         [el("ul", decided.map(({ what, why }) => el("li", [...render(what), el("small", why)])))]),
       later.length > 0 && fold(`${started} later`, `${later.length} to decide later`, [list(later)]),
@@ -149,7 +152,9 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
         `Your answers, round ${round + 1}`, [el("ul", [...answer.questions.map((question, i) =>
           el("li", [el("b", `${question.title}: `), chosen(question, replies.choices[i])])),
         ...replies.note ? [el("li", replies.note)] : []])])),
-    ];
+    ].filter(Boolean);
+    for (const node of parts) node.className = "plain";
+    return el("div", parts, "chips");
   }
 
   function draw(spec, i) {
@@ -173,8 +178,7 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
       body = result(spec);
     }
     const node = fold(started, `${last?.title ?? idea.split("\n")[0].slice(0, 80)} (${key}): ${state}`, [
-      ...last ? render(last.understood) : [], fold(`${started} idea`, "What you asked", [el("p", idea, "mine")]),
-      ...last ? settled(spec) : [], ...body,
+      ...last ? render(last.understood) : [], settled(spec), ...body,
       row(el("small", `$${costUsd.toFixed(2)} spent`),
         !thinking && button("Take it off this page", () => ask("spec-close", { started }))),
     ], i === 0);
