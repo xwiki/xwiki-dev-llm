@@ -44,14 +44,14 @@ export async function openBoard(options = {}, outside = world) {
   let correcting;
   let refused;
   /** Corrects a finding of a review, one at a time. */
-  const correct = async ({ started, number, auto }) => {
+  const correct = async ({ started, number, auto, drop }) => {
     if (learning || correcting) return;
     correcting = { started, number };
     refused = undefined;
     let end;
     try {
-      const { url, ready } = await correctFinding({ root, config, started, number, auto }, outside);
-      end = (url && `The correction of the factory is ready for you: ${url}`)
+      const { url, ready } = await correctFinding({ root, config, started, number, auto, drop }, outside);
+      end = drop ? undefined : (url && `The correction of the factory is ready for you: ${url}`)
         || (ready && "The factory prepared a correction of itself. See Past issues to open its pull request.")
         || "The correction of the factory stopped. See Past issues.";
     } catch (error) {
@@ -197,7 +197,8 @@ export async function openBoard(options = {}, outside = world) {
       const found = await learned(root, limits);
       for (const one of found.done.flatMap(({ findings }) => findings)) {
         one.correctable = Boolean(limits.correct) && !whyNot(one)
-          && (one.where !== "rules" || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
+          && (one.where !== "rules" || Boolean(one.correction?.ready)
+            || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
       }
       return { ...found, learning, correcting, refused };
     } },

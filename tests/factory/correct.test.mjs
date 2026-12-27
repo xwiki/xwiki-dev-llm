@@ -200,7 +200,7 @@ function correct({ answers = [ANSWER], proofs = [{ passed: 9, fail: ["it counts"
     ...more,
   };
   return { seen, kept: () => JSON.parse(readFileSync(file, "utf8")).findings[0].correction,
-    go: (auto) => correctFinding({ root, started: STARTED, number: 1, auto,
+    go: (auto, drop) => correctFinding({ root, started: STARTED, number: 1, auto, drop,
       config: { learn: { correct: LIMITS, judge: LIMITS } } }, outside), folder };
 }
 
@@ -235,6 +235,20 @@ test("a correction that nobody asked for is made and proven, and goes out once t
   assert.equal(seen.asked.length, 1);
   assert.equal(seen.sent.body, ready.texts.body);
   assert.deepEqual([kept().costUsd, kept().ready], [1, undefined]);
+});
+
+test("a prepared correction outlives a pull request that could not open, and goes when nobody wants it", async () => {
+  const failures = [new Error("502")];
+  const { seen, kept, go } = correct({ more: { checkBase: async () => {
+    if (failures.length > 0) throw failures.shift();
+    return { base: "master", problem: "" };
+  } } });
+  const { ready } = await go(true);
+  await go();
+  assert.deepEqual([kept().ready, kept().stopped, kept().url], [ready, "502", undefined]);
+  await go(false, true);
+  assert.deepEqual([kept().ready, kept().stopped, kept().costUsd], [undefined, "You did not want this change.", 1]);
+  assert.deepEqual([seen.asked.length, seen.sent], [1, undefined]);
 });
 
 const TOLD = { finding: { where: "rules", stage: "triage" }, changes: [change("factory/stages/triage.md")] };
