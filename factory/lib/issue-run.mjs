@@ -1426,14 +1426,10 @@ async function sendToMain({ term, record, items, more }, outside) {
   review.operatorPatch = `review-${review.round}-before.patch`;
   await writeFile(record.path(review.operatorPatch), fix);
   // What the reviewer reads next is compared with a fix for the same main branch.
-  if (data.reviewer) {
-    data.reviewer.rounds = 0;
-    if (data.reviewer.last) data.reviewer.last = `review-${review.round}.patch`;
-  }
-  delete review.approved;
-  delete data.pictured;
+  if (data.reviewer?.last) data.reviewer.last = `review-${review.round}.patch`;
   await sendBack(record, patch, { more, onto: { commit: onto, proof: file },
-    items: items.map((item) => item.kind === "conflict" ? { ...item, ...conflictText(found) } : item) });
+    items: items.map((item) => item.kind === "conflict" ? { ...item, ...conflictText(found) } : item) },
+    { asNew: true });
 }
 
 /** The session that judges what came up on the pull request, with the fix at hand. */
@@ -1537,15 +1533,12 @@ async function respond({ term, record, config }, outside) {
   }
   for (const kind of new Set(toFix.map((item) => item.kind))) state.rounds[kind] = (state.rounds[kind] ?? 0) + 1;
   state.correcting = true;
-  delete review.approved;
   if (more) review.asked = [...review.asked ?? [], { comments: "", edits: "", more: `On the pull request: ${more}` }];
   if (toFix.some(({ kind }) => kind === "conflict")) {
     await sendToMain({ term, record, items: toFix, more }, outside);
     return "fix";
   }
-  if (data.reviewer) data.reviewer.rounds = 0;
-  delete data.pictured;
-  await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more });
+  await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more }, { asNew: true });
   // The operator's copy holds this fix: nothing in it is unsent.
   review.operatorPatch = review.sentPatch;
   await record.save();
