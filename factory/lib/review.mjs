@@ -306,7 +306,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
         d: "discuss", ...data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
         q: "decide later" },
-      { view: "decision", main: texts ? "m" : "a", texts, write: { choice: "d", take: (text) => {
+      { view: "decision", main: texts ? "m" : "a", beside: ["v", "e"], texts, write: { choice: "d", take: (text) => {
         message = text;
       } } });
     if (choice === "v") await view();
