@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { inBrowser, isLarge, modulesOf, testModulesOf } from "./modules.mjs";
 import { CAUGHT, MISTAKE, onlyTests, problemWithMistake, splitMistake } from "./only-tests.mjs";
 import { problemWithFiles } from "./reproduce.mjs";
+import { inScript } from "./script-tests.mjs";
 import { addedTests, judgeDependents, judgeFunctional, releasedContent, testFiles } from "./verify.mjs";
 
 /** How many of the modules that use the changed ones are built too. */
@@ -34,13 +35,19 @@ async function inCleanSandbox({ record, folder, url, patch, logName, unfixed = f
 export const loadBrowser = async (name, config, outside) =>
   outside.sendImages(name, [...new Set([...config.images, ...await outside.knownImages()])]);
 
+/** The JavaScript packages to build before the `modules` of `tests`, when some are in JavaScript. */
+const packagesOf = async ({ folder, tests, modules, alone }, outside) => alone && tests.some(inScript)
+  ? (await outside.scriptModules(folder, [...new Set(modules)])).packages : [];
+
 /** Proves in a clean sandbox that the `tests` of the bug fail on the unfixed code, where the `patch` puts them. */
 export const proveRed = (
   { term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) =>
   inCleanSandbox({ record, folder, url, patch, logName, unfixed }, async (clean) => {
     if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
-    return outside.checkRed(clean, tests, { ...more, testModules: testModulesOf(changes, poms(folder, changes)),
-      alone: isLarge(config, record.data.repository), say: term.step });
+    const alone = isLarge(config, record.data.repository);
+    const packages = await packagesOf({ folder, tests, alone, modules: tests.map(({ module }) => module) }, outside);
+    return outside.checkRed(clean, tests, { ...more, packages,
+      testModules: testModulesOf(changes, poms(folder, changes)), alone, say: term.step });
   }, outside);
 
 /** Whether there is this pom.xml in the checkout `folder` with the `changes` that a fix makes in it. */
@@ -136,5 +143,6 @@ export async function proveNewTests({ term, record, config, folder, url, base, p
   const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), poms(folder, changes), alone);
   return inCleanSandbox({ record, folder, url, patch: newTests,
     logName: `${what ? "follow" : "fix"}-without-${round}.log`, unfixed: !what },
-    (clean) => outside.checkNewTests(clean, { tests, modules, guards, alone, what }), outside);
+    async (clean) => outside.checkNewTests(clean, { tests, modules, guards, alone, what,
+      packages: await packagesOf({ folder, tests, modules, alone }, outside) }), outside);
 }

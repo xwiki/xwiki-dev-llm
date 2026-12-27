@@ -6,6 +6,7 @@ import {
   MAIN_FOLDER, buildRevision, buildSummaries, jobUrl, outcomes, testResults,
 } from "../../xwiki/scripts/jenkins.mjs";
 import { inBrowser, withBrowserTests } from "./modules.mjs";
+import { inScript } from "./script-tests.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
@@ -69,10 +70,10 @@ export async function readLanding({ repository, number, key, merge }, runner = r
 
 /**
  * The tests that must have run: those of the bug, by method, and the functional ones, by class: CI adds the types of
- * its parameters to the name of a method.
+ * its parameters to the name of a method. Those in JavaScript are not looked for.
  */
 export const expectedTests = ({ reproduce, fix }) => [
-  ...reproduce.result.answer.tests.filter((test) => !inBrowser(test))
+  ...reproduce.result.answer.tests.filter((test) => !inBrowser(test) && !inScript(test))
     .map(({ class: name, method }) => `${name}#${method}`),
   ...withBrowserTests(fix.result.answer.functionalTests, reproduce.result.answer.tests)
     .map(({ select }) => select.split("#")[0]),

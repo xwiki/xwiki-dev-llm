@@ -1,7 +1,8 @@
 // Maven builds in a sandbox. The exit code and the reports are read outside it, not taken from a session's word.
 import { mavenReader, watcher } from "./live.mjs";
 import { execIn } from "./sbx.mjs";
-import { filedFailures, reportFiles } from "./scripts.mjs";
+import { isScriptTest } from "./paths.mjs";
+import { filedFailures, reportFiles, titleMatches } from "./scripts.mjs";
 
 /** A module's folder, which cannot be read as an option or as several modules. */
 export const MODULE = /^(?!-)[\w.-]+(\/[\w.-]+)*$/;
@@ -35,9 +36,10 @@ export function readReports(xml) {
 }
 
 /** Is `result` of the test method `test`, or of one of its parameter sets? */
-export const isOf = (test, result) => result.class === test.class
-  && (result.method === test.method || /^[({[]/.test(result.method.slice(test.method.length)))
-  && result.method.startsWith(test.method);
+export const isOf = (test, result) => result.class === test.class && (isScriptTest(test.class)
+  ? titleMatches(test.method, result.method)
+  : (result.method === test.method || /^[({[]/.test(result.method.slice(test.method.length)))
+  && result.method.startsWith(test.method));
 
 /** How a test, or its result, is written in a message. */
 export const named = ({ class: name, method }) => `${name}#${method}`;
@@ -56,27 +58,28 @@ export function readCoverage(output) {
   return { unmeasured, uncovered };
 }
 
-/** The JavaScript tests that failed in the packages that only write it in a file, from what a build printed. */
-async function readFiled(name, printed, runner) {
+/** The reports of JavaScript tests that a command says it wrote in what it `printed`, as `[file, tests]`. */
+export async function readScriptReports(name, printed, runner) {
   const results = [];
   for (const file of reportFiles(printed)) {
     const { stdout } = await execIn(name, 'cat -- "$1"', { args: [file] }, runner);
     results.push([file, readReports(stdout.toString())]);
   }
-  return filedFailures(results);
+  return results;
 }
 
 /**
- * Builds the JavaScript packages that the modules `first`, from packagesFor(), have for others. They are used from
- * their folders, so nothing is installed, and their own checks wait for a build of these modules.
+ * Builds the JavaScript packages of what `target`, from only(), names. They are used from their folders, so nothing is
+ * installed, and their own checks wait for a build of the modules that need them.
  */
-export async function buildPackages(name, folder, first, runner) {
+export async function buildPackages(name, folder, target, runner) {
   const { code, stdout } = await execIn(name, `
     . "$HOME/env.sh"
     export TZ=UTC
     cd "$1"
-    exec mvn clean package -B -ntp -Plegacy -DskipTests -Dxwiki.enforcer.skip=true -pl "$2"`,
-  { args: [folder, first.join(",")], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
+    shift
+    exec mvn clean package -B -ntp -Plegacy -DskipTests -Dxwiki.enforcer.skip=true "$@"`,
+  { args: [folder, ...target], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
   return { code, output: stdout.toString() };
 }
 
@@ -105,6 +108,6 @@ export async function maven(name, folder, args, reports, runner) {
     find . -path "*/target/$2-reports/TEST-*.xml" -exec cat {} +`, { args: [folder, reports] }, runner);
   if (found.code !== 0) throw new Error(`The test reports could not be read: ${found.stderr.trim()}`);
   const printed = stdout.toString();
-  return { code, output: printed + await readFiled(name, printed, runner),
+  return { code, output: printed + filedFailures(await readScriptReports(name, printed, runner)),
     reports: readReports(found.stdout.toString()), ...readCoverage(printed) };
 }

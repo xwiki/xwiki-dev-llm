@@ -131,7 +131,7 @@ What to expect:
 - Commons and Rendering are a part of XWiki, so the screenshots and the manual test run on the last snapshot of XWiki, with the built jars in place of its own.
 - The main branch must build in a sandbox. When its functional tests do not pass there, only the fixes that need one are affected.
 - Platform is too big to be built whole for each check. The factory builds the modules that a fix changes, and takes the others from the last snapshots of ci.xwiki.org. Then it builds the modules that depend directly on these: the legacy ones first, then those whose code names a changed class, 15 at most. The checks of the fix say how many were left out, and CI builds them all. When a test fails there, the factory runs it without the fix too, and counts only what the fix broke. `large` in `config.json` lists such repositories, with the modules that their template is made from. *Look for problems* does not take them.
-- For the modules made with Node.js, the factory downloads the version that the build asks for from `nodejs.org`, on this machine, and checks it. Tests that drive a browser through Playwright use the Chromium of the sandbox, not the version that Playwright would download. A JavaScript test cannot be the one that proves a bug yet.
+- For the modules made with Node.js, the factory downloads the version that the build asks for from `nodejs.org`, on this machine, and checks it. Tests that drive a browser through Playwright use the Chromium of the sandbox, not the version that Playwright would download. A test for Vitest can prove a bug, as one in Java does; one for Playwright cannot.
 
 ## After the merge
 
@@ -239,6 +239,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/issue-fields.mjs` | The fields of the issue in JIRA: what to correct, and closing it |
 | `lib/verify.mjs` | What a fix may not do, and the builds and tests it must pass |
 | `lib/proof.mjs` | Whether a change is proven: its tests without it, then everything with it, each time in a clean sandbox |
+| `lib/scripts.mjs`, `lib/script-tests.mjs` | The JavaScript tests: what a build says of them, and running the one that proves a bug |
 | `lib/modules.mjs` | The modules to build for a change, and those that depend on them |
 | `lib/maven.mjs` | Maven builds, and reading their reports |
 | `lib/made.mjs`, `web/markdown.js` | What a session shows in a discussion, and its Markdown |

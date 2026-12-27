@@ -7,7 +7,8 @@ import { missingArtifacts, missingRanges, withDownloads } from "./offline.mjs";
 import { inBrowser, only } from "./modules.mjs";
 import { isFunctional, isPom, isReleased, isScriptTest, isTest, isUi } from "./paths.mjs";
 import { execIn, run } from "./sbx.mjs";
-import { isNamed, javaFailures, scriptFailures, sourceErrors } from "./scripts.mjs";
+import { buildScripts, inScript, problemWithScripts, runScriptTests } from "./script-tests.mjs";
+import { isNamed, javaFailures, newTitles, scriptFailures, sourceErrors, titleMatches } from "./scripts.mjs";
 
 const contentOf = (changes) => JSON.stringify(changes.map(({ path, status, id }) => [path, status, id]));
 /** What a fix changes in the released files. It stays the same when only tests, or their page objects, change. */
@@ -222,21 +223,25 @@ export function browserTestsBeside(changes, proven) {
 }
 
 /**
- * The unit tests that a change adds, as `{ class, method }`, without those of `proven`. The names come from the text
- * of the change, so some may be helpers: only a report tells what is a test. One whose signature changed is not new.
+ * The unit tests that a change adds, in Java or JavaScript, as `{ class, method }`, without those of `proven`. The
+ * names come from the text of the change, so some may be helpers: only a report tells what is a test. One whose
+ * signature changed is not new.
  */
 export function addedTests(changes, proven) {
   return changes.flatMap(({ path, status, added, removed }) => {
+    if (status === "D" || isFunctional(path)) return [];
+    if (isScriptTest(path)) return newTitles({ added, removed }).map((method) => ({ class: path, method }));
     const name = /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".");
-    if (!name || status === "D" || isFunctional(path)) return [];
+    if (!name) return [];
     return newMethods({ added, removed }).map((method) => ({ class: name, method }));
   }).filter((test) => !proven.some(({ class: name, method }) => name.split("$")[0] === test.class
-    && method === test.method));
+    && (isScriptTest(name) ? titleMatches(test.method, method) : method === test.method)));
 }
 
 /** The classes of `proof` that hold older tests. Once corrected, these fail on the unfixed code too. */
 export const olderClasses = (proof) => proof.filter(({ status }) => status === "M")
-  .map(({ path }) => /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".")).filter(Boolean)
+  .map(({ path }) => isScriptTest(path) ? path
+    : /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".")).filter(Boolean)
   .map((name) => ({ class: name }));
 
 /** The files to put on the unfixed code to run the new tests there. */
@@ -253,7 +258,10 @@ export function toLookAt(changes, allowed) {
 
 /** What is wrong with new tests that are `green` without the fix; undefined when `guards` says what each one keeps. */
 export function problemWithGreen(green, guards, what = "the fix") {
-  const silent = green.filter((test) => !guards.some((guard) => guard.why && guard.test.endsWith(`#${test.method}`)));
+  const isAbout = (guard, test) => inScript(test)
+    ? [guard.test, guard.test.replace(/^\S+?#/, "")].some((titles) => titleMatches(test.method, titles))
+    : guard.test.endsWith(`#${test.method}`);
+  const silent = green.filter((test) => !guards.some((guard) => guard.why && isAbout(guard, test)));
   return silent.length === 0 ? undefined : `These new tests pass without ${what}, so they do not test it: `
     + `${silent.map(named).join(", ")}. `
     + "Make them fail without it. If one is there to keep what already works, say so in guards.";
@@ -262,14 +270,26 @@ export function problemWithGreen(green, guards, what = "the fix") {
 /**
  * Runs the new tests in the sandbox `name`, on the unfixed code, where a test of the fix must fail. One that passes
  * says nothing about the fix, so the session must have said in `guards` what it is for. Resolves to
- * `{ log, check }`, plus `problem` when one was not explained. `what` names the change that is not there.
+ * `{ log, check }`, plus `problem` when one was not explained. `what` names the change that is not there, and
+ * `packages` are the JavaScript ones to build first.
  */
-export async function checkNewTests(name, { tests, modules, guards, alone, what = "the fix" },
+export async function checkNewTests(name, { tests, modules, guards, alone, packages = [], what = "the fix" },
   runner = run) {
-  const classes = [...new Set(tests.map((test) => test.class))];
-  const { code, output: log, reports } = await maven(name, CHECKOUT,
-    ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...only(modules, alone),
-      `-Dtest=${classes.join(",")}`, "-Dsurefire.failIfNoSpecifiedTests=false"], "surefire", runner);
+  const [scripts, java] = [tests.filter(inScript), tests.filter((test) => !inScript(test))];
+  const classes = [...new Set(java.map((test) => test.class))];
+  const builds = [];
+  if (java.length > 0) {
+    builds.push(await maven(name, CHECKOUT, ["-Plegacy", "-Dmaven.test.failure.ignore=true", ...only(modules, alone),
+      `-Dtest=${classes.join(",")}`, "-Dsurefire.failIfNoSpecifiedTests=false"], "surefire", runner));
+  }
+  if (scripts.length > 0) {
+    const built = await buildScripts(name, { modules, packages, alone }, runner);
+    builds.push({ ...built, reports: [] });
+    if (built.code === 0) builds.push(await runScriptTests(name, scripts, runner));
+  }
+  const reports = builds.flatMap((build) => build.reports);
+  const log = builds.map(({ output }) => output).join("\n");
+  const code = builds.find((build) => build.code !== 0)?.code ?? 0;
   const ran = tests.map((test) => ({ test, results: reports.filter((result) =>
     isOf({ ...test, class: result.class }, result) && result.class.split("$")[0] === test.class) }))
     .filter(({ results }) => results.length > 0);
@@ -413,7 +433,7 @@ export async function redWithout(name, { red, alone, say }, runner = run) {
 
 /** The JavaScript tests of `modules` that fail in the sandbox `name`, without the change: `{ log, without }`. */
 export async function scriptsWithout(name, modules, scripts, runner = run) {
-  const first = scripts.packages.length > 0 ? await buildPackages(name, CHECKOUT, scripts.packages, runner)
+  const first = scripts.packages.length > 0 ? await buildPackages(name, CHECKOUT, only(scripts.packages, true), runner)
     : { output: "" };
   const { output } = await maven(name, CHECKOUT,
     ["-Plegacy", "-fae", "-Dmaven.test.failure.ignore=true", ...only(modules, true)], "surefire", runner);
@@ -472,7 +492,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   const target = only(alone || modules[0] === "." ? modules : [...modules, ...dependents.first], alone);
   if (scripts?.packages.length > 0) {
     say("Verify: the JavaScript packages that the modules are built from…");
-    const first = await buildPackages(name, CHECKOUT, scripts.packages, runner);
+    const first = await buildPackages(name, CHECKOUT, only(scripts.packages, true), runner);
     log += `\n===== JavaScript packages: ${scripts.packages.join(", ")} =====\n\n${first.output}`;
     if (first.code !== 0) {
       return { problem: `The JavaScript packages do not build:\n${errorsOf(first.output)}`, log, checks, notRun };
@@ -492,12 +512,22 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   if (redScripts.length > 0) {
     checks.push(`These JavaScript tests fail without the change too: ${redScripts.join(", ")}.`);
   }
-  const unitProof = proofTests.filter((test) => !inBrowser(test));
+  const unitProof = proofTests.filter((test) => !inBrowser(test) && !inScript(test));
+  const scriptProof = proofTests.filter(inScript);
   const problem = problemWithBuild(unit, unitProof, scripts?.only);
   if (problem) return { problem, log, checks, notRun };
+  if (scriptProof.length > 0) {
+    say("Verify: the JavaScript test of the bug…");
+    const proof = await runScriptTests(name, scriptProof, runner);
+    log += proof.output;
+    const wrong = problemWithScripts(scriptProof, proof);
+    if (wrong) return { problem: `The JavaScript test of the bug does not pass with the change: ${wrong}`, log, checks,
+      notRun };
+  }
   const ran = scripts?.only ? `the ${redScripts.length > 0 ? "other " : ""}JavaScript tests`
     : `${unit.reports.length} unit tests`;
-  checks.push(`Build, quality checks and ${ran} pass${unitProof.length > 0 ? ", the new ones included" : ""}${
+  const isNew = unitProof.length + scriptProof.length > 0;
+  checks.push(`Build, quality checks and ${ran} pass${isNew ? ", the new ones included" : ""}${
     users && !alone ? `, with those of ${users}` : ""}.`);
   // The first line is not a test.
   const { stdout: left } = await execIn(name, 'tail -n +2 "$HOME/left-out" 2>/dev/null || true', {}, runner);

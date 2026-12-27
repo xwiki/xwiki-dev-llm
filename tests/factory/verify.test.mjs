@@ -271,7 +271,7 @@ async function playScripts(options, codes, outputs = []) {
 
 test("the JavaScript packages of others are built first, and a module of them needs no Java test", async () => {
   const green = await playScripts({}, [0, 0]);
-  assert.deepEqual([green.problem, green.builds], [undefined, ["package node,ui",
+  assert.deepEqual([green.problem, green.builds], [undefined, ["package -pl node,ui",
     "-Plegacy,quality -Dmaven.test.failure.ignore=true -pl web"]]);
   assert.match(green.checks[0], /^Build, quality checks and the JavaScript tests pass\.$/);
   const broken = await playScripts({}, [1],

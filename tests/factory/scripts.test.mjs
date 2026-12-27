@@ -32,7 +32,8 @@ test("a test of Playwright keeps its name when its line moves", () => {
 });
 
 test("the packages of Nx are told apart by their folders", () => {
-  const output = task("node", wrote("node/src/main/node/a", "node/src/main/node/b") + nx("@xwiki/a:test", "@xwiki/b:test"))
+  const output = task("node", wrote("node/src/main/node/a", "node/src/main/node/b")
+    + nx("@xwiki/a:test", "@xwiki/b:test"))
     + filedFailures([filed("node/src/main/node/a", "src/x.test.ts"), filed("node/src/main/node/b", "src/x.test.ts")]);
   assert.deepEqual(named(output),
     ["node/src/main/node/a: src/x.test.ts > works", "node/src/main/node/b: src/x.test.ts > works"]);
