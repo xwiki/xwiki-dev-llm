@@ -104,6 +104,10 @@ test("the expected tests are those of the bug and the functional ones", () => {
   const functionalTests = [{ select: "AllIT$NestedXIT#one" }];
   assert.deepEqual(expectedTests({ reproduce: { result: { answer: { tests } } },
     fix: { result: { answer: { functionalTests } } } }), EXPECTED);
+  // CI adds the types of the parameters to the name of its method.
+  const inBrowser = [{ module: "x-test/x-test-docker", class: "a.AllIT$NestedYIT", method: "height" }];
+  assert.deepEqual(expectedTests({ reproduce: { result: { answer: { tests: inBrowser } } },
+    fix: { result: { answer: { functionalTests: [] } } } }), ["AllIT$NestedYIT"]);
 });
 
 test("the lessons are what had to be corrected, whoever saw it", () => {

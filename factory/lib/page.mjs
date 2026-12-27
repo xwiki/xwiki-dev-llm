@@ -147,7 +147,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       steps: steps(data(), doing(), question?.view),
       question, phase, ended, unseen: isUnseen(data()), outcome,
       refusal: outcome?.state === "refused" ? outcome.reason
-        : stages.triage?.result?.answer && refusalFromAnswer(stages.triage.result.answer),
+        : stages.triage?.result?.answer
+          && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer), talk, triageTalk,

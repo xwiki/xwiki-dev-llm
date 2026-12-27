@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import {
-  dependentsOf, modulesOf, only, packagesFor, readModules, runningWith, testModulesOf, weaving,
+  browserClasses, dependentsOf, hasBrowserTests, modulesOf, only, packagesFor, readModules, runningWith, testModulesOf,
+  weaving, withBrowserTests,
 } from "../../factory/lib/modules.mjs";
 
 const change = (path) => ({ path, status: "M" });
@@ -21,6 +22,23 @@ test("the modules built are the closest ones with a pom, without those of the fu
   const objects = "ui/ui-test/ui-test-pageobjects";
   assert.deepEqual(testModulesOf(["ui/pom.xml", `${objects}/src/main/java/A.java`, `${objects}/pom.xml`].map(change),
     (path) => path === `${objects}/pom.xml`), [objects]);
+});
+
+test("the class of a browser test runs whole, once", () => {
+  const module = "x-test/x-test-docker";
+  const tests = ["a", "b"].map((method) => ({ module, class: "org.x.AllIT$NestedPostIT", method }));
+  const own = { module, select: "AllIT$NestedPostIT" };
+  assert.deepEqual(browserClasses([...tests, { module: "ui", class: "org.x.PostTest", method: "a" }]), [own]);
+  assert.deepEqual(withBrowserTests([own], tests), [own]);
+  const part = { module, select: "AllIT$NestedPostIT#a" };
+  assert.deepEqual(withBrowserTests([part], tests), [part, own]);
+});
+
+test("a repository has browser tests when one of its functional tests starts XWiki", async () => {
+  const answer = (code) => async () => ({ code, stdout: Buffer.from(""), stderr: "bad" });
+  assert.equal(await hasBrowserTests("x", answer(0)), true);
+  assert.equal(await hasBrowserTests("x", answer(1)), false);
+  await assert.rejects(hasBrowserTests("x", answer(128)), /git grep failed \(128\): bad/);
 });
 
 test("only the modules of a big repository are built without those they depend on", () => {

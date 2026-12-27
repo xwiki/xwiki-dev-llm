@@ -7,8 +7,8 @@ What must hold:
 - The test shows what the issue reports, through the code that has the bug. It would pass once the bug is fixed, whichever way it is fixed: test the result, not the line at fault.
 - It fails on an assertion about the wrong result, not on a compilation, setup or mocking error. The failure message lets a reader understand the bug.
 - When Triage warns that the obvious fix is incomplete, also cover that case, if it fails today and is part of what the issue reports.
-- Only files under `src/test/` change, and a `pom.xml` when a test needs a dependency. Extend an existing test class when one fits. Delete nothing, and leave alone an existing test that expects today's wrong result: name it in `laterChanges`.
-- It is a unit or page test. Tests that need a browser cannot run here.
+- Only files under `src/test/` change, the page objects of the functional tests, and a `pom.xml` when a test needs a dependency. Extend an existing test class when one fits. Delete nothing, and leave alone an existing test that expects today's wrong result: name it in `laterChanges`.
+- It is a unit or page test, unless these rules end with how to run a test with a browser.
 
 Load the `xwiki-test-guidelines` and `xwiki-build` skills first. Source `~/env.sh` before running Maven, and build as `~/build.md` says. Run your test and see it fail before you answer. The factory then runs it again elsewhere, with the module's other tests and Checkstyle, and tells you if something does not hold. Do not commit.
 

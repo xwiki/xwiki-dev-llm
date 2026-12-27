@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
-  addedTests, buildDependents, checkNewTests, functionalContent, judgeDependents, judgeFunctional, olderClasses,
-  problemWithBuild, problemWithFix, problemWithNames, raisedRisk, releasedContent, testFiles, verify,
+  addedTests, browserTestsBeside, buildDependents, checkNewTests, functionalContent, judgeDependents, judgeFunctional,
+  olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix, problemWithNames, raisedRisk,
+  releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
@@ -127,6 +128,7 @@ test("a red functional test is tried twice, and the second result is told apart"
   let leftOut = "";
   let code = 0;
   let testModules = [];
+  let proofTests = WANTED;
   const play = async (...functional) => {
     const reports = ["<testcase name=\"delete\" classname=\"a.ManagePageTest\"/>", ...functional];
     const builds = [];
@@ -143,7 +145,7 @@ test("a red functional test is tried twice, and the second result is told apart"
       return { code: args.some((arg) => arg.startsWith("-Dit.test")) ? code : 0,
         stdout: Buffer.from(isBuild ? output : reports.shift()), stderr: "" };
     };
-    const options = { modules: ["ui"], proofTests: WANTED, functionalTests: ANSWER.functionalTests, say: () => {},
+    const options = { modules: ["ui"], proofTests, functionalTests: ANSWER.functionalTests, say: () => {},
       testModules };
     return { builds, read, downloads, ...await verify("box", options, runner) };
   };
@@ -157,6 +159,12 @@ test("a red functional test is tried twice, and the second result is told apart"
   assert.deepEqual(good.read.map((args) => args.split(" ").slice(-2)),
     [["surefire", "*"], ["failsafe", "./blog-test/blog-test-docker"]]);
   assert.match((await play(red, green)).checks[1], /on the second try only/);
+  // The test of the bug can be one of them: it must be among those that pass.
+  proofTests = [{ ...ANSWER.functionalTests[0], class: "org.x.AllIT$NestedBlogCategoriesIT", method: "height" }];
+  const own = '<testcase name="height(TestUtils)" classname="org.x.AllIT$NestedBlogCategoriesIT"/>';
+  assert.match((await play(own)).checks[1], /that of the bug included/);
+  assert.match((await play(green, green)).problem, /did not run: .*#height/);
+  proofTests = WANTED;
   // The page objects that a fix changes are in no snapshot, and only their own build checks their code.
   testModules = ["objects"];
   const changed = await play("", green);
@@ -378,6 +386,22 @@ test("a test whose signature changed is not a new one", () => {
   lines.added.push("    void one(int a)");
   assert.deepEqual(addedTests([change("ui/src/test/java/a/B.java", lines)], []).map(({ method }) => method),
     ["one", "two"]);
+});
+
+test("the browser tests added or corrected beside that of the bug are found", () => {
+  const module = "blog-test/blog-test-docker";
+  const own = { module, class: "org.xwiki.blog.AllIT$NestedBlogCategoriesIT", method: "height" };
+  const it = change(IT, { added: ["    void height(TestUtils setup)", "    void width(TestUtils setup)"] });
+  assert.deepEqual(browserTestsBeside([PAGE, it], [own]),
+    { added: [{ class: own.class, method: "width" }], corrected: [{ class: own.class }] });
+  // Another class does not run without the fix.
+  const other = { ...it, path: IT.replace("BlogCategoriesIT", "OtherIT") };
+  assert.equal(problemWithNewBrowserTests([PAGE, it, { ...other, added: ["    // Fixed"] }], [own]), undefined);
+  assert.match(problemWithNewBrowserTests([it, other], [own]), /OtherIT\.java, where .* without the fix/);
+  assert.equal(problemWithNewBrowserTests([other], [{ module: "ui", class: "a.B", method: "c" }]), undefined);
+  assert.deepEqual(browserTestsBeside([{ ...it, status: "A" }], [own]).corrected, []);
+  assert.deepEqual(browserTestsBeside([it], [{ module: "ui", class: "a.B", method: "c" }]),
+    { added: [], corrected: [] });
 });
 
 test("each new test must fail without the fix, or say what it keeps", async () => {

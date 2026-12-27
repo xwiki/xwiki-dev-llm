@@ -4,7 +4,7 @@ import { CHECKOUT } from "./sandbox.mjs";
 import { isHigh } from "./plan.mjs";
 import { MODULE, buildPackages, isOf, maven, named } from "./maven.mjs";
 import { missingArtifacts, missingRanges, withDownloads } from "./offline.mjs";
-import { isFunctional, only } from "./modules.mjs";
+import { inBrowser, isFunctional, only } from "./modules.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { isNamed, javaFailures, scriptFailures, sourceErrors } from "./scripts.mjs";
 
@@ -75,10 +75,10 @@ export const forbidden = (changes) => runsByItself(changes) ?? changes.map(weake
 
 /**
  * Why the files of a fix cannot be accepted; undefined when they can. `changes` comes from readChanges(), and
- * `proof` holds those of the Reproduce stage: its tests must come back whole, since they prove the fix. Beside them,
- * tests can be added, and older ones corrected. After a review (`reviewed`), all can change. In both cases, the
- * caller proves the bug again. A high-risk change (`high`) needs a functional test even when it does not show in the
- * UI.
+ * `proof` holds those of the Reproduce stage: its tests, and the page objects that they use, must come back whole,
+ * since they prove the fix. Beside them, tests can be added, and older ones corrected. After a review (`reviewed`),
+ * all can change. In both cases, the caller proves the bug again. A high-risk change (`high`) needs a functional test
+ * even when it does not show in the UI.
  */
 export function problemWithFix({ changes, proof, answer, reviewed = false, high = false, testsOnly = false }) {
   const now = new Map(changes.map((change) => [change.path, change]));
@@ -87,7 +87,7 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   const marked = stillMarked(changes);
   if (marked) return `A conflict is still marked in ${marked}. Solve it, then remove its markers.`;
   for (const { path, id, added } of proof) {
-    if (!isTest(path)) continue;
+    if (!isTest(path) && !isFunctional(path)) continue;
     if (!now.has(path)) return `The Reproduce test is gone: ${path}. Restore it.`;
     if (reviewed || now.get(path).id === id) continue;
     if (!keepsLines(added, now.get(path).added)) {
@@ -95,7 +95,7 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
     }
   }
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
-  const code = mine.find(({ path }) => !isTest(path) && !isPom(path));
+  const code = mine.find(({ path }) => !isTest(path) && !isPom(path) && !isFunctional(path));
   if (testsOnly && code) return `The issue only asks for tests: undo what you changed in ${code.path}.`;
   if (!testsOnly && !code) return "Nothing but tests changed.";
   // The Reproduce stage already refused such a change in its own files.
@@ -173,22 +173,59 @@ export function raisedRisk({ changes, answer: { tier }, allowed }) {
   return undefined;
 }
 
+/** The names of the methods, without a result as those of tests, that a file gets. */
+function newMethods({ added, removed }) {
+  const methodsOf = (lines) =>
+    lines.map((line) => /^\s*(?:(?:public|protected|final)\s+)*void\s+(\w+)\s*\(/.exec(line)?.[1]).filter(Boolean);
+  const [older, newer] = [methodsOf(removed), methodsOf(added)];
+  const times = (methods, method) => methods.filter((one) => one === method).length;
+  // One that is there as often as before only changed its signature. Once more, and it is an overload. The
+  // reports do not tell overloads apart: they are judged together.
+  return [...new Set(newer)].filter((method) => times(newer, method) > times(older, method));
+}
+
+/**
+ * Why the browser tests that a fix adds cannot all be checked without it; undefined when they can: only the classes of
+ * the browser tests of the bug, in `proven`, run there.
+ */
+export function problemWithNewBrowserTests(changes, proven) {
+  const names = proven.filter(inBrowser).map((test) => `/${fileNameOf(test)}`);
+  const other = names.length > 0 && changes.find((change) => isFunctional(change.path)
+    && /IT\.java$/.test(change.path) && !names.some((name) => change.path.endsWith(name))
+    && newMethods(change).length > 0);
+  return other ? `You added a test with a browser in ${other.path}, where the factory does not run it without the fix. `
+    + "Put it in the class of the Reproduce test." : undefined;
+}
+
+/** The file that holds a browser test, whose class can be nested in the suite that runs it. */
+const fileNameOf = (test) => `${test.class.split(/[.$]/).at(-1).replace(/^Nested/, "")}.java`;
+
+/**
+ * What else a change does to the browser tests in the classes of `proven`, named as in the reports: the methods that
+ * it `added`, and the classes that it `corrected`.
+ */
+export function browserTestsBeside(changes, proven) {
+  const own = proven.filter(inBrowser);
+  const fileOf = (test) => changes.find(({ path }) => path.startsWith(`${test.module}/`)
+    && path.endsWith(`/${fileNameOf(test)}`));
+  const classes = own.filter((test, i) => own.findIndex((one) => one.class === test.class) === i);
+  return {
+    added: classes.flatMap((test) => newMethods(fileOf(test) ?? { added: [], removed: [] })
+      .filter((method) => !own.some((one) => one.class === test.class && one.method === method))
+      .map((method) => ({ class: test.class, method }))),
+    corrected: classes.filter((test) => fileOf(test)?.status === "M").map(({ class: name }) => ({ class: name })),
+  };
+}
+
 /**
  * The unit tests that a change adds, as `{ class, method }`, without those of `proven`. The names come from the text
  * of the change, so some may be helpers: only a report tells what is a test. One whose signature changed is not new.
  */
 export function addedTests(changes, proven) {
-  const methodsOf = (lines) =>
-    lines.map((line) => /^\s*(?:(?:public|protected|final)\s+)*void\s+(\w+)\s*\(/.exec(line)?.[1]).filter(Boolean);
   return changes.flatMap(({ path, status, added, removed }) => {
     const name = /(?:^|\/)src\/test\/java\/(.+)\.java$/.exec(path)?.[1].replaceAll("/", ".");
     if (!name || status === "D" || isFunctional(path)) return [];
-    const [older, newer] = [methodsOf(removed), methodsOf(added)];
-    const times = (methods, method) => methods.filter((one) => one === method).length;
-    // One that is there as often as before only changed its signature. Once more, and it is an overload. The
-    // reports do not tell overloads apart: they are judged together.
-    return [...new Set(newer)].filter((method) => times(newer, method) > times(older, method))
-      .map((method) => ({ class: name, method }));
+    return newMethods({ added, removed }).map((method) => ({ class: name, method }));
   }).filter((test) => !proven.some(({ class: name, method }) => name.split("$")[0] === test.class
     && method === test.method));
 }
@@ -200,6 +237,14 @@ export const olderClasses = (proof) => proof.filter(({ status }) => status === "
 
 /** The files to put on the unfixed code to run the new tests there. */
 export const testFiles = (changes) => changes.map(({ path }) => path).filter((path) => isTest(path) || isPom(path));
+
+/** What is wrong with new tests that are `green` without the fix; undefined when `guards` says what each one keeps. */
+export function problemWithGreen(green, guards) {
+  const silent = green.filter((test) => !guards.some((guard) => guard.why && guard.test.endsWith(`#${test.method}`)));
+  return silent.length === 0 ? undefined : "These new tests pass without the fix, so they do not test it: "
+    + `${silent.map(named).join(", ")}. `
+    + "Make them fail without it. If one is there to keep what already works, say so in guards.";
+}
 
 /**
  * Runs the new tests in the sandbox `name`, on the unfixed code, where a test of the fix must fail. One that passes
@@ -219,12 +264,8 @@ export async function checkNewTests(name, { tests, modules, guards, alone }, run
       : "Nothing shows that the new tests test the fix: the unfixed code does not build with them." };
   }
   const green = ran.filter(({ results }) => !results.some(failed)).map(({ test }) => test);
-  const silent = green.filter((test) => !guards.some((guard) => guard.why && guard.test.endsWith(`#${test.method}`)));
-  if (silent.length > 0) {
-    return { log, problem: "These new tests pass without the fix, so they do not test it: "
-      + `${silent.map(named).join(", ")}. `
-      + "Make them fail without it. If one is there to keep what already works, say so in guards." };
-  }
+  const problem = problemWithGreen(green, guards);
+  if (problem) return { log, problem };
   const red = ran.length - green.length;
   return { log, check: green.length > 0
     ? `Without the fix, ${red} of the ${ran.length} other new tests fail; the others keep what already works.`
@@ -272,11 +313,15 @@ export const functionalTestArgs = ({ module, select }, { offline = true, alone =
     `-Dxwiki.${check}.skip=true`),
 ];
 
+/** Maven's arguments to build the modules of functional tests, with all checks and without running any test. */
+export const testModulesArgs = (modules, alone) =>
+  ["-Plegacy,docker,integration-tests", ...only(modules, alone), "-nsu", "-DskipTests"];
+
 /** Is this test, as describe() writes it, what comes before the methods of a class, such as the start of XWiki? */
 const isSetup = (test) => /^[^#]*#(initializationError)?: /.test(test);
 
 /** Why a functional test could not start XWiki here, from the result of its build; undefined when it did. */
-function obstacleIn({ output, reports }) {
+export function obstacleIn({ output, reports }) {
   // A test that ran says something of the fix, whatever else was missing.
   if (!reports.every((result) => failed(result) && isSetup(describe(result)))) return undefined;
   const [missing, ...others] = [...missingRanges(output), ...missingArtifacts(output)];
@@ -389,7 +434,8 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
 
 /**
  * Runs the checks in the sandbox `name`, the cheapest first, and stops at the first that is red. Resolves to
- * `{ log, checks, notRun }`, plus `problem` when one is. A functional test gets a second chance, and the check then
+ * `{ log, checks, notRun }`, plus `problem` when one is, or `stop` when the test of the bug, one of `proofTests`, needs
+ * a browser and cannot run here. A functional test gets a second chance, and the check then
  * says so. `notRun` are the functional tests that say nothing about the fix, as they could not run here.
  * `dependents`, from dependentsOf(), are built too: with the `modules`, or, when these are built `alone`, at the end,
  * in which case `used` has what buildDependents() says when something is wrong there. `red` are the functional tests
@@ -432,11 +478,12 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   if (redScripts.length > 0) {
     checks.push(`These JavaScript tests fail without the change too: ${redScripts.join(", ")}.`);
   }
-  const problem = problemWithBuild(unit, proofTests, scripts?.only);
+  const unitProof = proofTests.filter((test) => !inBrowser(test));
+  const problem = problemWithBuild(unit, unitProof, scripts?.only);
   if (problem) return { problem, log, checks, notRun };
   const ran = scripts?.only ? `the ${redScripts.length > 0 ? "other " : ""}JavaScript tests`
     : `${unit.reports.length} unit tests`;
-  checks.push(`Build, quality checks and ${ran} pass${proofTests.length > 0 ? ", the new ones included" : ""}${
+  checks.push(`Build, quality checks and ${ran} pass${unitProof.length > 0 ? ", the new ones included" : ""}${
     users && !alone ? `, with those of ${users}` : ""}.`);
   // The first line is not a test.
   const { stdout: left } = await execIn(name, 'tail -n +2 "$HOME/left-out" 2>/dev/null || true', {}, runner);
@@ -447,8 +494,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
 
   if (testModules.length > 0) {
     say("Verify: quality checks of the functional tests…");
-    const tests = await build(["-Plegacy,docker,integration-tests", ...only(testModules, alone), "-nsu", "-DskipTests"],
-      "failsafe");
+    const tests = await build(testModulesArgs(testModules, alone), "failsafe");
     if (tests.code !== 0) {
       return { problem: `The modules of the functional tests: ${problemWithBuild(tests, [])}`, log, checks, notRun };
     }
@@ -459,8 +505,13 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
     // The reports of another functional test are still in its module, and say nothing about this one.
     let result = await withDownloads({ name, build: () => build(args, "failsafe", module),
       say: (text) => say(`Verify: ${text}`) }, runner);
-    let red = problemWithBuild(result, []);
+    const proof = proofTests.filter((test) => inBrowser(test) && test.module === module
+      && select.split(".").at(-1) === test.class.split(".").at(-1));
+    let red = problemWithBuild(result, proof);
     const obstacle = red && obstacleIn(result);
+    if (obstacle && proof.length > 0) {
+      return { stop: `The test of the bug could not run with the fix: ${obstacle}`, log, checks, notRun };
+    }
     if (obstacle) {
       notRun.push(select);
       checks.push(`Functional test ${select} could not run here: ${obstacle}`);
@@ -472,18 +523,18 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
       say("Verify: it is red, trying once more…");
       tries += 1;
       result = await build(args, "failsafe", module);
-      red = problemWithBuild(result, []);
+      red = problemWithBuild(result, proof);
     }
     if (red) {
       const problem = `Functional test ${select}${tries > 1 ? ", twice" : ""}. ${red}`;
       const tests = result.reports.filter(failed).map(describe);
-      if (testModules.length > 0 || tests.length === 0) return { problem, log, checks, notRun };
+      if (testModules.length > 0 || proof.length > 0 || tests.length === 0) return { problem, log, checks, notRun };
       unsure.push({ module, select, problem, tests,
         passed: result.reports.filter(({ state }) => state === "passed").length });
       continue;
     }
     checks.push(`Functional test ${select} passes${tries > 1 ? " on the second try only" : ""} (${
-      result.reports.length} tests).`);
+      result.reports.length} tests${proof.length > 0 ? ", that of the bug included" : ""}).`);
   }
   if (users && alone) {
     say(`Verify: ${users}…`);

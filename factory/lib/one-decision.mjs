@@ -1,11 +1,12 @@
 // When a single decision of the operator is enough: they see the finished fix with its proof, and the factory then
 // publishes it, merges it once its checks pass, and closes the issue. What is not usual still gets a full review.
+import { isFunctional } from "./modules.mjs";
 import { hasPlan, isHigh } from "./plan.mjs";
 import { buildFiles } from "./review.mjs";
 import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
 
-const isTest = (path) => path.includes("src/test/");
+const isTest = (path) => path.includes("src/test/") || isFunctional(path);
 
 /** Whether the work can start without asking, from what the Triage says. */
 export const startsAlone = ({ oneDecision }, { tier, agreement }) =>

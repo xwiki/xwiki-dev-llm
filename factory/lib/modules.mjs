@@ -7,6 +7,36 @@ import { run } from "./sbx.mjs";
 /** Modules that only exist with the profiles of the functional tests. */
 export const isFunctional = (path) => /(^|\/)[\w.-]+-test(s|-docker|-pageobjects)?\//.test(path);
 
+/** Whether a test drives a browser: only the functional tests of XWiki do, in modules of their own. */
+export const inBrowser = ({ module, class: name }) => isFunctional(`${module}/`) && /IT$/.test(name);
+
+/** The classes of the `tests` that drive a browser, as `{ module, select }`, which run whole. */
+export function browserClasses(tests) {
+  const found = new Map(tests.filter(inBrowser).map(({ module, class: name }) => {
+    const select = name.split(".").at(-1);
+    return [`${module} ${select}`, { module, select }];
+  }));
+  return [...found.values()];
+}
+
+/** Whether the functional test `{ module, select }` runs this whole class. */
+const runs = (one, { module, select }) => one.module === module && one.select.split(".").at(-1) === select;
+
+/** The functional tests to run with a fix: those `named` for it, and the classes of the `tests` of the bug. */
+export const withBrowserTests = (named, tests) =>
+  [...named, ...browserClasses(tests).filter((own) => !named.some((one) => runs(one, own)))];
+
+/**
+ * Whether the main branch in the checkout `folder` has a functional test that the factory can run: one of those
+ * that start XWiki themselves.
+ */
+export async function hasBrowserTests(folder, runner = run) {
+  const { code, stderr } = await runner("git", ["-c", "core.hooksPath=/dev/null", "grep", "-qE", "@UITest", "HEAD",
+    "--", "*IT.java"], { cwd: folder });
+  if (code > 1) throw new Error(`git grep failed (${code}): ${stderr.trim()}`);
+  return code === 0;
+}
+
 /**
  * Whether the modules of `repository` are built alone: it is too big to build what they depend on each time, which
  * comes from the snapshots that XWiki's CI publishes.
