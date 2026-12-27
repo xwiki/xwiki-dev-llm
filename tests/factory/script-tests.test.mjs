@@ -80,7 +80,7 @@ test("the other JavaScript tests of a fix must fail without it", async () => {
   assert.match((await play(WRONG)).check, /fail too, as they must \(1\)/);
   assert.match((await play("")).problem, /pass without the fix.*keeps the order/);
   for (const name of ["load > keeps the order", "keeps the order", `${FILE}#load > keeps the order`]) {
-    assert.match((await play("", [{ test: name, why: "It worked" }])).check, /others keep/, name);
+    assert.match((await play("", [{ test: name, why: "It worked" }])).check, /keep what already works/, name);
   }
   assert.match((await play("", [{ test: `${FILE}#never keeps the order`, why: "It worked" }])).problem, /pass without/);
 });

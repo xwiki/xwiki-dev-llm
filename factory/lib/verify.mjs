@@ -301,6 +301,10 @@ export async function checkNewTests(name, { tests, modules, guards, alone, packa
   const problem = problemWithGreen(green, guards, what);
   if (problem) return { log, problem };
   const red = ran.length - green.length;
+  if (red === 0) {
+    return { log,
+      check: `The other new tests keep what already works, so they pass without ${what} too (${ran.length}).` };
+  }
   return { log, check: green.length > 0
     ? `Without ${what}, ${red} of the ${ran.length} other new tests fail; the others keep what already works.`
     : `Without ${what}, the other new tests fail too, as they must (${red}).` };
