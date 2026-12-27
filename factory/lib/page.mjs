@@ -10,6 +10,7 @@ import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime, finished } from "./record.mjs";
+import { isFeature } from "./feature.mjs";
 import { expectations } from "./expected.mjs";
 import { coverage } from "./reviewer.mjs";
 import { run } from "./sbx.mjs";
@@ -54,7 +55,7 @@ export function steps(data, doing, asked) {
   const { stages, outcome, review, publish, plan, after } = data;
   const done = {
     triage: Boolean(stages.triage?.result) && outcome?.state === "accepted",
-    reproduce: stages.reproduce?.result?.answer?.outcome === "done",
+    ...isFeature(data) ? {} : { reproduce: stages.reproduce?.result?.answer?.outcome === "done" },
     ...hasPlan(data) ? { plan: Boolean(plan?.approved) } : {},
     fix: Boolean(stages.fix?.result),
     review: Boolean(stages.review?.result || review?.approved),

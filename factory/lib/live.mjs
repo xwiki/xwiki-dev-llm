@@ -4,6 +4,8 @@ import { oneLine } from "./terminal.mjs";
 
 /** Emits "activity" with `{ kind, text, detail, progress }`. One run at a time works in a process. */
 export const live = new EventEmitter();
+// Each issue of the board listens.
+live.setMaxListeners(0);
 
 const file = (path) => String(path ?? "").split("/").at(-1);
 

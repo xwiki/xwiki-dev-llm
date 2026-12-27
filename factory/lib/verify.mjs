@@ -85,7 +85,8 @@ export const forbidden = (changes) => runsByItself(changes) ?? changes.map(weake
  * all can change. In both cases, the caller proves the bug again. A high-risk change (`high`) needs a functional test
  * even when it does not show in the UI.
  */
-export function problemWithFix({ changes, proof, answer, reviewed = false, high = false, testsOnly = false }) {
+export function problemWithFix({ changes, proof, answer, reviewed = false, high = false, testsOnly = false,
+  feature = false }) {
   const now = new Map(changes.map((change) => [change.path, change]));
   const left = changes.find(({ added }) => added.some((line) => /\bREVIEW:/.test(line)));
   if (left) return `A REVIEW: comment is still in ${left.path}. Act on it, then remove it.`;
@@ -103,6 +104,9 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   const code = mine.find(({ path }) => isReleased(path) && !isPom(path));
   if (testsOnly && code) return `The issue only asks for tests: undo what you changed in ${code.path}.`;
   if (!testsOnly && !code) return "Nothing but tests changed.";
+  if (feature && addedTests(changes, []).length === 0 && answer.functionalTests.length === 0) {
+    return "Nothing tests what is new: add tests that check what is `expected`.";
+  }
   // The Reproduce stage already refused such a change in its own files.
   const refused = forbidden(mine);
   if (refused) return refused;
@@ -299,7 +303,7 @@ export async function checkNewTests(name, { tests, modules, guards, alone, packa
     isOf({ ...test, class: result.class }, result) && result.class.split("$")[0] === test.class) }))
     .filter(({ results }) => results.length > 0);
   if (ran.length === 0) {
-    return { log, check: code === 0 ? "No new test was found to run on the unfixed code."
+    return { log, unbuilt: code !== 0, check: code === 0 ? "No new test was found to run on the unfixed code."
       : `Nothing shows that the new tests test ${what}: without it, the code does not build with them.` };
   }
   const green = ran.filter(({ results }) => !results.some(failed)).map(({ test }) => test);

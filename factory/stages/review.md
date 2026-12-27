@@ -4,6 +4,8 @@ The issue, what the factory's checks measured, and any earlier review are betwee
 
 When `deliberateMistake` is there, the issue only asks for tests, and the change has nothing else. The factory put that mistake in the code to see the new tests fail. For `proof`, say whether the tests check what the issue asks for, and would catch other mistakes of that kind and not only this one. A test that would fail after a refactoring that changes nothing for users is `important`.
 
+When `somethingNew` is true, it is not a bug fix: the issue asks for something that XWiki did not do. For `proof`, say whether the new tests show each thing `expected`. Something that nobody asked for, and that will have to be maintained, is `important`.
+
 In this order:
 
 1. Does the test that proves the bug show the symptom the issue reports, for the reason the issue gives? Say so in `proof`.

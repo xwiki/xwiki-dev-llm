@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FIX_ANSWER, fixPrompt } from "./fix.mjs";
 import { runsOf, transcript } from "./learn.mjs";
+import { isFeature } from "./feature.mjs";
 import { onlyTests } from "./only-tests.mjs";
 import { withIndex } from "./patches.mjs";
 import { pullRequestsOf } from "./policy.mjs";
@@ -51,6 +52,7 @@ export async function whyNoReplay(root, { stage, ...finding }) {
   if (!existsSync(join(folder, "checkout"))) return `The code that the run on ${name} worked on is no longer there.`;
   const { plan, stages } = JSON.parse(await readFile(join(folder, "run.json"), "utf8"));
   if (stage !== "triage" && onlyTests({ stages })) return "A run that only wrote tests cannot be run again yet.";
+  if (stage === "reproduce" && isFeature({ stages })) return "A run on something new has nothing to reproduce.";
   return stage === "fix" && plan ? "A fix that had a plan cannot be run again yet." : undefined;
 }
 
