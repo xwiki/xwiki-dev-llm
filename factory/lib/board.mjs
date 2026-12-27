@@ -1,5 +1,5 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
-import { KINDS, carePicture, careRun, dropFinding, fileFinding, readCare } from "./care.mjs";
+import { KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare } from "./care.mjs";
 import { correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
 import { runIssue, setAside, world } from "./issue-run.mjs";
 import { toPropose } from "./intake.mjs";
@@ -218,7 +218,7 @@ export async function openBoard(options = {}, outside = world) {
       careProblem = error.message;
     }),
     read: async () => {
-      const done = await readCare(root);
+      const done = (await readCare(root)).filter((one) => !caring || !isPending(one));
       return { kinds: KINDS, caring, problem: careProblem, places: await places(), done, tokens: missing(done) };
     } };
 
@@ -279,6 +279,7 @@ export async function openBoard(options = {}, outside = world) {
           ({ ...spec, thinking: thinking.has(spec.started), waits: !isClaudes(spec) })) };
     } };
 
+  if (care) await closeCare(root);
   const pages = await openPages({ ...options, start, care, waiting, specs,
     ...intake && { propose: () => propose({ backlog: true }) },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {

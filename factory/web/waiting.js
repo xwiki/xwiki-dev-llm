@@ -57,11 +57,13 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs = []
     a.href = `#${key}`;
     return el("li", [a, ` ${title ?? ""}: ${text}`]);
   });
-  const written = specs.map(({ key, idea, rounds }) => {
+  const written = specs.map(({ key, repository, idea, rounds }) => {
     const { title, questions } = rounds.at(-1).answer;
     const a = el("a", title || idea.slice(0, 80));
     a.href = "#spec";
-    return el("li", [a, ` (${key}): ${questions.length > 0 ? "it has questions for you" : "the spec is written"}`]);
+    const where = repository?.split("/")[1] ?? key;
+    const text = questions.length > 0 ? "it has questions for you" : "the spec is written";
+    return el("li", [a, where && ` (${where})`, `: ${text}`]);
   });
   root.replaceChildren(...[
     el("p", state || "Nothing was read yet."), button,

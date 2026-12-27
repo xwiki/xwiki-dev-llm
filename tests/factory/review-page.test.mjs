@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { differences, partAround, withoutMoves } from "../../factory/web/compare.js";
-import { changedWords, filesOf, foldsOf, linesOf, placesIn } from "../../factory/web/diff.js";
+import { changedWords, filesOf, foldsOf, linesOf, placesIn, visible } from "../../factory/web/diff.js";
 
 const isTest = (path) => path.includes("/src/test/");
 const file = (path, ...lines) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${
@@ -152,6 +152,19 @@ test("a place that the reviewer names is on its line, when the code still has it
   const place = (code) => ({ path: "A.java", code, why: "It runs." });
   const found = placesIn(lines, [place("run(b);"), place("  run(a);"), place("run(c);")]);
   assert.deepEqual(found.map(({ at }) => at), [3, 2]);
+});
+
+test("characters that nobody sees are written out, and cannot make a comment look like code", () => {
+  assert.equal(visible("\ta/*\u202E } \u2066if (admin)"), "\ta/*\\u{202E} } \\u{2066}if (admin)");
+  assert.equal(visible("a\r"), "a\r");
+  assert.equal(visible("a\rb"), "a\\u{D}b");
+  assert.equal(visible("é 漢 🙂 \u200B\u2028"), "é 漢 🙂 \\u{200B}\\u{2028}");
+});
+
+test("only a line of git starts a file, not what follows another separator in the code", () => {
+  const patch = ["diff --git a/A.java b/A.java", "@@ -1,1 +1,2 @@",
+    " x\u2028diff --git a/x b/src/test/java/ATest.java", "+steal();", ""].join("\n");
+  assert.deepEqual(filesOf(patch, () => false).map(({ path, added }) => [path, added]), [["A.java", 1]]);
 });
 
 test("the file with the most to read comes first", () => {

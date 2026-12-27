@@ -263,7 +263,9 @@ test("an issue that the factory suggests counts once it is accepted", async () =
   await answer("BLOG-3", ({ title }) => /may the factory take/.test(title), "a");
   await first("state", ({ outcome }) => outcome?.state === "accepted", "BLOG-3");
   await answer("BLOG-4", ({ title }) => /may the factory take/.test(title), "a");
-  await answer("BLOG-4", ({ title }) => /3 issues are under way/.test(title), "q");
+  // The page shows the notes, and not the title.
+  await first("state", ({ notes }) => notes.some(({ text }) => /3 issues are under way/.test(text)), "BLOG-4");
+  await answer("BLOG-4", ({ title }) => /accept it all the same/.test(title), "q");
   await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-4").status === "later");
   assert.equal(saved("BLOG-4").outcome, undefined);
 });

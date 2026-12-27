@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { KINDS, carePicture, careRun, dropFinding, fileFinding, readCare } from "../../factory/lib/care.mjs";
+import {
+  KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare,
+} from "../../factory/lib/care.mjs";
 import { openPages } from "../../factory/lib/page.mjs";
 
 const LIMITS = { model: "m", budgetUsd: 5, minutes: 1 };
@@ -75,6 +77,40 @@ test("what a session finds is checked by another one, and both are kept", async 
   assert.deepEqual(care.findings.map(({ reported }) => reported), ["BLOG has One already", undefined]);
   assert.deepEqual(await readCare(root), [care]);
   assert.equal(existsSync(join(root, "care", "2026-12-26T10-00-00-000Z", "checkout")), false);
+});
+
+test("what was found stays when the second session fails", async () => {
+  const outside = world([found(finding("One"))]);
+  const care = await go(outside);
+  assert.ok(care.stopped);
+  assert.deepEqual((await readCare(root)).map(({ costUsd, findings }) => [costUsd, findings[0].check.verdict]),
+    [[2, "unchecked"]]);
+});
+
+test("a search that the factory did not end is still there, and the next one closes it", async () => {
+  await go(world([found(finding("One")), checked("confirmed")], { now: "2026-12-26T09:00:00Z" }));
+  const folder = join(root, "care", "2026-12-26T09-00-00-000Z");
+  const [{ ended, ...cut }] = await readCare(root);
+  writeFileSync(join(folder, "care.json"), JSON.stringify(cut));
+  mkdirSync(join(folder, "checkout"));
+  assert.ok(isPending((await readCare(root))[0]));
+  await assert.rejects(dropFinding(root, { started: cut.started, number: 1, reason: "No" }), /still under way/);
+  await closeCare(root);
+  assert.match((await readCare(root))[0].stopped, /was stopped/);
+  writeFileSync(join(folder, "care.json"), JSON.stringify(cut));
+  await go(world([found()]));
+  const [, closed] = await readCare(root);
+  assert.match(closed.stopped, /was stopped/);
+  assert.equal(existsSync(join(folder, "checkout")), false);
+});
+
+test("a search is kept from its start", async () => {
+  const outside = world([found()]);
+  outside.commitOf = async () => {
+    assert.ok(isPending((await readCare(root))[0]));
+    return "c1";
+  };
+  assert.equal((await go(outside)).stopped, undefined);
 });
 
 test("a repository too big to be built whole is not searched", async () => {

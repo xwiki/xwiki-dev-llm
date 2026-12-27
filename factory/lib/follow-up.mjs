@@ -115,5 +115,5 @@ export async function askFollow({ term, key, of, patch }) {
   }
   return term.ask(`${key}: send ${nameOf(of)}?`, { m: "send it, and merge it once its checks pass",
     p: "send it, and leave the merge to me", s: "say what to change", x: "drop it", q: "decide later" },
-  { view: "after" });
+  { view: "after", about: of.number });
 }
