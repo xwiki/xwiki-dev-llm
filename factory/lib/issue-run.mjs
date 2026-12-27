@@ -925,7 +925,7 @@ async function showFix(term, record, { answer, checked }) {
   await writePage(record, "fix.md",
     { ...screen, details: [...tried?.wrong?.length > 0
       ? [["What is wrong in XWiki, and how to see it", tried.wrong.map(describeWrong).join("\n\n")]] : [],
-    ...reviewerDetails(reviewer), ...fixDetails(answer, checked.checks)] });
+    ...reviewerDetails(reviewer, tried), ...fixDetails(answer, checked.checks)] });
   showResult(term, record, {
     ...screen,
     headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
@@ -951,7 +951,7 @@ async function showFix(term, record, { answer, checked }) {
     const open = openFindings(reviewer.findings);
     term.say(open.length > 0 ? "\n  The reviewer suggests (not done)" : "\n  The reviewer has nothing left to say.");
     for (const finding of open) term.item(`${describeFinding(finding)} ${finding.why ?? ""}`.trim());
-    const covered = coverage(reviewer);
+    const covered = coverage(reviewer, tried);
     if (covered.length > 0) term.say("\n  What was checked");
     for (const { name, how, why } of covered) term.item(`${name}: ${how}. ${why}`);
   }

@@ -155,6 +155,17 @@ test("what was not checked comes first, with the number of findings still open",
   assert.deepEqual(list[0], { name: "Performance", how: "Not checked", why: "Small query.", open: 0 });
   assert.equal(list.length, 10);
   assert.equal(list.find(({ name }) => name === "Tests").open, 1);
+  // The page was looked at by the session that tried the fix, after the review.
+  const unseen = { covered: { ...covered, layout: { how: "notChecked", why: "No browser." },
+    security: { how: "notChecked", why: "Not read." } } };
+  const notChecked = (tried) => coverage(unseen, tried).filter(({ how }) => how === "Not checked")
+    .map(({ name }) => name);
+  const looked = { checks: [{ what: "The page", result: "right" }] };
+  for (const tried of [undefined, { failed: "No XWiki" }, { checks: [] }]) {
+    assert.deepEqual(notChecked(tried), ["Security", "Layout"]);
+  }
+  assert.deepEqual(notChecked(looked), ["Security"]);
+  assert.equal(coverage(unseen, looked).find(({ name }) => name === "Layout").why, "The reviewer could not: No browser.");
   assert.deepEqual(coverage({ findings: [] }), []);
 });
 

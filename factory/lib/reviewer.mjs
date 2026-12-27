@@ -10,8 +10,8 @@ const DOMAINS = {
   compatibility: "Compatibility", accessibility: "Accessibility", layout: "Layout", translations: "Translations",
   design: "Design", conventions: "XWiki conventions",
 };
-const HOW = { notChecked: "Not checked", ran: "By running it", read: "By reading the code",
-  notConcerned: "Not concerned" };
+const HOW = { notChecked: "Not checked", tried: "In XWiki, by the session that tried the fix",
+  ran: "By running it", read: "By reading the code", notConcerned: "Not concerned" };
 
 export const REVIEW_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
@@ -21,7 +21,7 @@ export const REVIEW_ANSWER = object({
   earlier: list(object({ number: { type: "integer" }, state: { type: "string", enum: ["solved", "accepted", "open"] },
     why: brief })),
   covered: object(Object.fromEntries(Object.keys(DOMAINS).map((domain) =>
-    [domain, object({ how: { type: "string", enum: Object.keys(HOW) }, why: brief })]))),
+    [domain, object({ how: { type: "string", enum: ["notChecked", "ran", "read", "notConcerned"] }, why: brief })]))),
   findings: list(object({
     severity: { type: "string", enum: ["important", "nit", "existing"] },
     domain: { type: "string", enum: Object.keys(DOMAINS) },
@@ -43,11 +43,23 @@ export function problemWithReview({ covered, expected: found }, expected = []) {
     : problemWithFound(expected, found);
 }
 
-/** What was checked in the fix, what was not first: `{ name, how, why, open }`, `open` being its open findings. */
-export const coverage = ({ covered, findings } = {}) => Object.keys(HOW).flatMap((how) =>
-  Object.keys(DOMAINS).filter((domain) => covered?.[domain].how === how).map((domain) => ({
-    name: DOMAINS[domain], how: HOW[how], why: covered[domain].why,
+/** What the reviewer, who works before XWiki runs with the fix, can leave to the session that then tries it. */
+const LOOKED_AT = ["layout", "translations"];
+/**
+ * What was checked in the fix, what was not first: `{ name, how, why, open }`, `open` being its open findings. `tried`
+ * is what was then tried in XWiki, if it was.
+ */
+export function coverage({ covered, findings } = {}, tried = undefined) {
+  const howOf = (domain) => {
+    const how = covered?.[domain].how;
+    return how === "notChecked" && tried?.checks?.length > 0 && LOOKED_AT.includes(domain) ? "tried" : how;
+  };
+  const all = Object.keys(DOMAINS);
+  return Object.keys(HOW).flatMap((how) => all.filter((domain) => howOf(domain) === how).map((domain) => ({
+    name: DOMAINS[domain], how: HOW[how],
+    why: how === "tried" ? `The reviewer could not: ${covered[domain].why}` : covered[domain].why,
     open: openFindings(findings).filter((finding) => finding.domain === domain).length })));
+}
 
 /**
  * Adds an answer to the `findings` of the run, which keep their number for good. A finding is `open` until a later
@@ -74,15 +86,15 @@ export const findingsText = (findings) => findings.map((finding) =>
   [describeFinding(finding), `${oneLine(finding.path)}:${finding.line}`, plain(finding.detail),
     finding.why && `Why it is still open: ${oneLine(finding.why)}`].filter(Boolean).join("\n")).join("\n\n");
 
-/** What the page of the fix says about its review, as `[title, text]` pairs. */
-export function reviewerDetails(reviewer) {
+/** What the page of the fix says about its review, as `[title, text]` pairs, `tried` being as for coverage(). */
+export function reviewerDetails(reviewer, tried) {
   if (!reviewer?.proof) return [];
   const { findings, proof } = reviewer;
   const closed = findings.filter(({ state }) => state !== "open");
   const existing = findings.filter(({ severity, state }) => severity === "existing" && state === "open");
   return [
     ["Review: does the test show the reported bug?", `${proof.matches ? "Yes" : "No"}. ${proof.why}`],
-    ...reviewer.covered ? [["Review: what was checked", coverage(reviewer).map(({ name, how, why }) =>
+    ...reviewer.covered ? [["Review: what was checked", coverage(reviewer, tried).map(({ name, how, why }) =>
       `${name}: ${how}. ${why}`).join("\n")]] : [],
     ["Review: open findings", findingsText(openFindings(findings)) || "None."],
     ...closed.length > 0 ? [["Review: closed findings", closed.map((finding) =>
