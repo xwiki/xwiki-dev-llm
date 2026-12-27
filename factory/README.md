@@ -90,6 +90,8 @@ In the same sandbox, once the pictures look right, or at once for a fix that cha
 
 **Try it yourself** opens these two XWikis in your browser, without the fix and with it, already logged in as `Admin`. No session works in them, so they cost no tokens. They start in a minute or two from what was built for the screenshots, which the factory keeps with the issue until it ends; otherwise it builds them again. Only this machine can reach them, one issue has them at a time, and they close after an hour or when the factory stops; what you did in them is then lost.
 
+Last, a session **checks what you read first**. The author of the fix wrote it before the reviews and the trials, so it can say more than what was seen. This session compares each sentence with the code and with all that was found since, corrects it, and warns you of what could change your decision: a part of the issue that is still wrong, a question that nobody answered in it, or what nobody checked. *Summary* on the page shows what it corrected, and why. It costs less than a dollar, and is set by `sum` in `config.json`.
+
 Without a picture, for example because the build failed, the page says why and the fix gets your full review. Publishing adds the screenshots to the pull request, which needs `gh` 2.99 or later, and to the issue in JIRA, which needs `JIRA_API_TOKEN`. They are taken again when a correction changes more than tests, but the pull request and the issue keep the first ones.
 
 The folder `review` of the run then holds the whole code with the fix applied, uncommitted. Read it with any tool you like, or from the factory's page:
@@ -261,6 +263,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/isolation.mjs` | The isolation check |
 | `lib/issue-run.mjs` | A run: its stages in order, and what the operator is asked |
 | `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
+| `lib/sum.mjs`, `stages/sum.md` | What you read first about a fix, corrected once everything was checked |
 | `lib/one-decision.mjs` | When a fix is usual enough for a single decision |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |

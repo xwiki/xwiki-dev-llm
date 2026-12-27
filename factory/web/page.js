@@ -15,7 +15,8 @@ await loadTrackers();
 {
   const $ = (id) => document.getElementById(id);
   const NAMES = { triage: "Triage", reproduce: "Reproduce", plan: "Plan", fix: "Fix and checks",
-    review: "Second opinion", uses: "Other uses", show: "In XWiki", decision: "Your review", publish: "Publish",
+    review: "Second opinion", uses: "Other uses", show: "In XWiki", sum: "Summary",
+    decision: "Your review", publish: "Publish",
     respond: "Pull request",
     after: "After the merge" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
@@ -100,19 +101,21 @@ await loadTrackers();
   function tries() {
     const { tried: test } = state.shown ?? {};
     if (!test || test.failed) return undefined;
-    const row = ({ what, before, after, change, result }) => el("tr", [
-      el("td", result === "right" ? "✓ Right" : "✕ Wrong", result), el("td", what),
-      ...after === undefined ? [] : [el("td", change === "none" ? "The same" : before), el("td", after)]]);
     const heads = test.checks.some(({ after }) => after !== undefined)
       && el("tr", ["", "", `Without the ${thing()}`, `With the ${thing()}`].map((text) => el("th", text)));
     const bad = test.checks.filter(({ result }) => result !== "right");
+    const isOld = bad.length > 0 && test.wrong.length >= bad.length && test.wrong.every(({ cause }) =>
+      cause === "before");
+    const row = ({ what, before, after, change, result }) => el("tr", [
+      result === "right" ? el("td", "✓ Right", "right") : el("td", isOld ? "Older problem" : "✕ Wrong",
+        isOld ? "" : "wrong"), el("td", what),
+      ...after === undefined ? [] : [el("td", change === "none" ? "The same" : before), el("td", after)]]);
     const good = test.checks.filter(({ result }) => result === "right");
-    const old = test.wrong.length >= bad.length && test.wrong.every(({ cause }) => cause === "before");
     const caused = test.wrong.some(({ cause }) => cause === "fix");
     let result = "all right";
     if (caused) result = "something is wrong because of the fix";
-    else if (bad.length > 0) result = old ? "nothing wrong because of the fix" : `${bad.length} wrong`;
-    const mark = caused || (bad.length > 0 && !old) ? "" : "✓ ";
+    else if (bad.length > 0) result = isOld ? "nothing wrong because of the fix" : `${bad.length} wrong`;
+    const mark = caused || (bad.length > 0 && !isOld) ? "" : "✓ ";
     const because = (wanted, says) => test.wrong.filter(({ cause }) => cause === wanted)
       .map(({ title, what, steps, picture: file }) => {
         const node = el("details", [el("summary", `${says}: ${title}`), el("p", what), el("p", "To see it:"),
@@ -472,11 +475,14 @@ await loadTrackers();
       return el("tr", [title, el("td", how, how === "Not checked" ? "wrong" : ""),
         el("td", `${why}${open > 0 ? ` (${open} finding${open > 1 ? "s" : ""} still open)` : ""}`)]);
     };
-    const skipped = state.covered.filter(({ how }) => how === "Not checked").map(({ name }) => name);
+    const about = state.covered.filter(({ how }) => how !== "Not concerned");
+    const others = state.covered.filter(({ how }) => how === "Not concerned").map(({ name }) => name);
+    const skipped = about.filter(({ how }) => how === "Not checked").map(({ name }) => name);
     const missing = skipped.length > 0 ? `, but not: ${skipped.join(", ")}` : "";
-    return state.covered.length > 0 && folded(
-      `${missing ? "" : "✓ "}${count(state.covered.length - skipped.length, "point")} reviewed${missing}`,
-      el("div", [el("table", state.covered.map(row))], "picture"));
+    return about.length > 0 && folded(
+      `${missing ? "" : "✓ "}${count(about.length - skipped.length, "point")} reviewed${missing}`,
+      el("div", [el("table", about.map(row))], "picture"),
+      others.length > 0 && el("p", `The change cannot affect: ${others.join(", ")}.`));
   }
 
   /** What else uses what the change touches, and how each was checked. */
@@ -757,8 +763,13 @@ await loadTrackers();
       ...tried(),
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
+    sum: ({ answer, failed } = {}) => (answer || failed) && [el("h2", "What you read first, checked"),
+      failed && el("p", `It could not be checked, so it is what the author of the ${thing()} wrote. ${failed}`),
+      answer && el("p", answer.effect), ...answer?.corrected.length > 0 ? part("Corrected",
+        ...answer.corrected.map(({ said, why }) => more(said, why))) : []],
     decision: () => {
-      const { answer, checked } = state.results.fix ?? {};
+      const { checked } = state.results.fix ?? {};
+      const answer = state.told;
       const { texts } = state.question ?? {};
       const once = state.look?.length === 0;
       const { title, tone } = warningAs(state.look);
@@ -775,6 +786,7 @@ await loadTrackers();
           : [],
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)], ...cases(),
         answer.watchOut.length > 0 && el("div", [el("b", title), list(answer.watchOut)], tone),
+        answer.notChecked.length > 0 && el("div", [el("b", "Nobody checked"), list(answer.notChecked)], "known"),
         ...evidence(checked, asSeen), ...sites(),
         ...part("The change", el("p", answer.change), toRead, diff("fix.patch", toRead),
           el("div", [], "actions beside")),
@@ -960,10 +972,10 @@ await loadTrackers();
     }
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
-      after, talk, triageTalk, uses } = state;
+      after, talk, triageTalk, uses, told } = state;
     const asked = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      corrected, after, talk, triageTalk, uses]);
+      corrected, after, talk, triageTalk, uses, told]);
     // They open while the operator reads or writes: only their own part is drawn again.
     if (key === drawn) return drawSites();
     drawn = key;

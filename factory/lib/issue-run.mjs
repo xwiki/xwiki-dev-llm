@@ -73,6 +73,7 @@ import {
 } from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
+import { SUM_ANSWER, problemWithSum, sumFacts, sumPrompt, toldOf } from "./sum.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import {
@@ -924,7 +925,7 @@ async function showFix(term, record, { answer, checked }) {
     watchOut: [
       ...[...looks.wrong, ...titles("fix")].map((text) => `In XWiki: ${text}`),
       ...reviewer?.proof.matches === false ? [`The reviewer doubts the proof of the bug: ${reviewer.proof.why}`] : [],
-      ...answer.watchOut,
+      ...answer.watchOut, ...(answer.notChecked ?? []).map((text) => `Not checked: ${text}`),
       ...[...looks.old, ...titles("before")].map((text) => `In XWiki, without the fix too: ${text}`),
     ],
   };
@@ -964,7 +965,7 @@ async function showFix(term, record, { answer, checked }) {
 }
 
 /** The stages that build nothing. */
-const READERS = ["triage", "publish", "close"];
+const READERS = ["triage", "sum", "publish", "close"];
 
 /** Has the stage run to its end? Resolves to false when it stopped or waits for the operator. */
 async function finishStage({ term, record, config, id, label, run: stage }, outside) {
@@ -1463,6 +1464,46 @@ async function takeShots({ term, record, config }, outside) {
     run: (given, world) => show({ ...given, of, visible }, world) }, outside);
 }
 
+/**
+ * Has a session correct what the operator reads first, now that everything was checked. It is cheap, and what goes
+ * wrong here stops nothing: they then read what the author of the fix wrote. Resolves to false when they stopped it.
+ */
+async function sumUp({ term, record, config }, outside) {
+  const { data } = record;
+  if (!config.stages.sum) return true;
+  const { checks } = data.stages.fix.result.checked;
+  const facts = sumFacts(data, { issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")),
+    checks: [...checks, ...checksOfUses(data)] });
+  const patch = await readFile(record.path("fix.patch"));
+  const of = hash(JSON.stringify(facts) + patch);
+  if (data.stages.sum?.result?.of === of) return true;
+  delete data.stages.sum?.result;
+  const run = async () => {
+    try {
+      const folder = record.path("checkout");
+      const url = await outside.checkout(data.repository, folder);
+      const name = `factory-${data.key.toLowerCase()}-sum`;
+      const { stopped, answer } = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
+        await outside.sendPatch(name, patch);
+        return stageSession({ term, record, config, id: "sum", label: "Summary", name, prompt: await sumPrompt(facts),
+          schema: SUM_ANSWER, tools: READ_TOOLS, check: (given) => {
+            const problem = problemWithSum(given);
+            return problem && { problem };
+          } }, outside);
+      }, outside);
+      return stopped ? { of, failed: oneLine(stopped, 500) } : { of, answer };
+    } catch (error) {
+      return { of, failed: oneLine(error.message, 500) };
+    }
+  };
+  const done = await finishStage({ term, record, config, id: "sum", label: "Summary", run },
+    { ...outside, mayWork: async () => true });
+  // A site that it was refused is not worth a question.
+  data.pending = [];
+  await record.save();
+  return done;
+}
+
 /** The session that writes the texts of the commit and of the pull request, with the fix at hand. */
 async function compose({ term, record, config }, outside) {
   const { data } = record;
@@ -1470,7 +1511,10 @@ async function compose({ term, record, config }, outside) {
   const folder = record.path("checkout");
   const source = await outside.checkout(record.data.repository, folder);
   const patch = await readFile(record.path("fix.patch"));
-  const { fix: { result: { answer, checked } }, reproduce } = data.stages;
+  const { fix: { result: { checked } }, reproduce } = data.stages;
+  const { effect, change } = toldOf(data);
+  // This is public: what the operator is warned of since is for them alone.
+  const answer = { ...data.stages.fix.result.answer, effect, change };
   const log = await authorLog(record);
   const changes = await outside.readChanges(folder, "HEAD", patch);
   const url = data.publish?.url;
@@ -1736,6 +1780,7 @@ async function repair({ term, record, config }, outside) {
       if (verdict === "ready") verdict = await showAlone({ term, record, config }, outside);
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;
+      if (!await sumUp({ term, record, config }, outside)) return 3;
     }
     if (data.review?.approved && isPublished(data)) {
       if (data.respond?.replies?.length > 0) {
@@ -1753,7 +1798,7 @@ async function repair({ term, record, config }, outside) {
       await record.save();
       const texts = data.look?.length === 0;
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
-      await showFix(term, record, data.stages.fix.result);
+      await showFix(term, record, { ...data.stages.fix.result, answer: toldOf(data) });
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
         discuss: (said) => discuss({ term, record, config }, said, outside),
         create: () => createProposed({ term, record, config }, outside) }, outside);

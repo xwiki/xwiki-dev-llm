@@ -111,7 +111,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  noBrowser = false, page = false, used = [] } = {}) {
+  noBrowser = false, page = false, used = [], sums } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -136,6 +136,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2, rounds: 2 },
         ...(follows.length > 0 || picked.length > 0)
           && { follow: { model: "m", budgetUsd: 5, minutes: 60, attempts: 2 } },
+        ...sums && { sum: { model: "m", budgetUsd: 1, minutes: 10, attempts: 2 } },
         ...used.length > 0 && { uses: { most: 4, rounds: 2 } },
         ...tries && { try: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2 } },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
@@ -181,7 +182,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       [...NEW_TEST, change(`${patch}` === "a build script" ? "a/src/node/build.txt" : "a/src/main/java/A.java", "M",
         { id: code(`${patch}`) })],
     sendPatch: async (name, patch) => {
-      assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|publish|respond|follow)$/);
+      assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|sum|publish|respond|follow)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
     },
     makeCommit: async ({ message, parent }) => {
@@ -396,6 +397,13 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
           needsAccess: [], commit: [`${KEY}: A bug`, "(cherry picked from commit m1)",
             "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n"),
           ...follows.shift() } };
+      }
+      if (name.endsWith("-sum")) {
+        seen.sums = [...seen.sums ?? [], options.prompt];
+        const next = sums.shift();
+        if (next instanceof Error) throw next;
+        return { id: "u", status: "done", costUsd: 0, log: "",
+          answer: { effect: "Seen", change: "C", watchOut: [], notChecked: [], corrected: [], ...next } };
       }
       if (name.endsWith("-publish")) {
         seen.composed.push(options.prompt);
@@ -725,6 +733,31 @@ test("the reviewer names tests that exist", async () => {
     unnamed: [undefined, "There is no such test."] });
   assert.match(seen.critiques[1].prompt, /In `uses`: There is no such test\./);
   assert.equal(seen.used, undefined);
+});
+
+test("what the operator reads first is corrected once all was checked, and once for the same facts", async () => {
+  const told = { effect: "The button is gone, but not in the print view.",
+    watchOut: ["The reporter waits for an answer."], notChecked: ["No screen reader was used."] };
+  const { seen } = await looked(["one", "two"], [{}, {}], { sums: [{}, { effect: " " }, told],
+    reviews: ["s", "More", "q"], critiques: [{ uses: [USE] }, { uses: [USE] }], used: [PASSES, PASSES] });
+  assert.equal(seen.sums.length, 3);
+  assert.match(seen.sums[1], /"checks": \[[^\]]*NestedCommentIT/);
+  assert.match(seen.sums[2], /cannot be empty/);
+  // The pull request is public: it gets what is corrected, but not what only the operator is warned of.
+  assert.match(seen.composed.at(-1), /not in the print view/);
+  assert.doesNotMatch(seen.composed.at(-1), /reporter waits|screen reader/);
+  const words = seen.said.join("\n");
+  for (const text of [told.effect, ...told.watchOut, "Not checked: No screen reader was used."]) {
+    assert.ok(words.includes(text), text);
+  }
+  const again = await started({ ...ONCE, sums: [], used: [PASSES], reviews: ["q"] });
+  assert.equal(again.seen.sums, undefined);
+});
+
+test("a summary that cannot be made stops nothing: the operator reads what the author wrote", async () => {
+  const { seen } = await looked(["one"], [{}], { sums: [new Error("No network")] });
+  assert.match(saved().stages.sum.result.failed, /No network/);
+  assert.match(seen.said.join("\n"), new RegExp(saved().stages.fix.result.answer.effect));
 });
 
 test("what changes for users and that nobody asked for needs a full review", async () => {

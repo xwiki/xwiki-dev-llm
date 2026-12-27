@@ -253,6 +253,16 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(await texts(".cases code"), ["a.js.js", "a.js"]);
   });
 
+  test("what was corrected is read first, and what nobody checked is told", async (t) => {
+    const { record, term, there, texts } = await open(t);
+    record.data.stages.sum = { result: { answer: { effect: "The button is gone, but not in the print view.",
+      change: "C", watchOut: ["The reporter waits for an answer."], notChecked: ["No screen reader was used."], corrected: [] } } };
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".decide button");
+    assert.deepEqual(await texts(".lead"), ["The button is gone, but not in the print view."]);
+    assert.deepEqual(await texts(".known li"), ["The reporter waits for an answer.", "No screen reader was used."]);
+  });
+
   test("once nothing is asked, the page leads to what else waits, the quickest first", async (t) => {
     const { pages, term, there, texts, click } = await open(t);
     for (const [key, lines] of [["BLOG-2", 30], ["BLOG-3", 5]]) {
