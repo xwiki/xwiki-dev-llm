@@ -917,7 +917,8 @@ async function showFix(term, record, { answer, checked }) {
   const titles = (origin) => (tried?.wrong ?? []).filter(({ cause }) => cause === origin).map(({ title }) => title);
   const screen = {
     picture: answer.picture,
-    fields: [["Background", answer.background], ["Change", answer.change], ["Effect", answer.effect],
+    fields: [["Background", answer.background], ["Change", answer.change], ["Elsewhere", answer.alike],
+      ["Effect", answer.effect],
       ["Checked", checked.checks.join(" ")],
       ["Screenshots", failed ? `None could be taken: ${failed}` : nothing && `None: ${nothing}`],
       ["Tried by hand", tried?.failed ? `It could not be done: ${tried.failed}`

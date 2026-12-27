@@ -16,7 +16,7 @@ In this order:
 
 Each finding is one of:
 
-- `important`: a wrong result, a security or compatibility problem, a case of the issue left broken, or a test that is missing, checks nothing, or is of the wrong kind. It must not merge like this. Give in `detail` the inputs or state, and what goes wrong. Verify it in the code, or by running it, before you report it.
+- `important`: a wrong result, a security or compatibility problem, a case of the issue left broken, or a test that is missing, checks nothing, or is of the wrong kind. It must not merge like this. Give in `detail` the inputs or state, and what goes wrong, or for a fix that is too complex, the simpler one. Verify it in the code, or by running it, before you report it.
 - `nit`: a small improvement. The author gets it too, before the operator sees the fix: report only what is worth a change.
 - `existing`: a defect that was there before this change. It becomes an issue of its own.
 

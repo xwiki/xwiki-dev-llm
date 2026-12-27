@@ -13,7 +13,8 @@ Check each sentence of `written` against the code, the tests and what was `tried
 Your answer:
 
 - `effect`: what users get, in one to three sentences of plain words. Start with what they could not do and now can. It is the first sentence of the page.
-- `change`: what the change does in the code, in one or two sentences. Then, in one more, where XWiki already does the same, with the issue that did it when the history says so: `git log` and the code beside the change tell it. When nothing does, say which simpler way was left out, and why, if someone would ask. It answers "is this not too complex?", which is asked before most merges.
+- `change`: what the change does in the code, in one or two sentences.
+- `alike`: in one or two sentences, where XWiki already does the same, with the issue that did it when the history says so: `git log` and the code beside the change tell it. Then which simpler way was left out, and why, if someone would ask. It answers "is this not too complex?", which is asked before most merges. Empty when there is nothing to say of either.
 - `watchOut`: what the person must know before they decide, three at most, what could change the decision first. One sentence each, two when it needs its consequence. Say what is so, and what it means for the merge, such as "It can go in another issue". Empty when nothing could change it: a list that always has three items is not read.
 - `notChecked`: what a careful maintainer would expect to have been checked, and was not, three at most, each with why it matters. Leave out what cannot matter here. Empty is a normal answer.
 - `corrected`: for each sentence that you changed because it was wrong, or too wide, what it `said` and `why` it is not so, with your evidence. Not what you only shortened.

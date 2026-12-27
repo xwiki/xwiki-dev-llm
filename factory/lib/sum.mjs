@@ -8,7 +8,7 @@ import { asData, stageRules } from "./writing.mjs";
 const line = upTo(240);
 
 export const SUM_ANSWER = object({
-  effect: upTo(400), change: upTo(450), watchOut: list(line, 3), notChecked: list(line, 3),
+  effect: upTo(400), change: upTo(300), alike: upTo(400), watchOut: list(line, 3), notChecked: list(line, 3),
   corrected: list(object({ said: line, why: line }), 6),
 });
 
@@ -42,6 +42,6 @@ export const problemWithSum = ({ effect, change }) =>
 /** What is told of the fix of a run: what its author wrote, as corrected since. */
 export function toldOf({ stages }) {
   const { answer } = stages.fix.result;
-  const { effect, change, watchOut, notChecked = [] } = stages.sum?.result?.answer ?? answer;
-  return { ...answer, effect, change, watchOut, notChecked };
+  const { effect, change, alike, watchOut, notChecked = [] } = stages.sum?.result?.answer ?? answer;
+  return { ...answer, effect, change, alike, watchOut, notChecked };
 }
