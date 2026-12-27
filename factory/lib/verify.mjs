@@ -381,11 +381,15 @@ export const testModulesArgs = (modules, alone, knownRed = []) =>
   ["-Plegacy,docker,integration-tests", ...only(modules, alone), "-nsu", "-DskipTests",
     ...QUALITY.filter((check) => knownRed.includes(knownCheck(check))).map((check) => `-Dxwiki.${check}.skip=true`)];
 
-/** The quality check that stopped a build, and what it says: `{ check, text }`, or undefined when it is not one. */
+/**
+ * The quality check that stopped a build, and all that it says: `{ check, text }`, or undefined when it is not one.
+ * Only what changes from one build to the next is left out, as the text tells whether two builds fail in the same way.
+ */
 function redCheck({ code, output }) {
   const goal = code !== 0 && /^\[ERROR\] Failed to execute goal (\S+)/m.exec(output)?.[1];
   const check = goal && QUALITY.find((one) => goal.includes(`${one}-`));
-  return check && { check, text: errorsOf(output) };
+  return check && { check, text: output.slice(output.lastIndexOf("[INFO] --- ")).split("\n")
+    .filter((line) => !/^\[INFO\]|^\[WARNING\] Could not transfer /.test(line)).join("\n") };
 }
 
 /** What redCheck() says of these modules of functional tests in the sandbox `name`, without the change. */
