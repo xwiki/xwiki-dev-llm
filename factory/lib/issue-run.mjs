@@ -533,23 +533,22 @@ async function fix({ term, record, config }, outside) {
    * wrong, if anything: a problem for the session, or what stops the stage.
    */
   const proveAgain = async ({ base, patch, changes, guards, round }) => {
-    const files = proofIn(changes);
-    const own = files.map(({ path }) => path);
-    const tests = await outside.limitPatch(folder, base, patch, own);
+    let files = proofIn(changes);
+    let tests = await outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
     term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
       : "Fix: checking that the test of the bug still fails without the fix…");
+    const beside = browserTestsBeside(files, reproduced.tests);
+    const others = [...addedTests(changes, reproduced.tests), ...olderClasses(proven)];
     const prove = (sentPatch, sentFiles, logName) => proveRed({ term, record, config, folder, url, patch: sentPatch,
-      changes: sentFiles, logName, unfixed: true, tests: reproduced.tests, guards,
-      beside: browserTestsBeside(files, reproduced.tests),
-      others: [...addedTests(changes, reproduced.tests), ...olderClasses(proven)] }, outside);
+      changes: sentFiles, logName, unfixed: true, tests: reproduced.tests, guards, beside, others }, outside);
     let red = await prove(tests, files, `fix-red-${round}.log`);
     // Its class can now need another file of the tests, which cannot always be there without the fix.
-    const more = testFiles(changes).filter((path) => !own.includes(path));
-    if (red.problem && !red.passed && more.length > 0) {
-      const all = [...own, ...more];
-      const again = await prove(await outside.limitPatch(folder, base, patch, all),
-        changes.filter(({ path }) => all.includes(path)), `fix-red-${round}-all.log`);
-      if (!again.problem && !again.stop) red = again;
+    const all = changes.filter((one) => files.includes(one) || testFiles([one]).length > 0);
+    if (red.problem && !red.passed && all.length > files.length) {
+      const allTests = await outside.limitPatch(folder, base, patch, all.map(({ path }) => path));
+      const again = await prove(allTests, all, `fix-red-${round}-all.log`);
+      // The proof must build by itself: it is used again.
+      if (!again.problem && !again.stop) [red, files, tests] = [again, all, allTests];
     }
     const { problem, passed, stop } = red;
     if (stop) return { stop };

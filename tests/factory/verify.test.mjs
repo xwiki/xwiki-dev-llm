@@ -355,6 +355,8 @@ test("what fails in the modules that use the change is told, even in no report o
   assert.equal(judgeDependents(red, red).problem, undefined);
   assert.match(judgeDependents(red, fine).problem, /pass without your change, and fail with it:\nweb src/);
   assert.match((await build(RED_SCRIPT.replace(" FAIL ", " Error "))).fails, /There are test failures/);
+  assert.deepEqual((await build("[ERROR] Failed to execute goal org.a:b:1:compile (c) on project one: Compilation\n"
+    + "[ERROR] Failed to execute goal on project two: Could not resolve dependencies")).broken, ["one", "two"]);
   assert.match((await build("[INFO] --- surefire:3.7.0:test (a) @ web ---\n[ERROR] There was a timeout in the fork"))
     .fails, /timeout in the fork/);
 });

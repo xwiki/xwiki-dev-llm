@@ -414,7 +414,7 @@ export async function buildDependents(name, modules, runner = run) {
     red: [...red, ...scripts.map((one) => one.name).filter(isNamed)
       .map((one) => `${one.replaceAll(": ", " ")}: a JavaScript test`)],
     fails: code === 0 && !unclear ? undefined : errorsOf(output),
-    broken: [...output.matchAll(/^\[ERROR\] Failed to execute goal .* on project ([\w.-]+):/gm)]
+    broken: [...output.matchAll(/^\[ERROR\] Failed to execute goal (?:.* )?on project ([\w.-]+):/gm)]
       .map(([, module]) => module) };
 }
 

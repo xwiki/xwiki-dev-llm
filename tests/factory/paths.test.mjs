@@ -25,7 +25,8 @@ test("what runs in the browser is seen by users, its tests are not", () => {
   for (const path of [`${NODE}/Pages.vue`, `${NODE}/a.tsx`, `${NODE}/a.scss`, "ui/src/main/resources/A/B.xml"]) {
     assert.equal(isUi(path), true, path);
   }
-  for (const path of [`${NODE}/a.test.ts`, "a/src/main/java/A.java", "a/src/main/resources/META-INF/a.xml"]) {
+  for (const path of [`${NODE}/a.test.ts`, "a/src/main/java/A.java", "a/src/main/resources/META-INF/a.xml",
+    `${NODE}/../vite.config.ts`, `${NODE}/env.d.ts`]) {
     assert.equal(isUi(path), false, path);
   }
 });

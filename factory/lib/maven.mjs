@@ -6,14 +6,16 @@ import { filedFailures, reportFiles, titleMatches } from "./scripts.mjs";
 
 /** How long a build may take. It is stopped in the sandbox, where it would otherwise go on without anyone. */
 const BUILD_MINUTES = 30;
-/** What `timeout` returns when it stopped the command. */
-const CUT = 124;
+/** What `timeout` returns when it stopped the command, and when it had to kill it. */
+const CUT = [124, 137];
 /** What a command printed, with its end marked as errors when it was stopped after `minutes`. */
 export function cutOutput(code, printed, minutes) {
-  if (code !== CUT) return printed;
+  if (!CUT.includes(code)) return printed;
   const end = printed.trimEnd().split("\n").slice(-30).map((line) => `[ERROR] ${line}`).join("\n");
-  return `${printed}\n[ERROR] It did not end within ${minutes} minutes, so it was stopped. A test may wait for `
-    + `something that never comes. Its last lines:\n${end}\n`;
+  // One that used up the memory is killed the same way.
+  const why = code === CUT[0] ? `It did not end within ${minutes} minutes, so it was stopped`
+    : `It was killed: it did not end within ${minutes} minutes, or took all the memory`;
+  return `${printed}\n[ERROR] ${why}. A test may wait for something that never comes. Its last lines:\n${end}\n`;
 }
 
 /** A module's folder, which cannot be read as an option or as several modules. */

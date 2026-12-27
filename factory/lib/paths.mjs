@@ -15,4 +15,6 @@ export const isPom = (path) => /(^|\/)pom\.xml$/.test(path);
 export const isReleased = (path) => !isTest(path) && !isFunctional(path);
 /** What users see: wiki pages, templates, skin files and what runs in the browser. */
 const UI = /(^|\/)src\/main\/(resources|webapp|webjar|node)\/.*\.(xml|vm|html|css|less|scss|vue|[cm]?[jt]sx?)$/;
-export const isUi = (path) => UI.test(path) && !isScriptTest(path) && !/(^|\/)META-INF\//.test(path);
+/** How the packages are built, and the types of others. */
+const NOT_UI = /(^|\/)META-INF\/|\.config\.\w+$|\.d\.[cm]?ts$/;
+export const isUi = (path) => UI.test(path) && !isScriptTest(path) && !NOT_UI.test(path);
