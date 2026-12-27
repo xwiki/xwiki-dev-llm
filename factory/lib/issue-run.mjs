@@ -2242,10 +2242,16 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
     const mayWork = async (label) => {
       if (agreed) return true;
       term.say("The factory was started again while this issue was under way. It goes on where it was.");
-      const choice = await term.ask(`${key}: go on with ${label}?`,
+      const question = `${key}: go on with ${label}?`;
+      const choice = await term.ask(question,
         { g: "go on", a: "go on with all the issues that wait for this", q: "not now" },
-        { ready: careful.all.then(() => "g") });
+        { ready: careful.all });
       if (choice === "a") careful.goAll();
+      if (choice === undefined) {
+        // Their one answer is in the record of the issue where they gave it.
+        agree();
+        delete data.waiting[question];
+      }
       return choice !== "q";
     };
     const outside = { ...outer, mayWork };

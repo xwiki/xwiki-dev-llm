@@ -137,6 +137,8 @@ test("one answer lets all the runs that were kept go on, but for one that the op
   await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "queued,running,stopped");
   // Their files are not there, so both stop once they have had their turn.
   await board("BLOG-1 stopped, BLOG-2 stopped, BLOG-3 stopped");
+  assert.deepEqual(["BLOG-1", "BLOG-2", "BLOG-3"].map((key) => saved(key).answers?.map(({ answer }) => answer)),
+    [["go on with all the issues that wait for this"], undefined, ["not now"]]);
 });
 
 test("issues are started from the page, and work one after the other", async () => {
