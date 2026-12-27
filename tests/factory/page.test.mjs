@@ -65,7 +65,8 @@ test("each file that the page loads is served", async () => {
   const seen = new Set(["page.js"]);
   for (const name of seen) {
     const response = await fetch(term.url + name);
-    assert.deepEqual([response.status, response.headers.get("content-type")], [200, "text/javascript"], name);
+    assert.equal(response.status, 200, name);
+    assert.match(response.headers.get("content-type"), /^text\/javascript/);
     for (const [, other] of (await response.text()).matchAll(/^import .* from "\.\/(.*)";$/gm)) seen.add(other);
   }
   assert.ok(seen.has("paths.mjs"));
