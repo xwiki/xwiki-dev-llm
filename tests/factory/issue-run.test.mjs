@@ -523,6 +523,7 @@ const once = ({ triage = DONE, ...more } = {}) =>
 
 test("one decision takes a usual fix from the issue to its merge, and closes the issue", async () => {
   const { seen, go } = once({ triage: TO_CORRECT, closing: [OPEN], closes: [TO_FILL],
+    sums: [{ effect: "What users really get.", watchOut: ["Only for the operator."] }],
     pulls: [{ checks: [{ ...BUILT, state: "pending" }] }, { checks: [BUILT] }, { state: "merged" }] });
   assert.equal(await go(), 0);
   assert.deepEqual([seen.questions, seen.reviews], [[], ["BLOG-272: review the fix"]]);
@@ -531,6 +532,8 @@ test("one decision takes a usual fix from the issue to its merge, and closes the
   assert.deepEqual(seen.merged, [{ repository: "xwiki-contrib/application-blog", number: 1, commit: FIRST }]);
   // What the Triage corrects is written once the operator agreed, and the rest after the merge.
   assert.deepEqual(seen.corrected, ["affects", "link", "fix", "documentation", "releaseNotes", "resolution"]);
+  assert.match(seen.closes[0], /What users really get\./);
+  assert.doesNotMatch(seen.closes[0], /Only for the operator/);
   // What they agree to was in front of them.
   assert.ok(seen.said.some((line) => line?.startsWith("BLOG-272: A bug")));
   assert.equal(saved().answers.length, 1);

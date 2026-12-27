@@ -1996,13 +1996,13 @@ async function watch({ term, record, config }, outside) {
 /** The Close stage: a session that applies the rules of the knowledge base to facts read by a script. */
 async function closing({ term, record, config }, outside) {
   const { data } = record;
-  const { after, stages } = data;
+  const { after } = data;
   const folder = record.path("checkout");
   const url = await outside.checkout(data.repository, folder);
   const others = after.branches.flatMap(({ unreleased }) => unreleased);
   const { others: types, ...issue } = await outside.readClosing(data.key, others);
   const me = await outside.trackerUser(data.key);
-  const { change, effect, affects } = stages.fix.result.answer;
+  const { change, effect, affects } = toldOf(data);
   const prompt = await closePrompt({ key: data.key, title: data.title, issue: issue.now, operator: me,
     project: { versions: issue.versions.slice(-30), released: issue.released.slice(-30), components: issue.components },
     branches: after.branches.map(({ name, version, unreleased }) => ({ name,
