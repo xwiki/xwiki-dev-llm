@@ -92,8 +92,8 @@ await loadTrackers();
   const count = (number, name) => `${number} ${name}${number === 1 ? "" : "s"}`;
   /** Lines of evidence behind their summary: what is all right takes one line, and opens for who wants it. */
   const folded = (summary, ...content) => el("details", [el("summary", summary), ...content]);
-  /** The same line without the orange of what is to decide. */
-  const calm = (node) => Object.assign(node, { className: "plain" });
+  /** The same line without the orange of what is to decide; more() gives none for an empty text. */
+  const calm = (node) => node && Object.assign(node, { className: "plain" });
 
   /** What a session that has not seen the code tried in XWiki with the fix, as `{ wrong, summary, all }`. */
   function tries() {
