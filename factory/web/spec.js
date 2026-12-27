@@ -55,6 +55,10 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
   const list = (texts) => el("ul", texts.map((text) => el("li", render(text))));
   const addressOf = (of, at) => (name) => `spec-file?${new URLSearchParams({ of, at, name })}`;
 
+  /** The address of a file as it was last shown. */
+  const lastOf = (of, rounds) => (name) =>
+    addressOf(of, rounds.findLastIndex(({ files }) => files.includes(name)))(name);
+
   /** The questions of the last round, each with its options side by side. */
   function questions({ started, rounds }) {
     const at = rounds.length - 1;
@@ -71,8 +75,7 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
       const cards = question.options.map(({ name, text, file }, j) => {
         const title = el("label", [radios[j], el("b", name), j === 0 ? el("small", "Recommended") : ""]);
         title.htmlFor = radios[j].id;
-        const from = rounds.findLastIndex((round) => round.files.includes(file));
-        const shows = file ? figures([file], addressOf(started, from)) : [];
+        const shows = file ? figures([file], lastOf(started, rounds)) : [];
         const card = el("div", [title, ...shows, ...render(text)], "option");
         card.addEventListener("click", ({ target }) => {
           if (!target.closest("a, label")) radios[j].click();
@@ -121,6 +124,9 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
     const { key, started, rounds, unlinked = [] } = spec;
     const at = rounds.length - 1;
     const { answer, files } = rounds[at];
+    // The spec names what was drawn for it in any round.
+    const named = [...new Set(rounds.flatMap((round) => round.files))]
+      .filter((name) => files.includes(name) || answer.spec.includes(name));
     const issues = answer.issues.map((one, i) => issue(spec, at, one, i));
     const left = issues.filter(({ read }) => read);
     const file = el("a", "Download it");
@@ -129,7 +135,7 @@ export function drawSpecs(root, { projects, problem, tokens, specs }, { el, rend
     const [noteLabel, note] = field("textarea", `${started} ${at} note`, "Something to change or to ask", { rows: 3 });
     return [
       fold(`${started} ${at} spec`, "The spec", [...render(answer.spec), el("p", [file])], true),
-      el("div", figures(files, addressOf(started, at)), "drawings"),
+      el("div", figures(named, lastOf(started, rounds)), "drawings"),
       el("h3", `${plural(issues.length, "issue")} to make it`), ...issues.map(({ node }) => node),
       ...unlinked.map((text) => el("p", text)),
       tokens[key] && issues.length > 0 && el("p", `The factory cannot create them, as ${tokens[key]} is not set where `
