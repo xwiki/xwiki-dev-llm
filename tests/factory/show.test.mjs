@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   PICTURE, mayShow, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
 } from "../../factory/lib/show.mjs";
+import { run } from "../../factory/lib/sbx.mjs";
 import { TRY_ANSWER, problemWithTry } from "../../factory/lib/try.mjs";
 
 const HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
@@ -160,4 +161,37 @@ test("a step that fails says which one, and why", async () => {
   await assert.rejects(sites({ install: { code: 1, stderr: "ui.xar could not be installed\n" } }).start(),
     /Installing the extension without the fix failed\. ui\.xar could not be installed/);
   await assert.rejects(sites({ version: { stdout: "null object\n" } }).start(), /Not a version of XWiki/);
+});
+
+test("what was built takes the place of what XWiki installed, whatever the type of the extension", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-sites-"));
+  try {
+    const put = (path, text) => {
+      mkdirSync(dirname(join(home, path)), { recursive: true });
+      writeFileSync(join(home, path), text);
+    };
+    const read = (path) => readFileSync(join(home, path), "utf8");
+    const built = (name) => put(`built/after/org/${name}/1.0-SNAPSHOT/${name}-1.0-SNAPSHOT.jar`, "with the fix");
+    const installed = (name, type) =>
+      `show/after/data/extension/repository/org%3A${name}/1%2E0/org%3A${name}-1%2E0.${type}`;
+    put("env.sh", "");
+    for (const name of ["core", "editor", "other", "absent"]) built(name);
+    put("show/after/webapps/xwiki/WEB-INF/lib/core-1.0.jar", "old");
+    for (const [name, type] of [["editor", "webjar"], ["editor", "xed"], ["other", "jar"]]) {
+      put(installed(name, type), "old");
+    }
+    const replace = async () => run("bash", ["-s", "replace", "after"], { env: { HOME: home },
+      input: readFileSync(new URL("../../factory/show/sites.sh", import.meta.url)) });
+    const { code, stdout } = await replace();
+    assert.deepEqual([code, stdout.toString()], [0, "3\n"]);
+    assert.deepEqual(["show/after/webapps/xwiki/WEB-INF/lib/core-1.0.jar", installed("editor", "webjar"),
+      installed("editor", "xed"), installed("other", "jar")].map(read),
+    ["with the fix", "with the fix", "old", "with the fix"]);
+    // One that is there and stays as it was would show an XWiki without the fix.
+    rmSync(join(home, installed("editor", "webjar")));
+    const missing = await replace();
+    assert.deepEqual([missing.code, missing.stderr], [1, "XWiki has editor, whose file was not found\n"]);
+  } finally {
+    rmSync(home, { recursive: true });
+  }
 });

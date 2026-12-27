@@ -53,12 +53,20 @@ case "$1" in
     do
       artifact="$(basename "$(dirname "$(dirname "$file")")")"
       # Those of the user interface are extensions, whose names are encoded.
-      for old in "$web/WEB-INF/lib/$artifact"-[0-9]*.jar "$HOME/show/$2/data/extension/repository/"*"%3A$artifact"/*/*.jar
-      do
+      installed="$HOME/show/$2/data/extension/repository"
+      placed=0
+      for old in "$web/WEB-INF/lib/$artifact"-[0-9]*.jar "$installed/"*"%3A$artifact"/*/*; do
+        # The descriptor of the extension is beside its file, which ends with its type: a webjar is a `.webjar`.
+        case "$old" in *.xed) continue ;; esac
         [ -f "$old" ] || continue
         cp "$file" "$old"
-        count=$((count + 1))
+        placed=$((placed + 1))
       done
+      if [ "$placed" = 0 ] && [ -n "$(find "$installed" -maxdepth 1 -name "*%3A$artifact" 2>/dev/null)" ]; then
+        echo "XWiki has $artifact, whose file was not found" >&2
+        exit 1
+      fi
+      count=$((count + placed))
       # The templates and the skin were unpacked.
       case "$artifact" in
         xwiki-platform-web-templates) unzip -qo "$file" 'templates/*' -d "$web" ;;

@@ -1372,6 +1372,7 @@ async function takeShots({ term, record, config }, outside) {
   const visible = mayShow(changes, data.stages.fix.result.answer);
   if (!visible && !(config.stages.try && mayTry(changes))) {
     delete data.stages.show;
+    delete data.stages.try;
     await record.save();
     return true;
   }
