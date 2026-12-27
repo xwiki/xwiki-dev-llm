@@ -28,11 +28,15 @@ version="$1"
 port="${2:-8080}"
 site="http://localhost:$port/xwiki"
 folder="$HOME/xwikis/$version-$port"
-if curl -s -o /dev/null "$site/rest"; then echo "Something runs on port $port already" >&2; exit 1; fi
+# Jetty listens on the second one for what stops it.
+for one in "$port" "$((port + 100))"; do
+  if (: < "/dev/tcp/127.0.0.1/$one") 2>/dev/null; then echo "Something runs on port $one already" >&2; exit 1; fi
+done
 [ -d "$folder" ] || get "$version" "$folder"
 rm -f /var/tmp/xwiki-"$port".lck
 cd "$folder"
 nohup setsid bash start_xwiki.sh -p "$port" -sp "$((port + 100))" > "$folder.log" 2>&1 < /dev/null &
+started=$!
 for try in $(seq 180); do
   if curl -sf -o /dev/null "$site/rest"; then
     # The first page takes long to come.
@@ -40,6 +44,7 @@ for try in $(seq 180); do
     echo "XWiki $version runs at $site/ (user Admin, password admin). Its log: $folder.log"
     exit
   fi
+  kill -0 "$started" 2>/dev/null || break
   sleep 1
 done
 echo "XWiki did not start. Its log: $folder.log" >&2

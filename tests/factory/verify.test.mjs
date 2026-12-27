@@ -176,6 +176,9 @@ test("a red functional test is tried twice, and the second result is told apart"
   output = "log";
   assert.match((await play(green)).checks[1], /^Not run, as they fail in a sandbox .*: a\.HTTPTest#proxy\.$/);
   leftOut = "";
+  output = "Unmeasured: Link Checker\n[WARNING] Rule violated for bundle Link Checker: 0.6, not 0.7\n";
+  assert.match((await play(green)).checks[1], /^Coverage not checked, .*: Link Checker\.$/);
+  output = "log";
   const bad = await play(red, red);
   assert.deepEqual([bad.problem, bad.builds.length], [undefined, 3]);
   assert.match(bad.red[0].problem, /twice\. Tests fail/);
