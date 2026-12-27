@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { differences, partAround, withoutMoves } from "../../factory/web/compare.js";
+import { differences, framesIn, partAround, withoutMoves } from "../../factory/web/compare.js";
 import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "../../factory/web/diff.js";
+import { isToDecide, warningAs } from "../../factory/web/tone.js";
 
 const isTest = (path) => path.includes("/src/test/");
 const file = (path, ...lines) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${
@@ -98,6 +99,25 @@ test("the part shown keeps what is beside while it can be read", () => {
     { x: 460, y: 260, width: 520, height: 100 });
   assert.deepEqual(partAround([{ x: 1900, y: 0, width: 100, height: 20 }], { width: 2000, height: 40 }),
     { x: 1100, y: 0, width: 900, height: 40 });
+});
+
+test("nothing is framed when the frames would cover most of the part shown", () => {
+  const part = { x: 0, y: 100, width: 400, height: 200 };
+  const half = { x: 0, y: 100, width: 200, height: 200 };
+  const small = { x: 300, y: 120, width: 8, height: 8 };
+  assert.deepEqual(framesIn([[], [half]], part), [[], [half]]);
+  // Framed in only one of them, the small one would look like the whole change.
+  assert.deepEqual(framesIn([[small], [half, small]], part), [[], []]);
+  assert.deepEqual(framesIn([Array(12).fill(small), []], part), [Array(12).fill(small), []]);
+  assert.deepEqual(framesIn([Array(13).fill(small), []], part), [[], []]);
+});
+
+test("orange is only for what the operator has to decide", () => {
+  assert.deepEqual(warningAs([]), { title: "Good to know", tone: "known" });
+  assert.deepEqual(warningAs(["It is a high-risk change."]), { title: "Watch out", tone: "careful" });
+  // A run of an earlier version does not say.
+  assert.deepEqual(warningAs(undefined), { title: "Watch out", tone: "careful" });
+  assert.deepEqual(["important", "nit"].map((severity) => isToDecide({ severity })), [true, false]);
 });
 
 const LICENSE = readFileSync(new URL("license.txt", import.meta.url), "utf8").trimEnd().split("\n");
