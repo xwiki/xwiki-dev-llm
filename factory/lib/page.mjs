@@ -117,7 +117,8 @@ export function summary(data, { question, ended, phase, offer, put }) {
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
   const ready = status === "waiting" && at?.id === "decision";
-  return { key, title, costUsd, ...ready && { glance: glance(data) }, operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
+  return { key, title, costUsd, ...ready && { glance: glance(data) },
+    operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
     column: COLUMNS[at?.id] ?? "pull", status, text,
     reason, closed: outcome?.closed, unseen: isUnseen(data),
