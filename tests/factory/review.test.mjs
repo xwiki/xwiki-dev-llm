@@ -119,8 +119,13 @@ test("JavaScript tests that are only added are told from a change that can reach
   assert.equal(await grows(file(...group("A", ...setUp, ...one, "", ...two))), false);
   assert.equal(await grows(file('vi.mock("a");', ...group("A", ...one, "", ...two))), false);
   assert.equal(await grows(file(...group("A", ...one, "", ...two), ...group("B", '  vi.mock("a");', ...three))), false);
-  assert.equal(await grows(file(...group("A", ...one, "", ...two, "", ...three).map((line) =>
-    line.replace('it("three"', 'it.only("three"')))), false);
+  for (const alone of ["it.only", "it.concurrent.only", "fit"]) {
+    const only = three.map((line) => line.replace("it(", `${alone}(`));
+    assert.equal(await grows(file(...group("A", ...one, "", ...two, "", ...only))), false);
+    assert.equal(await grows(file(...group("A", ...one, "", ...two), "", ...group("B", ...only))), false, alone);
+  }
+  assert.equal(await grows(file(...group("A", ...one, "", ...two), "",
+    ...group("B", "  beforeAll(() => {", "    vi.useFakeTimers();", "  });", ...three))), false);
   // An older test that does more, that expects something else, or that is gone.
   assert.equal(await grows(file(...group("A", ...it("one", "expect(a()).toBe(1);", "a();"), "", ...two))), false);
   assert.equal(await grows(file(...group("A", ...it("one", "expect(a()).toBe(4);"), "", ...two))), false);

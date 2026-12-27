@@ -141,16 +141,17 @@ function onlyAdds(lines) {
     && before.every((method) => after.includes(method));
 }
 
-
 /** The start of a JavaScript test, or of a group of them. One that runs alone would stop the older ones. */
 const SCRIPT_TEST = /^( *)(?:describe|it|test)(?:\.each)?\(/;
 /** What counts for a whole JavaScript test file, wherever it is written. */
-const FOR_THE_FILE = /\b(?:vi|jest)\.(?:mock|doMock|hoisted)\(/;
+const FOR_THE_FILE = new RegExp([/\b(?:describe|it|test)\.(?:\w+\.)*only\b/, /\b(?:fit|fdescribe)\(/,
+  /\b(?:vi|jest)\.(?:mock|doMock|hoisted|useFakeTimers|setSystemTime|stubGlobal|stubEnv)\(/]
+  .map(({ source }) => source).join("|"));
 
 /**
  * Whether a diff with the whole file only adds JavaScript tests, imports and comments. Anything else that is new, such
  * as a `beforeEach` in an older group, or a mock, which counts for the whole file wherever it is, can change an older
- * test.
+ * test. Not seen: an import or a new group that changes a global object by itself.
  */
 function onlyAddsScriptTests(lines) {
   if (lines.some((line) => line.startsWith("-"))) return false;
