@@ -332,7 +332,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     review.comments = "";
     // The next fix may be sent back as often as the first one.
     if (data.reviewer) data.reviewer.rounds = 0;
-    delete data.seen;
+    delete data.pictured;
     await sendBack(record, patch, { ...sent, open: openFindings(data.reviewer?.findings) });
     return true;
   };

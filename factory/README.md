@@ -126,12 +126,12 @@ What to expect:
 
 - Issues on GitHub are not supported.
 - For an issue of OpenProject, set `OPENPROJECT_API_TOKEN` where you start the factory, as `JIRA_API_TOKEN` for the others. Where this page says JIRA, it is then OpenProject. It does not show the pull requests of an issue, so the factory adds the address of its own as a comment. Each change is tried in a form of OpenProject first, which saves nothing, and nobody gets a mail.
-- A build only downloads from `nexus.xwiki.org`, `nexus-snapshots.xwiki.org` and Maven Central. When the template of a repository cannot be made, the factory names any other site that was refused.
+- A build only downloads from `nexus.xwiki.org`, `nexus-snapshots.xwiki.org`, Maven Central and, for JavaScript packages, `registry.npmjs.org`, which it can only read. When the template of a repository cannot be made, the factory names any other site that was refused.
 - A test that fails in a sandbox without any change, for example because it needs the network, is left out of the builds of its repository, at most ten of them. A module that lacks coverage without them is not checked for it; the others are. The checks of each fix name both.
 - Commons and Rendering are a part of XWiki, so the screenshots and the manual test run on the last snapshot of XWiki, with the built jars in place of its own.
 - The main branch must build in a sandbox. When its functional tests do not pass there, only the fixes that need one are affected.
 - Platform is too big to be built whole for each check. The factory builds the modules that a fix changes, and takes the others from the last snapshots of ci.xwiki.org. Then it builds the modules that depend directly on these: the legacy ones first, then those whose code names a changed class, 15 at most. The checks of the fix say how many were left out, and CI builds them all. When a test fails there, the factory runs it without the fix too, and counts only what the fix broke. `large` in `config.json` lists such repositories, with the modules that their template is made from. *Look for problems* does not take them.
-- The builds of a large repository leave out the modules made with Node.js, as `registry.npmjs.org` is closed to them.
+- For the modules made with Node.js, the factory downloads the version that the build asks for from `nodejs.org`, on this machine, and checks it. Tests that drive a browser through Playwright use the Chromium of the sandbox, not the version that Playwright would download. A JavaScript test cannot be the one that proves a bug yet.
 
 ## After the merge
 

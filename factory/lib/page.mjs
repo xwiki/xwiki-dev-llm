@@ -66,7 +66,7 @@ export function steps(data, doing, asked) {
 }
 
 /** Whether a run ended and its operator did not look at it since. One of an older version does not say when it did. */
-const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && !data.seen;
+const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen !== true;
 
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
   show: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };

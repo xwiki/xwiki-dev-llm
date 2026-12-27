@@ -257,6 +257,10 @@ test("the board has what others may see, and nothing else", () => {
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5,
     reason: undefined, closed: undefined,
     unseen: false, endedAt: undefined });
+  // The rounds of its pictures, in the runs of before under the name of what tells that the operator saw its end.
+  const over = { ...data, outcome: { state: "refused" }, endedAt: "2026-12-25T10:00:00Z" };
+  assert.deepEqual([{ pictured: { rounds: 0 } }, { seen: { rounds: 0 } }, { seen: true }].map((one) =>
+    summary({ ...over, ...one }, { phase }).unseen), [true, true, false]);
   const outcome = { state: "refused", reason: "Already fixed by BLOG-2.", closed: "Solved By" };
   const refused = summary({ ...data, outcome }, { phase });
   assert.deepEqual([refused.status, refused.text, refused.reason, refused.closed],

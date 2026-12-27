@@ -41,6 +41,8 @@ case "$1" in
 
   build)
     cd "$2"
+    # The JavaScript packages that these modules are built from.
+    [ -z "${5:-}" ] || mvn clean package -B -ntp -Plegacy -DskipTests -Dxwiki.enforcer.skip=true -pl "$5"
     mvn clean install -B -ntp -Plegacy -DskipTests -Dxwiki.checkstyle.skip=true -Dxwiki.revapi.skip=true \
       ${4:+-pl "$4"}
     mkdir -p "$HOME/built/$3"
