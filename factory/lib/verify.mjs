@@ -388,7 +388,7 @@ export async function redWithout(name, { red, alone, say }, runner = run) {
   for (const { module, select } of red) {
     const result = await withDownloads({ name, say, build: async () => {
       const args = functionalTestArgs({ module, select }, { alone });
-      const built = await maven(name, CHECKOUT, args, "failsafe", runner, module);
+      const built = await maven(name, CHECKOUT, args, "failsafe", runner);
       log += `\n===== mvn ${args.join(" ")} =====\n\n${built.output}`;
       return built;
     } }, runner);
@@ -449,8 +449,8 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   const notRun = [];
   const unsure = [];
   let log = "";
-  const build = async (args, reports, module) => {
-    const result = await maven(name, CHECKOUT, args, reports, runner, module);
+  const build = async (args, reports) => {
+    const result = await maven(name, CHECKOUT, args, reports, runner);
     log += `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`;
     return result;
   };
@@ -502,8 +502,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   for (const { module, select } of functionalTests) {
     say(`Verify: functional test ${select}…`);
     const args = functionalTestArgs({ module, select }, { alone });
-    // The reports of another functional test are still in its module, and say nothing about this one.
-    let result = await withDownloads({ name, build: () => build(args, "failsafe", module),
+    let result = await withDownloads({ name, build: () => build(args, "failsafe"),
       say: (text) => say(`Verify: ${text}`) }, runner);
     const proof = proofTests.filter((test) => inBrowser(test) && test.module === module
       && select.split(".").at(-1) === test.class.split(".").at(-1));
@@ -522,7 +521,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
     if (red && !/No tests were executed!/.test(result.output)) {
       say("Verify: it is red, trying once more…");
       tries += 1;
-      result = await build(args, "failsafe", module);
+      result = await build(args, "failsafe");
       red = problemWithBuild(result, proof);
     }
     if (red) {

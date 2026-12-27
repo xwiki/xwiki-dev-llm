@@ -82,26 +82,27 @@ export async function buildPackages(name, folder, first, runner) {
 
 /**
  * Runs `mvn clean install` with `args` in the folder `folder` of the sandbox. Resolves to its exit code, its output
- * and the results in the `reports` of `surefire` or `failsafe`, those of `module` alone when it is given. The
- * functional tests look for the modules under test in the local Maven repository, hence `install`. A sandbox has the
- * time zone of this machine, unlike the containers that these tests start, which some of them do not expect.
+ * and the results of its tests, from the `reports` of `surefire` or `failsafe`. The functional tests look for the
+ * modules under test in the local Maven repository, hence `install`. A sandbox has the time zone of this machine,
+ * unlike the containers that these tests start, which some of them do not expect.
  */
-export async function maven(name, folder, args, reports, runner, module) {
+export async function maven(name, folder, args, reports, runner) {
   const { code, stdout } = await execIn(name, `
     . "$HOME/env.sh"
     export TZ=UTC
     cd "$1"
-    shift
+    # Those of an earlier build are still in the modules that this one leaves alone.
+    find . -path "*/target/$2-reports/TEST-*.xml" -delete
+    shift 2
     if [ -s "$HOME/left-out" ]; then
       sed 's/^/Unmeasured: /' "$HOME/unmeasured" 2>/dev/null
       set -- "$@" -Djacoco.haltOnFailure=false
     fi
     exec mvn clean install -B -ntp "$@"`,
-  { args: [folder, ...args], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
+  { args: [folder, reports, ...args], timeout: 1_800_000, watch: watcher(mavenReader()) }, runner);
   const found = await execIn(name, `
     cd "$1"
-    find . -path "$3/target/$2-reports/TEST-*.xml" -exec cat {} +`,
-  { args: [folder, reports, module && module !== "." ? `./${module}` : module ?? "*"] }, runner);
+    find . -path "*/target/$2-reports/TEST-*.xml" -exec cat {} +`, { args: [folder, reports] }, runner);
   if (found.code !== 0) throw new Error(`The test reports could not be read: ${found.stderr.trim()}`);
   const printed = stdout.toString();
   return { code, output: printed + await readFiled(name, printed, runner),
