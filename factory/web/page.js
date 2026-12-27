@@ -2,7 +2,7 @@
 import { drawBoard, drawHistory, drawLearned, drawPast, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
-import { filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
+import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
 import { drawSpecs } from "./spec.js";
@@ -100,8 +100,11 @@ await loadTrackers();
   function tries() {
     const { tried: test } = state.shown ?? {};
     if (!test || test.failed) return undefined;
-    const row = ({ what, result }) => el("tr", [el("td", result === "right" ? "✓ Right" : "✕ Wrong", result),
-      el("td", what)]);
+    const row = ({ what, before, after, change, result }) => el("tr", [
+      el("td", result === "right" ? "✓ Right" : "✕ Wrong", result), el("td", what),
+      ...after === undefined ? [] : [el("td", change === "none" ? "The same" : before), el("td", after)]]);
+    const heads = test.checks.some(({ after }) => after !== undefined)
+      && el("tr", ["", "", `Without the ${thing()}`, `With the ${thing()}`].map((text) => el("th", text)));
     const bad = test.checks.filter(({ result }) => result !== "right");
     const good = test.checks.filter(({ result }) => result === "right");
     const old = test.wrong.length >= bad.length && test.wrong.every(({ cause }) => cause === "before");
@@ -122,7 +125,7 @@ await loadTrackers();
       test.notTried.length > 0 ? `, ${test.notTried.length} not tried` : ""}`,
       fix: because("fix", "Because of the fix"), before: because("before", "Without the fix too"),
       all: [el("p", "By a session that has not seen the code."),
-        el("div", [el("table", [...bad, ...good].map(row))], "picture"),
+        el("div", [el("table", [heads, ...[...bad, ...good].map(row)].filter(Boolean))], "picture"),
         ...test.notTried.length > 0 ? [el("p", "Not tried:"), list(test.notTried)] : []] };
   }
   function tried() {
@@ -131,6 +134,44 @@ await loadTrackers();
     if (test.failed) return part("Tried by hand in XWiki", el("p", `It could not be done. ${test.failed}`));
     const { fix, before, all } = tries();
     return part("Tried by hand in XWiki, by a session that has not seen the code", ...fix, ...before, ...all);
+  }
+  /** The `parts` of a text, `[text, changed]`, as nodes: what is between backticks is a name, which can have both. */
+  function inCode(parts) {
+    const nodes = [];
+    let name;
+    for (const [text, changed] of parts) {
+      for (const [i, piece] of text.split("`").entries()) {
+        if (i > 0) {
+          name = name ? undefined : el("code");
+          if (name) nodes.push(name);
+        }
+        const node = changed && piece ? el("mark", piece) : piece;
+        if (name) name.append(node);
+        else nodes.push(node);
+      }
+    }
+    return nodes;
+  }
+  /** What changes for users, case by case, what nobody asked for first; the rest is in what was tried. */
+  function cases() {
+    const changed = (state.shown?.tried?.checks ?? []).filter(({ change }) => ["asked", "other"].includes(change));
+    if (changed.length === 0) return [];
+    const isOther = ({ change }) => change === "other";
+    const shows = [...changed.filter(isOther), ...changed.filter((one) => !isOther(one))].slice(0, 5);
+    const head = ["Case", `Without the ${thing()}`, `With the ${thing()}`].map((text) => {
+      const cell = el("th", text);
+      cell.scope = "col";
+      return cell;
+    });
+    const row = (one) => {
+      const title = el("th", [el("p", one.what), isOther(one) && el("small", "Not asked for in the issue")]);
+      title.scope = "row";
+      const texts = changedWords(one.before, one.after) ?? [one.before, one.after].map((text) => [[text, false]]);
+      return el("tr", [title, ...texts.map((parts, i) => el("td", inCode(parts), i === 0 ? "del" : "add"))],
+        isOther(one) ? "other" : "");
+    };
+    return part("What changes for users", el("div", [el("table", [el("tr", head), ...shows.map(row)])],
+      "picture cases"));
   }
   /** The steps that users do to get to the `last` pictures: a click on one shows XWiki right after it. */
   function stepsTo({ title, steps, last }) {
@@ -732,7 +773,7 @@ await loadTrackers();
         el("p", answer.effect, "lead"), !asSeen && expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],
-        ...withPictures ? pictures().slice(1) : [picture(answer.picture)],
+        ...withPictures ? pictures().slice(1) : [picture(answer.picture)], ...cases(),
         answer.watchOut.length > 0 && el("div", [el("b", title), list(answer.watchOut)], tone),
         ...evidence(checked, asSeen), ...sites(),
         ...part("The change", el("p", answer.change), toRead, diff("fix.patch", toRead),

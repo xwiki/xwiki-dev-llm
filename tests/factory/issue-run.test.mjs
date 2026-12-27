@@ -83,7 +83,7 @@ const VIEW = { title: "The home page", look: "The button is gone.", before: "bef
 const SHOWN = "The button is gone. ![before](shots/before.png) ![after](shots/after.png)";
 const TRIED = { outcome: "done", problem: "", needsAccess: [], wrong: [], notTried: [],
   expected: [{ holds: true, how: "ran", why: "They are there." }],
-  checks: [{ what: "On the home page, the button is gone.", result: "right" }] };
+  checks: [{ what: "The home page", before: "A button.", after: "No button.", change: "asked", result: "right" }] };
 const VIEWED = { outcome: "done", problem: "", wrong: [], needsAccess: [], views: [VIEW] };
 
 let root;
@@ -665,7 +665,8 @@ test("what looks wrong because of the fix is corrected, with the pictures, befor
 });
 
 test("a session that has not seen the code tries the fix, and what it breaks is corrected", async () => {
-  const leak = { what: "The menu leaks a page.", result: "wrong" };
+  const leak = { what: "The menu", before: "It has my pages.", after: "It leaks a page.", change: "asked",
+    result: "wrong" };
   const { seen } = await looked(["one", "two"], [{}, {}], { publishes: ["p"], tries: [{ wrong: [LOST] },
     { checks: [...TRIED.checks, leak] }] });
   assert.doesNotMatch(seen.tries[0].prompt, /otherDefects|"change"|"sawWrong"/);
@@ -674,8 +675,8 @@ test("a session that has not seen the code tries the fix, and what it breaks is 
     [["shots", 2], ["tried", 1]]);
   assert.match(seen.tries[1].prompt, /"tried": \[[^]*"sawWrong": \[\s*"The filter is lost\.[^]*"authorSays"/);
   assert.deepEqual(saved().look, []);
-  assert.match(seen.said.join("\n"), /right: On the home page, the button is gone\./);
-  assert.match(seen.composed[0], /"triedByHand": \[\s*"On the home page, the button is gone\."\s*\]/);
+  assert.match(seen.said.join("\n"), /right: The home page: No button\. Without the fix: A button\./);
+  assert.match(seen.composed[0], /"triedByHand": \[\s*"The home page: No button\. Without the fix: A button\."\s*\]/);
 });
 
 const USE = { who: "Editing a comment", test: { module: "comment-test", select: "AllIT$NestedCommentIT" }, how: "read",
@@ -719,6 +720,12 @@ test("the reviewer names tests that exist", async () => {
   assert.equal(seen.used, undefined);
 });
 
+test("what changes for users and that nobody asked for needs a full review", async () => {
+  const [asked] = TRIED.checks;
+  await looked(["one"], [{}], { tries: [{ checks: [asked, { ...asked, what: "The print view", change: "other" }] }] });
+  assert.deepEqual(saved().look, ["It changes something that the issue does not ask for."]);
+});
+
 test("a fix that goes back for its pictures is not tried yet, and a test that fails stops nothing", async () => {
   const back = await looked(["one", "two"], [{ wrong: [CUT] }, {}], { tries: [new Error("No browser")] });
   assert.deepEqual([back.code, back.seen.tries.length, saved().stages.try.result.failed], [3, 1, "No browser"]);
@@ -738,7 +745,7 @@ test("a fix that no page shows is only tried by hand", async () => {
   const { seen } = await looked(["one", "two"], [], { ...given(), tries: [{ wrong: [LOST] }, {}] });
   assert.deepEqual([seen.shows.length, seen.tries.length, seen.sites], [0, 2, ["one", "two"]]);
   assert.match(seen.prompts.at(-1), /- The filter is lost\./);
-  assert.match(seen.said.join("\n"), /right: On the home page, the button is gone\./);
+  assert.match(seen.said.join("\n"), /right: The home page: No button\. Without the fix: A button\./);
   assert.deepEqual(saved().look, []);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   const broken = await looked(["one"], [], { ...given(), tries: [], broken: ["No XWiki"] });

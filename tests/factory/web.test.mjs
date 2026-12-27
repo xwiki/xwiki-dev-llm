@@ -233,6 +233,24 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal(await texts(".chips > .good > summary").then((all) => all.length), 1);
   });
 
+  test("what changes for users is shown case by case, what nobody asked for first", async (t) => {
+    const { term, record, there, texts } = await open(t);
+    const check = (what, change, before, after) => ({ what, change, before, after, result: "right" });
+    Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
+      try: { result: { of: "1", answer: { wrong: [], notTried: [], checks: [
+        check("An export", "asked", "The file is `a.js.js`", "The file is `a.js`"), check("The wiki", "none", "", "It works"),
+        check("A guest", "other", "No menu", "A button that prints the page")] } } } });
+    await record.save();
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".cases");
+    assert.deepEqual(await texts(".cases tr"), ["Case\tWithout the fix\tWith the fix",
+      "A guest\nNot asked for in the issue\tNo menu\tA button that prints the page",
+      "An export\tThe file is a.js.js\tThe file is a.js"]);
+    // Only what differs is marked, and a name keeps its look.
+    assert.deepEqual(await texts(".cases mark"), [".js"]);
+    assert.deepEqual(await texts(".cases code"), ["a.js.js", "a.js"]);
+  });
+
   test("after the merge, the page shows what the question is about", async (t) => {
     const { term, texts, until } = await open(t, { data: { review: { approved: { fix: "1" } },
       publish: { url: "https://github.com/x/y/pull/1", fix: "1", sent: "1", ended: "merged" },

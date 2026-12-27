@@ -189,6 +189,13 @@ progress { width: 100%; max-width: 480px; accent-color: var(--main); }
 figure { margin: 0; }
 figcaption { font-weight: 600; margin: 0 0 6px; }
 .shots img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.cases table { width: 100%; }
+.cases :is(th, td) { vertical-align: top; }
+.cases tr:not(:first-child) th { width: 26%; font-weight: 600; }
+.cases td { width: 37%; }
+.cases p { margin: 0; }
+.cases small { color: var(--warn); }
+.cases .other { outline: 2px solid var(--warn); outline-offset: -2px; }
 .lead { font-size: 18px; }
 .expected { list-style: none; padding: 0; margin: 16px 0; }
 .expected li { margin: 8px 0; }

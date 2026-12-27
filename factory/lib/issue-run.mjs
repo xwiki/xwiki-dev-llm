@@ -68,7 +68,9 @@ import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, allPicturesOf, keepBuilt, keepPictures, mayShow, mayTry, picturesOf,
   openSites, problemWithViews, sendPictures, showPrompt, shown, startSites, takePictures,
 } from "./show.mjs";
-import { TRY_ANSWER, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt } from "./try.mjs";
+import {
+  TRY_ANSWER, describeCheck, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt,
+} from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
@@ -949,7 +951,7 @@ async function showFix(term, record, { answer, checked }) {
   }
   if (tried?.checks) {
     term.say("\n  What was tried in XWiki");
-    for (const { what, result } of tried.checks) term.item(`${result}: ${what}`);
+    for (const one of tried.checks) term.item(`${one.result}: ${describeCheck(one)}`);
   }
   if (reviewer) {
     const open = openFindings(reviewer.findings);

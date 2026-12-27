@@ -12,7 +12,9 @@ export const TRY_ANSWER = object({
   problem: brief,
   expected: SEEN,
   checks: { type: "array", maxItems: 20, items: object({
-    what: { type: "string", maxLength: 250 }, result: { type: "string", enum: ["right", "wrong"] } }) },
+    what: { type: "string", maxLength: 120 }, before: { type: "string", maxLength: 160 },
+    after: { type: "string", maxLength: 160 }, change: { type: "string", enum: ["asked", "other", "none"] },
+    result: { type: "string", enum: ["right", "wrong"] } }) },
   wrong: { type: "array", maxItems: 5, items: object({
     cause: { type: "string", enum: ["fix", "before"] }, title: { type: "string", maxLength: 120 },
     what: brief, steps: { type: "string", maxLength: 800 },
@@ -45,6 +47,9 @@ export function problemWithTry(answer, pictures, expected = []) {
   if (answer.checks.length + expected.length === 0) return "`checks` does not say what you tried.";
   const unsaid = problemWithFound(expected, answer.expected);
   if (unsaid) return unsaid;
+  const same = answer.checks.find(({ change, before, after }) => change !== "none"
+    && (!before.trim() || !after.trim() || before.trim() === after.trim()));
+  if (same) return `\`before\` and \`after\` do not say what changes in this: ${oneLine(same.what)}`;
   const broken = answer.expected?.findIndex(({ holds, how }) => how !== "notChecked" && !holds) ?? -1;
   if (broken >= 0 && answer.wrong.length === 0) {
     return `\`wrong\` does not say what is wrong with this, which was expected: ${expected[broken]}`;
@@ -58,6 +63,16 @@ export function problemWithTry(answer, pictures, expected = []) {
   const vague = answer.wrong.find(({ steps }) => !steps.trim());
   return vague && `\`steps\` does not say how to see this: ${oneLine(vague.title)}`;
 }
+
+/** What was tried and seen, in one text. An older version of the factory kept it all in `what`. */
+export function describeCheck({ what, before, after, change }) {
+  if (after === undefined) return what;
+  const now = [what.replace(/[.:]?$/, ":"), after].join(" ").trim();
+  return change === "none" ? now : `${now} Without the fix: ${before}`;
+}
+
+/** What changes for users that the issue does not ask for, from what was `tried`. */
+export const notAsked = (tried) => tried?.checks?.filter(({ change }) => change === "other") ?? [];
 
 /** What is wrong, in one text that its author can act on. */
 export const describeWrong = ({ title, what, steps }) => `${title} ${what} To see it: ${steps}`;

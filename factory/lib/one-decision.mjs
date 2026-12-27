@@ -7,6 +7,7 @@ import { isHigh, isRisky } from "./plan.mjs";
 import { buildFiles } from "./review.mjs";
 import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
+import { notAsked } from "./try.mjs";
 import { usesOf } from "./uses.mjs";
 
 /** Whether the work can start without asking, from what the Triage says. */
@@ -71,6 +72,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
     [usesOf(data).some(({ tone }) => tone === "wrong"), "It breaks another feature."],
     [usesOf(data).some(({ tone }) => tone === "unknown"), "Something else that uses it could not be checked."],
+    [notAsked(show?.tried).length > 0, "It changes something that the issue does not ask for."],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
     [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
