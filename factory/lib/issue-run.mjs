@@ -1689,13 +1689,11 @@ async function repair({ term, record, config }, outside) {
     }
     let decision = "approved";
     if (!data.review?.approved) {
-      if (config.oneDecision) {
-        const changes = await outside.readChanges(record.path("checkout"), "HEAD",
-          await readFile(record.path("fix.patch")));
-        data.look = whyLook(config, data, changes);
-        data.lines = codeSize(changes);
-        await record.save();
-      }
+      const changes = await outside.readChanges(record.path("checkout"), "HEAD",
+        await readFile(record.path("fix.patch")));
+      data.lines = codeSize(changes);
+      if (config.oneDecision) data.look = whyLook(config, data, changes);
+      await record.save();
       const texts = data.look?.length === 0;
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, data.stages.fix.result);
