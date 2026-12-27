@@ -104,7 +104,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
-  shown = [], marked = ["a.xml"], follows = [], picked = [], asks = [], follow = [], lines = [],
+  shown = [], marked = ["a.xml"], late = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   noBrowser = false } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -227,6 +227,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.moved.push(onto);
       writeFileSync(proof, readFileSync(from));
     },
+    unpublished: async () => late,
     moveToMain: async () => {
       seen.started = true;
     },
@@ -1315,7 +1316,7 @@ test("a JavaScript test that fails is only blamed on the fix when it passes with
   assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["old.test.ts > a"]]);
 });
 
-test("what fails on an older commit of a large repository is checked on the main branch before it is blamed", async () => {
+test("what fails on an older commit is checked on the main branch of a large repository first", async () => {
   const stale = { problem: "Require upper bound dependencies", checks: [], log: "" };
   const config = { large: { "xwiki-contrib/application-blog": {} } };
   const file = (name) => readFileSync(join(root, "runs", KEY, name), "utf8");
@@ -1332,11 +1333,12 @@ test("a fix that fails on the main branch too goes back to its session, on the c
   const wrong = (problem) => ({ problem, checks: [], log: "" });
   const config = { large: { "xwiki-contrib/application-blog": {} } };
   const { seen, go } = accepted({ config, marked: [], fixes: [FIX, FIX],
-    verified: [wrong("Require upper bound dependencies"), wrong("Tests fail: a.B#c"), GREEN] });
+    verified: [wrong("Require upper bound dependencies"), wrong("Tests fail: a.B#c"), GREEN],
+    late: ["skin"] });
   assert.equal(await go(), 0);
   // The outside of the tests does not say which commit a sandbox has.
   assert.deepEqual(seen.moved, ["m2", undefined]);
-  assert.match(seen.prompts[3], /Tests fail: a\.B#c/);
+  assert.match(seen.prompts[3], /Tests fail: a\.B#c[^]*has not published them since: skin\./);
   assert.doesNotMatch(seen.prompts[3], /upper bound/);
   assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the fix");
 });

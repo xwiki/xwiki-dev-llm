@@ -48,7 +48,7 @@ export function only(modules, alone = false) {
 }
 
 /** The closest folder of a file that has a pom, `exists` telling where one is. */
-function moduleOf(path, exists) {
+export function moduleOf(path, exists) {
   const folder = dirname(path);
   return folder === "." || exists(`${folder}/pom.xml`) ? folder : moduleOf(folder, exists);
 }

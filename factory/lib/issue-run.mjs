@@ -59,6 +59,7 @@ import { CHECKOUT,
 } from "./sandbox.mjs";
 import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, verifyChange } from "./proof.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
+import { unpublished, unpublishedText } from "./snapshots.mjs";
 import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, keepPictures, mayShow, mayTry, picturesOf, problemWithViews,
   sendPictures, showPrompt, shown, startSites, takePictures,
@@ -211,7 +212,7 @@ export const world = {
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
-  mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain: inClone(moveToMain),
+  unpublished, mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain: inClone(moveToMain),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
   startSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
@@ -648,6 +649,9 @@ async function fix({ term, record, config }, outside) {
     if (newer) {
       ({ result } = newer);
       of = contentOn(newer.onto);
+    }
+    if (result.problem && alone) {
+      result = { ...result, problem: result.problem + unpublishedText(await outside.unpublished(folder)) };
     }
     if (!result.problem && !result.stop && !result.notRun?.length && !result.red) data.functional = { of };
     const texts = onlyTests(data) ? [] : renderingTests(changes, proven);
