@@ -114,10 +114,14 @@ await loadTrackers();
       ...after === undefined ? [] : [el("td", change === "none" ? "The same" : before), el("td", after)]]);
     const good = test.checks.filter(({ result }) => result === "right");
     const caused = test.wrong.some(({ cause }) => cause === "fix");
+    const unasked = test.checks.filter(({ change }) => change === "other").length;
     let result = "all right";
     if (caused) result = "something is wrong because of the fix";
-    else if (bad.length > 0) result = isOld ? "nothing wrong because of the fix" : `${bad.length} wrong`;
-    const mark = caused || (bad.length > 0 && !isOld) ? "" : "✓ ";
+    else if (bad.length > 0 && !isOld) result = `${bad.length} wrong`;
+    // The operator decides whether those are right.
+    else if (unasked > 0) result = `${unasked} changed though the issue does not ask for it`;
+    else if (isOld) result = "nothing wrong because of the fix";
+    const mark = caused || unasked > 0 || (bad.length > 0 && !isOld) ? "" : "✓ ";
     const because = (wanted, says) => test.wrong.filter(({ cause }) => cause === wanted)
       .map(({ title, what, steps, picture: file, reply }) => {
         const seenThere = [el("p", what), el("p", "To see it:"),
