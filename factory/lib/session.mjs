@@ -55,17 +55,20 @@ export const withWorkedAround = (schema) => ({ ...schema,
  */
 export function readSession(log, code) {
   let result;
+  let id;
   for (const line of log.split("\n")) {
     if (!line.startsWith("{")) continue;
     try {
       const event = JSON.parse(line);
       if (event.type === "result") result = event;
+      // One that is stopped has no result, and can go on all the same.
+      id = event.session_id ?? id;
     } catch {
       // A line cut by a stopped session.
     }
   }
   const { workedAround = [], ...answer } = result?.structured_output ?? {};
-  const session = { id: result?.session_id, costUsd: result?.total_cost_usd,
+  const session = { id, costUsd: result?.total_cost_usd,
     answer: result?.structured_output && answer, workedAround };
   if (code === TIMED_OUT || code === 137) return { ...session, status: "time cap" };
   if (result?.subtype === "error_max_budget_usd") return { ...session, status: "cost cap" };

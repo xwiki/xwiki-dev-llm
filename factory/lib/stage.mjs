@@ -6,6 +6,9 @@ import { oneLine } from "./terminal.mjs";
 import { trackerRules } from "./trackers.mjs";
 
 const MAX_ACCESS_ROUNDS = 4;
+/** What a session that ran out of time or money gets on top, to answer the operator who waits for it. */
+const LAST_WORD = { usd: 0.5, minutes: 4, prompt: "Your time is over. Answer now, with what you know: run nothing "
+  + "more. Say what you did not finish and what it would tell, so that the operator can ask you to go on with it." };
 /** What the session of a stage can use, when nothing it writes is kept, and when its patch is. */
 export const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
 export const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
@@ -72,7 +75,8 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
  * site, and when `check(answer, round)` resolves to a `problem`, up to the stage's number of attempts. A `stop` from
  * it ends the stage at once.
  * `from` is the session `{ id, costUsd }` to go on with, already in the sandbox, and `keep` gets this one once it is
- * done. `field` is the one of the answer to read, when the session can be asked for several things.
+ * done. `field` is the one of the answer to read, when the session can be asked for several things. A `quiet` one
+ * talks with the operator: when its caps stop it, it is asked for what it has.
  * Resolves to `{ answer, checked }` or `{ stopped }`, with `asked` when the operator chose that.
  */
 export async function stageSession(
@@ -88,6 +92,7 @@ export async function stageSession(
   let spentMs = 0;
   let attempt = 1;
   let accessRounds = 0;
+  let isLast = false;
   const count = (ms) => {
     data.activeMs += ms;
     spentMs += ms;
@@ -111,8 +116,9 @@ export async function stageSession(
       data.extended = (data.extended ?? 0) + 1;
       await record.save();
     }
-    const budgetUsd = Math.min(limits.budgetUsd + alreadyUsd, left().usd + spentUsd);
-    const minutes = Math.min(limits.minutes - spentMs / 60_000, left().minutes);
+    const budgetUsd = Math.min(isLast ? spentUsd + LAST_WORD.usd : limits.budgetUsd + alreadyUsd,
+      left().usd + spentUsd);
+    const minutes = Math.min(isLast ? LAST_WORD.minutes : limits.minutes - spentMs / 60_000, left().minutes);
     if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap of the stage is reached." };
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
@@ -132,6 +138,12 @@ export async function stageSession(
     }
     if (session.status !== "done") failed(`The session ended early (${session.status}).`);
     await record.save();
+    if (quiet && session.id && !isLast && /cap$/.test(session.status)) {
+      isLast = true;
+      resume = session.id;
+      prompt = field ? `${LAST_WORD.prompt} Answer in \`${field}\`.` : LAST_WORD.prompt;
+      continue;
+    }
     if (session.status !== "done") {
       return { stopped: `The session ended early (${session.status}). ${session.detail ?? ""}` };
     }

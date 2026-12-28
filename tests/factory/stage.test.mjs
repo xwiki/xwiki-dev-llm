@@ -31,7 +31,8 @@ test("a session is done only with a structured answer", () => {
 test("a capped session is recognised, though it exits with code 0", () => {
   const capped = event({ subtype: "error_max_budget_usd", is_error: true, total_cost_usd: 0.004 });
   assert.equal(readSession(capped, 0).status, "cost cap");
-  assert.equal(readSession('{"type":"assistant","mess', 124).status, "time cap");
+  const stopped = readSession('{"type":"system","session_id":"s"}\n{"type":"assistant","mess', 124);
+  assert.deepEqual([stopped.status, stopped.id], ["time cap", "s"]);
 });
 
 test("the prompt goes in as input, and the issue's text never reaches the command", async () => {
