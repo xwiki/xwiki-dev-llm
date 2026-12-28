@@ -765,14 +765,17 @@ test("what else uses a fix is tested again on another commit of the main branch"
 
 test("what could not run is tried again a day later, or with another Docker image, and not at each start", async () => {
   await looked(["one"], [{}], { critiques: [{ uses: [USE] }], used: [new Error("No image")] });
-  const again = async (change = {}) => {
+  const again = async (change = {}, images = {}) => {
     const run = saved();
     Object.assign(run.stages.uses.result, change);
     writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(run));
-    const { seen } = await started({ ...ONCE, used: [new Error("No image")], reviews: ["q"] });
+    const config = { ...ONCE.config, ...images };
+    const { seen } = await started({ ...ONCE, config, used: [new Error("No image")], reviews: ["q"] });
     return seen.used?.length ?? 0;
   };
   assert.deepEqual([await again(), await again({ at: -25 * 3_600_000 }), await again({ images: "others" })], [0, 1, 1]);
+  const images = ["firefox", "ryuk:2"];
+  assert.deepEqual([await again({}, { images }), await again({}, { images })], [1, 0]);
 });
 
 test("the texts of a fix are written again when what the operator reads of it is corrected", async () => {

@@ -193,8 +193,10 @@ test("each kind of processor has its tools and its images, and one without tools
   }
   await assert.rejects(toolsFor("ia32"), /no Java and no Node for the processor of this machine \(ia32\)/);
   const { images } = JSON.parse(await readFile(new URL("../../factory/config.json", import.meta.url)));
-  assert.equal(imagesFor(images, "x64")[0], "selenium/standalone-firefox:latest");
-  assert.equal(imagesFor(images, "arm64")[0], "seleniarm/standalone-firefox:latest");
+  // Older versions of XWiki ask for the other one on ARM.
+  const browsers = (arch) => imagesFor(images, arch).filter((image) => image.includes("/standalone-"));
+  assert.deepEqual(browsers("x64"), ["selenium/standalone-firefox:latest"]);
+  assert.deepEqual(browsers("arm64"), ["selenium/standalone-firefox:latest", "seleniarm/standalone-firefox:latest"]);
   assert.notEqual(await templateName("x/blog", "x64"), await templateName("x/blog", "arm64"));
 });
 
