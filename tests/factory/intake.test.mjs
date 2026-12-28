@@ -108,6 +108,14 @@ test("an easy issue takes no place of another until it has a pull request", asyn
   }
   keep({ ...accepted, publish: { url: "https://github.com/a/b/pull/1" } });
   assert.match(await tooMany("BLOG-2", 1, root), /^1 issues are under way \(BLOG-1\)/);
+  // The factory was started again after the merge: what is left of it goes on, whatever else is under way.
+  mkdirSync(join(root, "runs", "BLOG-2"));
+  const merged = { outcome: { state: "accepted" }, publish: { url: "u", ended: "merged" } };
+  for (const [after, refused] of [[undefined, false], [{ done: true }, true]]) {
+    writeFileSync(join(root, "runs", "BLOG-2", "run.json"), JSON.stringify({ ...merged, after }));
+    assert.equal(Boolean(await tooMany("BLOG-2", 1, root)), refused);
+  }
+  assert.match(await tooMany("BLOG-3", 1, root), /^1 issues/);
   // One that the factory proposed by itself waits for the operator, and stops the next ones.
   keep({ proposed: true });
   assert.deepEqual(await undecided(root), ["BLOG-1"]);
