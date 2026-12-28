@@ -1302,7 +1302,7 @@ async function usesAlone({ term, record, config }, outside) {
   const changes = await outside.readChanges(folder, "HEAD", patch);
   const of = hash(await outside.commitOf(folder) + functionalContent(changes));
   const last = data.stages.uses?.result;
-  const images = hash(JSON.stringify(await outside.knownImages()));
+  const images = hash(JSON.stringify([config.images, await outside.knownImages()]));
   const isRecent = last?.images === images && outside.now() - last.at < AGAIN_MS;
   const known = last?.of === of ? last.tests.filter(({ state }) => isRecent || state !== "notRun") : [];
   const isKnown = (test) => known.some((one) => one.module === test.module && one.select === test.select);
