@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
@@ -6,6 +9,9 @@ import {
   judgeFunctional, knownCheck, olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix,
   problemWithNames, raisedRisk, renderingTests, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
+
+// What a test misses is kept there.
+process.env.XWIKI_LLM_WORK = mkdtempSync(join(tmpdir(), "factory-verify-"));
 
 const change = (path, more = {}) => ({ path, status: "M", id: path, added: [], removed: [], ...more });
 const PROOF = change("ui/src/test/java/a/ManagePageTest.java", { status: "A" });
