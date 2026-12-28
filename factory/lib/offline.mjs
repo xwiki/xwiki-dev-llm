@@ -1,6 +1,10 @@
 // What a functional test needs and does not find in a sandbox. It runs offline, or it would ask Docker Hub for its
 // images, which is closed: XWiki and its extensions are then only looked for in Maven's local repository.
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { loadNewVersions } from "./images.mjs";
+import { factoryRoot } from "./record.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
 
@@ -9,9 +13,14 @@ const JOB_LOGS = `find "${CHECKOUT}" -path "*/data/jobs/status/*" -name log.xml 
 /** Has what looks for an artifact offline accept it whatever the repository that it comes from. */
 export const FORGET_ORIGINS = 'find "$HOME/.m2" -name _remote.repositories -delete';
 
+/** Downloads each artifact, written as `group:artifact:version:type[:classifier]`, that is not there already. */
 const DOWNLOAD = `
   . "$HOME/env.sh"
-  printf '%s\\n' "$@" \\
+  for one in "$@"; do
+    IFS=: read -r group artifact version type classifier <<< "$one"
+    [ -e "$HOME/.m2/repository/$(echo "$group" | tr . /)/$artifact/$version/$artifact-$version\${
+      classifier:+-$classifier}.$type" ] || echo "$one"
+  done \\
     | xargs -P 4 -I '{}' mvn -B -ntp -q dependency:get '-Dartifact={}' -Dtransitive=false || true`;
 
 /** Downloads the latest version of the library `$1:$2` in the range `$3`, then lists as local those there are. */
@@ -56,12 +65,31 @@ export const missingRanges = (output) => [...new Set(
     /No versions available for ([\w.-]+:[\w.-]+):(?:[\w-]+:)+([[(][^\])\s]*[\])])/g)]
     .map(([, name, range]) => `${name}:${range}`))];
 
+/** The most that is kept of what tests missed: the main branch moves on, and the oldest are of no use. */
+const MOST_KEPT = 200;
+/** What the functional tests of earlier sandboxes missed, as missingArtifacts() and missingRanges() write it. */
+const earlier = {
+  read: async () => JSON.parse(await readFile(join(factoryRoot(), "artifacts.json"), "utf8").catch(() => "[]")),
+  add: async (names) => {
+    const all = [...new Set([...names, ...await earlier.read()])].slice(0, MOST_KEPT);
+    // Several runs can write it: the last one wins, and what is lost is missed again.
+    const file = join(factoryRoot(), "artifacts.json");
+    const own = `${file}.${randomUUID()}`;
+    await mkdir(factoryRoot(), { recursive: true });
+    await writeFile(own, `${JSON.stringify(all, null, 2)}\n`);
+    await rename(own, file);
+  },
+};
+const isRange = (name) => /:[[(]/.test(name);
+
 /**
  * Has `build` run a functional test in the sandbox `name`, again as long as it shows something more that it needs,
  * which is downloaded, `load` being for a new version of a Docker image. `also` adds something else that it needs, from
- * the result of the build, and tells if it did. Resolves to the last result.
+ * the result of the build, and tells if it did. A test that stops at the first thing it misses would need a run for
+ * each: what `kept` tests of other sandboxes missed is downloaded with it. Resolves to the last result.
  */
-export async function withDownloads({ name, build, say, also = async () => false, load = loadNewVersions }, runner) {
+export async function withDownloads({ name, build, say, also = async () => false, load = loadNewVersions,
+  kept = earlier }, runner) {
   const inside = async (script, args = []) => {
     const { code, stdout, stderr } = await execIn(name, script, { args, timeout: 1_800_000 }, runner);
     if (code !== 0) throw new Error(`What a functional test needs could not be downloaded: ${stderr.trim()}`);
@@ -82,11 +110,16 @@ export async function withDownloads({ name, build, say, also = async () => false
     const ranges = missingRanges(result.output).filter(isNew);
     const missing = missingArtifacts(result.output, await inside(JOB_LOGS)).filter(isNew);
     if (ranges.length + missing.length === 0) return result;
-    const all = [...ranges, ...missing];
-    say(`Downloading what XWiki did not find: ${all.slice(0, 5).join(", ")}${
-      all.length > 5 ? ` and ${all.length - 5} more` : ""}…`);
-    for (const library of ranges) await inside(LIST_VERSIONS, library.split(":"));
-    if (missing.length > 0) await inside(DOWNLOAD, missing);
+    const found = [...ranges, ...missing];
+    const others = (await kept.read()).filter((one) => isNew(one) && !found.includes(one));
+    const all = [...found, ...others];
+    say(`Downloading what XWiki did not find: ${found.slice(0, 5).join(", ")}${
+      found.length > 5 ? ` and ${found.length - 5} more` : ""}${
+      others.length > 0 ? `, with ${others.length} that earlier tests missed` : ""}…`);
+    for (const library of all.filter(isRange)) await inside(LIST_VERSIONS, library.split(":"));
+    const artifacts = all.filter((one) => !isRange(one));
+    if (artifacts.length > 0) await inside(DOWNLOAD, artifacts);
+    await kept.add(found);
     tried.push(...all);
   }
 }

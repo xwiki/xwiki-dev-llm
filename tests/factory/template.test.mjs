@@ -62,6 +62,25 @@ test("a functional test runs again once the new version of an image is there, an
   assert.deepEqual(steps, ["Its new Docker images were loaded, running it again: ryuk:2…"]);
 });
 
+test("what a test misses is downloaded with what earlier ones missed, and kept for the next ones", async () => {
+  const miss = (name) => `Cannot access x (https://x) in offline mode and the artifact ${name} has not been downloaded`;
+  const results = [{ code: 1, output: miss("a:new:jar:1") }, { code: 1, output: miss("a:other:jar:2") }, { code: 0 }];
+  const said = [];
+  const added = [];
+  const scripts = [];
+  const kept = { read: async () => ["a:new:1:jar", "b:old:3:jar", "c:range:[1,2)"],
+    add: async (names) => added.push(names) };
+  await withDownloads({ name: "box", build: async () => results.shift(), say: (text) => said.push(text), kept,
+    load: async () => [] }, async (program, args) => {
+    scripts.push(args.filter((arg) => /^[abc](:|$)/.test(arg)).join(" "));
+    return { code: 0, stdout: Buffer.from(""), stderr: "" };
+  });
+  assert.deepEqual(said, ["Downloading what XWiki did not find: a:new:1:jar, with 2 that earlier tests missed…",
+    "Downloading what XWiki did not find: a:other:2:jar…"]);
+  assert.deepEqual(added, [["a:new:1:jar"], ["a:other:2:jar"]]);
+  assert.deepEqual(scripts.filter(Boolean), ["c", "a:new:1:jar b:old:3:jar", "a:other:2:jar"]);
+});
+
 test("a build that fails names the closed sites, for the operator to decide", () => {
   const said = describeRefused([{ kind: "ask", site: "nexus-snapshots.xwiki.org:443" },
     { kind: "ask", site: "registry-1.docker.io:443" }, { kind: "never", site: "a.docker.internal:443" }]);
