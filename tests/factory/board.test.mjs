@@ -152,6 +152,7 @@ test("issues are started from the page, and work one after the other", async () 
   await atWork();
   assert.equal((await post("start", { key: "BLOG-2" })).status, 204);
   await board("BLOG-1 running, BLOG-2 queued");
+  await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-2").title === "Title of BLOG-2");
   live.emit("activity", { kind: "does", text: "Reads A.java" });
   const read = (activity) => activity.some(({ text }) => text === "Reads A.java");
   assert.equal(read(await first("start", () => true, "BLOG-1")), true);
