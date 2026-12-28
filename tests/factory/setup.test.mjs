@@ -14,7 +14,7 @@ const READY = {
 };
 /** What a machine whose programs answer as `answers` lacks; one without an answer is not there. */
 const setup = (answers, options) => checkSetup({
-  env: { JIRA_API_TOKEN: "x", OPENPROJECT_API_TOKEN: "x" }, memory: 32 * 1024 ** 3,
+  env: { JIRA_API_TOKEN: "x", OPENPROJECT_API_TOKEN: "x" }, memory: 32 * 1024 ** 3, free: async () => 100,
   runner: async (program, args) => {
     const answer = answers[`${program} ${args.filter((arg) => arg !== "--no-input")[0]}`];
     if (answer === undefined) throw new Error("ENOENT");
@@ -56,7 +56,7 @@ test("each thing that is missing comes with what to do", async () => {
   assert.match(await needs({ "sbx template": "[]" }), /not built yet > node factory\/factory\.mjs template/);
   // The factory starts without these.
   const without = [[{ "gh --version": "gh version 2.80.0" }], [{}, { env: { JIRA_API_TOKEN: "x" } }],
-    [{}, { memory: 2e10 }]];
+    [{}, { memory: 2e10 }], [{}, { free: async () => 9 }]];
   for (const [more, options] of without) {
     await needs(more, options);
     assert.match(describeSetup(await setup({ ...READY, ...more }, options)).join("\n"), /\(optional\)[^]*can start/);

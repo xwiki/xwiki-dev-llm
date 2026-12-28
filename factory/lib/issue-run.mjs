@@ -75,6 +75,7 @@ import {
 } from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
+import { DISK_GB, freeGigabytes } from "./setup.mjs";
 import { SUM_ANSWER, problemWithSum, sumFacts, sumPrompt, toldOf } from "./sum.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
@@ -217,7 +218,7 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
-  now: Date.now, root: factoryRoot(), readConfig, allowAlways, ...trackers, openPullRequests, prepare,
+  now: Date.now, root: factoryRoot(), freeGigabytes, readConfig, allowAlways, ...trackers, openPullRequests, prepare,
   checkout: inClone(checkout),
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   loadTrackers: () => loadTrackers(factoryRoot()),
@@ -1024,7 +1025,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     await record.save();
     if (!READERS.includes(id)) await outside.readyTemplate(data.repository, { say: (text) => term.step(text) });
     return stage({ term, record, config }, outside);
-  }, { term, record, label, turn: turnOf(id, data) }, outside);
+  }, { term, record, label, turn: turnOf(id, data), builds: !READERS.includes(id) }, outside);
   if (result.stopped) state.stopped = result.stopped;
   else state.result = result;
   await record.save();
@@ -2548,11 +2549,34 @@ async function closeOut({ term, record, config }, outside) {
   return 0;
 }
 
-/** Does the work of a stage when its turn comes. The board names an issue while it waits for its first one. */
-async function atWork(action, { term, record, label, turn }, outside) {
+/** How many issues wait for room on the disk: the first one tells the operator. */
+let withoutRoom = 0;
+/** Waits until the disk has room for a stage, which would otherwise fill it. Resolves to false when it is stopped. */
+async function waitForRoom({ term, key, label }, outside) {
+  withoutRoom += 1;
+  try {
+    if (withoutRoom === 1) await term.tell(`${key}: waiting for disk space`);
+    for (;;) {
+      const free = await outside.freeGigabytes();
+      if (free >= DISK_GB) return true;
+      term.step(`${label}: waiting for disk space: ${free} GB are free, and it needs ${DISK_GB} to start…`,
+        { queued: true });
+      if (await term.pause(WATCH_MS, { q: "stop here" }) === "q") return false;
+    }
+  } finally {
+    withoutRoom -= 1;
+  }
+}
+
+/**
+ * Does the work of a stage when its turn comes, and there is room if it `builds`. The board names an issue while it
+ * waits for its first one. It gives its turn back while there is no room: other stages need none.
+ */
+async function atWork(action, { term, record, label, turn, builds }, outside) {
   const { data } = record;
   let told = false;
   const { result, left } = await takeTurn(async () => {
+    if (builds && await outside.freeGigabytes() < DISK_GB) return { noRoom: true };
     term.working?.(true);
     try {
       return await action();
@@ -2571,7 +2595,11 @@ async function atWork(action, { term, record, label, turn }, outside) {
     }
     return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
   } });
-  return left ? { stopped: "You stopped it before its turn came.", asked: true } : result;
+  if (left) return { stopped: "You stopped it before its turn came.", asked: true };
+  if (!result.noRoom) return result;
+  return await waitForRoom({ term, key: data.key, label }, outside)
+    ? atWork(action, { term, record, label, turn, builds }, outside)
+    : { stopped: "You stopped it before there was room on the disk.", asked: true };
 }
 
 /** The same `term`, which keeps in the record who answered what, when, and how long the question waited for them. */

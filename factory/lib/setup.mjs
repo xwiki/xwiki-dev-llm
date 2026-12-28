@@ -1,5 +1,6 @@
 // What the factory needs on a machine, and how to get what is missing. It only looks: it changes nothing.
-import { totalmem } from "node:os";
+import { statfs } from "node:fs/promises";
+import { homedir, totalmem } from "node:os";
 import { globalAllows, wrongSettings } from "./policy.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
@@ -10,6 +11,14 @@ const INSTALL = "https://docs.docker.com/ai/sandboxes/install/";
 const GH = [2, 99];
 /** What two sandboxes of a stage take, with what the machine needs beside them. */
 const MEMORY_GB = 24;
+/** The disk space that a stage which builds or tests needs to start: with a large repository, it takes ten or more. */
+export const DISK_GB = 15;
+
+/** How many gigabytes are free where the sandboxes are. */
+export async function freeGigabytes() {
+  const { bavail, bsize } = await statfs(homedir());
+  return Math.floor(bavail * bsize / 1024 ** 3);
+}
 
 /** Runs a program and resolves to its output, or to undefined when it is missing or fails. */
 async function ask(runner, program, args) {
@@ -97,7 +106,7 @@ async function github(runner) {
  * What the factory needs, each as `{ name, ok, optional, detail, todo }`: `detail` says what is missing, `todo` how to
  * get it, and the factory works without what is `optional`.
  */
-export async function checkSetup({ runner = run, env = process.env, memory = totalmem() } = {}) {
+export async function checkSetup({ runner = run, env = process.env, memory = totalmem(), free = freeGigabytes } = {}) {
   const boxes = await sandboxes(runner);
   // Nothing can be asked to one that does not work: the rest of the list comes once it does.
   const works = boxes.every(({ ok }) => ok);
@@ -107,6 +116,7 @@ export async function checkSetup({ runner = run, env = process.env, memory = tot
   const template = await templateName();
   const saved = works && await hasTemplate(template, runner).catch(() => undefined);
   const gigabytes = Math.round(memory / 1024 ** 3);
+  const disk = await free();
   return [
     ...boxes, ...open, ...login, local, ...git,
     { name: "Docker", ok: docker !== undefined, detail: "it does not answer, and the functional tests take their "
@@ -114,6 +124,9 @@ export async function checkSetup({ runner = run, env = process.env, memory = tot
     { name: "Memory", ok: gigabytes >= MEMORY_GB, optional: true,
       detail: `this machine has ${gigabytes} GB, and two sandboxes can take 20 GB`,
       todo: ["Give the factory one issue at a time, and close what you do not need"] },
+    { name: "Disk", ok: disk >= DISK_GB, optional: true,
+      detail: `${disk} GB are free, and the factory waits for ${DISK_GB} before it builds or tests`,
+      todo: ["Free some space"] },
     { name: "Writing to JIRA", ok: Boolean(env.JIRA_API_TOKEN), optional: true,
       detail: "without a token, the factory tells you what to correct instead of doing it",
       todo: ["Create a token in your JIRA profile, and set JIRA_API_TOKEN where you start the factory"] },
