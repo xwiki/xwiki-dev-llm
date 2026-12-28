@@ -757,16 +757,17 @@ async function fix({ term, record, config }, outside) {
 
 /**
  * Has the session that wrote the fix answer a message of the operator, who has not decided yet. It does not wait for
- * its turn, as it builds nothing. The message is of the factory when `by` says so. Resolves to "answered", to "cut"
+ * its turn, as it builds nothing. The message is of the factory when `by` says so, and a
+ * `check` of what nobody checked when it asks for that. Resolves to "answered", to "cut"
  * when Claude had no time for all of it, or to undefined without an answer.
  */
-async function discuss({ term, record, config }, { message, comments, edits, by = "operator" }, outside) {
+async function discuss({ term, record, config }, { message, comments, edits, by = "operator", check }, outside) {
   const { data } = record;
   const talk = data.talk ??= { said: [], toApply: [], issues: [] };
   const { round } = data.review;
   const said = [...talk.said];
   const from = fixSession(record);
-  talk.said.push({ by, text: message, round });
+  talk.said.push({ by, check, text: message, round });
   // What the operator wrote and that got no answer still waits for them.
   if (by === "operator") delete talk.unanswered;
   data.stages.discuss ??= { attempts: 0, refusals: [] };
@@ -1582,8 +1583,8 @@ async function checkLeft(all, outside) {
   const { notChecked = [], checkable } = data.stages.sum?.result?.answer ?? {};
   if (!checkable || notChecked.length === 0 || data.talk?.byItself) return "ready";
   data.review ??= { round: 1, comments: "" };
-  const answered = await discuss(all, { message: checkThem(notChecked), comments: "", edits: "", by: "factory" },
-    outside);
+  const answered = await discuss(all, { message: checkThem(notChecked), comments: "", edits: "", by: "factory",
+    check: true }, outside);
   const { talk, review } = data;
   talk.byItself = answered ? { at: talk.said.length - 1, round: review.round } : {};
   const last = answered ? talk.proposed : [];

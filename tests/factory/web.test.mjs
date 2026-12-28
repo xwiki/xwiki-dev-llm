@@ -145,6 +145,22 @@ describe("the pages in a browser", { skip }, () => {
     assert.match((await texts(".known p"))[0], /see its answer/);
   });
 
+  test("while the factory has it checked, the page does not offer the merge yet", async (t) => {
+    const answer = { effect: "Seen", change: "C", watchOut: [], notChecked: ["In Firefox"] };
+    const talk = { said: [{ by: "factory", text: "Prepare the issues" }] };
+    const { term, until, texts } = await open(t,
+      { data: { talk, stages: { ...reviewed().stages, sum: { result: { of: "x", answer } } } } });
+    term.step("Discussion: Claude is working");
+    await until(() => /^(Merge|Is) this fix/.test(document.querySelector("#view h2")?.textContent));
+    talk.said[0].check = true;
+    term.step("Discussion: Claude goes on");
+    await until(() => document.querySelector("#view h2")?.textContent.startsWith("Not for you yet"));
+    assert.deepEqual(await texts(".known b"), ["Claude checks this now"]);
+    talk.said.push({ by: "claude", text: "It works there." });
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await until(() => document.querySelector(".known b")?.textContent === "Nobody checked");
+  });
+
   test("a message that Claude could not answer is given back, to send again", async (t) => {
     let sent;
     const talk = { said: [], unanswered: { text: "Is it simple?", why: "Its time was over." } };
