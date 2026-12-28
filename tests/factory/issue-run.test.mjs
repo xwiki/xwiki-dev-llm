@@ -2440,6 +2440,19 @@ test("an issue that asks for a test gets one that catches a mistake, without any
   assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the new test");
 });
 
+test("the model that is credited is the one of the session that wrote the change", async () => {
+  const log = (name) => `{"model":"claude-${name}-5"}`;
+  const all = solving({ sessions: [{ answer: AT_ONCE, log: log("solver") }] });
+  assert.equal(await all.go(), 0);
+  assert.match(all.seen.composed[0], /"writtenBy": "Claude Solver 5"/);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Here it only judged the issue.
+  const tests = solving({ sessions: [{ answer: { ...AT_ONCE, triage: { ...AT_ONCE.triage, work: "test" } },
+    log: log("solver") }], later: [{ answer: REPRODUCED, log: log("tester") }], files: WITH_MISTAKE });
+  assert.equal(await tests.go(), 0);
+  assert.match(tests.seen.composed[0], /"writtenBy": "Claude Tester 5"/);
+});
+
 test("a test that catches nothing, or comes without a mistake, goes back to its session", async () => {
   const seenIn = async (given) => {
     const { seen, go } = play({ sessions: [{ answer: FOR_TESTS }, { answer: REPRODUCED }, { answer: REPRODUCED }],

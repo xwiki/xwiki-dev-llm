@@ -579,7 +579,7 @@ const mistakeOf = async ({ data, path }) => onlyTests(data)
 
 /** The log of the session that wrote the change. */
 const authorLog = ({ data: { stages: { fix: { attempts }, reproduce, solve: one } }, path }) => {
-  const [stage, last] = attempts > 0 ? ["fix", attempts] : one ? ["solve", one.attempts]
+  const [stage, last] = attempts > 0 ? ["fix", attempts] : one?.result?.wrote ? ["solve", one.attempts]
     : ["reproduce", reproduce.attempts];
   return readFile(path(`${stage}-${last}-1.jsonl`), "utf8").catch(() => "");
 };
@@ -949,7 +949,7 @@ async function solve({ term, record, config }, outside) {
     // Its own sessions, if any, come after a review.
     data.stages.fix = { attempts: 0, refusals: [], result: fixed };
   }
-  return { over: true };
+  return { over: true, wrote: Boolean(fixed) };
 }
 
 /**
