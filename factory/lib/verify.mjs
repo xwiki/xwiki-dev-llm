@@ -220,14 +220,20 @@ export function problemWithNewBrowserTests(changes, proven) {
 /** The file that holds a browser test, whose class can be nested in the suite that runs it. */
 const fileNameOf = (test) => `${test.class.split(/[.$]/).at(-1).replace(/^Nested/, "")}.java`;
 
+/** Whether the file `path` is the one of the class of `test`. */
+export function isFileOf(path, test) {
+  if (inScript(test)) return path === test.class;
+  const name = inBrowser(test) ? fileNameOf(test) : `${test.class.split(".").at(-1).split("$")[0]}.java`;
+  return (test.module === "." || path.startsWith(`${test.module}/`)) && path.endsWith(`/${name}`);
+}
+
 /**
  * What else a change does to the browser tests in the classes of `proven`, named as in the reports: the methods that
  * it `added`, and the classes that it `corrected`.
  */
 export function browserTestsBeside(changes, proven) {
   const own = proven.filter(inBrowser);
-  const fileOf = (test) => changes.find(({ path }) => path.startsWith(`${test.module}/`)
-    && path.endsWith(`/${fileNameOf(test)}`));
+  const fileOf = (test) => changes.find(({ path }) => isFileOf(path, test));
   const classes = own.filter((test, i) => own.findIndex((one) => one.class === test.class) === i);
   return {
     added: classes.flatMap((test) => newMethods(fileOf(test) ?? { added: [], removed: [] })

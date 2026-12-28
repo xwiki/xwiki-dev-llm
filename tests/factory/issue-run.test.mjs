@@ -1009,6 +1009,17 @@ test("the summary is written again when what nobody had checked is right, and ke
   const { seen } = await looked(["one"], [{}], { sums: [UNCHECKED], talks: [new Error("No network")] });
   assert.equal(seen.sums.length, 1);
   assert.deepEqual([saved().talk.said, saved().talk.unanswered], [[], undefined]);
+  // The text stays when it cannot be written again, but not the offer to check it.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  await looked(["one"], [{}], { sums: [UNCHECKED, new Error("No network")],
+    talks: [{ reply: "The image is there.", toApply: [], proposed: [] }] });
+  assert.equal(isLookedAt(saved()), true);
+  assert.deepEqual(saved().stages.sum.result.answer.notChecked, UNCHECKED.notChecked);
+  // What Claude had no time for is still offered.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  await looked(["one"], [{}], { sums: [UNCHECKED, new Error("No network")],
+    talks: [{ cut: "time cap", costUsd: 3 }, { reply: "I had no time.", toApply: [], proposed: [] }] });
+  assert.equal(isLookedAt(saved()), false);
   // Nor for what no session can check.
   rmSync(join(root, "runs"), { recursive: true, force: true });
   const other = await looked(["one"], [{}], { sums: [{ ...UNCHECKED, checkable: false }] });
@@ -1890,6 +1901,68 @@ test("the operator can have the bug proven by another test, which must fail with
   assert.deepEqual(saved().stages.reproduce.result.answer.tests, proof);
   assert.match(saved().stages.fix.result.checked.checks.join(), /as you asked, the bug is proven by a\.Other#shows/);
   assert.deepEqual(seen.verified.at(-1).proofTests, proof);
+});
+
+const OTHER = change("a/src/test/java/a/Other.java", "A");
+const RED_OTHER = { failures: [{ test: "a.Other#shows", message: "The new failure" }], log: "" };
+const BY_OTHER = { ...FIXED, proof: [{ module: "a", class: "a.Other", method: "shows" }] };
+/** What accepted() needs for a review that asks for a proof in a.Other, whose patch is then "the new test". */
+const chosen = ({ fixes = [[OTHER, FIX[1]]], ...options }) => {
+  const played = accepted({ fixes: [FIX, ...fixes], verdicts: [RED, RED_OTHER, RED_OTHER], sessions: [
+    { answer: REPRODUCED }, { answer: FIXED }, ...fixes.map(() => ({ answer: BY_OTHER }))],
+  reviews: ["s", "Test it in a.Other instead", "a"], ...options });
+  const { readChanges } = played.outside;
+  played.outside.readChanges = async (folder, base, patch) =>
+    `${patch}` === "the new test" ? [OTHER] : readChanges(folder, base, patch);
+  return played;
+};
+
+test("the new proof stays when the fix stops after it, on a newer main branch too", async () => {
+  const fixes = [[OTHER, FIX[1]], [OTHER, FIX[1]]];
+  const { seen, go } = chosen({ fixes, marked: [], config: { large: { "xwiki-contrib/application-blog": {} } },
+    verified: [GREEN, { stop: "The functional test could not run here", checks: [], log: "" }] });
+  assert.equal(await go(), 3);
+  assert.equal(await go(), 0);
+  assert.equal(readFileSync(join(root, "runs", KEY, "reproduce.patch"), "utf8"), "the new test");
+  assert.ok(!seen.prompts.some((prompt) => /The Reproduce test is gone/.test(prompt)));
+});
+
+test("the reviewer judges the new proof on its own failure, and another new test can still go", async () => {
+  const useless = change("a/src/test/java/a/Useless.java", "A");
+  const { seen, go } = chosen({ fixes: [[OTHER, useless, FIX[1]], [OTHER, FIX[1]]],
+    critiques: [{}, { findings: [finding("important", "Useless.java tests nothing: delete it")] }] });
+  assert.equal(await go(), 0);
+  assert.match(seen.critiques.at(-1).prompt, /"failuresBeforeTheFix": \[[^\]]*The new failure/);
+});
+
+test("a new proof that needs other files of the tests is proven with them", async () => {
+  const old = change("a/src/test/java/a/Old.java", "M");
+  const expected = change("a/src/test/resources/expected.txt", "A");
+  const passes = { problem: "The test passes.", passed: true, log: "" };
+  const { seen, go } = chosen({ fixes: [[OTHER, old, expected, FIX[1]]], verdicts: [RED, passes, RED_OTHER],
+    sessions: [{ answer: REPRODUCED }, { answer: FIXED },
+      { answer: { ...BY_OTHER, changedTests: [{ path: old.path, why: "It expected the bug" }] } }] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.limited.at(-1).includes(expected.path));
+  // An older test that was corrected fails there too, as it must.
+  assert.ok(seen.reds.at(-1).others.some(({ class: name }) => name === "a.Old"));
+});
+
+test("the operator can have one of the tests that prove the bug removed", async () => {
+  const rename = { module: "application-blog-ui", class: "a.B", method: "rename" };
+  const two = { ...REPRODUCED, tests: [...REPRODUCED.tests, rename] };
+  const { go } = accepted({ fixes: [FIX, FIX], verdicts: [RED, RED], reviews: ["s", "Only keep a.B#rename", "a"],
+    sessions: [{ answer: two }, { answer: FIXED }, { answer: { ...FIXED, proof: [rename] } }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(saved().stages.reproduce.result.answer.tests, [rename]);
+});
+
+test("what the operator says on the pull request can ask for another proof too", async () => {
+  const { go } = chosen({ pulls: [{ comments: [COMMENT] }], says: ["s", "p"], reviews: ["a", "a"],
+    answers: ["Replace the Reproduce test by one in a.Other"],
+    judged: [[{ number: 1, decision: "decline", why: "w", evidence: "", todo: "t", reply: "r" }]] });
+  await go();
+  assert.deepEqual(saved().stages.reproduce.result.answer.tests, BY_OTHER.proof);
 });
 
 test("a functional test that does not exist goes back to the session before any build", async () => {
