@@ -34,6 +34,7 @@ import { isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { findRepository, findTarget, foundRepositories, listRepositories } from "./projects.mjs";
+import { agreedTo, isEasy, whyAsk } from "./easy-answers.mjs";
 import { codeSize, mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import { isFunctional, isTest } from "./paths.mjs";
 import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
@@ -43,7 +44,7 @@ import {
   REPRODUCE_ANSWER, browserRules, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
-  PUBLISH_ANSWER, askPublish, askReplies, checkBase, finishPublishing, isEdited, makeCommit, modelName,
+  PUBLISH_ANSWER, askPublish, askReplies, checkBase, finishPublishing, isEdited, readReplies, makeCommit, modelName,
   problemWithTexts, publishPrompt, readBranches, readTexts, sendPullRequest, writeReplies, writeTexts,
 } from "./publish.mjs";
 import {
@@ -1806,8 +1807,13 @@ async function publish({ term, record, config }, outside) {
   if (hash(fix) !== data.review.approved.fix) throw new Error("fix.patch is not what you approved: review it again");
   if (data.publish?.url) {
     await writeReplies(record);
+    const { easy } = data.respond ?? {};
+    if (easy && !easy.sent) {
+      easy.sent = await readReplies(record);
+      await record.save();
+    }
     if (!await writeUp({ term, record, config }, outside)) return "later";
-    return askPublish({ term, record, repository, agreed: mayMerge(data),
+    return askPublish({ term, record, repository, agreed: mayMerge(data) || Boolean(easy),
       // Hours can pass before the operator answers. One that cannot be read is tried all the same.
       refuse: async () => await outside.isOpen(data.publish.url).catch(() => true) ? undefined
         : "The pull request was merged or closed." }, outside);
@@ -1936,13 +1942,15 @@ async function respond({ term, record, config }, outside) {
     await record.save();
   }
   let decided = { items: state.items };
+  delete state.easy;
   if (state.items.length > 0) {
     const kinds = [...new Set(state.items.filter(({ decision }) => decision === "fix").map(({ kind }) => kind))];
     const caps = config.stages.respond.rounds;
     const tooMany = kinds.some((kind) => (state.rounds[kind] ?? 0) >= caps[kind])
       && "The fix was already corrected as often as the factory does by itself.";
     // A correction needs no answer now: the operator reviews it before it goes out.
-    if (tooMany || state.items.some(({ decision }) => decision !== "fix")) {
+    if (!tooMany && isEasy(config, state.items)) state.easy = agreedTo(data);
+    else if (tooMany || state.items.some(({ decision }) => decision !== "fix")) {
       decided = await askItems({ term, key: data.key, items: state.items, tooMany, after });
     }
   }
@@ -1975,8 +1983,43 @@ async function respond({ term, record, config }, outside) {
   await sendBack(record, await readFile(record.path("fix.patch")), { items: toFix, more }, { asNew: true });
   // The operator's copy holds this fix: nothing in it is unsent.
   review.operatorPatch = review.sentPatch;
+  if (state.easy) Object.assign(state.easy, { from: review.sentPatch, round: review.round });
   await record.save();
   return "fix";
+}
+
+/**
+ * Whether the correction goes out without the operator, which it is then approved for. Otherwise `respond.asks` keeps
+ * why, for the page.
+ */
+async function sendsAlone({ term, record, config }, look, outside) {
+  const { data } = record;
+  const { easy } = data.respond ?? {};
+  if (!easy?.from) return false;
+  const fix = await readFile(record.path("fix.patch"));
+  const before = await readFile(record.path(easy.from));
+  const patch = await outside.comparePatches(record.path("checkout"), "HEAD", before, fix);
+  const why = whyAsk(config, data, { patch, look, agreed: easy });
+  if (why.length > 0) {
+    delete data.respond.easy;
+    data.respond.asks = { fix: hash(fix), why };
+    await record.save();
+    return false;
+  }
+  term.step("The correction is small and needs no decision, so it goes out without asking you…");
+  data.review.approved = { at: new Date(outside.now()).toISOString(), fix: hash(fix), byItself: true };
+  await record.save();
+  return true;
+}
+
+/** Tells the operator what went out in their name without asking them, which the page keeps. */
+async function tellSent({ term, record }, sent) {
+  const { data } = record;
+  const { respond: state, publish: { url } } = data;
+  delete state.easy;
+  state.last = state.last.map((item) => ({ ...item, sent: sent[item.number] }));
+  await record.save();
+  await term.tell(`${data.key}: Claude answered a comment on ${url} by itself. The page shows what it sent`);
 }
 
 /** Whether the approved fix is on the pull request: `publish.fix` is an older one until the texts are written. */
@@ -2040,10 +2083,13 @@ async function repair({ term, record, config }, outside) {
       if (verdict === "sent") continue;
     }
     if (data.review?.approved && isPublished(data)) {
+      const easy = data.respond?.easy;
       if (data.respond?.replies?.length > 0) {
         await writeReplies(record);
-        if (await askReplies({ term, record, repository }, outside) === "later") return later();
+        if (easy) easy.sent ??= await readReplies(record);
+        if (await askReplies({ term, record, repository, agreed: Boolean(easy) }, outside) === "later") return later();
       }
+      if (easy) await tellSent({ term, record }, easy.sent ?? {});
       return undefined;
     }
     let decision = "approved";
@@ -2051,7 +2097,12 @@ async function repair({ term, record, config }, outside) {
       const changes = await outside.readChanges(record.path("checkout"), "HEAD",
         await readFile(record.path("fix.patch")));
       data.lines = codeSize(changes);
-      if (config.oneDecision) data.look = whyLook(config, data, changes);
+      if (config.oneDecision) {
+        if (await sendsAlone({ term, record, config }, whyLook(config, data, changes), outside)) continue;
+        const { asks } = data.respond ?? {};
+        const more = asks?.fix === hash(await readFile(record.path("fix.patch"))) ? asks.why : [];
+        data.look = [...new Set([...whyLook(config, data, changes), ...more])];
+      }
       await record.save();
       const texts = data.look?.length === 0;
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;

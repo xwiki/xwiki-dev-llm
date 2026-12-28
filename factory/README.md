@@ -15,7 +15,7 @@ A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pul
 
 A usual fix takes less than five minutes of your time. A bigger one, or a new feature, asks for you earlier, on its plan. [One decision for a usual fix](#one-decision-for-a-usual-fix) says which is which.
 
-**Nothing is published without your click**, except that an issue it works on is assigned to you in JIRA when nobody has it. The factory merges only a fix that you told it to merge. It works in this order: Triage reads the issue, Reproduce writes a test that fails because of the bug, Fix corrects it, Verify builds and tests it, other sessions review it and try it in a running XWiki, and Publish sends it. Respond then watches the pull request, and once it is merged the factory follows CI on each branch that has the fix.
+**Nothing is published without your click**, with two exceptions: an issue it works on is assigned to you in JIRA when nobody has it, and once your pull request is open, it [answers easy comments by itself](#after-publishing). The factory merges only a fix that you told it to merge. It works in this order: Triage reads the issue, Reproduce writes a test that fails because of the bug, Fix corrects it, Verify builds and tests it, other sessions review it and try it in a running XWiki, and Publish sends it. Respond then watches the pull request, and once it is merged the factory follows CI on each branch that has the fix.
 
 ## Set up your machine
 
@@ -81,7 +81,7 @@ Your time is what limits how many issues get fixed, so a usual fix asks for it o
 
 - The page suggests who made most of the last changes to the same files, with the person who reported the issue first when they are one of them. Or you type a name on GitHub. Someone that GitHub cannot ask is refused before anything is sent.
 - When you choose a person, the pull request opens under your name, and GitHub notifies them. The factory sends no reminder. It tells you once when they have not answered after `days` in `askedReview`, when their review is dismissed, or when they are not a reviewer any more.
-- What they write comes to you as [any other comment](#after-publishing). You agree to each correction and reply before it goes out, and the factory then asks them to look at the new commit.
+- What they write comes to you as [any other comment](#after-publishing). The factory [answers what is easy by itself](#after-publishing), and you agree to the rest before it goes out. It then asks them to look at the new commit.
 - The factory merges only the commit that they approved, once its checks pass. A comment or a red check does not cancel this merge, since it waits for their approval anyway. When you decide about one, *leave it all, and do not merge* takes the merge back. You can stop waiting for them (you then merge a fix that is not usual yourself), ask someone else, or take the merge back. If you ask someone else, GitHub still shows the first person as asked.
 
 **Approve, and ask me before each next step** keeps the steps described below. You also get those, with the reasons, for a fix that is not usual: high risk, more than `codeLines` lines of code outside the tests, without the comments, a changed existing test or build file (new tests in an existing file with the functions and types they use, new methods in a page object, a higher coverage ratio, and an XWiki module used only by the tests do not count), an important finding that is still open, a visible change without a screenshot, a fix that could not be tried in a running XWiki, something that still looks wrong in XWiki, or replies to people. Remove `oneDecision` from `config.json` to be asked every time.
@@ -131,14 +131,24 @@ Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. On the page, 
 
 The factory reads the pull request, without Claude, until it is merged or closed: every minute while its checks run, then every five minutes. While it only watches, you can run another issue. If you click **stop watching**, it stays so when the board is started again, until you click **go on**. A Claude session starts only for something new, and proposes one of these for each red check or comment:
 
-- **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then you publish it as one more commit.
-- **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. You see the evidence and the reply first.
+- **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then it goes out as one more commit.
+- **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. The page shows the evidence and the reply.
+
+**What is easy goes out without asking you**, under your name: the reply to a comment, and the correction that it asks for. You are told afterwards, and the page shows what was sent. You answer for these as for anything else that you publish. It takes all of this:
+
+- The comment is from someone who can commit, and holds nothing from anyone who cannot.
+- The Claude session that reads it has no doubt about it, and sees nothing to decide: no choice of design, behaviour, text for users or API, no disagreement.
+- The correction changes at most `correctionLines` lines of code outside the tests, and no existing check of a test. It passes every check and both reviews, and brings no new reason to [show you the whole fix](#one-decision-for-a-usual-fix).
+
+Otherwise you are asked, and the page says why. A red check or a conflict always comes to you. A fix is still merged only after your click or the approval of the person that you asked. Remove `correctionLines` from `config.json` to be asked every time.
+
+The [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy#HAutomatedagents) wants a forum agreement for automated agents. The factory takes this to be about agents that act under an account of their own, such as `xwikiorg-llm-bot`. What goes out here is under your name: whether you check it first is your choice, and you are responsible for it.
 
 **A conflict with the main branch** is solved the same way, before the pull request opens or while it is open. The factory merges the main branch into the fix, the session that wrote it solves what git could not, and the fix passes every check again: also that the bug still exists on the main branch without it. You then review it once more, and it goes out as a merge commit, which the final squash removes.
 
 A build whose failing tests all fail on the main branch too is reported without a session. The factory cannot restart a build on Jenkins. After two corrections for red checks, or three for comments or conflicts, it asks you before making another.
 
-Anyone can comment on a public pull request, so Claude reads only the comments of people who can commit there. The reports that applications add below it, such as those of Socket Security, are left out: their check says the same. You get the others as one list, and choose which ones it may read, if any; you can also ignore all of them for good. A committer's comment that quotes or answers one is in that list too, since it carries it. The pages of the pull request are closed to the sandbox, but a web search or another page could still show parts of them, so your review of each commit and reply remains the real protection. After five sessions that read what is new, the factory asks before each other one.
+Anyone can comment on a public pull request, so Claude reads only the comments of people who can commit there. The reports that applications add below it, such as those of Socket Security, are left out: their check says the same. You get the others as one list, and choose which ones it may read, if any; you can also ignore all of them for good. A committer's comment that quotes or answers one is in that list too, since it carries it. The pages of the pull request are closed to the sandbox, but a web search or another page could still show parts of them, so your review of what is not easy, and the rule that only committers get an easy answer, remain the real protection. After five sessions that read what is new, the factory asks before each other one.
 
 If someone else pushes to the branch, the factory stops and leaves it to you.
 

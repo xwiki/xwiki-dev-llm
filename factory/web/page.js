@@ -441,9 +441,12 @@ await loadTrackers();
     ...fields(), ...picturesOf(state.question)];
 
   /** What came up on the pull request: each with what is proposed, or was decided. */
-  const items = () => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply, body }) => [
+  const items = () => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply,
+    needsYou, body, sent }) => [
     el("h3", `${number}. ${title}`), url && link(url),
     el("p", decision ? `${DECISIONS[decision]}. ${why ?? ""}` : "Not judged yet."),
+    needsYou && el("p", [el("b", "Yours to decide: "), needsYou]),
+    sent && el("p", [el("b", "Sent under your name, without asking you: "), sent]),
     more("The whole comment", body), more("Evidence", evidence), more("Proposed reply", reply)]);
 
   /** What the reviewer found, a line each. */

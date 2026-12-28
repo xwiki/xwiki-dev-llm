@@ -388,8 +388,22 @@ async function attachPictures({ term, record }, outside) {
   await record.save();
 }
 
-/** Sends the replies when no commit goes with them. Resolves to "sent", or to "later". */
-export async function askReplies({ term, record, repository }, outside) {
+/** The replies as they are written now, by the number of what they answer. */
+export const readReplies = async (record) => Object.fromEntries(await Promise.all(
+  (record.data.respond?.replies ?? []).map(async ({ number }) =>
+    [number, (await readFile(record.path(`reply-${number}.md`), "utf8")).trim()])));
+
+/**
+ * Sends the replies when no commit goes with them, at once when the operator does not have to agree to them. Resolves
+ * to "sent", or to "later".
+ */
+export async function askReplies({ term, record, repository, agreed = false }, outside) {
+  if (agreed) {
+    const texts = Object.fromEntries(Object.entries(await readReplies(record))
+      .map(([number, text]) => [`reply-${number}`, text]));
+    await sendReplies({ term, record, repository, texts }, outside);
+    return "sent";
+  }
   const { choice, texts } = await askTexts({ term, record, title: "send the replies?",
     what: `It answers on ${record.data.publish.url}, under your name.`, back: "send none",
     fields: replyFields(record.data) });

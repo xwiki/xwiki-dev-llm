@@ -117,7 +117,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [] } = {}) {
+  noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [],
+  changed = "what changed" } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -278,7 +279,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.limited = [...seen.limited ?? [], paths];
       return "the new test";
     },
-    comparePatches: async () => "what changed",
+    comparePatches: async () => changed,
     checkNewTests: async (name, options) => {
       seen.news.push(options);
       return { log: "", ...news.shift() ?? { check: "New tests fail without the fix." } };
@@ -3067,6 +3068,53 @@ test("a corrected comment is answered with what was done, after the push", async
   assert.equal(await go(), 0);
   assert.deepEqual(seen.replies, [["comment-7", "Renamed."]]);
   assert.equal(seen.pushed.length, 1);
+});
+
+const EASY = { oneDecision: { codeLines: 40, correctionLines: 3 } };
+const patchOf = (path, ...lines) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${
+  lines.join("\n")}\n`;
+const renamed = () => ({ config: EASY, pulls: [{ comments: [COMMENT] }], patches: ["the fix", "better"],
+  changed: patchOf("a/src/main/java/A.java", "-int a;", "+int b;"),
+  judged: [[decide("fix", { needsYou: "", reply: "I will." })]],
+  sessions: [{ answer: REPRODUCED }, { answer: FIXED },
+    { answer: { ...FIXED, replies: [{ comment: "1. Rename", reply: "Renamed." }] } }] });
+
+test("an easy correction goes out without the operator, who is told what was sent", async () => {
+  const { seen, go } = accepted(renamed());
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.reviews.length, seen.pushed.length, seen.replies], [1, 1, [["comment-7", "Renamed."]]]);
+  assert.ok(seen.told.some((text) => /answered a comment on \S+ by itself/.test(text)));
+  const { respond } = saved();
+  assert.deepEqual([respond.last[0].sent, respond.easy], ["Renamed.", undefined]);
+});
+
+test("an easy question is answered without the operator, and one that needs them is not", async () => {
+  const say = (needsYou) => ({ config: EASY, pulls: [{ comments: [COMMENT] }], says: ["q"],
+    judged: [[decide("decline", { needsYou, reply: "It is the id." })]] });
+  const easy = accepted(say(""));
+  assert.equal(await easy.go(), 0);
+  assert.deepEqual([easy.seen.replies, easy.seen.pushed], [[["comment-7", "It is the id."]], []]);
+  rmSync(join(root, "runs"), { recursive: true });
+  const hard = accepted(say("Which name do you prefer?"));
+  assert.equal(await hard.go(), 3);
+  assert.deepEqual(hard.seen.replies, []);
+});
+
+test("a correction that is not small, or without a reply, waits for the operator with the reason", async () => {
+  const large = { changed: patchOf("a/src/main/java/A.java", "+a();", "+b();", "+c();", "+d();") };
+  const silent = { sessions: [{ answer: REPRODUCED }, { answer: FIXED }, { answer: FIXED }] };
+  for (const [more, why] of [[large, /changes 4 lines of code/], [{ changed: "" }, /Claude changed nothing/],
+    [silent, /comes with replies to people/]]) {
+    const { seen, go } = accepted({ ...renamed(), ...more, reviews: ["a", "q"] });
+    assert.equal(await go(), 3);
+    assert.deepEqual([seen.reviews.length, seen.pushed, seen.replies], [2, [], []]);
+    assert.match(saved().look.join(" "), why);
+    assert.match(saved().look.join(" "), /comes with replies to people/);
+    // The reason is still there once the factory is started again.
+    await play({ config: EASY, reviews: ["q"] }).go();
+    assert.match(saved().look.join(" "), why);
+    rmSync(join(root, "runs"), { recursive: true });
+  }
 });
 
 test("the operator's decision to correct drops the arguments for leaving it", async () => {

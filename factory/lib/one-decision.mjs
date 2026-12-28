@@ -53,7 +53,7 @@ export const codeSize = (changes) => changes.filter((one) => isReleased(one.path
 
 const CHECK = /\b(assert\w*|verify\w*|expect\w*|fail)\s*[(.]/;
 /** Whether each line of a test that checks something is still there, in another place perhaps. */
-const keepsChecks = ({ added, removed }) => {
+export const keepsChecks = ({ added, removed }) => {
   const now = new Set(added.map((line) => line.trim()));
   return removed.filter((line) => CHECK.test(line)).every((line) => now.has(line.trim()));
 };
@@ -84,7 +84,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
     [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
-    [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
+    [data.respond?.replies?.length > 0 && !data.respond.easy, "It comes with replies to people, under your name."],
     [notRunOf(data).length > 0, "A functional test that covers it could not run."],
   ].filter(([applies]) => applies).map(([, why]) => why);
 }
