@@ -226,6 +226,20 @@ describe("the pages in a browser", { skip }, () => {
     line.catch(() => {});
   });
 
+  test("a question says why it is asked, and what each answer does", async (t) => {
+    const { term, there, texts, click } = await open(t);
+    const more = { why: "Anyone can comment.", what: { a: "It goes out.", x: "Not offered." } };
+    const first = term.ask("BLOG-1: should Claude read it?", CHOICES, more);
+    await there(".what");
+    assert.deepEqual([(await texts("#view p"))[0], await texts(".what dt"), await texts(".what dd")],
+      ["Anyone can comment.", ["Approve"], ["It goes out."]]);
+    await click("#view button", "Approve");
+    await first;
+    // Where the answers stay in view, it opens on demand.
+    term.ask("BLOG-1: review the fix", CHOICES, { ...REVIEW, ...more });
+    await there(".decide details:not([open]) .what");
+  });
+
   test("the second click of a double click is not for the question that comes next", async (t) => {
     const { term, there, run, until } = await open(t);
     const press = (detail) => run((nth) => document.querySelector(".decide button")

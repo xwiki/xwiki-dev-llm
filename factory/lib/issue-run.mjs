@@ -317,7 +317,10 @@ function printReply({ term, record }, of, { text, files }, at) {
 async function whoIsOperator({ term, record: { data } }, { issue, pullRequests, me }, outside) {
   if (me || !issue?.assignee || refusalFromFacts(issue, pullRequests, issue.assignee)) return { me };
   const choice = await term.ask(`${data.key}: it is assigned to ${oneLine(issue.assignee)}. Is that you?`,
-    { y: "yes, remember it", n: "no" });
+    { y: "yes, remember it", n: "no" },
+    { why: "The factory does not take an issue that someone else works on.",
+      what: { y: "It goes on, and no longer asks for the issues that are assigned to this name.",
+        n: "It leaves this issue to them." } });
   if (choice === "y") await outside.keepTrackerUser(data.key, issue.assignee);
   return { me: choice === "y" ? issue.assignee : undefined, waits: choice === undefined };
 }
@@ -997,6 +1000,9 @@ const triageScreen = (answer) => ({
     ["Forum", proposalAdvice(answer.agreement)]],
 });
 
+const ON_TALK = { t: "You ask or correct something, and Claude answers.",
+  b: "Claude reads the issue and the code again, without what it found." };
+
 /** Asks whether the factory may take the issue, showing the evidence as often as asked. */
 async function askTriage(term, record, { answer, fields }, talk) {
   showResult(term, record, {
@@ -1012,7 +1018,11 @@ async function askTriage(term, record, { answer, fields }, talk) {
     const choice = await term.ask(`${key}: may the factory take this issue?`,
       { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" },
         ...forum, ...ON_TRIAGE,
-        q: "decide later" }, { view: "triage", main: answer.waitFor ? "q" : "a", write: talk });
+        q: "decide later" }, { view: "triage", main: answer.waitFor ? "q" : "a", write: talk,
+        what: { a: "Claude works on it by itself. You review the fix before anything goes out.",
+          r: "The run ends, and you say why. The issue does not change.",
+          o: "You read the text first. It then goes on the forum under your name.",
+          p: "Claude writes the text of the proposal, for you to read.", ...ON_TALK } });
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer, fields)) {
       term.say();
@@ -1209,7 +1219,8 @@ async function decideOnce({ term, record, config, talk }, outside) {
     // Without anything to change in the issue, the answer to their last message would not be read.
     if (code === undefined && !data.outcome && data.triageTalk && !data.corrected) {
       const choice = await term.ask(`${data.key}: end here?`, { e: "end here", ...ON_TRIAGE, q: "decide later" },
-        { view: "triage", write: talk });
+        { view: "triage", write: talk,
+          what: { e: "The factory leaves the issue as it is, for the reason above.", ...ON_TALK } });
       if (choice !== "e") code = Object.hasOwn(ON_TRIAGE, choice) ? choice : 3;
     }
     if (code !== undefined) return code;
@@ -1312,7 +1323,9 @@ async function prove({ term, record, config }, outside) {
   term.block(result.answer.why);
   term.say();
   outside.waits?.();
-  const choice = await term.ask(`${data.key}: end the run?`, { e: "end it", t: "try again", q: "decide later" });
+  const choice = await term.ask(`${data.key}: give up this issue?`, { e: "give up", t: "try again", q: "decide later" },
+    { what: { e: "The run ends, for the reason above. The issue does not change.",
+      t: "Claude starts this step again from the beginning, which costs about as much again." } });
   if (choice === "e") {
     data.outcome = { state: "refused", by: "operator", late: true, reason: result.answer.problem };
   } else if (choice === "t") {
@@ -1343,7 +1356,10 @@ async function agreeOnPlan({ term, record, config }, outside) {
     const choice = await term.ask(`${data.key}: ${cannot ? "what to do without a plan" : "approve this plan"}?`, {
       ...cannot ? {} : { a: "approve" }, s: "send back",
       // One that is published is ended on its pull request.
-      ...data.publish?.url ? {} : { r: "stop here for good" }, q: "decide later" }, { view: "plan" });
+      ...data.publish?.url ? {} : { r: "stop here for good" }, q: "decide later" }, { view: "plan",
+      what: { a: "Claude writes the fix as planned. You review it before anything goes out.",
+        s: "You say what is wrong, and Claude makes another plan.",
+        r: "The run ends, and you say why. The issue does not change." } });
     if (choice === "a") {
       data.plan = { ...data.plan, approved: { kinds: risk.kinds, by: data.operator, at: new Date().toISOString() } };
     } else if (choice === "s") {
@@ -1871,7 +1887,7 @@ async function respond({ term, record, config }, outside) {
   const { respond: state, review } = data;
   const asked = state.items.filter(({ kind, allowed, outsider }) => kind === "comment" && !allowed && outsider);
   // What the person asked for a review writes is never ignored without the operator, even if they cannot commit.
-  const strangers = await askStrangers({ term, key: data.key, comments: state.muted
+  const strangers = await askStrangers({ term, key: data.key, repository: data.repository, comments: state.muted
     ? asked.filter(({ author }) => author.toLowerCase() === data.asked?.login.toLowerCase()) : asked });
   if (!strangers) return "later";
   if (strangers.mute) state.muted = true;
@@ -2142,8 +2158,10 @@ async function merge({ term, record, repository, number, commit }, outside) {
   const now = await outside.readPullRequest({ repository, number }).catch(() => undefined);
   if (now && now.state !== "open") return "merged";
   term.say(`\nIt could not be merged: ${oneLine(problem)}\n${url}`);
-  const choice = await term.ask(`${data.key}: what about the merge?`,
-    { t: "try again", y: "leave the merge to me", q: "decide later" }, { view: "respond" });
+  const choice = await term.ask(`${data.key}: the merge failed. What now?`,
+    { t: "try again", y: "leave the merge to me", q: "decide later" }, { view: "respond",
+      what: { t: "The factory asks GitHub to merge it once more.",
+        y: "You merge it on GitHub. The factory sees it, and goes on with what follows the merge." } });
   if (choice === "y") {
     setMerge(data, false);
     await record.save();
@@ -2357,7 +2375,10 @@ async function askVersion({ term, data, branch, proposed }, outside) {
       ...Object.fromEntries(offered.map(([letter, one]) =>
         [letter, known(one) ? one : `${one}, and create it in ${tracker}`])),
       x: "another one", a: "check again", n: "go on without it, and leave the issue open", q: "decide later",
-    }, { view: "after" });
+    }, { view: "after", why: "The issue is closed with the version that brings the fix to users. There is a choice, or "
+      + `${tracker} does not have it yet.`,
+    what: { x: "You type its name.", a: `Do this once you changed the versions in ${tracker}.`,
+      n: "You then set the version and close the issue yourself." } });
     if (answer === "n") return null;
     if (answer === undefined || answer === "q") return undefined;
     if (answer === "a") continue;
@@ -2444,7 +2465,11 @@ async function askRed({ term, key, branch, canFollow }) {
   }
   const choice = await term.ask(`${key}: ${branch.name} is red after the merge. What now?`,
     { ...canFollow ? { c: "let the factory correct it", v: "prepare the revert" } : {}, w: "wait for a later build",
-      e: "leave it to me", q: "decide later" }, { view: "after", main: "w" });
+      e: "leave it to me", q: "decide later" }, { view: "after", main: "w",
+      what: { c: "Claude prepares a second fix. You read it before it goes out.",
+        v: "The factory prepares a pull request that takes the fix back. You read it before it goes out.",
+        w: "Nothing is done now, as a test can fail by chance. The factory looks at the next build.",
+        e: "The factory does nothing more about this red build." } });
   return { w: "wait", e: "leave", c: "correction", v: "revert" }[choice];
 }
 
@@ -2573,7 +2598,9 @@ async function followUp({ term, record, config, repository, of }, outside) {
         run: (context) => prepareFollowUp({ ...context, of }, outside) }, outside);
       if (!ready) {
         const choice = await term.ask(`${data.key}: ${nameOf(of)} is not ready. What now?`,
-          { t: "try again", x: "drop it", q: "decide later" }, { view: "after" });
+          { t: "try again", x: "drop it", q: "decide later" }, { view: "after",
+            what: { t: "The factory prepares it again from the beginning.",
+              x: "It is not made. You can still make it yourself." } });
         if (choice === "t") continue;
         if (choice !== "x") return false;
         of.state = "dropped";
@@ -2929,7 +2956,8 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
       const question = `${key}: go on with ${label}?`;
       const choice = await term.ask(question,
         { g: "go on", a: "go on with all the issues that wait for this", q: "not now" },
-        { ready: careful.all });
+        { ready: careful.all, what: { g: "Only this issue goes on.",
+          q: "It waits, and you can go on later." } });
       if (choice === "a") careful.goAll();
       if (choice === undefined) {
         // Their one answer is in the record of the issue where they gave it.

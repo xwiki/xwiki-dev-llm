@@ -75,8 +75,13 @@ export function terminal({ input = process.stdin, output = process.stdout, tell 
       });
     }),
     close: () => reader?.close(),
-    async ask(title, choices) {
+    /** `why` says why it is asked, and `what`, by choice, what happens then. */
+    async ask(title, choices, { why, what = {} } = {}) {
       await tell(title);
+      if (why) say(wrap(why, { label: "  ", width }));
+      for (const [letter, text] of Object.entries(what)) {
+        if (Object.hasOwn(choices, letter)) say(wrap(text, { label: `  [${letter}] `, width }));
+      }
       const menu = Object.entries(choices).map(([letter, label]) => `[${letter}] ${label}`).join("   ");
       for (;;) {
         const answer = await line(`${menu}\n> `);
