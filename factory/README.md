@@ -4,7 +4,18 @@ A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pul
 
 > **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It takes the issues of any repository of `xwiki` or `xwiki-contrib` whose issues are in JIRA or on op.xwiki.org. It has run only on a Mac with Apple silicon. It also has the tools and the images for an Intel or AMD processor, which nobody has tried yet: `node factory/factory.mjs template`, then `check`, are the first things to run there. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
-**What works today:** from an issue to its merged fix. For a usual fix you decide once, on the finished result: see [One decision for a usual fix](#one-decision-for-a-usual-fix). The rest of this paragraph is about the others. Triage decides whether the factory may take the issue, then asks you. Reproduce writes a test that fails because of the bug. Fix corrects the bug, Verify builds and tests the result, another session reviews it, then you do, as often as needed. In Publish, a session writes the commit message and the text of the pull request. You read and edit them, then the factory creates the branch and opens the pull request under your name, only once you agree. Respond watches the pull request and corrects the fix when a check fails or someone comments; its commits and replies also wait for your agreement. After the merge, it follows CI on each branch that has the fix. It also corrects the fields of the issue in JIRA, and closes it, as you decide. Nothing else is written outside your machine, and the factory merges only a fix that you told it to merge.
+## A day with it
+
+1. **Once:** `node factory/factory.mjs setup` says what is missing on your machine, step by step.
+2. **In the evening:** run `node factory/factory.mjs`. On the board that opens, say how many bugs you want fixed and of which projects, and click *Fix them*. Or type the keys of the issues you want. Leave your computer on.
+3. **In the morning:** the board has the fixes that wait for you at the top, the quickest first. Open the first one. The page answers, in this order: what users get, with pictures, what to know before you merge, what nobody checked, what proves it (green is all right, orange is for you to decide), what happens if it turns out wrong, and the code.
+4. **Not sure?** *Try it yourself* opens XWiki without the fix and with it. *Discuss* answers any question, from the session that wrote the fix. *Do what Claude proposes* corrects it in one click.
+5. **Decide:** *Merge it once its checks pass* does all the rest: the pull request, the merge, the issue in JIRA. *Send back* has it corrected with your comments. The page then leads to the next fix.
+6. **Something else is wrong there?** *Have Claude prepare the issues* writes them. You read and create them, then *Have the factory fix it*, beside each one, starts on it.
+
+A usual fix takes less than five minutes of your time. A bigger one, or a new feature, asks for you earlier, on its plan. [One decision for a usual fix](#one-decision-for-a-usual-fix) says which is which.
+
+**Nothing is published without your click**, except that an issue it works on is assigned to you in JIRA when nobody has it. The factory merges only a fix that you told it to merge. It works in this order: Triage reads the issue, Reproduce writes a test that fails because of the bug, Fix corrects it, Verify builds and tests it, other sessions review it and try it in a running XWiki, and Publish sends it. Respond then watches the pull request, and once it is merged the factory follows CI on each branch that has the fix.
 
 ## Set up your machine
 
