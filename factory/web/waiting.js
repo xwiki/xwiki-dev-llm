@@ -1,85 +1,137 @@
-// The page of what waits for the operator everywhere, as it was last read.
+// The page of what waits for the operator everywhere, as it was last read: what to start with, then the rest in groups.
+import { effort } from "./board.js";
+import { boxesOf, plural } from "./boxes.js";
+
 const when = (at) => new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 const NAMES = { gh: "GitHub", jira: "JIRA", op: "OpenProject", forum: "the forum" };
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The groups of the page, in the order of what to do first. An entry is in the first one that wants it. */
-const GROUPS = [
-  ["Someone waits for you", ({ waitingOnYou, cls }) => waitingOnYou && cls !== "not-close"],
-  ["Ready to finish", ({ cls, theirs }) => cls === "ready" && !theirs],
-  ["One step from done", ({ cls, theirs }) => cls === "close" && !theirs],
-  ["The work of others", ({ cls }) => cls !== "not-close"],
-  ["Nothing to do for now", () => true],
-];
+/** The groups of the page, in the order of what to do first, each with why its first one is what to start with. */
+const GROUPS = {
+  person: ["Someone waits for you", "The work of someone else waits for you"],
+  quick: ["Quick to finish", "Nobody else waits for you"],
+  thought: ["Needs some thought", "Nothing quick is left"],
+  later: ["Can wait", "Nothing else is left"],
+};
+const ORDER = Object.keys(GROUPS);
+/** A fix that has no more than this to read and to decide is quick. */
+const SMALL = { lines: 30, points: 2 };
 
-/** The `units` of the daily close in the groups of the page, without the empty ones. */
-export function grouped(units) {
-  const left = new Set(units);
-  return GROUPS.map(([name, wants]) => {
-    const taken = [...left].filter(wants);
-    for (const one of taken) left.delete(one);
-    return [name, taken];
-  }).filter(([, taken]) => taken.length > 0);
+// It is done when the others are.
+const FOLLOWS = /^close once its pull request/;
+// What is written in the topic, rather than only read there.
+const WRITES = /^(?:answer|tell|post|ping)\b/i;
+const OPENS = { pr: "Open the pull request", issue: "Open the issue" };
+// When it was judged helps nobody to decide.
+const JUDGED = /^judged \d{4}-/;
+
+/** An entry of the daily close: its first step is what to do. */
+function fromUnit({ title, cls, waitingOnYou, theirs, age, steps }) {
+  const todo = steps.filter(({ what }) => !FOLLOWS.test(what));
+  const [first = steps[0]] = todo;
+  const ready = cls === "ready";
+  const person = waitingOnYou || (theirs && first.kind === "pr");
+  return { id: steps[0].id, title: title.replace(/^\[Misc\] /, ""), href: first.url, place: first.label, age,
+    group: (cls === "not-close" && "later") || (person && "person") || (ready && "quick") || "thought",
+    ready, asked: waitingOnYou, size: Math.max(todo.length, 1), what: capital(first.what),
+    opens: OPENS[first.kind] ?? (WRITES.test(first.what) ? "Answer" : "Read the topic"),
+    takes: ready ? person && "Ready to finish" : todo.length > 1 && `${todo.length} things to do`,
+    steps: steps.map((step) => ({ ...step, notes: step.notes.filter((note) => !JUDGED.test(note)) })) };
 }
 
-/** Draws the page in `root`. `runs` are the issues of the factory that wait, and `update()` reads everything again. */
-export function drawWaiting(root, { waiting, updating, refused, runs, specs = [] }, { el, update }) {
-  // Drawn again while something is under way: what the operator opened stays.
-  const opened = new Set([...root.querySelectorAll("details[open]")].map(({ id }) => id));
-  const link = (label, url) => {
-    const a = el("a", label);
-    Object.assign(a, { href: url, target: "_blank", rel: "noreferrer" });
-    return a;
-  };
-  const step = ({ label, url, what, notes }) =>
-    el("li", [link(label, url), ": ",
-      [what, ...notes].filter(Boolean).map((said) => said.replace(/\.$/, "")).join(". ")]);
-  const unit = ({ title, age, steps }) =>
-    el("li", [el("b", title), " ", el("small", age === 0 ? "today" : `${age} day${age === 1 ? "" : "s"}`),
-      el("ul", steps.map(step))]);
-  const fold = (id, name, nodes) => {
-    const node = el("details", [el("summary", name), ...nodes]);
-    Object.assign(node, { id, open: opened.has(id) });
-    return node;
-  };
-  const button = el("button", "Update now");
-  button.disabled = updating;
-  button.addEventListener("click", () => {
-    button.disabled = true;
-    update();
-  });
+/** An issue of the factory: a fix to review, a question, or a run that stopped. */
+function fromRun({ key, title, text, status, glance }) {
+  const quick = glance ? glance.points <= SMALL.points && glance.lines <= SMALL.lines : status === "waiting";
+  return { id: `run ${key}`, title: title ?? key, href: `#${key}`, place: key, here: true, ready: quick,
+    group: quick ? "quick" : "thought", size: glance?.points ?? 1, takes: glance && effort(glance),
+    // The button says the rest.
+    what: status === "waiting" && !glance && capital(text),
+    opens: (glance && "Review the fix") || (status === "waiting" ? "Answer" : "See why it stopped") };
+}
+
+function fromSpec({ key, repository, idea, rounds, started }) {
+  const { title, questions } = rounds.at(-1).answer;
+  return { id: `spec ${started}`, title: title || idea.slice(0, 80), href: "#spec", here: true, group: "thought",
+    place: repository?.split("/")[1] ?? key, size: questions.length,
+    opens: questions.length > 0 ? "Answer" : "Read the spec",
+    takes: questions.length > 0 && plural(questions.length, "question") };
+}
+
+/**
+ * What to do, in order: `first` is what to start with, `groups` has the others by the name of their group, `counts`
+ * how many each group has with the first one, and `aside` what the operator put aside for today. In a group, what the
+ * factory asks comes first, as it goes on by itself after the answer; then who wrote and waits for an answer, what is
+ * ready, what has the fewest steps, and the most recent: what waited for months can wait one more day.
+ */
+export function arrange({ units = [], runs = [], specs = [], aside = [] }) {
+  const all = [...runs.map(fromRun), ...specs.map(fromSpec), ...units.map(fromUnit)];
+  const is = (one) => Number(Boolean(one));
+  const [first, ...rest] = all.filter(({ id }) => !aside.includes(id)).sort((one, other) =>
+    ORDER.indexOf(one.group) - ORDER.indexOf(other.group) || is(other.here) - is(one.here)
+    || is(other.asked) - is(one.asked) || is(other.ready) - is(one.ready) || one.size - other.size
+    || (one.age ?? 0) - (other.age ?? 0));
+  const groups = Object.fromEntries(ORDER.map((id) => [id, rest.filter(({ group }) => group === id)]));
+  return { first, groups, aside: all.filter(({ id }) => aside.includes(id)),
+    counts: Object.fromEntries(ORDER.map((id) => [id, groups[id].length + is(first?.group === id)])) };
+}
+
+/**
+ * Draws the page in `root`. `runs` are the issues of the factory that wait, `update()` reads everything again, and
+ * `put(id, back)` puts an entry aside until tomorrow, or `back`.
+ */
+export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside }, { el, update, put }) {
+  const { fold, cards, link, button, group, counts } = boxesOf(root, el);
   const ranked = waiting?.ranked;
+  const step = ({ label, url, what, notes }) =>
+    el("li", [link(label, url), ": ", [what, ...notes].filter(Boolean).map((said) => said.replace(/\.$/, ""))
+      .join(". ")]);
+  const box = ({ id, title, href, place, age, what, takes, opens, here, steps = [] }, { start, back } = {}) => {
+    const name = title.replaceAll("`", "");
+    const page = here ? el("a", opens) : link(opens, href);
+    Object.assign(page, { href, className: start ? "page button main" : "page button" });
+    page.setAttribute("aria-label", `${opens}: ${name}`);
+    const move = button(back ? "Bring back" : "Not today", () => put(id, back));
+    move.setAttribute("aria-label", `${back ? "Bring back" : "Not today"}: ${name}`);
+    const old = age === 0 ? "opened today" : age > 0 && `opened ${plural(age, "day")} ago`;
+    return el("div", [
+      start && el("p", start, "status"),
+      el("small", [here && "In the factory", place, old].filter(Boolean).join(" · ")),
+      el("h3", name), what && el("p", what), takes && el("small", takes, "takes"),
+      (steps.length > 1 || steps.some(({ notes }) => notes.length > 0))
+        && fold(`why ${id}`, "Details", [el("ul", steps.map(step))]),
+      el("div", [page, move], "actions")], start ? "card start" : "card");
+  };
+  const now = arrange({ units: ranked?.units, runs, specs, aside });
   const missing = Object.entries({ ...ranked?.skipped, ...ranked?.errors })
     .map(([name, why]) => `${NAMES[name] ?? name}: ${why}`);
+  const renew = button("Update now", update);
+  renew.disabled = updating;
   const state = updating ? `Reading what changed. It takes some minutes, the first time above all. ${
     waiting ? `Below is what was found on ${when(waiting.at)}.` : ""}` : waiting && `Read on ${when(waiting.at)}.`;
-  const here = runs.map(({ key, title, text }) => {
-    const a = el("a", key);
-    a.href = `#${key}`;
-    return el("li", [a, ` ${title ?? ""}: ${text}`]);
-  });
-  const written = specs.map(({ key, repository, idea, rounds }) => {
-    const { title, questions } = rounds.at(-1).answer;
-    const a = el("a", title || idea.slice(0, 80));
-    a.href = "#spec";
-    const where = repository?.split("/")[1] ?? key;
-    const text = questions.length > 0 ? "it has questions for you" : "the spec is written";
-    return el("li", [a, where && ` (${where})`, `: ${text}`]);
-  });
+  const start = now.first && box(now.first,
+    { start: now.first.asked && now.first.group === "person" ? "Someone wrote to you, and waits"
+      : GROUPS[now.first.group][1] });
+  const others = ORDER.filter((id) => now.groups[id].length > 0);
+  // Alone in its group, it is where the count of the group leads.
+  if (start && !others.includes(now.first.group)) start.id = `group-${now.first.group}`;
+  const bots = ranked?.routine ?? [];
   root.replaceChildren(...[
-    el("p", state || "Nothing was read yet."), button,
+    el("div", [el("p", state || "Nothing was read yet."), renew], "read"),
     refused && el("p", `Not updated: ${refused}`),
     waiting?.problem && el("p", `Something went wrong: ${waiting.problem}`),
     missing.length > 0 && el("div", [el("p", "Not read, so missing below:"),
       el("ul", missing.map((one) => el("li", one)))]),
-    here.length + written.length > 0 && el("section", [el("h2", `In the factory (${here.length + written.length})`),
-      el("ul", [...here, ...written])]),
-    ...grouped(ranked?.units ?? []).map(([name, units]) => {
-      const title = `${name} (${units.length})`;
-      const items = el("ul", units.map(unit));
-      return units[0].cls === "not-close" ? fold("later", title, [items])
-        : el("section", [el("h2", title), items]);
+    waiting && el("h2", start ? "Start here" : "Nothing waits for you"), start,
+    start && counts(ORDER.filter((id) => now.counts[id] > 0)
+      .map((id) => [now.counts[id], GROUPS[id][0], `group-${id}`])),
+    ...others.map((id) => {
+      const nodes = now.groups[id].map((one) => box(one));
+      return id === "later" ? fold(`group-${id}`, `${GROUPS[id][0]} (${nodes.length})`, [cards(nodes)])
+        : group(`group-${id}`, GROUPS[id][0], nodes);
     }),
-    ranked?.routine.length > 0 && fold("routine", `Upgrades by bots, ready to merge (${ranked.routine.length})`,
-      [el("ul", ranked.routine.map(({ title, ...one }) => step({ ...one, what: title })))]),
+    bots.length > 0 && fold("routine", `Upgrades by bots, ready to merge (${bots.length})`,
+      [el("ul", bots.map(({ title, ...one }) => step({ ...one, what: title })))]),
+    now.aside.length > 0 && fold("aside", `Not today (${now.aside.length})`,
+      [cards(now.aside.map((one) => box(one, { back: true })))]),
   ].filter(Boolean));
 }

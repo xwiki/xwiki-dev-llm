@@ -200,7 +200,7 @@ Before the factory proposes an issue, here or in a discussion, or stops at what 
 
 ## Everything that waits for you
 
-**Waiting for you**, at the top of the board, shows what is left for you everywhere, with links: what the factory asks, the pull requests and issues to finish or to review, and the forum topics to answer or to close. What someone waits for comes first, then what is ready to finish. Nothing is sent or changed from this page.
+**Waiting for you**, at the top of the board, shows what is left for you everywhere, with links: what the factory asks, the pull requests and issues to finish or to review, and the forum topics to answer or to close. **Start here** is what to do first, with why. The rest is in boxes: *Someone waits for you*, *Quick to finish* (it is ready, or the factory asks one thing or has a fix of at most 30 lines and 2 points to look at), *Needs some thought* and *Can wait*. In each, what the factory asks comes first, then who wrote to you and waits, what is ready, what has the fewest steps, and the most recent: rules in the code decide it, not a session. **Not today** puts one aside until tomorrow. Nothing is sent or changed elsewhere from this page.
 
 It is the daily close of the plugin (`/xwiki-daily-close`), with the same tokens, so JIRA, OpenProject and the forum are there when theirs is set. The page always shows at once what was last read. The first time you open it in a day, it updates in the background, and **Update now** does so again. Only what changed since is read, and a Claude session judges only that, such as whether a discussion reached an agreement. These sessions can only read what they are given and answer: they reach no site and run no command. The first update takes the longest: about $1 for some 45 discussions. `waiting` in `config.json` has their model and limits.
 
@@ -212,11 +212,11 @@ The board only has the issues under way. One that ends is under *Just ended*, wi
 
 When an issue ends and five of them wait for it, the factory reviews its own runs, those that you gave up or started again included. A Claude session reads what the others said and did, in a sandbox that also has the factory's code of today. It looks for what was told wrongly to you or in public, then for what you had to correct, then for time lost in the same way in several runs. Another session, which did not take part, then tries to refute each finding.
 
-*What the factory can do better*, in *Past issues*, lists what is left, with the words that were wrong, what shows it, the change that would prevent it and how to prove that change. **Nothing changes without you**: the factory can prepare a correction by itself, but its pull request waits for your click, and you merge it. A rule on XWiki that was missing belongs in the plugin's knowledge base, and never in the factory.
+*What the factory can do better*, in *Past issues*, has a box for each one that is left, under what becomes of it: it waits for you, its pull request is opened, or the factory will correct it. *Details* has the words that were wrong, what shows it, the change that would prevent it and how to prove that change. **Nothing changes without you**: the factory can prepare a correction by itself, but its pull request waits for your click, and you merge it. A rule on XWiki that was missing belongs in the plugin's knowledge base, and never in the factory.
 
 After every two of these reviews, the factory reviews its own code the same way, so that its corrections do not make it grow or decay: once for bugs, the next time for code to simplify, then for its architecture. **Review its own code now** does it at once.
 
-**Correct it, and open the pull request**, on a confirmed finding, has a session make the smallest change. How it is proven, always in new sandboxes, depends on what is wrong:
+**Correct it**, on a confirmed finding, has a session make the smallest change. How it is proven, always in new sandboxes, depends on what is wrong:
 
 - **The program**: the change comes with a test. All the tests must pass, and the new one must fail without the change. It may add 80 lines of code to the program at most.
 - **The shape of the code**: the program must get shorter, all the tests must pass, and none may be removed. The factory sees that by itself, so there is no new test.
@@ -228,7 +228,7 @@ The pull request goes out under your name, says what was run, and warns you when
 
 The factory never opens such a pull request without your click. The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy#HAutomatedagents) asks more of an agent that acts without a human triggering each action, a forum agreement and the bot's account among others.
 
-**Review them now** does it without waiting for five. A review takes some minutes and you can go on working meanwhile. If one stops, for example at its cost cap, the page says why and the next one waits for your click. `learn` in `config.json` has the number of issues, the models and the caps, the corrections included; without its `every`, none starts by itself. With `auto` in `correct`, the factory prepares the correction of the oldest confirmed finding by itself, each time an issue ends. It is made and proven as above, and the finding then shows its pull request, with **Open its pull request** and **I do not want this change**. The page says, for each finding, whether it waits for you or for the factory. Everything is kept in the folder `reviews`, next to `runs`.
+**Review them now**, under *Its reviews*, does it without waiting for five. A review takes some minutes and you can go on working meanwhile. If one stops, for example at its cost cap, the page says why and the next one waits for your click. `learn` in `config.json` has the number of issues, the models and the caps, the corrections included; without its `every`, none starts by itself. With `auto` in `correct`, the factory prepares the correction of the oldest confirmed finding by itself, each time an issue ends. It is made and proven as above, and the finding then shows its pull request, with **Open its pull request** and **I do not want it**. The page says, for each finding, whether it waits for you or for the factory. Everything is kept in the folder `reviews`, next to `runs`.
 
 ## When a stage needs a site that is closed
 

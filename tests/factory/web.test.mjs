@@ -526,7 +526,44 @@ describe("the pages in a browser", { skip }, () => {
     const waits = { ...spec, waits: true, rounds: [{ answer: { title: "Digest", questions: [{}] } }] };
     const { there, texts } = await open(t, { at: "waiting", specs: { read: async () => ({ specs: [waits] }) },
       waiting: { read: async () => ({}) } });
-    await there("#waiting li");
-    assert.deepEqual(await texts("#waiting li"), ["Digest: it has questions for you"]);
+    await there("#waiting .card");
+    assert.match((await texts("#waiting .card"))[0], /In the factory\n+Digest\n+1 question\n+Answer/);
+  });
+
+  test("the first thing to do is put aside, and the next one takes its place", async (t) => {
+    const entry = (title, age) => ({ title, cls: "ready", age,
+      steps: [{ id: title, kind: "pr", label: "a#1", url: "https://x/1", what: "merge", notes: ["A note."] }] });
+    let aside = [];
+    const { there, texts, click, until } = await open(t, { at: "waiting", waiting: {
+      read: async () => ({ aside, waiting: { at: STARTED,
+        ranked: { routine: [], units: [entry("One", 5), entry("Two", 9)] } } }),
+      put: async (id, back) => {
+        aside = back ? [] : [id];
+      } } });
+    await there(".card.start");
+    assert.match((await texts(".card.start"))[0], /^Nobody else waits for you[^]*One\n[^]*Open the pull request/);
+    await click(".card.start button", "Not today");
+    await until(() => /Two\n/.test(document.querySelector(".card.start")?.innerText));
+    assert.deepEqual(aside, ["One"]);
+    await click("#aside button", "Bring back");
+    await until(() => /One\n/.test(document.querySelector(".card.start")?.innerText));
+  });
+
+  test("a finding is in the box of what becomes of it, with what the operator can do", async (t) => {
+    const one = (number, more) => ({ number, kind: "bug", title: `Bug ${number}`, issues: [], where: "program",
+      correctable: true, check: { verdict: "confirmed" }, ...more });
+    const asked = [];
+    const review = { started: STARTED, runs: [], costUsd: 1, findings: [one(1),
+      one(2, { correction: { stopped: "no proof" } }), one(3, { correction: { url: "https://x/3", dropped: true } }),
+      one(4, { correction: { url: "https://x/4" } }), one(5, { check: { verdict: "refuted" } })] };
+    const { there, texts, click, until } = await open(t, { at: "past", report: async () => ({}), learn: quiet,
+      learned: async () => ({ auto: true, waiting: [], done: [review] }), correct: async (what) => asked.push(what) });
+    await there("#learned .counts");
+    assert.deepEqual((await texts("#learned .counts button")).map((text) => text.replace(/\s+/g, " ")),
+      ["1 Waits for you", "1 Pull request opened", "1 The factory will correct it", "1 Done or left out"]);
+    assert.match((await texts("#state-you .card"))[0], /Bug 2[^]*stopped: no proof[^]*Try again[^]*Leave it out/);
+    await click("#state-opened button", "merged or closed");
+    await until(() => !document.querySelector("#state-opened button").disabled);
+    assert.deepEqual(asked, [{ started: STARTED, number: 4, drop: true }]);
   });
 });

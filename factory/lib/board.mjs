@@ -15,7 +15,7 @@ import {
   answerSpec, closeSpec, createFromSpec, isClaudes, newSpec, readSpecs, specFile, thinkSpec,
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
-import { isOld, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
+import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
@@ -94,12 +94,13 @@ export async function openBoard(options = {}, outside = world) {
       updating = false;
     }
   };
-  const waiting = config.waiting && { update, read: async () => {
+  const put = (id, back) => putAside(root, id, back, outside.now());
+  const waiting = config.waiting && { update, put, read: async () => {
     const found = await readWaiting(root);
     const now = outside.now();
     // One that was refused is tried again by itself the next day only.
     if (isOld(found, now) && !(notUpdated && sameDay(triedAt, now))) update();
-    return { waiting: found, updating, refused: notUpdated };
+    return { waiting: found, updating, refused: notUpdated, aside: await asideOn(root, now) };
   } };
 
   // The care run under way, and what is wrong with what was last asked.
