@@ -39,8 +39,8 @@ export function linesOf(diff) {
 }
 
 const CONVERSATION = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
-  pullRequest(number: $number) { comments(last: 100) { nodes { id: databaseId user: author { login } body
-    html_url: url } } } } }`;
+  pullRequest(number: $number) { comments(last: 100) { nodes { id: databaseId
+    user: author { login type: __typename } body html_url: url } } } } }`;
 
 /**
  * What readPullRequest() says that matters here, for a private repository. In the private fork of a security advisory,
@@ -51,7 +51,10 @@ async function readPrivate({ repository, number }, about, runner) {
   const all = async (path) => (await gh([`repos/${repository}/pulls/${number}/${path}?per_page=100`, "--paginate",
     "--slurp"], {}, runner)).flat();
   const check = (path) => gh([`repos/${repository}/commits/${about.head.sha}/${path}?per_page=100`], {}, runner)
-    .catch(() => ({}));
+    .catch((error) => {
+      if (/HTTP 404/.test(error.message)) return {};
+      throw error;
+    });
   const [inline, reviews, said, status, runs] = await Promise.all([all("comments"), all("reviews"),
     gh(["graphql", "-f", `query=${CONVERSATION}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F",
       `number=${number}`], {}, runner), check("status"), check("check-runs")]);
@@ -59,7 +62,9 @@ async function readPrivate({ repository, number }, about, runner) {
     base: about.base.ref, checks: readChecks(status, runs),
     requested: (about.requested_reviewers ?? []).map(({ login }) => login),
     reviews: reviews.map(({ user, state, submitted_at: at }) => ({ author: user?.login, state, at })),
-    comments: readComments({ comments: said.data.repository.pullRequest.comments.nodes, inline, reviews })
+    // What an application reports there is in its check too.
+    comments: readComments({ inline, reviews, comments: said.data.repository.pullRequest.comments.nodes
+      .filter(({ user }) => user?.type !== "Bot") })
       .map(({ answered, ...comment }) => comment) };
 }
 

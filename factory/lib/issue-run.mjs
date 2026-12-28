@@ -159,13 +159,16 @@ export async function checkout(repository, target) {
   return url;
 }
 
+/** The public repository behind the private fork of a security advisory; any other repository is its own. */
+export const publicOf = (repository) => repository.replace(/-ghsa(-[a-z\d]{4}){3}$/, "");
+
 /**
  * Puts the code of a private pull request in `target`, as a session without the web cannot get it. The private fork of
  * a security advisory is read into the clone of its public repository, where no branch nor tag then names it. Resolves
  * to the public URL, and to the commit that the change starts from.
  */
 export async function checkoutPrivate({ repository, number, base }, target) {
-  const url = await checkout(repository.replace(/-ghsa(-[a-z\d]{4}){3}$/, ""), target);
+  const url = await checkout(publicOf(repository), target);
   const read = async (ref) => {
     await git(...AS_GH, "-C", target, "fetch", "--quiet", "--no-tags", `https://github.com/${repository}.git`, ref);
     return git("-C", target, "rev-parse", "FETCH_HEAD");

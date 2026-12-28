@@ -150,7 +150,7 @@ export function drawWork(root, { id, entry, work, thinking, problem }, { el, ren
     alert,
     first && el("p", "Claude reads all of it and the code, then answers here. Nothing goes out before you post it."),
     secret && el("p", "This is private: Claude works without the web, and its texts can only be posted "
-      + "on what is private.", "why"),
+      + "on what is private. Your Claude account must have training turned off.", "why"),
     ...turns,
     posted.length > 0 && el("p", ["Posted before: ", ...posted.flatMap((text, i) =>
       [i > 0 ? ", " : "", out(placeOf(text), text.posted)])]),
