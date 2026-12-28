@@ -52,6 +52,9 @@
   "oneDecision": {
     "codeLines": 40
   },
+  "askedReview": {
+    "days": 3
+  },
   "learn": {
     "every": 5,
     "most": 8,

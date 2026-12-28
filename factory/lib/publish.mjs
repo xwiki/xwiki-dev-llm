@@ -270,12 +270,17 @@ export async function askPublish({ term, record, repository, agreed = false, ref
     : `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.${
       pictures.length > 0 ? " The screenshots go there and to the issue." : ""}${tracker.linksPullRequests ? ""
       : ` Its address is added to the issue, as a comment, since ${tracker.name} does not show it by itself.`}`;
+  const { asked } = data;
+  const review = asked ? ` ${asked.login} is ${previous ? "then asked again" : "asked"} for a review, and gets a `
+    + `notification.${asked.merge ? " Once they approved it and its checks pass, the factory merges it and closes the "
+      + "issue." : ""}` : "";
   const { choice, texts } = agreed ? { choice: "go", texts: await readTexts(record) } : await askTexts({
-    term, record, title: "publish the fix?", what, back: "back to the review",
+    term, record, title: "publish the fix?", what: `${what}${review}`, back: "back to the review",
     fields: [COMMIT, ...previous ? replies : [BODY]],
     check: ({ commit }) => commit.startsWith(`${key}: `) ? undefined
       : `The commit message must start with "${key}: ".` });
   if (choice !== "go") return choice;
+  if (asked?.merge) data.review.approved.merge = true;
   const refusal = previous ? undefined : await refuse();
   if (refusal) {
     term.say(`\nIt cannot be published now. ${refusal}`);

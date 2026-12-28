@@ -92,6 +92,10 @@ export async function readPullRequest({ repository, number }, runner = run) {
     // GitHub says nothing of it while it tries the merge.
     conflict: pull.mergeable === false,
     base: pull.base.ref, checks: readChecks(status, runs),
+    // Who is asked for a review, and what each review decided, the oldest first.
+    requested: (pull.requested_reviewers ?? []).map(({ login }) => login),
+    reviews: reviews.map(({ user, state, commit_id: commit, submitted_at: at }) =>
+      ({ author: user?.login, state, commit, at })),
     comments: found.map(({ answered, ...comment }) => ({ ...comment,
       outsider: [comment.author, ...answered].find((one) => !trusted.get(one)) ?? quoted(comment.body, outsiders) })),
   };

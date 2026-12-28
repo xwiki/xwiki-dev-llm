@@ -117,7 +117,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  noBrowser = false, page = false, used = [], sums, room = [] } = {}) {
+  noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -131,7 +131,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   const outside = {
     root,
     now: () => clock, freeGigabytes: async () => room.shift() ?? 100,
-    readConfig: async () => ({
+    readConfig: async () => ({ askedReview: { days: 3 },
       repositories: { BLOG: "xwiki-contrib/application-blog" },
       run: { budgetUsd: 25, activeMinutes: 180 },
       stages: { triage: { model: "m", budgetUsd: 3, minutes: 20, attempts: 2 },
@@ -228,6 +228,13 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     checkBranch: async ({ branch, after, expected }) => {
       seen.looked.push([branch, after, expected.length]);
       return builds[branch]?.shift() ?? { state: "green", build: 7, url: "u", missing: [] };
+    },
+    whoKnows: async () => [{ login: "ann", why: "5 of the last 9 changes of A.java" }],
+    whyNotAsk: async ({ login }) => login === "ghost" ? "GitHub cannot ask ghost" : undefined,
+    askReview: async (asked) => {
+      seen.asked = [...seen.asked ?? [], asked];
+      if (unasked.length > 0) throw new Error(unasked.shift());
+      return new Date(clock).toISOString();
     },
     mergePullRequest: async (asked) => {
       seen.merged.push(asked);
@@ -477,6 +484,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     block: (text) => seen.said.push(text),
     line: async (prompt) => {
       if (/Their numbers/.test(prompt)) return says.shift();
+      if (/name on GitHub/.test(prompt)) return people.shift();
       if (/What should be different/.test(prompt)) return lines.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
@@ -495,6 +503,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         seen.questions.push(title);
         return asks.shift();
       }
+      if (title.endsWith("who should review it?")) return people.shift();
       if (title.endsWith("publish the fix?")) {
         const next = publishes.shift();
         return typeof next === "function" ? next() : next;
@@ -632,6 +641,128 @@ test("the merge can be taken back, and tried again when GitHub refuses it", asyn
   const done = once({ merges: ["no branch"], pulls: [{ checks: [BUILT] }, { state: "merged" }, { state: "merged" }] });
   assert.equal(await done.go({ restart: true }), 0);
   assert.deepEqual([done.seen.merged.length, done.seen.questions], [1, []]);
+});
+
+/** A fix that someone else reviews before its merge, with what GitHub then says of the pull request. */
+const reviewed = (pulls, more) => once({ reviews: ["r"], people: ["1"],
+  pulls: pulls.map((pull) => ({ checks: [BUILT], ...pull })), ...more });
+const APPROVED = { author: "Ann", state: "APPROVED", commit: `commit of ${KEY}: A bug`, at: "2030-01-01T00:00:00Z" };
+const WAITING = { requested: ["ann"] };
+
+test("with the review of someone else, the merge waits for their approval of the last commit", async () => {
+  const { seen, go } = reviewed([{}, WAITING, { reviews: [{ ...APPROVED, commit: "older" }] },
+    { reviews: [APPROVED] }, { state: "merged" }]);
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.asked, [{ repository: "xwiki-contrib/application-blog", number: 1, login: "ann" }]);
+  assert.equal(seen.merged.length, 1);
+  assert.equal(seen.waits.length, 3);
+  assert.ok(seen.said.includes("ann: 5 of the last 9 changes of A.java"));
+  assert.ok(seen.said.some((text) => /opens under your name\. GitHub notifies the person/.test(text)));
+  assert.ok(seen.said.some((text) =>
+    /waiting for the review of ann, asked on 1 January 1970\. Its checks pass/.test(text)));
+});
+
+test("nothing is sent before the operator chose someone that GitHub can ask", async () => {
+  const { seen, go } = reviewed([], { reviews: ["r", "r", "q"], people: ["b", "x", "@ghost", "x", undefined, "b"] });
+  assert.equal(await go(), 3);
+  assert.ok(seen.said.includes("GitHub cannot ask ghost"));
+  assert.deepEqual([seen.asked, seen.published, saved().asked], [undefined, [], undefined]);
+});
+
+test("what the reviewer writes comes to the operator, and the merge still waits for the approval", async () => {
+  const comments = [{ id: "review-1", author: "ann", body: "Rename it", url: "u" }];
+  const changes = { comments, reviews: [{ ...APPROVED, state: "CHANGES_REQUESTED" }] };
+  const { seen, go } = reviewed([WAITING, changes, changes, { ...changes, ...WAITING },
+    { comments, reviews: [...changes.reviews, APPROVED] }, { state: "merged" }],
+  { judged: [[decide("decline")]], says: ["g", "p"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.judged.length, 1);
+  assert.ok(seen.told.some((text) =>
+    /the review of ann asks for changes, and they have not approved it since\. The pull/.test(text)));
+  assert.equal(seen.merged.length, 1);
+});
+
+test("a corrected commit is shown to its reviewer again, and only its approval counts", async () => {
+  const comments = [{ id: "review-1", author: "ann", body: "Rename it", url: "u" }];
+  const asks = { comments, reviews: [{ ...APPROVED, state: "CHANGES_REQUESTED" }] };
+  const older = { comments, reviews: [...asks.reviews, APPROVED] };
+  const { seen, go } = reviewed([WAITING, asks, asks, { ...asks, ...WAITING }, older,
+    { comments, reviews: [...older.reviews, { ...APPROVED, commit: `next of ${APPROVED.commit}` }] },
+    { state: "merged" }],
+  { judged: [[decide("fix")]], reviews: ["r", "a"], publishes: ["p"], patches: ["one", "two"] });
+  assert.equal(await go(), 0);
+  // The correction waits for the operator, as any other.
+  assert.equal(seen.reviews.length, 2);
+  assert.equal(seen.pushed.length, 1);
+  assert.deepEqual(seen.asked.map(({ login }) => login), ["ann", "ann"]);
+  // The commit that she approved first is not the last one.
+  assert.deepEqual(seen.merged.map(({ commit }) => commit), [`next of ${APPROVED.commit}`]);
+  assert.ok(seen.told.some((text) => /approval of ann is for an older commit/.test(text)));
+});
+
+test("the operator is told once when the review is dismissed, refused by GitHub or late", async () => {
+  const dismissed = { reviews: [{ ...APPROVED, state: "DISMISSED" }] };
+  const DAY = 86_400_000;
+  for (const [pulls, why, more] of [
+    [[{}, dismissed, dismissed], /the review of ann was dismissed/],
+    [[{}, {}, { later: DAY }, {}], /the review of ann is not asked any more/],
+    [[{}, WAITING, { ...WAITING, later: 4 * DAY }, WAITING], /waiting for the review of ann, asked on/],
+    [[{}, WAITING], /ann could not be asked for a review: HTTP 502/, { unasked: ["HTTP 502", "HTTP 502"] }],
+  ]) {
+    const { seen, outside, go } = reviewed(pulls, { pauses: [...pulls.slice(1).map(() => undefined), "q"], ...more });
+    let passed = 0;
+    const { now, readPullRequest } = outside;
+    outside.now = () => now() + passed;
+    outside.readPullRequest = async (asked) => {
+      const { later = 0, ...pull } = await readPullRequest(asked);
+      passed += later;
+      return pull;
+    };
+    assert.equal(await go({ restart: true }), 3);
+    assert.equal(seen.told.filter((text) => why.test(text)).length, 1, String(why));
+    assert.equal(seen.merged.length, 0);
+  }
+});
+
+test("the operator can ask someone for a pull request that is open, and stop waiting for them", async () => {
+  const open = { checks: [BUILT] };
+  const { seen, go } = once({ reviews: ["a"], publishes: ["p"], people: ["x", "bob"], pauses: ["p", undefined, "w"],
+    pulls: [open, open, { ...open, requested: ["bob"] }, open, { state: "merged" }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.asked.map(({ login }) => login), ["bob"]);
+  assert.equal(seen.merged.length, 1);
+  assert.equal(saved().asked, undefined);
+});
+
+test("a full review shows the texts first, and the merge is the factory's only when the operator said so", async () => {
+  const pulls = [{ checks: [BUILT] }, { checks: [BUILT], reviews: [APPROVED] }, { checks: [BUILT], state: "merged" }];
+  const { seen, go } = accepted({ reviews: ["r"], people: ["1"], publishes: ["p"], pulls, answers: ["g"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.merged.length, 1);
+  assert.ok(seen.said.some((text) =>
+    /ann is asked for a review.*the factory merges it and closes the issue/.test(text)));
+  rmSync(join(root, "runs"), { recursive: true });
+  const mine = reviewed([{}, WAITING, { reviews: [APPROVED] }], { pauses: ["y", undefined, "q"] });
+  assert.equal(await mine.go(), 3);
+  assert.equal(mine.seen.merged.length, 0);
+  assert.equal(saved().asked.merge, false);
+});
+
+test("a fix that is not usual is not merged on its checks alone when the operator stops waiting", async () => {
+  const { seen, go } = accepted({ reviews: ["a"], publishes: ["p"], people: ["1"], pauses: ["p", "w", undefined, "q"],
+    pulls: Array(6).fill({ checks: [BUILT] }), answers: ["g"] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.asked.length, 1);
+  assert.equal(seen.merged?.length ?? 0, 0);
+  assert.equal(saved().asked, undefined);
+});
+
+test("a restart goes on waiting for the same review, without asking for it again", async () => {
+  const { seen, go } = reviewed([{}, WAITING, WAITING, { reviews: [APPROVED] }, { state: "merged" }],
+    { pauses: ["q", undefined, undefined] });
+  assert.equal(await go(), 3);
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.asked.length, seen.merged.length], [1, 1]);
 });
 
 /** Plays a run to its end. */
