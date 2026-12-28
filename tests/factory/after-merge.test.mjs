@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   checkBranch, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding, versionOf,
 } from "../../factory/lib/after-merge.mjs";
+import { idOf } from "../../xwiki/scripts/jenkins.mjs";
 
 const pom = (version, more = "") => `<project><!-- <version>0-SNAPSHOT</version> -->
   <parent><version>14.10-SNAPSHOT</version></parent>${more}<version>${version}</version>
@@ -109,6 +110,17 @@ test("a red build says whether the fix's tests fail, and what failed before", as
   assert.match(describeBranch({ name: "m", verdict: other }), /The tests of the fix do not fail: q\.Other#x/);
   const broken = await check(builds);
   assert.match(describeBranch({ name: "m", verdict: broken }), /without a failing test\. build Main No space left/);
+});
+
+test("a parameterized test of the fix is found in a build, whatever the types of its parameters", async () => {
+  const name = "org.xwiki.contrib.blog.BlogCodePageTest";
+  const id = idOf(name, "printBlogLinksOnlyToPeriodsWithOlderOrNewerPosts{String, String, String, String}[8]");
+  const method = `${name}#printBlogLinksOnlyToPeriodsWithOlderOrNewerPosts`;
+  const expected = [method, `${name}#printBlogLinks`];
+  const good = await check([[564, "SUCCESS", 200]], { expected, ran: new Set([id]) });
+  assert.deepEqual(good.missing, [`${name}#printBlogLinks`]);
+  const red = await check([[564, "UNSTABLE", 200]], { expected, failed: [id] });
+  assert.deepEqual(red.ours, [method]);
 });
 
 test("the expected tests are those of the bug and the functional ones", () => {

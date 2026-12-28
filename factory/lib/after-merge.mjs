@@ -75,7 +75,8 @@ export const expectedTests = ({ reproduce, fix }) => [
   ...withBrowserTests(fix.result.answer.functionalTests, reproduce.result.answer.tests)
     .map(({ select }) => select.split("#")[0]),
 ];
-const isTest = (id, expected) => expected.includes("#") ? id === expected
+/** Jenkins names a parameterized test "method{String, String}[2]", and `id` still has what is between the braces. */
+const isTest = (id, expected) => expected.includes("#") ? id.replace(/\{[^}]*\}$/, "") === expected
   : browserClassOf(id.split("#")[0]) === browserClassOf(expected);
 
 const jenkins = { buildSummaries, buildRevision, outcomes, testResults, diagnose };
