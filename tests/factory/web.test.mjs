@@ -361,13 +361,15 @@ describe("the pages in a browser", { skip }, () => {
   test("in the example, only the fault of today is marked, not what the fix leaves as it is", async (t) => {
     const row = (label, ...cells) => ({ label, mark: "wrong", cells });
     const picture = { kind: "table", columns: ["Picked value", "Text today", "After the fix"],
-      rows: [row("Closed", "none", "One", "empty"), row("Picked", "A", "Two", "empty")] };
+      rows: [row("Closed", "none", "One", "empty"), row("Picked", "A", "Two", "empty"),
+        { label: "Open", mark: "right", cells: ["A", "Three", "Three"] }] };
     const stages = reviewed().stages;
     stages.fix.result.answer = { ...ANSWER, picture };
     const { term, there, texts } = await open(t, { data: { stages } });
     term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
     await there(".picture td.wrong");
     assert.deepEqual(await texts(".picture td.wrong"), ["One", "Two"]);
+    assert.equal((await texts(".picture td.right")).filter((text) => text === "Three").length, 1);
   });
 
   test("what changes for users is shown case by case, what nobody asked for first", async (t) => {
