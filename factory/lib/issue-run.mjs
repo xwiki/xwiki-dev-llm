@@ -368,6 +368,13 @@ async function askTriageSession({ term, record, config, name, issue, project, me
     fields: { changes: [...changes, ...changesToResolve(issue, closing)], notes } };
 }
 
+/** Takes back the last message of the operator, which got no answer: the page gives it to them, to send it again. */
+const giveBack = (talk, why) => {
+  const { text } = talk.said.pop();
+  talk.unanswered = { text, why };
+  return text;
+};
+
 /**
  * Has the Triage answer a message of the operator, who has not decided yet, and correct its answer. As it builds
  * nothing, it does not wait for its turn.
@@ -377,6 +384,7 @@ async function discussTriage({ term, record, config }, message, outside) {
   const talk = data.triageTalk ??= { said: [] };
   const said = [...talk.said];
   talk.said.push({ by: "operator", text: message });
+  delete talk.unanswered;
   // They may have accepted the issue, and discuss its fields.
   delete data.outcome;
   data.stages.triage.attempts += 1;
@@ -407,7 +415,7 @@ async function discussTriage({ term, record, config }, message, outside) {
     result = { stopped: error.message };
   }
   if (result.stopped) {
-    talk.said.pop();
+    giveBack(talk, oneLine(result.stopped));
     // The next message goes on with that session once more, then without it.
     if (from?.failed) delete data.triageSession;
     else if (from) from.failed = true;
@@ -757,6 +765,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   const said = [...talk.said];
   const from = fixSession(record);
   talk.said.push({ by: "operator", text: message, round });
+  delete talk.unanswered;
   data.stages.discuss ??= { attempts: 0, refusals: [] };
   data.stages.discuss.attempts += 1;
   await record.save();
@@ -792,7 +801,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
     result = { stopped: error.message };
   }
   if (result.stopped) {
-    talk.said.pop();
+    giveBack(talk, oneLine(result.stopped));
     // The next message goes on with it once more, then without it.
     if (from?.failed) delete data.fixSession;
     else if (from) from.failed = true;
@@ -1603,9 +1612,9 @@ async function writeUp({ term, record, config }, outside) {
   if (data.publish?.fix === fixId && (data.publish.url || data.publish.told === told
     || await isEdited(record, written?.answer))) return true;
   if (written?.of !== fixId || written.told !== told) delete data.stages.publish?.result;
-  if (!await finishStage({ term, record, config, id: "publish", label: "Publish", run: compose }, outside)) {
-    return false;
-  }
+  // As the summary, it only reads, and the operator waits for it: it needs no agreement after a restart.
+  if (!await finishStage({ term, record, config, id: "publish", label: "Publish", run: compose },
+    { ...outside, mayWork: async () => true })) return false;
   await writeTexts(record, data.stages.publish.result.answer, fixId, told);
   return true;
 }
@@ -2634,7 +2643,7 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
     const term = keepingAnswers(given, record, { onAnswer: agree });
     for (const talk of [data.triageTalk, data.talk]) {
       if (talk?.said.at(-1)?.by !== "operator") continue;
-      const { text } = talk.said.pop();
+      const text = giveBack(talk, "The factory stopped before.");
       await record.save();
       term.say(`The factory stopped before Claude answered. Your message was: ${text}`);
     }

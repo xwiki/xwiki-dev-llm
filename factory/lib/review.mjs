@@ -186,6 +186,8 @@ export async function sendBack(record, patch, sent, { asNew = false } = {}) {
     if (reviewer) reviewer.rounds = 0;
     delete stages.uses?.rounds;
     delete record.data.pictured;
+    // The operator saw it, and asks for something else. When the factory changes the fix by itself, it stays.
+    delete record.data.talk?.unanswered;
   }
   review.sentPatch = `review-${review.round}.patch`;
   await writeFile(record.path(review.sentPatch), patch);

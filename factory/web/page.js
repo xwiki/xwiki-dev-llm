@@ -660,14 +660,14 @@ await loadTrackers();
 
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
-    const { said = [], toApply = [], issues = [], created = [] } = talkOf(step);
+    const { said = [], toApply = [], issues = [], created = [], unanswered } = talkOf(step);
     const [title, hint] = TALKS[step];
     const open = Boolean(state.question?.write) && state.question.view === step;
     if (!open && said.length === 0) return [];
     const words = el("textarea");
     words.id = "message";
     words.rows = 3;
-    words.value = drafts[state.key] ?? "";
+    words.value = drafts[state.key] ?? unanswered?.text ?? "";
     words.setAttribute("aria-label", "Your message to Claude");
     words.addEventListener("input", () => {
       drafts[state.key] = words.value;
@@ -682,7 +682,8 @@ await loadTrackers();
     });
     const content = [
       ...turns(step, said),
-      answering(step) && el("p", "Claude is answering. It can take a minute or two…"),
+      answering(step) && el("p", "Claude is answering. It takes a minute or two, or up to 20 when it tries something "
+        + "in an XWiki…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
       ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
         ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
@@ -691,11 +692,13 @@ await loadTrackers();
         toIssue(node, key);
         return el("p", [node, `: ${title}`]);
       })] : [],
+      open && unanswered && el("div", [el("b", "Claude could not answer"), el("p", unanswered.why),
+        el("p", "Your message is still here: send it again, or change it.")], "careful"),
       ...open ? [el("p", hint), words, el("div", [send], "actions")] : []];
     // It takes no room until the operator wants it.
     if (said.length > 0) return part(title, ...content);
     const node = folded(title, ...content);
-    node.open = Boolean(drafts[state.key]);
+    node.open = Boolean(words.value);
     return [node];
   }
 
