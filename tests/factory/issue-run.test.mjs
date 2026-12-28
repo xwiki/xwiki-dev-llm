@@ -113,7 +113,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  noBrowser = false, page = false, used = [], sums } = {}) {
+  noBrowser = false, page = false, used = [], sums, room = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -126,7 +126,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   let commit = "c1";
   const outside = {
     root,
-    now: () => clock,
+    now: () => clock, freeGigabytes: async () => room.shift() ?? 100,
     readConfig: async () => ({
       repositories: { BLOG: "xwiki-contrib/application-blog" },
       run: { budgetUsd: 25, activeMinutes: 180 },
@@ -1888,6 +1888,18 @@ test("a test sent back for a correction must still catch the mistake, and change
   assert.equal(seen.checked, 2);
   assert.match(seen.prompts[2], /"deliberateMistake": "the new test"/);
   assert.match(saved().stages.fix.result.checked.checks[0], /With a deliberate mistake/);
+});
+
+test("a stage that builds waits for room on the disk, tells it once, and goes on or is stopped", async () => {
+  const sessions = [{ answer: DONE }, { answer: REPRODUCED }];
+  const first = play({ sessions, answers: ["a"], room: [9, 8, 7], pauses: [undefined, "q"] });
+  assert.equal(await first.go(), 3);
+  assert.equal(first.seen.prompts.length, 1);
+  assert.equal(first.seen.told.filter((text) => /waiting for disk space/.test(text)).length, 1);
+  assert.match(saved().stages.reproduce.stopped, /before there was room/);
+  const second = play({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }], room: [9], pauses: [undefined] });
+  assert.equal(await second.go(), 0);
+  assert.equal(second.seen.prompts.length, 2);
 });
 
 test("a high-risk change is written only once its plan is approved", async () => {

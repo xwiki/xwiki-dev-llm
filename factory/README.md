@@ -14,7 +14,7 @@ node factory/factory.mjs setup
 
 It looks at what the factory needs here, and says how to get what is missing, from the top: Docker Sandboxes, its settings and its closed network, Claude's login for the sandboxes, `gh`, Docker and the template. **It changes nothing itself**, as those settings also apply to the other sandboxes of your machine. Run it again after each step.
 
-You need a Docker account, even though everything runs on your machine, and about 20 GB of disk. Refuse to import secrets when `sbx` offers it. Then check once that a sandbox is really closed: see [Check the isolation](#check-the-isolation).
+You need a Docker account, even though everything runs on your machine, and about 20 GB of disk. A stage that builds or tests also waits until 15 GB are free, so that it does not fill your disk. Refuse to import secrets when `sbx` offers it. Then check once that a sandbox is really closed: see [Check the isolation](#check-the-isolation).
 
 ## Run an issue
 
