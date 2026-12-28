@@ -7,6 +7,7 @@ import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
 import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
 import { madeFile } from "../../factory/lib/made.mjs";
 import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
+import { takeTurn } from "../../factory/lib/queue.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
 const KEY = "BLOG-272";
@@ -455,7 +456,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     tell: async (text) => seen.told.push(text),
     pause: async (ms) => {
       seen.waits.push(ms);
-      return pauses.shift();
+      const next = pauses.shift();
+      return typeof next === "function" ? next() : next;
     },
     title: (text) => seen.said.push(text),
     field: (label, text) => seen.said.push(`${label}: ${text}`),
@@ -1897,8 +1899,14 @@ test("a stage that builds waits for room on the disk, tells it once, and goes on
   assert.equal(first.seen.prompts.length, 1);
   assert.equal(first.seen.told.filter((text) => /waiting for disk space/.test(text)).length, 1);
   assert.match(saved().stages.reproduce.stopped, /before there was room/);
-  const second = play({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }], room: [9], pauses: [undefined] });
+  // Another issue has its turn meanwhile.
+  let turn;
+  const other = async () => {
+    turn = await takeTurn(async () => "worked", { root, stage: "triage", wait: async () => true });
+  };
+  const second = play({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }], room: [9, 9], pauses: [other] });
   assert.equal(await second.go(), 0);
+  assert.deepEqual(turn, { result: "worked" });
   assert.equal(second.seen.prompts.length, 2);
 });
 

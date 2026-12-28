@@ -2549,30 +2549,34 @@ async function closeOut({ term, record, config }, outside) {
   return 0;
 }
 
+/** How many issues wait for room on the disk: the first one tells the operator. */
+let withoutRoom = 0;
 /** Waits until the disk has room for a stage, which would otherwise fill it. Resolves to false when it is stopped. */
-async function hasRoom({ term, key, label }, outside) {
-  for (let told = false; ;) {
-    const free = await outside.freeGigabytes();
-    if (free >= DISK_GB) return true;
-    term.step(`${label}: waiting for disk space: ${free} GB are free, and it needs ${DISK_GB} to start…`,
-      { queued: true });
-    if (!told) await term.tell(`${key}: waiting for disk space`);
-    told = true;
-    if (await term.pause(WATCH_MS, { q: "stop here" }) === "q") return false;
+async function waitForRoom({ term, key, label }, outside) {
+  withoutRoom += 1;
+  try {
+    if (withoutRoom === 1) await term.tell(`${key}: waiting for disk space`);
+    for (;;) {
+      const free = await outside.freeGigabytes();
+      if (free >= DISK_GB) return true;
+      term.step(`${label}: waiting for disk space: ${free} GB are free, and it needs ${DISK_GB} to start…`,
+        { queued: true });
+      if (await term.pause(WATCH_MS, { q: "stop here" }) === "q") return false;
+    }
+  } finally {
+    withoutRoom -= 1;
   }
 }
 
 /**
  * Does the work of a stage when its turn comes, and there is room if it `builds`. The board names an issue while it
- * waits for its first one.
+ * waits for its first one. It gives its turn back while there is no room: other stages need none.
  */
 async function atWork(action, { term, record, label, turn, builds }, outside) {
   const { data } = record;
   let told = false;
   const { result, left } = await takeTurn(async () => {
-    if (builds && !await hasRoom({ term, key: data.key, label }, outside)) {
-      return { stopped: "You stopped it before there was room on the disk.", asked: true };
-    }
+    if (builds && await outside.freeGigabytes() < DISK_GB) return { noRoom: true };
     term.working?.(true);
     try {
       return await action();
@@ -2591,7 +2595,11 @@ async function atWork(action, { term, record, label, turn, builds }, outside) {
     }
     return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
   } });
-  return left ? { stopped: "You stopped it before its turn came.", asked: true } : result;
+  if (left) return { stopped: "You stopped it before its turn came.", asked: true };
+  if (!result.noRoom) return result;
+  return await waitForRoom({ term, key: data.key, label }, outside)
+    ? atWork(action, { term, record, label, turn, builds }, outside)
+    : { stopped: "You stopped it before there was room on the disk.", asked: true };
 }
 
 /** The same `term`, which keeps in the record who answered what, when, and how long the question waited for them. */
