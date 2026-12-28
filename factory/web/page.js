@@ -581,7 +581,10 @@ await loadTrackers();
   /** What the operator wrote and did not send, by run. */
   const drafts = {};
   const talkOf = (step) => (step === "triage" ? state.triageTalk : state.talk) ?? {};
-  const answering = (step) => !state.question && talkOf(step).said?.at(-1)?.by === "operator";
+  const answering = (step) => {
+    const last = talkOf(step).said?.at(-1);
+    return Boolean(last) && !state.question && last.by !== "claude";
+  };
   const TALKS = {
     triage: ["Discuss this issue", "Ask anything about the issue, or say what is wrong here. Claude answers, and "
       + "corrects this page and what it proposes for the issue."],
@@ -649,12 +652,13 @@ await loadTrackers();
   /** What was said, each message of the operator with its answer under it. Only the last one is open. */
   function turns(step, said) {
     const answer = (one, at) => el("div", [...markdown(one.text).map(render), ...made(step, at, one)], "said claude");
-    const starts = said.flatMap(({ by }, at) => by === "operator" ? [at] : []);
+    const starts = said.flatMap(({ by }, at) => by === "claude" ? [] : [at]);
     const upTo = (start, end) => said.slice(start, end).map((one, i) => answer(one, start + i));
     return [...upTo(0, starts[0]), ...starts.map((at, i) => {
       const answers = upTo(at + 1, starts[i + 1]);
       const id = `${state.key} ${step} ${at}`;
-      const summary = el("summary", [el("strong", "You"), el("p", said[at].text.trim(), "mine"),
+      const who = said[at].by === "factory" ? "The factory" : "You";
+      const summary = el("summary", [el("strong", who), el("p", said[at].text.trim(), "mine"),
         answers.length > 0 && el("span", `Claude: ${firstLine(said[at + 1].text)}`, "start")]);
       const node = el("details", [summary, ...answers], "turn");
       node.open = opened[id] ?? i === starts.length - 1;

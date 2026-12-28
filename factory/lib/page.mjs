@@ -84,10 +84,11 @@ export function steps(data, doing, asked) {
 /** Whether a run ended and its operator did not look at it since. One of an older version does not say when it did. */
 const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen !== true;
 
-/** Whether the last word of the discussion is an answer about the fix as it is now. */
+/** Whether the last word of the discussion is an answer to the operator about the fix as it is now. */
 function isHeard({ talk, review }) {
   const last = talk?.said.at(-1);
-  return last?.by === "claude" && last.round === review?.round;
+  return last?.by === "claude" && !talk.unanswered && talk.byItself?.at !== talk.said.length - 1
+    && last.round === review?.round;
 }
 
 /** What the answer that puts a decision off is called, whatever is asked. */

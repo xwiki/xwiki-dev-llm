@@ -10,11 +10,12 @@ const line = upTo(240);
 export const SUM_ANSWER = object({
   effect: upTo(400), change: upTo(300), alike: upTo(400), ifWrong: upTo(300),
   watchOut: list(line, 3), notChecked: list(line, 3),
+  checkable: { type: "boolean" },
   corrected: list(object({ said: line, why: line }), 6),
 });
 
 /** All that is known of the fix of a run, from its record. */
-export function sumFacts({ stages, reviewer = {}, review, pictured }, { issue, checks }) {
+export function sumFacts({ stages, reviewer = {}, review, pictured, talk }, { issue, checks }) {
   const { fix: { result: { answer: fix } }, triage: { result: { answer: triaged } }, reproduce } = stages;
   const { views = [], old = [], tried } = shown({ stages, pictured }) ?? {};
   const titles = (of) => of.map(({ title }) => title);
@@ -28,6 +29,8 @@ export function sumFacts({ stages, reviewer = {}, review, pictured }, { issue, c
     reviewer: { covered: reviewer.covered, uses: reviewer.uses },
     pictures: views.map(({ title, look, foundBefore, foundAfter }) => ({ title, look, foundBefore, foundAfter })),
     tried: tried?.checks && { checks: tried.checks, angles: tried.angles, notTried: tried.notTried },
+    checkedSince: talk?.byItself?.at && { answer: talk.said[talk.byItself.at]?.text,
+      onAnEarlierVersion: talk.byItself.round !== review?.round },
     answeredByAuthor: tried?.wrong?.filter(({ reply }) => reply).map(({ title: sawWrong, reply: answer }) =>
       ({ sawWrong, answer })),
     olderProblems: [...old, ...titles(reviewer.findings?.filter(({ severity }) => severity === "existing") ?? []),
@@ -48,7 +51,9 @@ export const isLookedAt = ({ stages: { sum }, talk }) => Boolean(sum?.result && 
 /** The message that asks for it, as the operator would write it. */
 export const checkThem = (left) => `Check now what nobody checked, in a running XWiki for what shows there:\n\n${
   left.map((one) => `- ${one}`).join("\n")}\n\nFor each one, say what you did and what you saw, or why it cannot be `
-  + "checked here. When something is wrong because of the fix, propose how to correct it.";
+  + "checked here. Compare also what the server logs with the fix and without it, above all when something fails. "
+  + "When the code of the fix is wrong, propose how to correct it, and nothing else: what is told of the fix is "
+  + "corrected from your answer.";
 
 /** What is told of the fix of a run: what its author wrote, as corrected since. */
 export function toldOf({ stages }) {
