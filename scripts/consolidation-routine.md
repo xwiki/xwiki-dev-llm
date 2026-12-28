@@ -84,7 +84,9 @@ A fix is one of:
   shell or Maven mechanics) with what must hold and the non-obvious fact behind it. Keep the steps of
   a fragile or irreversible operation and any convention the model cannot infer.
 - **Complete a one-way pointer** between two skills a model could confuse, restating from the other
-  side the boundary the existing pointer already draws, with any carve-out it states (who opens the
+  side the boundary the existing pointer already draws (a pointer that only delegates — the skill
+  uses the other as a tool, "for wiki reads/writes use xwiki-rest-api" — draws none: leave it
+  one-way), with any carve-out it states (who opens the
   PR, with which tool) — no wider (not "anything else"), and never
   inside a row or sentence whose rule it would contradict. Not in a file at ≥95% of its budget unless
   the batch also shrinks that file. It goes in the `SKILL.md` body, not the description, when the
@@ -154,6 +156,8 @@ affected skill, old vs new.
 - Branch `claude/weekly-consolidation-<YYYY-MM-DD>`. Keep each file's line endings and its existing
   wrap width; never re-wrap text you did not change.
 - After editing, run these checks, and fix or drop a fix until all pass:
+  - `git diff --name-only $(git merge-base origin/master HEAD)` lists no file of step 1's open-PR list
+    (a budget change goes in the PR body instead);
   - `node scripts/consolidation-candidates.mjs --lossless` — for every sentence it prints, either
     show where its fact is stated now (file and the sentence there; a script's comments count) or
     restore it. A pointer-only replacement is always printed, since the wording at the home differs:

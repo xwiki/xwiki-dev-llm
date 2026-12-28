@@ -93,10 +93,8 @@ whoever wrote it. A committer asks the bot about one of its PRs by mentioning it
   are what the fix PRs of §5 are written and verified in. Without them the skill fails closed: no
   PR, which is the safe outcome but is still an outcome to know about.
 - **The setup script: `xwiki/scripts/routine-setup.sh`**, fetched by the one-line setup field its
-  header gives, with no module (all of them), never pasted: a pasted copy drifts from the reviewed
-  one. It is shared with the SonarCloud routine, and its header says what each module installs and
-  why: `gh`, the plugin, JDK 17 and 21 with `xmvn` (so one sandbox verifies a fix on any branch),
-  XWiki's Nexus, the `dockerd` hook and the `autoMode` entries the PrivateBin paste needs.
+  header gives, with no module, never pasted. It is shared with the SonarCloud routine, and its
+  header says what each module installs and why.
 - **The Claude GitHub App**, installed on the `xwiki` org — that, and not `GH_TOKEN_BOT`, is what
   pushes a fix branch, exactly as it does for the SonarQube routine. The branch lives in the
   upstream repo (`claude/<slug>`); there is no fork anywhere in this design. The PR on top of it is
