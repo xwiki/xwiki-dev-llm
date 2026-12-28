@@ -2252,6 +2252,32 @@ test("a JIRA that refuses the assignee does not stop the run", async () => {
   assert.equal(saved().assigned, undefined);
 });
 
+test("an issue that could not be assigned is told, and assigned at the next start", async () => {
+  for (const [options, why] of [[{ assignFails: true }, /could not be changed: JIRA answered 403/],
+    [{ token: false }, /could not be changed: JIRA_API_TOKEN is not set/]]) {
+    const first = play({ sessions: [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }],
+      answers: ["a", "q"], ...options });
+    await first.go();
+    assert.ok(first.seen.said.some((text) => why.test(text)));
+    const still = play({ answers: ["q"], ...options });
+    await still.go();
+    assert.ok(!still.seen.said.some((text) => why.test(text)));
+    const { seen, go } = play({ answers: ["q"] });
+    await go();
+    assert.deepEqual([seen.assigned, saved().assigned], [[["op"]], "op"]);
+    await go();
+    assert.equal(seen.assigned.length, 1);
+    rmSync(join(root, "runs"), { recursive: true });
+  }
+  // Someone else took it in between.
+  await play({ sessions: [{ answer: RISKY }, { answer: REPRODUCED }, { answer: PLANNED }], answers: ["a", "q"],
+    assignFails: true }).go();
+  const taken = play({ answers: ["q"], issue: { assignee: "ann" }, me: "op" });
+  await taken.go();
+  assert.deepEqual([taken.seen.assigned, saved().assigned], [[], undefined]);
+  assert.ok(taken.seen.said.some((text) => /could not be changed: ann has it/.test(text)));
+});
+
 /** An issue that asks for a test: the session leaves its test and a deliberate mistake. */
 const FOR_TESTS = { ...DONE, work: "test" };
 const WITH_MISTAKE = [...NEW_TEST, change("a/src/main/java/A.java", "M", { added: ["b"], removed: ["a"] })];

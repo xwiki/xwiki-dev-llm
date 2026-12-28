@@ -971,24 +971,35 @@ async function critique({ term, record, config }, outside) {
 
 /**
  * Assigns the issue to the operator once work starts on it, so that the team sees that it is taken. With
- * `back`, nobody has it any more, if the factory assigned it. A failure never stops the run.
+ * `back`, nobody has it any more, if the factory assigned it. A failure never stops the run: the operator is told
+ * once why, and each start of the run tries again, as does the publication.
  */
 async function assign({ term, record, back = false }, outside) {
   const { data } = record;
-  if (!outside.canCorrect(data.key) || Boolean(data.assigned) !== back) return;
+  if (Boolean(data.assigned) !== back) return;
   try {
-    const { assignee } = back ? {} : JSON.parse(await readFile(record.path("issue.json"), "utf8"));
-    if (assignee) return;
+    // Someone can have taken it since the Triage.
+    const { assignee } = back ? {} : await outside.readIssue(data.key);
+    if (assignee) {
+      const known = await outside.trackerUser(data.key);
+      if (!known || assignee === known) return;
+      throw new Error(`${assignee} has it`);
+    }
+    if (!outside.canCorrect(data.key)) throw new Error(`${trackerOf(data.key).token} is not set where you started it`);
     const me = data.assigned ?? await outside.trackerUser(data.key) ?? await outside.whoAmI(data.key);
     // The next Triage must not take it for the issue of someone else.
     await outside.keepTrackerUser(data.key, me);
     await outside.correctIssue(data.key, [{ field: "assignee", from: back ? [me] : [], to: back ? [] : [me],
       text: `Assignee: ${back ? "nobody" : me}` }]);
     data.assigned = back ? undefined : me;
+    delete data.notAssigned;
     await record.save();
     term.say(back ? `${data.key} is no longer assigned to you.` : `${data.key} is assigned to you.`);
-  } catch (error) {
-    term.say(`The assignee of ${data.key} could not be changed: ${oneLine(error.message)}`);
+  } catch ({ message }) {
+    if (data.notAssigned === message) return;
+    data.notAssigned = message;
+    await record.save();
+    term.say(`The assignee of ${data.key} could not be changed: ${oneLine(message)}`);
   }
 }
 
@@ -1232,7 +1243,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
   }
   const mayStart = !data.proposed || data.proposed === "easy";
   if (!data.outcome && !data.triageTalk && mayStart && startsAlone(config, result.answer)) {
-    data.outcome = { state: "accepted", by: "factory", toAssign: true };
+    data.outcome = { state: "accepted", by: "factory" };
     await record.save();
   }
   if (!data.outcome) {
@@ -1272,16 +1283,12 @@ async function decideOnce({ term, record, config, talk }, outside) {
         return 0;
       }
     }
-    data.outcome = choice === "a" ? { state: "accepted", by: "operator", toAssign: true }
+    data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
     await record.save();
   }
-  // Kept until it is done: the factory can be stopped in between.
-  if (data.outcome.toAssign) {
-    await assign({ term, record }, outside);
-    delete data.outcome.toAssign;
-    await record.save();
-  }
+  // An earlier start could not, or was stopped before it.
+  if (data.outcome.state === "accepted") await assign({ term, record }, outside);
   // What the operator has not seen yet is shown to them with the fix.
   if (data.outcome.state === "accepted" && data.outcome.by === "factory") return undefined;
   if (data.outcome.state === "accepted") return correctFields({ term, record, talk }, outside);
@@ -1822,6 +1829,7 @@ async function publish({ term, record, config }, outside) {
       await record.save();
     }
   }
+  await assign({ term, record }, outside);
   const agreed = mayMerge(data);
   if (await correctFields({ term, record, agreed }, outside) === 3) return "later";
   if (!await writeUp({ term, record, config }, outside)) return "later";
