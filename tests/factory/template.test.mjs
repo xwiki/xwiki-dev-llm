@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { missingArtifacts, missingRanges, withDownloads } from "../../factory/lib/offline.mjs";
 import { loadNewVersions, missingImages } from "../../factory/lib/images.mjs";
-import { describeRefused } from "../../factory/lib/template.mjs";
+import { describeRefused, ensureTemplate } from "../../factory/lib/template.mjs";
 
 test("the template downloads what XWiki did not find when it installed the extension", () => {
   const logs = `Could not transfer artifact org.apache.httpcomponents:httpasyncclient:pom:4.1.4 from/to apache.snapshots
@@ -136,3 +136,27 @@ test("a library asked with a range of versions, and not found offline, is told w
     ["org.webjars.npm:moment:[2.29.4,3.0.0-0)"]);
   assert.deepEqual(missingRanges("BUILD SUCCESS"), []);
 });
+
+test("the template of a repository is made again after two weeks, once, and the old one serves when that fails",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "factory-template-"));
+    const said = [];
+    const built = [];
+    const ready = async (repository, days, broken) => {
+      await ensureTemplate(repository, { root, say: (text) => said.push(text),
+        find: async () => days === undefined ? undefined
+          : { created_at: new Date(Date.now() - days * 86_400_000).toISOString() },
+        build: async (one, { renews }) => {
+          built.push([one, renews]);
+          if (broken) throw new Error("no network");
+        } });
+      return [built.splice(0), said.splice(0)];
+    };
+    assert.deepEqual(await ready("a/recent", 13), [[], []]);
+    assert.deepEqual(await ready("a/old", 15),
+      [[["a/old", true]], ["The prepared sandbox of a/old is 15 days old, making it again…"]]);
+    const [tried, told] = await ready("a/broken", 30, true);
+    assert.deepEqual(tried, [["a/broken", true]]);
+    assert.match(told[1], /the old one still serves: no network/);
+    assert.deepEqual(await ready("a/broken", 30, true), [[], []]);
+  });

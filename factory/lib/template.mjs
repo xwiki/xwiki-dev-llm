@@ -47,10 +47,15 @@ export async function templateName(repository, arch = process.arch) {
     hash.digest("hex").slice(0, 12)}`;
 }
 
-export async function hasTemplate(name, runner) {
+async function findTemplate(name, runner) {
   const templates = JSON.parse(await sbx(["template", "ls", "--json"], {}, runner)) ?? [];
-  return templates.some(({ repository, tag }) => `${repository.replace(/^docker\.io\/library\//, "")}:${tag}` === name);
+  return templates.find(({ repository, tag }) => `${repository.replace(/^docker\.io\/library\//, "")}:${tag}` === name);
 }
+export const hasTemplate = async (name, runner) => Boolean(await findTemplate(name, runner));
+
+/** How many days the template of a repository serves: each test downloads more and more of what its branch now uses. */
+const MOST_DAYS = 14;
+const daysSince = (date) => (Date.now() - Date.parse(date)) / 86_400_000;
 
 /** Refuses a download that is not the expected one. */
 export function checkDigest(name, bytes, sha256) {
@@ -209,10 +214,10 @@ export const leftOut = (tests) => ["**/*$*", ...tests.map((test) => {
 /**
  * Builds and saves the template of a repository, from its main branch, which `checkout` puts in a folder. A functional
  * test runs once: it downloads the XWiki it tests, which takes minutes. When it cannot pass, only the fixes that need
- * one are affected, so the template is saved all the same. Of a `large` repository, only its `modules` are built, and
- * its `functionalTest` runs.
+ * one are affected, so the template is saved all the same, unless it `renews` one. Of a `large` repository, only its
+ * `modules` are built, and its `functionalTest` runs.
  */
-async function buildFor(repository, { root, say, checkout, images, large }) {
+async function buildFor(repository, { root, say, checkout, images, large, renews }) {
   const alone = Boolean(large);
   const folder = join(root, "template", repository.split("/")[1]);
   await rm(folder, { recursive: true, force: true });
@@ -285,6 +290,7 @@ async function buildFor(repository, { root, say, checkout, images, large }) {
       return more.length > 0;
     } }, run);
     const wrong = problemWithBuild(tested, []);
+    if (wrong && renews) throw new Error(`${functional.select} does not pass there. ${await explain(wrong)}`);
     if (wrong) {
       say(`${functional.select} does not pass there, so a fix that needs a functional test may fail. ${
         await explain(wrong)}`);
@@ -295,22 +301,35 @@ async function buildFor(repository, { root, say, checkout, images, large }) {
 
 /** One at a time: a build takes most of a machine's memory. */
 let last = Promise.resolve();
+/** Those that were too old, made again or not: one that fails is not tried again by this process. */
+const renewed = new Set();
 
 /**
  * Builds the template of `repository`, or the common one without it, unless it is there already or `force` asks for a
  * new one. `say` tells the operator what it does, `checkout` puts the main branch of a repository in a folder, and
  * `images` are the Docker images that the functional tests start from. `large` is for a repository too big to be built
- * whole. Resolves to its name.
+ * whole. The one of a repository is made again after two weeks, and still serves when that fails. Resolves to its name.
  */
-export function ensureTemplate(repository, { force = false, ...options }) {
+export function ensureTemplate(repository, { force = false, find = findTemplate, build = buildFor, ...options }) {
   const next = last.catch(() => {}).then(async () => {
     const template = await templateName(repository);
-    if (!force && await hasTemplate(template)) return template;
+    const found = await find(template);
+    const days = found && repository && !renewed.has(template) ? Math.floor(daysSince(found.created_at)) : 0;
+    const isOld = !force && days >= MOST_DAYS;
+    if (!force && found && !isOld) return template;
+    if (isOld) {
+      renewed.add(template);
+      options.say(`The prepared sandbox of ${repository} is ${days} days old, making it again…`);
+    }
     // Another process would use the same sandbox.
     await withLock(async () => {
-      if (!repository || !await hasTemplate(await templateName())) await buildTools(options);
-      if (repository) await buildFor(repository, options);
+      if (!repository || !await find(await templateName())) await buildTools(options);
+      if (repository) await build(repository, { ...options, renews: isOld });
     }, options.root, "template.lock").catch((error) => {
+      if (isOld) {
+        options.say(`It could not be made again, so the old one still serves: ${oneLine(error.message)}`);
+        return;
+      }
       throw error.code === "BUSY" ? new Error("Another factory prepares sandboxes on this machine: try again later")
         : error;
     });
