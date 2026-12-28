@@ -210,7 +210,7 @@ describe("the pages in a browser", { skip }, () => {
 
   test("what the author of the fix answered about what looks wrong comes before how to see it", async (t) => {
     const { term, record, there, texts } = await open(t);
-    record.data.pictured = { rounds: 1, told: [],
+    record.data.pictured = { rounds: 1, told: ["The menu is lost No menu."],
       replies: [{ comment: "The `menu` is lost.", reply: "It was before." }] };
     Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
       try: { result: { of: "1", answer: { checks: [{ what: "a", result: "right" }], notTried: [], wrong: [

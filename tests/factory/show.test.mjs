@@ -214,3 +214,21 @@ test("what was built takes the place of what XWiki installed, whatever the type 
     rmSync(home, { recursive: true });
   }
 });
+
+test("what looks wrong has the answer of the author, when it was sent back to them", () => {
+  const wrong = (title) => ({ cause: "fix", title, what: "See it.", steps: "", picture: "" });
+  const answers = (titles, told, replies) => shown({ pictured: { told: told.map((title) => `${title} See it.`),
+    replies: replies.map((comment) => ({ comment, reply: `About ${comment}` })) }, stages: {
+    show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
+    try: { result: { of: "1", answer: { checks: [], notTried: [], wrong: titles.map(wrong) } } } } })
+    .tried.wrong.map(({ reply }) => reply);
+  const both = ["The menu is lost", "The menu is lost on mobile"];
+  assert.deepEqual(answers(both, both, [both[1], "The `menu` is lost."]),
+    ["About The `menu` is lost.", "About The menu is lost on mobile"]);
+  const long = ["The menu is lost, on each page"];
+  assert.deepEqual(answers(long, long, ["the menu is lost"]),
+    ["About the menu is lost"]);
+  assert.deepEqual(answers(["The menu"], ["The menu"], ["The menus overlap", ""]), [undefined]);
+  // Found after the last time that the fix went back: the answer is about something else.
+  assert.deepEqual(answers(["The menu is lost"], [], ["The menu is lost"]), [undefined]);
+});

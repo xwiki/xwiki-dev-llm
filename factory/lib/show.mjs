@@ -208,7 +208,7 @@ export function shown({ stages, pictured }) {
   const { result: test } = stages.try ?? {};
   const found = test?.of === fix ? test?.answer ?? test : undefined;
   const tried = found?.wrong ? { ...found, wrong: found.wrong.map((one) =>
-    ({ ...one, reply: replyTo(one.title, pictured?.replies) })) } : found;
+    ({ ...one, reply: replyTo(one.title, pictured) })) } : found;
   const of = (list, origin) => list.filter(({ cause }) => cause === origin);
   const looks = (origin) => of(wrong, origin).map(({ what }) => what);
   const all = (origin) => [...looks(origin), ...of(tried?.wrong ?? [], origin).map(describeWrong)];
@@ -217,13 +217,17 @@ export function shown({ stages, pictured }) {
     nothing: outcome === "nothing" ? problem : undefined, ...tried && { tried } };
 }
 
-const wordsOf = (said) => said.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const wordsOf = (said) => `${said.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
 
-/** What the author of a fix answered about `title`, which they were asked with more words, and name with fewer. */
-function replyTo(title, replies = []) {
+/**
+ * What the author of a fix answered about `title`, if it was `told` to them. They were asked with more words, and may
+ * name it with fewer.
+ */
+function replyTo(title, { told = [], replies = [] } = {}) {
+  if (!told.some((one) => one.startsWith(title))) return undefined;
   const wanted = wordsOf(title);
-  return replies.find(({ comment }) => {
-    const named = wordsOf(comment);
-    return named && wanted && (named.startsWith(wanted) || wanted.startsWith(named));
-  })?.reply;
+  const named = replies.map(({ comment, reply }) => ({ words: wordsOf(comment), reply }))
+    .filter(({ words }) => words.trim());
+  return (named.find(({ words }) => words === wanted)
+    ?? named.find(({ words }) => words.startsWith(wanted) || wanted.startsWith(words)))?.reply;
 }
