@@ -107,11 +107,12 @@ export async function stageSession(
   let prompt = from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`;
   let resume = from?.id;
   // A session that goes on counts its cost from its beginning.
-  const alreadyUsd = from?.costUsd ?? 0;
+  let alreadyUsd = from?.costUsd ?? 0;
   let spentUsd = alreadyUsd;
   let spentMs = 0;
   let attempt = 1;
   let accessRounds = 0;
+  let goesOn = false;
   let isLast = false;
   const count = (ms) => {
     data.activeMs += ms;
@@ -139,9 +140,19 @@ export async function stageSession(
       data.extended = (data.extended ?? 0) + 1;
       await record.save();
     }
-    const budgetUsd = Math.min(isLast ? spentUsd + LAST_WORD.usd : limits.budgetUsd + alreadyUsd,
-      left().usd + spentUsd);
-    const minutes = Math.min(isLast ? LAST_WORD.minutes : limits.minutes - spentMs / 60_000, left().minutes);
+    if (goesOn) {
+      // What the operator just gave is for this stage first.
+      goesOn = false;
+      alreadyUsd = spentUsd;
+      spentMs = 0;
+    }
+    const ofRun = { usd: left().usd + spentUsd, minutes: left().minutes };
+    const own = isLast ? { usd: spentUsd + LAST_WORD.usd, minutes: LAST_WORD.minutes }
+      : { usd: limits.budgetUsd + alreadyUsd, minutes: limits.minutes - spentMs / 60_000 };
+    const budgetUsd = Math.min(own.usd, ofRun.usd);
+    const minutes = Math.min(own.minutes, ofRun.minutes);
+    // What a cut session cost is not known, so only what it was given tells whose cap it reached.
+    const capsOfRun = [ofRun.usd < own.usd && "cost cap", ofRun.minutes < own.minutes && "time cap"];
     if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap of the stage is reached." };
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
@@ -166,6 +177,13 @@ export async function stageSession(
       isLast = true;
       resume = session.id;
       prompt = field ? `${LAST_WORD.prompt} Answer in \`${field}\`.` : LAST_WORD.prompt;
+      continue;
+    }
+    // The cap of the run cut it, not its own: the operator is asked, and it goes on where it was.
+    if (session.id && !isLast && capsOfRun.includes(session.status)) {
+      goesOn = true;
+      resume = session.id;
+      prompt = "You were stopped for a while. Go on where you were, then answer as you were asked.";
       continue;
     }
     if (session.status !== "done") {
