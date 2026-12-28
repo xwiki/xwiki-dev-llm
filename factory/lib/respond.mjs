@@ -7,24 +7,36 @@ export const RESPOND_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   problem: brief,
   items: list(object({
-    number: { type: "integer" }, decision: { type: "string", enum: ["fix", "unrelated", "decline", "separate"] },
+    number: { type: "integer" },
+    decision: { type: "string", enum: ["fix", "unrelated", "decline", "separate", "none"] },
     why: brief, evidence: text, reply: text, needsYou: text,
   })),
   needsAccess: NEEDS_ACCESS,
 });
 
 export const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "No change to the fix",
-  separate: "Real, but for another issue" };
+  separate: "Real, but for another issue", none: "Nothing to do" };
 
 export async function respondPrompt(data) {
   const rules = await stageRules("respond");
   return `${rules}\n${asData(data)}`;
 }
 
+/** The items by their numbers, such as "1, 2 and 4". */
+const numbered = (items) => items.map(({ number }) => number).join(", ").replace(/, (\d+)$/, " and $1");
+
+/** Whether nothing is to correct, to answer nor to decide: a remark, or a red check that the fix does not cause. */
+export const needsNothing = ({ kind, decision, needsYou }) => needsYou?.trim() === ""
+  && decision === { comment: "none", check: "unrelated" }[kind];
+
 /** What is wrong with an answer: each item needs one decision. */
 export function problemWithAnswer({ items }, asked) {
   const numbers = items.map(({ number }) => number).sort((a, b) => a - b).join(", ");
   const expected = asked.map(({ number }) => number).sort((a, b) => a - b).join(", ");
+  const answered = items.filter(({ decision, reply }) => decision === "none" && reply.trim());
+  if (numbers === expected && answered.length > 0) {
+    return `Nothing is to do about ${numbered(answered)}, so leave \`reply\` empty, or take another decision.`;
+  }
   if (numbers === expected) return undefined;
   return `Decide on each item once: ${expected}. You answered: ${numbers || "none"}.`;
 }
@@ -53,7 +65,7 @@ export const toItems = ({ red, comments, conflict = [] }) => [
   ...conflict,
   ...red.map(({ explained, ...check }) => ({ kind: "check", id: check.url ?? check.name, title: `${check.name} is red`,
     url: check.url, ...explained,
-    ...explained.everywhere ? { decision: "unrelated", evidence: "", reply: "",
+    ...explained.everywhere ? { decision: "unrelated", evidence: "", reply: "", needsYou: "",
       why: "The same tests fail in the last builds of the main branch." } : {} })),
   ...comments.map((comment) => ({ kind: "comment", title: `${comment.author}: ${oneLine(comment.body, 120)}`,
     ...comment })),
@@ -182,9 +194,6 @@ export async function askToRead({ term, key, items, read, after }) {
 /** The items as the operator wants them corrected: a proposal to leave one as it is no longer holds. */
 const corrected = (items) => items.map((item) =>
   item.decision === "fix" ? item : { ...item, decision: "fix", why: "", evidence: "", reply: "" });
-
-/** The items by their numbers, such as "1, 2 and 4". */
-const numbered = (items) => items.map(({ number }) => number).join(", ").replace(/, (\d+)$/, " and $1");
 
 /** The question about the items and its answers, each saying what it does to them. */
 function proposal(items) {

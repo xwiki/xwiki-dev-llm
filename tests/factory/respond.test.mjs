@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askItems } from "../../factory/lib/respond.mjs";
+import { askItems, needsNothing, problemWithAnswer } from "../../factory/lib/respond.mjs";
 
 const item = (number, decision, reply = "", kind = "comment") =>
   ({ number, kind, decision, reply, title: "ann: Rename it", why: "Because" });
@@ -30,6 +30,19 @@ test("each answer says what it does to the items, and one that would do nothing 
   const all = await asked([item(1, "fix"), item(2, "fix")]);
   assert.equal(all.choices.g, "correct the fix for 1 and 2");
   assert.ok(!Object.hasOwn(all.choices, "f"));
+});
+
+test("only what is judged, and leaves nothing to decide, needs nothing", () => {
+  const settled = (more) => needsNothing({ kind: "comment", decision: "none", needsYou: "", ...more });
+  assert.ok(settled());
+  assert.ok(settled({ kind: "check", decision: "unrelated" }));
+  for (const more of [{ needsYou: undefined }, { needsYou: "Not proven" }, { decision: "decline" },
+    { kind: "conflict", decision: "fix" }, { kind: "check", decision: "fix" },
+    { kind: "check" }]) {
+    assert.ok(!settled(more), JSON.stringify(more));
+  }
+  assert.match(problemWithAnswer({ items: [item(1, "none", "Thanks")] }, [item(1)]), /about 1, so leave `reply` empty/);
+  assert.equal(problemWithAnswer({ items: [item(1, "none")] }, [item(1)]), undefined);
 });
 
 test("when nothing is to correct nor to answer, leaving it comes first", async () => {

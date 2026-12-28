@@ -23,7 +23,7 @@ await loadTrackers();
     after: "After the merge" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "No change to the fix",
-    separate: "Real, but for another issue", ignore: "Left alone" };
+    separate: "Real, but for another issue", none: "Nothing to do", ignore: "Left alone" };
   const CHECKS = { pending: "running", green: "passes", red: "is red" };
   const STATES = { done: ["✓", "Done"], running: ["●", "Under way"], waiting: ["●", "Waiting for you"],
     ended: ["■", "Stopped here"], refused: ["✕", "Refused"], todo: ["○", "Not started"] };

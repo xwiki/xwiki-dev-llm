@@ -624,11 +624,22 @@ test("it merges neither before ci.xwiki.org has built it, nor what someone comme
   }
 });
 
-test("a comment cancels the merge even when it changes nothing, until the operator asks for it again", async () => {
+test("a comment that asks for nothing does not cancel the merge", async () => {
+  const comments = [{ id: "comment-1", author: "ann", body: "Nice", url: "u" }];
+  const pull = { checks: [BUILT], comments };
+  const { seen, go } = once({ judged: [[decide("none", { needsYou: "" })]], pulls: [pull, pull, pull,
+    { state: "merged" }] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.merged.length, 1);
+  assert.ok(!seen.told.some((text) => /not merged by itself/.test(text)));
+  assert.ok(seen.told.some((text) => /still merged by itself, .* what ann wrote: Nice/.test(text)));
+});
+
+test("a comment that needs a decision cancels the merge, until the operator asks for it again", async () => {
   const comments = [{ id: "comment-1", author: "ann", body: "Nice", url: "u" }];
   const pulls = () => [{ checks: [BUILT], comments }, { checks: [BUILT], comments }, { checks: [BUILT], comments },
     { state: "merged" }];
-  const decided = () => ({ judged: [[decide("ignore")]], says: ["i"] });
+  const decided = () => ({ judged: [[decide("decline")]], says: ["i"] });
   const { seen, go } = once({ ...decided(), pulls: pulls(), pauses: ["q"] });
   assert.equal(await go(), 3);
   assert.equal(seen.merged.length, 0);
@@ -3063,11 +3074,22 @@ test("a red build caused by the fix goes back by itself, and its correction wait
 });
 
 test("a build that is red on the main branch too costs no session, and changes nothing", async () => {
-  const { seen, go } = accepted({ pulls: [{ checks: [JENKINS] }, { checks: [JENKINS] }], says: ["i"],
+  const { seen, go } = accepted({ pulls: [{ checks: [JENKINS] }, { checks: [JENKINS] }],
     explained: { everywhere: true } });
   assert.equal(await go(), 0);
   assert.deepEqual([seen.judged.length, seen.pushed.length, seen.replies.length], [0, 0, 0]);
-  assert.equal(seen.questions.filter((title) => /would not change the fix/.test(title)).length, 1);
+  assert.ok(!seen.questions.some((title) => /would not change the fix/.test(title)));
+  assert.equal(seen.told.filter((text) => /is red, but not because of the fix/.test(text)).length, 1);
+});
+
+test("a comment that asks for nothing asks nothing of the operator, and one with something to say does", async () => {
+  const says = (more) => ({ pulls: [{ comments: [COMMENT] }], judged: [[decide("none", more)]], says: ["q"] });
+  const { seen, go } = accepted(says({ needsYou: "" }));
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.judged.length, seen.replies, seen.pushed], [1, [], []]);
+  assert.deepEqual(saved().respond.last.map(({ decision }) => decision), ["none"]);
+  rmSync(join(root, "runs"), { recursive: true });
+  assert.equal(await accepted(says({ needsYou: "Is it what you want?" })).go(), 3);
 });
 
 test("a comment of someone who cannot commit reaches no session unless the operator says so", async () => {
@@ -3122,6 +3144,15 @@ test("an easy correction goes out without the operator, who is told what was sen
   assert.ok(seen.told.some((text) => /answered a comment on \S+ by itself/.test(text)));
   const { respond } = saved();
   assert.deepEqual([respond.last[0].sent, respond.easy], ["Renamed.", undefined]);
+});
+
+test("an easy answer that comes with a red check of the main branch tells of that check", async () => {
+  const { seen, go } = accepted({ config: EASY, pulls: [{ comments: [COMMENT], checks: [JENKINS] }],
+    explained: { everywhere: true }, judged: [[{ ...decide("decline", { needsYou: "", reply: "It is the id." }),
+      number: 2 }]] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.replies, [["comment-7", "It is the id."]]);
+  assert.ok(seen.told.some((text) => /is red, but not because of the fix/.test(text)));
 });
 
 test("an easy question is answered without the operator, and one that needs them is not", async () => {
