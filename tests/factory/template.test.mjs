@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -162,4 +162,9 @@ test("the template of a repository is made again each two weeks, and the old one
     assert.deepEqual(tried, [["a/broken", true]]);
     assert.match(told[1], /the old one still serves: no network/);
     assert.deepEqual(await ready("a/broken", 30, "FAILED"), [[], []]);
+    // The factory may have been started again since.
+    const [failure] = readdirSync(join(root, "renewals"));
+    const old = new Date(Date.now() - 15 * 86_400_000);
+    utimesSync(join(root, "renewals", failure), old, old);
+    assert.equal((await ready("a/broken", 45, "FAILED"))[0].length, 1);
   });
