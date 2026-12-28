@@ -22,7 +22,7 @@ await loadTrackers();
     respond: "Pull request",
     after: "After the merge" };
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
-  const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
+  const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "No change to the fix",
     separate: "Real, but for another issue", ignore: "Left alone" };
   const CHECKS = { pending: "running", green: "passes", red: "is red" };
   const STATES = { done: ["✓", "Done"], running: ["●", "Under way"], waiting: ["●", "Waiting for you"],
@@ -441,13 +441,16 @@ await loadTrackers();
     ...fields(), ...picturesOf(state.question)];
 
   /** What came up on the pull request: each with what is proposed, or was decided. */
-  const items = () => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply,
+  const items = (sending) => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply,
     needsYou, body, sent }) => [
     el("h3", `${number}. ${title}`), url && link(url),
     el("p", decision ? `${DECISIONS[decision]}. ${why ?? ""}` : "Not judged yet."),
     needsYou && el("p", [el("b", "Yours to decide: "), needsYou]),
     sent && el("p", [el("b", "Sent under your name, without asking you: "), sent]),
-    more("The whole comment", body), more("Evidence", evidence), more("Proposed reply", reply)]);
+    // The answer depends on it.
+    sending && reply && decision !== "fix" && el("p", [el("b", "Proposed reply: "), reply]),
+    more("The whole comment", body), more("Evidence", evidence),
+    (!sending || decision === "fix") && more("Proposed reply", reply)]);
 
   /** What the reviewer found, a line each. */
   function findings() {
@@ -949,9 +952,9 @@ await loadTrackers();
     respond: () => {
       const asked = state.question?.view === "respond";
       return state.url && [
-        asked && el("h2", "What to do about this?"), link(state.url), asked && el("div", [], "ask"),
+        asked && el("h2", asks(state.question)), link(state.url), asked && el("div", [], "ask"),
         ...state.pull && !asked ? [list(state.pull.checks.map((check) => `${check.name} ${CHECKS[check.state]}`))] : [],
-        ...items(),
+        ...items(asked && state.question.choices.g),
       ];
     },
     after: () => {

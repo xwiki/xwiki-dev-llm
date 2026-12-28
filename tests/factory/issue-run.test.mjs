@@ -500,7 +500,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     ask: async (title, choices, { view, write } = {}) => {
       // The page has a place for the message only in the content of a step.
       assert.ok(!write || view, `${title} has no view`);
-      if (/about the pull request|should Claude read|look again|send the replies/.test(title)) {
+      if (/would not change the fix|correct the fix\?|should Claude read|look again|send the replies/.test(title)) {
         seen.questions.push(title);
         return says.shift();
       }
@@ -628,7 +628,7 @@ test("a comment cancels the merge even when it changes nothing, until the operat
   const comments = [{ id: "comment-1", author: "ann", body: "Nice", url: "u" }];
   const pulls = () => [{ checks: [BUILT], comments }, { checks: [BUILT], comments }, { checks: [BUILT], comments },
     { state: "merged" }];
-  const decided = () => ({ judged: [[decide("ignore")]], says: ["g"] });
+  const decided = () => ({ judged: [[decide("ignore")]], says: ["i"] });
   const { seen, go } = once({ ...decided(), pulls: pulls(), pauses: ["q"] });
   assert.equal(await go(), 3);
   assert.equal(seen.merged.length, 0);
@@ -683,7 +683,7 @@ test("what the reviewer writes comes to the operator, and the merge still waits 
   const changes = { comments, reviews: [{ ...APPROVED, state: "CHANGES_REQUESTED" }] };
   const { seen, go } = reviewed([WAITING, changes, changes, { ...changes, ...WAITING },
     { comments, reviews: [...changes.reviews, APPROVED] }, { state: "merged" }],
-  { judged: [[decide("decline")]], says: ["g", "p"] });
+  { judged: [[decide("decline")]], says: ["i", "p"] });
   assert.equal(await go(), 0);
   assert.equal(seen.judged.length, 1);
   assert.ok(seen.told.some((text) =>
@@ -700,7 +700,7 @@ test("what someone else writes after the approval can stop the merge, which the 
     await go({ restart: true });
     assert.equal(seen.merged.length, merged);
     assert.ok(seen.said.some((text) =>
-      /If you leave it all, the factory merges the pull request once ann approved it/.test(text)));
+      /If you leave the pull request as it is, the factory still merges it once ann approved it/.test(text)));
   }
 });
 
@@ -3063,11 +3063,11 @@ test("a red build caused by the fix goes back by itself, and its correction wait
 });
 
 test("a build that is red on the main branch too costs no session, and changes nothing", async () => {
-  const { seen, go } = accepted({ pulls: [{ checks: [JENKINS] }, { checks: [JENKINS] }], says: ["g"],
+  const { seen, go } = accepted({ pulls: [{ checks: [JENKINS] }, { checks: [JENKINS] }], says: ["i"],
     explained: { everywhere: true } });
   assert.equal(await go(), 0);
   assert.deepEqual([seen.judged.length, seen.pushed.length, seen.replies.length], [0, 0, 0]);
-  assert.equal(seen.questions.filter((title) => /pull request/.test(title)).length, 1);
+  assert.equal(seen.questions.filter((title) => /would not change the fix/.test(title)).length, 1);
 });
 
 test("a comment of someone who cannot commit reaches no session unless the operator says so", async () => {
