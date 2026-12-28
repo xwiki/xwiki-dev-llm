@@ -13,7 +13,7 @@ export const RESPOND_ANSWER = object({
   needsAccess: NEEDS_ACCESS,
 });
 
-export const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "Keep it as it is",
+export const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "No change to the fix",
   separate: "Real, but for another issue" };
 
 export async function respondPrompt(data) {
@@ -156,14 +156,14 @@ export async function askStrangers({ term, key, repository, comments }) {
   }
 }
 
-/** What the operator can answer to what came up, once they agreed to a merge that would come `after` they leave it. */
+/** How to leave what came up, once the operator agreed to a merge that would come `after` it. */
 const leaving = (term, after) => {
-  if (after) term.say(`If you leave it all, the factory merges the pull request ${after}.`);
-  return { i: "leave it all", ...after && { n: "leave it all, and do not merge" } };
+  if (after) term.say(`If you leave the pull request as it is, the factory still merges it ${after}.`);
+  return { i: "leave the pull request as it is", ...after && { n: "leave it as it is, and do not merge it" } };
 };
 
-const ON_LEAVING = { i: "The fix stays as it is, and nobody gets a reply.",
-  n: "The fix stays as it is, nobody gets a reply, and you merge the pull request yourself." };
+const ON_LEAVING = { i: "The fix does not change, and nobody gets a reply.",
+  n: "The fix does not change, nobody gets a reply, and you merge the pull request yourself." };
 
 /**
  * Asks before the session that follows `read` others. Resolves to "read", "leave", "hold" to leave it without the
@@ -183,21 +183,41 @@ export async function askToRead({ term, key, items, read, after }) {
 const corrected = (items) => items.map((item) =>
   item.decision === "fix" ? item : { ...item, decision: "fix", why: "", evidence: "", reply: "" });
 
+/** The items by their numbers, such as "1, 2 and 4". */
+const numbered = (items) => items.map(({ number }) => number).join(", ").replace(/, (\d+)$/, " and $1");
+
+/** The question about the items and its answers, each saying what it does to them. */
+function proposal(items) {
+  const alone = items.length === 1;
+  const fixed = items.filter(({ decision }) => decision === "fix");
+  const answered = items.filter(({ kind, decision, reply }) => kind === "comment" && decision !== "fix" && reply);
+  const g = [fixed.length > 0 && (alone ? "correct the fix" : `correct the fix for ${numbered(fixed)}`),
+    answered.length > 0 && (alone ? "reply" : `reply to ${numbered(answered)}`)]
+    .filter(Boolean).join(", and ");
+  const title = fixed.length > 0 ? "correct the fix?"
+    : `Claude would not change the fix. ${answered.length > 0 ? "Reply?" : "Is that right?"}`;
+  const f = fixed.length < items.length && (alone ? "correct the fix anyway"
+    : fixed.length > 0 ? `correct the fix for ${numbered(items)}` : "correct the fix for all of them");
+  return { title, g: g && { g }, f: f && { f } };
+}
+
 /**
  * Asks what to do about the items, each of which has a proposed decision. Resolves to `{ items, more }`, with the
  * decisions to follow, or to undefined for "later". It has `hold` when the merge that would come `after` must not.
  */
 export async function askItems({ term, key, items, tooMany, after }) {
+  const { title, g, f } = proposal(items);
   for (;;) {
     showItems(term, items);
     if (tooMany) term.say(tooMany);
-    const choice = await term.ask(`${key}: what to do about the pull request?`, {
-      g: "do what is proposed", f: "correct the fix for all of it", s: "say what to do",
-      ...leaving(term, after), q: "decide later" }, { view: "respond",
-      what: { g: "Claude corrects what it proposes to correct, and the replies go out as they are shown. You review a "
-        + "correction before it goes out.",
-      f: "Claude also corrects what it proposed to leave as it is. You review the correction before it goes out.",
-      s: "You write what you want, and Claude corrects the fix that way.", ...ON_LEAVING } });
+    const leave = leaving(term, after);
+    const others = { ...f, s: "say what to correct" };
+    const choice = await term.ask(`${key}: ${title}`, {
+      // The first one is what Claude proposes.
+      ...g ? { ...g, ...others, ...leave } : { ...leave, ...others }, q: "decide later" }, { view: "respond",
+      what: { g: "Only that. You review a correction, and can edit each reply, before it goes out.",
+        f: "Claude also corrects what it would not change. You review the correction before it goes out.",
+        s: "You write what you want, and Claude corrects the fix that way.", ...ON_LEAVING } });
     if (choice === "g") return { items };
     if (choice === "f") return { items: corrected(items) };
     if (choice === "i" || choice === "n") {
