@@ -66,6 +66,22 @@ export const sameDay = (one, other) => new Date(one).toDateString() === new Date
 /** Whether nothing was read yet on the day of `now`. */
 export const isOld = (waiting, now) => !waiting || !sameDay(waiting.at, now);
 
+const asideFile = (root) => join(root, "waiting", "aside.json");
+
+/** What the operator put aside on the day of `now`, by its id: it is back the next day. */
+export async function asideOn(root, now) {
+  const { at, ids } = await readFile(asideFile(root), "utf8").then(JSON.parse).catch(() => ({}));
+  return at && sameDay(at, now) ? ids : [];
+}
+
+/** Puts an entry aside for the day of `now`, or `back` among the others. */
+export async function putAside(root, id, back, now) {
+  const others = (await asideOn(root, now)).filter((one) => one !== id);
+  await mkdir(join(root, "waiting"), { recursive: true });
+  await writeFile(asideFile(root), `${JSON.stringify({ at: new Date(now).toISOString(),
+    ids: back ? others : [...others, id] })}\n`);
+}
+
 /**
  * Reads what changed, has it judged, and keeps the result. When something goes wrong, what was found before stays, with
  * the `problem`. Only one is under way on a machine: another one fails with the code BUSY.

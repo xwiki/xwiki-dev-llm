@@ -26,7 +26,8 @@ const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "care.js": ["care.js", "text/javascript"], "spec.js": ["spec.js", "text/javascript"],
   "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
-  "redraw.js": ["redraw.js", "text/javascript"],
+  "redraw.js": ["redraw.js", "text/javascript"], "boxes.js": ["boxes.js", "text/javascript"],
+  "learned.js": ["learned.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
   "compare.js": ["compare.js", "text/javascript"], "diff.js": ["diff.js", "text/javascript"],
@@ -461,6 +462,10 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
     if (name === "update" && waiting) {
       // It takes minutes too: the page asks how far it is.
       waiting.update();
+      return response.writeHead(204, HEADERS).end();
+    }
+    if (name === "aside" && waiting) {
+      await waiting.put(String(body.id), body.back === true);
       return response.writeHead(204, HEADERS).end();
     }
     if (Object.hasOwn(CARE, name) && care) {

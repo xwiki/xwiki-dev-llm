@@ -1,5 +1,5 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { byEffort, drawBoard, drawHistory, drawLearned, drawPast, effort, mentions, mine, toIssue } from "./board.js";
+import { byEffort, drawBoard, drawHistory, drawPast, effort, mentions, mine, toIssue } from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
 import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
@@ -8,6 +8,7 @@ import { isTest } from "./paths.mjs";
 import { drawSpecs } from "./spec.js";
 import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
+import { drawLearned } from "./learned.js";
 import { drawWaiting } from "./waiting.js";
 
 await loadTrackers();
@@ -1225,10 +1226,12 @@ await loadTrackers();
   function showWaiting() {
     clearTimeout(reading);
     read("#waiting", "waiting", (data) => {
-      drawWaiting($("waiting"), data, { el, update: async () => {
-        await send("update", {});
+      const ask = async (name, body) => {
+        await send(name, body);
         showWaiting();
-      } });
+      };
+      drawWaiting($("waiting"), data, { el, update: () => ask("update", {}),
+        put: (id, back) => ask("aside", { id, back }) });
       if (data.updating) reading = setTimeout(showWaiting, 5000);
     });
   }

@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import {
-  dailyClose, inGroups, isOld, problemWithJudged, readWaiting, updateWaiting,
+  asideOn, dailyClose, inGroups, isOld, problemWithJudged, putAside, readWaiting, updateWaiting,
 } from "../../factory/lib/waiting.mjs";
-import { grouped } from "../../factory/web/waiting.js";
+import { arrange } from "../../factory/web/waiting.js";
 
 let root;
 before(() => {
@@ -109,11 +109,69 @@ test("the daily close that fails is an error, with what it says", async () => {
     /failed: no run file/);
 });
 
-test("each entry of the page is in one group: a person who waits comes first", () => {
-  const unit = (title, cls, more) => ({ title, cls, waitingOnYou: false, theirs: false, ...more });
-  const names = (units) => grouped(units).map(([name, taken]) => [name, taken.map(({ title }) => title)]);
-  assert.deepEqual(names([unit("a", "ready"), unit("b", "ready", { waitingOnYou: true }), unit("c", "close"),
-    unit("d", "ready", { theirs: true }), unit("e", "not-close", { waitingOnYou: true })]),
-  [["Someone waits for you", ["b"]], ["Ready to finish", ["a"]], ["One step from done", ["c"]],
-    ["The work of others", ["d"]], ["Nothing to do for now", ["e"]]]);
+const step = (label, more) => ({ id: label, kind: "pr", label, url: `https://x/${label}`, what: "merge", notes: [],
+  ...more });
+/** An entry of the daily close. */
+const unit = (label, cls, more) => ({ title: label, cls, waitingOnYou: false, theirs: false, age: 1,
+  steps: [step(label)], ...more });
+const names = ({ first, groups }) => [first?.title,
+  ...Object.entries(groups).filter(([, all]) => all.length > 0).map(([id, all]) =>
+    `${id}: ${all.map(({ title }) => title).join(" ")}`)];
+
+test("each entry is in one group, and what someone waits for comes first", () => {
+  const topic = { theirs: true, steps: [step("t", { kind: "topic", what: "say what you think of it" })] };
+  const found = arrange({ units: [unit("later", "not-close", { waitingOnYou: true }), unit("opinion", "close", topic),
+    unit("mine", "ready"), unit("step", "close"), unit("answer", "close", { waitingOnYou: true }),
+    unit("[Misc] review", "ready", { theirs: true })] });
+  assert.deepEqual(names(found),
+    ["answer", "person: review", "quick: mine", "thought: opinion step", "later: later"]);
+  // With the one to start with.
+  assert.deepEqual(found.counts, { person: 2, quick: 1, thought: 2, later: 1 });
+  assert.deepEqual(names(arrange({})), [undefined]);
+});
+
+test("in a group, the factory comes first, then the fewest steps, then the most recent", () => {
+  const run = (key, glance, status = "waiting") => ({ key, title: key, text: "review the fix", status, glance });
+  const issue = step("A-1", { kind: "issue", what: "close once its pull request(s) are merged" });
+  const found = arrange({
+    units: [unit("long", "close", { age: 90, steps: [step("a"), step("b")] }), unit("new", "close"),
+      unit("old", "close", { age: 60, steps: [issue, step("c", { what: "answer Marius" })] }), unit("merge", "ready")],
+    runs: [run("big", { lines: 80, points: 1 }), run("three", { lines: 5, points: 3 }),
+      run("small", { lines: 5, points: 1 }), run("question"), run("stopped", undefined, "stopped"),
+      run("unknown", { points: 0 })],
+    specs: [{ started: "s", idea: "I", rounds: [{ answer: { title: "spec", questions: [{}, {}] } }] }] });
+  assert.deepEqual(names(found),
+    ["small", "quick: question merge", "thought: unknown big stopped spec three new old long"]);
+  // An issue that follows its pull request is not what to do, nor one more step.
+  const old = found.groups.thought.find(({ title }) => title === "old");
+  assert.deepEqual([old.what, old.takes, old.href], ["Answer Marius", false, "https://x/c"]);
+  assert.equal(found.first.takes, "5 lines of code, 1 point to look at");
+  // The button says what it opens, and nothing says it twice.
+  const said = [found.first, ...Object.values(found.groups).flat()].map(({ title, opens, what }) =>
+    [title, opens, what || ""].join(", "));
+  assert.deepEqual(said.filter((one) => !one.includes("Open the pull request")), ["small, Review the fix, ",
+    "question, Answer, Review the fix", "unknown, Review the fix, ", "big, Review the fix, ",
+    "stopped, See why it stopped, ", "spec, Answer, ", "three, Review the fix, "]);
+});
+
+test("who wrote and waits comes before a pull request that is only old and ready", () => {
+  const others = { theirs: true };
+  const wrote = { waitingOnYou: true, theirs: true };
+  const found = arrange({ units: [unit("ready-old", "ready", { ...others, age: 272 }),
+    unit("ready-new", "ready", { ...others, age: 5 }), unit("wrote-old", "close", { ...wrote, age: 76 }),
+    unit("wrote-new", "close", { ...wrote, age: 5 }), unit("wrote-ready", "ready", { ...wrote, age: 90 })] });
+  assert.deepEqual(names(found), ["wrote-ready", "person: wrote-new wrote-old ready-new ready-old"]);
+});
+
+test("what is put aside is back the next day, or when the operator wants it", async () => {
+  const day = new Date(2026, 11, 27, 9).getTime();
+  await putAside(root, "a", false, day);
+  await putAside(root, "b", false, day);
+  await putAside(root, "a", false, day);
+  assert.deepEqual(await asideOn(root, day), ["b", "a"]);
+  await putAside(root, "b", true, day);
+  const aside = await asideOn(root, day);
+  const found = arrange({ units: [unit("a", "ready"), unit("c", "close")], aside });
+  assert.deepEqual([names(found), found.aside.map(({ title }) => title)], [["c"], ["a"]]);
+  assert.deepEqual(await asideOn(root, new Date(2026, 11, 28, 0, 1).getTime()), []);
 });

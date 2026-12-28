@@ -59,12 +59,21 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
 .stages section { background: var(--zone); border-radius: 6px; padding: 12px; min-height: 220px; }
 .stages h3 { margin: 0 0 10px; }
 #to-waiting { margin-left: auto; }
-#waiting h2, #waiting summary { font-size: 20px; font-weight: 700; margin: 32px 0 12px; }
-#waiting ul { padding-left: 0; list-style: none; }
-#waiting li > ul { padding-left: 16px; border-left: 2px solid var(--line); }
-#waiting > section > ul > li, #waiting details > ul > li { margin-bottom: 14px; }
-#waiting small { color: var(--soft); font-size: 14px; white-space: nowrap; }
-#waiting button { margin-bottom: 16px; }
+#waiting { max-width: none; }
+#waiting section h2, #learned section h2, #waiting > details > summary, #learned > details > summary {
+  font-size: 20px; font-weight: 700; margin: 28px 0 12px; }
+#waiting > details, #learned > details { margin-top: 20px; padding: 0; }
+#waiting > details > summary, #learned > details > summary { margin: 14px 0; }
+.cards + details { margin-top: 12px; }
+#waiting .cards, #learned .cards { grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); }
+.read { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+  margin-bottom: 20px; }
+.read p { margin: 0; color: var(--soft); }
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0;
+  max-width: 1000px; }
+.counts button { text-align: left; background: var(--zone); border-color: transparent; padding: 10px 14px; }
+.counts button:hover { border-color: var(--main); }
+.counts b { display: block; font-size: 28px; line-height: 1.15; }
 #care form { display: grid; grid-template-columns: max-content minmax(0, 34em); gap: 10px; align-items: center;
   margin: 0 0 20px; }
 #care form label { margin: 0; }
@@ -102,6 +111,22 @@ ul.ended p { margin: 0; }
 .card.waiting { border: 2px solid var(--main); }
 .card.waiting .status { color: var(--main); }
 .card.stopped .status { color: var(--warn); }
+.card h3 { margin: 0; line-height: 1.35; }
+.card .takes { color: var(--ink); font-weight: 600; }
+/* The link to its page covers the whole box: what else can be clicked is above it. */
+.card :is(details, button, p a) { position: relative; z-index: 1; }
+.card details { padding: 4px 0 0; border: 0; }
+.card summary { font-size: 14px; color: var(--soft); min-height: 24px; justify-self: start; }
+.card details li { margin-bottom: 8px; }
+.card :is(button, a.button) { justify-self: start; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.card a.button { border-color: var(--main); color: var(--main); font-weight: 600; }
+.card a.button.main { background: var(--main); color: var(--on); }
+.card .actions { margin: 6px 0 0; }
+/* A long text needs the whole width. */
+.card:has(> details[open]) { grid-column: 1 / -1; }
+.card.start { border: 2px solid var(--main); padding: 18px 20px; max-width: 1000px; gap: 6px; }
+.card.start h3 { font-size: 22px; }
+.card.start .status { color: var(--main); }
 a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
 @media (max-width: 900px) { .stages { grid-template-columns: 1fr; } .stages section { min-height: 0; } }
 #live:not([hidden]) + #view:not(:empty) { margin: 24px 0 28px; }
