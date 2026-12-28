@@ -1905,6 +1905,16 @@ test("a high-risk change is written only once its plan is approved", async () =>
   assert.match(second.seen.critiques[0].prompt, /"approvedPlan"/);
 });
 
+test("a bug whose fix loosens a protection gets a plan, and is not refused as a vulnerability", async () => {
+  const tier = { level: "high", kinds: ["protection"], why: "The editor keeps more scripts." };
+  const { seen, go } = play({ answers: ["a", "a"], sessions: [{ answer: { ...DONE, tier } }, { answer: REPRODUCED },
+    { answer: { ...PLANNED, tier } }, { answer: { ...FIXED, tier } }] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.questions[1], "BLOG-272: approve this plan?");
+  assert.match(seen.prompts[2], /it loosens what protects XWiki/);
+  assert.deepEqual(saved().plan.approved.kinds, ["protection"]);
+});
+
 test("a plan that is sent back is made again with what the operator said, and one that is refused ends the run",
   async () => {
     const { seen, go } = play({ answers: ["a", "s", "Keep old posts", "r", "Too risky"],

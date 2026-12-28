@@ -10,6 +10,7 @@ const KINDS = {
   legacy: "it touches a legacy module",
   migration: "it changes a data migration",
   ui: "it changes how the UI is meant to work",
+  protection: "it loosens what protects XWiki",
   security: "it is about a security problem",
   repositories: "it needs more than one repository",
   refactoring: "it needs a refactoring first",
