@@ -326,15 +326,17 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
         } } });
     if (choice === "v") await view();
     else if (choice === "e") await edit();
-    else if (choice === "d") {
+    else if (choice === "d" || choice === "n") {
+      if (choice === "n") message = checkThem(left);
       message ??= await term.line("\nWhat do you want to ask or suggest? ", { cancel: true });
       const { edits } = await outside.readEdits(folder, fix);
       if (message) await discuss({ message, comments: review.comments, edits: edits.toString() });
-    } else if (choice === "n") {
-      await discuss({ message: checkThem(left), comments: review.comments, edits: "" });
-      // One without an answer can be asked again.
-      if (!data.talk.unanswered) data.talk.unchecked = data.stages.sum.result.of;
-      await record.save();
+      if (choice === "n") {
+        // Without an answer, the button asks again: nobody wrote the message, so it is not given back.
+        if (data.talk.unanswered) delete data.talk.unanswered;
+        else data.talk.unchecked = data.stages.sum.result.of;
+        await record.save();
+      }
     } else if (choice === "i") {
       if (await create() === "later") return "later";
     } else if (choice === "t") {

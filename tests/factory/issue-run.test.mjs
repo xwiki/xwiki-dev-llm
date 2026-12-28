@@ -938,6 +938,7 @@ test("Claude checks what nobody did when the operator clicks, once for each summ
   rmSync(join(root, "runs"), { recursive: true, force: true });
   // Without an answer, it can be asked again.
   assert.equal(await asks(new Error("No network")), true);
+  assert.deepEqual([saved().talk.said, saved().talk.unanswered], [[], undefined]);
 });
 
 test("a summary that cannot be made stops nothing: the operator reads what the author wrote", async () => {
