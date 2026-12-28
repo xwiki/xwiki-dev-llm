@@ -63,7 +63,11 @@ export async function reviewAccess({ term, record, config, refusals, reasons = [
     term.field("It says", why ? `"${why}"` : "nothing about it");
     term.say();
     const answer = await term.ask(`${data.key}: allow access to ${host}?`,
-      { o: "allow for this run", a: "always allow", n: "refuse", q: "decide later" });
+      { o: "allow for this run", a: "always allow", n: "refuse", q: "decide later" },
+      { why: "Claude works in a closed sandbox. It can read web pages there, and the factory asks you about the rest.",
+        what: { o: "Claude goes on, and can use it for this issue only.",
+          a: "The same for every issue. It is kept in factory/config.json.",
+          n: "Claude goes on without it, and may not finish." } });
     if (answer === "a") {
       await outside.allowAlways(refusal);
       config.allowedAccess = addAccess(config.allowedAccess, refusal);
@@ -127,7 +131,10 @@ export async function stageSession(
     while (left().usd <= 0 || left().minutes <= 0) {
       const choice = await term.ask(`${data.key}: the run reached its cap, after $${data.costUsd.toFixed(2)} and ${
         Math.round(data.activeMs / 60_000)} minutes of work. Go on?`,
-      { g: "go on, up to as much again", q: "decide later" });
+      { g: "go on, up to as much again", q: "decide later" },
+      { why: "Each issue has a cap, so that one that goes nowhere does not cost more and more.",
+        what: { g: `Up to $${config.run.budgetUsd} and ${config.run.activeMinutes} minutes of work more. It asks again `
+          + "after that." } });
       if (choice !== "g") return { stopped: "The cost or time cap of the run is reached.", asked: true };
       data.extended = (data.extended ?? 0) + 1;
       await record.save();

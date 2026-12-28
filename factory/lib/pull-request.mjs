@@ -31,8 +31,9 @@ export function readChecks({ statuses = [] }, { check_runs: runs = [] }) {
 
 /** The comments of a pull request, whatever GitHub calls them. An approval without a word is not one. */
 export function readComments({ comments, inline, reviews }) {
+  // GitHub also gives a `url`, that of its API.
   const one = (kind, { id, user, body, html_url: url, ...more }) =>
-    ({ id: `${kind}-${id}`, author: user?.login ?? "ghost", body, url, ...more });
+    ({ ...more, id: `${kind}-${id}`, author: user?.login ?? "ghost", body, url });
   const rootOf = (comment) => comment.in_reply_to_id ?? comment.id;
   // What a thread says before a comment is what that comment answers.
   const before = (comment) => inline.filter((other) => rootOf(other) === rootOf(comment) && other.id < comment.id)

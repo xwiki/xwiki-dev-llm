@@ -963,8 +963,14 @@ await loadTrackers();
   };
 
   function notes() {
-    const texts = state.notes.map(({ kind, text, label }) => kind === "title" ? el("h3", text)
-      : el("p", `${kind === "item" ? "• " : ""}${label ? `${label}: ` : ""}${text}`));
+    const texts = state.notes.map(({ kind, text, label }) => {
+      if (kind === "title") return el("h3", text);
+      // The address of what it names comes last.
+      const [, words, url] = /^(.+) (https:\/\/\S+)$/s.exec(text) ?? [undefined, text];
+      const node = el("p", `${kind === "item" ? "• " : ""}${label ? `${label}: ` : ""}${words}`);
+      if (url) node.append(" ", link(url).firstChild);
+      return node;
+    });
     return texts.length > 0 && el("div", texts, "notes");
   }
 
@@ -1011,8 +1017,12 @@ await loadTrackers();
       return node;
     };
     const place = question.view && view.querySelector(".ask");
+    // What happens after each answer, for those that say it.
+    const what = Object.entries(question.what ?? {}).filter(([choice]) => question.choices?.[choice]);
+    const explained = what.length > 0 && el("dl", what.flatMap(([choice, text]) =>
+      [el("dt", capital(question.choices[choice])), el("dd", text)]), "what");
     const box = el("div", place ? []
-      : [el("h2", asks(question)), notes()]);
+      : [el("h2", asks(question)), notes(), question.why && el("p", question.why)]);
     if (question.choices) {
       // What the operator wrote on the code comes first: approving would leave it out.
       const said = question.view === "decision" && question.choices.s ? state.comments : "";
@@ -1028,6 +1038,11 @@ await loadTrackers();
       if (said) box.append(el("p", said, "said-on-code"));
       for (const [node, choices] of places) node.replaceChildren(...row(all.filter(([one]) => choices.includes(one))));
       box.append(el("div", row(all.filter((one) => !isElsewhere(one))), "actions"));
+      // Beside what the step shows, the answers stay in view: they must take little room.
+      if (explained && place) {
+        box.append(el("details", [el("summary", "What each answer does"), question.why && el("p", question.why),
+          explained]));
+      } else if (explained) box.append(explained);
     } else {
       const words = el("textarea");
       words.rows = 5;

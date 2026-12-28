@@ -75,8 +75,10 @@ test("each file that the page loads is served", async () => {
 test("a question waits in the page, and is answered once", async () => {
   const next = await connect();
   term.say("The full code: /tmp/x");
-  const reply = term.ask("BLOG-1: review the fix", { a: "approve", s: "send back" }, { view: "decision", main: "a" });
+  const reply = term.ask("BLOG-1: review the fix", { a: "approve", s: "send back" }, { view: "decision", main: "a",
+    why: "W", what: { a: "A" } });
   const { question, notes, steps: [first] } = await next("state", (state) => state.question);
+  assert.deepEqual([question.why, question.what], ["W", { a: "A" }]);
   assert.deepEqual([question.choices, question.main, notes[0].text, first.state],
     [{ a: "approve", s: "send back" }, "a", "The full code: /tmp/x", "waiting"]);
   assert.deepEqual(told, ["BLOG-1: review the fix"]);

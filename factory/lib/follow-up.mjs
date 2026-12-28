@@ -115,5 +115,9 @@ export async function askFollow({ term, key, of, patch }) {
   }
   return term.ask(`${key}: send ${nameOf(of)}?`, { m: "send it, and merge it once its checks pass",
     p: "send it, and leave the merge to me", s: "say what to change", x: "drop it", q: "decide later" },
-  { view: "after", about: of.number });
+  { view: "after", about: of.number, what: {
+    m: "A pull request opens under your name, and the factory merges it when it is green.",
+    p: "A pull request opens under your name, and stays open until you merge it.",
+    s: "Claude prepares it again with what you say. Nothing goes out before you agree.",
+    x: "It is not made. You can still make it yourself." } });
 }

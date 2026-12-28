@@ -256,7 +256,9 @@ export async function reviewFix({ term, record, texts, discuss, create, choose }
     if (builds.length > 0) {
       term.say("\nThe fix changes files that your editor may run when it opens the project:");
       for (const path of builds) term.item(path);
-      if (await term.ask("Open it outside a sandbox?", { o: "open", b: "back" }) !== "o") return;
+      if (await term.ask("Open it outside a sandbox?", { o: "open", b: "back" },
+        { why: "So far the fix only ran in a sandbox. In your editor, these files can run on your machine with your "
+          + "rights: read their changes first." }) !== "o") return;
     }
     const command = outside.editor();
     if (!command) {
@@ -331,6 +333,12 @@ export async function reviewFix({ term, record, texts, discuss, create, choose }
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
       { view: "decision", main: proposed.length > 0 ? "y" : texts ? "m" : "a", texts,
+        what: { m: "It goes out now, with the texts shown here. Nothing more to do unless a check or someone objects.",
+          a: texts ? "You check the texts before they go out, and decide about the merge later."
+            : "Claude then writes the texts of the pull request, which you check before they go out.",
+          r: "You choose who. GitHub tells them, and it is merged once they approve it and its checks pass.",
+          s: "Claude corrects the fix with your comments, then you review it again.",
+          d: "You ask or suggest something. The fix does not change before you agree." },
         places: { beside: ["v", "e"], unchecked: ["n"], older: ["o"] },
         write: { choice: "d", take: (text) => {
           message = text;
@@ -372,7 +380,9 @@ export async function reviewFix({ term, record, texts, discuss, create, choose }
     } else if (["a", "m", "r"].includes(choice)) {
       const wanted = await wishes();
       const answer = wanted.any ? await term.ask("Your comments and changes are not in the fix. What now?",
-        { s: "send them back", a: "approve the fix without them", b: "back" }) : "a";
+        { s: "send them back", a: "approve the fix without them", b: "back" },
+        { what: { s: "Claude corrects the fix with them, then you review it again.",
+          a: "The fix stays as Claude wrote it, and they do not go out." } }) : "a";
       if (answer === "s" && await send(wanted)) return "sent";
       if (answer === "a") {
         if (choice === "r") {

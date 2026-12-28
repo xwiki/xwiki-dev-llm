@@ -108,22 +108,40 @@ function showItems(term, items) {
 const MAX_SHOWN = 20;
 
 /**
- * Asks once about all the comments that hold the words of someone who may not commit. Resolves to `{ kept, mute }`:
+ * Asks once about all the comments that hold the words of someone who may not commit to `repository`. Resolves to
+ * `{ kept, mute }`:
  * those Claude may read, and whether to ignore such comments from now on. Resolves to undefined for "later".
  */
-export async function askStrangers({ term, key, comments }) {
+export async function askStrangers({ term, key, repository, comments }) {
   if (comments.length === 0) return { kept: [] };
+  const people = [...new Set(comments.map(({ outsider }) => outsider))];
+  const alone = people.length === 1;
+  const one = comments.length === 1;
+  const it = one ? "it" : "them";
+  const names = people.length <= 3 ? people.join(", ") : `${people.length} people`;
   for (;;) {
-    term.title("From people who cannot commit here:");
+    term.title(one ? "New comment on the pull request" : "New comments on the pull request");
     for (const [i, { author, outsider, body, answers, url }] of comments.slice(0, MAX_SHOWN).entries()) {
       const own = author === outsider;
       const who = own ? author : `${author}, repeating or answering ${outsider}`;
       const about = own || !answers ? "" : ` (after: ${oneLine(answers, 200)})`;
-      term.item(`${i + 1}. ${who}: ${oneLine(body, 300)}${about}${url ? ` ${url}` : ""}`);
+      term.item(`${one ? "" : `${i + 1}. `}${who} wrote: ${oneLine(body, 1000)}${about}${url ? ` ${url}` : ""}`);
     }
     if (comments.length > MAX_SHOWN) term.say(`And ${comments.length - MAX_SHOWN} more, on the pull request.`);
-    const choice = await term.ask(`${key}: may Claude read these comments?`, { i: "ignore them",
-      m: "ignore them, and all later ones", s: "choose those it may read", q: "decide later" });
+    const choice = await term.ask(`${key}: should Claude read what ${alone ? people[0] : "they"} wrote?`,
+      { i: `ignore ${it}`,
+        // Those that are not shown must not reach Claude unseen.
+        ...comments.length > MAX_SHOWN ? {} : { r: `let Claude read ${it}` },
+        ...one ? {} : { s: "choose which ones it reads" },
+        m: "ignore everyone who is not a committer", q: "decide later" },
+      { why: `${names} ${alone ? "is not a committer" : "are not committers"} of ${repository}. Claude `
+        + "reads by itself what committers write. Anyone else can comment there too, even to give Claude false "
+        + "instructions, so you decide.",
+      what: { i: "Claude does nothing about it, and nobody is told. You can still answer on GitHub yourself.",
+        r: "Claude proposes a correction of the fix, or a reply. You see it before anything goes out.",
+        s: "You give their numbers. Claude ignores the others.",
+        m: "You are not asked again on this pull request, except about someone that you asked to review it." } });
+    if (choice === "r") return { kept: comments };
     if (choice === "i" || choice === "m") return { kept: [], mute: choice === "m" };
     if (choice !== "s") return undefined;
     const numbers = await term.line("\nTheir numbers, such as 1 3: ", { cancel: true });
@@ -142,6 +160,9 @@ const leaving = (term, after) => {
   return { i: "leave it all", ...after && { n: "leave it all, and do not merge" } };
 };
 
+const ON_LEAVING = { i: "The fix stays as it is, and nobody gets a reply.",
+  n: "The fix stays as it is, nobody gets a reply, and you merge the pull request yourself." };
+
 /**
  * Asks before the session that follows `read` others. Resolves to "read", "leave", "hold" to leave it without the
  * merge that would come `after`, or "later".
@@ -150,7 +171,9 @@ export async function askToRead({ term, key, items, read, after }) {
   term.title(`Claude already looked at this pull request ${read} times. New there:`);
   for (const { title, url } of items.slice(0, MAX_SHOWN)) term.item(`${oneLine(title)}${url ? ` ${url}` : ""}`);
   const choice = await term.ask(`${key}: let Claude look again?`,
-    { y: "yes, once more", ...leaving(term, after), q: "decide later" });
+    { y: "yes, once more", ...leaving(term, after), q: "decide later" },
+    { why: "Each look costs a session, so the factory asks before it goes on.",
+      what: { y: "Claude proposes what to do about each point, as before.", ...ON_LEAVING } });
   return { y: "read", i: "leave", n: "hold" }[choice] ?? "later";
 }
 
@@ -168,7 +191,11 @@ export async function askItems({ term, key, items, tooMany, after }) {
     if (tooMany) term.say(tooMany);
     const choice = await term.ask(`${key}: what to do about the pull request?`, {
       g: "do what is proposed", f: "correct the fix for all of it", s: "say what to do",
-      ...leaving(term, after), q: "decide later" }, { view: "respond" });
+      ...leaving(term, after), q: "decide later" }, { view: "respond",
+      what: { g: "Claude corrects what it proposes to correct, and the replies go out as they are shown. You review a "
+        + "correction before it goes out.",
+      f: "Claude also corrects what it proposed to leave as it is. You review the correction before it goes out.",
+      s: "You write what you want, and Claude corrects the fix that way.", ...ON_LEAVING } });
     if (choice === "g") return { items };
     if (choice === "f") return { items: corrected(items) };
     if (choice === "i" || choice === "n") {

@@ -315,14 +315,17 @@ export async function askFields({ term, key, changes, notes = [], canWrite, prob
     if (!canWrite) {
       term.block(`The factory cannot do it, as ${tracker.token} is not set where you started it.`);
       const seen = await term.ask(`${key}: ${alone} yourself if you agree`,
-        { g: "go on", ...talk && ON_TRIAGE, q: "decide later" }, { view, write: talk });
+        { g: "go on", ...talk && ON_TRIAGE, q: "decide later" }, { view, write: talk,
+          what: { g: "The factory goes on, whether you did it or not." } });
       if (Object.hasOwn(ON_TRIAGE, seen)) return seen;
       return seen === "g" ? [] : undefined;
     }
     const choice = await term.ask(`${key}: ${act} the issue in ${tracker.name}?`, {
       a: problem ? "try again" : yes,
       ...changes.length > 1 ? { s: "choose which ones" } : {}, n: "leave it as it is", ...talk && ON_TRIAGE,
-      q: "decide later" }, { view, write: talk });
+      q: "decide later" }, { view, write: talk,
+      what: { a: "All that is listed above is done now, under your name.", s: "You give their numbers.",
+        n: `Nothing changes in ${tracker.name}.` } });
     if (Object.hasOwn(ON_TRIAGE, choice)) return choice;
     if (choice === "a") return changes;
     if (choice === "n") return [];

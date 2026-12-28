@@ -32,11 +32,13 @@ test("statuses and check runs are read alike", () => {
 test("a comment on a line knows its thread, and an approval without a word is not a comment", () => {
   const user = { login: "ann" };
   const comments = readComments({
-    comments: [{ id: 1, user, body: "Nice" }],
+    comments: [{ id: 1, user, body: "Nice", url: "https://api/1", html_url: "https://x/1" }],
     reviews: [{ id: 2, user, body: "" }, { id: 3, user: null, body: "See below" }],
     inline: [{ id: 4, user, body: "Why?", path: "A.java", line: null, original_line: 7, diff_hunk: "@@" },
       { id: 5, user, body: "Because", path: "A.java", line: 8, in_reply_to_id: 4 }],
   });
+  // The link is for a person: GitHub also gives that of its API.
+  assert.equal(comments[0].url, "https://x/1");
   assert.deepEqual(comments.map(({ id, author, line, thread, answers }) => [id, author, line, thread, answers]), [
     ["comment-1", "ann", undefined, undefined, undefined], ["review-3", "ghost", undefined, undefined, undefined],
     ["inline-4", "ann", 7, 4, undefined], ["inline-5", "ann", 8, 4, "ann: Why?"]]);

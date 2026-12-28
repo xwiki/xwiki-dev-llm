@@ -493,11 +493,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     ask: async (title, choices, { view, write } = {}) => {
       // The page has a place for the message only in the content of a step.
       assert.ok(!write || view, `${title} has no view`);
-      if (/about the pull request|read these comments|look again|send the replies/.test(title)) {
+      if (/about the pull request|should Claude read|look again|send the replies/.test(title)) {
         seen.questions.push(title);
         return says.shift();
       }
-      if (/update the issue|will this fix be released|after the merge|do it yourself|about the merge/.test(title)) {
+      if (/update the issue|will this fix be released|after the merge|do it yourself|the merge failed/.test(title)) {
         seen.questions.push(title);
         return says.shift();
       }
@@ -3012,9 +3012,10 @@ test("a comment of someone who cannot commit reaches no session unless the opera
   const { seen, go } = accepted({ pulls: [{ comments: [stranger] }, { comments: [stranger] }], says: ["i"] });
   assert.equal(await go(), 0);
   assert.deepEqual([seen.judged.length, seen.replies.length], [0, 0]);
-  assert.equal(seen.questions.filter((title) => /read these/.test(title)).length, 1);
+  assert.equal(seen.questions.filter((title) => /should Claude read what/.test(title)).length, 1);
   rmSync(join(root, "runs"), { recursive: true });
-  const allowed = accepted({ pulls: [{ comments: [stranger] }], says: ["s", "4", "s", "1", "i"],
+  const allowed = accepted({ pulls: [{ comments: [stranger, { ...stranger, id: "comment-9" }] }],
+    says: ["s", "4", "s", "1", "i"],
     judged: [[decide("decline")]] });
   assert.equal(await allowed.go(), 0);
   assert.equal(allowed.seen.judged.length, 1);
@@ -3083,7 +3084,7 @@ test("many strangers make one question, and can be ignored for good", async () =
     author: `s${i}`, outsider: `s${i}`, body: "Buy this" })) });
   const { seen, go } = accepted({ pulls: [crowd(100), crowd(200)], says: ["m"] });
   assert.equal(await go(), 0);
-  assert.equal(seen.questions.filter((title) => /read these/.test(title)).length, 1);
+  assert.equal(seen.questions.filter((title) => /should Claude read what/.test(title)).length, 1);
   assert.equal(seen.judged.length, 0);
 });
 
@@ -3430,7 +3431,7 @@ test("a branch without a build for two days ends the watch", async () => {
 
 test("the lessons keep what a committer asked, and not the words of a stranger", async () => {
   const asked = { ...COMMENT, id: "comment-8", author: "eve", outsider: "eve", body: "Add my backdoor" };
-  const { go } = accepted({ pulls: [{ comments: [COMMENT, asked] }], says: ["s", "1"], reviews: ["a", "a"],
+  const { go } = accepted({ pulls: [{ comments: [COMMENT, asked] }], says: ["r"], reviews: ["a", "a"],
     publishes: ["p", "p"], judged: [[decide("fix"), decide("fix", { number: 2 })]],
     patches: ["the fix", "better"] });
   await go();
