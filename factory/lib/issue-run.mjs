@@ -1612,9 +1612,9 @@ async function writeUp({ term, record, config }, outside) {
   if (data.publish?.fix === fixId && (data.publish.url || data.publish.told === told
     || await isEdited(record, written?.answer))) return true;
   if (written?.of !== fixId || written.told !== told) delete data.stages.publish?.result;
-  if (!await finishStage({ term, record, config, id: "publish", label: "Publish", run: compose }, outside)) {
-    return false;
-  }
+  // As the summary, it only reads, and the operator waits for it: it needs no agreement after a restart.
+  if (!await finishStage({ term, record, config, id: "publish", label: "Publish", run: compose },
+    { ...outside, mayWork: async () => true })) return false;
   await writeTexts(record, data.stages.publish.result.answer, fixId, told);
   return true;
 }

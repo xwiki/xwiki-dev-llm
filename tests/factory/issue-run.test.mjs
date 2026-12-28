@@ -794,8 +794,11 @@ test("the texts of a fix are written again when what the operator reads of it is
   const kept = await started({ ...ONCE, sums: [{ effect: "Only half is fixed." }], reviews: ["q"] });
   assert.deepEqual([kept.seen.composed.length, readFileSync(file, "utf8")], [0, `${written}Mine.\n`]);
   writeFileSync(file, written);
-  const { seen } = await started({ ...ONCE, sums: [], reviews: ["q"] });
+  // Without a question, on a board that was started again.
+  const { seen, go } = play({ ...ONCE, sums: [], reviews: ["q"] });
+  await go({ careful: { all: new Promise(() => {}) } });
   assert.match(seen.composed[0], /Only half is fixed/);
+  assert.deepEqual(seen.questions, []);
   const again = await started({ ...ONCE, sums: [], reviews: ["q"] });
   assert.equal(again.seen.composed.length, 0);
 });
