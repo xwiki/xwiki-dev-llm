@@ -78,10 +78,13 @@ await loadTrackers();
       node.scope = scope;
       return node;
     };
+    // Where a column shows how it is today, what is wrong is there, not in what the fix leaves as it is.
+    const today = columns.map((text) => /\b(today|before|without)\b/i.test(text));
+    const isMarked = (mark, i) => changes(i) && (mark !== "wrong" || today[i] || !today.includes(true));
     return el("div", [el("table", [
       el("thead", [el("tr", [el("td", ""), ...columns.map((text) => header(text, "col"))])]),
       el("tbody", rows.map(({ label, mark, cells }) =>
-        el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, changes(i) ? mark : ""))]))),
+        el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, isMarked(mark, i) ? mark : ""))]))),
     ])], "picture");
   }
   const shot = (name, title, text) => {
