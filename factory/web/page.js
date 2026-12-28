@@ -572,8 +572,9 @@ await loadTrackers();
     const good = chips.filter((node) => node.firstChild.textContent.startsWith("✓"));
     for (const node of good) node.className = "good";
     const known = older > 0 && calm(folded(`${count(older, "older problem")}, for another issue`,
-      el("p", "They are there without the fix too. Discuss the fix to create an issue."),
-      ...old.length > 0 ? [list(old)] : [], ...before, ...earlier));
+      el("p", `They are there without the ${thing()} too. Discuss it to create an issue.`),
+      ...old.length > 0 ? [list(old)] : [], ...before, ...earlier,
+      el("div", [], "actions older")));
     const plain = chips.filter(({ className }) => className === "plain");
     return [el("div", [...good, ...chips.filter(({ className }) => !className), ...plain, known], "chips")];
   }
@@ -970,8 +971,8 @@ await loadTrackers();
       const said = question.view === "decision" && question.choices.s ? state.comments : "";
       const main = said ? "s" : question.main ?? Object.keys(question.choices)[0];
       // What helps to look at the code is beside it: only what answers the question stays in view.
-      const places = ["beside", "unchecked"].map((name) => [view.querySelector(`.${name}`), question[name] ?? []])
-        .filter(([node]) => node);
+      const places = Object.entries(question.places ?? {}).map(([name, choices]) =>
+        [view.querySelector(`.actions.${name}`), choices]).filter(([node]) => node);
       const isElsewhere = ([choice]) => places.some(([, choices]) => choices.includes(choice));
       const all = Object.entries(said ? Object.assign({ s: "", d: "" }, question.choices,
         { s: "send back with your comments", d: "get an answer first" }) : question.choices);

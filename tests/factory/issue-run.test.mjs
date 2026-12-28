@@ -959,6 +959,13 @@ test("what Claude proposed about a fix is not offered for the next one, whatever
   assert.deepEqual([talk.toApply, talk.proposed], [["Rename it"], []]);
 });
 
+test("one click has Claude prepare the issues of what is wrong without the fix too", async () => {
+  const { seen } = await looked(["one"], [{ wrong: [OLD] }], { reviews: ["o", "q"],
+    talks: [{ reply: "One is new.", toApply: [], issues: [PROPOSED] }] });
+  assert.match(seen.talks[0].prompt, /without the fix too:\n\n- The menu has no icon\.\n\nPrepare the issues/);
+  assert.ok(seen.choices.includes("i") && !seen.choices.includes("o"));
+});
+
 const UNCHECKED = { notChecked: ["No image was tried."], checkable: true };
 
 test("the factory has checked by itself what nobody did, once, and the fix goes back when it is wrong", async () => {

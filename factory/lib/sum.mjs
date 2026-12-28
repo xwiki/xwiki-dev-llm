@@ -14,11 +14,15 @@ export const SUM_ANSWER = object({
   corrected: list(object({ said: line, why: line }), 6),
 });
 
+/** What is wrong without the fix of a run too, which another issue can correct. */
+export const olderProblems = (data) => [...shown(data)?.old ?? [], ...(data.reviewer?.findings ?? [])
+  .filter(({ severity, state }) => severity === "existing" && state === "open").map(({ title }) => title)];
+
 /** All that is known of the fix of a run, from its record. */
-export function sumFacts({ stages, reviewer = {}, review, pictured, talk }, { issue, checks }) {
+export function sumFacts(data, { issue, checks }) {
+  const { stages, reviewer = {}, review, talk } = data;
   const { fix: { result: { answer: fix } }, triage: { result: { answer: triaged } }, reproduce } = stages;
-  const { views = [], old = [], tried } = shown({ stages, pictured }) ?? {};
-  const titles = (of) => of.map(({ title }) => title);
+  const { views = [], tried } = shown(data) ?? {};
   return {
     issue, written: { effect: fix.effect, change: fix.change, watchOut: fix.watchOut },
     forum: triaged.agreement, operatorAsked: askedBefore(review),
@@ -33,8 +37,7 @@ export function sumFacts({ stages, reviewer = {}, review, pictured, talk }, { is
       onAnEarlierVersion: talk.byItself.round !== review?.round },
     answeredByAuthor: tried?.wrong?.filter(({ reply }) => reply).map(({ title: sawWrong, reply: answer }) =>
       ({ sawWrong, answer })),
-    olderProblems: [...old, ...titles(reviewer.findings?.filter(({ severity }) => severity === "existing") ?? []),
-      ...titles(tried?.wrong?.filter(({ cause }) => cause === "before") ?? [])],
+    olderProblems: olderProblems(data),
   };
 }
 
@@ -54,6 +57,12 @@ export const checkThem = (left) => `Check now what nobody checked, in a running 
   + "checked here. Compare also what the server logs with the fix and without it, above all when something fails. "
   + "When the code of the fix is wrong, propose how to correct it, and nothing else: what is told of the fix is "
   + "corrected from your answer.";
+
+/** The message that asks for the issues of the `older` problems, as the operator would write it. */
+export const issuesFor = (older) => `These problems are there without the fix too:\n\n${
+  older.map((one) => `- ${one}`).join("\n")}\n\nPrepare the issues for those that nobody reported yet and that are `
+  + "worth one, the most harmful first. What has the same cause goes in one issue. Check first, in the code or in a "
+  + "running XWiki, what you are not sure of. Say which ones you leave out, and why, with the issue that has it.";
 
 /** What is told of the fix of a run: what its author wrote, as corrected since. */
 export function toldOf({ stages }) {

@@ -13,7 +13,7 @@ import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
-import { checkThem, isLookedAt, toldOf } from "./sum.mjs";
+import { checkThem, isLookedAt, issuesFor, olderProblems, toldOf } from "./sum.mjs";
 import { plain } from "./terminal.mjs";
 
 /** The most that counts as reading when the viewer is left open. */
@@ -312,31 +312,37 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     let message;
     const proposed = data.talk?.proposed ?? [];
     const left = data.stages.sum?.result && !isLookedAt(data) ? toldOf(data).notChecked : [];
+    const older = olderProblems(data);
+    // What Claude is asked by a button alone.
+    const asks = { ...left.length > 0 ? { n: checkThem(left) } : {},
+      ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {} };
     const choice = await term.ask(`${data.key}: review the fix`,
       { ...texts ? { m: "merge it once its checks pass" } : {}, v: "see the full code and comment",
         e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
         d: "discuss", ...proposed.length > 0 ? { y: "do what Claude proposes" }
           : data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
-        ...left.length > 0 ? { n: "have Claude check this" } : {},
+        ...asks.n ? { n: "have Claude check this" } : {},
+        ...asks.o ? { o: "have Claude prepare the issues" } : {},
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
-      { view: "decision", main: proposed.length > 0 ? "y" : texts ? "m" : "a", beside: ["v", "e"],
-        unchecked: ["n"], texts,
+      { view: "decision", main: proposed.length > 0 ? "y" : texts ? "m" : "a", texts,
+        places: { beside: ["v", "e"], unchecked: ["n"], older: ["o"] },
         write: { choice: "d", take: (text) => {
           message = text;
         } } });
     if (choice === "v") await view();
     else if (choice === "e") await edit();
-    else if (choice === "d" || choice === "n") {
-      if (choice === "n") message = checkThem(left);
+    else if (choice === "d" || asks[choice]) {
+      if (asks[choice]) message = asks[choice];
       message ??= await term.line("\nWhat do you want to ask or suggest? ", { cancel: true });
       const { edits } = await outside.readEdits(folder, fix);
       const answered = message && await discuss({ message, comments: review.comments, edits: edits.toString(),
-        by: choice === "n" ? "factory" : "operator" });
+        by: asks[choice] ? "factory" : "operator" });
       // The button stays for what Claude had no time for.
-      if (choice === "n" && answered === "answered") {
-        data.talk.unchecked = data.stages.sum.result.of;
+      if (asks[choice] && answered === "answered") {
+        if (choice === "n") data.talk.unchecked = data.stages.sum.result.of;
+        else data.talk.older = hash(older.join("\n"));
         await record.save();
       }
     } else if (choice === "i") {

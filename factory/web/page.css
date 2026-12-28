@@ -38,6 +38,7 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 #next { margin: 0 0 18px; }
 #next[hidden] { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.actions:empty { display: none; }
 #offer:empty, #lost:empty, #problem:empty { display: none; }
 #lost { margin: 0; padding: 12px 24px; max-width: none; }
 #lost, #problem { color: var(--warn); font-weight: 600; }
