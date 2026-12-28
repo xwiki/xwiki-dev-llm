@@ -1001,9 +1001,9 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
   data.stages[id] ??= { attempts: 0, refusals: [] };
   const state = data.stages[id];
   if (state.result) return true;
-  if (data.pending?.length > 0) {
-    const { left } = await reviewAccess({ term, record, config, refusals: data.pending, stage: label }, outside);
-    data.pending = left;
+  if (state.pending?.length > 0) {
+    const { left } = await reviewAccess({ term, record, config, refusals: state.pending, stage: label }, outside);
+    state.pending = left;
     await record.save();
     if (left.length > 0) return false;
   }
@@ -1415,7 +1415,7 @@ async function show({ term, record, config, of, visible }, outside) {
   }
   if (!result.stopped) return { ...result, of };
   // A site that the operator did not answer about is not asked again.
-  data.pending = [];
+  data.stages.show.pending = [];
   const failed = oneLine(result.stopped, 500);
   if (visible) return { failed, of: hash(patch) };
   data.stages.try = { attempts: 1, refusals: [], result: { failed, of, fix: hash(patch) } };
@@ -1453,7 +1453,6 @@ async function tryFix({ term, record, config, name, of, fix, issue, sites }, out
   } catch (error) {
     result = { stopped: error.message };
   }
-  if (result.stopped) data.pending = [];
   state.result = result.stopped ? { failed: oneLine(result.stopped, 500), of, fix } : { ...result, of };
   await record.save();
 }
@@ -1541,7 +1540,7 @@ async function sumUp({ term, record, config }, outside) {
   const done = await finishStage({ term, record, config, id: "sum", label: "Summary", run },
     { ...outside, mayWork: async () => true });
   // A site that it was refused is not worth a question.
-  data.pending = [];
+  data.stages.sum.pending = [];
   await record.save();
   return done;
 }

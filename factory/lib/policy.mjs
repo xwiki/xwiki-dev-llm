@@ -73,6 +73,11 @@ const ACCOUNT_PATHS = [
   "/v1/messages/batches",
 ];
 
+// Where an XWiki that runs tells xwiki.org that it is installed. One made for a test must not be counted, even when
+// the operator opens the rest of the site.
+const PING = ["/activeinstalls", "/activeinstalls2"].map((path) =>
+  ["extensions.xwiki.org:443", "--method", "ANY", "--path", `${path}/**`]);
+
 /**
  * The `sbx policy` arguments that lock the sandbox `name`, in the order to apply them. `web` lets it read any site: a
  * sandbox that runs tests does without, since `sbx` then cuts the direct connections their containers make.
@@ -85,6 +90,7 @@ export function policyCommands(name, { web = true } = {}) {
     rule("deny", CLAUDE_API, "--method", "GET,HEAD,PUT,PATCH,DELETE,OPTIONS", "--path", "/**"),
     ...ACCOUNT_PATHS.flatMap((path) => [path, `${path}/**`])
       .map((path) => rule("deny", CLAUDE_API, "--method", "POST", "--path", path)),
+    ...PING.map((ping) => rule("deny", ...ping)),
     ...MAVEN_SITES.map((site) => rule("allow", site)),
     rule("allow", NPM_SITE, ...READ_ONLY),
     ...web ? [["policy", ...readAnySite(443), "--sandbox", name], rule("allow", ...CLONE)] : [],
