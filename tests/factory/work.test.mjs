@@ -311,6 +311,8 @@ test("nothing is sent over what someone else pushed, nor where the operator cann
   await goOn(outside);
   assert.match(outside.seen.asked[1].prompt, /other commits since your change/);
   assert.deepEqual([outside.seen.kept, outside.seen.onto], [[], ["stable", "stable"]]);
+  // The page no longer offers it.
+  assert.equal((await readWorks(root))[0].code, undefined);
   await endWork(root, { id: PULL });
   for (const more of [{ canPush: false }, { state: "closed" }]) {
     const closed = withCode(world([answer([], { code: CODE }), answer()], { entries: [toPush(more), topic()] }), []);

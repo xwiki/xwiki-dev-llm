@@ -213,6 +213,8 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
     if (secret) for (const text of answer.texts) text.security = false;
     Object.assign(rounds.at(-1), { answer });
     if (code) work.code = { ...code, model: modelName(log) };
+    // It can no longer be sent: the pull request has other commits, or is closed.
+    else if (!kept && !work.code?.sent) delete work.code;
   } catch (error) {
     work.stopped = oneLine(error.message);
   } finally {
