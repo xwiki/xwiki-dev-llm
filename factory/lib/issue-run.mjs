@@ -22,7 +22,10 @@ import { easiestIssues } from "./intake.mjs";
 import { alreadyReported } from "./known-issues.mjs";
 import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
 import { openBase, ownChange } from "./finish.mjs";
-import { canPost, offerProposal, postProposal } from "./forum.mjs";
+import {
+  READ_ANSWERS, forumChoices, forumSays, isWaiting, lookAtForum, readByClaude, waitForAnswers, watchForum,
+} from "./forum-wait.mjs";
+import { canPost, offerProposal, postProposal, readTopic } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt, problemWithProposed } from "./discuss.mjs";
 import { expectedOf, problemWithExpected } from "./expected.mjs";
 import { NEEDS_NEW_CODE, NOTHING_TO_REPRODUCE, isFeature } from "./feature.mjs";
@@ -261,7 +264,7 @@ export const world = {
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
   verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
-  comparePatches, limitPatch, canPost, postProposal, partsOf, readEntry, postReview, postText,
+  comparePatches, limitPatch, canPost, postProposal, readTopic, partsOf, readEntry, postReview, postText,
   readPlace, sendPost,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
@@ -444,6 +447,7 @@ async function discussTriage({ term, record, config }, message, outside) {
   const said = [...talk.said];
   talk.said.push({ by: "operator", text: message });
   delete talk.unanswered;
+  const isRead = data.forum && readByClaude(data.forum);
   // They may have accepted the issue, and discuss its fields.
   delete data.outcome;
   data.stages.triage.attempts += 1;
@@ -484,6 +488,7 @@ async function discussTriage({ term, record, config }, message, outside) {
     return;
   }
   if (data.proposalUrl) result.answer.agreement.link ||= data.proposalUrl;
+  isRead?.();
   data.stages.triage.result = result;
   delete data.proposalEdited;
   talk.said.push({ by: "claude", text: result.answer.reply, ...shown });
@@ -1139,7 +1144,7 @@ const ON_TALK = { t: "You ask or correct something, and Claude answers.",
   b: "Claude reads the issue and the code again, without what it found." };
 
 /** Asks whether the factory may take the issue, showing the evidence as often as asked. */
-async function askTriage(term, record, { answer, fields }, talk) {
+async function askTriage(term, record, { answer, fields }, talk, limits, outside) {
   showResult(term, record, {
     ...triageScreen(answer),
     headline: `The factory can take it. Risk: ${answer.tier.level}${
@@ -1150,14 +1155,32 @@ async function askTriage(term, record, { answer, fields }, talk) {
   const forum = agreement.link || proposalHeld ? {} : (proposal?.title && { o: "post the proposal" })
     || (agreement.recommended ? { p: "prepare the proposal" } : {});
   for (;;) {
-    const choice = await term.ask(`${key}: may the factory take this issue?`,
-      { a: "accept", r: "refuse", ...term.page ? {} : { d: "details" },
+    if (await lookAtForum(record.data, limits, outside)) await record.save();
+    const topic = record.data.forum;
+    const says = forumSays(topic, outside.now());
+    const waits = isWaiting(topic, outside.now());
+    const { choices, what } = forumChoices(topic, outside.now(), limits.days);
+    if (says && !term.page) term.say(`\n  ${says.title}. ${says.text}\n  ${says.url}\n`);
+    // Only the page can ask again by itself.
+    const watch = waits && term.page ? watchForum(record, limits, outside) : undefined;
+    const main = (choices.n && "n") || (answer.waitFor ? "q" : "a");
+    const choice = await term.ask(`${key}: ${says?.asks ? `${says.title.toLowerCase()}, ` : ""
+      }may the factory take this issue?`,
+      { ...choices, a: waits ? "accept without waiting" : "accept", r: "refuse", ...term.page ? {} : { d: "details" },
         ...forum, ...ON_TRIAGE,
-        q: "decide later" }, { view: "triage", main: answer.waitFor ? "q" : "a", write: talk,
-        what: { a: "Claude works on it by itself. You review the fix before anything goes out.",
+        ...!watch && { q: "decide later" } }, { view: "triage", main: waits ? "" : main, write: talk,
+        waits: waits ? says.title : undefined, ready: watch?.ready,
+        what: { ...what, a: "Claude works on it by itself. You review the fix before anything goes out.",
           r: "The run ends, and you say why. The issue does not change.",
           o: "You read the text first. It then goes on the forum under your name.",
           p: "Claude writes the text of the proposal, for you to read.", ...ON_TALK } });
+    watch?.stop();
+    if (watch?.came()) continue;
+    if (choice === "k") {
+      waitForAnswers(topic, limits.days, outside.now());
+      await record.save();
+      continue;
+    }
     if (choice !== "d") return choice;
     for (const [title, text] of triageDetails(answer, fields)) {
       term.say();
@@ -1375,13 +1398,13 @@ async function decideOnce({ term, record, config, talk }, outside) {
   }
   if (!data.outcome) {
     outside.waits?.();
-    let choice = await askTriage(term, record, result, talk);
+    let choice = await askTriage(term, record, result, talk, config.forum, outside);
     while (choice === "o") {
       if (await offerProposal({ term, record }, outside) === "later") return 3;
-      choice = await askTriage(term, record, result, talk);
+      choice = await askTriage(term, record, result, talk, config.forum, outside);
     }
-    if (choice === "p") {
-      talk.take(PREPARE_PROPOSAL);
+    if (choice === "p" || choice === "n") {
+      talk.take(choice === "p" ? PREPARE_PROPOSAL : READ_ANSWERS);
       return talk.choice;
     }
     if (Object.hasOwn(ON_TRIAGE, choice)) return choice;
@@ -3079,14 +3102,17 @@ function keepingAnswers(term, record, { onAnswer }) {
     if (answer === undefined) return answer;
     onAnswer();
     data.answers = [...data.answers ?? [], { question: oneLine(question), answer: oneLine(answer), by: data.operator,
-      at: new Date().toISOString(), waitedMs: later ? undefined : Date.now() - Date.parse(data.waiting[question]) }];
-    if (!later) delete data.waiting[question];
+      at: new Date().toISOString(), waitedMs: later || !data.waiting?.[question] ? undefined
+        : Date.now() - Date.parse(data.waiting[question]) }];
+    if (!later) delete data.waiting?.[question];
     await record.save();
     return answer;
   };
   return { ...term,
     ask: async (title, choices, ...rest) => {
-      await asked(title);
+      // Someone else is waited for: it does not count as time that the operator let it wait.
+      if (rest[0]?.waits) delete data.waiting?.[title];
+      else await asked(title);
       const choice = await term.ask(title, choices, ...rest);
       await keep(title, choices[choice], choice === "q");
       return choice;

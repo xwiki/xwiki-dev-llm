@@ -42,7 +42,8 @@ function keep(key, data) {
 async function open({ learn, told = [], intake, easy, easiest, issues = [], searches = [] } = {}) {
   const outside = {
     now: Date.now, root, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
-    readConfig: async () => ({ repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
+    readConfig: async () => ({ forum: { everyMinutes: 30, days: 7 },
+      repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     findRepository: async (key) => {

@@ -26,6 +26,7 @@ await loadTrackers();
     separate: "Real, but for another issue", none: "Nothing to do", ignore: "Left alone" };
   const CHECKS = { pending: "running", green: "passes", red: "is red" };
   const STATES = { done: ["✓", "Done"], running: ["●", "Under way"], waiting: ["●", "Waiting for you"],
+    forum: ["●", "Waiting for the forum"],
     ended: ["■", "Stopped here"], refused: ["✕", "Refused"], todo: ["○", "Not started"] };
   let state;
   let feed = [];
@@ -413,6 +414,10 @@ await loadTrackers();
     node.target = "_blank";
     return el("p", [node]);
   }
+
+  /** Where the proposal on the forum is: what comes first, as long as nobody decided. */
+  const forum = () => state.forum && !state.outcome ? [el("div", [el("b", state.forum.title), el("p", state.forum.text),
+    link(state.forum.url)], state.forum.waits ? "awaited" : "careful")] : [];
 
   /** Gives `area` what the operator had written in it for this question, or `text`, and keeps what they write. */
   function keepDraft(area, id, text = "") {
@@ -825,6 +830,7 @@ await loadTrackers();
       return [
         el("h2", refused ? (closed && "Nothing to fix") || "Not taken"
           : `Worth ${answer.work === "feature" ? "doing" : "fixing"}, ${answer.tier.level} risk`),
+        ...forum(),
         refused && el("p", state.refusal),
         !refused && answer.waitFor && el("div", [el("b", "To settle before it starts"), el("p", answer.waitFor)],
           "careful"),
@@ -837,7 +843,7 @@ await loadTrackers();
         ...explain((refused && "What to do") || `The planned ${thing()}`, answer.fix),
         ...answer.expected?.length > 0 ? part("What must be true once it is done", list(answer.expected)) : [],
         ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
-          el("p", answer.agreement.why), el("p", answer.agreement.link)) : [],
+          el("p", answer.agreement.why), answer.agreement.link && link(answer.agreement.link)) : [],
         ...watchOut(answer.watchOut),
         !refused && (state.risk.why.length > 0 || answer.work === "feature")
           && el("p", "Before any code is written, you will see a plan and approve it."),
@@ -1148,10 +1154,10 @@ await loadTrackers();
     }
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
-      after, talk, triageTalk, uses, told, mistakes: made } = state;
+      after, talk, triageTalk, forum: topic, uses, told, mistakes: made } = state;
     const asked = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      corrected, after, talk, triageTalk, uses, told, made]);
+      corrected, after, talk, triageTalk, topic, uses, told, made]);
     // They open while the operator reads or writes: only their own part is drawn again.
     if (key === drawn) return drawSites();
     drawn = key;

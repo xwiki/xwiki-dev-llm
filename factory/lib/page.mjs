@@ -5,7 +5,9 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
+import { day } from "./ask-reviewer.mjs";
 import { nameOf } from "./follow-up.mjs";
+import { forumSays } from "./forum-wait.mjs";
 import { picturesIn } from "./forum.mjs";
 import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
@@ -58,8 +60,8 @@ const MAX_ANSWER = 1024 * 1024;
 const MAX_ATTENTION_MS = 30_000;
 
 /**
- * The steps of a run and where it is, from its record. `doing` is "running", "waiting" or "ended". A question about the
- * step `asked` keeps the run there, even when the rest of that step is done.
+ * The steps of a run and where it is, from its record. `doing` is "running", "waiting", "forum" or "ended". A question
+ * about the step `asked` keeps the run there, even when the rest of that step is done.
  */
 export function steps(data, doing, asked) {
   const { stages, outcome, review, publish, plan, after } = data;
@@ -113,7 +115,8 @@ function glance(data) {
 
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
- * "done", "waiting" (for the operator), "later" (they `put` it off), "stopped", "queued", "watching" (its pull request,
+ * "done", "waiting" (for the operator), "forum" (for an answer there), "later" (they `put` it off),
+ * "stopped", "queued", "watching" (its pull request,
  * or CI) or "running". `needed` is whether it goes no further without its operator, who did not choose that.
  */
 export function summary(data, { question, ended, phase, offer, put }) {
@@ -127,6 +130,10 @@ export function summary(data, { question, ended, phase, offer, put }) {
     status = "done";
     text = publish?.ended ?? "not taken";
     reason = outcome?.state === "refused" ? oneLine(outcome.reason, 300) : undefined;
+  } else if (question?.waits) {
+    const { answers } = data.forum;
+    status = "forum";
+    text = answers.length > 0 ? `the last answer was on ${day(answers.at(-1).at)}` : "nobody has answered yet";
   } else if (question) {
     status = "waiting";
     text = question.title.trim().replace(`${key}: `, "");
@@ -185,6 +192,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   const data = () => record?.data ?? { key, stages: {}, costUsd: 0, activeMs: 0 };
   const doing = () => {
     if (ended) return "ended";
+    if (question?.waits) return "forum";
     return question ? "waiting" : "running";
   };
   const state = () => {
@@ -202,7 +210,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
       angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
-      expected: expectations(data(), shown(data())?.tried), triageTalk,
+      expected: expectations(data(), shown(data())?.tried), triageTalk, forum: forumSays(data().forum, Date.now()),
       talk: talk && { ...talk, posts: talk.posts?.map((post) => ({ ...post, pictures: picturesIn(post.text) })) },
       heard: isHeard(data()),
       looked: isLookedAt(data()),
@@ -278,7 +286,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       answered = { resolve, reject, apply, take };
     });
     changed();
-    log(`Waiting for you in the browser: ${title.trim()}`);
+    log(asked.waits ?? `Waiting for you in the browser: ${title.trim()}`);
     ready?.then(() => {
       if (question?.id !== id) return;
       const { resolve } = answered;
@@ -286,7 +294,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       changed();
       resolve();
     });
-    await tell(title.trim());
+    if (!asked.waits) await tell(title.trim());
     return reply;
   };
   /** Shows `choices` until one is taken, `ms` have passed or `ready` resolves. */
@@ -381,11 +389,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
        * are a click away, `places` those that go somewhere else in the page, by the name of the place, `texts` what the
        * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `about` is the number of
        * the change after the merge that it decides on. `write.choice` is the answer that comes with a message, which `write.take` gets.
+       * `waits` says who else the run waits for: the operator has nothing to do, and is not told.
        * Once `ready` resolves, there is no need to ask any more, and no answer.
        */
       ask: (title, choices, { view, main, aside, places, texts, fields, files, apply, write, ready, about, why,
-        what } = {}) =>
-        wait(title, { choices, why, what, view, main, aside, places, texts, fields, files, write: write?.choice, about },
+        what, waits } = {}) =>
+        wait(title, { choices, why, what, waits, view, main, aside, places, texts, fields, files, about,
+          write: write?.choice },
           { apply, take: write?.take, ready }),
       tell,
       pause,

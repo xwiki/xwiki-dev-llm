@@ -5,6 +5,7 @@ import { trackerOf } from "./trackers.js";
 const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
   pull: "Pull request", after: "After the merge" };
 const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the queue", watching: "Watching",
+  forum: "Waiting for the forum",
   later: "For later", stopped: "Stopped" };
 const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
