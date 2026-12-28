@@ -161,12 +161,12 @@ describe("the pages in a browser", { skip }, () => {
   });
 
   test("the places to look at are those of the last fix, and each is in sight", async (t) => {
-    const places = (...codes) => ({ findings: [], places: codes.map((code) => ({ path: JAVA, code, why: code })) });
+    const places = (...codes) => ({ findings: [], places: codes.map((code) => ({ path: JAVA, code, why: `\`${code}\`` })) });
     const { term, record, setPatch, click, until, there, texts } = await open(t,
       { data: { reviewer: places("one();") }, patch: patchOf(["+one();"]) });
     const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
     await there(".place");
-    assert.deepEqual(await texts(".guide button"), ["one();"]);
+    assert.deepEqual(await texts(".guide button code, .place code"), ["one();", "one();"]);
     await click("#view button", "Send back");
     await review;
 
@@ -210,17 +210,18 @@ describe("the pages in a browser", { skip }, () => {
 
   test("what the author of the fix answered about what looks wrong comes before how to see it", async (t) => {
     const { term, record, there, texts } = await open(t);
-    record.data.pictured = { rounds: 1, told: ["The menu is lost No menu."],
+    record.data.pictured = { rounds: 1, told: ["The `menu` is lost No menu."],
       replies: [{ comment: "The `menu` is lost.", reply: "It was before." }] };
     Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
       try: { result: { of: "1", answer: { checks: [{ what: "a", result: "right" }], notTried: [], wrong: [
-        { cause: "fix", title: "The menu is lost", what: "No menu.", steps: "Open it.", picture: "" }] } } } });
+        { cause: "fix", title: "The `menu` is lost", what: "No menu.", steps: "Open it.", picture: "" }] } } } });
     await record.save();
     term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
     await there(".chips");
     assert.ok((await texts(".chips > details > p")).includes(
       "The author of the fix was asked, and answers: It was before."));
     assert.deepEqual(await texts(".chips > details > details > summary"), ["What was seen, and how to see it"]);
+    assert.deepEqual(await texts(".chips > details > summary code"), ["menu"]);
   });
 
   test("what else uses the change says what was not checked, and what it breaks", async (t) => {

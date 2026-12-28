@@ -38,15 +38,17 @@ await loadTrackers();
     if (className) node.className = className;
     if (Array.isArray(content)) node.append(...content.filter(Boolean));
     // What is between backticks is a name or a value. Elsewhere, an issue leads to its tracker.
-    else if (["p", "li", "td", "th"].includes(tag) && content) {
+    else if (["p", "li", "td", "th", "summary", "button"].includes(tag) && content) {
       node.append(...content.split(/`([^`\n]+)`/).flatMap((text, i) => i % 2 === 1 ? [el("code", text)]
-        : mentions(text).map((part, j) => j % 2 === 1 ? toIssue(el("a"), part) : part)));
+        // A click on these does something else.
+        : ["summary", "button"].includes(tag) ? [text]
+          : mentions(text).map((part, j) => j % 2 === 1 ? toIssue(el("a"), part) : part)));
     }
     else if (content !== undefined) node.textContent = content;
     return node;
   };
   const list = (texts) => el("ul", texts.map((text) => el("li", text)));
-  const more = (title, text) => text && el("details", [el("summary", title.replaceAll("`", "")), el("p", text)]);
+  const more = (title, text) => text && el("details", [el("summary", title), el("p", text)]);
   const part = (title, ...content) => [el("h3", title), ...content];
   /** A part whose lines can start with "- "; nothing without a text, as in the runs of earlier versions. */
   function explain(title, text) {
@@ -327,7 +329,7 @@ await loadTrackers();
       const shows = linesOf(lines).map(({ kind, parts }) =>
         el("span", parts.map(([text, changed]) => changed ? el("mark", visible(text)) : visible(text)), kind));
       const noted = placesIn(lines, places().filter((place) => place.path === path)).map(({ at, number, why }) => {
-        const note = el("span", [el("b", String(number)), why], "place");
+        const note = el("span", [el("b", String(number)), ...inCode([[why]])], "place");
         note.id = placeId(number);
         return { at, line: shows[at], note };
       });

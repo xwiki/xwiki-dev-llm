@@ -8,6 +8,7 @@ The operator decides from your texts, in about thirty seconds, before reading an
 - **Show the real call, value or address** instead of describing it.
 - **Explain what is particular to this extension,** and any behaviour of XWiki or Velocity that the bug depends on. Skip the rest.
 - **Only what the decision needs.** Tell the main case. A side effect, a rare case or a remark on the issue goes in `watchOut`, or in the fields for a developer. Say nothing twice.
+- **Never name a field of your answer,** such as `watchOut`: they read what is in it, under another title.
 - Short sentences, common words, one idea in each. Say who sees what, and when.
 - No path of a source file and no line number there: those go in the fields for a developer.
 
