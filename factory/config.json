@@ -140,7 +140,11 @@
       "model": "opus",
       "budgetUsd": 2,
       "minutes": 15,
-      "attempts": 2
+      "attempts": 2,
+      "check": {
+        "budgetUsd": 4,
+        "minutes": 40
+      }
     },
     "review": {
       "model": "opus",
