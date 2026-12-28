@@ -18,8 +18,8 @@ const DOWNLOAD = `
   . "$HOME/env.sh"
   for one in "$@"; do
     IFS=: read -r group artifact version type classifier <<< "$one"
-    [ -e "$HOME/.m2/repository/$(echo "$group" | tr . /)/$artifact/$version/$artifact-$version\${
-      classifier:+-$classifier}.$type" ] || echo "$one"
+    file="$artifact-$version\${classifier:+-$classifier}.$type"
+    [ -e "$HOME/.m2/repository/$(echo "$group" | tr . /)/$artifact/$version/$file" ] || echo "$one"
   done \\
     | xargs -P 4 -I '{}' mvn -B -ntp -q dependency:get '-Dartifact={}' -Dtransitive=false || true`;
 

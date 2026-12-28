@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { missingArtifacts, missingRanges, withDownloads } from "../../factory/lib/offline.mjs";
 import { loadNewVersions, missingImages } from "../../factory/lib/images.mjs";
@@ -79,6 +83,43 @@ test("what a test misses is downloaded with what earlier ones missed, and kept f
     "Downloading what XWiki did not find: a:other:2:jar…"]);
   assert.deepEqual(added, [["a:new:1:jar"], ["a:other:2:jar"]]);
   assert.deepEqual(scripts.filter(Boolean), ["c", "a:new:1:jar b:old:3:jar", "a:other:2:jar"]);
+});
+
+test("only what is not there yet is downloaded, and what was missed last is kept first", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-home-"));
+  const before = process.env.XWIKI_LLM_WORK;
+  process.env.XWIKI_LLM_WORK = join(home, "work");
+  const there = join(home, ".m2/repository/io/a/b/1");
+  mkdirSync(there, { recursive: true });
+  writeFileSync(join(there, "b-1-linux.jar"), "");
+  writeFileSync(join(home, "env.sh"), `PATH="${home}:$PATH"`);
+  writeFileSync(join(home, "mvn"), `#!/bin/bash\necho "$5" >> "${home}/asked"\n`, { mode: 0o755 });
+  const miss = (...names) => ({ code: 1, output: names.map((name) =>
+    `Cannot access x in offline mode and the artifact ${name} has not been downloaded`).join("\n") });
+  const missing = async (...names) => {
+    const results = [miss(...names), { code: 0 }];
+    await withDownloads({ name: "box", build: async () => results.shift(), say: () => {}, load: async () => [] },
+      async (program, args) => {
+        // There is no log of XWiki.
+        if (args.some((arg) => arg.includes("data/jobs"))) return { code: 0, stdout: Buffer.from(""), stderr: "" };
+        const { status, stdout, stderr } = spawnSync("bash", args.slice(args.indexOf("bash") + 1),
+          { env: { ...process.env, HOME: home } });
+        return { code: status, stdout, stderr: stderr.toString() };
+      });
+    const file = join(home, "asked");
+    const asked = readFileSync(file, "utf8").trim().split("\n").map((one) => one.replace("-Dartifact=", "")).sort();
+    rmSync(file);
+    return asked;
+  };
+  try {
+    assert.deepEqual(await missing("io.a:b:jar:linux:1", "io.a:b:jar:1"), ["io.a:b:1:jar"]);
+    assert.deepEqual(await missing("io.a:c:jar:2"), ["io.a:b:1:jar", "io.a:c:2:jar"]);
+    assert.deepEqual(JSON.parse(readFileSync(join(home, "work/xwiki-dev-llm/factory/artifacts.json"), "utf8")),
+      ["io.a:c:2:jar", "io.a:b:1:jar:linux", "io.a:b:1:jar"]);
+  } finally {
+    if (before) process.env.XWIKI_LLM_WORK = before;
+    else delete process.env.XWIKI_LLM_WORK;
+  }
 });
 
 test("a build that fails names the closed sites, for the operator to decide", () => {
