@@ -341,9 +341,11 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
         by: asks[choice] ? "factory" : "operator", check: choice === "n" });
       // The button stays for what Claude had no time for.
       if (asks[choice] && answered === "answered") {
-        if (choice === "n") data.talk.unchecked = data.stages.sum.result.of;
+        if (choice === "n") data.talk.looked = { at: data.talk.said.length - 1, round: review.round };
         else data.talk.older = hash(older.join("\n"));
         await record.save();
+        // What is told of the fix, and published, is written again from the answer.
+        if (choice === "n") return "again";
       }
     } else if (choice === "i") {
       if (await create() === "later") return "later";

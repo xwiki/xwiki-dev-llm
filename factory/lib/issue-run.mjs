@@ -757,9 +757,9 @@ async function fix({ term, record, config }, outside) {
 
 /**
  * Has the session that wrote the fix answer a message of the operator, who has not decided yet. It does not wait for
- * its turn, as it builds nothing. The message is of the factory when `by` says so, and a
- * `check` of what nobody checked when it asks for that. Resolves to "answered", to "cut"
- * when Claude had no time for all of it, or to undefined without an answer.
+ * its turn, as it builds nothing. The message is of the factory when `by` says so, and a `check` when it asks to try
+ * what nobody checked. Resolves to "answered", to "cut" when Claude had no time for all of it, to "later" when they
+ * put it off, or to undefined without an answer.
  */
 async function discuss({ term, record, config }, { message, comments, edits, by = "operator", check }, outside) {
   const { data } = record;
@@ -781,7 +781,8 @@ async function discuss({ term, record, config }, { message, comments, edits, by 
   const prompt = await discussPrompt({ message, comments, edits, known, said,
     created: talk.created?.filter(({ told }) => !told), edited: talk.edited ? talk.issues[0] : undefined,
     since: from && said.at(-1)?.round === round ? undefined
-      : { reviewer: data.reviewer, checks: [...checked.checks, ...checksOfUses(data)], project, seen: shown(data) } });
+      : { reviewer: data.reviewer, checks: [...checked.checks, ...checksOfUses(data)], project, seen: shown(data),
+        agreed: talk.toApply } });
   const name = `factory-${data.key.toLowerCase()}-discuss`;
   let result;
   let made;
@@ -813,7 +814,7 @@ async function discuss({ term, record, config }, { message, comments, edits, by 
     await record.save();
     term.say(`Claude could not answer. ${oneLine(result.stopped)}`);
     if (by === "operator") term.say(`Your message was: ${message}`);
-    return undefined;
+    return result.asked ? "later" : undefined;
   }
   talk.said.push({ by: "claude", text: result.answer.reply, round, ...made });
   talk.toApply = result.answer.toApply;
@@ -1534,7 +1535,8 @@ async function takeShots({ term, record, config }, outside) {
 
 /**
  * Has a session correct what the operator reads first, now that everything was checked. It is cheap, and what goes
- * wrong here stops nothing: they then read what the author of the fix wrote. Resolves to false when they stopped it.
+ * wrong here stops nothing: they then read what it said before of the same fix, or what its author wrote. Resolves to
+ * false when they stopped it.
  */
 async function sumUp({ term, record, config }, outside) {
   const { data } = record;
@@ -1545,7 +1547,9 @@ async function sumUp({ term, record, config }, outside) {
   const patch = await readFile(record.path("fix.patch"));
   const of = hash(JSON.stringify(facts) + patch);
   if (data.stages.sum?.result?.of === of) return true;
-  delete data.stages.sum?.result;
+  const { result: earlier, last = earlier?.answer } = data.stages.sum ?? {};
+  if (last) Object.assign(data.stages.sum, { result: undefined, last });
+  else delete data.stages.sum?.result;
   const run = async () => {
     try {
       const folder = record.path("checkout");
@@ -1559,15 +1563,16 @@ async function sumUp({ term, record, config }, outside) {
             return problem && { problem };
           } }, outside);
       }, outside);
-      return stopped ? { of, failed: oneLine(stopped, 500) } : { of, answer };
+      return stopped ? { of, failed: oneLine(stopped, 500), answer: last } : { of, answer };
     } catch (error) {
-      return { of, failed: oneLine(error.message, 500) };
+      return { of, failed: oneLine(error.message, 500), answer: last };
     }
   };
   const done = await finishStage({ term, record, config, id: "sum", label: "Summary", run },
     { ...outside, mayWork: async () => true });
   // A site that it was refused is not worth a question.
   data.stages.sum.pending = [];
+  if (data.stages.sum.result) delete data.stages.sum.last;
   await record.save();
   return done;
 }
@@ -1575,16 +1580,18 @@ async function sumUp({ term, record, config }, outside) {
 /**
  * Has Claude check, once for each issue, what the summary says that nobody checked, when a session can. Resolves to
  * "sent" when the fix is wrong there, and goes back. The summary is written again otherwise, unless Claude could not
- * answer, which stops nothing.
+ * answer, which stops nothing. A factory started again leaves it to the operator, who has a button for it.
  */
 async function checkLeft(all, outside) {
   const { term, record } = all;
   const { data } = record;
   const { notChecked = [], checkable } = data.stages.sum?.result?.answer ?? {};
-  if (!checkable || notChecked.length === 0 || data.talk?.byItself) return "ready";
+  if (!checkable || notChecked.length === 0 || data.talk?.byItself || data.talk?.looked
+    || !outside.isAgreed()) return "ready";
   data.review ??= { round: 1, comments: "" };
   const answered = await discuss(all, { message: checkThem(notChecked), comments: "", edits: "", by: "factory",
     check: true }, outside);
+  if (answered === "later") return "stopped";
   const { talk, review } = data;
   talk.byItself = answered ? { at: talk.said.length - 1, round: review.round } : {};
   const last = answered ? talk.proposed : [];

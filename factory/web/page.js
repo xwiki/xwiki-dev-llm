@@ -861,7 +861,9 @@ await loadTrackers();
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
         more(title, `Without the fix: ${foundBefore}\n\nWith the fix: ${foundAfter}`)))],
     sum: ({ answer, failed } = {}) => (answer || failed) && [el("h2", "What you read first, checked"),
-      failed && el("p", `It could not be checked, so it is what the author of the ${thing()} wrote. ${failed}`),
+      failed && el("p", `${answer
+        ? "It could not be written again: this is what it said before of the same fix."
+        : `It could not be checked, so it is what the author of the ${thing()} wrote.`} ${failed}`),
       answer && el("p", answer.effect), ...answer?.corrected.length > 0 ? part("Corrected",
         ...answer.corrected.map(({ said, why }) => more(said, why))) : []],
     decision: () => {
@@ -887,7 +889,7 @@ await loadTrackers();
         answer.watchOut.length > 0 && el("div", [el("b", title), list(answer.watchOut)], tone),
         answer.notChecked.length > 0 && el("div", [
           el("b", checking ? "Claude checks this now" : "Nobody checked"), list(answer.notChecked),
-          state.looked && !checking ? el("p", "Claude looked at this since: see its answer in the discussion.")
+          state.looked && !checking ? el("p", "Claude looked at it: see its answer in the discussion.")
             : el("div", [], "actions unchecked")], "known"),
         ...evidence(checked, asSeen),
         answer.ifWrong && el("p", [el("b", "If it turns out wrong: "), ...inCode([[answer.ifWrong]])]), ...sites(),
