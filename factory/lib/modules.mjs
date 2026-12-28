@@ -8,6 +8,9 @@ import { run } from "./sbx.mjs";
 /** Whether a test drives a browser: only the functional tests of XWiki do, in modules of their own. */
 export const inBrowser = ({ module, class: name }) => isFunctional(`${module}/`) && /IT$/.test(name);
 
+/** The class that holds a browser test, without its package nor the suite that it can be nested in to run. */
+export const browserClassOf = (name) => name.split(/[.$]/).at(-1).replace(/^Nested/, "");
+
 /** The classes of the `tests` that drive a browser, as `{ module, select }`, which run whole. */
 export function browserClasses(tests) {
   const found = new Map(tests.filter(inBrowser).map(({ module, class: name }) => {

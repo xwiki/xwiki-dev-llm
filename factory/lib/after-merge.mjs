@@ -4,7 +4,7 @@ import { diagnose } from "../../xwiki/skills/xwiki-ci-check/tools/lib/logs.mjs";
 import {
   MAIN_FOLDER, buildRevision, buildSummaries, jobUrl, outcomes, testResults,
 } from "../../xwiki/scripts/jenkins.mjs";
-import { inBrowser, withBrowserTests } from "./modules.mjs";
+import { browserClassOf, inBrowser, withBrowserTests } from "./modules.mjs";
 import { inScript } from "./script-tests.mjs";
 import { latestBranches } from "./publish.mjs";
 import { gh } from "./pull-request.mjs";
@@ -76,7 +76,7 @@ export const expectedTests = ({ reproduce, fix }) => [
     .map(({ select }) => select.split("#")[0]),
 ];
 const isTest = (id, expected) => expected.includes("#") ? id === expected
-  : id.split("#")[0].split(".").at(-1) === expected.split(".").at(-1);
+  : browserClassOf(id.split("#")[0]) === browserClassOf(expected);
 
 const jenkins = { buildSummaries, buildRevision, outcomes, testResults, diagnose };
 

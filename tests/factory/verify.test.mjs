@@ -475,6 +475,15 @@ test("each new test must fail without the fix, or say what it keeps", async () =
     /Of the 2 .* fail without it \(1\), .* pass \(1\)\.$/);
   assert.match((await check({ two: "green" }, guards)).check, /so they pass without the fix too \(1\)/);
   assert.match((await check({}, [], 1)).check, /does not build with them/);
+  // Maven stops at a module that needs the fix, after the tests of another ran.
+  tests.push({ class: "ui.CTest", method: "three" }, { class: "ui.CTest", method: "setUp" },
+    { class: "ui.AbstractDTest", method: "four" }, { class: "ui.CTestUtils", method: "five" });
+  const cut = " These have no result without the fix, as the build or their file failed there, so nothing shows that "
+    + "they test it: ui.CTest.";
+  for (const [states, why] of [[{ one: "red" }], [{ one: "red", two: "green" }, guards], [{ two: "green" }, guards]]) {
+    assert.ok((await check(states, why, 1)).check.endsWith(`).${cut}`));
+    assert.doesNotMatch((await check(states, why)).check, /no result/);
+  }
 });
 
 test("a functional test that does not exist is refused, with the names of those that do", async () => {

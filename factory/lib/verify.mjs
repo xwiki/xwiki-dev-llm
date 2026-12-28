@@ -4,7 +4,7 @@ import { CHECKOUT } from "./sandbox.mjs";
 import { isHigh } from "./plan.mjs";
 import { MODULE, buildPackages, isOf, maven, named } from "./maven.mjs";
 import { missingArtifacts, missingRanges, withDownloads } from "./offline.mjs";
-import { inBrowser, only } from "./modules.mjs";
+import { browserClassOf, inBrowser, only } from "./modules.mjs";
 import { isFunctional, isPom, isReleased, isScriptTest, isTest, isUi } from "./paths.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { buildScripts, inScript, problemWithScripts, runScriptTests } from "./script-tests.mjs";
@@ -217,8 +217,8 @@ export function problemWithNewBrowserTests(changes, proven) {
     + "Put it in the class of the Reproduce test." : undefined;
 }
 
-/** The file that holds a browser test, whose class can be nested in the suite that runs it. */
-const fileNameOf = (test) => `${test.class.split(/[.$]/).at(-1).replace(/^Nested/, "")}.java`;
+/** The file that holds a browser test. */
+const fileNameOf = (test) => `${browserClassOf(test.class)}.java`;
 
 /** Whether the file `path` is the one of the class of `test`. */
 export function isFileOf(path, test) {
@@ -324,20 +324,28 @@ export async function checkNewTests(name, { tests, modules, guards, alone, packa
     return { log, unbuilt, check: code === 0 ? "No new test was found to run on the unfixed code."
       : `Nothing shows that the new tests test ${what}: without it, the code does not build with them.` };
   }
+  // By class: a method without a result can be one that is no test, such as setUp. So can a class,
+  // which Maven never runs.
+  const silent = code === 0 ? [] : [...new Set([...classes.filter(isRun), ...scripts.map((test) => test.class)])]
+    .filter((name) => !reports.some((result) => result.class.split("$")[0] === name));
+  const unknown = silent.length === 0 ? "" : ` These have no result without ${what}, as the build or their file `
+    + `failed there, so nothing shows that they test it: ${silent.join(", ")}.`;
   const green = ran.filter(({ results }) => !results.some(failed)).map(({ test }) => test);
   const problem = problemWithGreen(green, guards, what);
   if (problem) return { log, problem };
   const red = ran.length - green.length;
   if (red === 0) {
-    return { log,
-      check: `The other new tests keep what already works, so they pass without ${what} too (${ran.length}).` };
+    return { log, check: `The other new tests keep what already works, so they pass without ${what} too (${
+      ran.length}).${unknown}` };
   }
-  return { log, check: green.length > 0
+  return { log, check: (green.length > 0
     ? `Of the ${ran.length} other new tests, those that show ${what} fail without it (${
       red}), and those that protect what already works pass (${green.length}).`
-    : `Without ${what}, the other new tests fail too, as they must (${red}).` };
+    : `Without ${what}, the other new tests fail too, as they must (${red}).`) + unknown };
 }
 
+/** Whether Maven runs this class as a unit test, by its name. */
+const isRun = (name) => /^(?!Abstract)(Test.*|.*Tests?|.*TestCase)$/.test(name.split(".").at(-1));
 const failed = ({ state }) => state === "failed" || state === "error";
 const errorsOf = (output) => [...new Set(javaFailures(output)), sourceErrors(output)].filter(Boolean).join("\n")
   || output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 40).join("\n");

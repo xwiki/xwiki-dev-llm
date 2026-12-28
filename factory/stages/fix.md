@@ -32,7 +32,7 @@ You may read any website over https, but not with `gh`, which cannot log in here
 
 The operator reads these fields first, written as the last section says, in one or two sentences each:
 
-- `background` and `picture`, for the fix as it is now.
+- `background` and `picture`, for the fix as it is now. What XWiki does can depend on its version: describe the one that the extension is built for, which the screenshots and the manual test use, and keep what Triage says of the others.
 - `problem`: empty, unless `outcome` is not `done`: then what stops you. When the factory sends your fix back for what fails without it too, prove that, change nothing for it, and say it here.
 - `change`: what you changed. It is also the first point of the commit message, so it must make sense without `background`.
 - `effect`: what users get now, who among them can notice the change, and what stays as it was.
