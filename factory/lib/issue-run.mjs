@@ -20,6 +20,7 @@ import {
 import { browsersIn, knownImages } from "./images.mjs";
 import { easiestIssues } from "./intake.mjs";
 import { alreadyReported } from "./known-issues.mjs";
+import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt, problemWithProposed } from "./discuss.mjs";
 import { expectedOf, problemWithExpected } from "./expected.mjs";
@@ -228,7 +229,7 @@ export const world = {
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
   verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
-  comparePatches, limitPatch, canPost, postProposal,
+  comparePatches, limitPatch, canPost, postProposal, partsOf, readEntry, postReview, postText,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   readBranches, pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),

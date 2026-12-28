@@ -202,6 +202,8 @@ Before the factory proposes an issue, here or in a discussion, or stops at what 
 
 **Waiting for you**, at the top of the board, shows what is left for you everywhere, with links: what the factory asks, the pull requests and issues to finish or to review, and the forum topics to answer or to close. **Start here** is what to do first, with why. The rest is in boxes: *Someone waits for you*, *Quick to finish* (it is ready, or the factory asks one thing or has a fix of at most 30 lines and 2 points to look at), *Needs some thought* and *Can wait*. In each, what the factory asks comes first, then who wrote to you and waits, what is ready, what has the fewest steps, and the most recent: rules in the code decide it, not a session. **Not today** puts one aside until tomorrow. Nothing is sent or changed elsewhere from this page.
 
+**Ask Claude**, in a box, opens a conversation about what waits there. One click asks for a review, what is left to do, a draft of your answer, or who thinks what; you can also ask anything in your words, or have the factory fix the issue. A Claude session reads all of it as it is now, with the code, the knowledge base and the web, and answers. The texts it writes, such as the comments of a review on their lines or an answer on the forum, are yours to correct, and go out under your name only when you post them, with a line that says they were written with Claude. It never approves nor merges. It works only on what anyone can read: a private repository, a restricted issue or topic is refused, and a text that may tell of a vulnerability is not posted. `work` in `config.json` holds the model and the limits of each answer.
+
 It is the daily close of the plugin (`/xwiki-daily-close`), with the same tokens, so JIRA, OpenProject and the forum are there when theirs is set. The page always shows at once what was last read. The first time you open it in a day, it updates in the background, and **Update now** does so again. Only what changed since is read, and a Claude session judges only that, such as whether a discussion reached an agreement. These sessions can only read what they are given and answer: they reach no site and run no command. The first update takes the longest: about $1 for some 45 discussions. `waiting` in `config.json` has their model and limits.
 
 ## Whether it is worth it
@@ -270,6 +272,8 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 |---|---|
 | `lib/known-issues.mjs`, `stages/known.md` | The issues that already say the same, before one is proposed |
 | `lib/waiting.mjs`, `stages/waiting.md`, `web/waiting.js` | What waits for the operator everywhere |
+| `lib/work.mjs`, `lib/entry.mjs`, `stages/work.md`, `web/work.js` | The work with Claude on what waits: what it says now, the answers, and what is posted |
+| `lib/goes-on.mjs` | One session that goes on each time the operator answers |
 | `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in a repository |
 | `lib/spec.mjs`, `stages/spec.md`, `stages/where.md`, `web/spec.js` | The specs of what has no issue yet: the rounds of questions, the spec and its issues |
 | `stages/learn-code.md` | The review of the factory's own code |

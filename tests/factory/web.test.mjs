@@ -613,6 +613,61 @@ describe("the pages in a browser", { skip }, () => {
     assert.match((await texts("#waiting .card"))[0], /In the factory\n+Digest\n+1 question\n+Answer/);
   });
 
+  const PULL = { id: "gh:x/y#1", kind: "pr", label: "y#1", url: "https://x/1", what: "review it", notes: [] };
+  const waits = (...steps) => ({ title: `Waits ${steps[0].id}`, cls: "close", theirs: true, steps });
+
+  test("the work with Claude starts from what waits, except from a fix that is still secret", async (t) => {
+    const units = [waits(PULL), waits({ ...PULL, id: "gh:x/y-ghsa-1#1" }), waits({ ...PULL, id: "forum:3" })];
+    const { there, texts, click, until } = await open(t, { at: "waiting",
+      works: { list: async () => [{ id: "forum:3", title: "T", state: "answered" }, { id: "forum:9", title: "Gone" }],
+        read: async (id) => ({ id, entry: units[0] }) },
+      waiting: { read: async () => ({ aside: [], waiting: { at: STARTED, ranked: { routine: [], units } } }) } });
+    await there("#waiting .card");
+    const boxes = await texts("#waiting .card");
+    const of = (id) => boxes.find((one) => one.includes(id));
+    assert.match(of("Waits gh:x/y#1"), /Ask Claude/);
+    assert.match(of("Waits forum:3"), /Claude answered/);
+    assert.doesNotMatch(of("ghsa"), /Claude/);
+    assert.equal((await texts("#gone > summary"))[0], "Your other work with Claude (1)");
+    await click("#waiting .card a", "Ask Claude");
+    await until(() => /Review it/.test(document.querySelector("#work")?.innerText));
+    assert.equal((await texts("#back"))[0], "← Waiting for you");
+  });
+
+  test("only the ticked comments are posted, with the words of the operator", async (t) => {
+    const text = (more) => ({ on: PULL.id, to: "", path: "", line: 0, about: "", text: "T", security: false, ...more });
+    const work = { ...waits(PULL), costUsd: 1, rounds: [{ said: "Review it", answer: { reply: "Two remarks", next: [],
+      texts: [text({ path: "m/A.java", line: 3 }), text({ text: "Second" }), text({ to: "inline-4" }),
+        text({ security: true })] } }] };
+    let got;
+    const next = () => new Promise((resolve) => {
+      got = resolve;
+    });
+    const { there, texts, click, write, run, until } = await open(t, { at: `work/${encodeURIComponent(PULL.id)}`,
+      works: { list: async () => [], read: async (id) => ({ id, work }), post: async (body) => got(body),
+        say: async (body) => {
+          got(body);
+          work.rounds.push({ said: body.words });
+        } } });
+    await there("#work .text");
+    const [first, , secret, answer] = await texts("#work .text");
+    assert.match(first, /A\.java, line 3/);
+    assert.match(answer, /Answer to a comment on y#1/);
+    assert.match(secret, /may tell of a vulnerability/);
+    await write("#work .text textarea", "Mine");
+    await run(() => document.querySelectorAll("#work input[type=checkbox]")[1].click());
+    const posted = next();
+    await click("#work button", "Post what is ticked");
+    assert.deepEqual((await posted).texts, [{ number: 1, text: "Mine" }]);
+    // A question takes what they changed with it.
+    await write("#work-words", "Shorter");
+    const asked = next();
+    await click("#work button", "Send");
+    const said = await asked;
+    assert.deepEqual([said.words, said.texts.length, said.texts[0].text], ["Shorter", 4, "Mine"]);
+    await until(() => !document.querySelector("#work-words"));
+  });
+
   test("the first thing to do is put aside, and the next one takes its place", async (t) => {
     const entry = (title, age) => ({ title, cls: "ready", age,
       steps: [{ id: title, kind: "pr", label: "a#1", url: "https://x/1", what: "merge", notes: ["A note."] }] });

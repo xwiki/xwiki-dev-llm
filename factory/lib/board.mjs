@@ -16,6 +16,7 @@ import {
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
+import { endWork, goOnWithWork, isClaudesTurn, postFromWork, readWorks, sayInWork } from "./work.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
@@ -256,12 +257,16 @@ export async function openBoard(options = {}, outside = world) {
   // The specs that Claude works on, and what is wrong with what was last asked.
   const thinking = new Set();
   let before = Promise.resolve();
+  /** Runs `action` once the ones before ended: a computer has room for one such session beside the issues. */
+  const inTurn = (action) => {
+    before = before.then(action).catch(() => {});
+  };
   let specProblem;
   /** Has Claude go on with a spec, one at a time, and tells the operator when it has something for them. */
   const think = (started) => {
     if (thinking.has(started)) return;
     thinking.add(started);
-    before = before.then(() => thinkNow(started)).catch(() => {});
+    inTurn(() => thinkNow(started));
   };
   const thinkNow = async (started) => {
     let end;
@@ -310,11 +315,56 @@ export async function openBoard(options = {}, outside = world) {
           ({ ...spec, thinking: thinking.has(spec.started), waits: !isClaudes(spec) })) };
     } };
 
+  // What Claude works on among what waits for the operator, and what is wrong with what was last asked, by its id.
+  const working = new Set();
+  const workProblems = new Map();
+  const workOn = (id) => {
+    if (working.has(id)) return;
+    working.add(id);
+    inTurn(async () => {
+      let end;
+      try {
+        const { stopped, title } = await goOnWithWork({ root, config, id }, outside);
+        end = `${title}: ${stopped ? "Claude stopped" : "Claude answered you"}. See Waiting for you.`;
+      } catch (error) {
+        workProblems.set(id, error.message);
+      } finally {
+        working.delete(id);
+      }
+      if (end) await (options.tell ?? notify)(end);
+    });
+  };
+  const inWork = (action) => async (body) => {
+    workProblems.delete(body.id);
+    try {
+      await action(body);
+    } catch (error) {
+      workProblems.set(body.id, error.code === "BUSY" ? "Claude is at work on it: wait for its end." : error.message);
+    }
+  };
+  const entryOf = async (id) =>
+    (await readWaiting(root))?.ranked?.units.find(({ steps }) => steps.some((step) => step.id === id));
+  const works = config.waiting && config.work && {
+    say: inWork(async ({ id, words, texts }) => {
+      await sayInWork(root, { id, words, texts, entry: await entryOf(id) }, outside.now());
+      workOn(id);
+    }),
+    again: inWork(async ({ id }) => workOn(id)),
+    post: inWork((body) => postFromWork(root, body, outside)),
+    end: inWork((body) => endWork(root, body)),
+    list: async () => (await readWorks(root)).map((work) => ({ id: work.id, title: work.title,
+      state: (working.has(work.id) && "working") || (isClaudesTurn(work) ? "stopped" : "answered") })),
+    read: async (id) => {
+      const found = (await readWorks(root)).find((one) => one.id === id);
+      if (found) delete found.session;
+      return { id, entry: await entryOf(id), work: found, thinking: working.has(id), problem: workProblems.get(id) };
+    } };
+
   if (care) await closeCare(root);
   const sites = createSites({ root, config, tell: options.tell ?? notify,
     changed: (key) => pages.changed(key) }, outside);
   await sites.clean();
-  const pages = await openPages({ ...options, start, care, waiting, specs, sites,
+  const pages = await openPages({ ...options, start, care, waiting, works, specs, sites,
     ...intake && { propose: () => propose({ backlog: true }), ...easy && { fixEasy } },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       if (limits.correct) await closeEnded(root, outside);

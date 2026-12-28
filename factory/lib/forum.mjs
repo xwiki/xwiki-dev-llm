@@ -93,6 +93,39 @@ export async function postProposal({ title, category, tags, body, pictures },
   return posted.topic_id && `${FORUM}/t/${posted.topic_slug}/${posted.topic_id}`;
 }
 
+/** What a topic says, its first post and the last ones, as anyone can read it. */
+export async function readTopic(id, { most = 60, request = fetch } = {}) {
+  const as = { headers: {}, request };
+  const { title, slug, tags, closed, post_stream: { posts, stream } } =
+    await ask(`/t/${id}.json?include_raw=1`, {}, as).catch((error) => {
+      if (!error.refused) throw error;
+      throw new Error(`Not everyone can read the topic ${id}: the factory does not work on it.`);
+    });
+  const wanted = stream.length > most ? [stream[0], ...stream.slice(1 - most)] : stream;
+  const missing = wanted.filter((one) => !posts.some((post) => post.id === one));
+  for (let i = 0; i < missing.length; i += 20) {
+    const query = missing.slice(i, i + 20).map((one) => `post_ids[]=${one}`).join("&");
+    posts.push(...(await ask(`/t/${id}/posts.json?include_raw=1&${query}`, {}, as)).post_stream.posts);
+  }
+  return { url: `${FORUM}/t/${slug}/${id}`, title, tags: (tags ?? []).map((tag) => tag.name ?? tag), closed,
+    leftOut: stream.length - wanted.length,
+    posts: posts.filter((post) => wanted.includes(post.id)).sort((one, other) => one.post_number - other.post_number)
+      .map((post) => ({ number: post.post_number, author: post.username, name: post.name, at: post.created_at,
+        answers: post.reply_to_post_number ?? undefined, text: post.raw })) };
+}
+
+/** Posts an answer in a topic as the operator, to the post `to` when there is one. Resolves to its address. */
+export async function postReply({ topic, to, body }, { headers = account(), request = fetch } = {}) {
+  if (!headers) {
+    throw Object.assign(new Error("The forum credentials of docs/setup.md are not set where you started the factory."),
+      { refused: true });
+  }
+  const posted = await ask("/posts.json", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ topic_id: topic, raw: body, ...to && { reply_to_post_number: to } }),
+  }, { headers, request });
+  return `${FORUM}/t/${topic}/${posted.post_number ?? ""}`;
+}
+
 const TITLE = { id: "title", label: "Title", file: "proposal-title.txt", rows: 1 };
 const TAGS = { id: "tags", label: "Tags, separated by commas", file: "proposal-tags.txt", rows: 1 };
 const BODY = { id: "body", label: "Text, in Markdown", file: "proposal.md", rows: 26 };

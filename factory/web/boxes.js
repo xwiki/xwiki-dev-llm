@@ -1,6 +1,8 @@
 // What the pages that say what to do next have in common: counts that lead to their group, and groups of boxes.
 const SHOWN = 6;
 
+/** A note of the daily close that helps nobody to decide: when it was judged. */
+export const JUDGED = /^judged \d{4}-/;
 export const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** The parts of the page in `root`. Drawn again while something is under way: what the operator opened stays. */

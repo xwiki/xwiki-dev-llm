@@ -109,6 +109,11 @@
       "minutes": 45
     }
   },
+  "work": {
+    "model": "opus",
+    "budgetUsd": 5,
+    "minutes": 45
+  },
   "spec": {
     "model": "opus",
     "budgetUsd": 5,

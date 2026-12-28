@@ -4,6 +4,7 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NEW_ISSUE, NO_PROJECT, problemWithNewIssues } from "./issue-fields.mjs";
+import { goOn } from "./goes-on.mjs";
 import { FACTORY, askSession } from "./learn.mjs";
 import { HOW_TO_SHOW, earlierFiles, folderOf, keepFiles, served } from "./made.mjs";
 import { checkKey, withLock } from "./record.mjs";
@@ -13,7 +14,6 @@ import { asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf, trackerRules } from "./trackers.mjs";
 
 const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
-const SESSION = "session.tar";
 const fileName = upTo(80);
 
 /** What the session answers each time: questions, or the spec with its issues once none is left. */
@@ -194,11 +194,9 @@ async function findWhere(spec, { root, config, record, checkout }, outside) {
 export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(root, at, async (spec) => {
   const { rounds } = spec;
   const record = recordOf(root, at);
-  const limits = config.spec;
   if (!isClaudes(spec)) return spec;
   delete spec.stopped;
   const checkout = record.path("checkout");
-  let resumed;
   try {
     if (!spec.repository) {
       // The specs of an older version only have the key.
@@ -208,44 +206,26 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
       Object.assign(spec, found);
     }
     const { key, repository } = spec;
-    const [project, issues, archive] = await Promise.all([key ? outside.readProject(key) : NO_PROJECT,
-      key ? outside.openTitles(key) : [],
-      spec.session && readFile(record.path(SESSION)).catch(() => undefined)]);
-    resumed = archive && spec.session;
+    const [project, issues] = await Promise.all([key ? outside.readProject(key) : NO_PROJECT,
+      key ? outside.openTitles(key) : []]);
     const earlier = await earlierFiles(record, "spec", rounds);
     let shown;
     const url = await outside.checkout(repository, checkout);
     // It reads more than it builds: it works beside an issue, so that the operator does not wait for that one to end.
-    const { answer } = await askSession({
-      costs: spec, folder: record.path(), file: `round-${rounds.length + 1}`, checkout, url, hide: [], tools: TOOLS,
-      name: `factory-spec-${nameOf(at).toLowerCase()}`, schema: SPEC_ANSWER, resumed,
-      // Its cost and its cap count from the first round.
-      limits: { ...limits, budgetUsd: limits.budgetUsd + (resumed?.costUsd ?? 0) },
-      prompt: await promptOf(spec, { project, issues, resumed }),
-      before: async (name) => {
-        await outside.sendFiles(name, earlier);
-        if (resumed) await outside.restoreSession(name, archive);
-      },
+    const { answer } = await goOn(spec, {
+      path: record.path, file: `round-${rounds.length + 1}`, checkout, url, hide: [], tools: TOOLS,
+      name: `factory-spec-${nameOf(at).toLowerCase()}`, schema: SPEC_ANSWER, limits: config.spec,
+      promptOf: (resumed) => promptOf(spec, { project, issues, resumed }),
+      before: (name) => outside.sendFiles(name, earlier),
       problemWith: async (found, { name }) => {
         shown = await outside.takeFiles(name, earlier);
         return problemWithSpec(found, { project, files: Object.keys({ ...earlier, ...shown.files }),
           created: spec.created });
       },
-      after: async (name, session) => {
-        spec.session = undefined;
-        // Without it, the next round starts from what was decided: it never costs the answer.
-        const kept = await outside.saveSession(name, session.id).catch(() => undefined);
-        if (!kept) return;
-        await writeFile(record.path(SESSION), kept);
-        spec.session = session;
-      },
     }, outside);
     rounds.push({ answer, files: await keepFiles(record, "spec", rounds.length, shown.files), left: shown.left });
   } catch (error) {
     spec.stopped = oneLine(error.message);
-    // The next try goes on with that session once more, then without it, from what was decided.
-    if (resumed?.failed) delete spec.session;
-    else if (resumed && spec.session === resumed) resumed.failed = true;
   } finally {
     await rm(checkout, { recursive: true, force: true });
   }
