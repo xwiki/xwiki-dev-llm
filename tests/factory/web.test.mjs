@@ -139,7 +139,7 @@ describe("the pages in a browser", { skip }, () => {
     assert.ok(!(await texts(".decide button")).includes("Have Claude check this"));
     await click(".known button", "Have Claude check this");
     assert.equal(await first, "n");
-    talk.unchecked = "x";
+    talk.looked = { at: 1, round: 1 };
     ask();
     await there(".known p");
     assert.match((await texts(".known p"))[0], /see its answer/);

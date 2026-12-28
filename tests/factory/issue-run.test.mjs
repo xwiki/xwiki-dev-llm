@@ -3,13 +3,14 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { problemWithProposed } from "../../factory/lib/discuss.mjs";
+import { discussPrompt, problemWithProposed } from "../../factory/lib/discuss.mjs";
 import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
 import { sendBack } from "../../factory/lib/review.mjs";
 import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
 import { madeFile } from "../../factory/lib/made.mjs";
 import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 import { takeTurn } from "../../factory/lib/queue.mjs";
+import { isLookedAt } from "../../factory/lib/sum.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
 const KEY = "BLOG-272";
@@ -931,12 +932,21 @@ test("what the operator reads first is corrected once all was checked, and once 
 
 test("Claude checks what nobody did when the operator clicks, once for each summary", async () => {
   const asks = async (...talks) => {
-    const { seen } = await looked(["one"], [{}], { sums: [{ notChecked: ["No screen reader.", "Not in Firefox."] }],
+    const told = { notChecked: ["No screen reader.", "Not in Firefox."] };
+    const { seen } = await looked(["one"], [{}], { sums: [told, { ...told, effect: "Read aloud too" }],
       reviews: ["n", "q"], talks });
     assert.match(seen.talks[0].prompt, /Check now what nobody checked.*:\n\n- No screen reader\.\n- Not in Firefox\./);
     return seen.choices.includes("n");
   };
   assert.equal(await asks({ reply: "Orca reads it.", toApply: [] }), false);
+  // What is told of the fix, and would be published, is corrected from the answer.
+  assert.equal(saved().stages.sum.result.answer.effect, "Read aloud too");
+  assert.equal(isLookedAt(saved()), true);
+  // What a session can still check, such as something new, can be asked for.
+  amend((run) => {
+    run.stages.sum.result.answer.checkable = true;
+  });
+  assert.equal(isLookedAt(saved()), false);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   // Without an answer, or when Claude had no time for all of it, it can be asked again.
   assert.equal(await asks(new Error("No network")), true);
@@ -995,6 +1005,39 @@ test("the summary is written again when what nobody had checked is right, and ke
   rmSync(join(root, "runs"), { recursive: true, force: true });
   const other = await looked(["one"], [{}], { sums: [{ ...UNCHECKED, checkable: false }] });
   assert.deepEqual(other.seen.talks, []);
+});
+
+test("a summary that cannot be written again keeps what it said before of the same fix", async () => {
+  const half = { ...UNCHECKED, effect: "Only half is fixed." };
+  await looked(["one"], [{}], { sums: [half, new Error("No network")],
+    talks: [{ reply: "The image is there.", toApply: [], proposed: [] }] });
+  const { failed, answer } = saved().stages.sum.result;
+  assert.match(failed, /No network/);
+  assert.equal(answer.effect, "Only half is fixed.");
+});
+
+test("the check that the operator puts off, at the cap of the run, is made another time", async () => {
+  const { seen } = await looked(["one"], [{}], { sums: [UNCHECKED], talks: [{ cut: "time cap", costUsd: 99 }] });
+  assert.equal(seen.questions.filter((text) => /reached its cap/.test(text)).length, 1);
+  assert.deepEqual([saved().talk.said, saved().talk.byItself, seen.reviews.length], [[], undefined, 0]);
+});
+
+test("a factory started again does not check by itself: the operator has the button", async () => {
+  await looked(["one"], [{}], { sums: [UNCHECKED], talks: [new Error("No network")] });
+  amend((run) => {
+    delete run.talk;
+  });
+  const { seen, go } = play({ ...ONCE, reviews: ["q"] });
+  await go(RESTARTED);
+  assert.deepEqual([seen.talks, seen.questions], [[], []]);
+  assert.ok(seen.choices.includes("n"));
+});
+
+test("what was agreed on an earlier version of the fix is told to the session that answers", async () => {
+  const since = { checks: [], agreed: ["Rename it"] };
+  assert.match(await discussPrompt({ message: "Is it fast?", since }), /Agreed earlier[^]*- Rename it[^]*Is it fast/);
+  const none = { ...since, agreed: [] };
+  assert.doesNotMatch(await discussPrompt({ message: "Is it fast?", since: none }), /Agreed earlier/);
 });
 
 test("a summary that cannot be made stops nothing: the operator reads what the author wrote", async () => {
@@ -2312,6 +2355,8 @@ test("an issue goes to the project of its code, with the versions of that projec
   assert.equal(await problem(elsewhere), undefined);
   assert.match(await problem({ ...PROPOSED, ...fields, project: "" }), /no such released version/);
   assert.match(await problem({ ...elsewhere, project: "NONE" }), /The project NONE of .* cannot be read/);
+  // JIRA itself refuses what is wrong when the project of the run cannot be read, named or not.
+  assert.equal(await problemWithProposed([{ ...elsewhere, project: "BLOG" }], { key: KEY, read }), undefined);
   const { seen, go } = accepted({ talks: [{ reply: "Here", toApply: [], issues: [elsewhere] }],
     reviews: ["d", "Prepare it", "i", "p", "a"] });
   assert.equal(await go(), 0);

@@ -53,6 +53,10 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
       parts.push(`The discussion so far:\n\n${said.map(({ by, text }) => `${by}: ${text}`).join("\n\n")}`);
     }
   }
+  if (since?.agreed?.length > 0) {
+    parts.push(`Agreed earlier, and not in the fix yet: keep these in \`toApply\`, unless the operator drops them or `
+      + `the fix has them now.\n\n${since.agreed.map((one) => `- ${one}`).join("\n")}`);
+  }
   if (created.length > 0) {
     parts.push(`Created since, so no longer to list in \`issues\`: ${
       created.map(({ key, title }) => `${key} "${title}"`).join(", ")}.`);
@@ -74,7 +78,7 @@ export async function problemWithProposed(issues, { key, own, read }) {
   for (const issue of issues) {
     const project = projectOf(issue, key);
     const fields = project === projectOf({}, key) ? own : await read(project).catch(() => undefined);
-    if (!fields && issue.project) return `The project ${project} of "${issue.title}" cannot be read.`;
+    if (!fields && project !== projectOf({}, key)) return `The project ${project} of "${issue.title}" cannot be read.`;
     const problem = fields && problemWithNewIssues([issue], fields);
     if (problem) return problem;
   }

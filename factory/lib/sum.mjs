@@ -23,6 +23,8 @@ export function sumFacts(data, { issue, checks }) {
   const { stages, reviewer = {}, review, talk } = data;
   const { fix: { result: { answer: fix } }, triage: { result: { answer: triaged } }, reproduce } = stages;
   const { views = [], tried } = shown(data) ?? {};
+  const answerOf = (check) => check?.at && { answer: talk.said[check.at]?.text,
+    onAnEarlierVersion: check.round !== review?.round };
   return {
     issue, written: { effect: fix.effect, change: fix.change, watchOut: fix.watchOut },
     forum: triaged.agreement, operatorAsked: askedBefore(review),
@@ -33,8 +35,7 @@ export function sumFacts(data, { issue, checks }) {
     reviewer: { covered: reviewer.covered, uses: reviewer.uses },
     pictures: views.map(({ title, look, foundBefore, foundAfter }) => ({ title, look, foundBefore, foundAfter })),
     tried: tried?.checks && { checks: tried.checks, angles: tried.angles, notTried: tried.notTried },
-    checkedSince: talk?.byItself?.at && { answer: talk.said[talk.byItself.at]?.text,
-      onAnEarlierVersion: talk.byItself.round !== review?.round },
+    checkedSince: answerOf(talk?.byItself), checkedForTheOperator: answerOf(talk?.looked),
     answeredByAuthor: tried?.wrong?.filter(({ reply }) => reply).map(({ title: sawWrong, reply: answer }) =>
       ({ sawWrong, answer })),
     olderProblems: olderProblems(data),
@@ -48,8 +49,12 @@ export const sumPrompt = async (facts) => `${await stageRules("sum")}\n${asData(
 export const problemWithSum = ({ effect, change }) =>
   effect.trim() && change.trim() ? undefined : "`effect` and `change` cannot be empty.";
 
-/** Whether Claude looked since, for the operator, at what nobody had checked of the fix. */
-export const isLookedAt = ({ stages: { sum }, talk }) => Boolean(sum?.result && talk?.unchecked === sum.result.of);
+/**
+ * Whether Claude looked, for the operator, at what nobody had checked of the fix as it is now, and no session can check
+ * what the summary written since still lists.
+ */
+export const isLookedAt = ({ talk, review, stages: { sum } }) =>
+  Boolean(talk?.looked) && talk.looked.round === review?.round && !sum?.result?.answer?.checkable;
 
 /** The message that asks for it, as the operator would write it. */
 export const checkThem = (left) => `Check now what nobody checked, in a running XWiki for what shows there:\n\n${
