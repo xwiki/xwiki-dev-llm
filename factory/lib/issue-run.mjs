@@ -1852,13 +1852,16 @@ async function respond({ term, record, config }, outside) {
   if (kept.length === 0) delete state.items;
   await record.save();
   if (kept.length === 0) return "done";
+  // Without anyone asked, what came up already took back the merge.
+  const after = mayMerge(data) && data.asked && `once ${data.asked.login} approved it and its checks pass`;
   if (state.items.some(({ decision }) => !decision)) {
     // Each reading costs a session, even when it changes nothing.
     const read = state.rounds.read ?? 0;
     if (read >= config.stages.respond.rounds.read && state.askedAt !== read) {
-      const choice = await askToRead({ term, key: data.key, items: state.items, read });
+      const choice = await askToRead({ term, key: data.key, items: state.items, read, after });
       if (choice === "later") return "later";
-      if (choice === "leave") {
+      if (choice === "leave" || choice === "hold") {
+        if (choice === "hold") setMerge(data, false);
         state.handled.push(...state.items.map(({ id }) => id));
         delete state.items;
         await record.save();
@@ -1886,11 +1889,12 @@ async function respond({ term, record, config }, outside) {
       && "The fix was already corrected as often as the factory does by itself.";
     // A correction needs no answer now: the operator reviews it before it goes out.
     if (tooMany || state.items.some(({ decision }) => decision !== "fix")) {
-      decided = await askItems({ term, key: data.key, items: state.items, tooMany });
+      decided = await askItems({ term, key: data.key, items: state.items, tooMany, after });
     }
   }
   if (!decided) return "later";
-  const { items, more } = decided;
+  const { items, more, hold } = decided;
+  if (hold) setMerge(data, false);
   const toFix = items.filter(({ decision }) => decision === "fix");
   state.replies = items.filter(({ kind, reply, decision }) => kind === "comment" && (reply || decision === "fix"))
     .map(({ number, decision, reply, id, author, body, thread }) =>

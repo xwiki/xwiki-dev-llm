@@ -136,13 +136,22 @@ export async function askStrangers({ term, key, comments }) {
   }
 }
 
-/** Asks before the session that follows `read` others. Resolves to "read", "leave" or "later". */
-export async function askToRead({ term, key, items, read }) {
+/** What the operator can answer to what came up, once they agreed to a merge that would come `after` they leave it. */
+const leaving = (term, after) => {
+  if (after) term.say(`If you leave it all, the factory merges the pull request ${after}.`);
+  return { i: "leave it all", ...after && { n: "leave it all, and do not merge" } };
+};
+
+/**
+ * Asks before the session that follows `read` others. Resolves to "read", "leave", "hold" to leave it without the
+ * merge that would come `after`, or "later".
+ */
+export async function askToRead({ term, key, items, read, after }) {
   term.title(`Claude already looked at this pull request ${read} times. New there:`);
   for (const { title, url } of items.slice(0, MAX_SHOWN)) term.item(`${oneLine(title)}${url ? ` ${url}` : ""}`);
   const choice = await term.ask(`${key}: let Claude look again?`,
-    { y: "yes, once more", i: "leave it all", q: "decide later" });
-  return { y: "read", i: "leave" }[choice] ?? "later";
+    { y: "yes, once more", ...leaving(term, after), q: "decide later" });
+  return { y: "read", i: "leave", n: "hold" }[choice] ?? "later";
 }
 
 /** The items as the operator wants them corrected: a proposal to leave one as it is no longer holds. */
@@ -151,18 +160,20 @@ const corrected = (items) => items.map((item) =>
 
 /**
  * Asks what to do about the items, each of which has a proposed decision. Resolves to `{ items, more }`, with the
- * decisions to follow, or to undefined for "later".
+ * decisions to follow, or to undefined for "later". It has `hold` when the merge that would come `after` must not.
  */
-export async function askItems({ term, key, items, tooMany }) {
+export async function askItems({ term, key, items, tooMany, after }) {
   for (;;) {
     showItems(term, items);
     if (tooMany) term.say(tooMany);
     const choice = await term.ask(`${key}: what to do about the pull request?`, {
-      g: "do what is proposed", f: "correct the fix for all of it", s: "say what to do", i: "leave it all",
-      q: "decide later" }, { view: "respond" });
+      g: "do what is proposed", f: "correct the fix for all of it", s: "say what to do",
+      ...leaving(term, after), q: "decide later" }, { view: "respond" });
     if (choice === "g") return { items };
     if (choice === "f") return { items: corrected(items) };
-    if (choice === "i") return { items: items.map((item) => ({ ...item, decision: "ignore", reply: "" })) };
+    if (choice === "i" || choice === "n") {
+      return { items: items.map((item) => ({ ...item, decision: "ignore", reply: "" })), hold: choice === "n" };
+    }
     if (choice !== "s") return undefined;
     const more = await term.line("\nWhat should be done? ", { cancel: true });
     if (more) return { items: corrected(items), more };

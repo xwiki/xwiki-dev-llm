@@ -684,6 +684,19 @@ test("what the reviewer writes comes to the operator, and the merge still waits 
   assert.equal(seen.merged.length, 1);
 });
 
+test("what someone else writes after the approval can stop the merge, which the question tells", async () => {
+  const comments = [{ id: "comment-9", author: "bob", body: "Do not merge", url: "u" }];
+  const objects = { comments, reviews: [APPROVED] };
+  for (const [answer, merged] of [["n", 0], ["i", 1]]) {
+    const { seen, go } = reviewed([{}, objects, objects, objects, { state: "merged" }],
+      { judged: [[decide("decline")]], says: [answer], pauses: [undefined, "q"] });
+    await go({ restart: true });
+    assert.equal(seen.merged.length, merged);
+    assert.ok(seen.said.some((text) =>
+      /If you leave it all, the factory merges the pull request once ann approved it/.test(text)));
+  }
+});
+
 test("a corrected commit is shown to its reviewer again, and only its approval counts", async () => {
   const comments = [{ id: "review-1", author: "ann", body: "Rename it", url: "u" }];
   const asks = { comments, reviews: [{ ...APPROVED, state: "CHANGES_REQUESTED" }] };
