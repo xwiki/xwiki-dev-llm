@@ -302,7 +302,7 @@ async function buildFor(repository, { root, say, checkout, images, large, renews
 /** One at a time: a build takes most of a machine's memory. */
 let last = Promise.resolve();
 /** The file that tells, by its date, when the template last could not be made again. */
-const failureOf = (template, root = factoryRoot()) => join(root, "renewals", template);
+const failureOf = (template, root = factoryRoot()) => join(root, "renewals", template.replace(":", "-"));
 
 /**
  * Builds the template of `repository`, or the common one without it, unless it is there already or `force` asks for a
@@ -331,8 +331,9 @@ export function ensureTemplate(repository, { force = false, find = findTemplate,
       if (isOld) {
         // Another factory may be making it.
         if (error.code !== "BUSY") {
-          await mkdir(dirname(failure), { recursive: true });
-          await writeFile(failure, `${error.message}\n`);
+          // It is only tried again sooner when that cannot be written.
+          await mkdir(dirname(failure), { recursive: true })
+            .then(() => writeFile(failure, `${error.message}\n`)).catch(() => {});
         }
         options.say(`It could not be made again, so the old one still serves: ${oneLine(error.message)}`);
         return;
