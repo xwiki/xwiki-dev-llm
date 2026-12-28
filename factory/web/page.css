@@ -114,7 +114,7 @@ ul.ended p { margin: 0; }
 .card h3 { margin: 0; line-height: 1.35; }
 .card .takes { color: var(--ink); font-weight: 600; }
 /* The link to its page covers the whole box: what else can be clicked is above it. */
-.card :is(details, button, p a) { position: relative; z-index: 1; }
+.card :is(details, button, p a, a.button:not(.page)) { position: relative; z-index: 1; }
 .card details { padding: 4px 0 0; border: 0; }
 .card summary { font-size: 14px; color: var(--soft); min-height: 24px; justify-self: start; }
 .card details li { margin-bottom: 8px; }

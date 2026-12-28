@@ -56,10 +56,14 @@ describe("the pages in a browser", { skip }, () => {
       /** What the page shows in each of these nodes. */
       texts: (selector) => run((all) => [...document.querySelectorAll(all)].map((one) => one.innerText.trim()),
         selector),
+      /** Clicks as a mouse does: not on what is under something else. */
       click: (selector, name) => until((all, text) => {
         const node = [...document.querySelectorAll(all)].find((one) => one.textContent.includes(text));
-        node?.click();
-        return Boolean(node);
+        node?.scrollIntoView({ block: "center" });
+        const { left, top, width, height } = node?.getBoundingClientRect() ?? {};
+        if (!node?.contains(document.elementFromPoint(left + width / 2, top + height / 2))) return false;
+        node.click();
+        return true;
       }, selector, name),
       async unfold() {
         await there("details");
@@ -725,6 +729,7 @@ describe("the pages in a browser", { skip }, () => {
     await click(".card.start button", "Not today");
     await until(() => /Two\n/.test(document.querySelector(".card.start")?.innerText));
     assert.deepEqual(aside, ["One"]);
+    await click("#aside summary", "");
     await click("#aside button", "Bring back");
     await until(() => /One\n/.test(document.querySelector(".card.start")?.innerText));
   });
