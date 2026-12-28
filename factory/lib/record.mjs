@@ -150,9 +150,10 @@ export async function allRuns(root) {
  * an `easy` one, whose number they chose, they do when they agree to its pull request.
  */
 const statesOf = async (root) => Promise.all((await keptRuns(root)).map(async (name) => {
-  const { outcome, publish, proposed } = await readFile(join(root, "runs", name, "run.json"), "utf8").then(JSON.parse)
-    .catch(() => ({}));
+  const { outcome, publish, proposed, after } = await readFile(join(root, "runs", name, "run.json"), "utf8")
+    .then(JSON.parse).catch(() => ({}));
   return { name, over: outcome?.state === "refused" || Boolean(publish?.ended), easy: proposed === "easy",
+    ending: publish?.ended === "merged" && !after?.done,
     open: Boolean(proposed) && (!outcome || (proposed === "easy" && !publish?.url)) };
 }));
 
@@ -162,13 +163,15 @@ export const undecided = async (root = factoryRoot()) =>
 
 /**
  * Why no run can start on `key`: as many issues as `most` are under way, and each one takes the operator's attention
- * until it is merged. Undefined when it can, or when it is under way itself. One that the factory proposed counts once
- * the operator accepts it, which they are about to do when `accepting`.
+ * until it is merged. Undefined when it can, or when it is under way itself, what comes after its merge included. One
+ * that the factory proposed counts once the operator accepts it, which they are about to do when `accepting`.
+ * With `restart`, a merged one starts afresh, as a new one.
  */
-export async function tooMany(key, most, root = factoryRoot(), { accepting = false } = {}) {
+export async function tooMany(key, most, root = factoryRoot(), { accepting = false, restart = false } = {}) {
   if (!most) return undefined;
   const states = await statesOf(root);
-  if (!accepting && states.some(({ name, open }) => open && name === key)) return undefined;
+  const own = states.find(({ name }) => name === key);
+  if ((own?.ending && !restart) || (own?.open && !accepting)) return undefined;
   const going = states.filter(({ over, open }) => !over && !open).map(({ name }) => name);
   return going.length < most || going.includes(key) ? undefined
     : `${going.length} issues are under way (${going.join(", ")}), the most that the factory takes at once. Get one `
