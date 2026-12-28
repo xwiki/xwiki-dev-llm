@@ -772,19 +772,20 @@ describe("the pages in a browser", { skip }, () => {
       correctable: true, check: { verdict: "confirmed" }, ...more });
     const review = { started: STARTED, runs: [], costUsd: 1, findings: [one(1),
       one(2, { correction: { stopped: "no proof" } }), one(3, { correction: { url: "https://x/3", dropped: true } }),
+      one(6, { correction: { dropped: true, corrected: true } }),
       one(4, { correction: { url: "https://x/4" } }), one(5, { check: { verdict: "refuted" } })] };
-    let ask;
-    const asked = new Promise((resolve) => {
-      ask = resolve;
-    });
+    const asked = [];
     const { there, texts, click } = await open(t, { at: "past", report: async () => ({}), learn: quiet,
-      learned: async () => ({ auto: true, waiting: [], done: [review] }), correct: async (what) => ask(what) });
+      learned: async () => ({ auto: true, waiting: [], done: [review] }), correct: async (what) => asked.push(what) });
     await there("#learned .counts");
     assert.deepEqual((await texts("#learned .counts button")).map((text) => text.replace(/\s+/g, " ")),
-      ["1 Waits for you", "1 Pull request opened", "1 The factory will correct it", "1 Done or left out"]);
+      ["1 Waits for you", "1 Pull request opened", "1 The factory will correct it", "1 Corrected", "1 Left out"]);
     assert.match((await texts("#state-you .card"))[0], /Bug 2[^]*stopped: no proof[^]*Try again[^]*Leave it out/);
     assert.match((await texts("#state-opened .card"))[0], /Bug 4[^]*done once you merge or close it/);
+    await click("#state-you button", "corrected already");
     await click("#state-you button", "Leave it out");
-    assert.deepEqual(await asked, { started: STARTED, number: 2, drop: true });
+    while (asked.length < 2) await new Promise((resolve) => setTimeout(resolve, 10));
+    const it = { started: STARTED, number: 2, drop: true };
+    assert.deepEqual(asked, [{ ...it, corrected: true }, it]);
   });
 });

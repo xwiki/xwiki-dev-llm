@@ -198,6 +198,12 @@ export async function isOpen(url, runner = run) {
   return (await gh([`repos/${repository}/pulls/${number}`], {}, runner)).state === "open";
 }
 
+/** Whether a pull request that is no longer open was merged. */
+export async function isMerged(url, runner = run) {
+  const [, repository, number] = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/.exec(url);
+  return (await gh([`repos/${repository}/pulls/${number}`], {}, runner)).merged === true;
+}
+
 /** Why the finding cannot be corrected here; undefined when it can. */
 export const whyNot = ({ where, stage, check, correction } = {}) => {
   const can = ["program", "knowledge"].includes(where) || (where === "rules" && REPLAYED.includes(stage));
@@ -218,15 +224,24 @@ async function openCorrection(reviews, outside) {
 /** Whether a correction has a pull request that nobody was seen to merge or close. */
 const isSent = ({ correction }) => Boolean(correction?.url) && !correction.dropped;
 
-/** Marks as done each correction whose pull request was merged or closed. What cannot be read now is read later. */
+/** Whether it is still to read how the pull request of a correction ended: older versions did not keep it. */
+const isToRead = ({ correction }) => Boolean(correction?.url) && correction.corrected === undefined;
+
+/**
+ * Marks each correction whose pull request was merged, as corrected, or closed, as left out. What
+ * cannot be read now is read later.
+ */
 export async function closeEnded(root, outside) {
-  if (!(await readReviews(root)).some(({ findings }) => findings.some(isSent))) return;
+  if (!(await readReviews(root)).some(({ findings }) => findings.some(isToRead))) return;
   await withReviews(root, async () => {
     for (const review of await readReviews(root)) {
       let ended = false;
-      for (const finding of review.findings.filter(isSent)) {
-        if (await outside.isOpen(finding.correction.url).catch(() => true)) continue;
-        finding.correction.dropped = true;
+      for (const finding of review.findings.filter(isToRead)) {
+        const { url } = finding.correction;
+        if (await outside.isOpen(url).catch(() => true)) continue;
+        const merged = await outside.isMerged(url).catch(() => undefined);
+        if (merged === undefined) continue;
+        Object.assign(finding.correction, { dropped: true, corrected: merged });
         ended = true;
       }
       if (ended) await save(root, review);
@@ -257,11 +272,11 @@ export async function nextToCorrect(root) {
 /**
  * Corrects the finding `number` of the review that `started` then, and opens the pull request. When the operator did
  * not ask for it, with `auto`, all is made but the pull request, which is `ready`: asked again without `auto`, it
- * opens. With `drop`, the operator wants no correction, or made it.
+ * opens. With `drop`, the operator wants no correction, or it is `corrected` already.
  * Resolves to what is kept with the finding: the `url`, what is `ready`, `dropped`, or why it `stopped`. Fails, before
  * any cost, while the pull request of another correction is open, unless with `auto`, which opens none.
  */
-export async function correctFinding({ root, config, started, number, auto, drop }, outside) {
+export async function correctFinding({ root, config, started, number, auto, drop, corrected }, outside) {
   return withReviews(root, async () => {
     const reviews = await readReviews(root);
     const review = reviews.find((one) => one.started === started);
@@ -270,7 +285,7 @@ export async function correctFinding({ root, config, started, number, auto, drop
     if (refusal) throw new Error(refusal);
     if (drop) {
       const { ready, stopped, ...kept } = finding.correction ?? {};
-      finding.correction = { ...kept, dropped: true };
+      finding.correction = { ...kept, dropped: true, corrected: Boolean(corrected) };
       await save(root, review);
       return finding.correction;
     }

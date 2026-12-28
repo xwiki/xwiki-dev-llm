@@ -257,24 +257,31 @@ test("a correction is done once its pull request is merged or closed, and not wh
   await go();
   const url = kept().url;
   const seen = [];
-  const close = (answer) => closeEnded(root, { isOpen: async (asked) => {
+  const close = (answer, isMerged = async () => true) => closeEnded(root, { isMerged, isOpen: async (asked) => {
     seen.push(asked);
     return answer();
   } });
   await close(() => true);
   await close(() => Promise.reject(new Error("no network")));
+  await close(() => false, () => Promise.reject(new Error("no network")));
   assert.equal(kept().dropped, undefined);
   await close(() => false);
-  assert.deepEqual([kept().dropped, kept().url], [true, url]);
+  assert.deepEqual([kept().dropped, kept().corrected, kept().url], [true, true, url]);
   // It is not asked again.
   await close(() => false);
-  assert.deepEqual(seen, [url, url, url]);
+  assert.deepEqual(seen, [url, url, url, url]);
+  // An older version only kept that it had ended.
+  const file = join(root, "reviews", STARTED.replace(/[:.]/g, "-"), "review.json");
+  writeFileSync(file, readFileSync(file, "utf8").replace(/,\s*"corrected": true/, ""));
+  assert.equal(kept().corrected, undefined);
+  await close(() => false);
+  assert.equal(kept().corrected, true);
 });
 
 test("a finding that the factory cannot correct can be left out", async () => {
   const { kept, go } = correct({ finding: { check: { ...FINDING.check, verdict: "unsure" } } });
   await go(false, true);
-  assert.deepEqual(kept(), { dropped: true });
+  assert.deepEqual(kept(), { dropped: true, corrected: false });
 });
 
 test("a prepared correction that no longer applies is made again when the operator tries again", async () => {
