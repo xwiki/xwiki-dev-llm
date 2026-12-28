@@ -50,7 +50,8 @@
     "minutes": 10
   },
   "oneDecision": {
-    "codeLines": 40
+    "codeLines": 40,
+    "correctionLines": 15
   },
   "askedReview": {
     "days": 3

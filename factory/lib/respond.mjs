@@ -8,7 +8,7 @@ export const RESPOND_ANSWER = object({
   problem: brief,
   items: list(object({
     number: { type: "integer" }, decision: { type: "string", enum: ["fix", "unrelated", "decline", "separate"] },
-    why: brief, evidence: text, reply: text,
+    why: brief, evidence: text, reply: text, needsYou: text,
   })),
   needsAccess: NEEDS_ACCESS,
 });
@@ -84,6 +84,8 @@ export function keepAnswers(state, { replies = [], change }) {
   if (!state?.correcting) return;
   delete state.correcting;
   const said = replies.filter(({ reply }) => reply.trim());
+  // Without a word of the session that corrected it, nobody says what was done.
+  if (state.replies.some(({ fixed, number }) => fixed && !replyAbout(number, said))) delete state.easy;
   for (const reply of state.replies.filter(({ fixed }) => fixed)) {
     reply.draft = replyAbout(reply.number, said) ?? reply.draft;
   }
