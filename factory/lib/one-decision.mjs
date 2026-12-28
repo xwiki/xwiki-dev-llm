@@ -8,7 +8,7 @@ import { buildFiles } from "./review.mjs";
 import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
 import { notAsked } from "./try.mjs";
-import { usesOf } from "./uses.mjs";
+import { notRunOf, usesOf } from "./uses.mjs";
 
 /** Whether the work can start without asking, from what the Triage says. */
 export const startsAlone = ({ oneDecision }, { work, tier, agreement, waitFor }) =>
@@ -85,7 +85,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [data.respond?.replies?.length > 0, "It comes with replies to people, under your name."],
-    [data.stages.fix.result.checked?.notRun?.length > 0, "A functional test that covers it could not run."],
+    [notRunOf(data).length > 0, "A functional test that covers it could not run."],
   ].filter(([applies]) => applies).map(([, why]) => why);
 }
 

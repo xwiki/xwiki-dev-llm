@@ -1229,6 +1229,7 @@ async function agreeOnPlan({ term, record, config }, outside) {
     showResult(term, record, { ...screen, files: [["Details", "plan.md"]],
       headline: cannot ?? `${isRisky(data) ? `High risk: ${risk.what.join(", and ") || risk.why.at(-1)}`
         : "Something new"}. Spent: ${spent(data)}.` });
+    outside.waits?.();
     const choice = await term.ask(`${data.key}: ${cannot ? "what to do without a plan" : "approve this plan"}?`, {
       ...cannot ? {} : { a: "approve" }, s: "send back",
       // One that is published is ended on its pull request.
@@ -1279,10 +1280,13 @@ async function reviewAlone({ term, record, config }, outside) {
   return "sent";
 }
 
+/** How long a functional test that could not run is left alone, unless another Docker image is known since. */
+const AGAIN_MS = 24 * 3_600_000;
+
 /**
  * Runs the functional tests of what else uses what the fix touches, and sends it back when it breaks one. Those that
- * ran with the same code are not run again. That none can run never stops the run: the operator is told. Resolves as
- * reviewAlone() does.
+ * ran with the same code are not run again, nor those that could not run a short time ago. That none can run never
+ * stops the run: the operator is told. Resolves as reviewAlone() does.
  */
 async function usesAlone({ term, record, config }, outside) {
   const { data } = record;
@@ -1296,9 +1300,11 @@ async function usesAlone({ term, record, config }, outside) {
   const folder = record.path("checkout");
   const patch = await readFile(record.path("fix.patch"));
   const changes = await outside.readChanges(folder, "HEAD", patch);
-  const of = hash(functionalContent(changes));
+  const of = hash(await outside.commitOf(folder) + functionalContent(changes));
   const last = data.stages.uses?.result;
-  const known = last?.of === of ? last.tests.filter(({ state }) => state !== "notRun") : [];
+  const images = hash(JSON.stringify(await outside.knownImages()));
+  const isRecent = last?.images === images && outside.now() - last.at < AGAIN_MS;
+  const known = last?.of === of ? last.tests.filter(({ state }) => isRecent || state !== "notRun") : [];
   const isKnown = (test) => known.some((one) => one.module === test.module && one.select === test.select);
   const left = tests.filter((test) => !isKnown(test));
   if (left.length > 0) {
@@ -1308,16 +1314,16 @@ async function usesAlone({ term, record, config }, outside) {
       try {
         const url = await outside.checkout(data.repository, folder);
         const ran = await runUses({ term, record, config, folder, url, patch, changes, tests: left }, outside);
-        return { of, tests: [...known, ...ran] };
+        return { of, images, at: outside.now(), tests: [...known, ...ran] };
       } catch (error) {
-        return { of, tests: [...known, ...left.map((test) => ({ ...test, state: "notRun",
+        return { of, images, at: outside.now(), tests: [...known, ...left.map((test) => ({ ...test, state: "notRun",
           text: `Functional test ${test.select} could not run here: ${error.message}` }))] };
       }
     };
     if (!await finishStage({ term, record, config, id: "uses", label: "Other uses", run }, outside)) return "stopped";
-    settleOwn(data);
-    await record.save();
   }
+  settleOwn(data);
+  await record.save();
   const broken = brokenUses(data);
   const { rounds = 0 } = data.stages.uses;
   if (broken.length === 0 || rounds >= limits.rounds) return "ready";
@@ -1576,23 +1582,31 @@ async function compose({ term, record, config }, outside) {
         return problem && { problem };
       },
     }, outside);
-    return result.stopped ? result : { ...result, of: hash(patch) };
+    return result.stopped ? result : { ...result, of: hash(patch), told: toldId(data) };
   }, outside);
 }
 
+/** Tells what is said of a fix from what was said of it before its Summary. */
+const toldId = (data) => {
+  const { effect, change } = toldOf(data);
+  return hash(JSON.stringify([effect, change]));
+};
+
 /**
- * Writes the texts, unless they are there for this fix already: the operator may have edited them. Resolves to false
- * when the session did not finish.
+ * Writes the texts, unless they are there for this fix already, and for what the operator reads of it: they may have
+ * edited them. Resolves to false when the session did not finish.
  */
 async function writeUp({ term, record, config }, outside) {
   const { data } = record;
   const fixId = hash(await readFile(record.path("fix.patch")));
-  if (data.publish?.fix === fixId) return true;
-  if (data.stages.publish?.result?.of !== fixId) delete data.stages.publish?.result;
+  const told = toldId(data);
+  if (data.publish?.fix === fixId && (data.publish.url || data.publish.told === told)) return true;
+  const written = data.stages.publish?.result;
+  if (written?.of !== fixId || written.told !== told) delete data.stages.publish?.result;
   if (!await finishStage({ term, record, config, id: "publish", label: "Publish", run: compose }, outside)) {
     return false;
   }
-  await writeTexts(record, data.stages.publish.result.answer, fixId);
+  await writeTexts(record, data.stages.publish.result.answer, fixId, told);
   return true;
 }
 
@@ -1779,7 +1793,10 @@ async function endedMeanwhile({ term, record }, outside) {
   // One that cannot be read now is read again before anything is sent.
   if (await outside.isOpen(data.publish.url).catch(() => true)) return false;
   // What follows the merge is about the fix that was sent.
-  data.stages.fix.result ??= { answer: data.review.previous, checked: { checks: [] } };
+  if (!data.stages.fix.result) {
+    data.stages.fix.result = { answer: data.review.previous, checked: { checks: [] } };
+    if (data.review.sum) data.stages.sum = data.review.sum;
+  }
   await record.save();
   term.say("\nThe pull request was merged or closed meanwhile: the correction is not sent.");
   await term.tell(`${data.key}: the pull request was merged or closed before its correction was sent`);

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checksOfUses, passedUses, problemWithUses, settleOwn, testsOfUses, usesOf } from "../../factory/lib/uses.mjs";
+import {
+  checksOfUses, notRunOf, passedUses, problemWithUses, settleOwn, testsOfUses, usesOf,
+} from "../../factory/lib/uses.mjs";
 import { checkUses } from "../../factory/lib/verify.mjs";
 
 const at = (name) => ({ module: `${name}-test`, select: `AllIT$Nested${name}IT` });
@@ -60,6 +62,18 @@ test("the operator sees what breaks, then what was not checked, then what is rig
     ["not with the fix either", "right", undefined]]);
   assert.equal(uses[0].why, "broken calls it.\n\nAbout D");
   assert.deepEqual([passedUses(data), checksOfUses(data).length], [[at("A")], 3]);
+});
+
+test("a test of the fix is never said to pass when it fails, nor to be unable to run when the fix breaks it", () => {
+  const data = dataOf([use("A", at("A"))], { own: [at("A"), at("C")], notRun: [at("C").select],
+    tests: [{ ...at("C"), state: "broken", text: "It fails." }] });
+  data.stages.fix.result.checked.red = [at("A").select];
+  assert.deepEqual(usesOf(data).map(({ who, tone, how }) => [who, tone, how]), [
+    ["What a test of the fix does", "wrong", "Broken by the fix"],
+    ["A", "right", "Its functional test fails in the same way without the fix"]]);
+  assert.deepEqual(notRunOf(data), []);
+  data.stages.uses.result.tests[0].state = "notRun";
+  assert.deepEqual([notRunOf(data), usesOf(data).length], [[at("C").select], 1]);
 });
 
 test("a test that cannot run is refused before anything is built", async () => {

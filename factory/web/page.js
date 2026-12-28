@@ -516,8 +516,9 @@ await loadTrackers();
     return folded(summary.filter(Boolean).join(", "), el("div", [el("table", uses.map(row))], "picture"));
   }
 
-  /** The evidence for the decision, a line each; `notRun` are the functional tests that could not run. */
-  function evidence({ checks, notRun = [] }, asSeen) {
+  /** The evidence for the decision, a line each. */
+  function evidence({ checks }, asSeen) {
+    const { notRun } = state;
     const { tried: test, nothing, failed, looks: { old } = { old: [] } } = state.shown ?? {};
     const { summary, fix = [], before: earlier = [], all } = tries() ?? {};
     const { open, before, closed } = findings();

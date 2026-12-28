@@ -194,6 +194,8 @@ export async function sendBack(record, patch, sent, { asNew = false } = {}) {
   review.previous = stages.fix.result.answer;
   delete stages.fix.result;
   delete stages.review?.result;
+  // When the pull request is merged before the correction, what follows needs it again.
+  review.sum = stages.sum;
   delete stages.sum;
   await record.save();
 }

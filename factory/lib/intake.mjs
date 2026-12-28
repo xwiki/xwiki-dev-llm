@@ -120,8 +120,11 @@ export async function nextEasy(root) {
   const isTaken = async (key) => {
     const data = await readFile(join(root, "runs", key, "run.json"), "utf8").then(JSON.parse).catch(() => undefined);
     if (!data?.stages) return true;
-    const isStuck = ({ stopped, result }) => stopped || (result?.answer?.outcome ?? "done") !== "done";
+    const isStuck = ({ stopped, result }) => stopped
+      || !["done", "nothing"].includes(result?.answer?.outcome ?? "done");
     if (Object.values(data.stages).some(isStuck)) return false;
+    // Its plan waits for the operator.
+    if (data.stages.plan?.result && !data.plan?.approved) return false;
     return data.outcome ? data.outcome.state === "accepted" : !data.stages.triage?.result;
   };
   const started = keys.filter((key) => known.has(key));
