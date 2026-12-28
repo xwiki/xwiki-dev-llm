@@ -226,6 +226,8 @@ export const fileFinding = (root, { title, description, ...asked }, outside) =>
     if (typeof title === "string" && title.trim()) finding.issue.title = oneLine(title, 255);
     if (typeof description === "string" && description.trim()) finding.issue.description = description.trim();
     finding.issueKey = checkKey(await outside.createIssue(care.key, finding.issue));
+    // Kept at once: it must not be created again if the factory stops while it attaches the picture.
+    await save(root, nameOf(care), care);
     if (finding.picture) {
       try {
         await outside.attachToIssue(finding.issueKey, finding.picture,

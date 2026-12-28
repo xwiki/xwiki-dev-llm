@@ -239,6 +239,12 @@ test("a problem of a page comes with its picture, which the issue gets", async (
   assert.equal(outside.seen.sites, 2);
   assert.deepEqual(await carePicture(root, started, "cut.png"), PNG);
   assert.equal(await carePicture(root, started, "../care.json"), undefined);
+  // The factory can stop while it attaches the picture.
+  const { attachToIssue } = outside;
+  outside.attachToIssue = async (...given) => {
+    assert.equal((await readCare(root))[0].findings[0].issueKey, "BLOG-50");
+    return attachToIssue(...given);
+  };
   assert.equal(await fileFinding(root, { started, number: 1, title: "Cut\nat 400 px", description: " " }, outside),
     "BLOG-50");
   assert.deepEqual(outside.seen.attached, [["BLOG-50", "cut.png", PNG]]);
