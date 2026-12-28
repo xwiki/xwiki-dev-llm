@@ -13,6 +13,9 @@ import {
 } from "./verify.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
+/** The tests that prove a bug, as Maven or pnpm runs them. */
+export const PROOF_TESTS = { type: "array", items: object({ module: text, class: text, method: text }) };
+
 export const REPRODUCE_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked", "not reproducible"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.
@@ -20,7 +23,7 @@ export const REPRODUCE_ANSWER = object({
   scenario: brief,
   result: brief,
   watchOut: { type: "array", items: brief, maxItems: 3 },
-  tests: { type: "array", items: object({ module: text, class: text, method: text }) },
+  tests: PROOF_TESTS,
   why: text,
   laterChanges: text,
   needsAccess: NEEDS_ACCESS,
