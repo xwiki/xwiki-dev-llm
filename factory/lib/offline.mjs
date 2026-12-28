@@ -41,6 +41,8 @@ function toGet(name) {
 export const missingArtifacts = (output, logs = "") => [...new Set([
   ...[...output.matchAll(/artifacts could not be resolved: (.+?): Cannot access .+? in offline mode/g)]
     .flatMap(([, names]) => names.match(/[\w.-]+(?::[\w.-]+){3,4}/g) ?? []),
+  ...[...output.matchAll(/ in offline mode and the artifact ([\w.-]+(?::[\w.-]+){3,4}) has not been downloaded/g)]
+    .map(([, name]) => name),
   ...[...logs.matchAll(/Could not (?:transfer|find) artifact ([\w.-]+(?::[\w.-]+){3,4}) (?:from|in)\b/g)]
     .map(([, name]) => name),
 ].map(toGet))];
