@@ -774,7 +774,8 @@ test("what could not run is tried again a day later, or with another Docker imag
     return seen.used?.length ?? 0;
   };
   assert.deepEqual([await again(), await again({ at: -25 * 3_600_000 }), await again({ images: "others" })], [0, 1, 1]);
-  assert.deepEqual([await again({}, { images: ["one:1"] }), await again({}, { images: ["one:1"] })], [1, 0]);
+  const images = ["firefox", "ryuk:2"];
+  assert.deepEqual([await again({}, { images }), await again({}, { images })], [1, 0]);
 });
 
 test("the texts of a fix are written again when what the operator reads of it is corrected", async () => {
