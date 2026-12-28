@@ -95,6 +95,18 @@ describe("the pages in a browser", { skip }, () => {
       } };
   }
 
+  test("a question on the other uses is asked, before anything is known of them and after", async (t) => {
+    const { stages } = reviewed();
+    const page = await open(t, { data: { stages: { ...stages, uses: { attempts: 1 } } } });
+    page.term.ask("BLOG-1: go on with Other uses?", { g: "go on", q: "not now" });
+    await page.click("#view button", "Go on");
+    page.record.data.stages.uses.result = {};
+    page.term.ask("BLOG-1: approve?", CHOICES, REVIEW);
+    await page.there(".decide button");
+    await page.click("#steps button", "Other uses");
+    await page.until(() => document.querySelector("#view").innerText.includes("Nothing yet"));
+  });
+
   test("what the operator writes stays when they look at another step, or the page is drawn again", async (t) => {
     /** `ask(term)` asks something, and has the operator write in the `field`. */
     const staysIn = async (field, ask, opens) => {

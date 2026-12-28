@@ -896,6 +896,7 @@ await loadTrackers();
         `${state.proof.matches ? `The test shows ${
           onlyTests() ? "what the issue asks for" : "the reported bug"}.` : "It doubts the test."} ${state.proof.why}`),
     ],
+    uses: () => [otherUses()],
     show: (result) => result && [el("h2", `The ${thing()} in XWiki`), ...pictures(), ...sites(), ...oldLooks(),
       ...tried(),
       ...part("Read in the page", ...(state.shown.views).map(({ title, foundBefore, foundAfter }) =>
