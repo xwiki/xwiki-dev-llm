@@ -3635,3 +3635,63 @@ test("the operator is told when a stage stops, and not when they stopped it", as
   assert.equal(await failed.go(), 3);
   assert.deepEqual(failed.seen.told, [`${KEY}: Triage stopped`]);
 });
+
+test("an approved correction whose texts are not written yet is not on the pull request", async () => {
+  const asks = { comments: [{ id: "review-1", author: "ann", body: "Correct the NPE first", url: "u" }],
+    reviews: [APPROVED] };
+  const { seen, outside, go } = reviewed([WAITING, asks, asks, asks, { state: "merged" }], { judged: [[decide("fix")]],
+    reviews: ["r", "a"], publishes: ["p"], patches: ["the fix", "the correction"], says: ["p"],
+    pauses: [undefined, "m"] });
+  const { runSession } = outside;
+  let texts = 0;
+  outside.runSession = async (name, asked) => name.endsWith("-publish") && (texts += 1) === 2
+    ? { id: "p", status: "time cap", costUsd: 0, log: "" } : runSession(name, asked);
+  assert.equal(await go(), 3);
+  assert.equal(seen.pushed.length, 0);
+  await go();
+  // What ann approved is the older commit.
+  assert.deepEqual([seen.pushed.length, seen.merged.length], [1, 0]);
+  assert.ok(seen.said.some((text) => /the approval of ann is for an older commit/.test(text)));
+});
+
+test("nothing is sent to a pull request merged while the operator read the correction or its texts", async () => {
+  for (const at of ["fix", "texts"]) {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    let closed = false;
+    const close = (answer) => () => {
+      closed = true;
+      return answer;
+    };
+    const { seen, outside, go } = accepted({ judged: [[decide("fix")]], patches: ["the fix", "the correction"],
+      pulls: [{ comments: [COMMENT] }, { state: "merged", head: FIRST }],
+      reviews: ["a", at === "fix" ? close("a") : "a"], publishes: ["p", at === "texts" ? close("p") : "p"] });
+    outside.isOpen = async () => !closed;
+    assert.equal(await go(), 0);
+    assert.equal(seen.pushed.length, 0);
+    assert.ok(seen.told.some((text) => /merged or closed before its correction was sent/.test(text)));
+  }
+});
+
+test("what the person asked for a review writes is shown, even once strangers are ignored for good", async () => {
+  const spam = { id: "comment-1", author: "spam", outsider: "spam", body: "Buy", url: "u" };
+  const remark = { id: "review-1", author: "Ann", outsider: "Ann", body: "Approved, but correct the NPE", url: "u" };
+  const { seen, go } = reviewed([{ comments: [spam] }, { comments: [spam] }, { ...WAITING, comments: [spam] },
+    { comments: [spam, remark], reviews: [APPROVED] }], { says: ["m"] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.merged.length, 0);
+  assert.ok(seen.said.some((text) => /correct the NPE/.test(text)));
+  assert.deepEqual(saved().respond.handled, ["comment-1"]);
+});
+
+test("the proof of a correction that was given up is not looked for after the merge", async () => {
+  const { seen, outside, go } = chosen({ patches: ["the fix", "the correction"], says: ["s", "p"], reviews: ["a", "q"],
+    answers: ["Replace the Reproduce test by one in a.Other"], judged: [[decide("decline", { reply: "r" })]],
+    pulls: [{ comments: [COMMENT] }, { state: "merged", head: FIRST }, { state: "merged" }] });
+  assert.equal(await go(), 3);
+  const proof = () => JSON.stringify(saved().stages.reproduce.result);
+  assert.match(proof(), /a\.Other/);
+  outside.isOpen = async () => false;
+  await go();
+  assert.doesNotMatch(proof(), /a\.Other/);
+  assert.match(proof(), /a\.B/);
+});

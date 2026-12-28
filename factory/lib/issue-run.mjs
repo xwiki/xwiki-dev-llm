@@ -1754,7 +1754,10 @@ async function publish({ term, record, config }, outside) {
   if (data.publish?.url) {
     await writeReplies(record);
     if (!await writeUp({ term, record, config }, outside)) return "later";
-    return askPublish({ term, record, repository, agreed: mayMerge(data) }, outside);
+    return askPublish({ term, record, repository, agreed: mayMerge(data),
+      // Hours can pass before the operator answers. One that cannot be read is tried all the same.
+      refuse: async () => await outside.isOpen(data.publish.url).catch(() => true) ? undefined
+        : "The pull request was merged or closed." }, outside);
   }
   term.step("Publish: checking that nothing changed since…");
   // Days can pass before the operator answers.
@@ -1837,7 +1840,9 @@ async function respond({ term, record, config }, outside) {
   const { data } = record;
   const { respond: state, review } = data;
   const asked = state.items.filter(({ kind, allowed, outsider }) => kind === "comment" && !allowed && outsider);
-  const strangers = await askStrangers({ term, key: data.key, comments: state.muted ? [] : asked });
+  // What the person asked for a review writes is never ignored without the operator, even if they cannot commit.
+  const strangers = await askStrangers({ term, key: data.key, comments: state.muted
+    ? asked.filter(({ author }) => author.toLowerCase() === data.asked?.login.toLowerCase()) : asked });
   if (!strangers) return "later";
   if (strangers.mute) state.muted = true;
   const kept = state.items.filter((item) => !asked.includes(item) || strangers.kept.includes(item));
@@ -1916,7 +1921,9 @@ async function respond({ term, record, config }, outside) {
   return "fix";
 }
 
-const isPublished = ({ publish }) => Boolean(publish?.url) && publish.sent === publish.fix;
+/** Whether the approved fix is on the pull request: `publish.fix` is an older one until the texts are written. */
+const isPublished = ({ publish, review }) => Boolean(publish?.url) && publish.sent === publish.fix
+  && review.approved.fix === publish.sent;
 
 /** Whether the pull request was merged or closed before its correction was sent, which is then given up. */
 async function endedMeanwhile({ term, record }, outside) {
@@ -1925,7 +1932,9 @@ async function endedMeanwhile({ term, record }, outside) {
   // One that cannot be read now is read again before anything is sent.
   if (await outside.isOpen(data.publish.url).catch(() => true)) return false;
   // What follows the merge is about the fix that was sent.
-  const { fix, sum } = data.publish.about ?? {};
+  const { fix, sum, reproduce } = data.publish.about ?? {};
+  // The correction can have another proof.
+  if (reproduce) data.stages.reproduce.result = reproduce;
   if (fix) data.stages.fix.result = fix;
   // One that an older version of the factory sent.
   else data.stages.fix.result ??= { answer: data.review.previous, checked: { checks: [] } };
@@ -2018,7 +2027,7 @@ async function repair({ term, record, config }, outside) {
         await record.save();
       }
     }
-    if (decision === "later") return later();
+    if (decision === "later") return await endedMeanwhile({ term, record }, outside) ? undefined : later();
   }
 }
 

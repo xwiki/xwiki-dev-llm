@@ -266,7 +266,7 @@ const replyFields = (data) => (data.respond?.replies ?? []).map(({ number, comme
  * Publishes the fix, or its next commit when the pull request is open, and the replies that go with it, once the
  * operator says so, or at once when they `agreed` to the texts already. Resolves to "sent", "later", "back" to the
  * review, or "conflict" when the fix must first be merged with the main branch. `refuse()` resolves to why the pull
- * request may not be opened any more, if so: days can pass before the operator answers.
+ * request, or its next commit, may not go out any more, if so: days can pass before the operator answers.
  */
 export async function askPublish({ term, record, repository, agreed = false, refuse = async () => {} }, outside) {
   const { data } = record;
@@ -293,7 +293,7 @@ export async function askPublish({ term, record, repository, agreed = false, ref
       : `The commit message must start with "${key}: ".` });
   if (choice !== "go") return choice;
   if (asked?.merge) data.review.approved.merge = true;
-  const refusal = previous ? undefined : await refuse();
+  const refusal = await refuse();
   if (refusal) {
     term.say(`\nIt cannot be published now. ${refusal}`);
     return "later";
@@ -330,8 +330,8 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   publish.commits = [...publish.commits ?? [], publish.commit];
   publish.sent = publish.fix;
   // What follows the merge is about this one, whatever becomes of its corrections.
-  const { fix: { result }, sum } = record.data.stages;
-  publish.about = structuredClone({ fix: result, sum });
+  const { fix: { result }, sum, reproduce } = record.data.stages;
+  publish.about = structuredClone({ fix: result, sum, reproduce: reproduce?.result });
   // Kept with the address of the pull request: a run stopped here does the rest when it starts again.
   if (!previous) publish.left = { pictures: [...pictures], link: !tracker.linksPullRequests };
   await record.save();
