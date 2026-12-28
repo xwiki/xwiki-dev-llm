@@ -591,20 +591,22 @@ async function fix({ term, record, config }, outside) {
    * Proves the bug again, on the unfixed code, when that code or the file of its test changed. Resolves to what is
    * wrong, if anything: a problem for the session, or what stops the stage.
    */
-  const proveAgain = async ({ base, patch, changes, guards, round }) => {
+  const proveAgain = async ({ base, patch, changes, guards, round, chosen }) => {
     // Nothing was wrong: its new tests are checked with the others.
     if (isFeature(data)) {
       moved = false;
       return undefined;
     }
-    let files = proofIn(changes);
+    const proofTests = chosen ?? reproduced.tests;
+    const isForTests = (one) => testFiles([one]).length > 0 || isFunctional(one.path);
+    let files = chosen ? changes.filter(isForTests) : proofIn(changes);
     let tests = await outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
     term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
       : "Fix: checking that the test of the bug still fails without the fix…");
-    const beside = browserTestsBeside(files, reproduced.tests);
-    const others = [...addedTests(changes, reproduced.tests), ...olderClasses(proven)];
+    const beside = browserTestsBeside(files, proofTests);
+    const others = [...addedTests(changes, proofTests), ...olderClasses(chosen ? files : proven)];
     const prove = (sentPatch, sentFiles, logName) => proveRed({ term, record, config, folder, url, patch: sentPatch,
-      changes: sentFiles, logName, unfixed: true, tests: reproduced.tests, guards, beside, others }, outside);
+      changes: sentFiles, logName, unfixed: true, tests: proofTests, guards, beside, others }, outside);
     let red = await prove(tests, files, `fix-red-${round}.log`);
     // Its class can now need another file of the tests, which cannot always be there without the fix.
     const all = changes.filter((one) => files.includes(one) || testFiles([one]).length > 0);
@@ -616,6 +618,7 @@ async function fix({ term, record, config }, outside) {
     }
     const { problem, passed, stop } = red;
     if (stop) return { stop };
+    if (problem && chosen) return { problem: `The test in \`proof\` does not prove the bug. ${problem}` };
     if (problem && passed && moved && !proofChanged(changes, proven)) {
       return { stop: `The main branch does not seem to have the bug any more: ${problem} Someone may have fixed it.` };
     }
@@ -624,6 +627,8 @@ async function fix({ term, record, config }, outside) {
         : "You changed the file of the Reproduce test, and it"} no longer proves the bug. ${problem}` };
     }
     moved = false;
+    // Kept with its patch, whatever the next checks say.
+    if (chosen) Object.assign(reproduced, { tests: chosen, replaced: true });
     await writeFile(record.path("reproduce.patch"), tests);
     proven = files;
     return undefined;
@@ -685,13 +690,23 @@ async function fix({ term, record, config }, outside) {
       return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
     }
     // Whatever comes next takes it from the answer.
-    answer.functionalTests = withBrowserTests(answer.functionalTests, reproduced.tests);
-    const problem = problemWithFix({ changes, proof: proven, answer, reviewed: Boolean(sent), high: hasPlan(data),
-      testsOnly: onlyTests(data), feature: isFeature(data) }) ?? problemWithNewBrowserTests(changes, reproduced.tests)
+    // Only the operator can prefer another test, and it must prove the bug too.
+    const isKept = ({ class: name, method }) =>
+      reproduced.tests.some((test) => test.class === name && test.method === method);
+    const chosen = answer.proof?.every(isKept) ? undefined : answer.proof;
+    const proofTests = chosen ?? reproduced.tests;
+    answer.functionalTests = withBrowserTests(answer.functionalTests, proofTests);
+    const notChosen = chosen && (!sent || byFactory || isFeature(data) || onlyTests(data)
+      ? "Leave `proof` empty: only a review of the operator can ask for another test in place of the Reproduce test."
+      : problemWithFiles({ tests: chosen }, changes.filter(({ path }) => isTest(path) || isFunctional(path))));
+    if (notChosen) return { problem: notChosen };
+    const problem = problemWithFix({ changes, proof: chosen ? [] : proven, answer, reviewed: Boolean(sent),
+      high: hasPlan(data), testsOnly: onlyTests(data), feature: isFeature(data) })
+      ?? problemWithNewBrowserTests(changes, proofTests)
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
-    if (moved || proofChanged(changes, proven) || proofIn(changes).length > proven.length) {
-      const wrong = await proveAgain({ base, patch, changes, guards: answer.guards ?? [], round });
+    if (chosen || moved || proofChanged(changes, proven) || proofIn(changes).length > proven.length) {
+      const wrong = await proveAgain({ base, patch, changes, guards: answer.guards ?? [], round, chosen });
       if (wrong) return wrong;
     }
     const without = await proveNewTests({ term, record, config, folder, url, base, patch, changes, round,
@@ -722,8 +737,10 @@ async function fix({ term, record, config }, outside) {
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
     const shows = isFeature(data) && without.unbuilt ? NEEDS_NEW_CODE : without.check;
-    return { ...result, checks: [onlyTests(data) ? CAUGHT : shows, unproven, ...result.checks,
-      ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
+    return { ...result, checks: [onlyTests(data) ? CAUGHT : shows, reproduced.replaced
+      && `In place of the first test, as you asked, the bug is proven by ${
+        reproduced.tests.map(({ class: name, method }) => `${name}#${method}`).join(", ")}, red without the fix.`,
+      unproven, ...result.checks, ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
   };
   let before;
   return inSandbox(name, { record, config, folder, url }, async (base) => {

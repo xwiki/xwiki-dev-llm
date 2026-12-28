@@ -1869,6 +1869,25 @@ test("a fix that weakens a test is refused before any build, and a red one goes 
   assert.equal(seen.verified.length, 2);
 });
 
+test("the operator can have the bug proven by another test, which must fail without the fix", async () => {
+  const proof = [{ module: "a", class: "a.Other", method: "shows" }];
+  const other = [change("a/src/test/java/a/Other.java", "A"), FIX[1]];
+  const by = { ...FIXED, proof };
+  const red = { failures: ["expected: <1> but was: <2>"], log: "" };
+  const green = { problem: "The test passes.", passed: true, log: "" };
+  const { seen, go } = accepted({ fixes: [FIX, FIX, other, other], verdicts: [red, green, red], sessions: [
+    { answer: REPRODUCED }, { answer: by }, { answer: FIXED }, { answer: by }, { answer: by }],
+  reviews: ["s", "Test it in a.Other instead", "a"] });
+  assert.equal(await go(), 0);
+  // Nobody asked for it the first time.
+  assert.match(seen.prompts[3], /only a review of the operator/);
+  assert.match(seen.prompts[5], /The test in `proof` does not prove the bug\. The test passes\./);
+  assert.deepEqual(seen.limited.at(-1), ["a/src/test/java/a/Other.java"]);
+  assert.deepEqual(saved().stages.reproduce.result.answer.tests, proof);
+  assert.match(saved().stages.fix.result.checked.checks.join(), /as you asked, the bug is proven by a\.Other#shows/);
+  assert.deepEqual(seen.verified.at(-1).proofTests, proof);
+});
+
 test("a functional test that does not exist goes back to the session before any build", async () => {
   const { seen, go } = accepted({ unnamed: ["There is no test AllIT$XIT in a. It has: AllIT$NestedXIT."] });
   assert.equal(await go(), 0);

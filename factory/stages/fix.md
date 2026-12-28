@@ -23,6 +23,7 @@ When an earlier fix was reviewed, the review is after these rules, and that fix 
 - Do all the operator asks, and nothing they did not ask. If a request is wrong or impossible, leave the code as it was and say why in `replies`.
 - A finding of the reviewer, what looked wrong in the screenshots, or what a tester saw, can be wrong: check it in the code. Solve it, or say why not in `replies`.
 - You may change the Reproduce test when the review asks for it. Keep its class and method names: the factory runs it again on the unfixed code, where it must still fail on an assertion. New tests can then go in its class.
+- When the operator asks to remove the Reproduce test, or for another one in its place, do it, and name in `proof` the test or tests that prove the bug from then on: the full class name, and one of a class nested in `AllIT` as `...AllIT$NestedPanelIT`. A picture that a visual test compares with counts as its change. The factory runs them on the unfixed code, where each must fail on an assertion. If no other test can prove the bug, keep the Reproduce test and say why in `replies`. In every other case, `proof` is empty.
 - Update every other field for the fix as a whole.
 
 Load the skills that apply before you edit, such as `xwiki-xar-pages`, `xwiki-build` and `xwiki-test-guidelines`, and follow the knowledge base. Source `~/env.sh` before running Maven, and build as `~/build.md` says. Before you answer, build the changed modules with `-Plegacy,quality`. The factory then builds and tests elsewhere, and tells you what does not hold. Do not commit.

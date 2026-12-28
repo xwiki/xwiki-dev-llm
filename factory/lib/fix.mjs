@@ -1,5 +1,6 @@
 // The Fix stage: what its session is asked, and how its answer is shown.
 import { TIER } from "./plan.mjs";
+import { PROOF_TESTS } from "./reproduce.mjs";
 import { reviewPrompt } from "./review.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
@@ -17,6 +18,7 @@ export const FIX_ANSWER = object({
   approach: text,
   changedTests: list(object({ path: text, why: text })),
   guards: list(object({ test: text, why: text })),
+  proof: PROOF_TESTS,
   functionalTests: list(object({ module: text, select: text })),
   noFunctionalTest: text,
   otherDefects: text,
