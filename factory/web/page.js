@@ -682,7 +682,8 @@ await loadTrackers();
     });
     const content = [
       ...turns(step, said),
-      answering(step) && el("p", "Claude is answering. It can take a minute or two…"),
+      answering(step) && el("p", "Claude is answering. It takes a minute or two, or up to 20 when it tries something "
+        + "in an XWiki…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
       ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
         ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
