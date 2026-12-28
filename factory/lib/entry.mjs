@@ -72,7 +72,7 @@ async function readPull({ repository, number }, runner) {
   const [about, home, diff] = await Promise.all([gh([`repos/${repository}/pulls/${number}`], {}, runner),
     gh([`repos/${repository}`], {}, runner),
     runner("gh", ["api", "-H", "Accept: application/vnd.github.diff", `repos/${repository}/pulls/${number}`], {})]);
-  const { title, body, user, draft, base, html_url: url } = about;
+  const { title, body, user, draft, html_url: url } = about;
   // What the pull request says of it is wrong for the private fork of an advisory: "public".
   const secret = home.private !== false;
   const now = await (secret ? readPrivate({ repository, number }, about, runner)

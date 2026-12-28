@@ -277,7 +277,8 @@ test("the private fork of an advisory is read, and gets reviews only", async () 
 });
 
 test("the private fork of an advisory is read into the clone of its public repository", () => {
-  assert.deepEqual(["x/y-ghsa-ab12-cd34-ef56", "x/y-ghsa-notes", "x/y"].map(publicOf), ["x/y", "x/y-ghsa-notes", "x/y"]);
+  assert.deepEqual(["x/y-ghsa-ab12-cd34-ef56", "x/y-ghsa-notes", "x/y"].map(publicOf),
+    ["x/y", "x/y-ghsa-notes", "x/y"]);
 });
 
 test("an issue or a topic that is restricted is refused", async () => {
