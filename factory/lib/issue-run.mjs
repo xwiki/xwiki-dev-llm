@@ -2511,8 +2511,9 @@ async function sendFollowUp({ term, record, repository, of }, outside) {
   }
   const bodyFile = record.path(`follow-${of.number}.md`);
   await writeFile(bodyFile, of.answer.body);
-  const { url } = await outside.sendPullRequest({ checkout, repository, commit: of.commit, branch: headOf(of, key),
-    base: of.branch, title: titleOf(of, of.answer.commit), bodyFile });
+  const { url, unassigned } = await outside.sendPullRequest({ checkout, repository, commit: of.commit,
+    branch: headOf(of, key), base: of.branch, title: titleOf(of, of.answer.commit), bodyFile });
+  if (unassigned) term.say(`\n${url}: ${unassigned}`);
   Object.assign(of, { url, state: "sent" });
   await record.save();
 }

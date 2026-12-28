@@ -55,8 +55,9 @@ export async function openBoard(options = {}, outside = world) {
     refused = undefined;
     let end;
     try {
-      const { url, ready } = await correctFinding({ root, config, started, number, auto, drop }, outside);
-      end = drop ? undefined : (url && `The correction of the factory is ready for you: ${url}`)
+      const { url, unassigned, ready } = await correctFinding({ root, config, started, number, auto, drop }, outside);
+      end = drop ? undefined : (url && `The correction of the factory is ready for you: ${url}${
+        unassigned ? ` ${unassigned}` : ""}`)
         || (ready && "The factory prepared a correction of itself. See Past issues to open its pull request.")
         || "The correction of the factory stopped. See Past issues.";
     } catch (error) {

@@ -195,7 +195,7 @@ function correct({ answers = [ANSWER], proofs = [{ passed: 9, fail: ["it counts"
     checkBase: async () => ({ base: "master", problem: "" }),
     sendPullRequest: async (what) => {
       seen.sent = { ...what, body: readFileSync(what.bodyFile, "utf8") };
-      return { url: "https://github.com/xwiki/xwiki-dev-llm/pull/9" };
+      return { url: "https://github.com/xwiki/xwiki-dev-llm/pull/9", unassigned: "It is not assigned to you: 502" };
     },
     ...more,
   };
@@ -209,6 +209,7 @@ test("a finding is corrected, proven where no session worked, and goes out as a 
     proofs: [{ problem: "Your tests also pass" }, { passed: 9, fail: ["it counts"] }] });
   const result = await go();
   assert.equal(result.url, "https://github.com/xwiki/xwiki-dev-llm/pull/9");
+  assert.equal(result.unassigned, "It is not assigned to you: 502");
   assert.deepEqual(kept(), result);
   assert.equal(result.costUsd, 2);
   assert.match(seen.asked[0].prompt, /It counts wrongly/);

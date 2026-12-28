@@ -73,13 +73,13 @@ A Mac does not go to sleep by itself while a sandbox works. When you close the l
 
 Your time is what limits how many issues get fixed, so a usual fix asks for it once. The factory starts a low-risk issue without asking, unless a proposal on the forum is recommended first or something is to be settled, such as an open pull request for another issue that already fixes it, and goes on up to a fix that passes every check and the reviewer. Then its page shows what the fix changes, what proves it, the code, and the texts that would go out. **Merge it once its checks pass** lets the factory do all the rest:
 
-1. It corrects the issue in JIRA as shown, and opens the pull request under your name.
+1. It corrects the issue in JIRA as shown, and opens the pull request under your name, assigned to you.
 2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A red check, a comment or a commit by someone else cancels this. Once that is dealt with, you merge it yourself or click *Merge it once its checks pass* again. *Leave the merge to me* cancels it too.
 3. It fills in the issue in JIRA and closes it. It still asks when there is a choice of version, when JIRA lacks the version, or before replacing what a person wrote.
 
 **Ask someone to review it too, then merge it** is for a fix that a person who knows the code should see. It is offered for any fix, and for a pull request that is open already:
 
-- The page suggests who made most of the last changes to the same files, or you type a name on GitHub. Someone that GitHub cannot ask is refused before anything is sent.
+- The page suggests who made most of the last changes to the same files, with the person who reported the issue first when they are one of them. Or you type a name on GitHub. Someone that GitHub cannot ask is refused before anything is sent.
 - When you choose a person, the pull request opens under your name, and GitHub notifies them. The factory sends no reminder. It tells you once when they have not answered after `days` in `askedReview`, when their review is dismissed, or when they are not a reviewer any more.
 - What they write comes to you as [any other comment](#after-publishing). You agree to each correction and reply before it goes out, and the factory then asks them to look at the new commit.
 - The factory merges only the commit that they approved, once its checks pass. A comment or a red check does not cancel this merge, since it waits for their approval anyway. You can stop waiting for them (you then merge a fix that is not usual yourself), ask someone else, or take the merge back. If you ask someone else, GitHub still shows the first person as asked.
@@ -138,7 +138,7 @@ The factory reads the pull request, without Claude, until it is merged or closed
 
 A build whose failing tests all fail on the main branch too is reported without a session. The factory cannot restart a build on Jenkins. After two corrections for red checks, or three for comments or conflicts, it asks you before making another.
 
-Anyone can comment on a public pull request, so Claude reads only the comments of people who can commit there. You get the others as one list, and choose which ones it may read, if any; you can also ignore all of them for good. A committer's comment that quotes or answers one is in that list too, since it carries it. The pages of the pull request are closed to the sandbox, but a web search or another page could still show parts of them, so your review of each commit and reply remains the real protection. After five sessions that read what is new, the factory asks before each other one.
+Anyone can comment on a public pull request, so Claude reads only the comments of people who can commit there. The reports that applications add below it, such as those of Socket Security, are left out: their check says the same. You get the others as one list, and choose which ones it may read, if any; you can also ignore all of them for good. A committer's comment that quotes or answers one is in that list too, since it carries it. The pages of the pull request are closed to the sandbox, but a web search or another page could still show parts of them, so your review of each commit and reply remains the real protection. After five sessions that read what is new, the factory asks before each other one.
 
 If someone else pushes to the branch, the factory stops and leaves it to you.
 

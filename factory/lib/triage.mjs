@@ -44,6 +44,13 @@ export const TRIAGE_ANSWER = object({
   needsAccess: NEEDS_ACCESS,
 });
 
+/** The name of who reported the issue; undefined when it cannot be read. */
+export async function readReporter(key, get = fetch) {
+  const response = await get(`${JIRA}/rest/api/2/issue/${key}?fields=reporter`,
+    { signal: AbortSignal.timeout(30_000) });
+  return response.ok ? (await response.json()).fields.reporter?.displayName : undefined;
+}
+
 /** Reads the issue without logging in, so a restricted issue is simply not found. */
 export async function readIssue(key, get = fetch) {
   const response = await get(`${JIRA}/rest/api/2/issue/${key}?fields=${FIELDS.join(",")}`,

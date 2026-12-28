@@ -229,6 +229,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.looked.push([branch, after, expected.length]);
       return builds[branch]?.shift() ?? { state: "green", build: 7, url: "u", missing: [] };
     },
+    readReporter: async () => "Ann",
     whoKnows: async () => [{ login: "ann", why: "5 of the last 9 changes of A.java" }],
     whyNotAsk: async ({ login }) => login === "ghost" ? "GitHub cannot ask ghost" : undefined,
     askReview: async (asked) => {
@@ -270,7 +271,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     sendPullRequest: async ({ bodyFile, checkout, pictures = [], ...sent }) => {
       seen.uploaded.push(...pictures.map((path) => path.replace(join(root, "runs", KEY), "")));
       seen.published.push({ ...sent, body: readFileSync(bodyFile, "utf8") });
-      return { url: `https://github.com/x/y/pull/${seen.published.length}`, problem: unloaded };
+      return { url: `https://github.com/x/y/pull/${seen.published.length}`, problem: unloaded,
+        unassigned: "It is not assigned to you: 502" };
     },
     limitPatch: async (folder, base, patch, paths) => {
       seen.limited = [...seen.limited ?? [], paths];
@@ -3356,6 +3358,7 @@ test("a revert needs no session, and the operator is told to open the issue agai
   assert.equal(await go(), 0);
   assert.deepEqual([seen.follows.length, seen.picks], [0, [[true, "m1"]]]);
   assert.match(seen.published.at(-1).body, /master is red since its merge/);
+  assert.ok(seen.said.some((text) => /pull\/2: It is not assigned to you/.test(text)));
   // A comment came first.
   assert.equal(seen.merged.length, 0);
   assert.ok(seen.told.some((text) => /the revert on master is yours to finish, as someone commented/.test(text)));
