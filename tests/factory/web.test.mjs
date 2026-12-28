@@ -126,6 +126,22 @@ describe("the pages in a browser", { skip }, () => {
       { ...REVIEW, write: { choice: "d", take() {} } }), "Discuss");
   });
 
+  test("a message that Claude could not answer is given back, to send again", async (t) => {
+    let sent;
+    const talk = { said: [], unanswered: { text: "Is it simple?", why: "Its time was over." } };
+    const { term, click, there, valueOf, texts } = await open(t, { data: { talk } });
+    const review = term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" },
+      { ...REVIEW, write: { choice: "d", take(text) {
+        sent = text;
+      } } });
+    await there("#message");
+    assert.equal(await valueOf("#message"), "Is it simple?");
+    assert.ok((await texts(".careful p")).includes("Its time was over."));
+    await click("#view .actions button", "Send");
+    await review;
+    assert.equal(sent, "Is it simple?");
+  });
+
   test("what is written for the next question stays when the factory confirms the answer before", async (t) => {
     const { term, click, write, there, valueOf, run, until } = await open(t);
     const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);

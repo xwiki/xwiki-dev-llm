@@ -2126,6 +2126,7 @@ test("a discussion that runs out of time is asked for what it has, once", async 
   assert.deepEqual(saved().talk.said.map(({ text }) => text), ["One?", "So far, yes"]);
   assert.deepEqual(seen.talks.map(({ resume, minutes }) => [resume, minutes]),
     [["s1", 15], ["s2", 4], ["s1", 15], ["s2", 4]]);
+  assert.deepEqual(saved().talk.unanswered, { text: "Two?", why: "The session ended early (time cap)." });
   assert.match(seen.talks[1].prompt, /^Your time is over[^]*in `talk`/);
   assert.ok(seen.said.includes("Your message was: Two?"));
 });
@@ -2147,7 +2148,17 @@ test("a message that the factory did not answer before it stopped is given back"
   const { seen, go } = play({ reviews: ["q"] });
   await go();
   assert.ok(seen.said.some((text) => /stopped before Claude answered\. Your message was: Two\?/.test(text)));
-  assert.deepEqual(saved().talk.said.map(({ text }) => text), ["One?", "Yes"]);
+  const { said, unanswered } = saved().talk;
+  assert.deepEqual([said.map(({ text }) => text), unanswered.text], [["One?", "Yes"], "Two?"]);
+  await play({ reviews: ["d", "Two again?", "q"], talks: [{ reply: "Yes", toApply: [] }] }).go();
+  assert.equal(saved().talk.unanswered, undefined);
+});
+
+test("a message that got no answer is forgotten once the fix is sent back", async () => {
+  const { go } = accepted({ reviews: ["d", "One?", "s", "Rename it", "a"], fixes: [FIX, FIX],
+    talks: [new Error("no sandbox")] });
+  assert.equal(await go(), 0);
+  assert.equal(saved().talk.unanswered, undefined);
 });
 
 test("a review that was stopped starts again, without a new fix", async () => {

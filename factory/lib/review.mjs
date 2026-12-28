@@ -186,6 +186,8 @@ export async function sendBack(record, patch, sent, { asNew = false } = {}) {
     if (reviewer) reviewer.rounds = 0;
     delete stages.uses?.rounds;
     delete record.data.pictured;
+    // It was about the fix before.
+    delete record.data.talk?.unanswered;
   }
   review.sentPatch = `review-${review.round}.patch`;
   await writeFile(record.path(review.sentPatch), patch);
