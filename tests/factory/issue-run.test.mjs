@@ -326,7 +326,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     verify: async (name, options) => {
       assert.equal(name, "factory-blog-272-check");
       seen.verified.push(options);
-      return verified.shift() ?? GREEN;
+      const next = verified.shift() ?? GREEN;
+      if (next instanceof Error) throw next;
+      return next;
     },
     checkUses: async (name, { tests, modules }) => {
       seen.used = [...seen.used ?? [], [tests.map(({ select }) => select), modules]];
@@ -369,6 +371,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (small) seen.small = [...seen.small ?? [], name];
       if (!/-(review|show|publish|close)$/.test(name)) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
+      return commit;
     },
     takeRefusals: async () => refusals.splice(0),
     allowAccess: async (name, { site }) => /-(review|show|publish|close)$/.test(name) || seen.allowed.push(site),
@@ -1872,6 +1875,27 @@ test("what fails on an older commit is checked on the main branch of a large rep
   assert.deepEqual([seen.moved, seen.verified.length], [["m2"], 2]);
   assert.ok(!seen.prompts.some((prompt) => /upper bound/.test(prompt)));
   assert.deepEqual([file("fix.patch"), file("reproduce.patch")], ["the fix on m2", "the new test"]);
+  // The next start stays there.
+  assert.equal(saved().onMain, undefined);
+});
+
+test("a check on the main branch that is cut leaves nothing of it for the next start", async () => {
+  const config = { large: { "xwiki-contrib/application-blog": {} } };
+  const stale = { problem: "Require upper bound dependencies", checks: [], log: "" };
+  const file = (name) => readFileSync(join(root, "runs", KEY, name), "utf8");
+  const { seen, go } = accepted({ config, marked: [], fixes: [FIX, FIX], verdicts: [RED, RED],
+    verified: [stale, new Error("The sandbox is gone")] });
+  await assert.rejects(go(), /The sandbox is gone/);
+  assert.deepEqual([seen.moved, saved().onMain.base], [["m2"], "c1"]);
+  assert.equal(file("reproduce.patch"), "the patch on m2");
+  // What the reviewer read last can have moved too.
+  const cut = saved();
+  cut.onMain.reviewed = "read.patch";
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(cut));
+  writeFileSync(join(root, "runs", KEY, "reviewed-before.patch"), "what was read");
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.moved, saved().onMain], [["m2", "c1"], undefined]);
+  assert.deepEqual([file("reproduce.patch"), file("read.patch")], ["the patch", "what was read"]);
 });
 
 test("a fix of a large repository that goes back starts from the main branch as it is now", async () => {
@@ -1903,8 +1927,7 @@ test("a fix that fails on the main branch too goes back to its session, on the c
     verified: [wrong("Require upper bound dependencies"), wrong("Tests fail: a.B#c"), GREEN],
     late: ["skin"] });
   assert.equal(await go(), 0);
-  // The outside of the tests does not say which commit a sandbox has.
-  assert.deepEqual(seen.moved, ["m2", undefined]);
+  assert.deepEqual(seen.moved, ["m2", "c1"]);
   assert.match(seen.prompts[3], /Tests fail: a\.B#c[^]*has not published them since: skin\./);
   assert.doesNotMatch(seen.prompts[3], /upper bound/);
   assert.equal(readFileSync(join(root, "runs", KEY, "fix.patch"), "utf8"), "the fix");

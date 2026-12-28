@@ -550,11 +550,26 @@ async function followMain({ data: { review, reviewer }, path, save }, outside) {
   await save();
 }
 
+/**
+ * Puts the checkout, and what was kept for it, back on the commit that the fix was written on, when the stage was cut
+ * while it checked the fix on the main branch, or before it ended.
+ */
+async function leaveMain({ data, path, save }, outside) {
+  const { base, knownRed, reviewed } = data.onMain;
+  await outside.moveOnto({ checkout: path("checkout"), onto: base, from: path("reproduce-before.patch"),
+    proof: path("reproduce.patch") });
+  if (reviewed) await writeFile(path(reviewed), await readFile(path("reviewed-before.patch")));
+  data.knownRed = knownRed;
+  delete data.onMain;
+  await save();
+}
+
 async function fix({ term, record, config }, outside) {
   const { data } = record;
   const folder = record.path("checkout");
   const url = await outside.checkout(data.repository, folder);
   const alone = isLarge(config, data.repository);
+  if (data.onMain) await leaveMain(record, outside);
   if (alone && data.review?.sent && !data.review.sent.onto && !onlyTests(data)) await followMain(record, outside);
   // After a review, the session starts from the reviewed fix, with what the operator changed in it.
   const { sent, sentPatch, previous } = data.review ?? {};
@@ -650,7 +665,6 @@ async function fix({ term, record, config }, outside) {
    */
   const checkOnMain = async ({ base, patch, changes, guards = [], round, verify }) => {
     const proofFile = record.path("reproduce.patch");
-    const before = record.path("reproduce-before.patch");
     const after = record.path("reproduce-main.patch");
     const reviewed = data.reviewer?.last && record.path(data.reviewer.last);
     const patches = [patch, await readFile(proofFile), ...reviewed ? [await readFile(reviewed)] : []];
@@ -660,8 +674,12 @@ async function fix({ term, record, config }, outside) {
     term.step("Fix: the main branch changed since, checking the fix there before anything is corrected…");
     // What fails without the fix stays known: only a proof, which comes after the check, could tell it again.
     const { knownRed } = data;
-    await writeFile(before, patches[1]);
+    await writeFile(record.path("reproduce-before.patch"), patches[1]);
     await writeFile(after, proofOnMain);
+    if (reviewed) await writeFile(record.path("reviewed-before.patch"), patches[2]);
+    // Until the stage has its result, a new start goes back to what the session has.
+    data.onMain = { base, knownRed, reviewed: data.reviewer?.last };
+    await record.save();
     await outside.moveOnto({ checkout: folder, onto, from: after, proof: proofFile });
     moved = true;
     const result = await verify(onMain);
@@ -669,9 +687,8 @@ async function fix({ term, record, config }, outside) {
       : await proveAgain({ base: onto, patch: onMain, changes, guards, round: `${round}-main` });
     if (wrong) {
       // The session goes on from the commit that it has.
-      await outside.moveOnto({ checkout: folder, onto: base, from: before, proof: proofFile });
+      await leaveMain(record, outside);
       moved = false;
-      data.knownRed = knownRed;
       return { onto: base, result: wrong };
     }
     await writeFile(record.path("fix.patch"), onMain);
@@ -757,7 +774,7 @@ async function fix({ term, record, config }, outside) {
       unproven, ...result.checks, ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
   };
   let before;
-  return inSandbox(name, { record, config, folder, url }, async (base) => {
+  const result = await inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
     if (browser) await loadBrowser(name, config, outside);
     if (sent?.seen) {
@@ -784,6 +801,9 @@ async function fix({ term, record, config }, outside) {
       },
     }, outside);
   }, outside);
+  // Saved with the result.
+  if (!result.stopped) delete data.onMain;
+  return result;
 }
 
 /**

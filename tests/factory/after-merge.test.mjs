@@ -86,6 +86,18 @@ test("a green build proves the fix only when its tests ran", async () => {
   assert.match(describeBranch({ name: "master", verdict: cached }), /did not run AllIT\$NestedXIT/);
 });
 
+test("a browser test is found in CI by its own class, which runs nested in a suite", async () => {
+  const [ran, builds] = [new Set(["z.AllIT$NestedBlogIT#one"]), [[8, "SUCCESS", 200]]];
+  for (const name of ["BlogIT", "AllIT$NestedBlogIT"]) {
+    assert.deepEqual((await check(builds, { ran, expected: [name] })).missing, []);
+    const red = await check([[8, "UNSTABLE", 200]], { failed: [...ran], expected: [name] });
+    assert.deepEqual(red.ours, [name]);
+  }
+  // Each module has its AllIT: this one can be of another.
+  const others = ["OtherBlogIT", "AllIT"];
+  assert.deepEqual((await check(builds, { ran, expected: others })).missing, others);
+});
+
 test("a red build says whether the fix's tests fail, and what failed before", async () => {
   const builds = [[8, "UNSTABLE", 200], [7, "UNSTABLE", 50]];
   const mine = await check(builds, { failed: ["z.AllIT$NestedXIT#two"] });
