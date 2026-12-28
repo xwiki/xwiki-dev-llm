@@ -1596,6 +1596,45 @@ test("an unanswered site is asked about first at the next start, then opened in 
   assert.equal(saved().stages.triage.attempts, 2);
 });
 
+test("the sites refused to a session that was cut are not asked about at the next start", async () => {
+  const cut = play({ sessions: [{ status: "time cap", refusals: [NPM] }] });
+  assert.equal(await cut.go(), 3);
+  assert.ok(cut.seen.said.some((text) => /refused to it: registry\.npmjs\.org:443/.test(text)));
+  const next = play({ sessions: [{ answer: DONE }], answers: ["a"] });
+  assert.equal(await next.go(), 0);
+  assert.deepEqual(next.seen.questions, ["BLOG-272: may the factory take this issue?"]);
+});
+
+test("a blocked stage has only the sites it names asked about, or all of them when it names none", async () => {
+  const OLD = { ...NPM, site: "repository.codehaus.org:80", methods: [] };
+  const FILE = { ...NPM, site: "pom.xml:80", methods: [] };
+  const asked = async (blocked) => {
+    const { seen, go } = play({ sessions: [{ answer: blocked, refusals: [OLD, NPM, FILE] }, { answer: DONE }],
+      answers: ["n", "n", "n", "a"] });
+    await go({ restart: true });
+    return seen.questions.filter((question) => /allow access/.test(question)).length;
+  };
+  assert.equal(await asked(BLOCKED), 1);
+  assert.equal(await asked({ ...BLOCKED, needsAccess: [] }), 3);
+});
+
+test("a site that a blocked stage names in other words is asked about once the others are answered", async () => {
+  const HUB = { ...NPM, site: "registry-1.docker.io:443" };
+  const two = { ...BLOCKED, needsAccess: [...BLOCKED.needsAccess, { site: "Docker Hub", why: "the image" }] };
+  const { seen, go } = play({ answers: ["n", "o", "a"],
+    sessions: [{ answer: two, refusals: [NPM, HUB] }, { answer: two, refusals: [NPM, HUB] }, { answer: DONE }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.questions.slice(0, 2),
+    ["BLOG-272: allow access to registry.npmjs.org?", "BLOG-272: allow access to registry-1.docker.io?"]);
+});
+
+test("a site that is being asked about when the factory stops is asked about first at the next start", async () => {
+  const killed = play({ sessions: [{ answer: BLOCKED, refusals: [NPM] }],
+    answers: [() => { throw new Error("killed"); }] });
+  await killed.go().catch(() => {});
+  assert.deepEqual(saved().stages.triage.pending.map(({ site }) => site), [NPM.site]);
+});
+
 test("nothing is asked about a site that a stage did without, and the record has it", async () => {
   const { seen, go } = play({ sessions: [{ answer: DONE, refusals: [NPM] }], answers: ["q"] });
   assert.equal(await go(), 3);

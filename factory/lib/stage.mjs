@@ -13,14 +13,29 @@ const LAST_WORD = { usd: 0.5, minutes: 4, prompt: "Your time is over. Answer now
 export const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
 export const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
+const hostOf = ({ site }) => site.replace(/:\d+$/, "");
+/** Why a stage says in `reasons` that it needs the site of `refusal`; undefined when it does not. */
+const whyOf = (refusal, reasons) =>
+  reasons.find(({ site }) => site.toLowerCase().split(/[^a-z0-9.-]+/).includes(hostOf(refusal)))?.why;
+
+/** Those of `refusals` that reviewAccess() asks about. */
+function worthAsking({ data, config, refusals, reasons, finished }) {
+  const open = refusals.filter((refusal) => refusal.kind === "ask"
+    && ![config.allowedAccess, data.allowed, data.refused].some((list) => covers(list, refusal)));
+  const named = open.filter((refusal) => whyOf(refusal, reasons) !== undefined);
+  return finished || named.length > 0 ? named : open;
+}
+
 /**
  * Asks the operator about the refused requests that have no answer yet. Resolves to `{ opened, refused, left }`:
- * `left` holds those nobody answered. A stage that `finished` did without the site: it is only asked about when the
- * stage says in `reasons` that it needs it.
+ * `left` holds those nobody answered. Only the sites that the stage says it needs, in `reasons`, are asked about: a
+ * build tries many that change nothing. One that could not finish and names none of those that have no answer has them
+ * all asked about.
  */
 export async function reviewAccess({ term, record, config, refusals, reasons = [], stage, finished = false }, outside) {
   const { data } = record;
   const result = { opened: [], refused: [], left: [] };
+  const asked = worthAsking({ data, config, refusals, reasons, finished });
   for (const refusal of refusals.filter(({ kind }) => kind === "ask")) {
     if (covers(config.allowedAccess, refusal) || covers(data.allowed, refusal)) {
       result.opened.push(refusal);
@@ -30,9 +45,9 @@ export async function reviewAccess({ term, record, config, refusals, reasons = [
       result.refused.push(refusal);
       continue;
     }
-    const host = refusal.site.replace(/:\d+$/, "");
-    const why = reasons.find(({ site }) => site.toLowerCase().split(/[^a-z0-9.-]+/).includes(host))?.why;
-    if (finished && why === undefined) continue;
+    const host = hostOf(refusal);
+    const why = whyOf(refusal, reasons);
+    if (!asked.includes(refusal)) continue;
     if (result.left.length > 0) {
       result.left.push(refusal);
       continue;
@@ -133,7 +148,8 @@ export async function stageSession(
     await writeFile(record.path(`${id}-${state.attempts}-${round}.jsonl`), session.log);
     const refusals = await outside.takeRefusals(name);
     state.refusals.push(...refusals);
-    state.pending = refusals.filter(({ kind }) => kind === "ask");
+    // Of one that was cut, nothing says that it needs them.
+    state.pending = [];
     for (const text of session.workedAround ?? []) {
       data.workedAround = [...data.workedAround ?? [], { stage: id, text: oneLine(text, 500) }];
     }
@@ -146,7 +162,9 @@ export async function stageSession(
       continue;
     }
     if (session.status !== "done") {
-      return { stopped: `The session ended early (${session.status}). ${session.detail ?? ""}` };
+      const closed = refusals.filter(({ kind }) => kind === "ask");
+      return { stopped: [`The session ended early (${session.status}).`, session.detail,
+        closed.length > 0 && `These sites were refused to it: ${listed(closed)}.`].filter(Boolean).join(" ") };
     }
     const answer = field ? session.answer[field] : session.answer;
     resume = session.id;
@@ -159,8 +177,11 @@ export async function stageSession(
       continue;
     }
     const finished = answer.outcome !== "blocked";
-    const review = await reviewAccess(
-      { term, record, config, refusals, reasons: answer.needsAccess, stage: label, finished }, outside);
+    const reasons = answer.needsAccess ?? [];
+    // Asked about first at the next start, when the factory is stopped before the operator answers.
+    state.pending = worthAsking({ data, config, refusals, reasons, finished });
+    await record.save();
+    const review = await reviewAccess({ term, record, config, refusals, reasons, stage: label, finished }, outside);
     state.pending = review.left;
     await record.save();
     for (const entry of review.opened) await outside.allowAccess(name, entry);
