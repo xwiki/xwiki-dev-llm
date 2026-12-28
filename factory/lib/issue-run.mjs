@@ -2138,6 +2138,7 @@ async function closing({ term, record, config }, outside) {
       pomVersion: version && `${version}-SNAPSHOT`,
       unreleased: unreleased.map((key) => ({ key, ...types[key] })) })),
     withoutTheFix: after.without ?? [],
+    pullRequestSaid: await readFile(record.path("pull-request.md"), "utf8").catch(() => undefined),
     changedFiles: after.files, fix: { change, effect, oldestAffectedRelease: affects }, risk: riskOf(data).what });
   term.step(`${data.key}  ${oneLine(data.title)}\nClose: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-close`;

@@ -547,6 +547,7 @@ test("one decision takes a usual fix from the issue to its merge, and closes the
   assert.deepEqual(seen.merged, [{ repository: "xwiki-contrib/application-blog", number: 1, commit: FIRST }]);
   // What the Triage corrects is written once the operator agreed, and the rest after the merge.
   assert.deepEqual(seen.corrected, ["affects", "link", "fix", "documentation", "releaseNotes", "resolution"]);
+  assert.match(seen.closes[0], /"pullRequestSaid": "[^"]+Claude/);
   assert.match(seen.closes[0], /What users really get\./);
   assert.doesNotMatch(seen.closes[0], /Only for the operator/);
   assert.match(seen.composed[0], /"affects": \[\s*"2\.0"\s*\]\s*\},\s*"maintenanceBranches": \[\s*"stable-1\.x"/);
