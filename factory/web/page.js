@@ -772,8 +772,10 @@ await loadTrackers();
     ...part("What the factory then does", list([
       `It opens the pull request under your name, with the texts below${state.shown?.views.length > 0
         ? ", and adds the screenshots to it and to the issue" : ""}.`,
-      "It merges it once ci.xwiki.org has built it and every check passes. A red check, a comment or a change by "
-        + "someone else cancels that.",
+      state.asked ? `${state.asked.login} is asked for a review, and gets a notification. It merges it once they `
+        + "approved its last commit, ci.xwiki.org has built it and every check passes."
+        : "It merges it once ci.xwiki.org has built it and every check passes. A red check, a comment or a change by "
+          + "someone else cancels that.",
       "It fills in the fix version, the tests and the documentation fields of the issue, then closes it. It asks you "
         + "when there is a choice."]), more("Commit message", commit), more("Text of the pull request", body)),
     ...state.corrected ? [] : inJira(state.results.triage?.fields)];
@@ -882,7 +884,8 @@ await loadTrackers();
         && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
       return answer && [
         heard(), el("h2", checking ? "Not for you yet: Claude checks what nobody checked"
-          : once ? `Merge this ${thing()} once its checks pass?` : `Is this ${thing()} right?`),
+          : once ? `Merge this ${thing()} once ${
+            state.asked ? `${state.asked.login} approves it and ` : ""}its checks pass?` : `Is this ${thing()} right?`),
         el("p", answer.effect, "lead"), !asSeen && expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],

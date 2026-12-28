@@ -10,7 +10,7 @@ A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pul
 2. **In the evening:** run `node factory/factory.mjs`. On the board that opens, say how many bugs you want fixed and of which projects, and click *Fix them*. Or type the keys of the issues you want. Leave your computer on.
 3. **In the morning:** the board has the fixes that wait for you at the top, the quickest first. Open the first one. The page answers, in this order: what users get, with pictures, what to know before you merge, what nobody checked, what proves it (green is all right, orange is for you to decide), what happens if it turns out wrong, and the code.
 4. **Not sure?** *Try it yourself* opens XWiki without the fix and with it. *Discuss* answers any question, from the session that wrote the fix. *Do what Claude proposes* corrects it in one click.
-5. **Decide:** *Merge it once its checks pass* does all the rest: the pull request, the merge, the issue in JIRA. *Send back* has it corrected with your comments. The page then leads to the next fix.
+5. **Decide:** *Merge it once its checks pass* does all the rest: the pull request, the merge, the issue in JIRA. *Send back* has it corrected with your comments. *Ask someone to review it too* waits for the approval of a person that you choose before that merge. The page then leads to the next fix.
 6. **Something else is wrong there?** *Have Claude prepare the issues* writes them. You read and create them, then *Have the factory fix it*, beside each one, starts on it.
 
 A usual fix takes less than five minutes of your time. A bigger one, or a new feature, asks for you earlier, on its plan. [One decision for a usual fix](#one-decision-for-a-usual-fix) says which is which.
@@ -76,6 +76,13 @@ Your time is what limits how many issues get fixed, so a usual fix asks for it o
 1. It corrects the issue in JIRA as shown, and opens the pull request under your name.
 2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A red check, a comment or a commit by someone else cancels this. Once that is dealt with, you merge it yourself or click *Merge it once its checks pass* again. *Leave the merge to me* cancels it too.
 3. It fills in the issue in JIRA and closes it. It still asks when there is a choice of version, when JIRA lacks the version, or before replacing what a person wrote.
+
+**Ask someone to review it too, then merge it** is for a fix that a person who knows the code should see. It is offered for any fix, and for a pull request that is open already:
+
+- The page suggests who made most of the last changes to the same files, or you type a name on GitHub. Someone that GitHub cannot ask is refused before anything is sent.
+- When you choose a person, the pull request opens under your name, and GitHub notifies them. The factory sends no reminder. It tells you once when they have not answered after `days` in `askedReview`, when their review is dismissed, or when they are not a reviewer any more.
+- What they write comes to you as [any other comment](#after-publishing). You agree to each correction and reply before it goes out, and the factory then asks them to look at the new commit.
+- The factory merges only the commit that they approved, once its checks pass. A comment or a red check does not cancel this merge, since it waits for their approval anyway. You can stop waiting for them (you then merge a fix that is not usual yourself), ask someone else, or take the merge back. If you ask someone else, GitHub still shows the first person as asked.
 
 **Approve, and ask me before each next step** keeps the steps described below. You also get those, with the reasons, for a fix that is not usual: high risk, more than `codeLines` lines of code outside the tests, without the comments, a changed existing test or build file (new tests in an existing file with the functions and types they use, new methods in a page object, a higher coverage ratio, and an XWiki module used only by the tests do not count), an important finding that is still open, a visible change without a screenshot, a fix that could not be tried in a running XWiki, something that still looks wrong in XWiki, or replies to people. Remove `oneDecision` from `config.json` to be asked every time.
 
@@ -292,6 +299,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/expected.mjs` | What must be true once an issue is done, written at Triage, and who found it so |
 | `lib/try.mjs`, `stages/try.md` | The manual test: what a session that has not seen the code tries in that XWiki |
 | `lib/publish.mjs`, `stages/publish.md` | The texts that go out, and the commit |
+| `lib/ask-reviewer.mjs` | Who can review the pull request before its merge, and what they answered |
 | `lib/respond.mjs`, `stages/respond.md` | The Respond stage: what came up on the pull request, and what to do |
 | `lib/pull-request.mjs` | Reading the pull request and its builds, adding a commit, replying |
 | `lib/after-merge.mjs` | Where the fix landed, CI on those branches, and the lessons of the run |

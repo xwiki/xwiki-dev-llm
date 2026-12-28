@@ -44,7 +44,8 @@ test("a comment on a line knows its thread, and an approval without a word is no
 
 test("only who may commit is trusted, and an unreadable permission is not one", async () => {
   const answers = {
-    "repos/x/y/pulls/3": { state: "open", merged_at: null, head: { sha: "abc" }, base: { ref: "master" } },
+    "repos/x/y/pulls/3": { state: "open", merged_at: null, head: { sha: "abc" }, base: { ref: "master" },
+      requested_reviewers: [{ login: "ann" }] },
     "repos/x/y/issues/3/comments": [[{ id: 1, user: { login: "ann" }, body: "a" },
       { id: 9, user: { login: "ann" }, body: "> b\n\nAgreed" }],
       [{ id: 2, user: { login: "bob" }, body: "b" }, { id: 3, user: { login: "bot[bot]" }, body: "c" }]],
@@ -52,7 +53,9 @@ test("only who may commit is trusted, and an unreadable permission is not one", 
       { id: 5, user: { login: "ann" }, body: "e", path: "A", in_reply_to_id: 4 },
       { id: 6, user: { login: "ann" }, body: "Mine", path: "A" },
       { id: 7, user: { login: "bob" }, body: "f", path: "A", in_reply_to_id: 6 },
-      { id: 8, user: { login: "ann" }, body: "g", path: "A", in_reply_to_id: 6 }]], "repos/x/y/pulls/3/reviews": [[]],
+      { id: 8, user: { login: "ann" }, body: "g", path: "A", in_reply_to_id: 6 }]],
+    "repos/x/y/pulls/3/reviews": [[{ id: 10, user: { login: "ann" }, body: "", state: "APPROVED", commit_id: "abc",
+      submitted_at: "2026-12-28T10:00:00Z" }]],
     "repos/x/y/commits/abc/status": { statuses: [] }, "repos/x/y/commits/abc/check-runs": { check_runs: [] },
     "repos/x/y/collaborators/ann/permission": { permission: "write" },
     "repos/x/y/collaborators/bob/permission": { permission: "read" },
@@ -61,8 +64,10 @@ test("only who may commit is trusted, and an unreadable permission is not one", 
     const found = answers[path.split("?")[0]];
     return found ? text(found) : { code: 1, stdout: Buffer.from(""), stderr: "HTTP 404" };
   };
-  const { state, head, comments } = await readPullRequest({ repository: "x/y", number: 3 }, runner);
+  const { state, head, comments, requested, reviews } = await readPullRequest({ repository: "x/y", number: 3 }, runner);
   assert.deepEqual([state, head], ["open", "abc"]);
+  assert.deepEqual([requested, reviews],
+    [["ann"], [{ author: "ann", state: "APPROVED", commit: "abc", at: "2026-12-28T10:00:00Z" }]]);
   // A committer who quotes or answers someone else repeats their words.
   assert.deepEqual(comments.map(({ author, outsider }) => [author, outsider]), [["ann", undefined], ["ann", "bob"],
     ["bob", "bob"], ["bot[bot]", "bot[bot]"], ["bob", "bob"], ["ann", "bob"], ["ann", undefined], ["bob", "bob"],

@@ -213,9 +213,11 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
  * running XWiki has to be done again, or "sent": the Fix stage then has no result any more, and
  * `record.data.review.sent` says what the operator wants. With the `texts` of the pull request, they can also let the
  * factory do all that follows, up to the merge. `discuss` has what they say answered, and keeps in `record.data.talk`
- * what they agree on. `create` creates an issue that came out of it.
+ * what they agree on. `create` creates an issue that came out of it. `choose` resolves to the person whose approval the
+ * merge then waits for, which `record.data.asked` keeps with whether
+ * the factory does that `merge`, or to undefined when they ask nobody.
  */
-export async function reviewFix({ term, record, texts, discuss, create }, outside) {
+export async function reviewFix({ term, record, texts, discuss, create, choose }, outside) {
   const { data } = record;
   const review = data.review ??= { round: 1, comments: "" };
   const fix = await readFile(record.path("fix.patch"));
@@ -317,8 +319,10 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     const asks = { ...left.length > 0 ? { n: checkThem(left) } : {},
       ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {} };
     const choice = await term.ask(`${data.key}: review the fix`,
-      { ...texts ? { m: "merge it once its checks pass" } : {}, v: "see the full code and comment",
-        e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
+      { ...texts ? { m: `merge it once ${data.asked ? `${data.asked.login} approves it and ` : ""}its checks pass` }
+        : {}, v: "see the full code and comment",
+        e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve",
+        r: `ask someone ${data.asked ? "else " : ""}to review it too, then merge it`, s: "send back",
         d: "discuss", ...proposed.length > 0 ? { y: "do what Claude proposes" }
           : data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
@@ -365,14 +369,21 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
       const wanted = await wishes();
       // The page already shows the comments, and says that they are sent.
       if (await send(wanted, { asking: !(term.page && review.comments) })) return "sent";
-    } else if (choice === "a" || choice === "m") {
+    } else if (["a", "m", "r"].includes(choice)) {
       const wanted = await wishes();
       const answer = wanted.any ? await term.ask("Your comments and changes are not in the fix. What now?",
         { s: "send them back", a: "approve the fix without them", b: "back" }) : "a";
       if (answer === "s" && await send(wanted)) return "sent";
       if (answer === "a") {
+        if (choice === "r") {
+          const login = await choose();
+          if (!login) continue;
+          data.asked = { login, merge: true };
+        } else if (texts && data.asked) {
+          data.asked.merge = choice === "m";
+        }
         review.approved = { at: new Date(outside.now()).toISOString(), fix: hash(fix),
-          ...choice === "m" ? { merge: true } : {} };
+          ...texts && choice !== "a" ? { merge: true } : {} };
         await record.save();
         return "approved";
       }

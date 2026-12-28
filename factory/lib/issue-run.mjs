@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promise
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
+import { ANSWERS, answerOf, askReview, chooseReviewer, whoKnows, whyNotAsk } from "./ask-reviewer.mjs";
 import { commitOf } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
 import { CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithWork } from "./only-tests.mjs";
@@ -232,6 +233,7 @@ export const world = {
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   readBranches, pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
   unpublished, mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain: inClone(moveToMain),
+  whoKnows, whyNotAsk, askReview,
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
   startSites, keepBuilt, openSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
@@ -1989,11 +1991,14 @@ async function repair({ term, record, config }, outside) {
       await showFix(term, record, { ...data.stages.fix.result, answer: toldOf(data) });
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
         discuss: (said) => discuss({ term, record, config }, said, outside),
-        create: () => createProposed({ term, record, config }, outside) }, outside);
+        create: () => createProposed({ term, record, config }, outside),
+        choose: () => chooseReviewer({ term, key: data.key, repository, changes, open: Boolean(data.publish?.url) },
+          outside) }, outside);
     }
     // A fix that the comments did not change has nothing to send but its replies.
     if (decision === "approved" && hash(await readFile(record.path("fix.patch"))) === data.publish?.sent) {
       data.publish.fix = data.publish.sent;
+      if (data.asked?.merge) data.review.approved.merge = true;
       continue;
     }
     if (decision === "approved") {
@@ -2008,6 +2013,8 @@ async function repair({ term, record, config }, outside) {
       }
       if (decision === "back") {
         delete data.review.approved;
+        // Nobody was asked yet: the operator chooses again.
+        if (!data.publish?.url) delete data.asked;
         await record.save();
       }
     }
@@ -2021,11 +2028,60 @@ const WATCHED = {
   green: "Watching the pull request: its checks pass. It waits for a review or the merge…",
   red: "Watching the pull request: a check is red, and you decided what to do about it…",
 };
+const CHECKED = { none: "No automated check has started yet.", pending: "Its automated checks are running.",
+  green: "Its checks pass.", red: "A check is red." };
 const TO_MERGE = {
   ...WATCHED,
   pending: "Watching the pull request: its automated checks are running. It is merged once they pass…",
   green: "Watching the pull request: it is merged once ci.xwiki.org has built it…",
 };
+
+/** Whether the factory does the merge, now and after a correction that its reviewer asks for. */
+const setMerge = ({ review, asked }, merge) => {
+  review.approved.merge = merge;
+  if (asked) asked.merge = merge;
+};
+
+/**
+ * Has the person that the operator chose review the last commit `head` of the `pull` request, and tells the operator
+ * what they must know: once for each answer that is not an approval, and when none came for long. Resolves to what the
+ * page says of it; undefined once that commit is approved, or when nobody is asked.
+ */
+async function followReview({ term, record, config, repository, number, head, pull }, outside) {
+  const { data } = record;
+  const { asked, key } = data;
+  if (!asked) return undefined;
+  const tell = async (what, text) => {
+    if (asked.told === what) return;
+    asked.told = what;
+    await record.save();
+    await term.tell(`${key}: ${text}`);
+  };
+  let at = answerOf(asked, pull);
+  if (at === "approved") return undefined;
+  if (asked.commit !== head) {
+    try {
+      // They see a new commit without being asked again when they had not answered yet.
+      if (at !== "waiting" || !asked.at) {
+        asked.at = await outside.askReview({ repository, number, login: asked.login });
+        delete asked.told;
+      }
+    } catch ({ message }) {
+      await tell("failed", `${asked.login} could not be asked for a review: ${oneLine(message)}`);
+      return `${asked.login} could not be asked for a review, trying again… (${oneLine(message)})`;
+    }
+    asked.commit = head;
+    asked.since = outside.now();
+    await record.save();
+    at = "waiting";
+  }
+  // GitHub can show the request a moment later.
+  if (at === "removed" && outside.now() - asked.since < LATE_MS) at = "waiting";
+  const text = ANSWERS[at](asked);
+  if (at !== "waiting") await tell(at, `${text}. The pull request is not merged without their approval`);
+  else if (outside.now() - Date.parse(asked.at) > config.askedReview.days * 86_400_000) await tell("late", text);
+  return text;
+}
 
 /** Merges what the operator approved. Resolves to "merged", or to "again" or "later", as they want, when it fails. */
 async function merge({ term, record, repository, number, commit }, outside) {
@@ -2046,7 +2102,7 @@ async function merge({ term, record, repository, number, commit }, outside) {
   const choice = await term.ask(`${data.key}: what about the merge?`,
     { t: "try again", y: "leave the merge to me", q: "decide later" }, { view: "respond" });
   if (choice === "y") {
-    delete data.review.approved.merge;
+    setMerge(data, false);
     await record.save();
   }
   return choice === "y" || choice === "t" ? "again" : "later";
@@ -2123,7 +2179,8 @@ async function watch({ term, record, config }, outside) {
             oneLine(message)})`, undefined, "unread")))?.problem;
       const conflict = conflicts ? [conflictItem({ id, base })] : [];
       if (news.red.length + news.comments.length + conflict.length > 0) {
-        if (mayMerge(data)) {
+        // With someone else's review, the merge waits for their approval of what comes out of it.
+        if (mayMerge(data) && !data.asked) {
           // They agreed to the merge without knowing this.
           delete data.review.approved.merge;
           await record.save();
@@ -2150,26 +2207,43 @@ async function watch({ term, record, config }, outside) {
       } else {
         const now = overall(checks);
         const mine = mayMerge(data);
+        const review = await followReview({ term, record, config, repository, number, head, pull }, outside);
         // A quick check can pass before the build has even started.
-        if (mine && now === "green" && checks.some(({ url }) => jenkinsBuild(url, base)) && merged !== head) {
+        if (mine && !review && now === "green" && checks.some(({ url }) => jenkinsBuild(url, base))
+          && merged !== head) {
           const done = await merge({ term, record, repository, number, commit: head }, outside);
           if (done === "later") return 3;
           // GitHub can take a moment to show it.
           if (done === "merged") merged = head;
           continue;
         }
-        if (["green", "red"].includes(now) && !mine) wait = QUIET_MS;
-        await show((mine ? TO_MERGE : WATCHED)[now],
-          now === "green" && !mine && "the checks of the pull request pass");
+        if (["green", "red"].includes(now) && (!mine || review)) wait = QUIET_MS;
+        await show(review ? `Watching the pull request: ${review}. ${CHECKED[now]}` : (mine ? TO_MERGE : WATCHED)[now],
+          now === "green" && !mine && !review && "the checks of the pull request pass");
       }
     }
+    const { asked } = data;
+    // Without the approval of someone else, the factory merges only a usual fix.
+    const usual = data.look?.length === 0;
     const choice = await term.pause(wait,
       { r: "check now", ...mayMerge(data) ? { y: "leave the merge to me" } : {},
-        ...!mayMerge(data) && data.look?.length === 0 ? { m: "merge it once its checks pass" } : {},
+        ...!mayMerge(data) && !asked && usual ? { m: "merge it once its checks pass" } : {},
+        ...!mayMerge(data) && asked ? { m: `merge it once ${asked.login} approves it and its checks pass` } : {},
+        ...asked ? { w: `do not wait for ${asked.login}: ${usual ? "merge it once its checks pass" : "I merge it"}` }
+          : {},
+        p: `ask someone ${asked ? "else " : ""}for a review, then merge it`,
         q: "stop watching" });
+    if (choice === "p" || choice === "w") {
+      const login = choice === "p" && await chooseReviewer({ term, key: data.key, repository, open: true,
+        changes: await outside.readChanges(record.path("checkout"), "HEAD", await readFile(record.path("fix.patch"))) },
+      outside);
+      if (login) data.asked = { login };
+      if (choice === "w") delete data.asked;
+      if (login || choice === "w") setMerge(data, Boolean(login) || usual);
+      await record.save();
+    }
     if (choice === "y" || choice === "m") {
-      if (choice === "m") data.review.approved.merge = true;
-      else delete data.review.approved.merge;
+      setMerge(data, choice === "m");
       await record.save();
     }
     if (choice === "q") {

@@ -183,9 +183,9 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   const state = () => {
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
-      after, operatorMs = 0, answers = [], look, talk, triageTalk } = data();
+      after, operatorMs = 0, answers = [], look, talk, triageTalk, asked } = data();
     return {
-      key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, notes,
+      key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, notes, asked,
       steps: steps(data(), doing(), question?.view),
       question, phase, ended, unseen: isUnseen(data()), outcome,
       refusal: outcome?.state === "refused" ? outcome.reason
