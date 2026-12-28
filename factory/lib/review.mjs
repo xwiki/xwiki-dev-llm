@@ -316,9 +316,10 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
-      { view: "decision", main: texts ? "m" : "a", beside: ["v", "e"], texts, write: { choice: "d", take: (text) => {
-        message = text;
-      } } });
+      { view: "decision", main: proposed.length > 0 ? "y" : texts ? "m" : "a", beside: ["v", "e"], texts,
+        write: { choice: "d", take: (text) => {
+          message = text;
+        } } });
     if (choice === "v") await view();
     else if (choice === "e") await edit();
     else if (choice === "d") {

@@ -142,6 +142,21 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal(sent, "Is it simple?");
   });
 
+  test("an answer about the fix as it is now is told at the top of the page", async (t) => {
+    const said = [{ by: "operator", text: "Is it simple?", round: 1 },
+      { by: "claude", text: "**No.** One line is enough.", round: 1 }];
+    const talk = { said, toApply: [], proposed: ["Keep one line"] };
+    const { term, record, there, texts } = await open(t, { data: { review: { round: 1 }, talk } });
+    term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" }, { ...REVIEW, write: { choice: "d", take() {} } });
+    await there("#message");
+    assert.deepEqual(await texts(".known:first-child :is(p, li)"),
+      ["No. One line is enough.", "It proposes to change this:", "Keep one line"]);
+    record.data.review.round = 2;
+    await record.save();
+    term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" }, { ...REVIEW, write: { choice: "d", take() {} } });
+    await there("#view h2:first-child");
+  });
+
   test("what is written for the next question stays when the factory confirms the answer before", async (t) => {
     const { term, click, write, there, valueOf, run, until } = await open(t);
     const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
