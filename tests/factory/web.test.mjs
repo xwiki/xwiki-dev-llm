@@ -264,10 +264,10 @@ describe("the pages in a browser", { skip }, () => {
 
   test("from what angles a fix was tried is told, those that were left out first", async (t) => {
     const { term, record, there, texts, redrawn, unfold } = await open(t);
-    const tried = (subwiki) => {
+    const tried = (subwiki, rights = "ran") => {
       Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
         try: { result: { of: "1", answer: { wrong: [], notTried: [], checks: [{ what: "a", result: "right" }],
-          angles: { rights: { how: "ran", why: "A guest sees it." }, narrow: { how: "ran", why: "Nothing is cut." },
+          angles: { rights: { how: rights, why: "A guest sees it." }, narrow: { how: rights, why: "Nothing is cut." },
             subwiki: { how: subwiki, why: "It takes long." },
             older: { how: "notConcerned", why: "No data." } } } } } });
       return record.save();
@@ -281,6 +281,10 @@ describe("the pages in a browser", { skip }, () => {
       .includes("Not tried with a subwiki, but with few rights, a narrow screen"));
     await unfold();
     assert.ok((await texts(".chips td")).includes("It takes long."));
+    assert.ok((await texts(".chips td")).includes("No data."));
+    await redrawn(".chips", () => tried("notConcerned", "notConcerned"));
+    assert.ok((await texts(".chips > .plain > summary"))
+      .includes("Not tried with few rights, a narrow screen, a subwiki, older content: it makes no difference"));
   });
 
   test("what changes for users is shown case by case, what nobody asked for first", async (t) => {

@@ -487,20 +487,21 @@ await loadTrackers();
 
   /** The ways to use what changed that testers forget, and what was seen in each. */
   function angles() {
+    if (state.angles.length === 0) return false;
     const by = (wanted) => state.angles.filter(({ how }) => how === wanted);
     const [done, left, free] = ["ran", "notChecked", "notConcerned"].map(by);
-    if (done.length + left.length === 0) return false;
     const names = (all) => all.map(({ name }) => name).join(", ");
-    const row = ({ name, why }, how) => {
+    const rows = (all, how) => all.map(({ name, why }) => {
       const title = el("th", name);
       title.scope = "row";
       return el("tr", [title, el("td", how, how === "Not tried" ? "wrong" : ""), el("td", why)]);
-    };
+    });
+    const table = el("div", [el("table", [...rows(left, "Not tried"), ...rows(done, "Tried"),
+      ...rows(free, "No difference")])], "picture");
     const tried = done.length > 0 && `with ${names(done)}`;
-    const missing = `Not tried with ${names(left)}${tried ? `, but ${tried}` : ""}`;
-    return folded(left.length > 0 ? missing : `✓ Tried ${tried}`,
-      el("div", [el("table", [...left.map((one) => row(one, "Not tried")), ...done.map((one) => row(one, "Tried"))])],
-        "picture"), free.length > 0 && el("p", `It makes no difference to the change: ${names(free)}.`));
+    if (left.length > 0) return folded(`Not tried with ${names(left)}${tried ? `, but ${tried}` : ""}`, table);
+    return tried ? folded(`✓ Tried ${tried}`, table)
+      : calm(folded(`Not tried with ${names(free)}: it makes no difference`, table));
   }
 
   /** The mistakes that the reviewer made on purpose in the new code, to see whether a test sees them. */
