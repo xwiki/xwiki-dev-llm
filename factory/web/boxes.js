@@ -22,8 +22,9 @@ export function boxesOf(root, el) {
     button(name, act, className) {
       const node = el("button", name, className);
       node.addEventListener("click", () => {
-        node.disabled = true;
+        // First: a button that is disabled loses the keyboard.
         act();
+        node.disabled = true;
       });
       return node;
     },

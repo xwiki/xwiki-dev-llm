@@ -10,7 +10,7 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Inter, system-ui, sans-serif; }
 header { background: #1240e0; color: #fff; padding: 18px 24px; display: flex; flex-wrap: wrap; gap: 8px 32px;
   align-items: end; justify-content: space-between; }
-h1 { font-size: 24px; line-height: 1.2; margin: 2px 0 0; }
+h1 { font-size: 24px; line-height: 1.2; margin: 2px 0 0; overflow-wrap: anywhere; }
 h2 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; }
 h3 { font-size: 16px; margin: 24px 0 6px; }
 p { margin: 0 0 10px; max-width: 75ch; overflow-wrap: anywhere; white-space: pre-line; }
@@ -177,6 +177,9 @@ ul + p { margin-top: 10px; }
 .notes > :last-child { margin-bottom: 0; }
 #status { color: var(--warn); font-weight: 600; }
 #status:empty { display: none; }
+/* In view wherever the operator is in a long page. */
+#lost, #status { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+#lost { z-index: 3; }
 textarea { width: 100%; font: 14px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); background: var(--bg);
   border: 1px solid var(--line); border-radius: 6px; padding: 12px; resize: vertical; }
 label { font-weight: 600; display: block; margin: 20px 0 6px; }

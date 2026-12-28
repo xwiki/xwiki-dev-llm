@@ -226,6 +226,89 @@ describe("the pages in a browser", { skip }, () => {
     line.catch(() => {});
   });
 
+  test("the second click of a double click is not for the question that comes next", async (t) => {
+    const { term, there, run, until } = await open(t);
+    const press = (detail) => run((nth) => document.querySelector(".decide button")
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: nth })), detail);
+    const first = term.ask("BLOG-1: who should review it?", { q: "back" }, REVIEW);
+    await there(".decide button");
+    await press(1);
+    assert.equal(await first, "q");
+    let answered;
+    const second = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    second.then((choice) => {
+      answered = choice;
+    });
+    await until(() => /approve/i.test(document.querySelector(".decide button")?.textContent));
+    await press(2);
+    assert.equal(await run(() => document.querySelector(".decide button").disabled), false);
+    assert.equal(answered, undefined);
+    await press(1);
+    assert.equal(await second, "a");
+  });
+
+  test("what is written is there again after Back, until it is sent", async (t) => {
+    const { term, click, write, there, valueOf, until } = await open(t);
+    const ask = () => term.line("What should change? ", { cancel: true });
+    const next = async () => {
+      term.step("Something else");
+      await until(() => !document.querySelector("#view textarea"));
+    };
+    const first = ask();
+    await write("#view textarea", "My words");
+    await click("#view button", "Back");
+    await first;
+    await next();
+    const second = ask();
+    await there("#view textarea");
+    assert.equal(await valueOf("#view textarea"), "My words");
+    await click("#view button", "Send");
+    assert.equal(await second, "My words");
+    await next();
+    ask();
+    await there("#view textarea");
+    assert.equal(await valueOf("#view textarea"), "");
+  });
+
+  test("a decision does not forget a message that is not sent, and one that fails can be taken again", async (t) => {
+    const { term, click, write, run, until, texts } = await open(t);
+    const review = term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" },
+      { ...REVIEW, write: { choice: "d", take() {} } });
+    await click(".decide button", "Discuss");
+    await write("#message", "Is it simple?");
+    await run(() => {
+      window.asked = [];
+      window.confirm = (text) => window.asked.push(text) > 1;
+      const ask = window.fetch;
+      window.fetch = async (url, options) => {
+        if (url !== "answer") return ask(url, options);
+        window.fetch = ask;
+        return { ok: false, status: 413 };
+      };
+    });
+    await click(".decide button", "Approve");
+    assert.deepEqual(await run(() => window.asked), ["Your message to Claude is not sent. Go on without it?"]);
+    assert.deepEqual(await texts("#status"), [""]);
+    await click(".decide button", "Approve");
+    await until(() => /too long/.test(document.querySelector("#status").textContent));
+    await click(".decide button", "Approve");
+    assert.equal(await review, "a");
+  });
+
+  test("a fix opens at the top of its page", async (t) => {
+    const { term, there, run, until } = await open(t,
+      { at: "waiting", waiting: { read: async () => ({ aside: [] }) } });
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there("#waiting .read");
+    await run(() => {
+      document.body.style.minHeight = "5000px";
+      scrollTo(0, 2000);
+      location.hash = "BLOG-1";
+    });
+    await there(".decide button");
+    await until(() => scrollY === 0);
+  });
+
   test("the places to look at are those of the last fix, and each is in sight", async (t) => {
     const places = (...codes) => ({ findings: [], places: codes.map((code) => ({ path: JAVA, code, why: `\`${code}\`` })) });
     const { term, record, setPatch, click, until, there, texts } = await open(t,
@@ -552,19 +635,21 @@ describe("the pages in a browser", { skip }, () => {
   test("a finding is in the box of what becomes of it, with what the operator can do", async (t) => {
     const one = (number, more) => ({ number, kind: "bug", title: `Bug ${number}`, issues: [], where: "program",
       correctable: true, check: { verdict: "confirmed" }, ...more });
-    const asked = [];
     const review = { started: STARTED, runs: [], costUsd: 1, findings: [one(1),
       one(2, { correction: { stopped: "no proof" } }), one(3, { correction: { url: "https://x/3", dropped: true } }),
       one(4, { correction: { url: "https://x/4" } }), one(5, { check: { verdict: "refuted" } })] };
-    const { there, texts, click, until } = await open(t, { at: "past", report: async () => ({}), learn: quiet,
-      learned: async () => ({ auto: true, waiting: [], done: [review] }), correct: async (what) => asked.push(what) });
+    let ask;
+    const asked = new Promise((resolve) => {
+      ask = resolve;
+    });
+    const { there, texts, click } = await open(t, { at: "past", report: async () => ({}), learn: quiet,
+      learned: async () => ({ auto: true, waiting: [], done: [review] }), correct: async (what) => ask(what) });
     await there("#learned .counts");
     assert.deepEqual((await texts("#learned .counts button")).map((text) => text.replace(/\s+/g, " ")),
       ["1 Waits for you", "1 Pull request opened", "1 The factory will correct it", "1 Done or left out"]);
     assert.match((await texts("#state-you .card"))[0], /Bug 2[^]*stopped: no proof[^]*Try again[^]*Leave it out/);
     assert.match((await texts("#state-opened .card"))[0], /Bug 4[^]*done once you merge or close it/);
     await click("#state-you button", "Leave it out");
-    await until(() => !document.querySelector("#state-you button").disabled);
-    assert.deepEqual(asked, [{ started: STARTED, number: 2, drop: true }]);
+    assert.deepEqual(await asked, { started: STARTED, number: 2, drop: true });
   });
 });
