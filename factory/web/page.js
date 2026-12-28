@@ -734,8 +734,9 @@ await loadTrackers();
     });
     const content = [
       ...turns(step, said),
-      answering(step) && el("p", "Claude is answering. It takes a minute or two, or up to 20 when it tries something "
-        + "in an XWiki…"),
+      answering(step) && el("p", said.at(-1).check
+        ? "Claude checks it, once another issue gives it its turn. It takes up to 40 minutes…"
+        : "Claude is answering. It takes a minute or two, or up to 15 when it tries something in an XWiki…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
       ...proposed.length > 0 ? [el("p", "Claude proposes, and “Do what Claude proposes” below asks for it:"),
         list(proposed)] : [],

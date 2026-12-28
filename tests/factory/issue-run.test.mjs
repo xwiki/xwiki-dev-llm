@@ -138,7 +138,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 },
         plan: { model: "m", budgetUsd: 4, minutes: 40 },
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
-        discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2 },
+        discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2, check: { minutes: 40, budgetUsd: 4 } },
         review: { model: "m", budgetUsd: 4, minutes: 40, rounds: 2, attempts: 2 },
         show: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2, rounds: 2 },
         ...(follows.length > 0 || picked.length > 0)
@@ -359,8 +359,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return verdicts.shift();
     },
     // Those of the Review, Publish and Close stages are not counted: they come with every fix and every merge.
-    prepare: async (name, { hide }) => {
+    prepare: async (name, { hide, small }) => {
       seen.hidden.push(hide);
+      if (small) seen.small = [...seen.small ?? [], name];
       if (!/-(review|show|publish|close)$/.test(name)) seen.prepared += 1;
       refusals = [{ ...NPM, site: "from-the-isolation-check.org:443" }];
     },
@@ -1014,6 +1015,24 @@ test("a summary that cannot be written again keeps what it said before of the sa
   const { failed, answer } = saved().stages.sum.result;
   assert.match(failed, /No network/);
   assert.equal(answer.effect, "Only half is fixed.");
+});
+
+test("a check has the sandbox and the time of a tester, and an answer does not", async () => {
+  const { seen } = await looked(["one"], [{}], { sums: [UNCHECKED, {}], reviews: ["d", "Why?", "q"],
+    talks: [{ reply: "It is there.", toApply: [], proposed: [] }, { reply: "Because.", toApply: [] }] });
+  // The second one goes on with a session that has cost $1.2 already.
+  assert.deepEqual(seen.talks.map(({ minutes, budgetUsd }) => [minutes, budgetUsd]), [[40, 4], [15, 3.2]]);
+  assert.equal(seen.small.filter((name) => name.endsWith("-discuss")).length, 1);
+});
+
+test("a check waits for its turn and for room, and stopping it there costs the discussion nothing", async () => {
+  await looked(["one"], [{}], { sums: [{ ...UNCHECKED, checkable: false }] });
+  const { fixSession } = saved();
+  const { seen, go } = play({ ...ONCE, reviews: ["n", "n", "q"], room: [9, 9, 9, 9], pauses: ["q", "q"] });
+  await go();
+  assert.deepEqual([seen.talks, saved().talk.said, saved().fixSession], [[], [], fixSession]);
+  assert.ok(seen.told.some((text) => /waiting for disk space/.test(text)));
+  assert.doesNotMatch(seen.said.join("\n"), /could not answer/);
 });
 
 test("the check that the operator puts off, at the cap of the run, is made another time", async () => {

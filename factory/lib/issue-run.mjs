@@ -758,11 +758,14 @@ async function fix({ term, record, config }, outside) {
 /**
  * Has the session that wrote the fix answer a message of the operator, who has not decided yet. It does not wait for
  * its turn, as it builds nothing. The message is of the factory when `by` says so, and a `check` when it asks to try
- * what nobody checked. Resolves to "answered", to "cut" when Claude had no time for all of it, to "later" when they
- * put it off, or to undefined without an answer.
+ * what nobody checked: that one has the sandbox and the time of a tester, and so waits for its turn. Resolves to
+ * "answered", to "cut" when Claude had no time for all of it, to "later" when they put it off, or to undefined without
+ * an answer.
  */
-async function discuss({ term, record, config }, { message, comments, edits, by = "operator", check }, outside) {
+async function discuss({ term, record, config: given }, { message, comments, edits, by = "operator", check }, outside) {
   const { data } = record;
+  const { check: ofCheck, ...ofAnswer } = given.stages.discuss;
+  const config = { ...given, stages: { ...given.stages, discuss: { ...ofAnswer, ...check ? ofCheck : {} } } };
   const talk = data.talk ??= { said: [], toApply: [], issues: [] };
   const { round } = data.review;
   const said = [...talk.said];
@@ -786,10 +789,10 @@ async function discuss({ term, record, config }, { message, comments, edits, by 
   const name = `factory-${data.key.toLowerCase()}-discuss`;
   let result;
   let made;
-  try {
+  const work = async () => {
     const folder = record.path("checkout");
     const url = await outside.checkout(data.repository, folder);
-    ({ result, shown: made } = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
+    return inSandbox(name, { record, config, folder, url, small: !check }, async () => {
       await outside.sendPatch(name, await readFile(record.path("fix.patch")));
       if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
       return withFiles({ record, name, of: "decision", said }, () => stageSession({
@@ -801,18 +804,25 @@ async function discuss({ term, record, config }, { message, comments, edits, by 
           return problem && { problem: `${problem} Give your whole answer again, in \`talk\`.` };
         },
       }, outside), outside);
-    }, outside));
+    }, outside);
+  };
+  try {
+    const done = check ? await atWork(work, { term, record, label: "Discussion", turn: "show", builds: true }, outside)
+      : await work();
+    ({ result = done, shown: made } = done);
   } catch (error) {
     result = { stopped: error.message };
   }
   if (result.stopped) {
     if (by === "operator") giveBack(talk, oneLine(result.stopped));
     else talk.said.pop();
-    // The next message goes on with it once more, then without it.
-    if (from?.failed) delete data.fixSession;
-    else if (from) from.failed = true;
+    // The next message goes on with it once more, then without it. Nothing is wrong with one that they put off.
+    if (!result.asked) {
+      if (from?.failed) delete data.fixSession;
+      else if (from) from.failed = true;
+    }
     await record.save();
-    term.say(`Claude could not answer. ${oneLine(result.stopped)}`);
+    term.say(`${result.asked ? "" : "Claude could not answer. "}${oneLine(result.stopped)}`);
     if (by === "operator") term.say(`Your message was: ${message}`);
     return result.asked ? "later" : undefined;
   }
