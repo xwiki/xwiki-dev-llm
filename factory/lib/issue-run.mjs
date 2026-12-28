@@ -1965,9 +1965,6 @@ async function respond({ term, record, config }, outside) {
   let decided = { items: state.items };
   delete state.easy;
   const nothing = state.items.every(needsNothing);
-  if (nothing && state.items.some(({ kind }) => kind === "check")) {
-    await term.tell(`${data.key}: a check of the pull request is red, but not because of the fix`);
-  }
   if (!nothing) {
     await keepFromMerging();
     const kinds = [...new Set(state.items.filter(({ decision }) => decision === "fix").map(({ kind }) => kind))];
@@ -1982,6 +1979,15 @@ async function respond({ term, record, config }, outside) {
   }
   if (!decided) return "later";
   const { items, more, hold } = decided;
+  // What they are not asked about, they are told.
+  if ((nothing || state.easy) && items.some(({ kind }) => kind === "check")) {
+    await term.tell(`${data.key}: a check of the pull request is red, but not because of the fix`);
+  }
+  const [remark] = nothing && mayMerge(data) ? items.filter(({ kind }) => kind === "comment") : [];
+  if (remark) {
+    await term.tell(`${data.key}: the pull request is still merged by itself, as nothing is to do about what `
+      + `${remark.author} wrote: ${oneLine(remark.body, 200)}`);
+  }
   if (hold) setMerge(data, false);
   const toFix = items.filter(({ decision }) => decision === "fix");
   state.replies = items.filter(({ kind, reply, decision }) => kind === "comment" && (reply || decision === "fix"))

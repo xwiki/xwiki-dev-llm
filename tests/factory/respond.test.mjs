@@ -37,7 +37,8 @@ test("only what is judged, and leaves nothing to decide, needs nothing", () => {
   assert.ok(settled());
   assert.ok(settled({ kind: "check", decision: "unrelated" }));
   for (const more of [{ needsYou: undefined }, { needsYou: "Not proven" }, { decision: "decline" },
-    { kind: "conflict", decision: "fix" }, { kind: "check", decision: "fix" }]) {
+    { kind: "conflict", decision: "fix" }, { kind: "check", decision: "fix" },
+    { kind: "check" }]) {
     assert.ok(!settled(more), JSON.stringify(more));
   }
   assert.match(problemWithAnswer({ items: [item(1, "none", "Thanks")] }, [item(1)]), /about 1, so leave `reply` empty/);

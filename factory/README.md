@@ -145,7 +145,7 @@ The factory reads the pull request, without Claude, until it is merged or closed
 - **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. The page shows the evidence and the reply, and its buttons say what goes out.
 - **Nothing to do:** a comment that asks for nothing, such as *LGTM*.
 
-You are not asked when nothing is to correct, to answer nor to decide: only such comments, and red checks that are proven not to come from the fix. The page still shows them, and you are told about a red check.
+You are not asked when nothing is to correct, to answer nor to decide: only such comments, and red checks that are proven not to come from the fix. The page still shows them, and you are told about a red check, and about such a comment when the factory is to merge.
 
 **What is easy goes out without asking you**, under your name: the reply to a comment, and the correction that it asks for. You are told afterwards, and the page shows what was sent. You answer for these as for anything else that you publish. It takes all of this:
 

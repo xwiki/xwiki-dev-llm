@@ -27,7 +27,7 @@ const numbered = (items) => items.map(({ number }) => number).join(", ").replace
 
 /** Whether nothing is to correct, to answer nor to decide: a remark, or a red check that the fix does not cause. */
 export const needsNothing = ({ kind, decision, needsYou }) => needsYou?.trim() === ""
-  && (decision === "none" || (kind === "check" && decision === "unrelated"));
+  && decision === { comment: "none", check: "unrelated" }[kind];
 
 /** What is wrong with an answer: each item needs one decision. */
 export function problemWithAnswer({ items }, asked) {

@@ -632,13 +632,14 @@ test("a comment that asks for nothing does not cancel the merge", async () => {
   assert.equal(await go(), 0);
   assert.equal(seen.merged.length, 1);
   assert.ok(!seen.told.some((text) => /not merged by itself/.test(text)));
+  assert.ok(seen.told.some((text) => /still merged by itself, .* what ann wrote: Nice/.test(text)));
 });
 
-test("a comment cancels the merge even when it changes nothing, until the operator asks for it again", async () => {
+test("a comment that needs a decision cancels the merge, until the operator asks for it again", async () => {
   const comments = [{ id: "comment-1", author: "ann", body: "Nice", url: "u" }];
   const pulls = () => [{ checks: [BUILT], comments }, { checks: [BUILT], comments }, { checks: [BUILT], comments },
     { state: "merged" }];
-  const decided = () => ({ judged: [[decide("ignore")]], says: ["i"] });
+  const decided = () => ({ judged: [[decide("decline")]], says: ["i"] });
   const { seen, go } = once({ ...decided(), pulls: pulls(), pauses: ["q"] });
   assert.equal(await go(), 3);
   assert.equal(seen.merged.length, 0);
@@ -3143,6 +3144,15 @@ test("an easy correction goes out without the operator, who is told what was sen
   assert.ok(seen.told.some((text) => /answered a comment on \S+ by itself/.test(text)));
   const { respond } = saved();
   assert.deepEqual([respond.last[0].sent, respond.easy], ["Renamed.", undefined]);
+});
+
+test("an easy answer that comes with a red check of the main branch tells of that check", async () => {
+  const { seen, go } = accepted({ config: EASY, pulls: [{ comments: [COMMENT], checks: [JENKINS] }],
+    explained: { everywhere: true }, judged: [[{ ...decide("decline", { needsYou: "", reply: "It is the id." }),
+      number: 2 }]] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.replies, [["comment-7", "It is the id."]]);
+  assert.ok(seen.told.some((text) => /is red, but not because of the fix/.test(text)));
 });
 
 test("an easy question is answered without the operator, and one that needs them is not", async () => {
