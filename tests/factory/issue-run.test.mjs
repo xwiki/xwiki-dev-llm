@@ -258,6 +258,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     moveToMain: async () => {
       seen.started = true;
     },
+    readBranches: async () => ["stable-1.x"],
     checkBase: async () => ({ base: "master", problem: conflicts.shift() ?? conflict }),
     sendPullRequest: async ({ bodyFile, checkout, pictures = [], ...sent }) => {
       seen.uploaded.push(...pictures.map((path) => path.replace(join(root, "runs", KEY), "")));
@@ -548,6 +549,7 @@ test("one decision takes a usual fix from the issue to its merge, and closes the
   assert.deepEqual(seen.corrected, ["affects", "link", "fix", "documentation", "releaseNotes", "resolution"]);
   assert.match(seen.closes[0], /What users really get\./);
   assert.doesNotMatch(seen.closes[0], /Only for the operator/);
+  assert.match(seen.composed[0], /"affects": \[\s*"2\.0"\s*\]\s*\},\s*"maintenanceBranches": \[\s*"stable-1\.x"/);
   assert.match(seen.composed[0], /What users really get\./);
   assert.doesNotMatch(seen.composed[0], /Only for the operator/);
   // What they agree to was in front of them.

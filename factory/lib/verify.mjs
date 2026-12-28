@@ -595,9 +595,9 @@ export async function checkUses(name, { modules, testModules, packages, tests, a
   return { log, tests: done };
 }
 
-/** How many modules use the change and were built, for the operator. */
+/** How many modules use what the fix changes and were built, for the operator. */
 const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module that uses" : `the ${
-  first.length} modules that use`} it directly${more > 0 ? `, ${more} others being left out` : ""}`;
+  first.length} modules that use`} what the fix changes${more > 0 ? `, ${more} others not being built` : ""}`;
 
 /**
  * Runs the checks in the sandbox `name`, the cheapest first, and stops at the first that is red. Resolves to

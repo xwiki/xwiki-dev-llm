@@ -42,7 +42,7 @@ import {
 } from "./reproduce.mjs";
 import {
   PUBLISH_ANSWER, askPublish, askReplies, checkBase, finishPublishing, isEdited, makeCommit, modelName,
-  problemWithTexts, publishPrompt, readTexts, sendPullRequest, writeReplies, writeTexts,
+  problemWithTexts, publishPrompt, readBranches, readTexts, sendPullRequest, writeReplies, writeTexts,
 } from "./publish.mjs";
 import {
   explainCheck, jenkinsBuild, mergePullRequest, pushCommit, readPullRequest, sendReply,
@@ -228,7 +228,7 @@ export const world = {
   comparePatches, limitPatch, canPost, postProposal,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
-  pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
+  readBranches, pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
   unpublished, mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain: inClone(moveToMain),
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
   operator,
@@ -1629,9 +1629,10 @@ async function compose({ term, record, config }, outside) {
   const changes = await outside.readChanges(folder, "HEAD", patch);
   const url = data.publish?.url;
   const views = shown(data)?.views ?? [];
-  const { type } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
+  const { type, affects } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const model = modelName(log);
-  const prompt = await publishPrompt({ key, title, type, url,
+  const branches = await outside.readBranches({ checkout: folder });
+  const prompt = await publishPrompt({ key, title, type, affects, branches, url,
     fix: { ...answer, functionalTests: [...answer.functionalTests, ...passedUses(data)] },
     checks: [...checked.checks, ...checksOfUses(data)],
     commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,

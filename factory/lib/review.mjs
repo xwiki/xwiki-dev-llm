@@ -400,7 +400,8 @@ export function reviewPrompt({ comments, edits, more, findings = [], seen = [], 
   if (findings.length > 0) parts.push(`The reviewer's findings. Take care of each:\n\n${findingsText(findings)}`);
   if (seen.length > 0) {
     parts.push("What looks wrong with the fix in a running XWiki, according to the sessions that took the screenshots "
-      + "and tried it. The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer "
+      + "and tried it. The pictures are in `~/shots`, unless there was nothing to show. Their `~/show` and its logs "
+      + "are not here: what matters of them is in the text. Take care of each, and answer "
       + `each in \`replies\`:\n\n${seen.map((one) => `- ${plain(one, 3000).replace(/\n/g, "\n  ")}`).join("\n")}`);
   }
   if (last.length > 0) {
