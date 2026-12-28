@@ -339,7 +339,7 @@ export async function openBoard(options = {}, outside = world) {
     try {
       const record = await openRecord(key, root);
       page.term.follow(record);
-      if (finished(record.data)) {
+      if (finished(record.data) && record.data.endedAt) {
         page.end("This run is finished.");
         if (page.refused()) offerAgain(page);
       } else if (record.data.respond?.stopped) {

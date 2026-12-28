@@ -172,6 +172,10 @@ test("a commit is added only on top of the factory's last one", async () => {
     await push();
     await push();
     assert.equal(git(server, "rev-parse", "BLOG-1"), second);
+    // It was sent, then the operator changed its message.
+    const again = git(checkout, "commit-tree", "-p", first, "-m", "Other", `${second}^{tree}`);
+    await pushCommit({ checkout, branch: "BLOG-1", commit: again, previous: first, earlier: [second] });
+    assert.equal(git(server, "rev-parse", "BLOG-1"), again);
     git(checkout, "push", "--quiet", "--force", "origin", `${theirs}:refs/heads/BLOG-1`);
     await assert.rejects(push(), /changed meanwhile/);
     assert.equal(git(server, "rev-parse", "BLOG-1"), theirs);
@@ -182,16 +186,26 @@ test("a commit is added only on top of the factory's last one", async () => {
 
 test("a reply goes in its thread, or quotes what it answers, and says it is co-written", async () => {
   const calls = [];
+  const there = [];
   const runner = async (program, args, { input }) => {
+    if (!input) return text([there]);
     calls.push([args[1], JSON.parse(input).body]);
     return text({ id: 99 });
   };
-  const send = (comment) => sendReply({ repository: "x/y", number: 3, comment, text: "Done.\n" }, runner);
+  const send = (comment, known) =>
+    sendReply({ repository: "x/y", number: 3, comment, text: "Done.\n", known }, runner);
   assert.equal(await send({ body: "Why?", thread: 4 }), "inline-99");
   assert.equal(await send({ body: "Rename it\nplease" }), "comment-99");
   const credit = "PS: This post was co-written with Claude Code.";
   assert.deepEqual(calls, [["repos/x/y/pulls/3/comments/4/replies", `Done.\n\n${credit}`],
     ["repos/x/y/issues/3/comments", `> Rename it\n\nDone.\n\n${credit}`]]);
+  // A run stopped just after it was sent finds it again, in its own thread only.
+  there.push({ id: 5, in_reply_to_id: 8, body: calls[0][1] }, { id: 6, body: calls[1][1] });
+  assert.equal(await send({ body: "Rename it\nplease" }), "comment-6");
+  assert.equal(await send({ body: "Why?", thread: 8 }), "inline-5");
+  assert.equal(await send({ body: "Why?", thread: 4 }), "inline-99");
+  // The same words answered another comment of the thread before.
+  assert.equal(await send({ body: "And why?", thread: 8 }, ["inline-5"]), "inline-99");
 });
 
 test("the merge is of the commit that was approved, and says why it failed", async () => {

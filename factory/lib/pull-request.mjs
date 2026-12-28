@@ -136,13 +136,18 @@ export async function explainCheck(check, base, reader = jenkins) {
   };
 }
 
-/** Adds a commit to the branch, only if its last one is still `previous`. */
-export async function pushCommit({ checkout, branch, commit, previous }, runner = run) {
+/**
+ * Adds a commit to the branch, only if its last one is still `previous`, or one of the `earlier` commits, which this
+ * one replaces: a run can be stopped once it sent it, and the operator then change its message.
+ */
+export async function pushCommit({ checkout, branch, commit, previous, earlier = [] }, runner = run) {
   const remote = (await git(checkout, ["ls-remote", "origin", `refs/heads/${branch}`], {}, runner)).toString();
   const there = remote.split(/\s/)[0];
   if (there === commit) return;
-  if (there !== previous) throw new Error(`The branch ${branch} changed meanwhile: nothing was sent`);
-  await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${previous}`, "origin",
+  if (there !== previous && !earlier.includes(there)) {
+    throw new Error(`The branch ${branch} changed meanwhile: nothing was sent`);
+  }
+  await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${there}`, "origin",
     `${commit}:refs/heads/${branch}`], { timeout: 300_000 }, runner);
 }
 
@@ -153,13 +158,21 @@ export async function mergePullRequest({ repository, number, commit }, runner = 
   if (code !== 0) throw new Error(`gh pr merge failed: ${stderr.toString().trim()}`);
 }
 
-/** Answers a comment, in its thread when it is on a line. Resolves to the reply's id, as readComments gives it. */
-export async function sendReply({ repository, number, comment, text }, runner = run) {
+/**
+ * Answers a comment, in its thread when it is on a line. Resolves to the reply's id, as readComments gives it. `known`
+ * are those of the comments that the run knows: one with the same words that is not there is this reply, sent already.
+ */
+export async function sendReply({ repository, number, comment, text, known = [] }, runner = run) {
   const inline = comment.thread !== undefined;
   const path = inline ? `pulls/${number}/comments/${comment.thread}/replies` : `issues/${number}/comments`;
   const [quoted] = comment.body.trim().split("\n");
   const body = `${inline ? "" : `> ${quoted}\n\n`}${text.trim()}\n\n${CREDIT}`;
-  const { id } = await gh([`repos/${repository}/${path}`, "--method", "POST", "--input", "-"],
-    { input: JSON.stringify({ body }) }, runner);
-  return `${inline ? "inline" : "comment"}-${id}`;
+  const idOf = ({ id }) => `${inline ? "inline" : "comment"}-${id}`;
+  // A run stopped before it kept the reply finds it there.
+  const all = (await gh([`repos/${repository}/${inline ? "pulls" : "issues"}/${number}/comments?per_page=100`,
+    "--paginate", "--slurp"], {}, runner)).flat();
+  const there = all.find((one) => !known.includes(idOf(one)) && one.body?.replace(/\r\n/g, "\n").trim() === body
+    && (!inline || one.in_reply_to_id === comment.thread));
+  return idOf(there ?? await gh([`repos/${repository}/${path}`, "--method", "POST", "--input", "-"],
+    { input: JSON.stringify({ body }) }, runner));
 }
