@@ -247,8 +247,29 @@ test("a prepared correction outlives a pull request that could not open, and goe
   await go();
   assert.deepEqual([kept().ready, kept().stopped, kept().url], [ready, "502", undefined]);
   await go(false, true);
-  assert.deepEqual([kept().ready, kept().stopped, kept().costUsd], [undefined, "You did not want this change.", 1]);
+  assert.deepEqual([kept().ready, kept().stopped, kept().dropped, kept().costUsd], [undefined, undefined, true, 1]);
   assert.deepEqual([seen.asked.length, seen.sent], [1, undefined]);
+});
+
+test("a finding that the factory cannot correct can be left out", async () => {
+  const { kept, go } = correct({ finding: { check: { ...FINDING.check, verdict: "unsure" } } });
+  await go(false, true);
+  assert.deepEqual(kept(), { dropped: true });
+});
+
+test("a prepared correction that no longer applies is made again when the operator tries again", async () => {
+  const failures = [new Error("git apply failed (1): error: patch failed: factory/lib/a.mjs:3")];
+  const makeCommit = async () => {
+    if (failures.length > 0) throw failures.shift();
+    return "c";
+  };
+  const { seen, kept, go } = correct({ answers: [ANSWER, ANSWER], proofs: [GREEN, GREEN], more: { makeCommit } });
+  await go(true);
+  await go();
+  assert.equal(kept().ready, undefined);
+  assert.match(kept().stopped, /changed since this correction was prepared/);
+  assert.ok((await go()).url);
+  assert.equal(seen.asked.length, 2);
 });
 
 const TOLD = { finding: { where: "rules", stage: "triage" }, changes: [change("factory/stages/triage.md")] };
@@ -336,17 +357,18 @@ test("a missing rule is proposed for the knowledge base, or the operator is told
   assert.equal(blocked.seen.sent, undefined);
 });
 
-test("the oldest finding that waits is corrected by itself, unless a pull request is open", async () => {
+test("the oldest finding that waits is corrected by itself, whatever waits for the operator", async () => {
   const url = "https://github.com/xwiki/xwiki-dev-llm/pull/8";
   const later = { ...FINDING, number: 2, kind: "design", issues: [] };
-  const next = (given, open = false) => {
+  const next = (given) => {
     correct(given);
-    return nextToCorrect(root, { isOpen: async () => open });
+    return nextToCorrect(root);
   };
   assert.deepEqual(await next({ others: [later] }), { started: STARTED, number: 1 });
   assert.deepEqual(await next({ finding: { correction: { url } }, others: [later] }), { started: STARTED, number: 2 });
-  assert.equal(await next({ finding: { correction: { url } }, others: [later] }, true), undefined);
-  assert.equal(await next({ finding: { correction: { ready: {} } }, others: [later] }), undefined);
+  assert.deepEqual(await next({ finding: { correction: { ready: {} } }, others: [later] }),
+    { started: STARTED, number: 2 });
+  assert.equal(await next({ finding: { correction: { dropped: true } } }), undefined);
   // One that stopped, or whose run cannot be played again, is left to the operator.
   assert.equal(await next({ finding: { correction: { stopped: "x" } },
     others: [{ ...later, where: "rules", stage: "triage", issues: ["BLOG-9"] }] }), undefined);

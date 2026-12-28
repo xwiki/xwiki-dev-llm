@@ -217,14 +217,10 @@ async function openCorrection(reviews, outside) {
 
 /**
  * The next finding to correct without being asked, the oldest first, as `{ started, number }`; undefined when there is
- * none, or while another correction waits for the operator: its pull request is open, or ready to be. One whose
- * correction stopped is theirs to try again.
+ * none. Those whose correction is ready, or stopped, are the operator's.
  */
-export async function nextToCorrect(root, outside) {
-  const reviews = (await readReviews(root)).reverse();
-  if (reviews.some(({ findings }) => findings.some(({ correction }) => correction?.ready && !correction.url))
-    || await openCorrection(reviews, outside)) return undefined;
-  for (const { started, findings } of reviews) {
+export async function nextToCorrect(root) {
+  for (const { started, findings } of (await readReviews(root)).reverse()) {
     for (const finding of findings.filter((one) => !one.correction && !whyNot(one))) {
       if (finding.where !== "rules" || !await whyNoReplay(root, finding).catch(() => "It cannot be read")) {
         return { started, number: finding.number };
@@ -237,25 +233,25 @@ export async function nextToCorrect(root, outside) {
 /**
  * Corrects the finding `number` of the review that `started` then, and opens the pull request. When the operator did
  * not ask for it, with `auto`, all is made but the pull request, which is `ready`: asked again without `auto`, it
- * opens. With `drop`, the operator does not want what is ready.
- * Resolves to what is kept with the finding: the `url`, what is `ready`, or why it `stopped`. Fails, before any cost,
- * while another correction is open.
+ * opens. With `drop`, the operator wants no correction, or made it.
+ * Resolves to what is kept with the finding: the `url`, what is `ready`, `dropped`, or why it `stopped`. Fails, before
+ * any cost, while the pull request of another correction is open, unless with `auto`, which opens none.
  */
 export async function correctFinding({ root, config, started, number, auto, drop }, outside) {
   return withReviews(root, async () => {
     const reviews = await readReviews(root);
     const review = reviews.find((one) => one.started === started);
     const finding = review?.findings.find((one) => one.number === number);
-    const refusal = whyNot(finding);
+    const refusal = drop && finding ? undefined : whyNot(finding);
     if (refusal) throw new Error(refusal);
     if (drop) {
-      delete finding.correction?.ready;
-      finding.correction = { ...finding.correction, stopped: "You did not want this change." };
+      const { ready, stopped, ...kept } = finding.correction ?? {};
+      finding.correction = { ...kept, dropped: true };
       await writeFile(join(root, "reviews", started.replace(/[:.]/g, "-"), "review.json"),
         `${JSON.stringify(review, null, 2)}\n`);
       return finding.correction;
     }
-    const open = await openCorrection(reviews, outside);
+    const open = !auto && await openCorrection(reviews, outside);
     if (open) throw new Error(`One correction at a time: merge or close ${open} first.`);
     const id = new Date(outside.now()).toISOString().replace(/[:.]/g, "-");
     const { correct: limits, judge } = config.learn;
@@ -342,8 +338,10 @@ export async function correctFinding({ root, config, started, number, auto, drop
       }));
     } catch (error) {
       correction.stopped = oneLine(error.message, 1000);
-      // It costs nothing to open it again.
-      if (ready) correction.ready = ready;
+      // It costs nothing to open it again, but for one that has to be made again.
+      if (ready && /git apply failed/.test(error.message)) {
+        correction.stopped = "The factory's code changed since this correction was prepared: it must be made again.";
+      } else if (ready) correction.ready = ready;
     } finally {
       await rm(checkout, { recursive: true, force: true });
     }

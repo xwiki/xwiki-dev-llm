@@ -72,7 +72,7 @@ export async function openBoard(options = {}, outside = world) {
     if (!limits) return;
     if (await isDue(root, limits)) await learn();
     if (await isCodeDue(root, limits)) await learn({ own: true });
-    const next = limits.correct?.auto && await nextToCorrect(root, outside).catch(() => undefined);
+    const next = limits.correct?.auto && await nextToCorrect(root).catch(() => undefined);
     if (next) await correct({ ...next, auto: true });
   };
 
@@ -321,7 +321,7 @@ export async function openBoard(options = {}, outside = world) {
           && (one.where !== "rules" || Boolean(one.correction?.ready)
             || !await whyNoReplay(root, one).catch(() => "It cannot be read"));
       }
-      return { ...found, learning, correcting, refused };
+      return { ...found, auto: Boolean(limits.correct?.auto), learning, correcting, refused };
     } },
     report: () => report({ root, now: outside.now, fateOf: outside.readFate }),
     // The notes of a run that goes on would soon be old.
