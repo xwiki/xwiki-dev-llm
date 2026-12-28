@@ -126,7 +126,7 @@ export async function stageSession(
     await writeFile(record.path(`${id}-${state.attempts}-${round}.jsonl`), session.log);
     const refusals = await outside.takeRefusals(name);
     state.refusals.push(...refusals);
-    data.pending = refusals.filter(({ kind }) => kind === "ask");
+    state.pending = refusals.filter(({ kind }) => kind === "ask");
     for (const text of session.workedAround ?? []) {
       data.workedAround = [...data.workedAround ?? [], { stage: id, text: oneLine(text, 500) }];
     }
@@ -148,7 +148,7 @@ export async function stageSession(
     const finished = answer.outcome !== "blocked";
     const review = await reviewAccess(
       { term, record, config, refusals, reasons: answer.needsAccess, stage: label, finished }, outside);
-    data.pending = review.left;
+    state.pending = review.left;
     await record.save();
     for (const entry of review.opened) await outside.allowAccess(name, entry);
     if (finished) {

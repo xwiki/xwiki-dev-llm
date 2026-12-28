@@ -48,6 +48,16 @@ test("requests are grouped by site, for this sandbox only", () => {
   ]);
 });
 
+test("the ping of a test XWiki is never asked about, and is no part of what else its site is asked for", () => {
+  const to = (path) => ({ ...HTTP, title: `POST extensions.xwiki.org:443${path}`,
+    detail: `Protocol: HTTP\nMethod: POST\nTarget scope: extensions.xwiki.org:443\nPath: ${path}\n` });
+  const site = "extensions.xwiki.org:443";
+  assert.deepEqual(groupRefusals([to("/activeinstalls2/installs3/_doc"), to("/xwiki/rest/")], "box"), [
+    { site, kind: "noise", methods: ["POST"], paths: ["/activeinstalls2/installs3/_doc"], requests: 1 },
+    { site, kind: "ask", methods: ["POST"], paths: ["/xwiki/rest/"], requests: 1 },
+  ]);
+});
+
 test("taking the refusals dismisses them, and never allows one", async () => {
   const calls = [];
   const runner = async (program, args) => {

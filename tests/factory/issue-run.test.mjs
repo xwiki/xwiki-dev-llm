@@ -371,6 +371,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         seen.talks.push(options);
         const next = talks.shift();
         if (next instanceof Error) throw next;
+        refusals = next.refusals ?? [];
+        if (next.cut) return { id: "s1", status: next.cut, costUsd: 1.2, log: "" };
         return { id: "s1", status: "done", costUsd: 1.2, log: "", answer: { talk: { issues: [], ...next } } };
       }
       if (name.endsWith("-review")) {
@@ -1346,7 +1348,7 @@ test("nothing is asked about a site that a stage did without, and the record has
   const { seen, go } = play({ sessions: [{ answer: DONE, refusals: [NPM] }], answers: ["q"] });
   assert.equal(await go(), 3);
   assert.deepEqual(seen.questions.filter((question) => /allow access/.test(question)), []);
-  assert.deepEqual([saved().pending, saved().stages.triage.refusals.length], [[], 1]);
+  assert.deepEqual([saved().stages.triage.pending, saved().stages.triage.refusals.length], [[], 1]);
 });
 
 test("a stage whose check fails is told which sites were refused", async () => {
@@ -2105,6 +2107,14 @@ test("a discussion that fails keeps the fix and the message, and then starts afr
   assert.equal(seen.options[3].resume, "s1");
   assert.match(seen.prompts[3], /^You are the Fix stage[\s\S]*- Rename it[\s\S]*"triage"/);
   assert.equal(saved().fixSession.wrote, true);
+});
+
+test("what a discussion that was cut was refused is not asked for the next stage", async () => {
+  const { seen, go } = accepted({ reviews: ["d", "One?", "s", "Rename it", "a"], fixes: [FIX, FIX],
+    talks: [{ cut: "time cap", refusals: [NPM] }] });
+  assert.equal(await go(), 0);
+  assert.ok(seen.said.includes("Your message was: One?"));
+  assert.deepEqual([seen.prompts.length, seen.questions.filter((question) => /allow access/.test(question))], [4, []]);
 });
 
 test("a message that the factory did not answer before it stopped is given back", async () => {
