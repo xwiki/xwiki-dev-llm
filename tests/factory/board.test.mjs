@@ -418,7 +418,7 @@ test("the past runs are reviewed when enough of them ended, or when the operator
   const told = [];
   await open({ learn: { every: 2, most: 5, read: limits, check: limits }, told });
   const read = async () => (await fetch(new URL("learned", pages.url))).json();
-  assert.deepEqual(await read(), { every: 2, waiting: ["BLOG-1"], done: [], learning: false });
+  assert.deepEqual(await read(), { every: 2, waiting: ["BLOG-1"], auto: false, done: [], learning: false });
   // One ends, and the board then asks nothing more before it reviews both.
   const answer = async (choice) => {
     const { question } = await first("state", (state) => state.question, "BLOG-2");

@@ -239,7 +239,7 @@ const VERDICTS = { confirmed: "A second session confirmed it", unsure: "A second
  * Draws what the reviews of the past issues found. `explain(title, text)` makes a part of a text. `ask({ own })` has
  * the factory review the issues that wait or its own code, and `correct({ started, number })` correct a finding.
  */
-export function drawLearned(root, { every, own, waiting, learning, correcting, refused, done },
+export function drawLearned(root, { every, own, auto, waiting, learning, correcting, refused, done },
   { el, explain, ask, correct }) {
   const busy = learning || Boolean(correcting);
   // Drawn again while something is under way: what the operator opened stays open.
@@ -250,6 +250,13 @@ export function drawLearned(root, { every, own, waiting, learning, correcting, r
     a.target = "_blank";
     return a;
   };
+  /** Who a finding waits for. */
+  const waitsFor = (started, { number, correctable, correction }) => {
+    if (correcting?.started === started && correcting.number === number) return "Being corrected";
+    if (correction?.dropped) return "Left out";
+    if (correction?.url) return "Pull request opened";
+    return correctable && !correction && auto ? "The factory will correct it" : "Waits for you";
+  };
   /** What became of the correction of a finding, and the button that starts it. */
   const correctionOf = (started, { number, where, correctable, correction }) => {
     const rule = where === "knowledge";
@@ -257,10 +264,12 @@ export function drawLearned(root, { every, own, waiting, learning, correcting, r
       return [el("p", "Claude is working on it. It takes some minutes, and you get a notification at the end.")];
     }
     if (correction?.url) return [el("p", [el("span", rule ? "Proposed: " : "Its correction: "), link(correction.url)])];
-    if (!correctable) return [];
+    if (correction?.dropped) return [el("p", "You did not want this change, or it was done already.")];
     const ready = correction?.ready;
-    const drop = el("button", "I do not want this change");
+    const drop = el("button", ready ? "I do not want this change" : "Do not correct it, or it is done already");
     drop.addEventListener("click", () => correct({ started, number, drop: true }));
+    drop.disabled = busy;
+    if (!correctable) return [el("p", "The factory cannot correct this one by itself."), el("p", drop)];
     const start = el("button", (ready && "Open its pull request") || (correction && "Try again")
       || (rule ? "Propose it for the knowledge base" : "Correct it, and open the pull request"));
     start.disabled = busy;
@@ -271,7 +280,9 @@ export function drawLearned(root, { every, own, waiting, learning, correcting, r
     return [...ready ? explain("The factory prepared this change and proved it",
       ready.texts.body.replace(/^#+ /gm, "").replace(/^\* /gm, "- ").replaceAll("**", "")) : [],
       correction?.stopped && el("p", `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`),
-      start, ready && drop].filter(Boolean);
+      auto && !correction && el("p", "Nothing for you to do: the factory prepares one correction each time an issue "
+        + "ends, the oldest first. You can also ask for this one now."),
+      el("p", [start, " ", drop])].filter(Boolean);
   };
   const button = (label, what) => {
     const node = el("button", label);
@@ -284,7 +295,7 @@ export function drawLearned(root, { every, own, waiting, learning, correcting, r
   const finding = (started, one) => {
     const { kind, title, issues, said, evidence, where, change, proof, check, number } = one;
     const details = el("details", [
-      el("summary", `${KINDS[kind]}: ${title.replaceAll("`", "")}`),
+      el("summary", `${waitsFor(started, one)} · ${KINDS[kind]}: ${title.replaceAll("`", "")}`),
       ...[["Issues", issues.join(", ")], ["What was said", said], ["What shows it", evidence],
         [VERDICTS[check.verdict], check.why], [PLACES[where], check.better || change],
         ["How to prove the change", proof]].flatMap(([name, content]) => explain(name, content)),
