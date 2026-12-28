@@ -6,7 +6,7 @@ What must hold:
 
 - Fix the cause, for every case the earlier stages warn about, and nothing else. Report any other defect in `otherDefects`; do not fix it.
 - Each line of `expected`, in what Triage says, is true with it. Another session checks them one by one.
-- Look for the same mistake elsewhere in the extension, and for what depends on the code you change.
+- Look for the same mistake elsewhere in the extension, and for what depends on the code you change. When others have it too, because of what they share, correct it there if that change is smaller and right for all of them: that is the cause, and a special case for the one of the issue is not.
 - Keep the change as small as a careful committer would. Do not move logic between a wiki page and Java here: if the code is in the wrong place, say so in `design`.
 - Every case your change handles has a permanent test: add those the Reproduce test lacks, in its class when they share its setup, and always there for a test with a browser. A temporary check that you delete proves nothing to a reviewer. The factory runs your new tests without the fix: each must fail there, except one that keeps what already works, which you explain in `guards`, with its method, or its title in JavaScript.
 - Keep every line of the Reproduce test. Correct an existing test only when it expects today's wrong result, in the class of the Reproduce test too, and say why in `changedTests`. The factory then checks again that the Reproduce test fails on the unfixed code. Turn off, weaken or silence no test and no check.
