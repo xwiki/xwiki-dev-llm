@@ -64,6 +64,7 @@ test("a fix needs a full review for its size, its risk, the build or the people 
     "      <artifactId>xwiki-rendering-syntax-xwiki21</artifactId>", "      <version>${project.version}</version>"];
   const forTests = [...module, "      <scope>test</scope>", "    </dependency>"];
   assert.equal(pom([], forTests), "");
+  assert.equal(pom([], [...module, "      <type>pom</type>", "      <scope>test</scope>", "    </dependency>"]), "");
   assert.equal(pom([ratio("0.57")], [ratio("0.91"), ...forTests, ...forTests]), "");
   const commented = ["    <!-- Test dependencies. -->", ...forTests];
   assert.equal(pom([], commented.map((line) => line.replace("project.version", "commons.version"))), "");
