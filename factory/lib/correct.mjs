@@ -224,16 +224,19 @@ async function openCorrection(reviews, outside) {
 /** Whether a correction has a pull request that nobody was seen to merge or close. */
 const isSent = ({ correction }) => Boolean(correction?.url) && !correction.dropped;
 
+/** Whether it is still to read how the pull request of a correction ended: older versions did not keep it. */
+const isToRead = ({ correction }) => Boolean(correction?.url) && correction.corrected === undefined;
+
 /**
  * Marks each correction whose pull request was merged, as corrected, or closed, as left out. What
  * cannot be read now is read later.
  */
 export async function closeEnded(root, outside) {
-  if (!(await readReviews(root)).some(({ findings }) => findings.some(isSent))) return;
+  if (!(await readReviews(root)).some(({ findings }) => findings.some(isToRead))) return;
   await withReviews(root, async () => {
     for (const review of await readReviews(root)) {
       let ended = false;
-      for (const finding of review.findings.filter(isSent)) {
+      for (const finding of review.findings.filter(isToRead)) {
         const { url } = finding.correction;
         if (await outside.isOpen(url).catch(() => true)) continue;
         const merged = await outside.isMerged(url).catch(() => undefined);
@@ -282,7 +285,7 @@ export async function correctFinding({ root, config, started, number, auto, drop
     if (refusal) throw new Error(refusal);
     if (drop) {
       const { ready, stopped, ...kept } = finding.correction ?? {};
-      finding.correction = { ...kept, dropped: true, ...corrected && { corrected } };
+      finding.correction = { ...kept, dropped: true, corrected: Boolean(corrected) };
       await save(root, review);
       return finding.correction;
     }

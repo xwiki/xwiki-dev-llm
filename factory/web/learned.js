@@ -46,6 +46,7 @@ export function drawLearned(root, data, { el, explain, ask, correct }) {
     if (state === "now") return ["It takes some minutes, and you get a notification at the end."];
     if (state === "corrected") return ["It is corrected: nothing is left to do."];
     if (state === "done") {
+      if (correction.corrected === undefined) return ["You left it out, or it was corrected already."];
       return [correction.url ? "Its pull request was closed without a merge." : "You did not want this change."];
     }
     if (state === "opened") return ["It is done once you merge or close it."];
