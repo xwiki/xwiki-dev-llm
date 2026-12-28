@@ -97,7 +97,7 @@ import {
   addedTests, browserTestsBeside, checkNewTests, checkUses, forbidden, functionalContent, newBrowserTests, olderClasses,
   problemWithFix,
   problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
-  checkWithout, renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
+  checkWithout, isFileOf, renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
 } from "./verify.mjs";
 import {
   dependentsOf, hasBrowserTests, inBrowser, isLarge, modulesOf, packagesFor, readModules, runningWith,
@@ -600,19 +600,22 @@ async function fix({ term, record, config }, outside) {
       return undefined;
     }
     const proofTests = chosen ?? reproduced.tests;
-    const isForTests = (one) => testFiles([one]).length > 0 || isFunctional(one.path);
-    let files = chosen ? changes.filter(isForTests) : proofIn(changes);
+    const forChosen = changes.filter(({ path }) => proofTests.some((test) => isFileOf(path, test))
+      || (proofTests.some(inBrowser) && isFunctional(path)));
+    // What fails can be in a file that an older test reads.
+    if (chosen && forChosen.length === 0) forChosen.push(...changes.filter((one) => testFiles([one]).length > 0));
+    let files = chosen ? forChosen : proofIn(changes);
     let tests = await outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
     term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
       : "Fix: checking that the test of the bug still fails without the fix…");
     const beside = browserTestsBeside(files, proofTests);
-    const others = [...addedTests(changes, proofTests), ...olderClasses(chosen ? files : proven)];
+    const others = [...addedTests(changes, proofTests), ...olderClasses(chosen ? changes : proven)];
     const prove = (sentPatch, sentFiles, logName) => proveRed({ term, record, config, folder, url, patch: sentPatch,
       changes: sentFiles, logName, unfixed: true, tests: proofTests, guards, beside, others }, outside);
     let red = await prove(tests, files, `fix-red-${round}.log`);
     // Its class can now need another file of the tests, which cannot always be there without the fix.
     const all = changes.filter((one) => files.includes(one) || testFiles([one]).length > 0);
-    if (red.problem && !red.passed && all.length > files.length) {
+    if (red.problem && (chosen || !red.passed) && all.length > files.length) {
       const allTests = await outside.limitPatch(folder, base, patch, all.map(({ path }) => path));
       const again = await prove(allTests, all, `fix-red-${round}-all.log`);
       // The proof must build by itself: it is used again.
@@ -630,7 +633,12 @@ async function fix({ term, record, config }, outside) {
     }
     moved = false;
     // Kept with its patch, whatever the next checks say.
-    if (chosen) Object.assign(reproduced, { tests: chosen, replaced: true });
+    if (chosen) {
+      Object.assign(reproduced, { tests: chosen, replaced: true });
+      data.stages.reproduce.result.checked.failures = red.failures;
+      // This stage starts from there when it is started again.
+      if (sent.onto) await writeFile(record.path(sent.onto.proof), tests);
+    }
     await writeFile(record.path("reproduce.patch"), tests);
     proven = files;
     return undefined;
@@ -695,11 +703,15 @@ async function fix({ term, record, config }, outside) {
     // Only the operator can prefer another test, and it must prove the bug too.
     const isKept = ({ class: name, method }) =>
       reproduced.tests.some((test) => test.class === name && test.method === method);
-    const chosen = answer.proof?.every(isKept) ? undefined : answer.proof;
+    const { proof: named = [] } = answer;
+    const isSame = named.length === reproduced.tests.length && named.every(isKept);
+    const chosen = named.length === 0 || isSame ? undefined : named;
     const proofTests = chosen ?? reproduced.tests;
     answer.functionalTests = withBrowserTests(answer.functionalTests, proofTests);
-    const notChosen = chosen && (!sent || byFactory || isFeature(data) || onlyTests(data)
-      ? "Leave `proof` empty: only a review of the operator can ask for another test in place of the Reproduce test."
+    const isAsked = sent && (!byFactory || sent.more);
+    const notChosen = chosen && (!isAsked || isFeature(data) || onlyTests(data)
+      ? `Leave \`proof\` empty: ${isAsked ? "it is for the test of a bug, and there is none here. Say so in `replies`."
+        : "only a review of the operator can ask for another test in place of the Reproduce test."}`
       : problemWithFiles({ tests: chosen }, changes.filter(({ path }) => isTest(path) || isFunctional(path))));
     if (notChosen) return { problem: notChosen };
     const problem = problemWithFix({ changes, proof: chosen ? [] : proven, answer, reviewed: Boolean(sent),
@@ -1601,7 +1613,15 @@ async function sumUp({ term, record, config }, outside) {
     { ...outside, mayWork: async () => true });
   // A site that it was refused is not worth a question.
   data.stages.sum.pending = [];
-  if (data.stages.sum.result) delete data.stages.sum.last;
+  const { result: now } = data.stages.sum;
+  if (now) delete data.stages.sum.last;
+  const seen = [data.talk?.looked, data.talk?.byItself]
+    .find((one) => one?.at && !one.cut && one.round === data.review?.round);
+  if (now?.failed && now.answer && seen) {
+    // The text is older than the check: the page then says that Claude looked, and does not offer it again.
+    now.answer = { ...now.answer, checkable: false };
+    data.talk.looked = seen;
+  }
   await record.save();
   return done;
 }
@@ -1622,7 +1642,7 @@ async function checkLeft(all, outside) {
     check: true }, outside);
   if (answered === "later") return "stopped";
   const { talk, review } = data;
-  talk.byItself = answered ? { at: talk.said.length - 1, round: review.round } : {};
+  talk.byItself = answered ? { at: talk.said.length - 1, round: review.round, cut: answered === "cut" } : {};
   const last = answered ? talk.proposed : [];
   if (last.length > 0) {
     term.step("Discussion: something is wrong with the fix, so it goes back…");

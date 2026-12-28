@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { pipe } from "../../factory/lib/sbx.mjs";
 import {
   addedTests, browserTestsBeside, buildDependents, checkNewTests, checkWithout, functionalContent, judgeDependents,
-  judgeFunctional, knownCheck, olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix,
+  isFileOf, judgeFunctional, knownCheck, olderClasses, problemWithBuild, problemWithNewBrowserTests, problemWithFix,
   problemWithNames, raisedRisk, renderingTests, releasedContent, testFiles, verify,
 } from "../../factory/lib/verify.mjs";
 
@@ -525,4 +525,15 @@ test("two builds stopped by a quality check are the same only when all that it s
   assert.deepEqual(one, again);
   assert.notEqual(one.text, other.text);
   assert.equal(await says("", 0) || undefined, undefined);
+});
+
+test("the file of a test is found from its class, nested or not, and in a repository with a single module", () => {
+  const file = "a/src/test/java/x/Other.java";
+  for (const [module, name] of [["a", "x.Other"], ["a", "x.Other$When"], [".", "x.Other"]]) {
+    assert.ok(isFileOf(file, { module, class: name }), name);
+  }
+  assert.ok(isFileOf("p-test-docker/src/test/it/x/PanelIT.java",
+    { module: "p-test-docker", class: "x.AllIT$NestedPanelIT" }));
+  assert.ok(isFileOf("a/b.test.js", { module: "a", class: "a/b.test.js" }));
+  assert.equal(isFileOf("a/src/test/java/x/Useless.java", { module: "a", class: "x.Other" }), false);
 });
