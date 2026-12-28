@@ -126,6 +126,25 @@ describe("the pages in a browser", { skip }, () => {
       { ...REVIEW, write: { choice: "d", take() {} } }), "Discuss");
   });
 
+  test("what nobody checked has its own button, until Claude looked at it", async (t) => {
+    const answer = { effect: "Seen", change: "C", watchOut: [], notChecked: ["In Firefox"] };
+    const sum = { result: { of: "x", answer } };
+    const talk = { said: [] };
+    const { term, click, there, texts } = await open(t, { data: { talk, stages: { ...reviewed().stages, sum } } });
+    const ask = () => term.ask("BLOG-1: review the fix", { ...CHOICES, n: "have Claude check this" },
+      { ...REVIEW, unchecked: ["n"] });
+    const first = ask();
+    await there(".known .unchecked button");
+    assert.deepEqual(await texts(".known .unchecked button"), ["Have Claude check this"]);
+    assert.ok(!(await texts(".decide button")).includes("Have Claude check this"));
+    await click(".known button", "Have Claude check this");
+    assert.equal(await first, "n");
+    talk.unchecked = "x";
+    ask();
+    await there(".known p");
+    assert.match((await texts(".known p"))[0], /see its answer/);
+  });
+
   test("a message that Claude could not answer is given back, to send again", async (t) => {
     let sent;
     const talk = { said: [], unanswered: { text: "Is it simple?", why: "Its time was over." } };

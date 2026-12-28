@@ -13,7 +13,7 @@ import { countTime, finished } from "./record.mjs";
 import { isFeature } from "./feature.mjs";
 import { expectations } from "./expected.mjs";
 import { coverage } from "./reviewer.mjs";
-import { toldOf } from "./sum.mjs";
+import { isLookedAt, toldOf } from "./sum.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, allPicturesOf, shown } from "./show.mjs";
@@ -195,6 +195,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
       expected: expectations(data(), shown(data())?.tried), talk, triageTalk, heard: isHeard(data()),
+      looked: isLookedAt(data()),
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>
@@ -366,13 +367,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
       /**
        * `view` is the step whose content goes with the question, `main` the answer that stands out, `beside` those that
-       * only help to look at the code, `texts` what the operator can edit in `fields`: `apply` gets it as they left it,
-       * before the answer. `about` is the number of the change after the merge that it
-       * decides on. `write.choice` is the answer that comes with a message, which `write.take` gets. Once
+       * only help to look at the code, `unchecked` those about what nobody checked, `texts` what the operator can edit
+       * in `fields`: `apply` gets it as they left it, before the answer. `about` is the number of the change after the
+       * merge that it decides on. `write.choice` is the answer that comes with a message, which `write.take` gets. Once
        * `ready` resolves, there is no need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, beside, texts, fields, files, apply, write, ready, about } = {}) =>
-        wait(title, { choices, view, main, beside, texts, fields, files, write: write?.choice, about },
+      ask: (title, choices, { view, main, beside, unchecked, texts, fields, files, apply, write, ready, about } = {}) =>
+        wait(title, { choices, view, main, beside, unchecked, texts, fields, files, write: write?.choice, about },
           { apply, take: write?.take, ready }),
       tell,
       pause,

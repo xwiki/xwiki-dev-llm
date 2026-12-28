@@ -927,6 +927,19 @@ test("what the operator reads first is corrected once all was checked, and once 
   assert.equal(again.seen.sums, undefined);
 });
 
+test("Claude checks what nobody did when the operator clicks, once for each summary", async () => {
+  const asks = async (talk) => {
+    const { seen } = await looked(["one"], [{}], { sums: [{ notChecked: ["No screen reader.", "Not in Firefox."] }],
+      reviews: ["n", "q"], talks: [talk] });
+    assert.match(seen.talks[0].prompt, /Check now what nobody checked.*:\n\n- No screen reader\.\n- Not in Firefox\./);
+    return seen.choices.includes("n");
+  };
+  assert.equal(await asks({ reply: "Orca reads it.", toApply: [] }), false);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Without an answer, it can be asked again.
+  assert.equal(await asks(new Error("No network")), true);
+});
+
 test("a summary that cannot be made stops nothing: the operator reads what the author wrote", async () => {
   const { seen } = await looked(["one"], [{}], { sums: [new Error("No network")] });
   assert.match(saved().stages.sum.result.failed, /No network/);
