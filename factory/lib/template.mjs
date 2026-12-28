@@ -2,12 +2,12 @@
 // repository adds what its build downloads, and the XWiki that its functional tests run on. No Claude session ever runs
 // in them.
 import { createHash } from "node:crypto";
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { allowAccess, takeRefusals } from "./access.mjs";
 import { knownImages, missingImages, rememberImages } from "./images.mjs";
 import { checkIsolation } from "./isolation.mjs";
-import { withLock } from "./record.mjs";
+import { factoryRoot, withLock } from "./record.mjs";
 import { CHECKOUT, createSandbox, git, imagesFor, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 import { maven, named } from "./maven.mjs";
@@ -55,7 +55,7 @@ export const hasTemplate = async (name, runner) => Boolean(await findTemplate(na
 
 /** How many days the template of a repository serves: each test downloads more and more of what its branch now uses. */
 const MOST_DAYS = 14;
-const daysSince = (date) => (Date.now() - Date.parse(date)) / 86_400_000;
+const daysSince = (date) => (Date.now() - new Date(date)) / 86_400_000;
 
 /** Refuses a download that is not the expected one. */
 export function checkDigest(name, bytes, sha256) {
@@ -301,21 +301,24 @@ async function buildFor(repository, { root, say, checkout, images, large, renews
 
 /** One at a time: a build takes most of a machine's memory. */
 let last = Promise.resolve();
-/** Those that are too old and could not be made again: this process does not try again. */
-const unrenewable = new Set();
+/** The file that tells, by its date, when the template last could not be made again. */
+const failureOf = (template, root = factoryRoot()) => join(root, "renewals", template.replace(":", "-"));
 
 /**
  * Builds the template of `repository`, or the common one without it, unless it is there already or `force` asks for a
  * new one. `say` tells the operator what it does, `checkout` puts the main branch of a repository in a folder, and
  * `images` are the Docker images that the functional tests start from. `large` is for a repository too big to be built
- * whole. The one of a repository is made again after two weeks, and still serves when that fails. Resolves to its name.
+ * whole. The one of a repository is made again after two weeks, and still serves when that fails, for two more.
+ * Resolves to its name.
  */
 export function ensureTemplate(repository, { force = false, find = findTemplate, build = buildFor, ...options }) {
   const next = last.catch(() => {}).then(async () => {
     const template = await templateName(repository);
     const found = await find(template);
-    const days = found && repository && !unrenewable.has(template) ? Math.floor(daysSince(found.created_at)) : 0;
-    const isOld = !force && days >= MOST_DAYS;
+    const days = found && repository ? Math.floor(daysSince(found.created_at)) : 0;
+    const failure = failureOf(template, options.root);
+    const failed = await stat(failure).catch(() => undefined);
+    const isOld = !force && days >= MOST_DAYS && !(failed && daysSince(failed.mtime) < MOST_DAYS);
     if (!force && found && !isOld) return template;
     if (isOld) {
       options.say(`The prepared sandbox of ${repository} is ${days} days old, making it again…`);
@@ -324,10 +327,14 @@ export function ensureTemplate(repository, { force = false, find = findTemplate,
     await withLock(async () => {
       if (!repository || !await find(await templateName())) await buildTools(options);
       if (repository) await build(repository, { ...options, renews: isOld });
-    }, options.root, "template.lock").catch((error) => {
+    }, options.root, "template.lock").catch(async (error) => {
       if (isOld) {
         // Another factory may be making it.
-        if (error.code !== "BUSY") unrenewable.add(template);
+        if (error.code !== "BUSY") {
+          // It is only tried again sooner when that cannot be written.
+          await mkdir(dirname(failure), { recursive: true })
+            .then(() => writeFile(failure, `${error.message}\n`)).catch(() => {});
+        }
         options.say(`It could not be made again, so the old one still serves: ${oneLine(error.message)}`);
         return;
       }
