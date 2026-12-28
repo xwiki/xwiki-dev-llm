@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { waitForAnswers, watchForum } from "../../factory/lib/forum-wait.mjs";
 import { discussPrompt, problemWithProposed } from "../../factory/lib/discuss.mjs";
 import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
 import { sendBack } from "../../factory/lib/review.mjs";
@@ -3169,6 +3170,27 @@ test("an issue whose proposal is posted waits for the forum, and comes back with
   const waitedFor = answers.filter(({ answer }) => /accept|answers/.test(answer)).map(({ waitedMs }) => waitedMs);
   assert.deepEqual(waitedFor.map((ms) => ms < 60_000), [true, true]);
   assert.equal(Object.keys(saved().waiting).length, 0);
+});
+
+test("a wait for the forum ends when Claude could not answer, or when it cannot be saved", async () => {
+  const agreement = { recommended: true, why: "It adds an API.", link: "https://forum.xwiki.org/t/a/7" };
+  const topics = [["ann"], ["ann"], ["ann", "bob"]];
+  const { seen, go } = play({ page: true, topics, answers: ["k", "t", "Why?", "q"],
+    sessions: [{ answer: { ...DONE, agreement } }, new Error("no sandbox")] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.waited, [undefined, "Waiting for the forum", undefined]);
+  assert.ok(seen.said.some((text) => /could not answer/.test(text)));
+  assert.equal(saved().forum.waits, undefined);
+
+  const forum = { id: "7", url: agreement.link, answers: [], read: 0 };
+  waitForAnswers(forum, 7, 0);
+  const record = { data: { forum, stages: { triage: { result: { answer: { agreement } } } } },
+    save: async () => Promise.reject(new Error("The disk is full")) };
+  const outside = { now: () => 0, readTopic: async () => ({ posts: [{ number: 1, author: "ann" }, { number: 2,
+    author: "bob" }] }) };
+  const watch = watchForum(record, { everyMinutes: 0.0001, days: 7 }, outside);
+  await watch.ready;
+  assert.equal(watch.came(), true);
 });
 
 test("a proposal without an answer comes back after some days, or when the operator accepts all the same", async () => {

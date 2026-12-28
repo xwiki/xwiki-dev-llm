@@ -21,7 +21,10 @@ export function waitForAnswers(forum, days, now) {
     until: new Date(now + days * DAY).toISOString() };
 }
 
-/** Claude reads the topic for its next answer, which the operator then reads: nothing waits meanwhile. */
+/**
+ * Claude reads the topic for its next answer, which the operator then reads. Nothing waits meanwhile, nor after it
+ * failed: they must see that. What the function returned is called once it answered.
+ */
 export function readByClaude(forum) {
   delete forum.waits;
   const last = lastOf(forum);
@@ -74,8 +77,9 @@ export function watchForum(record, limits, outside) {
       timer = setTimeout(async () => {
         const changed = await lookAtForum(record.data, limits, outside);
         if (over) return;
-        if (changed) await record.save();
-        if (isWaiting(record.data.forum, outside.now())) return again();
+        // When it cannot be saved, the run finds it out as it goes on.
+        const failed = changed && await record.save().then(() => false, () => true);
+        if (!failed && isWaiting(record.data.forum, outside.now())) return again();
         came = true;
         resolve();
       }, limits.everyMinutes * 60_000);
