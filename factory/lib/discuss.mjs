@@ -12,8 +12,9 @@ import { trackerOf } from "./trackers.mjs";
 const TALK_ANSWER = {
   type: "object",
   properties: { reply: REPLY, toApply: { type: "array", items: brief, maxItems: 10 },
+    proposed: { type: "array", items: brief, maxItems: 10 },
     issues: { type: "array", items: NEW_ISSUE, maxItems: 5 } },
-  required: ["reply", "toApply", "issues"],
+  required: ["reply", "toApply", "proposed", "issues"],
   additionalProperties: false,
 };
 

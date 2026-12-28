@@ -84,6 +84,12 @@ export function steps(data, doing, asked) {
 /** Whether a run ended and its operator did not look at it since. One of an older version does not say when it did. */
 const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen !== true;
 
+/** Whether the last word of the discussion is an answer about the fix as it is now. */
+function isHeard({ talk, review }) {
+  const last = talk?.said.at(-1);
+  return last?.by === "claude" && last.round === review?.round;
+}
+
 /** What the answer that puts a decision off is called, whatever is asked. */
 const LATER = "decide later";
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
@@ -188,7 +194,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
       angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
-      expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
+      expected: expectations(data(), shown(data())?.tried), talk, triageTalk, heard: isHeard(data()),
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
       after: after && { ...after, branches: after.branches.map((branch) =>

@@ -662,9 +662,20 @@ await loadTrackers();
     })];
   }
 
+  /** Says first that Claude answered about this fix: the discussion is at the end of a long page. */
+  function heard() {
+    if (!state.heard || !state.question) return undefined;
+    const { said, proposed = [] } = state.talk;
+    const read = el("button", "Read the answer");
+    read.addEventListener("click", () => [...document.querySelectorAll(".turn")].at(-1)?.scrollIntoView());
+    return el("div", [el("b", "Claude answered your last message"), el("p", firstLine(said.at(-1).text)),
+      ...proposed.length > 0 ? [el("p", "It proposes to change this:"), list(proposed)] : [],
+      el("div", [read], "actions")], "known");
+  }
+
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
-    const { said = [], toApply = [], issues = [], created = [], unanswered } = talkOf(step);
+    const { said = [], toApply = [], proposed = [], issues = [], created = [], unanswered } = talkOf(step);
     const [title, hint] = TALKS[step];
     const open = Boolean(state.question?.write) && state.question.view === step;
     if (!open && said.length === 0) return [];
@@ -689,6 +700,8 @@ await loadTrackers();
       answering(step) && el("p", "Claude is answering. It takes a minute or two, or up to 20 when it tries something "
         + "in an XWiki…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
+      ...proposed.length > 0 ? [el("p", "Claude proposes, and “Do what Claude proposes” below asks for it:"),
+        list(proposed)] : [],
       ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
         ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
       ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {
@@ -825,7 +838,7 @@ await loadTrackers();
       const asSeen = state.shown?.views?.length > 0 && state.expected.length > 0
         && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
       return answer && [
-        el("h2", once ? `Merge this ${thing()} once its checks pass?`
+        heard(), el("h2", once ? `Merge this ${thing()} once its checks pass?`
           : `Is this ${thing()} right?`),
         el("p", answer.effect, "lead"), !asSeen && expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]

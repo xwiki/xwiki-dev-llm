@@ -2141,6 +2141,21 @@ test("the operator discusses the fix with its session, then has it do what they 
   assert.ok(Math.abs(costUsd - 3.2) < 0.001, String(costUsd));
 });
 
+test("one answer has the fix do what Claude proposes in the discussion, along with what they agreed on", async () => {
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }],
+    reviews: ["d", "It is too complex, and rename it", () => {
+      choices = seen.choices;
+      return "y";
+    }, "a"],
+    talks: [{ reply: "One line is enough", toApply: ["Rename `#a` to `#_a`"],
+      proposed: ["Keep only the `ul` rule"] }] });
+  let choices;
+  assert.equal(await go(), 0);
+  assert.ok(choices.includes("y"));
+  assert.match(seen.options.at(-1).prompt, /- Rename `#a` to `#_a`\n- Keep only the `ul` rule/);
+  assert.deepEqual([saved().talk.toApply, saved().talk.proposed], [[], []]);
+});
+
 const PROPOSED = { type: "Improvement", title: "Skip empty months", description: "h2. Problem", affects: ["2.0"],
   components: [] };
 
