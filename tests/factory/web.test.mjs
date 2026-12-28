@@ -562,8 +562,9 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual((await texts("#learned .counts button")).map((text) => text.replace(/\s+/g, " ")),
       ["1 Waits for you", "1 Pull request opened", "1 The factory will correct it", "1 Done or left out"]);
     assert.match((await texts("#state-you .card"))[0], /Bug 2[^]*stopped: no proof[^]*Try again[^]*Leave it out/);
-    await click("#state-opened button", "merged or closed");
-    await until(() => !document.querySelector("#state-opened button").disabled);
-    assert.deepEqual(asked, [{ started: STARTED, number: 4, drop: true }]);
+    assert.match((await texts("#state-opened .card"))[0], /Bug 4[^]*done once you merge or close it/);
+    await click("#state-you button", "Leave it out");
+    await until(() => !document.querySelector("#state-you button").disabled);
+    assert.deepEqual(asked, [{ started: STARTED, number: 2, drop: true }]);
   });
 });

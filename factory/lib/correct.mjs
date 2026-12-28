@@ -209,11 +209,35 @@ export const whyNot = ({ where, stage, check, correction } = {}) => {
 
 /** The pull request of a correction that is still open; undefined when there is none. */
 async function openCorrection(reviews, outside) {
-  for (const { correction } of reviews.flatMap(({ findings }) => findings)) {
-    if (correction?.url && await outside.isOpen(correction.url)) return correction.url;
+  for (const { correction } of reviews.flatMap(({ findings }) => findings.filter(isSent))) {
+    if (await outside.isOpen(correction.url)) return correction.url;
   }
   return undefined;
 }
+
+/** Whether a correction has a pull request that nobody was seen to merge or close. */
+const isSent = ({ correction }) => Boolean(correction?.url) && !correction.dropped;
+
+/** Marks as done each correction whose pull request was merged or closed. What cannot be read now is read later. */
+export async function closeEnded(root, outside) {
+  if (!(await readReviews(root)).some(({ findings }) => findings.some(isSent))) return;
+  await withReviews(root, async () => {
+    for (const review of await readReviews(root)) {
+      let ended = false;
+      for (const finding of review.findings.filter(isSent)) {
+        if (await outside.isOpen(finding.correction.url).catch(() => true)) continue;
+        finding.correction.dropped = true;
+        ended = true;
+      }
+      if (ended) await save(root, review);
+    }
+  }).catch((error) => {
+    if (error.code !== "BUSY") throw error;
+  });
+}
+
+const save = (root, review) => writeFile(join(root, "reviews", review.started.replace(/[:.]/g, "-"), "review.json"),
+  `${JSON.stringify(review, null, 2)}\n`);
 
 /**
  * The next finding to correct without being asked, the oldest first, as `{ started, number }`; undefined when there is
@@ -247,8 +271,7 @@ export async function correctFinding({ root, config, started, number, auto, drop
     if (drop) {
       const { ready, stopped, ...kept } = finding.correction ?? {};
       finding.correction = { ...kept, dropped: true };
-      await writeFile(join(root, "reviews", started.replace(/[:.]/g, "-"), "review.json"),
-        `${JSON.stringify(review, null, 2)}\n`);
+      await save(root, review);
       return finding.correction;
     }
     const open = !auto && await openCorrection(reviews, outside);
@@ -263,7 +286,7 @@ export async function correctFinding({ root, config, started, number, auto, drop
     await mkdir(folder, { recursive: true });
     const keep = async () => {
       finding.correction = correction;
-      await writeFile(join(folder, "..", "review.json"), `${JSON.stringify(review, null, 2)}\n`);
+      await save(root, review);
       return correction;
     };
     try {
