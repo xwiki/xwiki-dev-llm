@@ -37,6 +37,7 @@
     "budgetUsd": 25,
     "activeMinutes": 180
   },
+  "oneSession": false,
   "maxUnderWay": 5,
   "intake": {
     "everyMinutes": 60,
@@ -126,6 +127,12 @@
       "budgetUsd": 3,
       "minutes": 20,
       "attempts": 2
+    },
+    "solve": {
+      "model": "opus",
+      "budgetUsd": 12,
+      "minutes": 150,
+      "attempts": 5
     },
     "reproduce": {
       "model": "opus",

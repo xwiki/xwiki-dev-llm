@@ -42,7 +42,9 @@ async function again(finding, answers, data = {}) {
   const run = join(root, "runs", "BLOG-1");
   const rules = join(root, "rules");
   for (const folder of [join(run, "checkout"), rules]) mkdirSync(folder, { recursive: true });
-  for (const name of ["triage", "fix", "writing"]) writeFileSync(join(rules, `${name}.md`), `Changed ${name}\n`);
+  for (const name of ["triage", "triage-answer", "fix", "writing"]) {
+    writeFileSync(join(rules, `${name}.md`), `Changed ${name}\n`);
+  }
   writeFileSync(join(run, "issue.json"), JSON.stringify({ key: "BLOG-1", title: "As it was" }));
   writeFileSync(join(run, "reproduce.patch"), "the test");
   writeFileSync(join(run, "run.json"), JSON.stringify({ key: "BLOG-1", started: "2026-12-24T16:00:00Z",
@@ -85,7 +87,7 @@ test("a stage is asked again with the changed rules, and judged without being to
   const { result, asked: [stage, judge], costs, hidden, said, patches } = await again(FINDING,
     [{ answer: { cause: "D" } }, { answer: { again: "no", why: "It says nothing of it" } }]);
   assert.deepEqual(result, { again: "no", why: "It says nothing of it" });
-  assert.match(stage.prompt, /^Changed triage\nChanged writing\n[^]*"title": "As it was"[^]*"versions"/);
+  assert.match(stage.prompt, /^Changed triage\nChanged triage-answer\nChanged writing\n[^]*"As it was"[^]*"versions"/);
   assert.match(stage.prompt, /as it was on 2026-12-24T16:00:00Z/);
   // The judge has a session of its own.
   assert.equal(judge.resume, undefined);

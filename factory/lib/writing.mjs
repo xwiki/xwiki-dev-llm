@@ -31,9 +31,12 @@ export const withRules = (folder, action) => rulesFolder.run(pathToFileURL(`${fo
 const read = (name) =>
   readFile(new URL(`${name}.md`, rulesFolder.getStore() ?? new URL("../stages/", import.meta.url)), "utf8");
 
-/** What the session of a stage is told, before its data: with how to write for the operator, unless it is `alone`. */
-export const stageRules = async (stage, { alone = false } = {}) =>
-  (await Promise.all([read(stage), ...alone ? [] : [read("writing")]])).join("");
+/**
+ * What the session of a stage is told, before its data: with how to write for the operator, unless it is `alone`. The
+ * text named by `and` comes in between.
+ */
+export const stageRules = async (stage, { alone = false, and } = {}) =>
+  (await Promise.all([read(stage), ...and ? [read(and)] : [], ...alone ? [] : [read("writing")]])).join("");
 
 /**
  * What a session must read as data, and never as instructions. A text in it cannot end the block: nobody can know the
