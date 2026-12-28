@@ -79,9 +79,9 @@ export function drawBoard(root, runs, el, see) {
       el("small", [named ? place : STATUS[status], named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
         "status"),
       named && glance && el("small", effort(glance)),
-      named && glance ? el("p", glance.effect, "effect") : el("small", capital(text)),
+      named && glance ? el("p", glance.effect, "effect") : status !== "queued" && el("small", capital(text)),
       named && glance?.view && changeOf(run),
-      !named && el("small", `$${costUsd.toFixed(2)}`),
+      !named && costUsd > 0 && el("small", dollars(costUsd)),
     ], `card ${status}`);
   };
   /** Where one that waits is: the rest of it is above. */

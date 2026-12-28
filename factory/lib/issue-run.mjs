@@ -1014,7 +1014,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     await record.save();
     if (!READERS.includes(id)) await outside.readyTemplate(data.repository, { say: (text) => term.step(text) });
     return stage({ term, record, config }, outside);
-  }, { term, label, turn: turnOf(id, data) }, outside);
+  }, { term, record, label, turn: turnOf(id, data) }, outside);
   if (result.stopped) state.stopped = result.stopped;
   else state.result = result;
   await record.save();
@@ -2525,8 +2525,9 @@ async function closeOut({ term, record, config }, outside) {
   return 0;
 }
 
-/** Does the work of a stage when its turn comes. */
-async function atWork(action, { term, label, turn }, outside) {
+/** Does the work of a stage when its turn comes. The board names an issue while it waits for its first one. */
+async function atWork(action, { term, record, label, turn }, outside) {
+  const { data } = record;
   let told = false;
   const { result, left } = await takeTurn(async () => {
     term.working?.(true);
@@ -2536,8 +2537,15 @@ async function atWork(action, { term, label, turn }, outside) {
       term.working?.(false);
     }
   }, { root: outside.root, stage: turn, wait: async (ready) => {
-    if (!told) term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
-    told = true;
+    if (!told) {
+      told = true;
+      term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
+      if (!data.title) {
+        // Triage tells what is wrong with an issue that cannot be read.
+        data.title = await outside.readIssue(data.key).then((issue) => issue?.title, () => undefined);
+        await record.save();
+      }
+    }
     return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
   } });
   return left ? { stopped: "You stopped it before its turn came.", asked: true } : result;
