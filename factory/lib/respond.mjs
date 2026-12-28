@@ -215,7 +215,8 @@ export async function askItems({ term, key, items, tooMany, after }) {
     const choice = await term.ask(`${key}: ${title}`, {
       // The first one is what Claude proposes.
       ...g ? { ...g, ...others, ...leave } : { ...leave, ...others }, q: "decide later" }, { view: "respond",
-      what: { g: "Only that. You review a correction, and can edit each reply, before it goes out.",
+      what: { g: "A corrected comment gets a reply that says so. You review the correction, and can edit each reply, "
+        + "before anything goes out.",
         f: "Claude also corrects what it would not change. You review the correction before it goes out.",
         s: "You write what you want, and Claude corrects the fix that way.", ...ON_LEAVING } });
     if (choice === "g") return { items };
