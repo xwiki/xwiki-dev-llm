@@ -14,6 +14,9 @@ test("the template downloads what XWiki did not find when it installed the exten
     ["org.apache.httpcomponents:httpasyncclient:4.1.4:pom", "org.apache.httpcomponents:httpcore-nio:4.4.10:jar"]);
   assert.deepEqual(missingArtifacts("", "Could not find artifact a.b:c:jar:tests:1.0 in maven-local"),
     ["a.b:c:1.0:jar:tests"]);
+  const never = "Cannot access xwiki (https://nexus-snapshots.xwiki.org/repository/public-proxy) in offline mode and "
+    + "the artifact org.webjars:requirejs:jar:2.3.8 has not been downloaded from it before.";
+  assert.deepEqual(missingArtifacts(`${never}\n${never}`), ["org.webjars:requirejs:2.3.8:jar"]);
   assert.deepEqual(missingArtifacts(""), []);
 });
 
