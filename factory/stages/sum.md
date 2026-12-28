@@ -4,10 +4,11 @@ The issue, what was `written`, and all that was found since are between the two 
 
 Check each sentence of `written` against the code, the tests and what was `tried`. The usual faults:
 
-- **It is wider than what was seen.** "The scripts of an exported page run" when some still do not. Say which ones do, or which do not.
+- **It is wider than what was seen.** "The scripts of an exported page run" when some still do not. Say which ones do, or which do not. A sentence that one of `olderProblems` contradicts is too wide as well.
 - **A part of what the issue asks for or names is still wrong,** or was never looked at. Take each thing that the issue names, one by one.
 - **The people of the issue wait for an answer:** a question of the reporter or of a committer in the comments, a choice between two designs, a proposal on the forum. Say who asks what. What was agreed since is no warning: say it was agreed, or nothing.
 - **The same fault stays elsewhere,** and users would meet it. Name the most used one, not a list.
+- **It starts to apply to what wikis already have,** at the upgrade and with no edit, such as a setting that was ignored. Say in one item of `watchOut` what the owners of that content should check, for all the ways in which it can now apply and not only the one that was tried.
 - **The author answered instead of correcting.** `answeredByAuthor` is what they say of what a tester saw wrong. Look in the code whether it is so. When it is not, or when users are worse off than before all the same, say it in `watchOut`.
 - **Nobody checked what the change is about:** a real screen reader for an accessibility bug, the browser that the issue names, the old data that a migration reads.
 
