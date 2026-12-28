@@ -485,6 +485,25 @@ await loadTrackers();
       others.length > 0 && el("p", `The change cannot affect: ${others.join(", ")}.`));
   }
 
+  /** The ways to use what changed that testers forget, and what was seen in each. */
+  function angles() {
+    if (state.angles.length === 0) return false;
+    const by = (wanted) => state.angles.filter(({ how }) => how === wanted);
+    const [done, left, free] = ["ran", "notChecked", "notConcerned"].map(by);
+    const names = (all) => all.map(({ name }) => name).join(", ");
+    const rows = (all, how) => all.map(({ name, why }) => {
+      const title = el("th", name);
+      title.scope = "row";
+      return el("tr", [title, el("td", how, how === "Not tried" ? "wrong" : ""), el("td", why)]);
+    });
+    const table = el("div", [el("table", [...rows(left, "Not tried"), ...rows(done, "Tried"),
+      ...rows(free, "No difference")])], "picture");
+    const tried = done.length > 0 && `with ${names(done)}`;
+    if (left.length > 0) return folded(`Not tried with ${names(left)}${tried ? `, but ${tried}` : ""}`, table);
+    return tried ? folded(`✓ Tried ${tried}`, table)
+      : calm(folded(`Not tried with ${names(free)}: it makes no difference`, table));
+  }
+
   /** The mistakes that the reviewer made on purpose in the new code, to see whether a test sees them. */
   function mistakes() {
     const all = state.mistakes;
@@ -534,7 +553,7 @@ await loadTrackers();
     nothing && !seen() && !all && calm(folded("No screenshot", el("p", nothing))),
     all && folded(summary, nothing && !seen() && el("p", `No screenshot. ${nothing}`), ...all),
     ...fix, test?.failed && folded("Not tried in XWiki", el("p", test.failed)),
-    mistakes(), otherUses(), covered(), ...open,
+    angles(), mistakes(), otherUses(), covered(), ...open,
     closed.length > 0 && folded(`✓ ${count(closed.length, "remark")} of the reviewer answered`, ...closed),
     ].filter(Boolean);
     // What is all right first, then what is to decide, then what is only good to know.
@@ -802,7 +821,8 @@ await loadTrackers();
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)], ...cases(),
         answer.watchOut.length > 0 && el("div", [el("b", title), list(answer.watchOut)], tone),
         answer.notChecked.length > 0 && el("div", [el("b", "Nobody checked"), list(answer.notChecked)], "known"),
-        ...evidence(checked, asSeen), ...sites(),
+        ...evidence(checked, asSeen),
+        answer.ifWrong && el("p", [el("b", "If it turns out wrong: "), ...inCode([[answer.ifWrong]])]), ...sites(),
         ...part("The change", el("p", answer.change), answer.alike && el("p", answer.alike), toRead,
           diff("fix.patch", toRead),
           el("div", [], "actions beside")),

@@ -7,6 +7,10 @@ import { NEEDS_ACCESS, object } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
+/** The ways to use a page that a tester forgets, each of which breaks by itself. */
+const ANGLES = { rights: "few rights", language: "another language", narrow: "a narrow screen",
+  accessibility: "the keyboard and WCAG", subwiki: "a subwiki", older: "older content" };
+
 export const TRY_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   problem: brief,
@@ -19,6 +23,8 @@ export const TRY_ANSWER = object({
     cause: { type: "string", enum: ["fix", "before"] }, title: { type: "string", maxLength: 120 },
     what: brief, steps: { type: "string", maxLength: 800 },
     picture: { type: "string", pattern: "^(tried-[a-z0-9-]{1,30}\\.png)?$" } }) },
+  angles: object(Object.fromEntries(Object.keys(ANGLES).map((angle) =>
+    [angle, object({ how: { type: "string", enum: ["ran", "notConcerned", "notChecked"] }, why: brief })]))),
   notTried: { type: "array", maxItems: 5, items: brief },
   needsAccess: NEEDS_ACCESS,
 });
@@ -47,6 +53,8 @@ export function problemWithTry(answer, pictures, expected = []) {
   if (answer.checks.length + expected.length === 0) return "`checks` does not say what you tried.";
   const unsaid = problemWithFound(expected, answer.expected);
   if (unsaid) return unsaid;
+  const silent = Object.entries(answer.angles ?? {}).filter(([, { why }]) => !why.trim()).map(([angle]) => angle);
+  if (silent.length > 0) return `\`angles\` does not say what you saw, or why not, for: ${silent.join(", ")}.`;
   const same = answer.checks.find(({ change, before, after }) => change !== "none"
     && (!before.trim() || !after.trim() || before.trim() === after.trim()));
   if (same) return `\`before\` and \`after\` do not say what changes in this: ${oneLine(same.what)}`;
@@ -70,6 +78,10 @@ export function describeCheck({ what, before, after, change }) {
   const now = [what.replace(/[.:]?$/, ":"), after].join(" ").trim();
   return change === "none" ? now : `${now} Without the fix: ${before}`;
 }
+
+/** From what other angles the fix was `tried`: `{ name, how, why }`; none when an older version of the factory did. */
+export const anglesOf = (tried) => Object.entries(tried?.angles ?? {})
+  .map(([angle, found]) => ({ name: ANGLES[angle], ...found }));
 
 /** What changes for users that the issue does not ask for, from what was `tried`. */
 export const notAsked = (tried) => tried?.checks?.filter(({ change }) => change === "other") ?? [];

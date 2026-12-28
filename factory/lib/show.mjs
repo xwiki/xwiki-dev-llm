@@ -32,7 +32,10 @@ const PORTS = { before: 8080, after: 8081 };
 
 /** Where the two XWikis are, for a session. */
 export const describeSites = (version) => `The two XWikis, in version ${version}:\n\n${Object.entries(PORTS)
-  .map(([state, port]) => `- \`${state}\`: http://localhost:${port}/xwiki/`).join("\n")}`;
+  .map(([state, port]) => `- \`${state}\`: http://localhost:${port}/xwiki/`).join("\n")}
+
+They have English only. To see another language, set \`multilingual\` to 1 and \`languages\` to \`en,fr\` in the \
+object of \`XWiki.XWikiPreferences\` in both, then add \`?language=fr\` to an address.`;
 
 /**
  * What the session is asked, from the issue and what the Fix stage said. `told` is what an earlier session saw wrong,

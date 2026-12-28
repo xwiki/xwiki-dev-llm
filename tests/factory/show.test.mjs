@@ -57,6 +57,9 @@ test("what the tester answers can be shown", () => {
     after: now }], wrong: [] }, {});
   assert.deepEqual([differs("Whole."), differs("Cut.")?.slice(-9), differs("")?.slice(-9)],
     [undefined, "The page.", "The page."]);
+  assert.match(problemWithTry({ checks: [{ ...checks[0], result: "right" }], wrong: [],
+    angles: { rights: { how: "ran", why: "The same." }, narrow: { how: "notChecked", why: " " } } }, {}),
+  /does not say what you saw, or why not, for: narrow\./);
   const told = (found, more) => problemWithTry({ checks: [{ ...checks[0], result: "right" }], wrong: [], ...more,
     expected: found }, {}, ["It is kept."]);
   const found = { holds: false, how: "ran", why: "Gone." };

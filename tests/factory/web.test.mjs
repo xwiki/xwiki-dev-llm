@@ -262,6 +262,31 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(listed.filter((text) => /Mistake/.test(text)), ["Not seen: Mistake 2", "✓ Seen: Mistake 1"]);
   });
 
+  test("from what angles a fix was tried is told, those that were left out first", async (t) => {
+    const { term, record, there, texts, redrawn, unfold } = await open(t);
+    const tried = (subwiki, rights = "ran") => {
+      Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
+        try: { result: { of: "1", answer: { wrong: [], notTried: [], checks: [{ what: "a", result: "right" }],
+          angles: { rights: { how: rights, why: "A guest sees it." }, narrow: { how: rights, why: "Nothing is cut." },
+            subwiki: { how: subwiki, why: "It takes long." },
+            older: { how: "notConcerned", why: "No data." } } } } } });
+      return record.save();
+    };
+    await tried("notConcerned");
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".chips");
+    assert.ok((await texts(".chips > .good > summary")).includes("✓ Tried with few rights, a narrow screen"));
+    await redrawn(".chips", () => tried("notChecked"));
+    assert.ok((await texts(".chips > details:not(.good) > summary"))
+      .includes("Not tried with a subwiki, but with few rights, a narrow screen"));
+    await unfold();
+    assert.ok((await texts(".chips td")).includes("It takes long."));
+    assert.ok((await texts(".chips td")).includes("No data."));
+    await redrawn(".chips", () => tried("notConcerned", "notConcerned"));
+    assert.ok((await texts(".chips > .plain > summary"))
+      .includes("Not tried with few rights, a narrow screen, a subwiki, older content: it makes no difference"));
+  });
+
   test("what changes for users is shown case by case, what nobody asked for first", async (t) => {
     const { term, record, there, texts } = await open(t);
     const check = (what, change, before, after) => ({ what, change, before, after, result: "right" });
@@ -285,12 +310,14 @@ describe("the pages in a browser", { skip }, () => {
   test("what was corrected is read first, and what nobody checked is told", async (t) => {
     const { record, term, there, texts } = await open(t);
     record.data.stages.sum = { result: { answer: { effect: "The button is gone, but not in the print view.",
-      change: "C", alike: "XWIKI-1 did the same.", watchOut: ["The reporter waits for an answer."],
+      change: "C", alike: "XWIKI-1 did the same.", ifWrong: "Only the export is hit. A revert is enough.",
+      watchOut: ["The reporter waits for an answer."],
       notChecked: ["No screen reader was used."], corrected: [] } } };
     term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
     await there(".decide button");
     assert.deepEqual(await texts(".lead"), ["The button is gone, but not in the print view."]);
     assert.deepEqual(await texts(".known li"), ["The reporter waits for an answer.", "No screen reader was used."]);
+    assert.ok((await texts("p")).includes("If it turns out wrong: Only the export is hit. A revert is enough."));
   });
 
   test("once nothing is asked, the page leads to what else waits, the quickest first", async (t) => {

@@ -19,7 +19,7 @@ import { run } from "./sbx.mjs";
 import { PICTURE, allPicturesOf, shown } from "./show.mjs";
 import { notify, oneLine, plain } from "./terminal.mjs";
 import { openProjects } from "./trackers.mjs";
-import { picturesTried } from "./try.mjs";
+import { anglesOf, picturesTried } from "./try.mjs";
 import { refusalFromAnswer } from "./triage.mjs";
 
 const WEB = new URL("../web/", import.meta.url);
@@ -186,7 +186,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
-      mistakes: reviewer?.mistakes ?? [],
+      angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
       expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,

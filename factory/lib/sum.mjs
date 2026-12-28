@@ -8,7 +8,8 @@ import { asData, stageRules } from "./writing.mjs";
 const line = upTo(240);
 
 export const SUM_ANSWER = object({
-  effect: upTo(400), change: upTo(300), alike: upTo(400), watchOut: list(line, 3), notChecked: list(line, 3),
+  effect: upTo(400), change: upTo(300), alike: upTo(400), ifWrong: upTo(300),
+  watchOut: list(line, 3), notChecked: list(line, 3),
   corrected: list(object({ said: line, why: line }), 6),
 });
 
@@ -26,7 +27,7 @@ export function sumFacts({ stages, reviewer = {}, review }, { issue, checks }) {
       ({ text, reviewer: reviewer.expected?.[i], tester: tried?.expected?.[i] })),
     reviewer: { covered: reviewer.covered, uses: reviewer.uses },
     pictures: views.map(({ title, look, foundBefore, foundAfter }) => ({ title, look, foundBefore, foundAfter })),
-    tried: tried?.checks && { checks: tried.checks, notTried: tried.notTried },
+    tried: tried?.checks && { checks: tried.checks, angles: tried.angles, notTried: tried.notTried },
     olderProblems: [...old, ...titles(reviewer.findings?.filter(({ severity }) => severity === "existing") ?? []),
       ...titles(tried?.wrong?.filter(({ cause }) => cause === "before") ?? [])],
   };
@@ -42,6 +43,6 @@ export const problemWithSum = ({ effect, change }) =>
 /** What is told of the fix of a run: what its author wrote, as corrected since. */
 export function toldOf({ stages }) {
   const { answer } = stages.fix.result;
-  const { effect, change, alike, watchOut, notChecked = [] } = stages.sum?.result?.answer ?? answer;
-  return { ...answer, effect, change, alike, watchOut, notChecked };
+  const { effect, change, alike, ifWrong, watchOut, notChecked = [] } = stages.sum?.result?.answer ?? answer;
+  return { ...answer, effect, change, alike, ifWrong, watchOut, notChecked };
 }

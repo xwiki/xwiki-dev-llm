@@ -82,6 +82,8 @@ const VIEW = { title: "The home page", look: "The button is gone.", before: "bef
   foundBefore: "A button", foundAfter: "None" };
 const SHOWN = "The button is gone. ![before](shots/before.png) ![after](shots/after.png)";
 const TRIED = { outcome: "done", problem: "", needsAccess: [], wrong: [], notTried: [],
+  angles: Object.fromEntries(["rights", "language", "narrow", "accessibility", "subwiki", "older"].map((angle) =>
+    [angle, { how: "ran", why: "All right." }])),
   expected: [{ holds: true, how: "ran", why: "They are there." }],
   checks: [{ what: "The home page", before: "A button.", after: "No button.", change: "asked", result: "right" }] };
 const VIEWED = { outcome: "done", problem: "", wrong: [], needsAccess: [], views: [VIEW] };
