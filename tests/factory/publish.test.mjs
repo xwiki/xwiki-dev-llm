@@ -200,7 +200,7 @@ async function publishFromPage(replies) {
       await apply({ commit: texts.commit, body: texts.body, ...values });
       return choice;
     } };
-  const record = { data: { key: "BLOG-1", publish: {} }, path, save: async () => {} };
+  const record = { data: { key: "BLOG-1", publish: {}, stages: { fix: { result: {} } } }, path, save: async () => {} };
   const result = await askPublish({ term, record, repository: "x/y" }, {
     makeCommit: async ({ message }) => message, checkBase: async () => ({ base: "master", problem: "" }),
     sendPullRequest: async ({ commit, title, bodyFile }) => {

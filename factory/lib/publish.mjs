@@ -294,6 +294,9 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   }
   publish.commits = [...publish.commits ?? [], publish.commit];
   publish.sent = publish.fix;
+  // What follows the merge is about this one, whatever becomes of its corrections.
+  const { fix: { result }, sum } = record.data.stages;
+  publish.about = structuredClone({ fix: result, sum });
   // Kept with the address of the pull request: a run stopped here does the rest when it starts again.
   if (!previous) publish.left = { pictures: [...pictures], link: !tracker.linksPullRequests };
   await record.save();

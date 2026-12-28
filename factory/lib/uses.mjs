@@ -7,7 +7,7 @@ import { brief } from "./writing.mjs";
 export const USES = list(object({ who: brief, test: object({ module: text, select: text }),
   how: { type: "string", enum: ["ran", "read", "notChecked"] }, why: brief }), 6);
 
-const idOf = ({ module, select }) => `${module} ${select}`;
+export const idOf = ({ module, select }) => `${module} ${select}`;
 const named = (uses) => uses.map(({ test }) => test).filter(({ select }) => select);
 
 /** Why the tests that the reviewer names cannot run; undefined when they can. `exist` says it of their names. */
