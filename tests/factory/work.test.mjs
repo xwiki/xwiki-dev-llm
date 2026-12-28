@@ -8,6 +8,7 @@ import { postReply, readTopic } from "../../factory/lib/forum.mjs";
 import {
   endWork, goOnWithWork, isClaudesTurn, postFromWork, problemWithTexts, readWorks, sayInWork,
 } from "../../factory/lib/work.mjs";
+import { publicOf } from "../../factory/lib/issue-run.mjs";
 import { startsOf } from "../../factory/web/work.js";
 
 const NOW = Date.parse("2026-12-28T10:00:00Z");
@@ -38,12 +39,20 @@ function world(answers, { entries = [pull(), topic()] } = {}) {
       if (found instanceof Error || !found) throw new Error(`Not everyone can read ${id}`);
       return found;
     },
+    checkoutPrivate: async (about, folder) => {
+      seen.repositories.push(about);
+      mkdirSync(folder);
+      return { url: "url", from: "f00" };
+    },
     checkout: async (repository, folder) => {
       seen.repositories.push(repository);
       mkdirSync(folder);
       return "url";
     },
-    prepare: async () => {}, removeSandbox: async () => {},
+    prepare: async (name, { web }) => {
+      seen.web = web;
+    },
+    removeSandbox: async () => {},
     saveSession: async () => Buffer.from("archive"),
     restoreSession: async () => {
       seen.restored += 1;
@@ -204,11 +213,75 @@ test("a comment goes on a line that GitHub shows, even when the code looks like 
   assert.deepEqual(linesOf(diff), { "A.java": [1, 2, 3, 10] });
 });
 
-test("a private repository, and an issue or a topic that is restricted, are refused", async () => {
-  const about = { base: { repo: { private: true }, ref: "master" }, head: { sha: "abc" }, state: "open" };
-  const runner = async (_, args) => ({ code: 0, stderr: "",
-    stdout: Buffer.from(JSON.stringify(/pulls\/3$/.test(args[1]) ? about : [])) });
-  await assert.rejects(readEntry(PULL, { runner }), /x\/y is private/);
+test("a private pull request has no web, and its texts only go where it is", async () => {
+  const open = topic();
+  const outside = world([answer([text({ on: TOPIC })]), answer([text({ security: true })]), answer()],
+    { entries: [pull({ private: true, base: "master" }), open] });
+  await say("Review it");
+  await goOn(outside);
+  const [first, again] = outside.seen.asked;
+  assert.equal(outside.seen.web, false);
+  assert.deepEqual([first, again].map(({ tools }) => tools.includes("WebSearch")), [false, false]);
+  assert.deepEqual(outside.seen.repositories, [{ repository: "x/y", number: 3, base: "master" }]);
+  assert.match(first.prompt, /git diff f00 HEAD/);
+  assert.match(again.prompt, /Anyone can read it/);
+  await postFromWork(root, { id: PULL, texts: [{ number: 1, text: "T" }] }, outside);
+  assert.deepEqual(outside.seen.posted, [["review", "T"]]);
+  // What the session knows does not become public with the repository.
+  outside.readEntry = async (id) => id === PULL ? pull() : open;
+  await say("And now?");
+  assert.match((await goOn(outside)).stopped, /no longer private/);
+  assert.equal(outside.seen.asked.length, 2);
+});
+
+test("a session on what anyone can read has the web", async () => {
+  const outside = world([answer()]);
+  await say("Review it");
+  await goOn(outside);
+  assert.equal(outside.seen.web, true);
+  assert.ok(outside.seen.asked[0].tools.includes("WebSearch"));
+});
+
+test("the private fork of an advisory is read, and gets reviews only", async () => {
+  // GitHub says so there, and the truth in what it says of the repository.
+  const about = { base: { repo: { private: false }, ref: "master" }, head: { sha: "abc" }, state: "open" };
+  const said = { id: 7, user: { login: "ann", type: "User" }, body: "Which one?\nA or B", html_url: "https://x/7" };
+  const report = { id: 8, user: { login: "scan", type: "Bot" }, body: "No alert", html_url: "https://x/8" };
+  let refusal = "HTTP 404";
+  const sent = [];
+  const runner = async (_, args, { input } = {}) => {
+    const given = (value) => ({ code: 0, stderr: "", stdout: Buffer.from(JSON.stringify(value)) });
+    if (input) {
+      sent.push([args[1], JSON.parse(input)]);
+      return given({ html_url: "https://x/review" });
+    }
+    if (args[1] === "graphql") {
+      return given({ data: { repository: { pullRequest: { comments: { nodes: [said, report] } } } } });
+    }
+    // What GitHub refuses there.
+    if (/\/(issues|commits)\//.test(args[1])) return { code: 1, stdout: Buffer.from(""), stderr: refusal };
+    if (args[1] === "repos/x/y") return given({ private: true });
+    return given(/pulls\/3$/.test(args[1]) ? about : []);
+  };
+  const entry = await readEntry(PULL, { runner });
+  assert.deepEqual([entry.private, entry.comments.map(({ id, author }) => [id, author])],
+    [true, [["comment-7", "ann"]]]);
+  assert.equal(await postText(entry, text({ to: "comment-7", text: "A" }), { runner }), "https://x/review");
+  await postReview(entry, [text()], runner);
+  assert.deepEqual(sent.map(([path, { event, body }]) => [path, event, body]), [
+    ["repos/x/y/pulls/3/reviews", "COMMENT", `> Which one?\n\nA\n\n${CREDIT}`],
+    ["repos/x/y/pulls/3/reviews", "COMMENT", `T\n\n${CREDIT}`]]);
+  // Checks that could not be read are not "no checks".
+  refusal = "HTTP 502";
+  await assert.rejects(readEntry(PULL, { runner }), /502/);
+});
+
+test("the private fork of an advisory is read into the clone of its public repository", () => {
+  assert.deepEqual(["x/y-ghsa-ab12-cd34-ef56", "x/y-ghsa-notes", "x/y"].map(publicOf),
+    ["x/y", "x/y-ghsa-notes", "x/y"]);
+});
+
+test("an issue or a topic that is restricted is refused", async () => {
   await assert.rejects(readEntry("jira:X-1", { issue: async () => undefined }), /Not everyone can read X-1/);
   await assert.rejects(readEntry("jira:X-1", { issue: async () => ({ restricted: true }) }), /Not everyone/);
   await assert.rejects(readTopic(12, { request: async () => new Response("", { status: 403 }) }), /Not everyone/);

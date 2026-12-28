@@ -3,6 +3,9 @@
 import { JUDGED, plural } from "./boxes.js";
 import { redraw } from "./redraw.js";
 
+/** The private fork of a security advisory. Another private repository is known once Claude read it. */
+const SECRET = /-ghsa-/;
+
 /** What one click asks, as `[name, words]`, for what waits: its kinds, and whether it is the work of someone else. */
 export function startsOf({ steps, theirs }) {
   const [pull, topic, issue] = ["pr", "topic", "issue"].map((one) => steps.some(({ kind }) => kind === one));
@@ -138,6 +141,7 @@ export function drawWork(root, { id, entry, work, thinking, problem }, { el, ren
   const alert = problem && el("p", problem);
   if (alert) alert.setAttribute("role", "alert");
   const first = rounds.length === 0;
+  const secret = work?.private || shown.steps.some(({ id: one }) => SECRET.test(one));
   return redraw(root, [
     el("h2", shown.title.replaceAll("`", "")),
     el("ul", shown.steps.map(({ label, url, what, notes }) => el("li", [out(label, url), ": ",
@@ -145,6 +149,8 @@ export function drawWork(root, { id, entry, work, thinking, problem }, { el, ren
         .join(". ")]))),
     alert,
     first && el("p", "Claude reads all of it and the code, then answers here. Nothing goes out before you post it."),
+    secret && el("p", "This is private: Claude works without the web, and its texts can only be posted "
+      + "on what is private. Your Claude account must have training turned off.", "why"),
     ...turns,
     posted.length > 0 && el("p", ["Posted before: ", ...posted.flatMap((text, i) =>
       [i > 0 ? ", " : "", out(placeOf(text), text.posted)])]),

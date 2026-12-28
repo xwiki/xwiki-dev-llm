@@ -135,6 +135,10 @@ async function git(...args) {
   return stdout.toString().trim();
 }
 
+/** How git reads a private repository: with the account of `gh`, as the rest of the factory. */
+const AS_GH = ["-c", "credential.https://github.com.helper=",
+  "-c", "credential.https://github.com.helper=!gh auth git-credential"];
+
 /** Puts the tip of `repository`'s main branch in `target`, unless the run already has it, and resolves to its URL. */
 export async function checkout(repository, target) {
   const [owner, name] = repository.split("/");
@@ -145,9 +149,9 @@ export async function checkout(repository, target) {
   if (!existsSync(target)) {
     if (!existsSync(clone)) {
       await mkdir(join(factoryRoot(), "repositories"), { recursive: true });
-      await git("clone", "--quiet", "--no-checkout", url, clone);
+      await git(...AS_GH, "clone", "--quiet", "--no-checkout", url, clone);
     }
-    await git("-C", clone, "fetch", "--quiet", "--prune", "origin");
+    await git(...AS_GH, "-C", clone, "fetch", "--quiet", "--prune", "origin");
     // The folder of a run set aside is no longer where git put it.
     await git("-C", clone, "worktree", "prune");
     await git("-C", clone, "worktree", "add", "--quiet", "--detach", target, "origin/HEAD");
@@ -155,14 +159,35 @@ export async function checkout(repository, target) {
   return url;
 }
 
+/** The public repository behind the private fork of a security advisory; any other repository is its own. */
+export const publicOf = (repository) => repository.replace(/-ghsa(-[a-z\d]{4}){3}$/, "");
+
+/**
+ * Puts the code of a private pull request in `target`, as a session without the web cannot get it. The private fork of
+ * a security advisory is read into the clone of its public repository, where no branch nor tag then names it. Resolves
+ * to the public URL, and to the commit that the change starts from.
+ */
+export async function checkoutPrivate({ repository, number, base }, target) {
+  const url = await checkout(publicOf(repository), target);
+  const read = async (ref) => {
+    await git(...AS_GH, "-C", target, "fetch", "--quiet", "--no-tags", `https://github.com/${repository}.git`, ref);
+    return git("-C", target, "rev-parse", "FETCH_HEAD");
+  };
+  const onto = await read(`refs/heads/${base}`);
+  const head = await read(`refs/pull/${number}/head`);
+  await git("-C", target, "checkout", "--quiet", "--detach", head);
+  return { url, from: await git("-C", target, "merge-base", onto, head) };
+}
+
 /**
  * Creates the sandbox of a stage, proves that it is isolated, and only then puts anything in it. Resolves to the
- * commit it has. `plugin` is false for one that runs checks and no session: it cannot read the web either.
+ * commit it has. `plugin` is false for one that runs checks and no session. Without `web`, it reaches no site but those
+ * that the builds download from, and Claude.
  * `hide` has the addresses of the pull requests that a session must not read, as anyone can comment there: who opens
  * the web to one says which, or that there is none. A `small` one leaves room for another that works.
  */
-export async function prepare(name, { folder, url, plugin = true, hide, small = false }) {
-  if (plugin && !hide) throw new Error("Which pull requests to hide from the session was not said");
+export async function prepare(name, { folder, url, plugin = true, web = plugin, hide, small = false }) {
+  if (web && !hide) throw new Error("Which pull requests to hide from the session was not said");
   const [, repository] = /^https:\/\/github\.com\/(.+?)(?:\.git)?$/.exec(url);
   const own = await templateName(repository);
   // The common one is enough to read the code of a repository that was never built here.
@@ -173,7 +198,7 @@ export async function prepare(name, { folder, url, plugin = true, hide, small = 
   const existing = JSON.parse(await sbx(["ls", "--json"]));
   // Left by a run of this issue that was stopped: the name is this stage's own, and the lock is held.
   if (existing.some((sandbox) => sandbox.name === name)) await removeSandbox(name);
-  await createSandbox(name, { template, web: plugin, ...small ? { cpus: 2, memory: "4g" } : {} });
+  await createSandbox(name, { template, web, ...small ? { cpus: 2, memory: "4g" } : {} });
   try {
     const { ok, findings, control } = await checkIsolation(name);
     const open = findings.filter(({ state, accepted }) => state !== "closed" && !accepted).map(({ route }) => route);
@@ -222,7 +247,7 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
   now: Date.now, root: factoryRoot(), freeGigabytes, readConfig, allowAlways, ...trackers, openPullRequests, prepare,
-  checkout: inClone(checkout),
+  checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate),
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,

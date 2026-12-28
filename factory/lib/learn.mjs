@@ -181,15 +181,15 @@ export const withReviews = (root, action) => withLock(action, root, join("review
 
 /**
  * Runs a session on the code in `checkout`, with the runs in `copies` if any, after `before(name)`, and resolves to its
- * `answer` and its `log`. It cannot read the pull requests in `hide`. It is asked again, `limits.rounds` times in all,
- * when `problemWith(answer, { name, base })` says why, from the sandbox `name` made at the commit `base`. Its cost is
- * added to `costs.costUsd`. `resumed`, the `{ id, costUsd }` that `after(name, session)` got at the end of another one,
- * goes on with it, once `before` put it back in the sandbox.
+ * `answer` and its `log`. It cannot read the pull requests in `hide`, nor any site without `web`. It is asked
+ * again, `limits.rounds` times in all, when `problemWith(answer, { name, base })` says why, from the sandbox `name`
+ * made at the commit `base`. Its cost is added to `costs.costUsd`. `resumed`, the `{ id, costUsd }` that
+ * `after(name, session)` got at the end of another one, goes on with it, once `before` put it back in the sandbox.
  */
 export async function askSession(
   { costs, folder, copies, hide, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith,
-    name = "factory-learn", small = true, before, after, resumed }, outside) {
-  const base = await outside.prepare(name, { folder: checkout, url, small, hide });
+    name = "factory-learn", small = true, web = true, before, after, resumed }, outside) {
+  const base = await outside.prepare(name, { folder: checkout, url, small, web, hide });
   try {
     if (copies) await outside.sendRuns(name, copies);
     await before?.(name);
