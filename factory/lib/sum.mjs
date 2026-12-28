@@ -14,9 +14,9 @@ export const SUM_ANSWER = object({
 });
 
 /** All that is known of the fix of a run, from its record. */
-export function sumFacts({ stages, reviewer = {}, review }, { issue, checks }) {
+export function sumFacts({ stages, reviewer = {}, review, pictured }, { issue, checks }) {
   const { fix: { result: { answer: fix } }, triage: { result: { answer: triaged } }, reproduce } = stages;
-  const { views = [], old = [], tried } = shown({ stages }) ?? {};
+  const { views = [], old = [], tried } = shown({ stages, pictured }) ?? {};
   const titles = (of) => of.map(({ title }) => title);
   return {
     issue, written: { effect: fix.effect, change: fix.change, watchOut: fix.watchOut },
@@ -28,6 +28,8 @@ export function sumFacts({ stages, reviewer = {}, review }, { issue, checks }) {
     reviewer: { covered: reviewer.covered, uses: reviewer.uses },
     pictures: views.map(({ title, look, foundBefore, foundAfter }) => ({ title, look, foundBefore, foundAfter })),
     tried: tried?.checks && { checks: tried.checks, angles: tried.angles, notTried: tried.notTried },
+    answeredByAuthor: tried?.wrong?.filter(({ reply }) => reply).map(({ title: sawWrong, reply: answer }) =>
+      ({ sawWrong, answer })),
     olderProblems: [...old, ...titles(reviewer.findings?.filter(({ severity }) => severity === "existing") ?? []),
       ...titles(tried?.wrong?.filter(({ cause }) => cause === "before") ?? [])],
   };

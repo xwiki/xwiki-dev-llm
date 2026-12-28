@@ -197,19 +197,37 @@ export async function sendPictures(name, folder, files, runner) {
  * What was shown of the fix that `data` has; undefined when not tried. `wrong` is what looked wrong because of the
  * fix, `old` what did without it too, and `notThere` the defects that the author of the fix supposed, and that XWiki
  * does not show. `tried` is what the Manual test stage did with it, and what it found is in
- * `wrong` and `old` too: `looks` has only what the pictures show.
+ * `wrong` and `old` too: `looks` has only what the pictures show. What went back to the author of the fix and is still
+ * there has their answer in `reply`.
  */
-export function shown({ stages }) {
+export function shown({ stages, pictured }) {
   const { answer, failed, of: fix } = stages?.show?.result ?? {};
   if (failed) return { views: [], wrong: [], old: [], failed };
   if (!answer) return undefined;
   const { outcome, problem, views, wrong = [], notThere = [] } = answer;
   const { result: test } = stages.try ?? {};
-  const tried = test?.of === fix ? test?.answer ?? test : undefined;
+  const found = test?.of === fix ? test?.answer ?? test : undefined;
+  const tried = found?.wrong ? { ...found, wrong: found.wrong.map((one) =>
+    ({ ...one, reply: replyTo(one.title, pictured) })) } : found;
   const of = (list, origin) => list.filter(({ cause }) => cause === origin);
   const looks = (origin) => of(wrong, origin).map(({ what }) => what);
   const all = (origin) => [...looks(origin), ...of(tried?.wrong ?? [], origin).map(describeWrong)];
   return { views: outcome === "done" ? views : [], wrong: all("fix"), old: all("before"), notThere,
     looks: { wrong: looks("fix"), old: looks("before") },
     nothing: outcome === "nothing" ? problem : undefined, ...tried && { tried } };
+}
+
+const wordsOf = (said) => `${said.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+
+/**
+ * What the author of a fix answered about `title`, if it was `told` to them. They were asked with more words, and may
+ * name it with fewer.
+ */
+function replyTo(title, { told = [], replies = [] } = {}) {
+  if (!told.some((one) => one.startsWith(title))) return undefined;
+  const wanted = wordsOf(title);
+  const named = replies.map(({ comment, reply }) => ({ words: wordsOf(comment), reply }))
+    .filter(({ words }) => words.trim());
+  return (named.find(({ words }) => words === wanted)
+    ?? named.find(({ words }) => words.startsWith(wanted) || wanted.startsWith(words)))?.reply;
 }
