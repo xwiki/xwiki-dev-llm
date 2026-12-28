@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { giveDownloads, missingArtifacts, missingRanges, withDownloads } from "../../factory/lib/offline.mjs";
-import { loadNewVersions, missingImages } from "../../factory/lib/images.mjs";
+import { loadNewVersions, missingImages, neededImages } from "../../factory/lib/images.mjs";
 import { describeRefused, ensureTemplate } from "../../factory/lib/template.mjs";
 
 test("the template downloads what XWiki did not find when it installed the extension", () => {
@@ -68,23 +68,22 @@ test("a functional test runs again once the new version of an image is there, an
   assert.deepEqual(steps, ["Its new Docker images were loaded, running it again: ryuk:2…"]);
 });
 
-test("what a test misses is downloaded with what earlier ones missed, and kept for the next ones", async () => {
+test("what a test misses is downloaded, and kept for the next ones", async () => {
   const miss = (name) => `Cannot access x (https://x) in offline mode and the artifact ${name} has not been downloaded`;
   const results = [{ code: 1, output: miss("a:new:jar:1") }, { code: 1, output: miss("a:other:jar:2") }, { code: 0 }];
   const said = [];
   const added = [];
   const scripts = [];
-  const kept = { read: async () => ["a:new:1:jar", "b:old:3:jar", "c:range:[1,2)"],
-    add: async (names) => added.push(names) };
+  const kept = { add: async (names) => added.push(names) };
   await withDownloads({ name: "box", build: async () => results.shift(), say: (text) => said.push(text), kept,
     load: async () => [] }, async (program, args) => {
     scripts.push(args.filter((arg) => /^[abc](:|$)/.test(arg)).join(" "));
     return { code: 0, stdout: Buffer.from(""), stderr: "" };
   });
-  assert.deepEqual(said, ["Downloading what XWiki did not find: a:new:1:jar, with 2 that earlier tests missed…",
+  assert.deepEqual(said, ["Downloading what XWiki did not find: a:new:1:jar…",
     "Downloading what XWiki did not find: a:other:2:jar…"]);
   assert.deepEqual(added, [["a:new:1:jar"], ["a:other:2:jar"]]);
-  assert.deepEqual(scripts.filter(Boolean), ["a:new:1:jar b:old:3:jar c:range:[1,2)", "a:other:2:jar"]);
+  assert.deepEqual(scripts.filter(Boolean), ["a:new:1:jar", "a:other:2:jar"]);
 });
 
 test("only what is not there yet is downloaded, and what was missed last is kept first", async () => {
@@ -119,7 +118,7 @@ test("only what is not there yet is downloaded, and what was missed last is kept
   };
   try {
     assert.deepEqual(await missing("io.a:b:jar:linux:1", "io.a:b:jar:1"), ["io.a:b:1:jar"]);
-    assert.deepEqual(await missing("io.a:c:jar:2"), ["io.a:b:1:jar", "io.a:c:2:jar"]);
+    assert.deepEqual(await missing("io.a:c:jar:2"), ["io.a:c:2:jar"]);
     assert.deepEqual(JSON.parse(readFileSync(join(home, "work/xwiki-dev-llm/factory/artifacts.json"), "utf8")),
       ["io.a:c:2:jar", "io.a:b:1:jar:linux", "io.a:b:1:jar"]);
     // A session gets the same, and the script to ask for more.
@@ -140,6 +139,13 @@ test("a build that fails names the closed sites, for the operator to decide", ()
     { kind: "ask", site: "registry-1.docker.io:443" }, { kind: "never", site: "a.docker.internal:443" }]);
   assert.match(said, /refused these sites, which may be the cause: nexus-snapshots\.xwiki\.org:443\. /);
   assert.equal(describeRefused([{ kind: "ask", site: "registry-1.docker.io:443" }]), "");
+});
+
+test("only the browsers that the tests of a version of XWiki can ask for are loaded", () => {
+  const images = ["selenium/standalone-firefox:latest", "seleniarm/standalone-firefox:latest", "alpine:3.17"];
+  assert.deepEqual(neededImages(images, ["selenium/standalone-chrome", "selenium/standalone-firefox"]),
+    [images[0], images[2]]);
+  assert.deepEqual(neededImages(images, []), images);
 });
 
 test("a library asked with a range of versions, and not found offline, is told with its range", () => {

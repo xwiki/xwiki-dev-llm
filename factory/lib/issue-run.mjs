@@ -16,7 +16,7 @@ import {
   FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, openBranch, pickCommits,
   problemWithFollow, revertTexts, titleOf,
 } from "./follow-up.mjs";
-import { knownImages } from "./images.mjs";
+import { browsersIn, knownImages } from "./images.mjs";
 import { easiestIssues } from "./intake.mjs";
 import { alreadyReported } from "./known-issues.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
@@ -224,7 +224,7 @@ export const world = {
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
-  sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), checkRed,
+  sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
   verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
   comparePatches, limitPatch, canPost, postProposal,
@@ -450,10 +450,7 @@ async function reproduce({ term, record, config }, outside) {
     ? await browserRules(isLarge(config, data.repository)) : undefined;
   const prompt = forTests ? await onlyTestsPrompt(issue, triaged) : await reproducePrompt(issue, triaged, browser);
   return inSandbox(name, { record, config, folder, url }, async (base) => {
-    if (browser) {
-      await loadBrowser(name, config, outside);
-      await outside.giveDownloads(name);
-    }
+    if (browser) await loadBrowser(name, config, outside);
     return stageSession({
       term, record, config, id: "reproduce", label: "Reproduce", name, prompt, schema: REPRODUCE_ANSWER,
       tools: WRITE_TOOLS,
@@ -750,10 +747,7 @@ async function fix({ term, record, config }, outside) {
   let before;
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
-    if (browser) {
-      await loadBrowser(name, config, outside);
-      await outside.giveDownloads(name);
-    }
+    if (browser) await loadBrowser(name, config, outside);
     if (sent?.seen) {
       const { views = [], tried } = shown(data) ?? {};
       await outside.sendPictures(name, record.path("shots"), allPicturesOf(views));

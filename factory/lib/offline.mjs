@@ -101,7 +101,7 @@ const earlier = {
 };
 
 /**
- * Has the session of the sandbox `name` run functional tests: it gets what earlier ones missed, and `~/get.sh` to
+ * Prepares the sandbox `name` for functional tests: it gets what earlier ones missed, and `~/get.sh`, for a session to
  * download what its own test misses, as stages/browser.md says.
  */
 export async function giveDownloads(name, { kept = earlier } = {}, runner) {
@@ -113,8 +113,8 @@ export async function giveDownloads(name, { kept = earlier } = {}, runner) {
 /**
  * Has `build` run a functional test in the sandbox `name`, again as long as it shows something more that it needs,
  * which is downloaded, `load` being for a new version of a Docker image. `also` adds something else that it needs, from
- * the result of the build, and tells if it did. A test that stops at the first thing it misses would need a run for
- * each: what `kept` tests of other sandboxes missed is downloaded with it. Resolves to the last result.
+ * the result of the build, and tells if it did. What a test missed is `kept`: giveDownloads() has the next ones start
+ * with it. Resolves to the last result.
  */
 export async function withDownloads({ name, build, say, also = async () => false, load = loadNewVersions,
   kept = earlier }, runner) {
@@ -139,13 +139,10 @@ export async function withDownloads({ name, build, say, also = async () => false
     const missing = missingArtifacts(result.output, await inside(JOB_LOGS)).filter(isNew);
     if (ranges.length + missing.length === 0) return result;
     const found = [...ranges, ...missing];
-    const others = (await kept.read()).filter((one) => isNew(one) && !found.includes(one));
-    const all = [...found, ...others];
     say(`Downloading what XWiki did not find: ${found.slice(0, 5).join(", ")}${
-      found.length > 5 ? ` and ${found.length - 5} more` : ""}${
-      others.length > 0 ? `, with ${others.length} that earlier tests missed` : ""}…`);
-    await inside(GET, all);
+      found.length > 5 ? ` and ${found.length - 5} more` : ""}…`);
+    await inside(GET, found);
     await kept.add(found);
-    tried.push(...all);
+    tried.push(...found);
   }
 }

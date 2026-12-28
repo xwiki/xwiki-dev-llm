@@ -292,7 +292,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     editor: () => editor,
     openEditor: async (command, folder) => seen.opened.push(`${command} ${folder}`),
     knownImages: async () => ["ryuk:2", "firefox"],
-    giveDownloads: async () => {},
+    browsersIn: async () => [],
+    giveDownloads: async () => {
+      seen.given = (seen.given ?? 0) + 1;
+    },
     sendImages: async (name, images) => {
       assert.deepEqual(images, ["firefox", "ryuk:2"]);
       seen.images += 1;
@@ -1906,6 +1909,7 @@ test("the functional tests run again only when something else than a unit test c
   // The first one was red, so it had to run again.
   assert.deepEqual(seen.verified.map(({ functionalTests }) => functionalTests.length), [1, 1, 0, 1]);
   assert.equal(seen.images, 3);
+  assert.equal(seen.given, 3);
 });
 
 const PLANNED = { outcome: "done", problem: "", change: "Keeps the order", risk: "Posts lose a category",

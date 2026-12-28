@@ -17,6 +17,24 @@ export const missingImages = (output) => [...new Set([
 export const knownImages = async (root = factoryRoot()) =>
   JSON.parse(await readFile(join(root, "images.json"), "utf8").catch(() => "[]"));
 
+/** The names of the browsers' images that the test framework of XWiki in the sandbox `name` can ask for. */
+export async function browsersIn(name, runner = run) {
+  const { stdout } = await execIn(name, `
+    for jar in "$HOME"/.m2/repository/org/xwiki/platform/xwiki-platform-test-docker/*/*.jar; do
+      unzip -p "$jar" '*.class' | grep -aoE '[a-z]+/standalone-[a-z]+' || true
+    done | sort -u`, {}, runner);
+  return stdout.toString().split("\n").filter(Boolean);
+}
+
+/**
+ * Those of `images` that the tests of a sandbox can ask for: each version of XWiki has its browsers, of 2 GB each, and
+ * `browsers` names them. All are kept when it names none.
+ */
+export const neededImages = (images, browsers) => images.filter((image) => {
+  const [browser] = /[a-z]+\/standalone-[a-z]+/.exec(image) ?? [];
+  return !browser || browsers.length === 0 || browsers.includes(browser);
+});
+
 /** Adds `images` to those that every sandbox with a functional test gets. */
 export async function rememberImages(images, root = factoryRoot()) {
   const all = [...new Set([...await knownImages(root), ...images])];
