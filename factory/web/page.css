@@ -275,6 +275,12 @@ mark { color: inherit; border-radius: 3px; background: transparent; }
 /* One at a time, in the same place: going from one to the other shows what changes. */
 .shots.before, .shots.after { grid-template-columns: fit-content(100%); }
 .shots.before figure:last-child, .shots.after figure:first-child { display: none; }
+#work .text { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin: 14px 0; }
+#work textarea { field-sizing: content; min-height: 5em; max-height: 70vh; }
+#work .text p { margin: 0 0 8px; }
+#work .text label:has(input) { display: flex; gap: 10px; align-items: center; min-height: 32px; }
+#work .text input { width: auto; min-height: 20px; margin: 0; }
+#work .why, #work small { color: var(--soft); font-size: 14px; }
 #spec > .spec { border: 1px solid var(--line); border-radius: 6px; padding: 4px 18px; margin: 20px 0; }
 #spec > .spec > summary { font-size: 20px; font-weight: 700; padding: 10px 0; }
 #spec textarea, #spec input:not([type="radio"]) { width: 100%; }

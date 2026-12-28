@@ -1,0 +1,218 @@
+// The operator works with Claude on one thing that waits for them: a review, what is left to do, an answer, ideas. A
+// session reads what it says and the code, and writes the texts. Each one is posted only when the operator says so.
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { goOn } from "./goes-on.mjs";
+import { FACTORY } from "./learn.mjs";
+import { withLock } from "./record.mjs";
+import { list, object, upTo } from "./schema.mjs";
+import { oneLine } from "./terminal.mjs";
+import { REPLY, asData, stageRules } from "./writing.mjs";
+
+const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
+
+export const WORK_ANSWER = object({
+  reply: REPLY,
+  texts: list(object({ on: upTo(200), to: upTo(60), path: upTo(400), line: { type: "integer" }, about: upTo(120),
+    text: upTo(12_000), security: { type: "boolean" } }), 25),
+  next: list(upTo(100), 3),
+});
+
+const folderOf = (root) => join(root, "waiting", "work");
+const nameOf = (id) => `on-${String(id).replace(/[^\w.-]+/g, "-").slice(0, 150)}`;
+const pathIn = (root, id) => (...parts) => join(folderOf(root), nameOf(id), ...parts);
+const readOne = (path) => readFile(path("work.json"), "utf8").then(JSON.parse).catch(() => undefined);
+async function save(root, work) {
+  const file = pathIn(root, work.id)("work.json");
+  await writeFile(`${file}.new`, `${JSON.stringify(work, null, 2)}\n`);
+  await rename(`${file}.new`, file);
+}
+/** Runs `action` with the work on `id`, then keeps what it changed. Another one at the same time fails with BUSY. */
+const withWork = (root, id, action) => withLock(async () => {
+  const work = await readOne(pathIn(root, id));
+  if (!work) throw new Error("There is no work on this.");
+  try {
+    return await action(work);
+  } finally {
+    await save(root, work);
+  }
+}, root, join("waiting", "work", `${nameOf(id)}.lock`));
+
+/** Whether Claude has to answer. */
+export const isClaudesTurn = ({ rounds }) => !rounds.at(-1).answer;
+
+/** What the operator works on with Claude and did not end, the last one first. */
+export async function readWorks(root) {
+  const names = (await readdir(folderOf(root)).catch(() => [])).filter((name) => !name.endsWith(".lock"));
+  const all = await Promise.all(names.map((name) => readOne((...parts) => join(folderOf(root), name, ...parts))));
+  return all.filter((work) => work && !work.ended).sort((one, other) => other.at.localeCompare(one.at));
+}
+
+/**
+ * Keeps what the operator says about `id`, and the `texts` as they left them, each a `{ number, text }`. The first
+ * time, `entry` is what the page shows of it.
+ */
+export async function sayInWork(root, { id, words, texts = [], entry }, now) {
+  const said = String(words ?? "").trim();
+  if (!said) throw new Error("Say first what you want.");
+  const at = new Date(now).toISOString();
+  const path = pathIn(root, id);
+  const known = await readOne(path);
+  if (!known || known.ended) {
+    if (!entry) throw new Error("This does not wait for you any more.");
+    await rm(path(), { recursive: true, force: true });
+    await mkdir(path(), { recursive: true });
+    return save(root, { id, title: entry.title, steps: entry.steps, at, costUsd: 0, rounds: [{ said, at }] });
+  }
+  return withWork(root, id, (work) => {
+    if (isClaudesTurn(work)) throw new Error("Claude did not answer yet.");
+    const kept = work.rounds.at(-1).answer.texts;
+    for (const { number, text } of texts) {
+      const one = kept[number - 1];
+      const now = String(text ?? "").trim();
+      if (one && !one.posted && now && now !== one.text.trim()) Object.assign(one, { text: now, edited: true });
+    }
+    work.at = at;
+    work.rounds.push({ said, at });
+  });
+}
+
+/** What is wrong with the texts of an answer about `entries`; undefined when each can be posted where it says. */
+export function problemWithTexts({ reply, texts }, entries) {
+  if (!reply.trim()) return "`reply` is empty: it is what the operator reads.";
+  for (const { on, to, path, line, text } of texts) {
+    const entry = entries.find(({ id }) => id === on);
+    const where = `\`on\`: "${oneLine(on)}"`;
+    if (!entry) return `Nothing here has this id: ${where}.`;
+    if (!text.trim()) return `A text is empty: ${where}.`;
+    if (path && entry.kind !== "pull request") return `Only a pull request has lines: ${where}.`;
+    if (path && to) return `A text has a \`to\` or a \`path\`, not both: ${where}.`;
+    if (path && !entry.lines[path]?.includes(line)) {
+      return `GitHub takes no comment on the line ${line} of ${oneLine(path)}, as the pull request does not show it: `
+        + "take a line of its diff, or leave `path` empty and name the place in the text.";
+    }
+    const answered = entry.comments?.map(({ id }) => id) ?? entry.posts?.map(({ number }) => String(number)) ?? [];
+    if (to && (entry.kind === "issue" || !answered.includes(to))) {
+      return `There is nothing to answer at "${oneLine(to)}": ${where}.`;
+    }
+  }
+  return undefined;
+}
+
+/** The texts that the operator posted, or changed in the last answer: the session only knows what it wrote. */
+const theirsOf = ({ rounds }) => rounds.flatMap(({ answer }, i) => (answer?.texts ?? [])
+  .filter(({ posted, edited }) => posted || (edited && i === rounds.length - 2)))
+  .map(({ on, to, path, line, text, posted }) => ({ on, to, path, line, text, posted: posted ?? "not yet" }));
+
+/** An entry as the session reads it: the lines of a change as `10-25`. */
+const asRead = ({ lines, ...entry }) => ({ ...entry, ...lines && {
+  lines: Object.fromEntries(Object.entries(lines).map(([path, all]) => {
+    const ranges = [];
+    for (const line of all) {
+      const last = ranges.at(-1);
+      if (last?.[1] === line - 1) last[1] = line;
+      else ranges.push([line, line]);
+    }
+    return [path, ranges.map((range) => range.join("-"))];
+  })) } });
+
+async function promptOf({ title, steps, rounds }, { entries, changed, resumed, me, texts }) {
+  const now = entries.map(asRead);
+  const said = `\nWhat the operator says, in their own words:\n\n${rounds.at(-1).said}`;
+  if (resumed) {
+    return [changed && `It is no longer as you read it. This is how it is now:\n\n${asData(now)}`,
+      texts.length > 0 && `They posted these texts, or changed them, and this is how they are now:\n\n${
+        asData(texts)}`, said].filter(Boolean).join("\n");
+  }
+  const before = rounds.slice(0, -1).map((round) => ({ operator: round.said, you: round.answer?.reply }));
+  return [await stageRules("work"), "\n", asData({ operator: me, title,
+    todo: steps.map(({ id, what, notes }) => ({ id, what, notes })), entries: now,
+    ...before.length > 0 && { before, texts } }), said].join("");
+}
+
+/** The repository whose code goes with the `entries`; that of the factory when none does, as a sandbox needs one. */
+async function repositoryOf(steps, { root, config }, outside) {
+  for (const { id } of steps) {
+    const { repository, key } = outside.partsOf(id);
+    if (repository) return repository;
+    const found = key && await outside.findTarget(key, { config, root }).catch(() => undefined);
+    if (found) return found.repository;
+  }
+  return FACTORY;
+}
+
+/** Has Claude answer the operator about `id`. What stops it is kept. Resolves to the work. */
+export const goOnWithWork = ({ root, config, id }, outside) => withWork(root, id, async (work) => {
+  if (!isClaudesTurn(work)) return work;
+  delete work.stopped;
+  const path = pathIn(root, id);
+  const checkout = path("checkout");
+  const { steps, rounds } = work;
+  try {
+    // Read again each time: someone can have answered since.
+    const entries = await Promise.all(steps.map((step) => outside.readEntry(step.id)));
+    const now = JSON.stringify(entries);
+    const changed = now !== await readFile(path("entries.json"), "utf8").catch(() => undefined);
+    const url = await outside.checkout(await repositoryOf(steps, { root, config }, outside), checkout);
+    const me = await outside.operator();
+    const { answer } = await goOn(work, { path, file: `round-${rounds.length}`, checkout, url, hide: [], tools: TOOLS,
+      name: `factory-work-${nameOf(id).toLowerCase().replace(/[^a-z\d]+/g, "-").slice(0, 40).replace(/-$/, "")}`,
+      schema: WORK_ANSWER, limits: config.work,
+      promptOf: (resumed) => promptOf(work, { entries, changed, resumed, me, texts: theirsOf(work) }),
+      problemWith: (found) => problemWithTexts(found, entries) }, outside);
+    await writeFile(path("entries.json"), now);
+    Object.assign(rounds.at(-1), { answer });
+  } catch (error) {
+    work.stopped = oneLine(error.message);
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+  }
+  return work;
+});
+
+/**
+ * Posts `texts` of the last answer about `id`, each a `{ number, text }` with the words that the operator left. The new
+ * comments on a pull request go out as one review, so that its author is told once. Each one is kept at once.
+ */
+export const postFromWork = (root, { id, texts }, outside) => withWork(root, id, async (work) => {
+  const { answer } = work.rounds.at(-1);
+  if (!answer) throw new Error("Claude did not answer yet.");
+  const chosen = texts.map(({ number, text }) => {
+    const one = answer.texts[number - 1];
+    if (!one) throw new Error("There is no such text.");
+    if (one.security) throw new Error("It may tell of a vulnerability: the factory does not post it.");
+    const words = String(text ?? "").trim();
+    if (!words) throw new Error("A text is empty.");
+    if (!one.posted) one.text = words;
+    return one;
+  }).filter(({ posted }) => !posted);
+  const entries = JSON.parse(await readFile(pathIn(root, id)("entries.json"), "utf8"));
+  const send = async (group, action) => {
+    // Kept before: the factory can stop before it gets the answer.
+    for (const one of group) one.tried = true;
+    await save(root, work);
+    try {
+      const url = await action();
+      for (const one of group) one.posted = url;
+    } catch (error) {
+      if (!error.refused) throw new Error(`It may be posted: look there before you try again. ${error.message}`);
+      for (const one of group) delete one.tried;
+      throw new Error(`Nothing was posted. ${error.message}`);
+    }
+    for (const one of group) delete one.tried;
+    await save(root, work);
+  };
+  for (const entry of entries) {
+    const own = chosen.filter(({ on }) => on === entry.id);
+    const review = entry.kind === "pull request" ? own.filter(({ to }) => !to) : [];
+    if (review.length > 0) await send(review, () => outside.postReview(entry, review));
+    for (const one of own.filter((text) => !review.includes(text))) {
+      await send([one], () => outside.postText(entry, one));
+    }
+  }
+});
+
+/** Ends the work on `id`: the next time starts anew. */
+export const endWork = (root, { id }) => withWork(root, id, (work) => {
+  work.ended = true;
+});

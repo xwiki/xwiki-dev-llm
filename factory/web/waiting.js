@@ -1,6 +1,7 @@
 // The page of what waits for the operator everywhere, as it was last read: what to start with, then the rest in groups.
 import { effort } from "./board.js";
-import { boxesOf, plural } from "./boxes.js";
+import { JUDGED, boxesOf, plural } from "./boxes.js";
+import { workPage } from "./work.js";
 
 const when = (at) => new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 const NAMES = { gh: "GitHub", jira: "JIRA", op: "OpenProject", forum: "the forum" };
@@ -22,8 +23,10 @@ const FOLLOWS = /^close once its pull request/;
 // What is written in the topic, rather than only read there.
 const WRITES = /^(?:answer|tell|post|ping)\b/i;
 const OPENS = { pr: "Open the pull request", issue: "Open the issue" };
-// When it was judged helps nobody to decide.
-const JUDGED = /^judged \d{4}-/;
+/** What the button that opens the work with Claude says, by how far it is. */
+const WORKS = { working: "Claude is at work", answered: "Claude answered", stopped: "Claude stopped" };
+// A fix that is still secret: its sessions can read the web.
+const SECRET = /-ghsa-/i;
 
 /** An entry of the daily close: its first step is what to do. */
 function fromUnit({ title, cls, waitingOnYou, theirs, age, steps }) {
@@ -79,12 +82,22 @@ export function arrange({ units = [], runs = [], specs = [], aside = [] }) {
  * Draws the page in `root`. `runs` are the issues of the factory that wait, `update()` reads everything again, and
  * `put(id, back)` puts an entry aside until tomorrow, or `back`.
  */
-export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside }, { el, update, put }) {
+export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside, works }, { el, update, put }) {
   const { fold, cards, link, button, group, counts } = boxesOf(root, el);
   const ranked = waiting?.ranked;
   const step = ({ label, url, what, notes }) =>
     el("li", [link(label, url), ": ", [what, ...notes].filter(Boolean).map((said) => said.replace(/\.$/, ""))
       .join(". ")]);
+  /** What opens the work with Claude on an entry of the daily close. */
+  const workOn = (id, steps, name) => {
+    if (!works || steps.length === 0 || steps.some((one) => SECRET.test(one.id))) return undefined;
+    const found = works.find((one) => steps.some((step) => step.id === one.id));
+    const says = found ? WORKS[found.state] : "Ask Claude";
+    const a = el("a", says, "button");
+    a.href = workPage(found?.id ?? id);
+    a.setAttribute("aria-label", `${says}: ${name}`);
+    return a;
+  };
   const box = ({ id, title, href, place, age, what, takes, opens, here, steps = [] }, { start, back } = {}) => {
     const name = title.replaceAll("`", "");
     const page = here ? el("a", opens) : link(opens, href);
@@ -99,7 +112,7 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
       el("h3", name), what && el("p", what), takes && el("small", takes, "takes"),
       (steps.length > 1 || steps.some(({ notes }) => notes.length > 0))
         && fold(`why ${id}`, "Details", [el("ul", steps.map(step))]),
-      el("div", [page, move], "actions")], start ? "card start" : "card");
+      el("div", [page, workOn(id, steps, name), move].filter(Boolean), "actions")], start ? "card start" : "card");
   };
   const now = arrange({ units: ranked?.units, runs, specs, aside });
   const missing = Object.entries({ ...ranked?.skipped, ...ranked?.errors })
@@ -115,6 +128,9 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
   // Alone in its group, it is where the count of the group leads.
   if (start && !others.includes(now.first.group)) start.id = `group-${now.first.group}`;
   const bots = ranked?.routine ?? [];
+  // It no longer waits, but what was said is still there.
+  const known = (ranked?.units ?? []).flatMap(({ steps }) => steps.map(({ id }) => id));
+  const gone = (works ?? []).filter(({ id }) => !known.includes(id));
   root.replaceChildren(...[
     el("div", [el("p", state || "Nothing was read yet."), renew], "read"),
     refused && el("p", `Not updated: ${refused}`),
@@ -129,6 +145,12 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
       return id === "later" ? fold(`group-${id}`, `${GROUPS[id][0]} (${nodes.length})`, [cards(nodes)])
         : group(`group-${id}`, GROUPS[id][0], nodes);
     }),
+    gone.length > 0 && fold("gone", `Your other work with Claude (${gone.length})`,
+      [el("ul", gone.map(({ id, title }) => {
+        const a = el("a", title.replaceAll("`", ""));
+        a.href = workPage(id);
+        return el("li", [a]);
+      }))]),
     bots.length > 0 && fold("routine", `Upgrades by bots, ready to merge (${bots.length})`,
       [el("ul", bots.map(({ title, ...one }) => step({ ...one, what: title })))]),
     now.aside.length > 0 && fold("aside", `Not today (${now.aside.length})`,

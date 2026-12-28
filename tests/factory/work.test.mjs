@@ -1,0 +1,278 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { linesOf, partsOf, postReview, postText, readEntry } from "../../factory/lib/entry.mjs";
+import { postReply, readTopic } from "../../factory/lib/forum.mjs";
+import {
+  endWork, goOnWithWork, isClaudesTurn, postFromWork, problemWithTexts, readWorks, sayInWork,
+} from "../../factory/lib/work.mjs";
+import { startsOf } from "../../factory/web/work.js";
+
+const NOW = Date.parse("2026-12-28T10:00:00Z");
+const CREDIT = "PS: This post was co-written with Claude Code.";
+const PULL = "gh:x/y#3";
+const TOPIC = "forum:12";
+const config = { work: { model: "m", budgetUsd: 5, minutes: 1 } };
+const step = (id) => ({ id, kind: "pr", label: id, url: `https://x/${id}`, what: "answer", notes: [] });
+const ENTRY = { title: "A change", steps: [step(PULL), step(TOPIC)] };
+const pull = (more = {}) => ({ id: PULL, kind: "pull request", url: "https://x/3", head: "abc",
+  lines: { "A.java": [1, 2, 3, 9] }, comments: [{ id: "inline-4", thread: 4, body: "Why?" }], ...more });
+const topic = (more = {}) => ({ id: TOPIC, kind: "topic", url: "https://f/12", posts: [{ number: 2 }], ...more });
+const text = (more = {}) => ({ on: PULL, to: "", path: "", line: 0, about: "", text: "T", security: false, ...more });
+const answer = (texts = [], more = {}) => ({ reply: "R", texts, next: [], ...more });
+
+let root;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "factory-work-test-"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+/** What the work does outside, where each session gives the next of `answers`. */
+function world(answers, { entries = [pull(), topic()] } = {}) {
+  const seen = { asked: [], repositories: [], posted: [], restored: 0 };
+  return { seen, root, partsOf, operator: async () => "Ann",
+    readEntry: async (id) => {
+      const found = entries.find((one) => one.id === id);
+      if (found instanceof Error || !found) throw new Error(`Not everyone can read ${id}`);
+      return found;
+    },
+    checkout: async (repository, folder) => {
+      seen.repositories.push(repository);
+      mkdirSync(folder);
+      return "url";
+    },
+    prepare: async () => {}, removeSandbox: async () => {},
+    saveSession: async () => Buffer.from("archive"),
+    restoreSession: async () => {
+      seen.restored += 1;
+    },
+    runSession: async (_, asked) => {
+      seen.asked.push(asked);
+      const given = answers.shift();
+      if (given instanceof Error) return { status: "failed", detail: given.message, log: "", costUsd: 1 };
+      return { id: "s", status: "done", costUsd: seen.asked.length, log: "log", answer: given };
+    },
+    postReview: async (entry, texts) => {
+      seen.posted.push(["review", ...texts.map((one) => one.text)]);
+      return "https://x/review";
+    },
+    postText: async (entry, one) => {
+      seen.posted.push([entry.id, one.to, one.text]);
+      return "https://x/text";
+    } };
+}
+const say = (words, entry = ENTRY) => sayInWork(root, { id: PULL, words, entry }, NOW);
+const goOn = (outside) => goOnWithWork({ root, config, id: PULL }, outside);
+
+test("one session answers the operator again and again, with what changed meanwhile", async () => {
+  const entries = [pull(), topic()];
+  const outside = world([answer(), answer(), answer()], { entries });
+  await say(" Review it ");
+  assert.equal(isClaudesTurn((await readWorks(root))[0]), true);
+  await assert.rejects(say("And now?"), /did not answer yet/);
+  await goOn(outside);
+  await say("Why?");
+  await goOn(outside);
+  entries[1] = topic({ posts: [{ number: 2 }, { number: 3, text: "A new one" }] });
+  await say("And now?");
+  await goOn(outside);
+  const [first, second, third] = outside.seen.asked;
+  // Its lines are told as ranges: a large change has thousands.
+  assert.match(first.prompt, /"1-3",\s+"9-9"[^]*Review it$/);
+  assert.deepEqual([first.resume, second.resume, second.budgetUsd, outside.seen.restored], [undefined, "s", 6, 2]);
+  assert.doesNotMatch(second.prompt, /DATA-/);
+  assert.match(third.prompt, /no longer as you read it[^]*A new one/);
+  assert.deepEqual(outside.seen.repositories, ["x/y", "x/y", "x/y"]);
+  const [work] = await readWorks(root);
+  assert.deepEqual([work.rounds.length, isClaudesTurn(work), work.costUsd], [3, false, 3]);
+  assert.equal(existsSync(join(root, "waiting", "work", "on-gh-x-y-3", "checkout")), false);
+});
+
+test("what only some can read never reaches a session", async () => {
+  const outside = world([], { entries: [pull()] });
+  await say("Review it");
+  assert.match((await goOn(outside)).stopped, /Not everyone can read forum:12/);
+  assert.equal(outside.seen.asked.length, 0);
+});
+
+test("an answer whose texts cannot be posted is asked again", async () => {
+  const problem = (one, entries = [pull(), topic()]) => problemWithTexts(answer([text(one)]), entries);
+  for (const right of [{}, { path: "A.java", line: 9 }, { to: "inline-4" }, { on: TOPIC, to: "2" }, { on: TOPIC }]) {
+    assert.equal(problem(right), undefined);
+  }
+  assert.match(problem({ path: "A.java", line: 5 }), /no comment on the line 5 of A\.java/);
+  assert.match(problem({ path: "B.java", line: 1 }), /no comment on the line/);
+  assert.match(problem({ on: TOPIC, path: "A.java", line: 1 }), /Only a pull request has lines/);
+  assert.match(problem({ path: "A.java", line: 1, to: "inline-4" }), /not both/);
+  assert.match(problem({ on: TOPIC, to: "7" }), /nothing to answer at "7"/);
+  assert.match(problem({ on: "gh:x/z#1" }), /this id/);
+  assert.match(problem({ on: "jira:X-1", to: "2" }, [{ id: "jira:X-1", kind: "issue", comments: [] }]), /nothing to/);
+  assert.match(problemWithTexts(answer([], { reply: " " }), []), /empty/);
+});
+
+test("only what the operator posts goes out, with their words, and never twice", async () => {
+  const outside = world([answer([text({ path: "A.java", line: 1 }), text({ text: "Whole" }), text({ to: "inline-4" }),
+    text({ on: TOPIC }), text({ security: true })]), answer()]);
+  await say("Review it");
+  await goOn(outside);
+  assert.equal(outside.seen.posted.length, 0);
+  const post = (...texts) => postFromWork(root, { id: PULL, texts }, outside);
+  const both = [{ number: 1, text: "Mine" }, { number: 2, text: "Whole" }];
+  await post(...both);
+  await post(...both);
+  await post({ number: 3, text: "Because" });
+  await post({ number: 4, text: " To all " });
+  // The author of the pull request is told once of all that is new.
+  assert.deepEqual(outside.seen.posted, [["review", "Mine", "Whole"], [PULL, "inline-4", "Because"],
+    [TOPIC, "", "To all"]]);
+  await assert.rejects(post({ number: 5, text: "T" }), /vulnerability/);
+  await assert.rejects(post({ number: 6, text: "T" }), /no such text/);
+  await say("Go on");
+  await goOn(outside);
+  assert.match(outside.seen.asked[1].prompt, /They posted these texts[^]*"Mine"[^]*https:\/\/x\/review/);
+});
+
+test("what the operator changed in a text goes with their next question", async () => {
+  const outside = world([answer([text({ text: "Long" }), text({ text: "Same" })]), answer([text()]), answer()]);
+  await say("Draft it");
+  await goOn(outside);
+  const texts = [{ number: 1, text: "Mine" }, { number: 2, text: "Same\n" }, { number: 9, text: "Nothing" }];
+  await sayInWork(root, { id: PULL, words: "Shorter", texts }, NOW);
+  await goOn(outside);
+  assert.match(outside.seen.asked[1].prompt, /"text": "Mine",\s+"posted": "not yet"[^]*Shorter$/);
+  assert.doesNotMatch(outside.seen.asked[1].prompt, /Same|Nothing/);
+  // The texts that came since take their place.
+  await say("And now?");
+  await goOn(outside);
+  assert.doesNotMatch(outside.seen.asked[2].prompt, /Mine/);
+});
+
+test("a post without an answer may be there, and one that was refused is not", async () => {
+  const outside = world([answer([text(), text({ on: TOPIC })])]);
+  await say("Review it");
+  await goOn(outside);
+  const last = async () => (await readWorks(root))[0].rounds[0].answer.texts.map(({ tried, posted }) =>
+    [Boolean(tried), Boolean(posted)]);
+  outside.postReview = async () => {
+    assert.deepEqual((await last())[0], [true, false]);
+    throw new Error("No answer");
+  };
+  outside.postText = async () => {
+    throw Object.assign(new Error("Closed"), { refused: true });
+  };
+  await assert.rejects(postFromWork(root, { id: PULL, texts: [{ number: 1, text: "T" }] }, outside), /may be posted/);
+  await assert.rejects(postFromWork(root, { id: PULL, texts: [{ number: 2, text: "T" }] }, outside), /Nothing was/);
+  assert.deepEqual(await last(), [[true, false], [false, false]]);
+});
+
+test("a session that stopped is tried again, then replaced by a new one that knows what was said", async () => {
+  const outside = world([answer(), new Error("cut"), new Error("cut"), answer()]);
+  await say("Review it");
+  await goOn(outside);
+  await say("Why?");
+  assert.match((await goOn(outside)).stopped, /cut/);
+  await goOn(outside);
+  const work = await goOn(outside);
+  assert.equal(work.stopped, undefined);
+  assert.deepEqual(outside.seen.asked.map(({ resume }) => resume), [undefined, "s", "s", undefined]);
+  assert.match(outside.seen.asked[3].prompt, /"operator": "Review it",\s+"you": "R"[^]*Why\?$/);
+});
+
+test("work that ended starts anew, and only on what still waits", async () => {
+  await say("Review it");
+  await endWork(root, { id: PULL });
+  assert.deepEqual(await readWorks(root), []);
+  await assert.rejects(say("Again", null), /does not wait for you/);
+  await say("Again");
+  assert.deepEqual((await readWorks(root))[0].rounds.map(({ said }) => said), ["Again"]);
+});
+
+test("only the ids of the daily close are read", () => {
+  assert.deepEqual([partsOf(PULL), partsOf(TOPIC), partsOf("op:DA-1")],
+    [{ repository: "x/y", number: 3 }, { topic: 12 }, { key: "DA-1" }]);
+  for (const id of ["gh:x/y", "gh:../y/z#1", "jira:../X-1", "forum:a", "x", ""]) {
+    assert.throws(() => partsOf(id), /cannot work on/);
+  }
+});
+
+test("a comment goes on a line that GitHub shows, even when the code looks like a header", () => {
+  const diff = ["diff --git a/A.java b/A.java", "--- a/A.java", "+++ b/A.java", "@@ -1,3 +1,3 @@ class A", " one",
+    "-two", "--- two", "+++ b/no", " three", "\\ No newline at end of file", "@@ -9 +10 @@", "+ten",
+    "diff --git a/B b/B", "--- a/B", "+++ /dev/null", "@@ -1 +0,0 @@", "-gone", ""].join("\n");
+  assert.deepEqual(linesOf(diff), { "A.java": [1, 2, 3, 10] });
+});
+
+test("a private repository, and an issue or a topic that is restricted, are refused", async () => {
+  const about = { base: { repo: { private: true }, ref: "master" }, head: { sha: "abc" }, state: "open" };
+  const runner = async (_, args) => ({ code: 0, stderr: "",
+    stdout: Buffer.from(JSON.stringify(/pulls\/3$/.test(args[1]) ? about : [])) });
+  await assert.rejects(readEntry(PULL, { runner }), /x\/y is private/);
+  await assert.rejects(readEntry("jira:X-1", { issue: async () => undefined }), /Not everyone can read X-1/);
+  await assert.rejects(readEntry("jira:X-1", { issue: async () => ({ restricted: true }) }), /Not everyone/);
+  await assert.rejects(readTopic(12, { request: async () => new Response("", { status: 403 }) }), /Not everyone/);
+});
+
+test("a long topic is read from its first post, then its last ones, without the account of the operator", async () => {
+  const post = (id) => ({ id, post_number: id, username: "ann", raw: `post ${id}` });
+  const urls = [];
+  const found = await readTopic(12, { most: 3, request: async (url, { headers }) => {
+    urls.push(url);
+    assert.deepEqual(Object.keys(headers), ["Accept"]);
+    return Response.json(url.includes("posts.json") ? { post_stream: { posts: [post(4), post(5)] } }
+      : { title: "T", slug: "t", tags: ["a", { name: "b" }], post_stream: { stream: [1, 2, 3, 4, 5],
+        posts: [post(1), post(2)] } });
+  } });
+  assert.match(urls[1], /post_ids\[\]=4&post_ids\[\]=5$/);
+  assert.deepEqual([found.posts.map((one) => one.text), found.leftOut, found.tags, found.url],
+    [["post 1", "post 4", "post 5"], 2, ["a", "b"], "https://forum.xwiki.org/t/t/12"]);
+});
+
+test("each text is posted in its place, and says that it was written with Claude", async () => {
+  const sent = [];
+  const runner = async (_, args, { input } = {}) => {
+    if (input) sent.push([args[1], JSON.parse(input)]);
+    const answered = input ? { id: 9, html_url: "https://x/9" } : [];
+    return { code: 0, stderr: "", stdout: Buffer.from(JSON.stringify(answered)) };
+  };
+  const at = { path: "A.java", line: 2, text: "Here " };
+  assert.equal(await postReview(pull(), [at, { text: "Whole" }], runner), "https://x/9");
+  assert.equal(await postReview(pull(), [{ text: "Alone" }], runner), "https://x/9");
+  assert.equal(await postText(pull(), { to: "inline-4", text: "So" }, { runner }), "https://x/3#discussion_r9");
+  assert.deepEqual(sent, [
+    ["repos/x/y/pulls/3/reviews", { commit_id: "abc", event: "COMMENT", body: `Whole\n\n${CREDIT}`,
+      comments: [{ path: "A.java", line: 2, side: "RIGHT", body: "Here" }] }],
+    ["repos/x/y/issues/3/comments", { body: `Alone\n\n${CREDIT}` }],
+    ["repos/x/y/pulls/3/comments/4/replies", { body: `So\n\n${CREDIT}` }]]);
+  let asked;
+  const entry = { id: "op:DA-1", url: "https://op/DA-1" };
+  assert.equal(await postText(entry, { text: "So" }, { correct: async (...given) => {
+    asked = given;
+  } }), "https://op/DA-1");
+  assert.deepEqual([asked[0], asked[1][0].to, asked[1][0].notify], ["DA-1", [`So\n\n${CREDIT}`], true]);
+  const request = async (url, { body }) => {
+    sent.push(JSON.parse(body));
+    return Response.json({ post_number: 5 });
+  };
+  const reply = (given) => postReply(given, { headers: { "Api-Key": "k" }, request });
+  assert.equal(await postText(topic(), { to: "2", text: "So" }, { reply }), "https://forum.xwiki.org/t/12/5");
+  assert.deepEqual(sent.at(-1), { topic_id: 12, raw: `So\n\n${CREDIT}`, reply_to_post_number: 2 });
+});
+
+test("GitHub that refuses a comment did not post it, and one that breaks may have", async () => {
+  for (const [stderr, refused] of [["gh: Validation Failed (HTTP 422)", true], ["gh: HTTP 502", false]]) {
+    await assert.rejects(postReview(pull(), [text()], async () => ({ code: 1, stdout: Buffer.from(""), stderr })),
+      (error) => error.refused === refused);
+  }
+});
+
+test("a click starts what fits: a review is for the work of someone else", () => {
+  const names = (theirs, ...kinds) =>
+    startsOf({ theirs, steps: kinds.map((kind) => ({ kind })) }).map(([name]) => name);
+  assert.deepEqual(names(true, "pr"), ["Review it", "What is left to do?"]);
+  assert.deepEqual(names(false, "pr", "pr"), ["Draft my answers", "What is left to do?"]);
+  assert.deepEqual(names(false, "topic", "pr", "issue"),
+    ["Draft my answers", "What is left to do?", "Who thinks what?"]);
+  assert.deepEqual(names(false, "issue"), ["What should be done?"]);
+});

@@ -10,6 +10,7 @@ import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
 import { drawLearned } from "./learned.js";
 import { drawWaiting } from "./waiting.js";
+import { drawWork } from "./work.js";
 
 await loadTrackers();
 
@@ -1249,6 +1250,24 @@ await loadTrackers();
     });
   }
 
+  /** What the operator works on with Claude, read again while it is at it. */
+  function showWork() {
+    clearTimeout(reading);
+    const at = location.hash;
+    const id = decodeURIComponent(at.slice("#work/".length));
+    return read(at, `work?of=${encodeURIComponent(id)}`, (data) => {
+      const ask = async (name, body) => {
+        const done = await send(name, body);
+        await showWork();
+        if (!done?.ok) $("lost").textContent = "The factory did not get it. Try again.";
+      };
+      drawWork($("work"), data, { el, ask, begin, render: (text) => markdown(text).map(render) });
+      if (data.thinking) reading = setTimeout(showWork, 5000);
+    }, () => {
+      $("lost").textContent = "It could not be read. Reload the page to try again.";
+    });
+  }
+
   let events;
   /** Follows what the address names: a run, or everything without a name (the board, or the only run of the page). */
   function connect() {
@@ -1257,7 +1276,9 @@ await loadTrackers();
     const care = location.hash === "#care";
     const waiting = location.hash === "#waiting";
     const spec = location.hash === "#spec";
-    const key = past || care || waiting || spec ? "" : location.hash.slice(1);
+    const work = location.hash.startsWith("#work/");
+    if (work) $("work").replaceChildren();
+    const key = past || care || waiting || spec || work ? "" : location.hash.slice(1);
     taken();
     state = undefined;
     chosen = undefined;
@@ -1271,8 +1292,9 @@ await loadTrackers();
       $("lost").textContent = "";
       act(JSON.parse(data));
     });
+    const goesBack = (href, textContent) => Object.assign($("back"), { href, textContent });
     const show = (id) => {
-      for (const one of ["board", "run", "past", "care", "waiting", "spec"]) $(one).hidden = one !== id;
+      for (const one of ["board", "run", "past", "care", "waiting", "spec", "work"]) $(one).hidden = one !== id;
     };
     on("start", (activity) => {
       feed = activity;
@@ -1294,6 +1316,7 @@ await loadTrackers();
       state = now;
       clock = Date.now() - state.now;
       $("back").hidden = !state.board;
+      goesBack("#", "← The board");
       draw();
       tick();
       // The page of a single run stops with it.
@@ -1302,22 +1325,26 @@ await loadTrackers();
     on("board", ({ runs, proposes, fixesEasy }) => {
       $("propose").hidden = !proposes;
       $("easy").hidden = !fixesEasy;
-      show((past && "past") || (care && "care") || (waiting && "waiting") || (spec && "spec") || "board");
-      $("back").hidden = !past && !care && !waiting && !spec;
+      show((past && "past") || (care && "care") || (waiting && "waiting") || (spec && "spec") || (work && "work")
+        || "board");
+      $("back").hidden = !past && !care && !waiting && !spec && !work;
+      goesBack(work ? "#waiting" : "#", work ? "← Waiting for you" : "← The board");
       $("key").textContent = "";
       $("title").textContent = (past && "Past issues") || (care && "Look for problems")
-        || (waiting && "Waiting for you") || (spec && "Write a spec") || "XWiki software factory";
+        || (waiting && "Waiting for you") || (spec && "Write a spec")
+        || (work && "Work with Claude") || "XWiki software factory";
       $("spent").textContent = "";
       const count = runs.filter(({ needed }) => needed).length;
       document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
       const ended = runs.filter(({ status }) => status === "done");
       const what = JSON.stringify((past && ended.map(({ key: one, text }) => [one, text]))
         || (waiting && runs.filter(({ needed }) => needed).map(({ key: one, text }) => [one, text])) || runs);
-      if (what === drawn || ((care || spec) && drawn)) return;
+      if (what === drawn || ((care || spec || work) && drawn)) return;
       drawn = what;
       if (care) return showCare();
       if (waiting) return showWaiting();
       if (spec) return showSpecs();
+      if (work) return showWork();
       if (past) showPast();
       else drawBoard($("runs"), runs, el, see);
     });

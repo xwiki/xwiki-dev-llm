@@ -25,6 +25,7 @@ import { refusalFromAnswer } from "./triage.mjs";
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "care.js": ["care.js", "text/javascript"], "spec.js": ["spec.js", "text/javascript"],
+  "work.js": ["work.js", "text/javascript"],
   "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
   "redraw.js": ["redraw.js", "text/javascript"], "boxes.js": ["boxes.js", "text/javascript"],
   "learned.js": ["learned.js", "text/javascript"],
@@ -47,6 +48,8 @@ const CARE = { "care-start": "start", "care-file": "file", "care-drop": "drop" }
 /** And of the specs. */
 const SPECS = { "spec-start": "start", "spec-answer": "answer", "spec-again": "again", "spec-create": "create",
   "spec-close": "close" };
+/** And of the work with Claude on what waits for them. */
+const WORKS = { "work-say": "say", "work-again": "again", "work-post": "post", "work-end": "end" };
 const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 /** The browser says it more often than that. */
@@ -400,7 +403,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * yet: `read()` resolves to them. `log` prints in the terminal.
  */
 export async function openPages({ single, start, propose, fixEasy, care, report, past, learn, correct, learned, waiting,
-  specs, sites, log = console.log, tell = notify, show = openBrowser } = {}) {
+  works, specs, sites, log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
@@ -478,6 +481,10 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
       await specs[SPECS[name]](body);
       return response.writeHead(204, HEADERS).end();
     }
+    if (Object.hasOwn(WORKS, name) && works) {
+      await works[WORKS[name]]({ ...body, id: String(body.id) });
+      return response.writeHead(204, HEADERS).end();
+    }
     if (name === "sites" && sites && runs.has(body.run)) {
       // It takes minutes: the page is told how far it is.
       if (body.stop === true) sites.stop(body.run);
@@ -529,8 +536,12 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
     }
     if (name === "waiting" && waiting) {
       return reply("application/json", JSON.stringify({ ...await waiting.read(),
+        works: await works?.list(),
         specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
         runs: board().runs.filter(({ needed }) => needed) }));
+    }
+    if (name === "work" && works) {
+      return reply("application/json", JSON.stringify(await works.read(searchParams.get("of") ?? "")));
     }
     if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
     if (name === "past" && past && runs.has(key)) {

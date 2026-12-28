@@ -317,8 +317,8 @@ export async function correctIssue(key, changes, { token = TOKEN(), request } = 
       type: RELATIONS[relation], _links: { from: { href: `/api/v3/work_packages/${before.issue.id}` },
         to: { href: `/api/v3/work_packages/${others.get(other)}` } } } });
   }
-  for (const { to } of todo.filter(({ field }) => field === "comment")) {
-    await call(`work_packages/${key}/activities?notify=false`, { ...options, method: "POST",
+  for (const { to, notify = false } of todo.filter(({ field }) => field === "comment")) {
+    await call(`work_packages/${key}/activities?notify=${notify}`, { ...options, method: "POST",
       body: { comment: { raw: to[0] } } });
   }
   // Closed last, once its fields are right.
