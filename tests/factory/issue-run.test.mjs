@@ -371,6 +371,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         seen.talks.push(options);
         const next = talks.shift();
         if (next instanceof Error) throw next;
+        clock += next.ms ?? 0;
+        if (next.cut) return { id: "s2", status: next.cut, log: "" };
         return { id: "s1", status: "done", costUsd: 1.2, log: "", answer: { talk: { issues: [], ...next } } };
       }
       if (name.endsWith("-review")) {
@@ -2105,6 +2107,18 @@ test("a discussion that fails keeps the fix and the message, and then starts afr
   assert.equal(seen.options[3].resume, "s1");
   assert.match(seen.prompts[3], /^You are the Fix stage[\s\S]*- Rename it[\s\S]*"triage"/);
   assert.equal(saved().fixSession.wrote, true);
+});
+
+test("a discussion that runs out of time is asked for what it has, once", async () => {
+  const cut = { cut: "time cap", ms: 15 * 60_000 };
+  const { seen, go } = accepted({ reviews: ["d", "One?", "d", "Two?", "a"],
+    talks: [cut, { reply: "So far, yes", toApply: [] }, cut, cut] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(saved().talk.said.map(({ text }) => text), ["One?", "So far, yes"]);
+  assert.deepEqual(seen.talks.map(({ resume, minutes }) => [resume, minutes]),
+    [["s1", 15], ["s2", 4], ["s1", 15], ["s2", 4]]);
+  assert.match(seen.talks[1].prompt, /^Your time is over[^]*in `talk`/);
+  assert.ok(seen.said.includes("Your message was: Two?"));
 });
 
 test("a message that the factory did not answer before it stopped is given back", async () => {
