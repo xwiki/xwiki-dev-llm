@@ -137,6 +137,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       run: { budgetUsd: 25, activeMinutes: 180 },
       stages: { triage: { model: "m", budgetUsd: 3, minutes: 20, attempts: 2 },
         reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 },
+        solve: { model: "m", budgetUsd: 12, minutes: 150, attempts: 5 },
         plan: { model: "m", budgetUsd: 4, minutes: 40 },
         fix: { model: "m", budgetUsd: 10, minutes: 120, attempts: 5 },
         discuss: { model: "m", budgetUsd: 2, minutes: 15, attempts: 2, check: { minutes: 40, budgetUsd: 4 } },
@@ -1852,6 +1853,127 @@ test("a stage killed in the middle starts again at the next command", async () =
   const { go } = play({ sessions: [{ answer: DONE }], answers: ["a"] });
   assert.equal(await go(), 0);
   assert.equal(saved().stages.triage.attempts, 2);
+});
+
+const SOLVE = { config: { oneSession: true, oneDecision: { codeLines: 40 } } };
+const pick = ({ outcome, needsAccess, ...rest }) => rest;
+const AT_ONCE = { outcome: "done", problem: "", needsAccess: [], triage: { ...pick(DONE), work: "bug" },
+  reproduce: pick(REPRODUCED), fix: pick(FIXED) };
+/** A run where one session does the work of three stages. */
+const solving = ({ sessions = [{ answer: AT_ONCE }], later = [], ...options } = {}) => {
+  const run = play({ ...SOLVE, sessions: later, reviews: ["m"], publishes: [], closing: [OPEN], closes: [TO_FILL],
+    pulls: [{ checks: [BUILT] }, { state: "merged" }], ...options });
+  const { runSession } = run.outside;
+  run.solves = [];
+  run.outside.runSession = async (name, asked) => {
+    const isSolve = name.endsWith("-fix") && Boolean(asked.schema.properties.triage);
+    if (!isSolve) return runSession(name, asked);
+    run.solves.push(asked);
+    const next = sessions.shift();
+    return { id: "one", status: "done", costUsd: 2, log: "", ...next, answer: structuredClone(next.answer) };
+  };
+  return run;
+};
+
+test("one session finds the cause, proves the bug and fixes it, and nothing after it changes", async () => {
+  const { seen, solves, go } = solving();
+  assert.equal(await go(), 0);
+  assert.equal(solves.length, 1);
+  assert.match(solves[0].prompt, /You fix an XWiki issue[^]*## What `triage` answers[^]*## How to write for the op/);
+  // Neither the Triage, the Reproduce nor the Fix stage had a session.
+  assert.deepEqual([seen.prompts, seen.questions, seen.reviews], [[], [], ["BLOG-272: review the fix"]]);
+  // The factory saw the tests fail without the fix by itself, and the whole build pass with it.
+  assert.deepEqual([seen.checked, seen.limited[0], seen.verified.length], [1, [NEW_TEST[0].path], 1]);
+  const { stages, outcome } = saved();
+  assert.deepEqual([outcome.by, stages.triage.result.answer.cause, stages.reproduce.result.answer.tests,
+    stages.reproduce.result.checked.failures, stages.fix.result.answer.change],
+    ["factory", "", REPRODUCED.tests, RED.failures, "Corrects the parent"]);
+  assert.equal(stages.reproduce.result.answer.replaced, undefined);
+  assert.deepEqual([seen.critiques.length, seen.published.length, seen.merged.length], [1, 1, 1]);
+});
+
+test("the session that did it all gets the review back, with the rules of the Fix stage", async () => {
+  const { seen, solves, go } = solving({ critiques: [{ findings: [finding("important", "A missed case")] },
+    { earlier: [{ number: 1, state: "solved", why: "It is covered" }] }], patches: ["the fix", "a better fix"] });
+  assert.equal(await go(), 0);
+  assert.equal(solves.length, 1);
+  assert.deepEqual([seen.restored.length, seen.options[0].resume], [1, "one"]);
+  assert.match(seen.prompts[0], /You are the Fix stage[^]*A missed case/);
+});
+
+test("it stops at the diagnosis when the operator has something to decide", async () => {
+  const cases = [{ tier: { level: "high", kinds: ["migration"], why: "Old data" } },
+    { waitFor: "Which design?" }, { agreement: { recommended: true, why: "It changes a default.", link: "" } },
+    { work: "feature" }, { work: "test" }, { failingCheck: { possible: true, how: "A click", needsUiTest: true } }];
+  for (const more of cases) {
+    const answer = { ...AT_ONCE, triage: { ...AT_ONCE.triage, ...more } };
+    const { solves, go, seen } = solving({ sessions: [{ answer }], answers: ["q"] });
+    await go();
+    const { stages } = saved();
+    assert.equal(solves.length, 1);
+    assert.equal(stages.solve.result.over, true);
+    // What it may have written all the same is not used: these issues go through the stages.
+    assert.notEqual(stages.reproduce?.attempts === 1 && stages.fix?.attempts === 0, true, JSON.stringify(more));
+    assert.equal(seen.verified.length === 0 || stages.fix.attempts > 0, true);
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+  }
+});
+
+test("an issue that is not to be fixed is not, and costs one session", async () => {
+  const triage = { ...AT_ONCE.triage, stillApplies: { answer: false, evidence: "A" } };
+  const { solves, go, seen } = solving({ answers: ["r", "no"],
+    sessions: [{ answer: { ...AT_ONCE, reproduce: undefined, fix: undefined, triage } }] });
+  await go();
+  assert.deepEqual([solves.length, seen.prompts.length, seen.verified.length], [1, 0, 0]);
+  assert.equal(saved().stages.fix, undefined);
+});
+
+test("it is told when it names no test, leaves the fix out, or its test passes without the fix", async () => {
+  const untested = { ...AT_ONCE, reproduce: { ...AT_ONCE.reproduce, tests: [] } };
+  const { solves, seen, go } = solving({
+    verdicts: [{ problem: "a.B#delete does not fail", passed: true, log: "" }, RED],
+    sessions: [{ ...AT_ONCE, fix: undefined }, untested, AT_ONCE, AT_ONCE].map((answer) => ({ answer })) });
+  assert.equal(await go(), 0);
+  assert.match(solves[1].prompt, /Nobody has anything to decide/);
+  assert.match(solves[2].prompt, /You named no test that proves the bug/);
+  assert.match(solves[3].prompt, /The test in `reproduce\.tests` does not prove the bug\. a\.B#delete does not fail/);
+  assert.equal(seen.checked, 2);
+});
+
+test("it can correct its own test after the factory's check, and the bug is proven again", async () => {
+  const corrected = [{ ...NEW_TEST[0], id: "corrected" }, ...FIX.slice(1)];
+  const { solves, seen, go } = solving({ sessions: [{ answer: AT_ONCE }, { answer: AT_ONCE }], verdicts: [RED, RED],
+    verified: [{ problem: "Checkstyle says no", checks: [], log: "" }], fixes: [FIX, corrected],
+    patches: ["the fix", "corrected"] });
+  assert.equal(await go(), 0);
+  assert.match(solves[1].prompt, /Checkstyle says no/);
+  assert.deepEqual([solves.length, seen.checked], [2, 2]);
+});
+
+test("a risk seen in what it changed goes to the operator with a plan, and the change is dropped", async () => {
+  const { solves, go } = solving({ answers: ["q"], fixes: [[...NEW_TEST,
+    change("a/src/main/java/R1Migration.java", "A")]] });
+  await go();
+  const { stages } = saved();
+  assert.equal(solves.length, 1);
+  assert.deepEqual([stages.triage.result.answer.tier.kinds, stages.reproduce, stages.fix],
+    [["migration"], undefined, undefined]);
+});
+
+test("one that is cut starts again from the issue", async () => {
+  const cut = solving({ sessions: [{ answer: AT_ONCE, status: "cost cap" }] });
+  assert.equal(await cut.go(), 3);
+  assert.equal(saved().stages.triage, undefined);
+  const again = solving();
+  assert.equal(await again.go(), 0);
+  assert.deepEqual([again.solves.length, saved().stages.solve.attempts], [1, 2]);
+});
+
+test("an issue that the factory only proposes is judged, not fixed", async () => {
+  const { solves, seen, go } = solving({ sessions: [], later: [{ answer: DONE }] });
+  await go({ proposed: true });
+  assert.equal(solves.length, 0);
+  assert.match(seen.prompts[0], /You are the Triage stage/);
 });
 
 const accepted = ({ sessions = [], answers = [], ...options } = {}) =>

@@ -72,6 +72,7 @@ import { CHECKOUT,
 import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, runUses, verifyChange } from "./proof.mjs";
 import { brokenUses, checksOfUses, idOf, passedUses, problemWithUses, settleOwn, testsOfUses } from "./uses.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
+import { SOLVE_ANSWER, goesOn, solvePrompt, splitAnswer } from "./solve.mjs";
 import { refreshSnapshots, unpublished, unpublishedText } from "./snapshots.mjs";
 import {
   NOTHING_TO_SHOW, SHOW_ANSWER, describeSites, allPicturesOf, keepBuilt, keepPictures, mayShow, mayTry, picturesOf,
@@ -347,29 +348,62 @@ async function readFacts({ term, record }, outside) {
   return { issue, waits, refusal: refusalFromFacts(issue, pullRequests, me) };
 }
 
-async function triage({ term, record, config }, outside) {
+/**
+ * What the first session of an issue starts with: the `issue`, kept in its file, the open `pullRequests` that mention
+ * it, who the operator is in the tracker as `me`, and what its fields can hold as `project`. Resolves to `{ end }`, the
+ * result of the stage, when the facts alone stop it.
+ */
+async function takeIssue({ term, record }, outside) {
   const { data } = record;
-  const repository = data.repository;
   const issue = await outside.readIssue(data.key);
-  const pullRequests = issue ? await outside.openPullRequests(data.key, repository) : [];
+  const pullRequests = issue ? await outside.openPullRequests(data.key, data.repository) : [];
   const { me, waits } = await whoIsOperator({ term, record },
     { issue, pullRequests, me: await outside.trackerUser(data.key) }, outside);
-  if (waits) return { stopped: "It waits for your answer about who has the issue.", asked: true };
+  if (waits) return { end: { stopped: "It waits for your answer about who has the issue.", asked: true } };
   const refusal = refusalFromFacts(issue, pullRequests, me);
-  if (refusal) return { refusal };
+  if (refusal) return { end: { refusal } };
   data.title = issue.title;
   await writeFile(record.path("issue.json"), `${JSON.stringify(issue, null, 2)}\n`);
+  return { issue, me, pullRequests: pullRequests.map(({ url }) => url),
+    project: await outside.readProject(data.key.split("-")[0]) };
+}
+
+async function triage({ term, record, config }, outside) {
+  const { data } = record;
+  const { end, issue, me, pullRequests, project } = await takeIssue({ term, record }, outside);
+  if (end) return end;
   term.step(`${data.key}  ${oneLine(issue.title)}\nTriage: preparing the sandbox…`);
   const folder = record.path("checkout");
-  const url = await outside.checkout(repository, folder);
+  const url = await outside.checkout(data.repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
-  const project = await outside.readProject(data.key.split("-")[0]);
-  const prompt = await triagePrompt(issue, project, pullRequests.map(({ url }) => url), me);
+  const prompt = await triagePrompt(issue, project, pullRequests, me);
   return inSandbox(name, { record, config, folder, url }, () =>
     askTriageSession({ term, record, config, name, issue, project, me, prompt }, outside), outside);
 }
 
 const TRIAGE_SESSION = "triage-session.tar";
+
+/** What is wrong with what a session says of an issue; undefined when nothing is. */
+const problemWithTriage = (answer, { project, me }) => problemWithResolving(answer.closing, project, me)
+  ?? problemWithWork(answer.work, answer.tier) ?? problemWithExpected(answer);
+
+/** The result of the Triage stage for the `answer` of its session, with the `fields` to change in the tracker. */
+async function triaged(answer, { record, issue, project }, outside) {
+  const { changes, notes } = fieldsToCorrect(issue, project, answer.issueFields);
+  const noBrowser = answer.failingCheck.needsUiTest && !await outside.hasBrowserTests(record.path("checkout"));
+  return { answer, ...noBrowser && { noBrowser },
+    fields: { changes: [...changes, ...changesToResolve(issue, answer.closing)], notes } };
+}
+
+/** Keeps the session of the sandbox `name` that judged the issue. Without it, a discussion only costs more. */
+const keepTriageSession = ({ record, name }, outside) => async ({ id, costUsd }) => {
+  try {
+    await writeFile(record.path(TRIAGE_SESSION), await outside.saveSession(name, id));
+    record.data.triageSession = { id, costUsd };
+  } catch {
+    delete record.data.triageSession;
+  }
+};
 
 /**
  * Has a session in the sandbox `name` judge the issue, or judge it again after a message of the operator: `from` is
@@ -377,34 +411,18 @@ const TRIAGE_SESSION = "triage-session.tar";
  * its tracker.
  */
 async function askTriageSession({ term, record, config, name, issue, project, me, prompt, talking, from }, outside) {
-  const { data } = record;
   const result = await stageSession({
     term, record, config, id: "triage", label: talking ? "Discussion" : "Triage", name, prompt, schema: TRIAGE_ANSWER,
     tools: READ_TOOLS, from, quiet: talking,
     check: (answer) => {
-      const { closing, reply, work, tier } = answer;
-      const problem = problemWithResolving(closing, project, me) ?? problemWithWork(work, tier)
-        ?? problemWithExpected(answer)
-        ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined);
+      const problem = problemWithTriage(answer, { project, me })
+        ?? (talking && !answer.reply.trim() ? "You did not answer the operator in `reply`." : undefined);
       return problem && { problem };
     },
-    // Without it, a discussion only costs more.
-    keep: async ({ id, costUsd }) => {
-      try {
-        await writeFile(record.path(TRIAGE_SESSION), await outside.saveSession(name, id));
-        data.triageSession = { id, costUsd };
-      } catch {
-        delete data.triageSession;
-      }
-    },
+    keep: keepTriageSession({ record, name }, outside),
   }, outside);
   if (result.stopped) return result;
-  const { issueFields, closing } = result.answer;
-  const { changes, notes } = fieldsToCorrect(issue, project, issueFields);
-  const noBrowser = result.answer.failingCheck.needsUiTest
-    && !await outside.hasBrowserTests(record.path("checkout"));
-  return { ...result, ...noBrowser && { noBrowser },
-    fields: { changes: [...changes, ...changesToResolve(issue, closing)], notes } };
+  return { ...result, ...await triaged(result.answer, { record, issue, project }, outside) };
 }
 
 /** Takes back the last message of the operator, which got no answer: the page gives it to them, to send it again. */
@@ -560,9 +578,11 @@ const mistakeOf = async ({ data, path }) => onlyTests(data)
   ? { deliberateMistake: await readFile(path(MISTAKE), "utf8") } : {};
 
 /** The log of the session that wrote the change. */
-const authorLog = ({ data: { stages: { fix: { attempts }, reproduce } }, path }) =>
-  readFile(path(attempts > 0 ? `fix-${attempts}-1.jsonl` : `reproduce-${reproduce.attempts}-1.jsonl`), "utf8")
-    .catch(() => "");
+const authorLog = ({ data: { stages: { fix: { attempts }, reproduce, solve: one } }, path }) => {
+  const [stage, last] = attempts > 0 ? ["fix", attempts] : one ? ["solve", one.attempts]
+    : ["reproduce", reproduce.attempts];
+  return readFile(path(`${stage}-${last}-1.jsonl`), "utf8").catch(() => "");
+};
 
 /**
  * Has a fix that goes back start from the main branch as it is now. The rest of a large repository comes from the
@@ -600,41 +620,18 @@ async function leaveMain({ data, path, save }, outside) {
   await save();
 }
 
-async function fix({ term, record, config }, outside) {
+/**
+ * The checks of a fix, in the checkout `folder`, that the session of the sandbox `name` wrote: `start(changes)` is told
+ * the files that prove the bug, and `check(answer, { base, round })` resolves as that of stageSession(). `reproduce`
+ * is the result of the Reproduce stage, `sent` what a fix that went back was asked, and `byFactory` whether nobody but
+ * the factory did. With `first`, the session also writes the proof, named in `proof`, and `reproduce` gets it; a risk
+ * that needs a plan then comes back in `raised`.
+ */
+function fixChecks({ term, record, config, folder, url, name, reproduce, first, sent, byFactory }, outside) {
   const { data } = record;
-  const folder = record.path("checkout");
-  const url = await outside.checkout(data.repository, folder);
+  const { answer: reproduced } = reproduce;
   const alone = isLarge(config, data.repository);
-  if (data.onMain) await leaveMain(record, outside);
-  if (alone && data.review?.sent && !data.review.sent.onto && !onlyTests(data)) await followMain(record, outside);
-  // After a review, the session starts from the reviewed fix, with what the operator changed in it.
-  const { sent, sentPatch, previous } = data.review ?? {};
-  if (sent?.onto) {
-    // The tests that fail there without the fix may be others.
-    delete data.knownRed;
-    await outside.moveOnto({ checkout: folder, onto: sent.onto.commit, from: record.path(sent.onto.proof),
-      proof: record.path("reproduce.patch") });
-  }
-  const proof = await readFile(record.path("reproduce.patch"));
-  const start = sent ? await readFile(record.path(sentPatch)) : proof;
-  const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
-  const from = sent && fixSession(record);
-  // One that stops midway is not used again.
-  delete data.fixSession;
-  const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.last || sent?.broken;
-  const asked = sent
-    && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
-  const inPages = reproduced.tests.some(inBrowser) || (isFeature(data) && triaged.failingCheck.needsUiTest);
-  const browser = inPages
-    ? await browserRules(isLarge(config, data.repository)) : undefined;
-  const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
-    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
-    plan: approvedPlan(data), previous, ...await mistakeOf(record),
-    // The operator's last review is in `sent`, unless the factory sent the fix back since.
-  }, asked, browser);
-  term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
-  const name = `factory-${data.key.toLowerCase()}-fix`;
-  let proven;
+  let proven = [];
   // The main branch may not have the bug any more.
   let moved = Boolean(sent?.onto);
   /** The files that prove the bug: a test with a browser can also use page objects that the fix changes. */
@@ -674,7 +671,9 @@ async function fix({ term, record, config }, outside) {
     }
     const { problem, passed, stop } = red;
     if (stop) return { stop };
-    if (problem && chosen) return { problem: `The test in \`proof\` does not prove the bug. ${problem}` };
+    if (problem && chosen) {
+      return { problem: `The test in \`${first ? "reproduce.tests" : "proof"}\` does not prove the bug. ${problem}` };
+    }
     if (problem && passed && moved && !proofChanged(changes, proven)) {
       return { stop: `The main branch does not seem to have the bug any more: ${problem} Someone may have fixed it.` };
     }
@@ -685,10 +684,10 @@ async function fix({ term, record, config }, outside) {
     moved = false;
     // Kept with its patch, whatever the next checks say.
     if (chosen) {
-      Object.assign(reproduced, { tests: chosen, replaced: true });
-      data.stages.reproduce.result.checked.failures = red.failures;
+      Object.assign(reproduced, { tests: chosen, ...!first && { replaced: true } });
+      reproduce.checked.failures = red.failures;
       // This stage starts from there when it is started again.
-      if (sent.onto) await writeFile(record.path(sent.onto.proof), tests);
+      if (sent?.onto) await writeFile(record.path(sent.onto.proof), tests);
     }
     await writeFile(record.path("reproduce.patch"), tests);
     proven = files;
@@ -744,6 +743,7 @@ async function fix({ term, record, config }, outside) {
     await writeFile(record.path("fix.patch"), patch);
     // There is no code to plan: problemWithFix() refuses any other change.
     const raised = onlyTests(data) ? undefined : raisedRisk({ changes, answer, allowed });
+    if (raised && first) return { raised };
     if (raised) {
       const cannot = notTaken(raised.kinds);
       if (!cannot) return replan(raised);
@@ -757,17 +757,18 @@ async function fix({ term, record, config }, outside) {
     const isKept = ({ class: name, method }) =>
       reproduced.tests.some((test) => test.class === name && test.method === method);
     const { proof: named = [] } = answer;
+    if (first && named.length === 0) return { problem: "You named no test that proves the bug in `reproduce.tests`." };
     const isSame = named.length === reproduced.tests.length && named.every(isKept);
     const chosen = named.length === 0 || isSame ? undefined : named;
     const proofTests = chosen ?? reproduced.tests;
     answer.functionalTests = withBrowserTests(answer.functionalTests, proofTests);
-    const isAsked = sent && (!byFactory || sent.more);
+    const isAsked = first || (sent && (!byFactory || sent.more));
     const notChosen = chosen && (!isAsked || isFeature(data) || onlyTests(data)
       ? `Leave \`proof\` empty: ${isAsked ? "it is for the test of a bug, and there is none here. Say so in `replies`."
         : "only a review of the operator can ask for another test in place of the Reproduce test."}`
       : problemWithFiles({ tests: chosen }, changes.filter(({ path }) => isTest(path) || isFunctional(path))));
     if (notChosen) return { problem: notChosen };
-    const problem = problemWithFix({ changes, proof: chosen ? [] : proven, answer, reviewed: Boolean(sent),
+    const problem = problemWithFix({ changes, proof: chosen ? [] : proven, answer, reviewed: Boolean(sent) || first,
       high: hasPlan(data), testsOnly: onlyTests(data), feature: isFeature(data) })
       ?? problemWithNewBrowserTests(changes, proofTests)
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
@@ -810,6 +811,61 @@ async function fix({ term, record, config }, outside) {
       unproven, ...result.checks, ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
   };
   let before;
+  return {
+    start: (changes) => {
+      proven = changes;
+    },
+    check: async (answer, { base, round }) => {
+      const checked = await check(answer, { base, round });
+      const now = checked.problem && hash(JSON.stringify([await readFile(record.path("fix.patch"), "utf8"),
+        answer.guards, answer.functionalTests, checked.problem]));
+      // A second time tells that it was not by chance. A third would be the same.
+      if (now && now === before) {
+        return { stop: `It fails in the same way after Claude changed nothing. ${answer.problem
+          ? `Claude says: ${answer.problem} ` : ""}${checked.problem}` };
+      }
+      before = now;
+      return checked;
+    },
+  };
+}
+
+async function fix({ term, record, config }, outside) {
+  const { data } = record;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(data.repository, folder);
+  const alone = isLarge(config, data.repository);
+  if (data.onMain) await leaveMain(record, outside);
+  if (alone && data.review?.sent && !data.review.sent.onto && !onlyTests(data)) await followMain(record, outside);
+  // After a review, the session starts from the reviewed fix, with what the operator changed in it.
+  const { sent, sentPatch, previous } = data.review ?? {};
+  if (sent?.onto) {
+    // The tests that fail there without the fix may be others.
+    delete data.knownRed;
+    await outside.moveOnto({ checkout: folder, onto: sent.onto.commit, from: record.path(sent.onto.proof),
+      proof: record.path("reproduce.patch") });
+  }
+  const proof = await readFile(record.path("reproduce.patch"));
+  const start = sent ? await readFile(record.path(sentPatch)) : proof;
+  const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
+  const from = sent && fixSession(record);
+  // One that stops midway is not used again.
+  delete data.fixSession;
+  const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.last || sent?.broken;
+  const asked = sent
+    && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
+  const inPages = reproduced.tests.some(inBrowser) || (isFeature(data) && triaged.failingCheck.needsUiTest);
+  const browser = inPages
+    ? await browserRules(isLarge(config, data.repository)) : undefined;
+  const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
+    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
+    plan: approvedPlan(data), previous, ...await mistakeOf(record),
+    // The operator's last review is in `sent`, unless the factory sent the fix back since.
+  }, asked, browser);
+  term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-fix`;
+  const checks = fixChecks({ term, record, config, folder, url, name, sent, byFactory,
+    reproduce: data.stages.reproduce.result }, outside);
   const result = await inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
     if (browser) await loadBrowser(name, config, outside);
@@ -818,28 +874,82 @@ async function fix({ term, record, config }, outside) {
       await outside.sendPictures(name, record.path("shots"), allPicturesOf(views));
       if (tried?.wrong) await outside.sendPictures(name, record.path("tried"), picturesTried(tried));
     }
-    proven = await outside.readChanges(folder, base, proof);
+    checks.start(await outside.readChanges(folder, base, proof));
     if (from) await outside.restoreSession(name, await readFile(record.path(SESSION)));
     return stageSession({
       term, record, config, id: "fix", label: "Fix", name, prompt, schema: FIX_SESSION, field: "fix",
       tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: true }, outside),
-      check: async (answer, round) => {
-        const checked = await check(answer, { base, round });
-        const now = checked.problem && hash(JSON.stringify([await readFile(record.path("fix.patch"), "utf8"),
-          answer.guards, answer.functionalTests, checked.problem]));
-        // A second time tells that it was not by chance. A third would be the same.
-        if (now && now === before) {
-          return { stop: `It fails in the same way after Claude changed nothing. ${answer.problem
-            ? `Claude says: ${answer.problem} ` : ""}${checked.problem}` };
-        }
-        before = now;
-        return checked;
-      },
+      check: (answer, round) => checks.check(answer, { base, round }),
     }, outside);
   }, outside);
   // Saved with the result.
   if (!result.stopped) delete data.onMain;
   return result;
+}
+
+/**
+ * One session for the Triage, Reproduce and Fix stages, whose results it puts in the record. When the operator has
+ * something to decide, or when it cannot do the rest, only the Triage has one, and the stages go on from there.
+ */
+async function solve({ term, record, config }, outside) {
+  const { data } = record;
+  const { end, issue, me, pullRequests, project } = await takeIssue({ term, record }, outside);
+  const setTriage = (result) => {
+    data.stages.triage = { attempts: 1, refusals: [], result };
+    return { over: true };
+  };
+  if (end) return end.refusal ? setTriage(end) : end;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(data.repository, folder);
+  // An earlier start can have left it on another commit.
+  delete data.onMain;
+  await outside.moveToMain(folder);
+  term.step(`${data.key}  ${oneLine(data.title)}\nDiagnosis and fix: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-fix`;
+  const reproduce = { answer: { tests: [] }, checked: { failures: [] } };
+  const checks = fixChecks({ term, record, config, folder, url, name, reproduce, first: true }, outside);
+  let found;
+  let fixed;
+  const prompt = await solvePrompt(issue, project, pullRequests, me);
+  const result = await inSandbox(name, { record, config, folder, url }, (base) => stageSession({
+    term, record, config, id: "solve", label: "Diagnosis and fix", name, prompt, schema: SOLVE_ANSWER,
+    tools: WRITE_TOOLS,
+    keep: async (session) => {
+      await (fixed ? keepSession({ record, name, wrote: false }, outside)
+        : keepTriageSession({ record, name }, outside))(session);
+    },
+    check: async (answer, round) => {
+      const { triage: judged, reproduce: proof, fix: change } = splitAnswer(answer);
+      const wrong = problemWithTriage(judged, { project, me });
+      if (wrong) return { problem: wrong };
+      found = await triaged(judged, { record, issue, project }, outside);
+      if (!goesOn(config, judged, found.noBrowser)) return {};
+      if (answer.outcome === "cannot") return { stop: `It could not be fixed: ${answer.problem}` };
+      if (!change) {
+        return { problem: "Nobody has anything to decide: write the tests and the fix, then answer with `triage`, "
+          + "`reproduce` and `fix`." };
+      }
+      const { tests, ...texts } = proof;
+      Object.assign(reproduce.answer, texts);
+      const checked = await checks.check(change, { base, round });
+      if (checked.raised) {
+        // The operator approves a plan first: the change is thrown away.
+        found.answer.tier = { level: "high", ...checked.raised };
+        return {};
+      }
+      if (!checked.problem && !checked.stop) fixed = { answer: change, checked };
+      return checked;
+    },
+  }, outside), outside);
+  if (result.stopped) return result;
+  delete data.onMain;
+  setTriage(found);
+  if (fixed) {
+    data.stages.reproduce = { attempts: 1, refusals: [], result: reproduce };
+    // Its own sessions, if any, come after a review.
+    data.stages.fix = { attempts: 0, refusals: [], result: fixed };
+  }
+  return { over: true };
 }
 
 /**
@@ -1220,6 +1330,10 @@ async function decide(context, outside) {
 /** Resolves to the exit code when the run goes no further, or to what the operator does instead, one of ON_TRIAGE. */
 async function decideOnce({ term, record, config, talk }, outside) {
   const { data } = record;
+  // What the factory proposes is only judged, until the operator accepts it.
+  const mayStart = !data.proposed || data.proposed === "easy";
+  if (config.oneSession && mayStart && !data.stages.triage && !await finishStage({ term, record, config, id: "solve",
+    label: "Diagnosis and fix", run: solve }, outside)) return 3;
   if (!await finishStage({ term, record, config, id: "triage", label: "Triage", run: triage }, outside)) return 3;
   const { result } = data.stages.triage;
   if (result.answer) {
@@ -1253,7 +1367,6 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await record.save();
     return 0;
   }
-  const mayStart = !data.proposed || data.proposed === "easy";
   if (!data.outcome && !data.triageTalk && mayStart && startsAlone(config, result.answer)) {
     data.outcome = { state: "accepted", by: "factory" };
     await record.save();

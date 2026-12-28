@@ -165,7 +165,7 @@ export function triageDetails({ stillApplies, agreement, failingCheck, tier }, f
  * who runs the factory, as JIRA names them.
  */
 export async function triagePrompt(issue, project, mentionedIn = [], operator = "") {
-  const rules = await stageRules("triage");
+  const rules = await stageRules("triage", { and: "triage-answer" });
   return `${rules}\n${asData({ issue, project, mentionedIn, operator })}`;
 }
 
