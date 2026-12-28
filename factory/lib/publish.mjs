@@ -286,7 +286,9 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   const review = asked ? ` ${asked.login} is ${previous ? "then asked again" : "asked"} for a review, and gets a `
     + `notification.${asked.merge ? " Once they approved it and its checks pass, the factory merges it and closes the "
       + "issue." : ""}` : "";
-  const { choice, texts } = agreed ? { choice: "go", texts: await readTexts(record) } : await askTexts({
+  const agreedTexts = async () => ({ ...await readTexts(record), ...Object.fromEntries(await Promise.all(
+    replies.map(async ({ id, file }) => [id, await readFile(record.path(file), "utf8")]))) });
+  const { choice, texts } = agreed ? { choice: "go", texts: await agreedTexts() } : await askTexts({
     term, record, title: "publish the fix?", what: `${what}${review}`, back: "back to the review",
     fields: [COMMIT, ...previous ? replies : [BODY]],
     check: ({ commit }) => commit.startsWith(`${key}: `) ? undefined
@@ -311,7 +313,9 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   if (problem && !previous) return "conflict";
   // A pull request that is open gets it all the same, with its replies: the conflict is solved next.
   if (problem) term.say(`\n${problem} The commit goes out, and the factory solves the conflict next.`);
-  if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous });
+  if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous,
+    // Those that the pull request never had, as far as the run knows.
+    earlier: (publish.earlier ?? []).filter((one) => !publish.commits.includes(one)) });
   else {
     const { url, problem: failed, unassigned } = await outside.sendPullRequest({
       checkout, repository, commit: publish.commit, branch: key, base, earlier: publish.earlier,
@@ -404,7 +408,10 @@ async function sendReplies({ term, record, repository, texts }, outside) {
     const [reply] = respond.replies;
     const text = texts[`reply-${reply.number}`]?.trim();
     // Its own words must not come back as a new comment.
-    if (text) respond.handled.push(await outside.sendReply({ repository, number, comment: reply.comment, text }));
+    if (text) {
+      respond.handled.push(await outside.sendReply({ repository, number, comment: reply.comment, text,
+        known: respond.handled }));
+    }
     respond.replies.shift();
     await record.save();
   }

@@ -2994,7 +2994,7 @@ test("a red build caused by the fix goes back by itself, and its correction wait
   assert.equal(seen.questions.length, 1);
   assert.match(seen.prompts.at(-1), /This came up since the fix[\s\S]*Checkstyle: line 3/);
   assert.equal(seen.reviews.length, 2);
-  assert.deepEqual(seen.pushed, [{ branch: KEY, commit: `next of ${FIRST}`, previous: FIRST }]);
+  assert.deepEqual(seen.pushed, [{ branch: KEY, commit: `next of ${FIRST}`, previous: FIRST, earlier: [] }]);
   assert.match(seen.commits[1].message, /^BLOG-272: A bug\n\n\* Shortened the line\.\n/);
   assert.equal(seen.published.length, 1);
 });
@@ -3364,6 +3364,15 @@ test("a revert on an older branch names the pull request of its backport", async
   assert.ok(seen.published.at(-1).body.startsWith(`Reverts ${url}: stable-1.x is red`));
 });
 
+test("a revert is not the operator's to finish when GitHub fails to say that it merged it", async () => {
+  const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: [RED_MASTER] }, picked: [{}],
+    merges: ["HTTP 502"], pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, MERGED(2)] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.merged.length, 1);
+  assert.ok(!seen.told.some((text) => /yours to finish/.test(text)));
+  assert.equal(saved().after.followUps[0].state, "merged");
+});
+
 test("a revert needs no session, and the operator is told to open the issue again", async () => {
   const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: [RED_MASTER] }, picked: [{}],
     pulls: [MERGED(1), { head: "follows", comments: [COMMENT], ...GREEN_PULL },
@@ -3707,4 +3716,76 @@ test("the proof of a correction that was given up is not looked for after the me
   await go();
   assert.doesNotMatch(proof(), /a\.Other/);
   assert.match(proof(), /a\.B/);
+});
+
+test("the replies go out when the commit that they go with could not be sent the first time", async () => {
+  const comments = [{ id: "review-1", author: "ann", body: "Rename it", url: "u" }];
+  const asks = { comments, reviews: [{ ...APPROVED, state: "CHANGES_REQUESTED" }] };
+  const { seen, outside, go } = reviewed([WAITING, asks, { state: "merged" }], { judged: [[decide("fix")]],
+    reviews: ["r", "a"], publishes: ["p"], patches: ["one", "two"], sessions: [{ answer: DONE }, { answer: REPRODUCED },
+      { answer: FIXED }, { answer: { ...FIXED, replies: [{ comment: "1. Rename", reply: "Renamed." }] } }] });
+  const { pushCommit } = outside;
+  outside.pushCommit = async () => {
+    throw new Error("git push failed");
+  };
+  await assert.rejects(go(), /git push failed/);
+  outside.pushCommit = pushCommit;
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.pushed.length, seen.replies], [1, [["review-1", "Renamed."]]]);
+});
+
+test("a run stopped once it saw a backport asks the Close stage about its branch at the next start", async () => {
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const landings = [{ files: [], branches: [MASTER] }, { files: [], branches: [MASTER, stable] }];
+  const turn = join(root, "lock");
+  const stop = () => {
+    if (existsSync(turn)) throw new Error("stopped while it waits for its turn");
+  };
+  const { seen, outside, go } = accepted({ says: ["a", "a"], landings, closing: [OPEN],
+    builds: { master: [{ state: "pending" }] }, pulls: [{ state: "merged" }], pauses: Array(9).fill(stop) });
+  const { readLanding } = outside;
+  outside.readLanding = async (...given) => {
+    const landing = await readLanding(...given);
+    if (landing.branches.length > 1 && seen.closes.length === 1) writeFileSync(turn, String(process.ppid));
+    return landing;
+  };
+  await assert.rejects(go(), /waits for its turn/);
+  rmSync(turn);
+  assert.equal(await go(), 0);
+  assert.equal(seen.closes.length, 2);
+  assert.deepEqual(saved().after.branches.map(({ release }) => release), ["2.1.0", "1.9.0"]);
+});
+
+test("the issue is assigned at the next start when the factory stopped before", async () => {
+  const { seen, outside, go } = accepted();
+  const { whoAmI } = outside;
+  let asked = false;
+  outside.whoAmI = () => {
+    asked = true;
+    return new Promise(() => {});
+  };
+  go();
+  while (!asked) await new Promise((resolve) => setTimeout(resolve, 10));
+  rmSync(join(root, "runs", `${KEY}.lock`), { force: true });
+  outside.whoAmI = whoAmI;
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.assigned, saved().assigned], [[["op"]], "op"]);
+});
+
+test("an issue that is refused is given back at the next start when the factory stopped before", async () => {
+  const { seen, outside, go } = play({ sessions: [{ answer: DONE },
+    { answer: { ...REPRODUCED, outcome: "cannot", problem: "No bug" } }], answers: ["a", "e"] });
+  const { correctIssue } = outside;
+  let asked = false;
+  outside.correctIssue = (key, changes) => {
+    if (changes[0].to.length > 0) return correctIssue(key, changes);
+    asked = true;
+    return new Promise(() => {});
+  };
+  go();
+  while (!asked) await new Promise((resolve) => setTimeout(resolve, 10));
+  rmSync(join(root, "runs", `${KEY}.lock`), { force: true });
+  outside.correctIssue = correctIssue;
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.assigned, Boolean(saved().endedAt)], [[["op"], []], true]);
 });

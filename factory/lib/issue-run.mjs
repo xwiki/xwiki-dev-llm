@@ -1195,9 +1195,8 @@ async function decideOnce({ term, record, config, talk }, outside) {
   }
   const mayStart = !data.proposed || data.proposed === "easy";
   if (!data.outcome && !data.triageTalk && mayStart && startsAlone(config, result.answer)) {
-    data.outcome = { state: "accepted", by: "factory" };
+    data.outcome = { state: "accepted", by: "factory", toAssign: true };
     await record.save();
-    await assign({ term, record }, outside);
   }
   if (!data.outcome) {
     outside.waits?.();
@@ -1236,10 +1235,15 @@ async function decideOnce({ term, record, config, talk }, outside) {
         return 0;
       }
     }
-    data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
+    data.outcome = choice === "a" ? { state: "accepted", by: "operator", toAssign: true }
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
     await record.save();
-    if (data.outcome.state === "accepted") await assign({ term, record }, outside);
+  }
+  // Kept until it is done: the factory can be stopped in between.
+  if (data.outcome.toAssign) {
+    await assign({ term, record }, outside);
+    delete data.outcome.toAssign;
+    await record.save();
   }
   // What the operator has not seen yet is shown to them with the fix.
   if (data.outcome.state === "accepted" && data.outcome.by === "factory") return undefined;
@@ -2606,8 +2610,12 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
       try {
         await outside.mergePullRequest({ repository, number, commit: head });
       } catch (error) {
-        Object.assign(of, { needs: `it could not be merged: ${oneLine(error.message)}`, merge: false });
-        await term.tell(`${data.key}: ${nameOf(of)} is yours to finish: ${of.url}`);
+        // The merge itself can have worked.
+        const now = await outside.readPullRequest({ repository, number }).catch(() => undefined);
+        if (now?.state !== "merged") {
+          Object.assign(of, { needs: `it could not be merged: ${oneLine(error.message)}`, merge: false });
+          await term.tell(`${data.key}: ${nameOf(of)} is yours to finish: ${of.url}`);
+        }
       }
     }
   }
@@ -2662,12 +2670,11 @@ async function closeOut({ term, record, config }, outside) {
         const known = after.branches.find(({ name, commit }) => name === branch.name && commit === branch.commit);
         return { ...known, ...branch };
       });
+      const isNew = after.asked !== after.branches.map(({ name }) => name).join(" ");
+      // The facts are others than those of an earlier answer, which must not be there at the next start.
+      if (isNew) delete data.stages.close?.result;
       await record.save();
-      if (after.asked !== after.branches.map(({ name }) => name).join(" ")) {
-        // The facts are others than those of an earlier answer.
-        delete data.stages.close?.result;
-        continue;
-      }
+      if (isNew) continue;
       for (const of of followUps.filter(({ state }) => state === "sent")) {
         await watchFollowUp({ term, record, repository, of }, outside);
       }
@@ -2909,7 +2916,8 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
     const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
-    const wasOver = finished(data);
+    // One that was stopped before its end was kept still has to give the issue back.
+    const wasOver = finished(data) && Boolean(data.endedAt);
     const work = async () => {
       for (;;) {
         if (data.after?.done) {
