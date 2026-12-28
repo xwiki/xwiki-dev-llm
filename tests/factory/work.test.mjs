@@ -333,6 +333,24 @@ test("each text is posted in its place, and says that it was written with Claude
   assert.deepEqual(sent.at(-1), { topic_id: 12, raw: `So\n\n${CREDIT}`, reply_to_post_number: 2 });
 });
 
+test("an answer on the forum shows its pictures, and is not posted when one cannot be uploaded", async () => {
+  const sent = [];
+  let status = 200;
+  const request = async (url, { body }) => {
+    sent.push([new URL(url).pathname, body]);
+    if (/uploads/.test(url)) return Response.json({ short_url: "upload://x.png" }, { status });
+    return Response.json({ post_number: 5 });
+  };
+  const post = () => postReply({ topic: 12, body: "![it](<a b.png>)", pictures: { "a b.png": Buffer.from("png") } },
+    { headers: { "Api-Key": "k" }, request });
+  await post();
+  assert.deepEqual(sent.map(([path]) => path), ["/uploads.json", "/posts.json"]);
+  assert.equal(JSON.parse(sent[1][1]).raw, "![it](upload://x.png)");
+  status = 502;
+  await assert.rejects(post(), ({ refused }) => refused === true);
+  assert.equal(sent.length, 3);
+});
+
 test("GitHub that refuses a comment did not post it, and one that breaks may have", async () => {
   for (const [stderr, refused] of [["gh: Validation Failed (HTTP 422)", true], ["gh: HTTP 502", false]]) {
     await assert.rejects(postReview(pull(), [text()], async () => ({ code: 1, stdout: Buffer.from(""), stderr })),

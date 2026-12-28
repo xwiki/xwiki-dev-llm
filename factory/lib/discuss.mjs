@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { FIX_ANSWER } from "./fix.mjs";
 import { NEW_ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
+import { ALSO_FIXES, POSTS } from "./prepared.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -17,8 +18,8 @@ const TALK_ANSWER = {
   type: "object",
   properties: { reply: REPLY, toApply: { type: "array", items: brief, maxItems: 10 },
     proposed: { type: "array", items: brief, maxItems: 10 },
-    issues: { type: "array", items: ISSUE, maxItems: 5 } },
-  required: ["reply", "toApply", "proposed", "issues"],
+    issues: { type: "array", items: ISSUE, maxItems: 5 }, posts: POSTS, alsoFixes: ALSO_FIXES },
+  required: ["reply", "toApply", "proposed", "issues", "posts", "alsoFixes"],
   additionalProperties: false,
 };
 
@@ -35,8 +36,11 @@ export const FIX_SESSION = {
  * did not send. The first message about a fix comes with what happened `since` it was written, and, for a session that
  * did not write it, with what is known of it, in `known`, and with what was `said` before. `created` are the issues
  * that the operator created since the last message, and `edited` the first one to create, when they changed its text.
+ * `out` is what else went out since: `sent` messages, issues `taken` because the fix solves them too, and the messages
+ * whose text the operator changed, in `changed`.
  */
-export async function discussPrompt({ message, comments, edits, since, known, said = [], created = [], edited }) {
+export async function discussPrompt({ message, comments, edits, since, known, said = [], created = [], edited,
+  out: { sent = [], taken = [], changed = [] } = {} }) {
   const parts = [];
   if (since) {
     parts.push(await stageRules("discuss"), HOW_TO_REPLY);
@@ -63,6 +67,18 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
   }
   if (edited) {
     parts.push(`The operator edited the first issue to create. Keep its text:\n\n${JSON.stringify(edited, null, 2)}`);
+  }
+  if (sent.length > 0) {
+    parts.push(`Posted since, so no longer to list in \`posts\`:\n\n${
+      sent.map(({ title, url }) => `- on "${title}": ${url}`).join("\n")}`);
+  }
+  if (taken.length > 0) {
+    parts.push(`This fix now has to solve these too, so no longer to list in \`alsoFixes\`: ${
+      taken.map(({ key, title }) => `${key} "${title}"`).join(", ")}.`);
+  }
+  if (changed.length > 0) {
+    parts.push(`The operator edited these messages. Keep their text in \`posts\`:\n\n${
+      JSON.stringify(changed.map(({ on, text }) => ({ on, text })), null, 2)}`);
   }
   if (comments) parts.push(`The operator's comments on lines of the fix, separated by =====:\n\n${comments}`);
   if (edits) parts.push(`What the operator tried in the code, which is not in your files:\n\n${edits}`);

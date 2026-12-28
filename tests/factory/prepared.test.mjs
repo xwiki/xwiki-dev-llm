@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  changesToSolve, closeOthers, editPost, keepPrepared, problemWithPrepared, readPlace, sendPrepared, takeOthers,
+} from "../../factory/lib/prepared.mjs";
+import { openRecord } from "../../factory/lib/record.mjs";
+
+const TOPIC = { on: "forum:12", text: "Hello", title: "Spacing", url: "https://forum.xwiki.org/t/12", posts: 3 };
+const OPEN = { title: "The entries", status: "Open" };
+
+/** What a click does on the messages and the issues of a discussion, in a run about BLOG-1. */
+async function prepared(t, talk, { data = {}, answers = [], ...outside } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "prepared-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const record = await openRecord("BLOG-1", root);
+  Object.assign(record.data, { talk: { said: [], ...structuredClone(talk) }, ...data });
+  const seen = { said: [], posted: [], corrected: [], asked: [] };
+  const term = { page: true, say: (text) => seen.said.push(text), step() {},
+    ask: async (title, choices, more) => {
+      seen.asked.push({ title, choices, more });
+      const next = answers.shift();
+      if (typeof next !== "object") return next;
+      await more.apply(next);
+      return "p";
+    } };
+  const world = { readPlace: async () => ({ posts: 3 }), canCorrect: () => true, trackerUser: async () => "ann",
+    readIssue: async () => OPEN, correctIssue: async (key, changes) => seen.corrected.push([key, changes]),
+    sendPost: async (post) => {
+      seen.posted.push(post);
+      return `${post.url}/4`;
+    }, ...outside };
+  return { seen, record, talk: () => record.data.talk, run: { term, record }, world,
+    saved: () => JSON.parse(readFileSync(record.path("run.json"), "utf8")) };
+}
+
+test("one click posts every message, and takes the other issues", async (t) => {
+  const { seen, run, world, saved } = await prepared(t,
+    { posts: [TOPIC, { ...TOPIC, text: "More" }], also: [{ key: "BLOG-2", title: "The entries" }] }, {
+      // The second message comes after the first one.
+      readPlace: async () => ({ posts: 3 + seen.posted.length }) });
+  assert.equal(await sendPrepared(run, world), true);
+  assert.deepEqual(seen.posted.map(({ on, text }) => [on, text]), [["forum:12", "Hello"], ["forum:12", "More"]]);
+  assert.deepEqual(seen.corrected.map(([key, changes]) => [key, changes.map(({ field }) => field)]),
+    [["BLOG-2", ["assignee", "link"]]]);
+  const { talk, also } = saved();
+  assert.deepEqual([talk.posts, talk.also, talk.sent.map(({ url }) => url), also],
+    [[], [], Array(2).fill("https://forum.xwiki.org/t/12/4"), [{ key: "BLOG-2", title: "The entries" }]]);
+});
+
+test("a message is not posted after what someone wrote since, until it is asked again", async (t) => {
+  const { seen, run, world, talk } = await prepared(t, { posts: [TOPIC] }, { readPlace: async () => ({ posts: 4 }) });
+  assert.equal(await sendPrepared(run, world), false);
+  assert.deepEqual([seen.posted.length, talk().posts.length], [0, 1]);
+  assert.match(seen.said[0], /someone wrote on \S+ since/);
+  assert.equal(await sendPrepared(run, world), true);
+  assert.equal(seen.posted.length, 1);
+});
+
+test("a message that may be out is not posted again by the click on everything, and one refused can be", async (t) => {
+  let error = new Error("No answer");
+  const failing = { sendPost: async () => {
+    throw error;
+  } };
+  const { seen, run, world, talk } = await prepared(t, { posts: [TOPIC] }, failing);
+  assert.equal(await sendPrepared(run, world), false);
+  assert.equal(talk().posts[0].tried, true);
+  assert.match(seen.said[0], /may be there all the same/);
+  await sendPrepared(run, world);
+  assert.match(seen.said[1], /Not posted again/);
+  delete talk().posts[0].tried;
+  error = Object.assign(new Error("Too short"), { refused: true });
+  await sendPrepared(run, world);
+  assert.equal(talk().posts[0].tried, undefined);
+  assert.equal(seen.said.at(-1), "The message was not posted. Too short");
+});
+
+test("a message goes out with the pictures of the discussion, and not without one of them", async (t) => {
+  const post = { ...TOPIC, text: "See ![it](<a.png>)" };
+  const { seen, run, world, talk, record } = await prepared(t, { posts: [post],
+    said: [{ by: "claude", text: "Here", files: ["a.png"] }] });
+  mkdirSync(record.path("made-decision-0"), { recursive: true });
+  writeFileSync(record.path("made-decision-0/a.png"), "png");
+  assert.equal(await sendPrepared(run, world), true);
+  assert.equal(`${seen.posted[0].pictures["a.png"]}`, "png");
+  talk().posts = [{ ...post, text: "![it](<b.png>)" }];
+  assert.equal(await sendPrepared(run, world), false);
+  assert.match(seen.said.at(-1), /no such picture: b\.png/);
+});
+
+test("the operator edits a message before it goes out, or drops it", async (t) => {
+  const { seen, run, world, talk } = await prepared(t, { posts: [TOPIC, { ...TOPIC, text: "Other" }] },
+    { answers: [{ text: "Bonjour" }, "x"] });
+  assert.equal(await editPost(run, world), undefined);
+  assert.equal(seen.posted[0].text, "Bonjour");
+  assert.equal(await editPost(run, world), undefined);
+  assert.deepEqual([seen.posted.length, talk().posts], [1, []]);
+  const later = await prepared(t, { posts: [TOPIC] }, { answers: ["q"] });
+  assert.equal(await editPost(later.run, later.world), "later");
+  assert.equal(later.talk().posts.length, 1);
+});
+
+test("an issue that someone else has, or that is closed, is not taken", async (t) => {
+  for (const [issue, why] of [[{ ...OPEN, assignee: "bob" }, /bob has it/], [{ ...OPEN, status: "Closed" }, /not open/],
+    [undefined, /not open/]]) {
+    const { seen, run, world, record } = await prepared(t, { also: [{ key: "BLOG-2", title: "" }] },
+      { readIssue: async () => issue });
+    assert.equal(await takeOthers(run, world), false);
+    assert.match(seen.said[0], why);
+    assert.deepEqual([seen.corrected, record.data.also, record.data.talk.also.length], [[], undefined, 1]);
+  }
+});
+
+test("what cannot go out goes back to Claude", async () => {
+  const outside = { readPlace: async (on) => {
+    if (on === "forum:9") throw new Error("The topic is closed.");
+    return {};
+  }, readIssue: async (key) => key === "BLOG-2" ? OPEN : { ...OPEN, restricted: true } };
+  const problem = (answer) => problemWithPrepared(answer, { key: "BLOG-1" }, outside);
+  assert.equal(await problem({ posts: [{ on: "forum:12", text: "![a](<a.png>)" }], alsoFixes: ["BLOG-2"] }), undefined);
+  for (const [posts, alsoFixes, why] of [
+    [[{ on: "forum:9", text: "Hi" }], [], /topic is closed/], [[{ on: "forum:12", text: " " }], [], /empty/],
+    [[{ on: "jira:BLOG-2", text: "![a](<a.png>)" }], [], /only a message on the forum/],
+    [[], ["BLOG-1"], /other issues only/], [[], ["BLOG-3"], /BLOG-3 is not an open issue/]]) {
+    assert.match(await problem({ posts, alsoFixes }), why);
+  }
+});
+
+test("a message that may be out stays known as such when Claude writes it again", async () => {
+  const talk = { posts: [{ ...TOPIC, tried: true }, { ...TOPIC, text: "Other" }] };
+  await keepPrepared(talk, { posts: [{ on: "forum:12", text: "Again" }, { on: "forum:12", text: "Other" },
+    { on: "forum:13", text: "New" }],
+    alsoFixes: ["BLOG-2", "BLOG-3"] }, { also: [{ key: "BLOG-3" }] },
+  { readPlace: async (on) => ({ title: on, posts: 5 }), readIssue: async () => OPEN });
+  assert.deepEqual(talk.posts.map(({ tried, posts }) => [tried, posts]), [[true, 5], [undefined, 5], [undefined, 5]]);
+  assert.deepEqual(talk.also, [{ key: "BLOG-2", title: "The entries" }]);
+});
+
+test("nothing is posted on a closed topic nor on a restricted issue", async () => {
+  const topic = async () => ({ title: "T", url: "u", closed: false, posts: [1, 2], leftOut: 3 });
+  assert.deepEqual(await readPlace("forum:12", { topic }), { title: "T", url: "u", posts: 5 });
+  await assert.rejects(readPlace("forum:12", { topic: async () => ({ ...await topic(), closed: true }) }), /is closed/);
+  await assert.rejects(readPlace("jira:BLOG-2", { issue: async () => ({ restricted: true }) }), /restricted/);
+});
+
+const FIELDS = { fix: [], documentation: [], releaseNotes: [], resolution: [] };
+const SOLVED = { fix: ["2.1"], documentation: ["N/A"], releaseNotes: [], resolution: ["Fixed"] };
+
+test("an issue that the fix solved too is closed as Solved By, with the versions of the other one", async () => {
+  const given = { key: "BLOG-1", solved: SOLVED };
+  const fields = (now, more) => changesToSolve({ now: { ...FIELDS, ...now } }, { ...given, ...more })
+    .map(({ field, to }) => [field, ...to]);
+  const all = [["fix", "2.1"], ["documentation", "N/A"], ["resolution", "Solved By"]];
+  assert.deepEqual(fields({}), all);
+  assert.deepEqual(fields({ fix: ["2.1"], documentation: ["https://a"] }), [["resolution", "Solved By"]]);
+  assert.deepEqual(fields({ resolution: ["Duplicate"] }), []);
+  assert.deepEqual(fields({ fix: ["2.0.1"], resolution: ["Solved By"] }, { closed: true }), [["fix", "2.0.1", "2.1"]]);
+});
+
+test("the other issues are closed after the one of the run, or told as left to do", async (t) => {
+  const data = { also: [{ key: "BLOG-2", title: "" }], after: { closed: true } };
+  const readClosing = async (key) => ({ now: key === "BLOG-1" ? SOLVED : FIELDS });
+  const done = await prepared(t, {}, { data: structuredClone(data), readClosing });
+  await closeOthers(done.run, done.world);
+  assert.deepEqual(done.seen.corrected.map(([key, changes]) => [key, changes.at(-1).to]), [["BLOG-2", ["Solved By"]]]);
+  assert.equal(done.saved().also[0].closed, true);
+  const open = await prepared(t, {}, { data: { ...structuredClone(data), after: {} }, readClosing });
+  await closeOthers(open.run, open.world);
+  assert.deepEqual(open.record.data.after.notes, ["Close BLOG-2 as Solved By BLOG-1, once BLOG-1 is closed."]);
+  const failed = await prepared(t, {}, { data: structuredClone(data), readClosing: async () => {
+    throw new Error("JIRA answered 500");
+  } });
+  await closeOthers(failed.run, failed.world);
+  assert.match(failed.record.data.after.notes[0], /Close BLOG-2 .*could not \(JIRA answered 500\)/);
+  assert.equal(failed.record.data.also[0].closed, undefined);
+});

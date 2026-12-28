@@ -55,10 +55,10 @@ export async function readBranches({ checkout }, runner = run) {
 /** What the session is asked, from what the stages said of the fix and what the factory measured. */
 export async function publishPrompt(
   { key, title, type, affects, branches, url, fix, commitDoes, checks, proof, modules, model, views = [], tried = [],
-    deliberateMistake, alone = false, testModules = [] }) {
+    deliberateMistake, alone = false, testModules = [], alsoSolves = [] }) {
   const { change, effect, watchOut, changedTests, functionalTests } = fix;
   const facts = { issue: { key, title, type, affects }, maintenanceBranches: branches, pullRequest: url ?? "",
-    commitDoes,
+    commitDoes, alsoSolves: alsoSolves.map(({ key: other, title: of }) => ({ key: other, title: of })),
     fix: { change, effect, watchOut, changedTests }, provenBy: proof.map((test) => named(test)), checks,
     deliberateMistake,
     commands: [["-Plegacy,quality", ...only(modules, alone)], ...functionalTests.map(({ module, select }) =>
@@ -191,11 +191,12 @@ const showText = (term, text) => {
 /**
  * Shows the texts that would go out, each in its file, until the operator decides. What is sent is what was shown: a
  * text edited since is shown again first. `check(texts)` says what is wrong with them. Resolves to `{ choice, texts }`,
- * where the choice is "go", "back" or "later". `go` names the first one, and `view` the step it is shown in.
+ * where the choice is "go", "back" or "later". `go` names the first one, and `view` the step it is shown in. With
+ * `drop`, the name of one more, the choice can also be "drop".
  * `files(texts)` names the files of the discussion that go out with them.
  */
 export async function askTexts(
-  { term, record, title, what, fields, back, go = "publish", view = "publish", check = () => undefined,
+  { term, record, title, what, fields, back, drop, go = "publish", view = "publish", check = () => undefined,
     files = () => undefined }) {
   const read = async () => Object.fromEntries(await Promise.all(fields.map(async ({ id, file }) =>
     [id, await readFile(record.path(file), "utf8")])));
@@ -229,11 +230,13 @@ export async function askTexts(
       shown = edited;
     };
     const choice = await term.ask(`${record.data.key}: ${title}`, { p: go,
-      ...term.page ? {} : { c: "check the texts again" }, b: back, q: "decide later" },
+      ...term.page ? {} : { c: "check the texts again" }, b: back, ...drop ? { x: drop } : {},
+      q: "decide later" },
       { view, texts: { ...texts, what }, fields: fields.map(({ id, label, rows }) => ({ id, label, rows })),
         files: files(texts),
         apply });
     if (choice === "b") return { choice: "back" };
+    if (choice === "x") return { choice: "drop" };
     if (choice === undefined || choice === "q") return { choice: "later" };
     if (choice === "c") continue;
     if (!same(await read(), shown)) {

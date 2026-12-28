@@ -6,6 +6,8 @@ When `deliberateMistake` is there, the issue only asks for tests, and the change
 
 When `somethingNew` is true, it is not a bug fix: the issue asks for something that XWiki did not do. For `proof`, say whether the new tests show each thing `expected`. Something that nobody asked for, and that will have to be maintained, is `important`.
 
+When `alsoSolves` lists other issues, the operator closes them with this change too: read each one in its tracker, and report as `important` any part of it that stays.
+
 In this order:
 
 1. Does the test that proves the bug show the symptom the issue reports, for the reason the issue gives? Say so in `proof`.
