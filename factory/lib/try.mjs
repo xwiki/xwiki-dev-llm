@@ -9,7 +9,8 @@ import { asData, brief, stageRules } from "./writing.mjs";
 
 /** The ways to use a page that a tester forgets, each of which breaks by itself. */
 const ANGLES = { rights: "few rights", language: "another language", narrow: "a narrow screen",
-  accessibility: "the keyboard and WCAG", subwiki: "a subwiki", older: "older content" };
+  accessibility: "the keyboard and WCAG", subwiki: "a subwiki", older: "older content",
+  failure: "an action that fails" };
 
 export const TRY_ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
