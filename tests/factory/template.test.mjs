@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { missingArtifacts, missingRanges, withDownloads } from "../../factory/lib/offline.mjs";
+import { giveDownloads, missingArtifacts, missingRanges, withDownloads } from "../../factory/lib/offline.mjs";
 import { loadNewVersions, missingImages } from "../../factory/lib/images.mjs";
 import { describeRefused, ensureTemplate } from "../../factory/lib/template.mjs";
 
@@ -82,7 +84,7 @@ test("what a test misses is downloaded with what earlier ones missed, and kept f
   assert.deepEqual(said, ["Downloading what XWiki did not find: a:new:1:jar, with 2 that earlier tests missed…",
     "Downloading what XWiki did not find: a:other:2:jar…"]);
   assert.deepEqual(added, [["a:new:1:jar"], ["a:other:2:jar"]]);
-  assert.deepEqual(scripts.filter(Boolean), ["c", "a:new:1:jar b:old:3:jar", "a:other:2:jar"]);
+  assert.deepEqual(scripts.filter(Boolean), ["a:new:1:jar b:old:3:jar c:range:[1,2)", "a:other:2:jar"]);
 });
 
 test("only what is not there yet is downloaded, and what was missed last is kept first", async () => {
@@ -96,16 +98,20 @@ test("only what is not there yet is downloaded, and what was missed last is kept
   writeFileSync(join(home, "mvn"), `#!/bin/bash\necho "$5" >> "${home}/asked"\n`, { mode: 0o755 });
   const miss = (...names) => ({ code: 1, output: names.map((name) =>
     `Cannot access x in offline mode and the artifact ${name} has not been downloaded`).join("\n") });
+  const inHome = async (program, args) => {
+    // There is no log of XWiki.
+    if (args.some((arg) => arg.includes("data/jobs"))) return { code: 0, stdout: Buffer.from(""), stderr: "" };
+    const { status, stdout, stderr } = spawnSync("bash", args.slice(args.indexOf("bash") + 1),
+      { env: { ...process.env, HOME: home } });
+    return { code: status, stdout, stderr: stderr.toString() };
+  };
   const missing = async (...names) => {
     const results = [miss(...names), { code: 0 }];
     await withDownloads({ name: "box", build: async () => results.shift(), say: () => {}, load: async () => [] },
-      async (program, args) => {
-        // There is no log of XWiki.
-        if (args.some((arg) => arg.includes("data/jobs"))) return { code: 0, stdout: Buffer.from(""), stderr: "" };
-        const { status, stdout, stderr } = spawnSync("bash", args.slice(args.indexOf("bash") + 1),
-          { env: { ...process.env, HOME: home } });
-        return { code: status, stdout, stderr: stderr.toString() };
-      });
+      inHome);
+    return askedFor();
+  };
+  const askedFor = () => {
     const file = join(home, "asked");
     const asked = readFileSync(file, "utf8").trim().split("\n").map((one) => one.replace("-Dartifact=", "")).sort();
     rmSync(file);
@@ -116,6 +122,13 @@ test("only what is not there yet is downloaded, and what was missed last is kept
     assert.deepEqual(await missing("io.a:c:jar:2"), ["io.a:b:1:jar", "io.a:c:2:jar"]);
     assert.deepEqual(JSON.parse(readFileSync(join(home, "work/xwiki-dev-llm/factory/artifacts.json"), "utf8")),
       ["io.a:c:2:jar", "io.a:b:1:jar:linux", "io.a:b:1:jar"]);
+    // A session gets the same, and the script to ask for more.
+    await giveDownloads("box", { kept: { read: async () => ["io.a:b:1:jar:linux", "io.a:r:[1,2)"] } }, inHome);
+    assert.deepEqual(askedFor(), ["io.a:r:[1,2)"]);
+    assert.match(readFileSync(join(home, ".m2/repository/io/a/r/maven-metadata-local.xml"), "utf8"), /<versions>/);
+    writeFileSync(join(there, "_remote.repositories"), "");
+    assert.equal((await inHome("sbx", ["bash", join(home, "get.sh")])).code, 0);
+    assert.equal(existsSync(join(there, "_remote.repositories")), false);
   } finally {
     if (before) process.env.XWIKI_LLM_WORK = before;
     else delete process.env.XWIKI_LLM_WORK;
