@@ -517,7 +517,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         const next = publishes.shift();
         return typeof next === "function" ? next() : next;
       }
-      if (/review the fix|not in the fix|outside a sandbox|create this issue/.test(title)) {
+      if (/review the fix|not in the fix|is not done|outside a sandbox|create this issue/.test(title)) {
         seen.reviews.push(title);
         seen.choices = Object.keys(choices);
         const next = reviews.shift();
@@ -2690,11 +2690,13 @@ test("one click does all that Claude prepared, then has the fix changed, and Cla
 
 test("what could not be sent stops the click on everything, before the fix changes", async () => {
   const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }],
-    reviews: ["d", "Do it", "w", "a"], unposted: true,
+    reviews: ["d", "Do it", "w", "a", "b", "a", "a"], unposted: true,
     talks: [{ reply: "Ready", toApply: [], proposed: ["Keep one rule"],
       posts: [{ on: "forum:12", text: "Hello" }] }] });
   assert.equal(await go(), 0);
   assert.equal(saved().talk.posts.length, 1);
+  // Approving says that the message is not posted, and can be taken back.
+  assert.equal(seen.reviews.filter((title) => /What Claude prepared is not done/.test(title)).length, 2);
   assert.ok(!seen.prompts.some((text) => /- Keep one rule/.test(text)));
 });
 

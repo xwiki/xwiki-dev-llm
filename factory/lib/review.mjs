@@ -402,6 +402,13 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
       // The page already shows the comments, and says that they are sent.
       if (await send(wanted, { asking: !(term.page && review.comments) })) return "sent";
     } else if (["a", "m", "r"].includes(choice)) {
+      if (posts.length + also.length > 0
+        && await term.ask("What Claude prepared is not done. Approve the fix without it?",
+          { b: "back", a: "approve without it" },
+          { why: [posts.length > 0 && "A message is not posted.", also.length > 0 && `${others} is not taken.`]
+            .filter(Boolean).join(" "),
+          what: { b: "You can still send it, then approve.",
+            a: "It is not offered again, unless the fix comes back to you." } }) !== "a") continue;
       const wanted = await wishes();
       const answer = wanted.any ? await term.ask("Your comments and changes are not in the fix. What now?",
         { s: "send them back", a: "approve the fix without them", b: "back" },

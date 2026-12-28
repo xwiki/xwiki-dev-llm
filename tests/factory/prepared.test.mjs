@@ -129,11 +129,12 @@ test("what cannot go out goes back to Claude", async () => {
 });
 
 test("a message that may be out stays known as such when Claude writes it again", async () => {
-  const talk = { posts: [{ ...TOPIC, tried: true }] };
-  await keepPrepared(talk, { posts: [{ on: "forum:12", text: "Again" }, { on: "forum:13", text: "New" }],
+  const talk = { posts: [{ ...TOPIC, tried: true }, { ...TOPIC, text: "Other" }] };
+  await keepPrepared(talk, { posts: [{ on: "forum:12", text: "Again" }, { on: "forum:12", text: "Other" },
+    { on: "forum:13", text: "New" }],
     alsoFixes: ["BLOG-2", "BLOG-3"] }, { also: [{ key: "BLOG-3" }] },
   { readPlace: async (on) => ({ title: on, posts: 5 }), readIssue: async () => OPEN });
-  assert.deepEqual(talk.posts.map(({ tried, posts }) => [tried, posts]), [[true, 5], [undefined, 5]]);
+  assert.deepEqual(talk.posts.map(({ tried, posts }) => [tried, posts]), [[true, 5], [undefined, 5], [undefined, 5]]);
   assert.deepEqual(talk.also, [{ key: "BLOG-2", title: "The entries" }]);
 });
 

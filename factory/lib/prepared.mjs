@@ -59,9 +59,11 @@ export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key,
 /** Keeps what the answer of the session prepares, with where each message goes. */
 export async function keepPrepared(talk, { posts = [], alsoFixes = [] }, { also = [] }, outside) {
   const before = talk.posts ?? [];
+  const isKept = ({ on, text }) => before.some((one) => !one.tried && one.on === on && one.text === text);
   talk.posts = await Promise.all(posts.map(async (post) => ({ ...post,
-    // It may be posted already, as its last try had no answer.
-    ...before.some((one) => one.tried && one.on === post.on) && { tried: true },
+    // It may be posted already, as its last try had no answer. Another one for the same place counts too, unless it is
+    // known not to be out: a warning for nothing is better than the same message twice.
+    ...before.some((one) => one.tried && one.on === post.on) && !isKept(post) && { tried: true },
     ...await outside.readPlace(post.on).catch(() => ({ title: post.on })) })));
   talk.also = await Promise.all(alsoFixes.filter((key) => !also.some((one) => one.key === key)).map(async (key) =>
     ({ key, title: (await outside.readIssue(key).catch(() => undefined))?.title ?? "" })));
