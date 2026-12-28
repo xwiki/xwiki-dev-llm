@@ -4,9 +4,11 @@
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { neededImages } from "./images.mjs";
 import { inBrowser, isLarge, modulesOf, testModulesOf } from "./modules.mjs";
 import { CAUGHT, MISTAKE, onlyTests, problemWithMistake, splitMistake } from "./only-tests.mjs";
 import { problemWithFiles } from "./reproduce.mjs";
+import { imagesFor } from "./sandbox.mjs";
 import { inScript } from "./script-tests.mjs";
 import {
   addedTests, judgeDependents, judgeFunctional, knownCheck, releasedContent, testFiles, testOf,
@@ -33,9 +35,12 @@ async function inCleanSandbox({ record, folder, url, patch, logName, unfixed = f
   }
 }
 
-/** Puts in the sandbox `name` the Docker images that the tests with a browser start from. */
-export const loadBrowser = async (name, config, outside) =>
-  outside.sendImages(name, [...new Set([...config.images, ...await outside.knownImages()])]);
+/** Puts in the sandbox `name` what the tests with a browser start from: Docker images, and what earlier ones missed. */
+export const loadBrowser = async (name, config, outside) => {
+  const images = new Set([...imagesFor(config.images), ...await outside.knownImages()]);
+  await outside.sendImages(name, neededImages([...images], await outside.browsersIn(name)));
+  await outside.giveDownloads(name);
+};
 
 /** The JavaScript packages to build before the `modules` of `tests`, when some are in JavaScript. */
 const packagesOf = async ({ folder, tests, modules, alone }, outside) => alone && tests.some(inScript)

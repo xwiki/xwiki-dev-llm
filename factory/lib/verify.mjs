@@ -372,6 +372,8 @@ const UNCHECKED = ["checkstyle", "surefire.captureconsole", "revapi", "spoon", "
 export const functionalTestArgs = ({ module, select }, { offline = true, alone = false } = {}) => [
   "-Plegacy,docker,integration-tests", ...only([module], alone), ...alone ? ["-nsu"] : [],
   `-Dit.test=${select}`, "-Dfailsafe.failIfNoSpecifiedTests=false", `-Dxwiki.test.ui.offline=${offline}`,
+  // Nobody watches the video of a test, whose image takes as long to load as a third of a browser.
+  "-Dxwiki.test.ui.vnc=false",
   "-Dtest=NoUnitTest", "-Dsurefire.failIfNoSpecifiedTests=false", ...UNCHECKED,
 ];
 

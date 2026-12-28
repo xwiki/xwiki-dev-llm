@@ -11,7 +11,7 @@ import { factoryRoot, withLock } from "./record.mjs";
 import { CHECKOUT, createSandbox, git, imagesFor, removeSandbox, sendCommits, sendImages } from "./sandbox.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 import { maven, named } from "./maven.mjs";
-import { FORGET_ORIGINS, withDownloads } from "./offline.mjs";
+import { FORGET_ORIGINS, giveDownloads, withDownloads } from "./offline.mjs";
 import { only } from "./modules.mjs";
 import { giveNode } from "./node.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -283,6 +283,7 @@ async function buildFor(repository, { root, say, checkout, images, large, renews
       const more = missingIn(output);
       if (more.length > 0) await load(more);
     }
+    await giveDownloads(name);
     const tested = await withDownloads({ name, say, build: () => logged(functionalTestArgs(functional, { alone }),
       "failsafe"), also: async ({ output }) => {
       const more = missingIn(output);
