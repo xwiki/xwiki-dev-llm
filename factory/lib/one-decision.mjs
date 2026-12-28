@@ -18,8 +18,8 @@ const RATIO = /^\s*<xwiki\.jacoco\.instructionRatio>([\d.]+)<\/xwiki\.jacoco\.in
 const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]) : NaN;
 // A module that only the tests use, of the same project or of one that is released with it.
 const TEST_MODULE = new RegExp("^(<dependency><groupId>org\\.xwiki\\.[\\w.]+</groupId><artifactId>[\\w.-]+</artifactId>"
-  + "<version>\\$\\{(?:project|commons|rendering|platform)\\.version}</version>(<type>test-jar</type>)?"
-  + "<scope>test</scope>(<type>test-jar</type>)?"
+  + "<version>\\$\\{(?:project|commons|rendering|platform)\\.version}</version>(<type>(?:test-jar|pom)</type>)?"
+  + "<scope>test</scope>(<type>(?:test-jar|pom)</type>)?"
   + "</dependency>)*$");
 /**
  * Whether what changes in the file only comes with the tests of the fix: a higher test coverage to reach, and modules
