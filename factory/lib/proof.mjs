@@ -59,19 +59,46 @@ const addKnownRed = ({ data }, tests) => {
 };
 
 /**
+ * What `runChecks` resolves to, given what is known to fail without the change. When a quality check of the
+ * `testModules` of functional tests stops it, and says the same without the change, it runs again without this check,
+ * which `leaveOut` is told.
+ */
+async function pastOlderChecks(
+  runChecks, { record, folder, url, logName, testModules, alone, say, leaveOut }, outside) {
+  let known = record.data.knownRed;
+  // Another check can be behind the first.
+  for (;;) {
+    const { redCheck, ...result } = await runChecks(known);
+    if (!redCheck || known?.includes(knownCheck(redCheck.check))
+      || !testModules.every((module) => existsSync(join(folder, module, "pom.xml")))) return result;
+    const { check, text } = redCheck;
+    say(`the ${check} check of the functional tests is red, looking whether it is without the change…`);
+    const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", `-${check}.log`) },
+      (clean) => outside.checkWithout(clean, testModules, { alone, knownRed: known }), outside);
+    if (without?.check !== check || without.text !== text) return result;
+    known = [...known ?? [], knownCheck(check)];
+    leaveOut?.(knownCheck(check));
+  }
+}
+
+/**
  * Proves in a clean sandbox that the `tests` of the bug fail on the unfixed code, where the `patch` puts them. When
  * older tests of the same classes fail with them, they are run without the patch: they are its fault or are left out.
+ * So is a quality check of their modules, for this proof alone: what the fix adds is still to be checked.
  */
 export async function proveRed(
   { term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) {
   const alone = isLarge(config, record.data.repository);
-  const { older, ...result } = await inCleanSandbox({ record, folder, url, patch, logName, unfixed },
+  const testModules = testModulesOf(changes, poms(folder, changes));
+  const runChecks = (knownRed) => inCleanSandbox({ record, folder, url, patch, logName, unfixed },
     async (clean) => {
       if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
       const packages = await packagesOf({ folder, tests, alone, modules: tests.map(({ module }) => module) }, outside);
-      return outside.checkRed(clean, tests, { ...more, packages, knownRed: record.data.knownRed,
-        testModules: testModulesOf(changes, poms(folder, changes)), alone, say: term.step });
+      return outside.checkRed(clean, tests, { ...more, packages, knownRed,
+        testModules, alone, say: term.step });
     }, outside);
+  const { older, ...result } = await pastOlderChecks(runChecks, { record, folder, url, logName, testModules, alone,
+    say: (text) => term.step(`Proof of the bug: ${text}`) }, outside);
   if (!older) return result;
   term.step("Older tests of the class fail too, looking whether they do without the new one…");
   const without = await redBefore({ term, record, config, folder, url, red: older, say: term.step,
@@ -100,30 +127,21 @@ export async function verifyChange({ term, record, config, folder, url, patch, c
   const dependents = releasedContent(changes) === "[]" ? undefined
     : await outside.dependentsOf({ folder, modules, changes, most: MOST_DEPENDENTS });
   const loadImages = async (clean) => loadBrowser(clean, config, outside);
-  const runChecks = () => inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
+  const runOnce = (knownRed) => inCleanSandbox({ record, folder, url, patch, logName }, async (clean) => {
     if (asked.functionalTests.length > 0) await loadImages(clean);
     return outside.verify(clean, { modules, alone, dependents, testModules, scripts,
-      knownRed: record.data.knownRed, ...asked, say: term.step });
+      knownRed, ...asked, say: term.step });
   }, outside);
-  let { used, red = [], redScripts = [], redCheck, ...result } = await runChecks();
+  const runChecks = () => pastOlderChecks(runOnce, { record, folder, url, logName, testModules, alone,
+    say: (text) => term.step(`Verify: ${text}`), leaveOut: (check) => addKnownRed(record, [check]) }, outside);
+  let { used, red = [], redScripts = [], ...result } = await runChecks();
   if (alone && redScripts.length > 0) {
     term.step("Verify: JavaScript tests are red, looking whether they are without the change too…");
     const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", "-scripts.log") },
       (clean) => outside.scriptsWithout(clean, modules, scripts), outside);
     if (redScripts.some((one) => !without.includes(one))) return result;
     addKnownRed(record, without);
-    ({ used, red = [], redScripts = [], redCheck, ...result } = await runChecks());
-  }
-  // Another check can be behind the first.
-  while (redCheck && !record.data.knownRed?.includes(knownCheck(redCheck.check))
-    && testModules.every((module) => existsSync(join(folder, module, "pom.xml")))) {
-    const { check, text } = redCheck;
-    term.step(`Verify: the ${check} check of the functional tests is red, looking whether it is without the change…`);
-    const { without } = await inCleanSandbox({ record, folder, url, logName: logName.replace(".log", `-${check}.log`) },
-      (clean) => outside.checkWithout(clean, testModules, { alone, knownRed: record.data.knownRed }), outside);
-    if (without?.check !== check || without.text !== text) return result;
-    addKnownRed(record, [knownCheck(check)]);
-    ({ used, red = [], redCheck, ...result } = await runChecks());
+    ({ used, red = [], redScripts = [], ...result } = await runChecks());
   }
   if (red.length > 0) {
     term.step("Verify: functional tests that the change did not touch are red, looking whether they are without it…");

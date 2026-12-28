@@ -1828,6 +1828,17 @@ test("a JavaScript test that fails is only blamed on the fix when it passes with
   assert.deepEqual(seen.verified.map(({ knownRed }) => knownRed), [undefined, undefined, ["old.test.ts > a"]]);
 });
 
+test("the bug can be proven in a module that fails a quality check without the test too", async () => {
+  const red = { problem: "The build fails: bounds", redCheck: { check: "enforcer", text: "bounds" }, log: "" };
+  const { seen, go } = accepted({ fixes: [FIX], verdicts: [red, RED] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.quality.length, 1);
+  assert.deepEqual(seen.reds.map(({ knownRed }) => knownRed), [undefined, ["the enforcer check of functional tests"]]);
+  assert.ok(!seen.prompts.some((prompt) => /The build fails: bounds/.test(prompt)));
+  // What the fix adds there is still checked.
+  assert.equal(seen.verified[0].knownRed, undefined);
+});
+
 test("a quality check of functional tests is only blamed on the fix when it differs without it", async () => {
   const red = (text) => ({ problem: `The build fails: ${text}`, checks: [], log: "",
     redCheck: { check: "enforcer", text } });

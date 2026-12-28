@@ -9,7 +9,7 @@ import { buildScripts, inScript, runScriptTests, tailOf } from "./script-tests.m
 import { run } from "./sbx.mjs";
 import { NEEDS_ACCESS, object, text } from "./schema.mjs";
 import {
-  functionalTestArgs, obstacleIn, problemWithBuild, problemWithGreen, testModulesArgs, weakened,
+  functionalTestArgs, obstacleIn, problemWithBuild, problemWithGreen, redCheck, testModulesArgs, weakened,
 } from "./verify.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
@@ -136,7 +136,8 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
   if (testModules.length > 0) {
     const built = await build(testModulesArgs(testModules, alone, knownRed));
     if (built.code !== 0) {
-      return { problem: `The modules of the functional tests: ${problemWithBuild(built, [])}`, log };
+      return { problem: `The modules of the functional tests: ${problemWithBuild(built, [])}`,
+        redCheck: redCheck(built), log };
     }
   }
   const failures = [];
@@ -176,6 +177,7 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
  * and `testModules` the changed modules that they are in. `packages` are built before the JavaScript tests run.
  * The browser tests of `knownRed` fail without the new tests too. When all that is wrong is that `older` ones fail,
  * only a run without the new tests tells whether these are the cause: the `failures` then come with the `problem`.
+ * `redCheck` is the quality check that stopped the build of `testModules`.
  */
 export async function checkRed(name, tests, { others = [], beside = { added: [], corrected: [] }, guards = [],
   alone = false, testModules = [], packages = [], knownRed = [], say = () => {} } = {}, runner = run) {
