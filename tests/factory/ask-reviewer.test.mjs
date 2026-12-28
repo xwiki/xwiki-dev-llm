@@ -15,7 +15,7 @@ const github = ({ team = [], commits = {} }, sent = []) => async (program, [, pa
   return text(commits[new URL(path, "https://x").searchParams.get("path")]);
 };
 const commit = (sha, login, date, type = "User") =>
-  ({ sha, author: login && { login, type }, commit: { author: { date } } });
+  ({ sha, author: login && { login, type }, commit: { author: { date, name: `${login} Él` } } });
 const change = (path, status = "M") => ({ path, status, added: ["a"], removed: [] });
 
 test("who wrote the last changes of the code is suggested, when GitHub can ask them", async () => {
@@ -28,6 +28,11 @@ test("who wrote the last changes of the code is suggested, when GitHub can ask t
     { login: "bob", why: "2 of the last 7 changes of A.ts, the last one on 14 October 2026" },
     { login: "ann", why: "1 of the last 7 changes of A.ts, the last one on 15 October 2026" }]);
   assert.deepEqual(await whoKnows({ repository: "x/y", changes: changes.slice(1) }, github({})), []);
+  // Who reported the issue comes first, if they know the code.
+  const [first] = await whoKnows({ repository: "x/y", changes, reporter: "Ann El" },
+    github({ team: ["ann", "bob"], commits }));
+  assert.deepEqual(first, { login: "ann",
+    why: "reported this issue, and made 1 of the last 7 changes of A.ts, the last one on 15 October 2026" });
 });
 
 test("someone that GitHub cannot ask is refused with the reason, and an error is not a refusal", async () => {

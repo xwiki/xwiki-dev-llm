@@ -136,7 +136,7 @@ export async function checkBase({ checkout, commit }, runner = run) {
  * Pushes the commit to the new branch `branch`, and opens the pull request. Each half is skipped when it was already
  * done, so that a run stopped in between can go on. `earlier` holds the commits it made before this one, which the
  * branch can have when only its pull request failed. `pictures` are the files that its text shows. Resolves to the pull
- * request's `url`, with the `problem` when some of them could not be uploaded.
+ * request's `url`, with the `problem` when some of them could not be uploaded, and why it is `unassigned` if so.
  */
 export async function sendPullRequest({ checkout, repository, commit, branch, base, title, bodyFile, earlier = [],
   pictures = [] },
@@ -164,10 +164,22 @@ export async function sendPullRequest({ checkout, repository, commit, branch, ba
   };
   const [open] = JSON.parse(
     (await gh("list", "--head", branch, "--state", "open", "--json", "url")).text);
-  if (open) return { url: open.url };
+  // A run stopped once it had opened it may not have assigned it.
+  if (open) return { url: open.url, unassigned: await assign({ repository, url: open.url }, runner) };
   const { text, problem } = await gh("create", "--head", branch, "--base", base, "--title", title,
     "--body-file", bodyFile, ...pictures.flatMap((picture) => ["--attach", picture]));
-  return { url: PULL_REQUEST.exec(text)?.[0].trim() ?? text.split("\n").at(-1), problem };
+  const url = PULL_REQUEST.exec(text)?.[0].trim() ?? text.split("\n").at(-1);
+  return { url, problem, unassigned: await assign({ repository, url }, runner) };
+}
+
+/** Assigns a pull request to the operator. Resolves to why it is not, unless they have no right to do it. */
+async function assign({ repository, url }, runner) {
+  const api = (args, options = {}) => runner("gh", ["api", ...args], options);
+  const me = await api(["user", "--jq", ".login"]);
+  const path = `repos/${repository}/issues/${url.split("/").at(-1)}/assignees`;
+  const { code, stderr } = me.code !== 0 ? me : await api([path, "--method", "POST", "--input", "-"],
+    { input: JSON.stringify({ assignees: [me.stdout.toString().trim()] }) });
+  return code === 0 || /HTTP 40[34]/.test(stderr) ? undefined : `It is not assigned to you: ${oneLine(stderr, 200)}`;
 }
 
 const PULL_REQUEST = /^https:\/\/github\.com\/\S+\/pull\/\d+\s*$/m;
@@ -301,13 +313,14 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   if (problem) term.say(`\n${problem} The commit goes out, and the factory solves the conflict next.`);
   if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous });
   else {
-    const { url, problem: failed } = await outside.sendPullRequest({
+    const { url, problem: failed, unassigned } = await outside.sendPullRequest({
       checkout, repository, commit: publish.commit, branch: key, base, earlier: publish.earlier,
       title: texts.commit.split("\n")[0], bodyFile: record.path(BODY.file),
       // The operator may have taken one out of the text.
       pictures: pictures.filter((picture) => texts.body.includes(`](${inBody(picture)})`))
         .map((picture) => record.path(inBody(picture))) });
     publish.url = url;
+    if (unassigned) term.say(`\n${unassigned}`);
     if (failed) {
       publish.notUploaded = `The pull request does not show every screenshot (${failed}). Add them yourself, from ${
         record.path("shots")}`;

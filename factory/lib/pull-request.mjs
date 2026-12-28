@@ -86,6 +86,7 @@ export async function readPullRequest({ repository, number }, runner = run) {
     return [author, ["admin", "write"].includes(permission)];
   })));
   const outsiders = found.filter(({ author }) => !trusted.get(author));
+  const reports = new Set(comments.filter(({ user }) => user?.type === "Bot").map(({ id }) => `comment-${id}`));
   return {
     state: pull.merged_at ? "merged" : pull.state, head,
     merge: pull.merged_at ? { commit: pull.merge_commit_sha, base: pull.base.ref, at: pull.merged_at } : undefined,
@@ -96,7 +97,8 @@ export async function readPullRequest({ repository, number }, runner = run) {
     requested: (pull.requested_reviewers ?? []).map(({ login }) => login),
     reviews: reviews.map(({ user, state, commit_id: commit, submitted_at: at }) =>
       ({ author: user?.login, state, commit, at })),
-    comments: found.map(({ answered, ...comment }) => ({ ...comment,
+    // What an application reports below the pull request is in its check too. What one writes on the code counts.
+    comments: found.filter(({ id }) => !reports.has(id)).map(({ answered, ...comment }) => ({ ...comment,
       outsider: [comment.author, ...answered].find((one) => !trusted.get(one)) ?? quoted(comment.body, outsiders) })),
   };
 }

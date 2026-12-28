@@ -84,6 +84,7 @@ test("the branch is created and the pull request opened, once even when the run 
   open = ["https://github.com/x/y/pull/1"];
   assert.equal((await send(commit)).url, open[0]);
   assert.equal(calls.filter((args) => args[1] === "create").length, 1);
+  assert.equal(calls.filter(([, path]) => path === "repos/x/y/issues/1/assignees").length, 2);
 });
 
 test("a commit whose pull request failed can be replaced by the next one", async () => {
@@ -102,12 +103,30 @@ test("the pictures go with the pull request, which counts as open even when one 
   const failing = (stdout, stderr) => async (program, args, options) => program === "gh" && args[1] === "create"
     ? { code: 1, stdout: Buffer.from(stdout), stderr } : runner(program, args, options);
   await sendPullRequest(asked, runner);
-  assert.deepEqual(calls.at(-1).slice(-6),
+  assert.deepEqual(calls.find(([, what]) => what === "create").slice(-6),
     ["--attach", "/run/shots/a.png", "--attach", "/run/shots/b.png", "--repo", "x/y"]);
   assert.deepEqual(await sendPullRequest(asked, failing("https://github.com/x/y/pull/2\n", "upload failed")),
-    { url: "https://github.com/x/y/pull/2", problem: "upload failed" });
+    { url: "https://github.com/x/y/pull/2", problem: "upload failed", unassigned: undefined });
   await assert.rejects(sendPullRequest(asked, failing("", "unknown flag: --attach\n\nUsage:")), /2\.99 or later/);
   await assert.rejects(sendPullRequest(asked, failing("", "no rights")), /gh pr create failed: no rights/);
+});
+
+test("the pull request is assigned to the operator, who is told when it could not be", async () => {
+  const commit = await makeCommit({ checkout, fix, message: "BLOG-1: Bug" });
+  const assigning = (answer) => async (program, args, options) => {
+    if (args[1] === "user") return { code: 0, stdout: Buffer.from("op\n"), stderr: "" };
+    if (args[0] !== "api") return runner(program, args, options);
+    calls.push([args[1], JSON.parse(options.input)]);
+    return answer;
+  };
+  const asked = { checkout, repository: "x/y", commit, branch: "BLOG-1", base: "master", title: "t", bodyFile: "b.md" };
+  assert.equal((await sendPullRequest(asked, assigning({ code: 0 }))).unassigned, undefined);
+  assert.deepEqual(calls.at(-1), ["repos/x/y/issues/1/assignees", { assignees: ["op"] }]);
+  // Someone who cannot commit there cannot assign it either: there is nothing to tell.
+  assert.equal((await sendPullRequest(asked, assigning({ code: 1, stderr: "HTTP 403" }))).unassigned, undefined);
+  const { problem, unassigned } = await sendPullRequest(asked, assigning({ code: 1, stderr: "HTTP 502" }));
+  assert.equal(problem, undefined);
+  assert.match(unassigned, /not assigned to you/);
 });
 
 test("a branch that someone else created is never overwritten", async () => {

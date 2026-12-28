@@ -72,6 +72,10 @@ function valuesOf(issue, added) {
     tests: titles(issue._links[added.tests]), resolution: [resolutionOf(status.title)].filter(Boolean) };
 }
 
+/** The name of who reported the issue; undefined when it cannot be read. */
+export const readReporter = async (key, request) =>
+  (await call(`work_packages/${key}`, { request }))?._links.author?.title;
+
 /** Reads the issue without logging in. */
 export async function readIssue(key, request) {
   const issue = await call(`work_packages/${key}`, { request });

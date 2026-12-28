@@ -271,7 +271,7 @@ export async function correctFinding({ root, config, started, number, auto, drop
       const finish = async ({ patch, texts }) => {
         await writeFile(join(folder, "correction.patch"), patch);
         if (auto) correction.ready = { folder: basename(folder), texts };
-        else correction.url = await send({ patch, checkout, folder, id, texts }, outside);
+        else Object.assign(correction, await send({ patch, checkout, folder, id, texts }, outside));
       };
       if (ready) {
         await finish({ texts: ready.texts,
@@ -385,7 +385,7 @@ async function send({ patch, texts: { title, commit: message, body }, checkout, 
   const commit = await outside.makeCommit({ checkout, fix: patch, message });
   const { base, problem } = await outside.checkBase({ checkout, commit });
   if (problem) throw new Error(problem);
-  const { url } = await outside.sendPullRequest({ checkout, repository: FACTORY, commit, base, title, bodyFile,
-    branch: `factory-correction-${id}` });
-  return url;
+  const { url, unassigned } = await outside.sendPullRequest({ checkout, repository: FACTORY, commit, base, title,
+    bodyFile, branch: `factory-correction-${id}` });
+  return { url, ...unassigned && { unassigned } };
 }

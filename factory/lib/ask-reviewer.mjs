@@ -25,11 +25,15 @@ export async function whyNotAsk({ repository, login }, runner = run) {
   return `GitHub cannot ask ${login}: this account does not exist, or has no access to ${repository}.`;
 }
 
+/** A name as the trackers and git can both have it, whatever its accents and its case. */
+const bare = (name) => name?.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+
 /**
  * Who wrote the last commits of the files that the `changes` modify, tests left out, as `{ login, why }`: those that
- * GitHub can ask, the one with the most commits first.
+ * GitHub can ask. The `reporter` of the issue comes first, as they know what they expect, then who has the most
+ * commits.
  */
-export async function whoKnows({ repository, changes }, runner = run) {
+export async function whoKnows({ repository, changes, reporter }, runner = run) {
   const paths = changes.filter((one) => one.status !== "A" && isReleased(one.path)).map(({ path }) => path)
     .slice(0, MOST_FILES);
   const commits = new Map();
@@ -44,12 +48,15 @@ export async function whoKnows({ repository, changes }, runner = run) {
   }
   const what = paths.length === 1 ? paths[0].split("/").at(-1) : `the ${paths.length} changed files`;
   const found = [];
-  for (const [login, theirs] of [...people].sort(([, one], [, other]) => other.length - one.length)) {
+  const reported = (theirs) => Boolean(reporter)
+    && theirs.some(({ commit }) => bare(commit.author.name) === bare(reporter));
+  for (const [login, theirs] of [...people].sort(([, one], [, other]) =>
+    reported(other) - reported(one) || other.length - one.length)) {
     if (found.length === MOST_PEOPLE) break;
     if (await whyNotAsk({ repository, login }, runner)) continue;
     const last = Math.max(...theirs.map(({ commit }) => Date.parse(commit.author.date)));
-    found.push({ login, why: `${theirs.length} of the last ${commits.size} changes of ${what}, the last one on ${
-      day(last)}` });
+    found.push({ login, why: `${reported(theirs) ? "reported this issue, and made " : ""}${theirs.length} of the last ${
+      commits.size} changes of ${what}, the last one on ${day(last)}` });
   }
   return found;
 }
@@ -94,7 +101,9 @@ export const ANSWERS = {
  * undefined when they ask nobody.
  */
 export async function chooseReviewer({ term, key, repository, changes, open }, outside) {
-  const known = await outside.whoKnows({ repository, changes }).catch(({ message }) => {
+  // Without it, the people are the same.
+  const reporter = await outside.readReporter(key).catch(() => undefined);
+  const known = await outside.whoKnows({ repository, changes, reporter }).catch(({ message }) => {
     term.say(`Who knows this code could not be read: ${oneLine(message)}`);
     return [];
   });
