@@ -358,6 +358,24 @@ describe("the pages in a browser", { skip }, () => {
       .includes("Not tried with few rights, a narrow screen, a subwiki, older content: it makes no difference"));
   });
 
+  test("an issue created from a fix is started with one click, which can be tried again", async (t) => {
+    const talk = { said: [{ by: "operator", text: "And this?" }, { by: "claude", text: "Created." }],
+      created: [{ key: "BLOG-9", title: "Another" }] };
+    const asked = [];
+    const { term, click, until, texts } = await open(t, { data: { talk }, start: async (key) => {
+      asked.push(key);
+      return asked.length === 1 ? "Six are under way" : undefined;
+    } });
+    term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" }, { ...REVIEW, write: { choice: "d", take() {} } });
+    const says = (words) => until((text) => document.body.innerText.includes(text), words);
+    await click("#view button", "Have the factory fix it");
+    await says("Six are under way");
+    await click("#view button", "Have the factory fix it");
+    await says("The factory works on it");
+    assert.deepEqual(asked, ["BLOG-9", "BLOG-9"]);
+    assert.ok(!(await texts("#view button")).includes("Have the factory fix it"));
+  });
+
   test("in the example, only the fault of today is marked, not what the fix leaves as it is", async (t) => {
     const row = (label, ...cells) => ({ label, mark: "wrong", cells });
     const picture = { kind: "table", columns: ["Picked value", "Text today", "After the fix"],

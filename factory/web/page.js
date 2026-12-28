@@ -681,6 +681,35 @@ await loadTrackers();
       el("div", [read], "actions")], "known");
   }
 
+  /** Has the factory start on an issue. Resolves to what prevents it, empty when nothing does. */
+  async function startOn(key) {
+    try {
+      const response = await fetch("start", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key }) });
+      return response.ok ? "" : await response.text();
+    } catch {
+      return "The factory did not get it. Is it still running?";
+    }
+  }
+  /** The issues started from here: they stay so when the page is drawn again. */
+  const begun = new Set();
+  /** The button that starts on the issue `key`, with what prevents it. */
+  function begin(key) {
+    const box = el("span", []);
+    const show = (problem = "") => box.replaceChildren(...begun.has(key)
+      ? [el("small", "The factory works on it: see the board.")] : [button, el("small", ` ${problem}`)]);
+    const button = el("button", "Have the factory fix it");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const problem = await startOn(key);
+      if (!problem) begun.add(key);
+      button.disabled = false;
+      show(problem);
+    });
+    show();
+    return box;
+  }
+
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
     const { said = [], toApply = [], proposed = [], issues = [], created = [], unanswered } = talkOf(step);
@@ -716,7 +745,7 @@ await loadTrackers();
       ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {
         const node = el("a", key);
         toIssue(node, key);
-        return el("p", [node, `: ${title}`]);
+        return el("p", [node, `: ${title} `, state.board && begin(key)]);
       })] : [],
       open && unanswered && el("div", [el("b", "Claude could not answer"), el("p", unanswered.why),
         el("p", "Your message is still here: send it again, or change it.")], "careful"),
@@ -1277,16 +1306,11 @@ await loadTrackers();
   $("start").addEventListener("submit", async (event) => {
     event.preventDefault();
     const key = $("new").value.trim().toUpperCase();
-    try {
-      const response = await fetch("start", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key }) });
-      $("problem").textContent = response.ok ? "" : await response.text();
-      if (!response.ok) return;
-      $("new").value = "";
-      location.hash = key;
-    } catch {
-      $("problem").textContent = "The factory did not get it. Is it still running?";
-    }
+    const problem = await startOn(key);
+    $("problem").textContent = problem;
+    if (problem) return;
+    $("new").value = "";
+    location.hash = key;
   });
   /** Has the factory look for issues, and says what it does with them. */
   async function look(button, name, body) {
