@@ -78,10 +78,13 @@ await loadTrackers();
       node.scope = scope;
       return node;
     };
+    // `stages/writing.md` names the column of what happens now: what is wrong is there, and what is right is not.
+    const today = columns.map((text) => /\btoday\b/i.test(text));
+    const isMarked = (mark, i) => changes(i) && (!today.includes(true) || today[i] === (mark === "wrong"));
     return el("div", [el("table", [
       el("thead", [el("tr", [el("td", ""), ...columns.map((text) => header(text, "col"))])]),
       el("tbody", rows.map(({ label, mark, cells }) =>
-        el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, changes(i) ? mark : ""))]))),
+        el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, isMarked(mark, i) ? mark : ""))]))),
     ])], "picture");
   }
   const shot = (name, title, text) => {

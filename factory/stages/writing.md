@@ -16,7 +16,7 @@ The operator decides from your texts, in about thirty seconds, before reading an
 
 `picture`, when your answer has it, shows one real example of the difference between today and after the fix, with real values:
 
-- `table`: values that differ. `columns` names what is compared, such as variables, pages or users. Each row is a moment or a case, its `label` first, then one of `cells` for each column.
+- `table`: values that differ. `columns` names what is compared, such as variables, pages or users. Each row is a moment or a case, its `label` first, then one of `cells` for each column. When the columns are the moments, the one of what happens now has `today` in its name, such as "Text today", and is before "After the fix".
 - `steps`: something that happens in order. Each row is a chain, such as "Today" and "After the fix", and its `cells` are the steps, drawn as boxes with arrows between them. `columns` stays empty.
 - `none`: when a picture would only repeat the text.
 
