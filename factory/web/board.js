@@ -57,7 +57,8 @@ export const ticks = (marks) => {
 
 /** How much a fix leaves to read and to decide. */
 export const effort = ({ lines, points }) => [
-  lines !== undefined && `${lines} ${lines === 1 ? "line" : "lines"} of code`,
+  lines !== undefined && (lines === 0 ? "No code, only tests or text"
+    : `${lines} ${lines === 1 ? "line" : "lines"} of code`),
   points > 0 && `${points} ${points === 1 ? "point" : "points"} to look at`].filter(Boolean).join(", ");
 /** Of two runs that wait, the one that takes the operator less time first: what can be merged, before questions. */
 export const byEffort = ({ glance: one }, { glance: other }) => {
@@ -74,9 +75,11 @@ export function drawBoard(root, runs, el, see) {
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
     const place = proposed ? "Suggested by the factory" : COLUMNS[column];
+    const stop = status === "stopped" ? ": stopped" : "";
+    const where = named ? `${place}${stop}` : STATUS[status];
     return el("div", [
       toIssue(el("a", "", "key"), key), page,
-      el("small", [named ? place : STATUS[status], named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
+      el("small", [where, named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
         "status"),
       named && glance && el("small", effort(glance)),
       named && glance ? el("p", glance.effect, "effect") : status !== "queued" && el("small", capital(text)),
@@ -85,15 +88,15 @@ export function drawBoard(root, runs, el, see) {
     ], `card ${status}`);
   };
   /** Where one that waits is: the rest of it is above. */
-  const marker = ({ key, title }) => {
+  const marker = ({ key, title, status }) => {
     const page = el("a", key, "page");
     page.href = `#${key}`;
     page.title = title ?? "";
-    return el("div", [page, el("small", STATUS.waiting, "status")], "card waiting");
+    return el("div", [page, el("small", STATUS[status], "status")], `card ${status}`);
   };
   const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
-  const waiting = going.filter(({ status }) => status === "waiting").sort(byEffort);
+  const waiting = going.filter(({ needed }) => needed).sort(byEffort);
   const shown = new Set(waiting.filter(({ glance }) => glance?.view).map(idOf));
   for (const id of changes.keys()) if (!shown.has(id)) changes.delete(id);
   /** An issue that ended and that the operator did not look at: with why, as nothing else tells them. */
@@ -116,7 +119,7 @@ export function drawBoard(root, runs, el, see) {
     el("div", Object.entries(COLUMNS).map(([id, name]) => {
       const mine = going.filter(({ column }) => column === id);
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
-        ...mine.map((run) => run.status === "waiting" ? marker(run) : card(run))]);
+        ...mine.map((run) => run.needed ? marker(run) : card(run))]);
     }), "stages"),
     unseen.length > 0 && el("h2", "Just ended"),
     unseen.length > 0 && el("ul", unseen.map(ended), "ended"),
