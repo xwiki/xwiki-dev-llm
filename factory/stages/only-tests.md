@@ -7,7 +7,7 @@ What must hold:
 - **The test passes on the code of today**, and checks what users or other code rely on: the result, not how the code gets to it. It would still pass after a refactoring that changes nothing for them.
 - **It catches a mistake that no test catches today.** Prove it: once your test passes, make in the code under `src/main/` the mistake that the issue is about, one that a developer could make unseen, in as few lines as possible. Then see your test fail because of it, on an assertion whose message lets a reader understand what is wrong, and see that no other test of the module fails.
 - **Leave that mistake in the files when you answer.** The factory separates it from your test, runs both, then your test without it, and throws the mistake away.
-- One mistake for all your tests: each one that you name must fail with it. Write no more tests than the issue needs.
+- One mistake for all your tests: each one that you name must fail with it. Write no more tests than the issue needs, each as simple as what it checks.
 - Besides the mistake, only files under `src/test/` change, and a `pom.xml` when a test needs a dependency or when the coverage to reach goes up. Extend an existing test class when one fits. Delete nothing, and change no existing test.
 - It is a unit or page test. Tests that need a browser cannot run here.
 

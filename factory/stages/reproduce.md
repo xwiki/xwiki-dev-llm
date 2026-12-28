@@ -5,7 +5,7 @@ The issue, and what the Triage stage found about it, are between the two marker 
 What must hold:
 
 - The test shows what the issue reports, through the code that has the bug. It would pass once the bug is fixed, whichever way it is fixed: test the result, not the line at fault.
-- It is as simple as the bug: who reads it once understands it, with the page object code that it needs. When allowing for every way to fix the bug takes a calculation of its own, test only the way that the issue expects.
+- It is as simple as the bug: who reads it once understands it, page object code included. When allowing for every way to fix the bug takes a calculation of its own, test only the way that the issue expects, and say so in `watchOut`.
 - It fails on an assertion about the wrong result, not on a compilation, setup or mocking error. The failure message lets a reader understand the bug.
 - When Triage warns that the obvious fix is incomplete, also cover that case, if it fails today and is part of what the issue reports.
 - Only files under `src/test/` change, the JavaScript tests beside the code of their package, the page objects of the functional tests, and a `pom.xml` when a test needs a dependency. Extend an existing test class when one fits. Delete nothing, and leave alone an existing test that expects today's wrong result: name it in `laterChanges`.
