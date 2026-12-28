@@ -415,7 +415,8 @@ await loadTrackers();
 
   /** Gives `area` what the operator had written in it for this question, or `text`, and keeps what they write. */
   function keepDraft(area, id, text = "") {
-    const name = `${state.question.id} ${id}`;
+    // A question that is asked again after "Back" has the same title.
+    const name = `${id === "text" ? state.question.title : state.question.id} ${id}`;
     const own = unsent[state.key] ??= {};
     area.value = own[name] ?? text;
     area.addEventListener("input", () => {
@@ -968,16 +969,20 @@ await loadTrackers();
 
   async function reply(answer, buttons) {
     for (const button of buttons) button.disabled = true;
-    const { id: answered } = state.question;
+    const { id: answered, title } = state.question;
     const own = unsent[state.key] ?? {};
     const values = state.question.fields
       && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(`text-${id}`).value]));
     try {
-      const { ok } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
+      const { ok, status } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run: state.key, id: answered, values, attention: taken(), ...answer }) });
       // The next question may be there already, with what the operator writes in it.
       if (ok) for (const name of Object.keys(own)) if (name.startsWith(`${answered} `)) delete own[name];
-      if (!ok) $("status").textContent = "The factory did not take this answer. Was it already answered?";
+      if (ok && own[`${title} text`] === answer.text) delete own[`${title} text`];
+      if (!ok) $("status").textContent = status === 409
+        ? "The factory did not take this answer. Was it already answered?"
+        : "The factory could not read this answer. It may be too long.";
+      if (!ok && status !== 409) for (const button of buttons) button.disabled = false;
       return ok;
     } catch {
       $("status").textContent = "The factory did not get your answer. Is it still running?";
@@ -998,7 +1003,8 @@ await loadTrackers();
           if (box) box.open = true;
           $("message").focus();
         }
-        else reply(answer(), buttons);
+        else if (!(node.closest(".decide") && answer().choice !== "q" && drafts[state.key]?.trim())
+          || confirm("Your message to Claude is not sent. Go on without it?")) reply(answer(), buttons);
       });
       buttons.push(node);
       return node;
@@ -1225,13 +1231,20 @@ await loadTrackers();
   /** What waits for the operator everywhere, read again while the factory looks for what changed. */
   function showWaiting() {
     clearTimeout(reading);
-    read("#waiting", "waiting", (data) => {
+    return read("#waiting", "waiting", (data) => {
       const ask = async (name, body) => {
-        await send(name, body);
-        showWaiting();
+        const done = await send(name, body);
+        await showWaiting();
+        if (!done?.ok) $("lost").textContent = "The factory could not do it. Try again.";
       };
       drawWaiting($("waiting"), data, { el, update: () => ask("update", {}),
-        put: (id, back) => ask("aside", { id, back }) });
+        put: async (id, back) => {
+          const buttons = () => [...$("waiting").querySelectorAll(".card button")];
+          const at = buttons().indexOf(document.activeElement);
+          await ask("aside", { id, back });
+          // With the keyboard, the operator goes on from there.
+          buttons()[at]?.focus({ preventScroll: true });
+        } });
       if (data.updating) reading = setTimeout(showWaiting, 5000);
     });
   }
@@ -1276,6 +1289,8 @@ await loadTrackers();
     });
     on("state", (now) => {
       show("run");
+      // Not where the operator was in the page before.
+      if (!state) scrollTo(0, 0);
       state = now;
       clock = Date.now() - state.now;
       $("back").hidden = !state.board;
@@ -1296,8 +1311,9 @@ await loadTrackers();
       const count = runs.filter(({ needed }) => needed).length;
       document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
       const ended = runs.filter(({ status }) => status === "done");
-      const what = JSON.stringify(past ? ended.map(({ key: one, text }) => [one, text]) : runs);
-      if (what === drawn || ((care || waiting || spec) && drawn)) return;
+      const what = JSON.stringify((past && ended.map(({ key: one, text }) => [one, text]))
+        || (waiting && runs.filter(({ needed }) => needed).map(({ key: one, text }) => [one, text])) || runs);
+      if (what === drawn || ((care || spec) && drawn)) return;
       drawn = what;
       if (care) return showCare();
       if (waiting) return showWaiting();
@@ -1308,7 +1324,8 @@ await loadTrackers();
     // The run was taken off the board, or was never there.
     on("gone", () => {
       events.close();
-      location.hash = "";
+      // Without a new page in the history: "back" would come here again.
+      location.replace("#");
     });
     events.addEventListener("error", () => {
       $("lost").textContent = "The factory no longer answers. If you stopped it, run the same command to go on.";
@@ -1340,6 +1357,16 @@ await loadTrackers();
     event.preventDefault();
     look(event.submitter, "easy", { projects: $("easy-projects").value, count: $("easy-count").value });
   });
+  // The second click of a double click is not for what took the place of the button meanwhile.
+  let clicked;
+  addEventListener("click", (event) => {
+    const node = event.target.closest("a, button");
+    if (event.detail < 2) clicked = node;
+    else if (node && node !== clicked) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
   addEventListener("hashchange", connect);
   setInterval(tick, 1000);
   setInterval(attend, 1000);

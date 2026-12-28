@@ -121,7 +121,7 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
     waiting?.problem && el("p", `Something went wrong: ${waiting.problem}`),
     missing.length > 0 && el("div", [el("p", "Not read, so missing below:"),
       el("ul", missing.map((one) => el("li", one)))]),
-    waiting && el("h2", start ? "Start here" : "Nothing waits for you"), start,
+    (start || ranked) && el("h2", start ? "Start here" : "Nothing waits for you"), start,
     start && counts(ORDER.filter((id) => now.counts[id] > 0)
       .map((id) => [now.counts[id], GROUPS[id][0], `group-${id}`])),
     ...others.map((id) => {
