@@ -181,8 +181,10 @@ export const hash = (content) => createHash("sha256").update(content).digest("he
  * as often as the first one: when the factory did not ask for it by itself.
  */
 export async function sendBack(record, patch, sent, { asNew = false } = {}) {
-  const { stages, review, reviewer } = record.data;
+  const { stages, review, reviewer, talk } = record.data;
   delete review.approved;
+  // It is about this fix, not about the next one.
+  if (talk) Object.assign(talk, { toApply: [], proposed: [] });
   if (asNew) {
     if (reviewer) reviewer.rounds = 0;
     delete stages.uses?.rounds;
@@ -293,7 +295,6 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     if (added === undefined || (!any && !added)) return false;
     const more = [...agreed.map((one) => `- ${one}`), added].filter(Boolean).join("\n");
     const sent = { comments: review.comments, edits: edits.toString(), more };
-    if (data.talk) Object.assign(data.talk, { toApply: [], proposed: [] });
     review.asked = [...review.asked ?? [], sent];
     review.operatorPatch = `review-${review.round}.patch`;
     review.comments = "";
@@ -330,11 +331,11 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
       if (choice === "n") message = checkThem(left);
       message ??= await term.line("\nWhat do you want to ask or suggest? ", { cancel: true });
       const { edits } = await outside.readEdits(folder, fix);
-      if (message) await discuss({ message, comments: review.comments, edits: edits.toString() });
-      if (choice === "n") {
-        // Without an answer, the button asks again: nobody wrote the message, so it is not given back.
-        if (data.talk.unanswered) delete data.talk.unanswered;
-        else data.talk.unchecked = data.stages.sum.result.of;
+      const answered = message && await discuss({ message, comments: review.comments, edits: edits.toString(),
+        by: choice === "n" ? "factory" : "operator" });
+      // The button stays for what Claude had no time for.
+      if (choice === "n" && answered === "answered") {
+        data.talk.unchecked = data.stages.sum.result.of;
         await record.save();
       }
     } else if (choice === "i") {
@@ -377,12 +378,12 @@ function showLines(term, text) {
 
 /**
  * What the Fix session is told about a review. The operator's words are instructions; `findings` come from the
- * reviewer, `seen` from the sessions that used the fix in XWiki, `broken` from the functional tests of other
- * features, and `open` are the findings that the operator has read.
+ * reviewer, `seen` from the sessions that used the fix in XWiki, `last` from checkLeft(), `broken` from the functional
+ * tests of other features, and `open` are the findings that the operator has read.
  * `before` is what the operator asked in earlier reviews, and `items` what came up on the pull request.
  */
-export function reviewPrompt({ comments, edits, more, findings = [], seen = [], broken = [], open = [],
-  before = [], items = [] }) {
+export function reviewPrompt({ comments, edits, more, findings = [], seen = [], last = [], broken = [],
+  open = [], before = [], items = [] }) {
   const parts = [];
   if (before.length > 0) {
     parts.push(`The operator asked this earlier, and it is done. Do not undo it:\n\n${before.join("\n\n")}`);
@@ -392,6 +393,10 @@ export function reviewPrompt({ comments, edits, more, findings = [], seen = [], 
     parts.push("What looks wrong with the fix in a running XWiki, according to the sessions that took the screenshots "
       + "and tried it. The pictures are in `~/shots`, unless there was nothing to show. Take care of each, and answer "
       + `each in \`replies\`:\n\n${seen.map((one) => `- ${plain(one, 3000).replace(/\n/g, "\n  ")}`).join("\n")}`);
+  }
+  if (last.length > 0) {
+    parts.push("What nobody had checked was then checked in a running XWiki, and the fix is wrong there. Correct it "
+      + `as follows, or in a better way that you find:\n\n${last.map((one) => `- ${one}`).join("\n")}`);
   }
   if (broken.length > 0) {
     parts.push("Functional tests of other features pass without the fix, and fail with it. Take care of each, and "

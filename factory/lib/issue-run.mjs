@@ -76,7 +76,7 @@ import {
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { DISK_GB, freeGigabytes } from "./setup.mjs";
-import { SUM_ANSWER, problemWithSum, sumFacts, sumPrompt, toldOf } from "./sum.mjs";
+import { SUM_ANSWER, checkThem, problemWithSum, sumFacts, sumPrompt, toldOf } from "./sum.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import {
@@ -568,7 +568,7 @@ async function fix({ term, record, config }, outside) {
   const from = sent && fixSession(record);
   // One that stops midway is not used again.
   delete data.fixSession;
-  const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.broken;
+  const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.last || sent?.broken;
   const asked = sent
     && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
   const inPages = reproduced.tests.some(inBrowser) || (isFeature(data) && triaged.failingCheck.needsUiTest);
@@ -757,16 +757,18 @@ async function fix({ term, record, config }, outside) {
 
 /**
  * Has the session that wrote the fix answer a message of the operator, who has not decided yet. It does not wait for
- * its turn, as it builds nothing.
+ * its turn, as it builds nothing. The message is of the factory when `by` says so. Resolves to "answered", to "cut"
+ * when Claude had no time for all of it, or to undefined without an answer.
  */
-async function discuss({ term, record, config }, { message, comments, edits }, outside) {
+async function discuss({ term, record, config }, { message, comments, edits, by = "operator" }, outside) {
   const { data } = record;
   const talk = data.talk ??= { said: [], toApply: [], issues: [] };
   const { round } = data.review;
   const said = [...talk.said];
   const from = fixSession(record);
-  talk.said.push({ by: "operator", text: message, round });
-  delete talk.unanswered;
+  talk.said.push({ by, text: message, round });
+  // What the operator wrote and that got no answer still waits for them.
+  if (by === "operator") delete talk.unanswered;
   data.stages.discuss ??= { attempts: 0, refusals: [] };
   data.stages.discuss.attempts += 1;
   await record.save();
@@ -802,14 +804,15 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
     result = { stopped: error.message };
   }
   if (result.stopped) {
-    giveBack(talk, oneLine(result.stopped));
+    if (by === "operator") giveBack(talk, oneLine(result.stopped));
+    else talk.said.pop();
     // The next message goes on with it once more, then without it.
     if (from?.failed) delete data.fixSession;
     else if (from) from.failed = true;
     await record.save();
     term.say(`Claude could not answer. ${oneLine(result.stopped)}`);
-    term.say(`Your message was: ${message}`);
-    return;
+    if (by === "operator") term.say(`Your message was: ${message}`);
+    return undefined;
   }
   talk.said.push({ by: "claude", text: result.answer.reply, round, ...made });
   talk.toApply = result.answer.toApply;
@@ -819,6 +822,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   for (const one of talk.created ?? []) one.told = true;
   await record.save();
   printReply({ term, record }, "decision", talk.said.at(-1), talk.said.length - 1);
+  return result.cut ? "cut" : "answered";
 }
 
 /** The Review stage: a session that did not write the fix, and is not told why it is as it is. */
@@ -1567,6 +1571,31 @@ async function sumUp({ term, record, config }, outside) {
   return done;
 }
 
+/**
+ * Has Claude check, once for each issue, what the summary says that nobody checked, when a session can. Resolves to
+ * "sent" when the fix is wrong there, and goes back. The summary is written again otherwise, unless Claude could not
+ * answer, which stops nothing.
+ */
+async function checkLeft(all, outside) {
+  const { term, record } = all;
+  const { data } = record;
+  const { notChecked = [], checkable } = data.stages.sum?.result?.answer ?? {};
+  if (!checkable || notChecked.length === 0 || data.talk?.byItself) return "ready";
+  data.review ??= { round: 1, comments: "" };
+  const answered = await discuss(all, { message: checkThem(notChecked), comments: "", edits: "", by: "factory" },
+    outside);
+  const { talk, review } = data;
+  talk.byItself = answered ? { at: talk.said.length - 1, round: review.round } : {};
+  const last = answered ? talk.proposed : [];
+  if (last.length > 0) {
+    term.step("Discussion: something is wrong with the fix, so it goes back…");
+    await sendBack(record, await readFile(record.path("fix.patch")), { last });
+    return "sent";
+  }
+  await record.save();
+  return !answered || await sumUp(all, outside) ? "ready" : "stopped";
+}
+
 /** The session that writes the texts of the commit and of the pull request, with the fix at hand. */
 async function compose({ term, record, config }, outside) {
   const { data } = record;
@@ -1859,6 +1888,9 @@ async function repair({ term, record, config }, outside) {
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;
       if (!await sumUp({ term, record, config }, outside)) return 3;
+      verdict = await checkLeft({ term, record, config }, outside);
+      if (verdict === "stopped") return 3;
+      if (verdict === "sent") continue;
     }
     if (data.review?.approved && isPublished(data)) {
       if (data.respond?.replies?.length > 0) {
@@ -2685,6 +2717,7 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
     };
     const term = keepingAnswers(given, record, { onAnswer: agree });
     for (const talk of [data.triageTalk, data.talk]) {
+      if (talk?.said.at(-1)?.by === "factory") talk.said.pop();
       if (talk?.said.at(-1)?.by !== "operator") continue;
       const text = giveBack(talk, "The factory stopped before.");
       await record.save();

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
+import { sendBack } from "../../factory/lib/review.mjs";
 import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
 import { madeFile } from "../../factory/lib/made.mjs";
 import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
@@ -928,17 +929,64 @@ test("what the operator reads first is corrected once all was checked, and once 
 });
 
 test("Claude checks what nobody did when the operator clicks, once for each summary", async () => {
-  const asks = async (talk) => {
+  const asks = async (...talks) => {
     const { seen } = await looked(["one"], [{}], { sums: [{ notChecked: ["No screen reader.", "Not in Firefox."] }],
-      reviews: ["n", "q"], talks: [talk] });
+      reviews: ["n", "q"], talks });
     assert.match(seen.talks[0].prompt, /Check now what nobody checked.*:\n\n- No screen reader\.\n- Not in Firefox\./);
     return seen.choices.includes("n");
   };
   assert.equal(await asks({ reply: "Orca reads it.", toApply: [] }), false);
   rmSync(join(root, "runs"), { recursive: true, force: true });
-  // Without an answer, it can be asked again.
+  // Without an answer, or when Claude had no time for all of it, it can be asked again.
   assert.equal(await asks(new Error("No network")), true);
   assert.deepEqual([saved().talk.said, saved().talk.unanswered], [[], undefined]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  assert.equal(await asks({ cut: "time cap", costUsd: 1 }, { reply: "Not Firefox.", toApply: [] }), true);
+  assert.equal(saved().talk.said.at(-1).text, "Not Firefox.");
+});
+
+test("a message without an answer still waits for the operator once the factory asked something", async () => {
+  await looked(["one"], [{}], { sums: [{ notChecked: ["Not in Firefox."] }], reviews: ["d", "Why?", "n", "q"],
+    talks: [new Error("No network"), { reply: "It works there.", toApply: [] }] });
+  assert.equal(saved().talk.unanswered.text, "Why?");
+  assert.equal(saved().talk.said.length, 2);
+});
+
+test("what Claude proposed about a fix is not offered for the next one, whatever sent it back", async () => {
+  const talk = { said: [], toApply: ["Rename it"], proposed: ["Inline it"] };
+  const data = { talk, review: { round: 1 }, stages: { fix: { result: { answer: FIXED } } } };
+  await sendBack({ data, path: (name) => join(root, name), save: async () => {} }, "", { items: [] });
+  assert.deepEqual([talk.toApply, talk.proposed], [[], []]);
+});
+
+const UNCHECKED = { notChecked: ["No image was tried."], checkable: true };
+
+test("the factory has checked by itself what nobody did, once, and the fix goes back when it is wrong", async () => {
+  const lost = { reply: "It is not logged.", toApply: [], proposed: ["Log the error"] };
+  const { seen } = await looked(["one", "two"], [{}, {}], { sums: [UNCHECKED, UNCHECKED], talks: [lost] });
+  assert.equal(seen.talks.length, 1);
+  assert.match(seen.prompts.at(-1), /the fix is wrong there\.[^]*- Log the error/);
+  assert.doesNotMatch(seen.prompts.at(-1), /The rest is from the operator/);
+  assert.match(seen.sums[1], /"checkedSince": \{\s*"answer": "It is not logged\.",\s*"onAnEarlierVersion": true/);
+  // What is left is for the operator to ask.
+  assert.ok(seen.choices.includes("n"));
+  assert.equal(seen.reviews.length, 1);
+});
+
+test("the summary is written again when what nobody had checked is right, and kept without an answer", async () => {
+  const right = await looked(["one"], [{}], { sums: [UNCHECKED, { effect: "Images too" }],
+    talks: [{ reply: "The image is there.", toApply: [], proposed: [] }] });
+  assert.match(right.seen.sums[1], /"answer": "The image is there\.",\s*"onAnEarlierVersion": false/);
+  assert.equal(saved().stages.sum.result.answer.effect, "Images too");
+  assert.deepEqual(saved().talk.said.map(({ by }) => by), ["factory", "claude"]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const { seen } = await looked(["one"], [{}], { sums: [UNCHECKED], talks: [new Error("No network")] });
+  assert.equal(seen.sums.length, 1);
+  assert.deepEqual([saved().talk.said, saved().talk.unanswered], [[], undefined]);
+  // Nor for what no session can check.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const other = await looked(["one"], [{}], { sums: [{ ...UNCHECKED, checkable: false }] });
+  assert.deepEqual(other.seen.talks, []);
 });
 
 test("a summary that cannot be made stops nothing: the operator reads what the author wrote", async () => {

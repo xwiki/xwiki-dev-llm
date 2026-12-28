@@ -77,7 +77,8 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
  * `from` is the session `{ id, costUsd }` to go on with, already in the sandbox, and `keep` gets this one once it is
  * done. `field` is the one of the answer to read, when the session can be asked for several things. A `quiet` one
  * talks with the operator: when its caps stop it, it is asked for what it has.
- * Resolves to `{ answer, checked }` or `{ stopped }`, with `asked` when the operator chose that.
+ * Resolves to `{ answer, checked }`, with `cut` when that is all it has, or to `{ stopped }`, with `asked` when the
+ * operator chose that.
  */
 export async function stageSession(
   { term, record, config, id, label, name, schema, tools, check, field, from, keep, quiet, ...first }, outside) {
@@ -172,7 +173,7 @@ export async function stageSession(
       if (checked?.stop) return { stopped: checked.stop, vulnerability: checked.vulnerability };
       if (!checked?.problem) {
         await keep?.({ id: session.id, costUsd: spentUsd });
-        return { answer, checked };
+        return { answer, checked, ...isLast ? { cut: true } : {} };
       }
       if (attempt >= (limits.attempts ?? 1)) {
         return { stopped: `After ${attempt} attempts, it still does not pass its check. ${checked.problem}` };
