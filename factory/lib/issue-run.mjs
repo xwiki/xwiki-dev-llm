@@ -54,8 +54,8 @@ import {
   explainCheck, jenkinsBuild, mergePullRequest, pushCommit, readPullRequest, sendReply,
 } from "./pull-request.mjs";
 import {
-  RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, overall, problemWithAnswer, respondPrompt,
-  toItems,
+  RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, needsNothing, overall, problemWithAnswer,
+  respondPrompt, toItems,
 } from "./respond.mjs";
 import {
   askedBefore, hash, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
@@ -1910,7 +1910,16 @@ async function judge({ term, record, config }, outside) {
 async function respond({ term, record, config }, outside) {
   const { data } = record;
   const { respond: state, review } = data;
+  const keepFromMerging = async () => {
+    // With someone else's review, the merge waits for their approval of what comes out of it.
+    if (!mayMerge(data) || data.asked) return;
+    // They agreed to the merge without knowing this.
+    setMerge(data, false);
+    await record.save();
+    await term.tell(`${data.key}: something new came up on the pull request, so it is not merged by itself`);
+  };
   const asked = state.items.filter(({ kind, allowed, outsider }) => kind === "comment" && !allowed && outsider);
+  if (asked.length > 0) await keepFromMerging();
   // What the person asked for a review writes is never ignored without the operator, even if they cannot commit.
   const strangers = await askStrangers({ term, key: data.key, repository: data.repository, comments: state.muted
     ? asked.filter(({ author }) => author.toLowerCase() === data.asked?.login.toLowerCase()) : asked });
@@ -1929,6 +1938,7 @@ async function respond({ term, record, config }, outside) {
     // Each reading costs a session, even when it changes nothing.
     const read = state.rounds.read ?? 0;
     if (read >= config.stages.respond.rounds.read && state.askedAt !== read) {
+      await keepFromMerging();
       const choice = await askToRead({ term, key: data.key, items: state.items, read, after });
       if (choice === "later") return "later";
       if (choice === "leave" || choice === "hold") {
@@ -1954,7 +1964,12 @@ async function respond({ term, record, config }, outside) {
   }
   let decided = { items: state.items };
   delete state.easy;
-  if (state.items.length > 0) {
+  const nothing = state.items.every(needsNothing);
+  if (nothing && state.items.some(({ kind }) => kind === "check")) {
+    await term.tell(`${data.key}: a check of the pull request is red, but not because of the fix`);
+  }
+  if (!nothing) {
+    await keepFromMerging();
     const kinds = [...new Set(state.items.filter(({ decision }) => decision === "fix").map(({ kind }) => kind))];
     const caps = config.stages.respond.rounds;
     const tooMany = kinds.some((kind) => (state.rounds[kind] ?? 0) >= caps[kind])
@@ -2312,13 +2327,6 @@ async function watch({ term, record, config }, outside) {
             oneLine(message)})`, undefined, "unread")))?.problem;
       const conflict = conflicts ? [conflictItem({ id, base })] : [];
       if (news.red.length + news.comments.length + conflict.length > 0) {
-        // With someone else's review, the merge waits for their approval of what comes out of it.
-        if (mayMerge(data) && !data.asked) {
-          // They agreed to the merge without knowing this.
-          delete data.review.approved.merge;
-          await record.save();
-          await term.tell(`${data.key}: something new came up on the pull request, so it is not merged by itself`);
-        }
         await show("Watching the pull request: reading what is new there…");
         const red = await Promise.all(news.red.map(async (check) =>
           ({ ...check, explained: await outside.explainCheck(check, base) }))).catch(async ({ message }) => {

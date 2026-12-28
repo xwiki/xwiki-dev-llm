@@ -2,14 +2,16 @@
 // and the small correction that it asks for. Everything else waits for them, with the reason.
 import { codeIn, keepsChecks } from "./one-decision.mjs";
 import { isReleased } from "./paths.mjs";
+import { needsNothing } from "./respond.mjs";
 
 /**
  * Whether the round can go on without the operator, as far as the comments tell: each is from someone who can commit,
  * without the words of anyone who cannot, and the session that read them all sees nothing to decide.
  */
 export const isEasy = ({ oneDecision }, items) => Boolean(oneDecision?.correctionLines) && items.length > 0
-  && items.every(({ kind, outsider, decision, needsYou, reply }) => kind === "comment" && !outsider
-    && (decision === "fix" || (decision === "decline" && Boolean(reply?.trim()))) && needsYou?.trim() === "");
+  && items.every((item) => !item.outsider && (needsNothing(item) || (item.kind === "comment"
+    && (item.decision === "fix" || (item.decision === "decline" && Boolean(item.reply?.trim())))
+    && item.needsYou?.trim() === "")));
 
 const warnings = ({ stages }) => {
   const { watchOut = [], notChecked = [] } = stages.sum?.result?.answer ?? {};

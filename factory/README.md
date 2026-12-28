@@ -74,7 +74,7 @@ A Mac does not go to sleep by itself while a sandbox works. When you close the l
 Your time is what limits how many issues get fixed, so a usual fix asks for it once. The factory starts a low-risk issue without asking, unless a proposal on the forum is recommended first or something is to be settled, such as an open pull request for another issue that already fixes it, and goes on up to a fix that passes every check and the reviewer. Then its page shows what the fix changes, what proves it, the code, and the texts that would go out. **Merge it once its checks pass** lets the factory do all the rest:
 
 1. It corrects the issue in JIRA as shown, and opens the pull request under your name, assigned to you.
-2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A red check, a comment or a commit by someone else cancels this. Once that is dealt with, you merge it yourself or click *Merge it once its checks pass* again. *Leave the merge to me* cancels it too.
+2. It merges the pull request once ci.xwiki.org has built its last commit and every check passes, and only that commit. A comment or a red check that needs something, and a commit by someone else, cancel this. Once that is dealt with, you merge it yourself or click *Merge it once its checks pass* again. *Leave the merge to me* cancels it too.
 3. It fills in the issue in JIRA and closes it. It still asks when there is a choice of version, when JIRA lacks the version, or before replacing what a person wrote.
 
 **Ask someone to review it too, then merge it** is for a fix that a person who knows the code should see. It is offered for any fix, and for a pull request that is open already:
@@ -143,6 +143,9 @@ The factory reads the pull request, without Claude, until it is merged or closed
 
 - **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then it goes out as one more commit.
 - **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. The page shows the evidence and the reply, and its buttons say what goes out.
+- **Nothing to do:** a comment that asks for nothing, such as *LGTM*.
+
+You are not asked when nothing is to correct, to answer nor to decide: only such comments, and red checks that are proven not to come from the fix. The page still shows them, and you are told about a red check.
 
 **What is easy goes out without asking you**, under your name: the reply to a comment, and the correction that it asks for. You are told afterwards, and the page shows what was sent. You answer for these as for anything else that you publish. It takes all of this:
 

@@ -7,6 +7,8 @@ const item = { kind: "comment", decision: "fix", needsYou: "", reply: "" };
 
 test("a round is easy only when each comment is, and comes from people who can commit", () => {
   assert.equal(isEasy(config, [item, { ...item, decision: "decline", reply: "It is the id." }]), true);
+  assert.equal(isEasy(config, [item, { ...item, decision: "none" }]), true);
+  assert.equal(isEasy(config, [item, { ...item, decision: "none", outsider: "bob" }]), false);
   for (const other of [{ kind: "check" }, { kind: "conflict" }, { outsider: "bob" }, { decision: "separate" },
     { decision: "decline" }, { needsYou: "Which name?" }, { needsYou: undefined }]) {
     assert.equal(isEasy(config, [item, { ...item, ...other }]), false, JSON.stringify(other));
