@@ -1510,7 +1510,7 @@ async function takeShots({ term, record, config }, outside) {
   // What failed is tried again for any new fix. An answer without `wrong` comes from an older version of the factory.
   const { failed: untried, isPutOff, fix } = data.stages.try?.result ?? {};
   // The author of the fix can answer about its pictures without a change: it was still not tried.
-  if (!(isPutOff && !failed) && (!untried || fix === hash(patch))) {
+  if (isPutOff ? failed : !untried || fix === hash(patch)) {
     if (failed ? last === hash(patch) : last === of && answer.wrong) return true;
   }
   if (data.stages.show) delete data.stages.show.result;

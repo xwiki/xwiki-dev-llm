@@ -330,7 +330,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     startSites: async (name, patch, repository) => {
       assert.deepEqual([name, repository], ["factory-blog-272-show", "xwiki-contrib/application-blog"]);
       seen.sites.push(patch.toString());
-      if (broken.length > 0) throw new Error(broken.shift());
+      const problem = broken.shift();
+      if (problem) throw new Error(problem);
       return "14.10.20";
     },
     takePictures: async (name, files) => Object.fromEntries(files.map((file) =>
@@ -867,6 +868,12 @@ test("a fix whose author only answers about its pictures is tried by hand", asyn
   const { seen } = await looked(["one", "one"], [{ wrong: [CUT] }, {}], { tries: [{}],
     sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }, answers] });
   assert.deepEqual([seen.shows.length, seen.tries.length, saved().look], [2, 1, []]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Screenshots of the next fix that fail are not taken again at each start.
+  await looked(["one", "two"], [{ wrong: [CUT] }], { tries: [], broken: [undefined, "No XWiki"] });
+  assert.equal(saved().stages.show.result.failed, "No XWiki");
+  const again = await started({ ...ONCE, shows: [], tries: [{}], reviews: ["q"] });
+  assert.deepEqual(again.seen.sites, []);
 });
 
 test("what the author answers about a problem stays when the operator asks for something else", async () => {
