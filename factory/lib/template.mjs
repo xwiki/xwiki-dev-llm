@@ -301,8 +301,8 @@ async function buildFor(repository, { root, say, checkout, images, large, renews
 
 /** One at a time: a build takes most of a machine's memory. */
 let last = Promise.resolve();
-/** Those that were too old, made again or not: one that fails is not tried again by this process. */
-const renewed = new Set();
+/** Those that are too old and could not be made again: this process does not try again. */
+const unrenewable = new Set();
 
 /**
  * Builds the template of `repository`, or the common one without it, unless it is there already or `force` asks for a
@@ -314,11 +314,10 @@ export function ensureTemplate(repository, { force = false, find = findTemplate,
   const next = last.catch(() => {}).then(async () => {
     const template = await templateName(repository);
     const found = await find(template);
-    const days = found && repository && !renewed.has(template) ? Math.floor(daysSince(found.created_at)) : 0;
+    const days = found && repository && !unrenewable.has(template) ? Math.floor(daysSince(found.created_at)) : 0;
     const isOld = !force && days >= MOST_DAYS;
     if (!force && found && !isOld) return template;
     if (isOld) {
-      renewed.add(template);
       options.say(`The prepared sandbox of ${repository} is ${days} days old, making it again…`);
     }
     // Another process would use the same sandbox.
@@ -327,6 +326,8 @@ export function ensureTemplate(repository, { force = false, find = findTemplate,
       if (repository) await build(repository, { ...options, renews: isOld });
     }, options.root, "template.lock").catch((error) => {
       if (isOld) {
+        // Another factory may be making it.
+        if (error.code !== "BUSY") unrenewable.add(template);
         options.say(`It could not be made again, so the old one still serves: ${oneLine(error.message)}`);
         return;
       }

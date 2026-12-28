@@ -137,26 +137,29 @@ test("a library asked with a range of versions, and not found offline, is told w
   assert.deepEqual(missingRanges("BUILD SUCCESS"), []);
 });
 
-test("the template of a repository is made again after two weeks, once, and the old one serves when that fails",
+test("the template of a repository is made again each two weeks, and the old one serves when that fails",
   async () => {
     const root = mkdtempSync(join(tmpdir(), "factory-template-"));
     const said = [];
     const built = [];
     const ready = async (repository, days, broken) => {
       await ensureTemplate(repository, { root, say: (text) => said.push(text),
-        find: async () => days === undefined ? undefined
-          : { created_at: new Date(Date.now() - days * 86_400_000).toISOString() },
+        find: async () => ({ created_at: new Date(Date.now() - days * 86_400_000).toISOString() }),
         build: async (one, { renews }) => {
           built.push([one, renews]);
-          if (broken) throw new Error("no network");
+          if (broken) throw Object.assign(new Error("no network"), { code: broken });
         } });
       return [built.splice(0), said.splice(0)];
     };
     assert.deepEqual(await ready("a/recent", 13), [[], []]);
     assert.deepEqual(await ready("a/old", 15),
       [[["a/old", true]], ["The prepared sandbox of a/old is 15 days old, making it again…"]]);
-    const [tried, told] = await ready("a/broken", 30, true);
+    // The board may run for longer than that.
+    assert.equal((await ready("a/old", 14))[0].length, 1);
+    // Another factory that makes it at the same time is no failure.
+    await ready("a/broken", 30, "BUSY");
+    const [tried, told] = await ready("a/broken", 30, "FAILED");
     assert.deepEqual(tried, [["a/broken", true]]);
     assert.match(told[1], /the old one still serves: no network/);
-    assert.deepEqual(await ready("a/broken", 30, true), [[], []]);
+    assert.deepEqual(await ready("a/broken", 30, "FAILED"), [[], []]);
   });
