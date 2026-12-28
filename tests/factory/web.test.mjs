@@ -222,7 +222,8 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(await green(), ["✓ Built and tested"]);
     assert.deepEqual(await texts(".chips > details:not(.good) > summary"),
       ["1 situation tried in XWiki: something is wrong because of the fix", "Because of the fix: No menu"]);
-    await redrawn(".chips", () => found("before", { change: "other", before: "b", after: "c" }));
+    // An older problem in it does not hide that.
+    await redrawn(".chips", () => found("before", { result: "wrong", change: "other", before: "b", after: "c" }));
     assert.deepEqual(await green(), ["✓ Built and tested"]);
     assert.equal((await texts(".chips > details:not(.good) > summary"))[0],
       "1 situation tried in XWiki: 1 changed though the issue does not ask for it");
