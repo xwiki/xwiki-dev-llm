@@ -180,6 +180,8 @@ test("the session gets what was run and measured", async () => {
   assert.match(commands[1], /-pl it -am '-Dit\.test=AllIT\$X'$/);
   assert.match((await dataOf({ alone: true, testModules: ["objects", "it"] })).commands.join("\n"),
     /-pl ui\n.*-pl objects,it '-Dit\.test=/);
+  assert.deepEqual((await dataOf({ alsoSolves: [{ key: "BLOG-2", title: "Other", told: true }] })).alsoSolves,
+    [{ key: "BLOG-2", title: "Other" }]);
 });
 
 test("the session that writes the texts knows the latest maintenance branches", async () => {

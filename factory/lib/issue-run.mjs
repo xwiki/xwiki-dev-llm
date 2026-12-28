@@ -36,6 +36,9 @@ import { sendRuns } from "./learn.mjs";
 import { findRepository, findTarget, foundRepositories, listRepositories } from "./projects.mjs";
 import { agreedTo, isEasy, whyAsk } from "./easy-answers.mjs";
 import { codeSize, mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
+import {
+  closeOthers, editPost, keepPrepared, problemWithPrepared, readPlace, sendPost, sendPrepared, takeOthers,
+} from "./prepared.mjs";
 import { isFunctional, isTest } from "./paths.mjs";
 import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
@@ -256,6 +259,7 @@ export const world = {
   verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
   comparePatches, limitPatch, canPost, postProposal, partsOf, readEntry, postReview, postText,
+  readPlace, sendPost,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),
   readBranches, pickCommits: inClone(pickCommits), openBranch: inClone(openBranch),
@@ -866,6 +870,8 @@ async function discuss({ term, record, config: given }, { message, comments, edi
   const project = await outside.readProject(data.key.split("-")[0]).catch(() => undefined);
   const prompt = await discussPrompt({ message, comments, edits, known, said,
     created: talk.created?.filter(({ told }) => !told), edited: talk.edited ? talk.issues[0] : undefined,
+    out: { sent: talk.sent?.filter(({ told }) => !told), taken: data.also?.filter(({ told }) => !told),
+      changed: talk.posts?.filter((post) => post.edited) },
     since: from && said.at(-1)?.round === round ? undefined
       : { reviewer: data.reviewer, checks: [...checked.checks, ...checksOfUses(data)], project, seen: shown(data),
         agreed: talk.toApply } });
@@ -882,8 +888,9 @@ async function discuss({ term, record, config: given }, { message, comments, edi
         term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: FIX_SESSION, field: "talk",
         tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: Boolean(from?.wrote) }, outside),
         quiet: true,
-        check: async ({ issues }) => {
-          const problem = await problemWithProposed(issues, { key: data.key, own: project, read: outside.readProject });
+        check: async ({ issues, ...prepared }) => {
+          const problem = await problemWithProposed(issues, { key: data.key, own: project, read: outside.readProject })
+            ?? await problemWithPrepared(prepared, record.data, outside);
           return problem && { problem: `${problem} Give your whole answer again, in \`talk\`.` };
         },
       }, outside), outside);
@@ -914,9 +921,12 @@ async function discuss({ term, record, config: given }, { message, comments, edi
   talk.proposed = result.answer.proposed;
   talk.issues = result.answer.issues;
   delete talk.edited;
-  for (const one of talk.created ?? []) one.told = true;
+  await keepPrepared(talk, result.answer, data, outside);
+  for (const one of [...talk.created ?? [], ...talk.sent ?? [], ...data.also ?? []]) one.told = true;
   await record.save();
   printReply({ term, record }, "decision", talk.said.at(-1), talk.said.length - 1);
+  // The page shows them too, with the question.
+  if (!term.page) for (const { title, text } of talk.posts) term.block(`To post on "${oneLine(title)}":\n${text}`);
   return result.cut ? "cut" : "answered";
 }
 
@@ -937,6 +947,7 @@ async function critique({ term, record, config }, outside) {
     },
     expected: expectedOf(data), somethingNew: isFeature(data) || undefined,
     operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
+    alsoSolves: data.also?.map(({ key, title }) => ({ key, title })),
     ...before ? {
       earlier: { findings: reviewer.findings, covered: reviewer.covered, uses: reviewer.uses,
         mistakes: reviewer.mistakes, authorSays: fixed.replies ?? [] },
@@ -1747,7 +1758,7 @@ async function compose({ term, record, config }, outside) {
   const { type, affects } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const model = modelName(log);
   const branches = await outside.readBranches({ checkout: folder });
-  const prompt = await publishPrompt({ key, title, type, affects, branches, url,
+  const prompt = await publishPrompt({ key, title, type, affects, branches, url, alsoSolves: data.also,
     fix: { ...answer, functionalTests: [...answer.functionalTests, ...passedUses(data)] },
     checks: [...checked.checks, ...checksOfUses(data)],
     commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,
@@ -2110,6 +2121,8 @@ async function repair({ term, record, config }, outside) {
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
         discuss: (said) => discuss({ term, record, config }, said, outside),
         create: () => createProposed({ term, record, config }, outside),
+        prepared: { edit: () => editPost({ term, record }, outside), take: () => takeOthers({ term, record }, outside),
+          all: () => sendPrepared({ term, record }, outside) },
         choose: () => chooseReviewer({ term, key: data.key, repository, changes, open: Boolean(data.publish?.url) },
           outside) }, outside);
     }
@@ -2771,6 +2784,7 @@ async function closeOut({ term, record, config }, outside) {
     const where = after.branches.map(({ name }) => name).join(" ");
     if (after.asked !== where && where) {
       if (!await closeIssue({ term, record, config }, outside)) return 3;
+      await closeOthers({ term, record }, outside);
       after.asked = where;
       await record.save();
       shown = undefined;

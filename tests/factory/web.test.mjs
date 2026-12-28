@@ -185,11 +185,33 @@ describe("the pages in a browser", { skip }, () => {
     term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" }, { ...REVIEW, write: { choice: "d", take() {} } });
     await there("#message");
     assert.deepEqual(await texts(".known:first-child :is(p, li)"),
-      ["No. One line is enough.", "It proposes to change this:", "Keep one line"]);
+      ["No. One line is enough.", "This is ready, and is done only when you click below:", "Change the fix:",
+        "Keep one line"]);
     record.data.review.round = 2;
+    record.data.talk.proposed = [];
     await record.save();
     term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" }, { ...REVIEW, write: { choice: "d", take() {} } });
     await there("#view h2:first-child");
+  });
+
+  test("what Claude prepared is shown whole with one button, and the usual answers are a click away", async (t) => {
+    const said = [{ by: "operator", text: "Post it", round: 1 }, { by: "claude", text: "Ready.", round: 1 }];
+    const talk = { said, toApply: [], proposed: ["Keep one line"], also: [{ key: "BLOG-2", title: "The entries" }],
+      posts: [{ on: "forum:12", title: "Spacing", url: "https://forum.xwiki.org/t/12", text: "**8px** <b>it</b>" }] };
+    const { term, there, texts, click } = await open(t, { data: { review: { round: 1 }, talk } });
+    const review = term.ask("BLOG-1: review the fix", { w: "do all of this", ...CHOICES, d: "discuss" },
+      { ...REVIEW, main: "w", aside: ["a"], write: { choice: "d", take() {} } });
+    await there(".message");
+    assert.deepEqual(await texts(".known > p"), ["Ready.", "This is ready, and is done only when you click below:",
+      "Post this under your name on Spacing", "Solve this issue with the same fix: BLOG-2 The entries",
+      "Change the fix:"]);
+    assert.equal((await texts(".message p"))[0], "8px <b>it</b>");
+    assert.deepEqual(await texts(".decide > .actions button.main"), ["Do all of this"]);
+    assert.ok(!(await texts(".decide > .actions button")).includes("Approve"));
+    await click(".decide summary", "Other choices");
+    assert.ok((await texts(".decide details button")).includes("Approve"));
+    await click(".decide button", "Do all of this");
+    assert.equal(await review, "w");
   });
 
   test("what is written for the next question stays when the factory confirms the answer before", async (t) => {

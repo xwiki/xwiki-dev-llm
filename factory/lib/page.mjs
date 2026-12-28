@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { nameOf } from "./follow-up.mjs";
+import { picturesIn } from "./forum.mjs";
 import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
@@ -200,7 +201,9 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
       angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
-      expected: expectations(data(), shown(data())?.tried), talk, triageTalk, heard: isHeard(data()),
+      expected: expectations(data(), shown(data())?.tried), triageTalk,
+      talk: talk && { ...talk, posts: talk.posts?.map((post) => ({ ...post, pictures: picturesIn(post.text) })) },
+      heard: isHeard(data()),
       looked: isLookedAt(data()),
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),
@@ -373,15 +376,15 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
       /**
        * `why` says why it is asked, and `what`, by choice, what happens then.
-       * `view` is the step whose content goes with the question, `main` the answer that stands out, `places` those that
-       * go somewhere else in the page, by the name of the place, `texts` what the operator can edit
-       * in `fields`: `apply` gets it as they left it, before the answer. `about` is the number of the change after the
-       * merge that it decides on. `write.choice` is the answer that comes with a message, which `write.take` gets. Once
-       * `ready` resolves, there is no need to ask any more, and no answer.
+       * `view` is the step whose content goes with the question, `main` the answer that stands out, `aside` those that
+       * are a click away, `places` those that go somewhere else in the page, by the name of the place, `texts` what the
+       * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `about` is the number of
+       * the change after the merge that it decides on. `write.choice` is the answer that comes with a message, which `write.take` gets.
+       * Once `ready` resolves, there is no need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, places, texts, fields, files, apply, write, ready, about, why,
+      ask: (title, choices, { view, main, aside, places, texts, fields, files, apply, write, ready, about, why,
         what } = {}) =>
-        wait(title, { choices, why, what, view, main, places, texts, fields, files, write: write?.choice, about },
+        wait(title, { choices, why, what, view, main, aside, places, texts, fields, files, write: write?.choice, about },
           { apply, take: write?.take, ready }),
       tell,
       pause,

@@ -122,10 +122,10 @@ export async function postReview(entry, texts, runner = run) {
 }
 
 /** Posts one text where `entry` is: an answer to the comment or the post `to` when there is one. */
-export async function postText(entry, { to, text }, { runner = run, reply = postReply,
+export async function postText(entry, { to, text, pictures }, { runner = run, reply = postReply,
   correct = trackers.correctIssue } = {}) {
   const { repository, number, key, topic } = partsOf(entry.id);
-  if (topic) return reply({ topic, to: Number(to) || undefined, body: signed(text) });
+  if (topic) return reply({ topic, to: Number(to) || undefined, body: signed(text), pictures });
   if (key) {
     // It is read back, and never written twice. Who it answers must hear of it.
     await correct(key, [{ field: "comment", to: [signed(text)], text: "New comment.", notify: true }]);

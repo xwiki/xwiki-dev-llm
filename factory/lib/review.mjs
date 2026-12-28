@@ -213,11 +213,13 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
  * running XWiki has to be done again, or "sent": the Fix stage then has no result any more, and
  * `record.data.review.sent` says what the operator wants. With the `texts` of the pull request, they can also let the
  * factory do all that follows, up to the merge. `discuss` has what they say answered, and keeps in `record.data.talk`
- * what they agree on. `create` creates an issue that came out of it. `choose` resolves to the person whose approval the
+ * what they agree on. `create` creates an issue that came out of it, and
+ * `prepared` sends what else it prepared: `edit()` the first message once the operator read it, `take()` the issues that
+ * the fix solves too, and `all()` everything. `choose` resolves to the person whose approval the
  * merge then waits for, which `record.data.asked` keeps with whether
  * the factory does that `merge`, or to undefined when they ask nobody.
  */
-export async function reviewFix({ term, record, texts, discuss, create, choose }, outside) {
+export async function reviewFix({ term, record, texts, discuss, create, prepared, choose }, outside) {
   const { data } = record;
   const review = data.review ??= { round: 1, comments: "" };
   const fix = await readFile(record.path("fix.patch"));
@@ -314,26 +316,41 @@ export async function reviewFix({ term, record, texts, discuss, create, choose }
   const { show, try: tried } = data.stages;
   for (;;) {
     let message;
-    const proposed = data.talk?.proposed ?? [];
+    const { proposed = [], toApply = [], posts = [], also = [] } = data.talk ?? {};
+    const code = proposed.length + toApply.length > 0;
+    const others = also.map(({ key }) => key).join(" and ");
+    // What Claude prepared comes first, with one button for all of it.
+    const several = [posts.length > 0, also.length > 0, code].filter(Boolean).length > 1 || posts.length > 1;
+    const first = several && "w" || posts.length > 0 && "p" || also.length > 0 && "k" || code && "y" || undefined;
     const left = data.stages.sum?.result && !isLookedAt(data) ? toldOf(data).notChecked : [];
     const older = olderProblems(data);
     // What Claude is asked by a button alone.
     const asks = { ...left.length > 0 ? { n: checkThem(left) } : {},
       ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {} };
     const choice = await term.ask(`${data.key}: review the fix`,
-      { ...texts ? { m: `merge it once ${data.asked ? `${data.asked.login} approves it and ` : ""}its checks pass` }
-        : {}, v: "see the full code and comment",
+      { ...several ? { w: "do all of this" } : {},
+        ...texts ? { m: `merge it once ${data.asked ? `${data.asked.login} approves it and ` : ""}its checks pass` } : {},
+        v: "see the full code and comment",
         e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve",
         r: `ask someone ${data.asked ? "else " : ""}to review it too, then merge it`, s: "send back",
-        d: "discuss", ...proposed.length > 0 ? { y: "do what Claude proposes" }
-          : data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
+        d: "discuss", ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
+        ...also.length > 0 ? { k: `solve ${others} with this fix too` } : {},
+        ...proposed.length > 0 ? { y: several ? "only change the fix" : "do what Claude proposes" }
+          : code ? { y: several ? "only change the fix" : "apply what we agreed" } : {},
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
         ...asks.n ? { n: "have Claude check this" } : {},
         ...asks.o ? { o: "have Claude prepare the issues" } : {},
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
-      { view: "decision", main: proposed.length > 0 ? "y" : texts ? "m" : "a", texts,
-        what: { m: "It goes out now, with the texts shown here. Nothing more to do unless a check or someone objects.",
+      { view: "decision", main: first ?? (texts ? "m" : "a"), texts,
+        ...first ? { aside: ["m", "a", "r", "s", "p", "k", "y", "i", "t"].filter((one) => one !== first) } : {},
+        what: { w: [posts.length > 0 && "The messages above go out under your name.",
+          also.length > 0 && `You get ${others} too, closed after the merge.`,
+          code && "Claude then changes the fix, and you review it again."].filter(Boolean).join(" "),
+          p: "You can change its text before it goes out under your name.",
+          k: "It is assigned to you when nobody has it, linked to this one, and closed after the merge.",
+          y: "Claude changes the fix as it says above, then you review it again.",
+          m: "It goes out now, with the texts shown here. Nothing more to do unless a check or someone objects.",
           a: texts ? "You check the texts before they go out, and decide about the merge later."
             : "Claude then writes the texts of the pull request, which you check before they go out.",
           r: "You choose who. GitHub tells them, and it is merged once they approve it and its checks pass.",
@@ -361,12 +378,19 @@ export async function reviewFix({ term, record, texts, discuss, create, choose }
       }
     } else if (choice === "i") {
       if (await create() === "later") return "later";
+    } else if (choice === "p") {
+      if (await prepared.edit() === "later") return "later";
+    } else if (choice === "k") {
+      await prepared.take();
+    } else if (choice === "w" && (!await prepared.all() || !code)) {
+      // What could not be sent is told, and is still there.
+      continue;
     } else if (choice === "t") {
       delete data.stages.show;
       delete data.stages.try;
       await record.save();
       return "again";
-    } else if (choice === "y") {
+    } else if (choice === "y" || choice === "w") {
       if (proposed.length > 0) {
         term.say("\nWhat Claude proposes:");
         for (const one of proposed) term.item(one);

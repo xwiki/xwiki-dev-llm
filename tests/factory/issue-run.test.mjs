@@ -117,7 +117,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [],
+  unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [],
   changed = "what changed" } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -174,6 +174,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return "https://forum.xwiki.org/t/a/7";
     },
     canCorrect: () => token, whoAmI: async () => "op",
+    readPlace: async (on) => ({ title: "Spacing", url: `https://forum.xwiki.org/${on}`, posts: 2 }),
+    sendPost: async ({ on, text, url }) => {
+      if (unposted) throw Object.assign(new Error("Too short"), { refused: true });
+      seen.posted.push(`${on} ${text}`);
+      return `${url}/3`;
+    },
     correctIssue: async (key, changes) => {
       if (assignFails && changes[0].field === "assignee") throw new Error("JIRA answered 403");
       if (changes.length === 1 && changes[0].field === "assignee") return void seen.assigned.push(changes[0].to);
@@ -2662,6 +2668,34 @@ test("one answer has the fix do what Claude proposes in the discussion, along wi
   assert.ok(choices.includes("y"));
   assert.match(seen.options.at(-1).prompt, /- Rename `#a` to `#_a`\n- Keep only the `ul` rule/);
   assert.deepEqual([saved().talk.toApply, saved().talk.proposed], [[], []]);
+});
+
+test("one click does all that Claude prepared, then has the fix changed, and Claude is told", async () => {
+  const posts = [{ on: "forum:12", text: "Hello" }];
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }, { answer: FIXED }],
+    reviews: ["d", "Post it, take BLOG-2, then change it", () => {
+      choices = seen.choices;
+      return "w";
+    }, "d", "And now?", "a"],
+    talks: [{ reply: "Ready", toApply: [], proposed: ["Keep one rule"], posts, alsoFixes: ["BLOG-2"] },
+      { reply: "Fine", toApply: [] }] });
+  let choices;
+  assert.equal(await go(), 0);
+  assert.ok(["w", "p", "k", "y"].every((one) => choices.includes(one)));
+  assert.deepEqual(seen.posted, ["forum:12 Hello"]);
+  assert.deepEqual(saved().also.map(({ key }) => key), ["BLOG-2"]);
+  assert.ok(seen.prompts.some((text) => /- Keep one rule/.test(text)));
+  assert.match(seen.talks[1].prompt, /Posted since[^]*Spacing[^]*This fix now has to solve these too[^\n]*BLOG-2/);
+});
+
+test("what could not be sent stops the click on everything, before the fix changes", async () => {
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }],
+    reviews: ["d", "Do it", "w", "a"], unposted: true,
+    talks: [{ reply: "Ready", toApply: [], proposed: ["Keep one rule"],
+      posts: [{ on: "forum:12", text: "Hello" }] }] });
+  assert.equal(await go(), 0);
+  assert.equal(saved().talk.posts.length, 1);
+  assert.ok(!seen.prompts.some((text) => /- Keep one rule/.test(text)));
 });
 
 const PROPOSED = { type: "Improvement", title: "Skip empty months", description: "h2. Problem", affects: ["2.0"],

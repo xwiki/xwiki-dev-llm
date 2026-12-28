@@ -35,7 +35,7 @@ export const picturesIn = (body) => [...new Set([...body.matchAll(IMAGE)]
   .map(([, , bracketed, plain]) => nameIn(bracketed, plain)))];
 
 /** Whether `body` has a picture written in a way that IMAGE does not read: its file would not be sent. */
-const hasOther = (body) => /!\[[^\n]*\]\(/.test(body.replace(IMAGE, ""));
+export const hasOther = (body) => /!\[[^\n]*\]\(/.test(body.replace(IMAGE, ""));
 
 /** `body` with the address of each uploaded picture in place of its name. */
 export const withAddresses = (body, uploaded) =>
@@ -62,6 +62,22 @@ async function ask(path, options, { headers, request }) {
   return response.json();
 }
 
+/** Sends the `pictures`, by name, to the forum. Resolves to the address of each. */
+async function upload(pictures, as) {
+  const uploaded = {};
+  for (const [name, content] of Object.entries(pictures)) {
+    const form = new FormData();
+    form.set("type", "composer");
+    form.set("synchronous", "true");
+    form.set("file", new Blob([content]), name);
+    uploaded[name] = (await ask("/uploads.json", { method: "POST", body: form }, as).catch((error) => {
+      // Whatever its error, the text itself is not posted.
+      throw Object.assign(error, { refused: true });
+    })).short_url;
+  }
+  return uploaded;
+}
+
 /**
  * Posts a proposal with its `pictures`, by name, as the operator. Resolves to the address of the topic, or to
  * undefined when a moderator must approve it first. Nothing is posted when the forum does not have its category or one
@@ -76,14 +92,7 @@ export async function postProposal({ title, category, tags, body, pictures },
   const known = (await ask("/tags.json", {}, as)).tags.map((tag) => tag.name ?? tag.id);
   const unknown = tags.filter((tag) => !known.includes(tag));
   if (unknown.length > 0) throw new Error(`The forum has no such tag: ${unknown.join(", ")}.`);
-  const uploaded = {};
-  for (const [name, content] of Object.entries(pictures)) {
-    const form = new FormData();
-    form.set("type", "composer");
-    form.set("synchronous", "true");
-    form.set("file", new Blob([content]), name);
-    uploaded[name] = (await ask("/uploads.json", { method: "POST", body: form }, as)).short_url;
-  }
+  const uploaded = await upload(pictures, as);
   const post = { title, raw: withAddresses(body, uploaded), category: id, tags };
   const posted = await ask("/posts.json", { method: "POST", body: JSON.stringify(post),
     headers: { "Content-Type": "application/json" } }, as).catch((error) => {
@@ -114,14 +123,18 @@ export async function readTopic(id, { most = 60, request = fetch } = {}) {
         answers: post.reply_to_post_number ?? undefined, text: post.raw })) };
 }
 
-/** Posts an answer in a topic as the operator, to the post `to` when there is one. Resolves to its address. */
-export async function postReply({ topic, to, body }, { headers = account(), request = fetch } = {}) {
+/**
+ * Posts an answer in a topic as the operator, with its `pictures`, by name, and to the post `to` when there is one.
+ * Resolves to its address.
+ */
+export async function postReply({ topic, to, body, pictures = {} }, { headers = account(), request = fetch } = {}) {
   if (!headers) {
     throw Object.assign(new Error("The forum credentials of docs/setup.md are not set where you started the factory."),
       { refused: true });
   }
+  const raw = withAddresses(body, await upload(pictures, { headers, request }));
   const posted = await ask("/posts.json", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ topic_id: topic, raw: body, ...to && { reply_to_post_number: to } }),
+    body: JSON.stringify({ topic_id: topic, raw, ...to && { reply_to_post_number: to } }),
   }, { headers, request });
   return `${FORUM}/t/${topic}/${posted.post_number ?? ""}`;
 }

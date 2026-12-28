@@ -408,7 +408,7 @@ await loadTrackers();
 
   function link(url) {
     const node = el("a", url);
-    if (/^https:\/\/(?:github\.com|ci\.xwiki\.org)\//.test(url)) node.href = url;
+    if (/^https:\/\/(?:github\.com|(?:ci|forum|jira|op)\.xwiki\.org)\//.test(url)) node.href = url;
     node.rel = "noreferrer";
     node.target = "_blank";
     return el("p", [node]);
@@ -595,8 +595,9 @@ await loadTrackers();
   const TALKS = {
     triage: ["Discuss this issue", "Ask anything about the issue, or say what is wrong here. Claude answers, and "
       + "corrects this page and what it proposes for the issue."],
-    decision: ["Discuss this fix", "Ask anything about the fix, or suggest something. The session that wrote it "
-      + "answers, and changes nothing until you apply what you agreed on."],
+    decision: ["Discuss this fix", "Ask anything, or say all that you want, such as “post it, take that issue too, "
+      + "then change the code”. Claude answers here and prepares it. Nothing is sent or changed until you click a "
+      + "button."],
   };
 
   /** The Markdown of a session, made of nodes whose texts are only texts. */
@@ -676,14 +677,39 @@ await loadTrackers();
     })];
   }
 
-  /** Says first that Claude answered about this fix: the discussion is at the end of a long page. */
+  /** What Claude prepared for the operator, whole: what a click sends or changes. */
+  function prepared() {
+    const { proposed = [], toApply = [], posts = [], also = [] } = state.talk ?? {};
+    const changes = [...toApply, ...proposed];
+    if (posts.length + also.length + changes.length === 0) return [];
+    return [
+      ...posts.flatMap(({ title, url, text, pictures, tried: again }) => [
+        el("p", [el("b", "Post this under your name on "), url ? Object.assign(link(url).firstChild,
+          { textContent: title }) : title]),
+        el("div", [...markdown(text.replace(/!\[[^\]\n]*\]\((?:<[^>\n]+>|[^)\s]+)\)/g, "")).map(render),
+          ...picturesOf({ view: "decision", files: pictures }),
+          el("p", [el("small", "A last line says that it was written with Claude.")])], "said message"),
+        again && el("p", "It may be posted already, as the last try had no answer: look there first.")]),
+      ...also.map((one) => el("p", [el("b", "Solve this issue with the same fix: "), toIssue(el("a", one.key), one.key),
+        ` ${one.title}`])),
+      ...changes.length > 0 ? [el("p", [el("b", "Change the fix:")]), list(changes)] : []].filter(Boolean);
+  }
+
+  /** Whether the top of the page of a fix shows what Claude prepared. */
+  const asksToSend = () => Boolean(state.question) && prepared().length > 0;
+
+  /**
+   * Says first what Claude answered about this fix, and what it prepared: the discussion is at the end of a long page.
+   */
   function heard() {
-    if (!state.heard || !state.question) return undefined;
-    const { said, proposed = [] } = state.talk;
+    const all = state.question ? prepared() : [];
+    if (!state.question || !state.heard && all.length === 0) return undefined;
+    const { said } = state.talk;
     const read = el("button", "Read the answer");
     read.addEventListener("click", () => [...document.querySelectorAll(".turn")].at(-1)?.scrollIntoView());
-    return el("div", [el("b", "Claude answered your last message"), el("p", firstLine(said.at(-1).text)),
-      ...proposed.length > 0 ? [el("p", "It proposes to change this:"), list(proposed)] : [],
+    return el("div", [...state.heard ? [el("b", "Claude answered your last message"),
+      el("p", firstLine(said.at(-1).text))] : [el("b", "Prepared, and not done yet")],
+    ...all.length > 0 ? [el("p", "This is ready, and is done only when you click below:"), ...all] : [],
       el("div", [read], "actions")], "known");
   }
 
@@ -718,7 +744,7 @@ await loadTrackers();
 
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
-    const { said = [], toApply = [], proposed = [], issues = [], created = [], unanswered } = talkOf(step);
+    const { said = [], toApply = [], proposed = [], issues = [], created = [], sent = [], unanswered } = talkOf(step);
     const [title, hint] = TALKS[step];
     const open = Boolean(state.question?.write) && state.question.view === step;
     if (!open && said.length === 0) return [];
@@ -743,9 +769,11 @@ await loadTrackers();
       answering(step) && el("p", said.at(-1).check
         ? "Claude checks it, once another issue gives it its turn. It takes up to 40 minutes…"
         : "Claude is answering. It takes a minute or two, or up to 15 when it tries something in an XWiki…"),
-      ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
-      ...proposed.length > 0 ? [el("p", "Claude proposes, and “Do what Claude proposes” below asks for it:"),
-        list(proposed)] : [],
+      // The top of the page shows it already.
+      ...step === "decision" ? asksToSend() ? [] : prepared() : [
+        ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
+        ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : []],
+      ...sent.length > 0 ? [el("p", "Posted:"), ...sent.map(({ url }) => link(url))] : [],
       ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
         ...issues.map(({ project, type, title, description }) =>
           more(`${project ? `${project}, ` : ""}${type}: ${title}`, description))] : [],
@@ -889,7 +917,8 @@ await loadTrackers();
       const asSeen = state.shown?.views?.length > 0 && state.expected.length > 0
         && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
       return answer && [
-        heard(), el("h2", checking ? "Not for you yet: Claude checks what nobody checked"
+        heard(), asksToSend() ? el("h2", `The ${thing()} as it is now`)
+          : el("h2", checking ? "Not for you yet: Claude checks what nobody checked"
           : once ? `Merge this ${thing()} once ${
             state.asked ? `${state.asked.login} approves it and ` : ""}its checks pass?` : `Is this ${thing()} right?`),
         el("p", answer.effect, "lead"), !asSeen && expected(),
@@ -1040,7 +1069,13 @@ await loadTrackers();
         said && choice === "d" ? { choice, text: "Answer my comments on the code." } : { choice }, choice === main));
       if (said) box.append(el("p", said, "said-on-code"));
       for (const [node, choices] of places) node.replaceChildren(...row(all.filter(([one]) => choices.includes(one))));
-      box.append(el("div", row(all.filter((one) => !isElsewhere(one))), "actions"));
+      const here = all.filter((one) => !isElsewhere(one));
+      const isAside = ([choice]) => !said && question.aside?.includes(choice);
+      const first = here.filter((one) => !isAside(one)).sort(([one], [other]) => (other === main) - (one === main));
+      box.append(el("div", row(first), "actions"));
+      if (here.some(isAside)) {
+        box.append(el("details", [el("summary", "Other choices"), el("div", row(here.filter(isAside)), "actions")]));
+      }
       // Beside what the step shows, the answers stay in view: they must take little room.
       if (explained && place) {
         box.append(el("details", [el("summary", "What each answer does"), question.why && el("p", question.why),
