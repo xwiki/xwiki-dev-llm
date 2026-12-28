@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  askPublish, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt, quiet, sendPullRequest,
+  askPublish, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt, quiet, readBranches,
+  sendPullRequest,
 } from "../../factory/lib/publish.mjs";
 import { run } from "../../factory/lib/sbx.mjs";
 
@@ -160,6 +161,15 @@ test("the session gets what was run and measured", async () => {
   assert.match(commands[1], /-pl it -am '-Dit\.test=AllIT\$X'$/);
   assert.match((await dataOf({ alone: true, testModules: ["objects", "it"] })).commands.join("\n"),
     /-pl ui\n.*-pl objects,it '-Dit\.test=/);
+});
+
+test("the session that writes the texts knows the latest maintenance branches", async () => {
+  const names = ["stable-18.4.x", "stable-9.11.x", ...[1, 2, 3, 4, 5, 6, 7].map((minor) => `stable-17.${minor}.x`)];
+  const heads = names.map((name) => `abc\trefs/heads/${name}\n`).join("");
+  const runner = async () => ({ code: 0, stdout: Buffer.from(heads) });
+  const branches = await readBranches({ checkout: root }, runner);
+  assert.deepEqual([branches.length, branches[0], branches.at(-1)], [8, "stable-17.1.x", "stable-18.4.x"]);
+  assert.equal(await readBranches({ checkout: root }, async () => ({ code: 1, stderr: "No network" })), undefined);
 });
 
 test("texts without the title, the AI attribution or a body, or that notify someone, do not go out", () => {

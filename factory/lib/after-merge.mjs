@@ -6,6 +6,7 @@ import {
 } from "../../xwiki/scripts/jenkins.mjs";
 import { inBrowser, withBrowserTests } from "./modules.mjs";
 import { inScript } from "./script-tests.mjs";
+import { latestBranches } from "./publish.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
@@ -14,7 +15,6 @@ import { asData, stageRules } from "./writing.mjs";
 /** The folder of ci.xwiki.org for the repositories of each GitHub organization. */
 export const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
 const MAX_TESTS = 20;
-const MAX_BRANCHES = 8;
 /** Builds without a verdict on the code: a later one has it. */
 const NO_VERDICT = ["ABORTED", "NOT_BUILT"];
 /** How long a build with the fix is waited for on a branch. */
@@ -49,11 +49,9 @@ export async function readLanding({ repository, number, key, merge }, runner = r
   }));
   const landed = [{ name: merge.base, commit: merge.commit, at: merge.correctedAt ?? merge.at },
     ...backports.filter(({ commit }) => commit)];
-  const latest = new Intl.Collator("en", { numeric: true });
   return {
     files: files.map(({ filename }) => filename),
-    without: backports.filter(({ name, commit }) => !commit && name.startsWith("stable-")).map(({ name }) => name)
-      .sort(latest.compare).slice(-MAX_BRANCHES),
+    without: latestBranches(backports.filter(({ commit }) => !commit).map(({ name }) => name)),
     branches: await Promise.all(landed.map(async ({ name, commit, at }) => {
       const [{ content }, log] = await Promise.all([get(`contents/pom.xml?ref=${commit}`),
         get(`commits?sha=${commit}&per_page=100`)]);

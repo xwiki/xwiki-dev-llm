@@ -276,7 +276,8 @@ test("the modules that use the change are built with it, or after it when module
   const red = '<testcase name="t" classname="a.T"><failure message="m" type="t"></failure></testcase>';
   const together = await play({}, [green]);
   assert.deepEqual(together.builds, ["-Plegacy,quality -pl core,rest,ui -am"]);
-  assert.match(together.checks[0], /with those of the 2 modules that use it directly, 3 others being left out\.$/);
+  assert.match(together.checks[0],
+    /with those of the 2 modules that use what the fix changes, 3 others not being built\.$/);
   const after = await play({ alone: true }, [green, green]);
   assert.deepEqual(after.builds, ["-Plegacy,quality -pl core",
     "-Plegacy -fae -nsu -Dmaven.test.failure.ignore=true -pl rest,ui"]);

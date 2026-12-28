@@ -36,12 +36,29 @@ export function modelName(log) {
 /** How the text of the pull request names a picture: from the folder of the run, where that text is. */
 const inBody = (picture) => `shots/${picture}`;
 
+/** How many maintenance branches are told: those before are no longer maintained. */
+const MAX_BRANCHES = 8;
+/** The names of the latest maintenance branches among `names`, the oldest first. */
+export const latestBranches = (names) => names.filter((name) => name.startsWith("stable-"))
+  .sort(new Intl.Collator("en", { numeric: true }).compare).slice(-MAX_BRANCHES);
+
+/** The latest maintenance branches of the repository; undefined when they cannot be read. */
+export async function readBranches({ checkout }, runner = run) {
+  try {
+    const heads = (await git(checkout, ["ls-remote", "origin", "refs/heads/stable-*"], {}, runner)).toString();
+    return latestBranches([...heads.matchAll(/\trefs\/heads\/(\S+)$/gm)].map(([, name]) => name));
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the session is asked, from what the stages said of the fix and what the factory measured. */
 export async function publishPrompt(
-  { key, title, type, url, fix, commitDoes, checks, proof, modules, model, views = [], tried = [],
+  { key, title, type, affects, branches, url, fix, commitDoes, checks, proof, modules, model, views = [], tried = [],
     deliberateMistake, alone = false, testModules = [] }) {
   const { change, effect, watchOut, changedTests, functionalTests } = fix;
-  const facts = { issue: { key, title, type }, pullRequest: url ?? "", commitDoes,
+  const facts = { issue: { key, title, type, affects }, maintenanceBranches: branches, pullRequest: url ?? "",
+    commitDoes,
     fix: { change, effect, watchOut, changedTests }, provenBy: proof.map((test) => named(test)), checks,
     deliberateMistake,
     commands: [["-Plegacy,quality", ...only(modules, alone)], ...functionalTests.map(({ module, select }) =>
