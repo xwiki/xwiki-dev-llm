@@ -146,9 +146,13 @@ export async function stageSession(
       alreadyUsd = spentUsd;
       spentMs = 0;
     }
-    const budgetUsd = Math.min(isLast ? spentUsd + LAST_WORD.usd : limits.budgetUsd + alreadyUsd,
-      left().usd + spentUsd);
-    const minutes = Math.min(isLast ? LAST_WORD.minutes : limits.minutes - spentMs / 60_000, left().minutes);
+    const ofRun = { usd: left().usd + spentUsd, minutes: left().minutes };
+    const own = isLast ? { usd: spentUsd + LAST_WORD.usd, minutes: LAST_WORD.minutes }
+      : { usd: limits.budgetUsd + alreadyUsd, minutes: limits.minutes - spentMs / 60_000 };
+    const budgetUsd = Math.min(own.usd, ofRun.usd);
+    const minutes = Math.min(own.minutes, ofRun.minutes);
+    // What a cut session cost is not known, so only what it was given tells whose cap it reached.
+    const capsOfRun = [ofRun.usd < own.usd && "cost cap", ofRun.minutes < own.minutes && "time cap"];
     if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap of the stage is reached." };
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
@@ -176,7 +180,7 @@ export async function stageSession(
       continue;
     }
     // The cap of the run cut it, not its own: the operator is asked, and it goes on where it was.
-    if (session.id && /cap$/.test(session.status) && (left().usd <= 0 || left().minutes <= 0)) {
+    if (session.id && !isLast && capsOfRun.includes(session.status)) {
       goesOn = true;
       resume = session.id;
       prompt = "You were stopped for a while. Go on where you were, then answer as you were asked.";
