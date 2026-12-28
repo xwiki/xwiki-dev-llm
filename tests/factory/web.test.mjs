@@ -132,7 +132,7 @@ describe("the pages in a browser", { skip }, () => {
     const talk = { said: [] };
     const { term, click, there, texts } = await open(t, { data: { talk, stages: { ...reviewed().stages, sum } } });
     const ask = () => term.ask("BLOG-1: review the fix", { ...CHOICES, n: "have Claude check this" },
-      { ...REVIEW, unchecked: ["n"] });
+      { ...REVIEW, places: { unchecked: ["n"] } });
     const first = ask();
     await there(".known .unchecked button");
     assert.deepEqual(await texts(".known .unchecked button"), ["Have Claude check this"]);

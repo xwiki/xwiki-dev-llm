@@ -367,14 +367,14 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       },
       line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
       /**
-       * `view` is the step whose content goes with the question, `main` the answer that stands out, `beside` those that
-       * only help to look at the code, `unchecked` those about what nobody checked, `texts` what the operator can edit
+       * `view` is the step whose content goes with the question, `main` the answer that stands out, `places` those that
+       * go somewhere else in the page, by the name of the place, `texts` what the operator can edit
        * in `fields`: `apply` gets it as they left it, before the answer. `about` is the number of the change after the
        * merge that it decides on. `write.choice` is the answer that comes with a message, which `write.take` gets. Once
        * `ready` resolves, there is no need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, beside, unchecked, texts, fields, files, apply, write, ready, about } = {}) =>
-        wait(title, { choices, view, main, beside, unchecked, texts, fields, files, write: write?.choice, about },
+      ask: (title, choices, { view, main, places, texts, fields, files, apply, write, ready, about } = {}) =>
+        wait(title, { choices, view, main, places, texts, fields, files, write: write?.choice, about },
           { apply, take: write?.take, ready }),
       tell,
       pause,
