@@ -92,7 +92,7 @@ export async function stageSession(
   let spentMs = 0;
   let attempt = 1;
   let accessRounds = 0;
-  let more = { usd: 0, minutes: 0 };
+  let isLast = false;
   const count = (ms) => {
     data.activeMs += ms;
     spentMs += ms;
@@ -116,8 +116,9 @@ export async function stageSession(
       data.extended = (data.extended ?? 0) + 1;
       await record.save();
     }
-    const budgetUsd = Math.min(limits.budgetUsd + alreadyUsd + more.usd, left().usd + spentUsd);
-    const minutes = Math.min(limits.minutes + more.minutes - spentMs / 60_000, left().minutes);
+    const budgetUsd = Math.min(isLast ? spentUsd + LAST_WORD.usd : limits.budgetUsd + alreadyUsd,
+      left().usd + spentUsd);
+    const minutes = Math.min(isLast ? LAST_WORD.minutes : limits.minutes - spentMs / 60_000, left().minutes);
     if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap of the stage is reached." };
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
@@ -137,10 +138,10 @@ export async function stageSession(
     }
     if (session.status !== "done") failed(`The session ended early (${session.status}).`);
     await record.save();
-    if (quiet && session.id && more !== LAST_WORD && /cap$/.test(session.status)) {
-      more = LAST_WORD;
+    if (quiet && session.id && !isLast && /cap$/.test(session.status)) {
+      isLast = true;
       resume = session.id;
-      prompt = field ? `${more.prompt} Answer in \`${field}\`.` : more.prompt;
+      prompt = field ? `${LAST_WORD.prompt} Answer in \`${field}\`.` : LAST_WORD.prompt;
       continue;
     }
     if (session.status !== "done") {

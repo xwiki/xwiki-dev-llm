@@ -372,7 +372,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         const next = talks.shift();
         if (next instanceof Error) throw next;
         clock += next.ms ?? 0;
-        if (next.cut) return { id: "s2", status: next.cut, log: "" };
+        if (next.cut) return { id: "s2", status: next.cut, costUsd: next.costUsd, log: "" };
         return { id: "s1", status: "done", costUsd: 1.2, log: "", answer: { talk: { issues: [], ...next } } };
       }
       if (name.endsWith("-review")) {
@@ -2119,6 +2119,13 @@ test("a discussion that runs out of time is asked for what it has, once", async 
     [["s1", 15], ["s2", 4], ["s1", 15], ["s2", 4]]);
   assert.match(seen.talks[1].prompt, /^Your time is over[^]*in `talk`/);
   assert.ok(seen.said.includes("Your message was: Two?"));
+});
+
+test("a discussion that runs out of money has as little time to say what it has", async () => {
+  const { seen, go } = accepted({ reviews: ["d", "One?", "a"],
+    talks: [{ cut: "cost cap", ms: 180_000, costUsd: 3 }, { reply: "So far, yes", toApply: [] }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.talks[1].minutes, seen.talks[1].budgetUsd], [4, 3.5]);
 });
 
 test("a message that the factory did not answer before it stopped is given back", async () => {
