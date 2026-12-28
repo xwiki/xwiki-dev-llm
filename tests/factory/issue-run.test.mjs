@@ -956,7 +956,7 @@ test("what Claude proposed about a fix is not offered for the next one, whatever
   const talk = { said: [], toApply: ["Rename it"], proposed: ["Inline it"] };
   const data = { talk, review: { round: 1 }, stages: { fix: { result: { answer: FIXED } } } };
   await sendBack({ data, path: (name) => join(root, name), save: async () => {} }, "", { items: [] });
-  assert.deepEqual([talk.toApply, talk.proposed], [[], []]);
+  assert.deepEqual([talk.toApply, talk.proposed], [["Rename it"], []]);
 });
 
 const UNCHECKED = { notChecked: ["No image was tried."], checkable: true };

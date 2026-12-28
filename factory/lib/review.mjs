@@ -183,8 +183,8 @@ export const hash = (content) => createHash("sha256").update(content).digest("he
 export async function sendBack(record, patch, sent, { asNew = false } = {}) {
   const { stages, review, reviewer, talk } = record.data;
   delete review.approved;
-  // It is about this fix, not about the next one.
-  if (talk) Object.assign(talk, { toApply: [], proposed: [] });
+  // It is about this fix, not about the next one. What the operator agreed to waits until they send it.
+  if (talk) talk.proposed = [];
   if (asNew) {
     if (reviewer) reviewer.rounds = 0;
     delete stages.uses?.rounds;
@@ -295,6 +295,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     if (added === undefined || (!any && !added)) return false;
     const more = [...agreed.map((one) => `- ${one}`), added].filter(Boolean).join("\n");
     const sent = { comments: review.comments, edits: edits.toString(), more };
+    if (data.talk) data.talk.toApply = [];
     review.asked = [...review.asked ?? [], sent];
     review.operatorPatch = `review-${review.round}.patch`;
     review.comments = "";
