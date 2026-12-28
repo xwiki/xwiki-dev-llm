@@ -1160,6 +1160,7 @@ test("the factory has checked by itself what nobody did, once, and the fix goes 
   assert.equal(seen.talks.length, 1);
   assert.match(seen.prompts.at(-1), /the fix is wrong there\.[^]*- Log the error/);
   assert.doesNotMatch(seen.prompts.at(-1), /The rest is from the operator/);
+  assert.doesNotMatch(seen.sums[1], /"earlierSummary": \{/);
   assert.match(seen.sums[1], /"checkedSince": \{\s*"answer": "It is not logged\.",\s*"onAnEarlierVersion": true/);
   // What is left is for the operator to ask.
   assert.ok(seen.choices.includes("n"));
@@ -1169,6 +1170,8 @@ test("the factory has checked by itself what nobody did, once, and the fix goes 
 test("the summary is written again when what nobody had checked is right, and kept without an answer", async () => {
   const right = await looked(["one"], [{}], { sums: [UNCHECKED, { effect: "Images too" }],
     talks: [{ reply: "The image is there.", toApply: [], proposed: [] }] });
+  // The code is the same: the second one starts from the first, and not from what the author wrote.
+  assert.deepEqual(right.seen.sums.map((asked) => /"earlierSummary": \{/.test(asked)), [false, true]);
   assert.match(right.seen.sums[1], /"answer": "The image is there\.",\s*"onAnEarlierVersion": false/);
   assert.equal(saved().stages.sum.result.answer.effect, "Images too");
   assert.deepEqual(saved().talk.said.map(({ by }) => by), ["factory", "claude"]);

@@ -1674,8 +1674,11 @@ async function sumUp({ term, record, config }, outside) {
     checks: [...checks, ...checksOfUses(data)] });
   const patch = await readFile(record.path("fix.patch"));
   const of = hash(JSON.stringify(facts) + patch);
+  const ofPatch = hash(patch);
   if (data.stages.sum?.result?.of === of) return true;
   const { result: earlier, last = earlier?.answer } = data.stages.sum ?? {};
+  // Its sentences are true of the same code: only what was found since can change them.
+  if (earlier?.answer && !earlier.failed && earlier.ofPatch === ofPatch) facts.earlierSummary = earlier.answer;
   if (last) Object.assign(data.stages.sum, { result: undefined, last });
   else delete data.stages.sum?.result;
   const run = async () => {
@@ -1691,7 +1694,7 @@ async function sumUp({ term, record, config }, outside) {
             return problem && { problem };
           } }, outside);
       }, outside);
-      return stopped ? { of, failed: oneLine(stopped, 500), answer: last } : { of, answer };
+      return stopped ? { of, failed: oneLine(stopped, 500), answer: last } : { of, ofPatch, answer };
     } catch (error) {
       return { of, failed: oneLine(error.message, 500), answer: last };
     }

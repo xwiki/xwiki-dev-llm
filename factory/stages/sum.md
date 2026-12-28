@@ -12,6 +12,8 @@ Check each sentence of `written` against the code, the tests and what was `tried
 - **The author answered instead of correcting.** `answeredByAuthor` is what they say of what a tester saw wrong. Look in the code whether it is so. When it is not, or when users are worse off than before all the same, say it in `watchOut`.
 - **Nobody checked what the change is about:** a real screen reader for an accessibility bug, the browser that the issue names, the old data that a migration reads.
 
+When there is an `earlierSummary`, a session like you already checked everything above on this same code. Start from it instead of `written`, and look in the code only for what `checkedSince` or `checkedForTheOperator` says otherwise, or adds. Take out of `notChecked` what is checked now. Keep the rest word for word, `corrected` too.
+
 Your answer:
 
 - `effect`: what users get, in one to three sentences of plain words. Start with what they could not do and now can. It is the first sentence of the page.
