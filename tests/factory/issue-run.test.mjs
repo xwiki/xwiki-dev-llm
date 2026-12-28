@@ -744,6 +744,13 @@ test("a functional test of the fix that could not run is tried again before the 
       notRun: [USE.test.select] }] });
   assert.deepEqual(seen.used, [[[USE.test.select], ["."]]]);
   assert.deepEqual([saved().look, saved().stages.fix.result.checked.notRun], [[], []]);
+  // The factory was stopped before it kept what the test says.
+  const run = saved();
+  Object.assign(run.stages.fix.result.checked, { notRun: [USE.test.select] });
+  run.stages.uses.result.tests = [{ ...USE.test, ...PASSES[0] }];
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(run));
+  const again = await started({ ...ONCE, used: [PASSES], reviews: ["q"] });
+  assert.deepEqual([again.seen.used, saved().stages.fix.result.checked.notRun], [undefined, []]);
 });
 
 test("what else uses a fix is tested again on another commit of the main branch", async () => {
@@ -772,7 +779,14 @@ test("the texts of a fix are written again when what the operator reads of it is
   delete run.stages.sum;
   delete run.publish.told;
   writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(run));
-  const { seen } = await started({ ...ONCE, sums: [{ effect: "Only half is fixed." }], reviews: ["q"] });
+  const file = join(root, "runs", KEY, "commit-message.txt");
+  const written = readFileSync(file, "utf8");
+  // What the operator wrote is kept.
+  writeFileSync(file, `${written}Mine.\n`);
+  const kept = await started({ ...ONCE, sums: [{ effect: "Only half is fixed." }], reviews: ["q"] });
+  assert.deepEqual([kept.seen.composed.length, readFileSync(file, "utf8")], [0, `${written}Mine.\n`]);
+  writeFileSync(file, written);
+  const { seen } = await started({ ...ONCE, sums: [], reviews: ["q"] });
   assert.match(seen.composed[0], /Only half is fixed/);
   const again = await started({ ...ONCE, sums: [], reviews: ["q"] });
   assert.equal(again.seen.composed.length, 0);
@@ -2817,10 +2831,12 @@ test("an issue is not closed when the operator leaves out its fix version", asyn
 
 test("a correction is given up when the pull request is merged or closed meanwhile", async () => {
   const { seen, outside, go } = accepted({ pulls: [{ checks: [JENKINS] }, { state: "merged" }],
-    judged: [[decide("fix")]] });
+    judged: [[decide("fix")]], sums: [{ effect: "Only half is fixed." }] });
   outside.isOpen = async () => false;
   assert.equal(await go(), 0);
   assert.deepEqual([seen.pushed.length, saved().publish.ended], [0, "merged"]);
+  // What follows the merge tells what was corrected.
+  assert.equal(saved().stages.sum.result.answer.effect, "Only half is fixed.");
   assert.ok(seen.told.some((text) => /merged or closed before its correction/.test(text)));
 });
 

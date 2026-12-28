@@ -41,8 +41,8 @@ import {
   REPRODUCE_ANSWER, browserRules, checkRed, problemWithFiles, reproduceDetails, reproducePrompt,
 } from "./reproduce.mjs";
 import {
-  PUBLISH_ANSWER, askPublish, askReplies, checkBase, finishPublishing, makeCommit, modelName, problemWithTexts,
-  publishPrompt, readTexts, sendPullRequest, writeReplies, writeTexts,
+  PUBLISH_ANSWER, askPublish, askReplies, checkBase, finishPublishing, isEdited, makeCommit, modelName,
+  problemWithTexts, publishPrompt, readTexts, sendPullRequest, writeReplies, writeTexts,
 } from "./publish.mjs";
 import {
   explainCheck, jenkinsBuild, mergePullRequest, pushCommit, readPullRequest, sendReply,
@@ -1593,15 +1593,16 @@ const toldId = (data) => {
 };
 
 /**
- * Writes the texts, unless they are there for this fix already, and for what the operator reads of it: they may have
- * edited them. Resolves to false when the session did not finish.
+ * Writes the texts, unless they are there for this fix already, and for what the operator reads of it. Those that they
+ * edited are kept. Resolves to false when the session did not finish.
  */
 async function writeUp({ term, record, config }, outside) {
   const { data } = record;
   const fixId = hash(await readFile(record.path("fix.patch")));
   const told = toldId(data);
-  if (data.publish?.fix === fixId && (data.publish.url || data.publish.told === told)) return true;
   const written = data.stages.publish?.result;
+  if (data.publish?.fix === fixId && (data.publish.url || data.publish.told === told
+    || await isEdited(record, written?.answer))) return true;
   if (written?.of !== fixId || written.told !== told) delete data.stages.publish?.result;
   if (!await finishStage({ term, record, config, id: "publish", label: "Publish", run: compose }, outside)) {
     return false;
