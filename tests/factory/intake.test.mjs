@@ -115,6 +115,8 @@ test("an easy issue takes no place of another until it has a pull request", asyn
     writeFileSync(join(root, "runs", "BLOG-2", "run.json"), JSON.stringify({ ...merged, after }));
     assert.equal(Boolean(await tooMany("BLOG-2", 1, root)), refused);
   }
+  writeFileSync(join(root, "runs", "BLOG-2", "run.json"), JSON.stringify(merged));
+  assert.match(await tooMany("BLOG-2", 1, root, { restart: true }), /^1 issues/);
   assert.match(await tooMany("BLOG-3", 1, root), /^1 issues/);
   // One that the factory proposed by itself waits for the operator, and stops the next ones.
   keep({ proposed: true });

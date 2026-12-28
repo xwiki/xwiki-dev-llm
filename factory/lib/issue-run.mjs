@@ -3124,7 +3124,7 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
     await outer.loadTrackers();
     const repository = await outer.findRepository(key, config, outer.root);
     // What the factory proposes counts once the operator accepts it.
-    const problem = proposed ? undefined : await tooMany(key, config.maxUnderWay, outer.root);
+    const problem = proposed ? undefined : await tooMany(key, config.maxUnderWay, outer.root, { restart });
     if (problem) throw new Error(problem);
     // The new run answers for the issue that the previous one took.
     const { assigned } = restart ? (await readable(key, outer.root))?.data ?? {} : {};
