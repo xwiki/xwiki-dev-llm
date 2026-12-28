@@ -65,6 +65,19 @@ export async function takeTurn(action, { root, stage, wait }) {
   }
 }
 
+/** Runs `action`, the work of `stage`, when its turn comes, however long it takes. Resolves to what it does. */
+export async function inTurn(root, stage, action) {
+  const { result } = await takeTurn(action, { root, stage, wait: async (ready) => {
+    let timer;
+    await Promise.race([ready, new Promise((resolve) => {
+      timer = setTimeout(resolve, 10_000);
+    })].filter(Boolean));
+    clearTimeout(timer);
+    return false;
+  } });
+  return result;
+}
+
 /**
  * Runs `action`, which uses the clones that the runs share, once no other run does. It is short, so it only waits:
  * git fails when two commands fetch in one clone.

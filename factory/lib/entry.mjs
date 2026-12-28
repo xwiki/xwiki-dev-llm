@@ -73,13 +73,19 @@ async function readPull({ repository, number }, runner) {
     gh([`repos/${repository}`], {}, runner),
     runner("gh", ["api", "-H", "Accept: application/vnd.github.diff", `repos/${repository}/pulls/${number}`], {})]);
   const { title, body, user, draft, html_url: url } = about;
+  const from = about.head.repo?.full_name;
   // What the pull request says of it is wrong for the private fork of an advisory: "public".
   const secret = home.private !== false;
   const now = await (secret ? readPrivate({ repository, number }, about, runner)
     : readPullRequest({ repository, number }, runner));
+  const mayPush = (one) => Boolean(one?.permissions?.push);
+  // Its author can let those who commit to the repository push to a fork, which is otherwise only for its owner.
+  const canPush = !secret && Boolean(from) && (from === repository || about.maintainer_can_modify ? mayPush(home)
+    : mayPush(await gh([`repos/${from}`], {}, runner)));
   const checks = now.checks.map(({ name, state, detail }) => ({ name, state, ...state === "red" && { detail } }));
   return { ...secret && { private: true }, url, title, author: user?.login, body: body ?? "", draft,
-    state: now.state, base: now.base, head: now.head, conflict: now.conflict, requested: now.requested,
+    state: now.state, base: now.base, branch: about.head.ref, from, canPush, head: now.head,
+    conflict: now.conflict, requested: now.requested,
     reviews: now.reviews, checks,
     comments: now.comments.map(({ code, answers, outsider, ...comment }) => comment),
     // GitHub refuses the diff of a very large one: its review then has no comment on a line.

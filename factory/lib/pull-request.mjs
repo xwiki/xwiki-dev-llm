@@ -139,16 +139,18 @@ export async function explainCheck(check, base, reader = jenkins) {
 
 /**
  * Adds a commit to the branch, only if its last one is still `previous`, or one of the `earlier` commits, which this
- * one replaces: a run can be stopped once it sent it, and the operator then change its message.
+ * one replaces: a run can be stopped once it sent it, and the operator then change its message. `remote` is where the
+ * branch is.
  */
-export async function pushCommit({ checkout, branch, commit, previous, earlier = [] }, runner = run) {
-  const remote = (await git(checkout, ["ls-remote", "origin", `refs/heads/${branch}`], {}, runner)).toString();
-  const there = remote.split(/\s/)[0];
+export async function pushCommit({ checkout, branch, commit, previous, earlier = [], remote = "origin" },
+  runner = run) {
+  const found = (await git(checkout, ["ls-remote", remote, `refs/heads/${branch}`], {}, runner)).toString();
+  const there = found.split(/\s/)[0];
   if (there === commit) return;
   if (there !== previous && !earlier.includes(there)) {
     throw new Error(`The branch ${branch} changed meanwhile: nothing was sent`);
   }
-  await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${there}`, "origin",
+  await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${there}`, remote,
     `${commit}:refs/heads/${branch}`], { timeout: 300_000 }, runner);
 }
 

@@ -88,10 +88,12 @@ export function problemWithTexts({ commit, body }, { key, title, model, url, pic
   const unseen = !url && pictures.find((picture) => !body.includes(`](${inBody(picture)})`));
   if (unseen) return `The text of the pull request must show the screenshot \`${inBody(unseen)}\`.`;
   // Its first line is never read as a mention, and a block of code neither.
-  const read = [commit.split("\n").slice(1).join("\n"), body].join("\n").replace(/^```[^]*?^```/gm, "");
-  return quiet(read) === read ? undefined
-    : "GitHub would notify someone or link an unrelated pull request: put each `@name` and `#123` in backticks.";
+  return wouldNotify([commit.split("\n").slice(1).join("\n"), body].join("\n").replace(/^```[^]*?^```/gm, ""));
 }
+
+/** Why `text` cannot go to GitHub as it is; undefined when it can. */
+export const wouldNotify = (text) => quiet(text) === text ? undefined
+  : "GitHub would notify someone or link an unrelated pull request: put each `@name` and `#123` in backticks.";
 
 /**
  * Makes the commit of the fix without touching the files of `checkout`. The fix applies to the commit checked out

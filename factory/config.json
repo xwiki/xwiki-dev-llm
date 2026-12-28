@@ -114,7 +114,8 @@
   "work": {
     "model": "opus",
     "budgetUsd": 5,
-    "minutes": 45
+    "minutes": 90,
+    "rounds": 4
   },
   "spec": {
     "model": "opus",
