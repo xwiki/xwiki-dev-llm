@@ -1,19 +1,23 @@
 // The operator's discussion of a fix with the session that wrote it, before they decide.
 import { readFile, writeFile } from "node:fs/promises";
 import { FIX_ANSWER } from "./fix.mjs";
-import { NEW_ISSUE } from "./issue-fields.mjs";
+import { NEW_ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
 import { oneLine } from "./terminal.mjs";
+import { object } from "./schema.mjs";
 import { REPLY, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
+
+/** Its `project` is empty for the one of the issue of the run. */
+const ISSUE = object({ project: { type: "string", pattern: "^[A-Z]{0,20}$" }, ...NEW_ISSUE.properties });
 
 const TALK_ANSWER = {
   type: "object",
   properties: { reply: REPLY, toApply: { type: "array", items: brief, maxItems: 10 },
     proposed: { type: "array", items: brief, maxItems: 10 },
-    issues: { type: "array", items: NEW_ISSUE, maxItems: 5 } },
+    issues: { type: "array", items: ISSUE, maxItems: 5 } },
   required: ["reply", "toApply", "proposed", "issues"],
   additionalProperties: false,
 };
@@ -62,6 +66,23 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
   return parts.join("\n\n");
 }
 
+/**
+ * What is wrong with the `issues` that a discussion about the issue `key` proposes; undefined when they can be created.
+ * `own` is what the fields of its project can hold, and `read` reads those of another one.
+ */
+export async function problemWithProposed(issues, { key, own, read }) {
+  for (const issue of issues) {
+    const project = projectOf(issue, key);
+    const fields = project === projectOf({}, key) ? own : await read(project).catch(() => undefined);
+    if (!fields && issue.project) return `The project ${project} of "${issue.title}" cannot be read.`;
+    const problem = fields && problemWithNewIssues([issue], fields);
+    if (problem) return problem;
+  }
+  return undefined;
+}
+
+const projectOf = ({ project }, key) => project || key.split("-")[0];
+
 const TITLE = { id: "title", label: "Title", file: "new-issue-title.txt", rows: 2 };
 const DESCRIPTION = { id: "description", label: "Description", file: "new-issue-description.txt", rows: 18 };
 
@@ -72,13 +93,13 @@ const DESCRIPTION = { id: "description", label: "Description", file: "new-issue-
 export async function createProposed({ term, record, config }, outside) {
   const { data } = record;
   const { talk, key } = data;
-  const tracker = trackerOf(key);
   const [issue] = talk.issues;
-  if (!outside.canCorrect(key)) {
+  const project = projectOf(issue, key);
+  const tracker = trackerOf(project);
+  if (!outside.canCorrect(project)) {
     term.say(`The factory cannot create it, as ${tracker.token} is not set where you started it.`);
     return undefined;
   }
-  const project = key.split("-")[0];
   term.step(`Discussion: looking in ${tracker.name} for an issue that says the same…`);
   const reported = await outside.alreadyReported(project, issue, config.known, { except: key });
   await writeFile(record.path(TITLE.file), `${oneLine(issue.title)}\n`);
