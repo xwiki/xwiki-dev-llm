@@ -324,6 +324,7 @@ test("what takes the operator less time comes first: the fixes with nothing to d
     ["short", "long", "older factory", "one point", "question", "later question"]);
   assert.deepEqual([[1, 0], [30, 2], [undefined, 1]].map(([lines, points]) => effort({ lines, points })),
     ["1 line of code", "30 lines of code, 2 points to look at", "1 point to look at"]);
+  assert.equal(effort({ lines: 0, points: 0 }), "No code, only tests or text");
 });
 
 test("the board counts what was expected and is true", () => {
@@ -338,7 +339,7 @@ test("the board has what others may see, and nothing else", () => {
   const phase = { text: "Reproduce: Claude is working…", since: 5 };
   assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
     operatorMs: 0, answers: 0, proposed: false,
-    column: "reproduce", status: "running", text: "Reproduce: Claude is working…", since: 5,
+    column: "reproduce", status: "running", text: "Reproduce: Claude is working…", needed: false, since: 5,
     reason: undefined, closed: undefined,
     unseen: false, endedAt: undefined });
   // The rounds of its pictures, in the runs of before under the name of what tells that the operator saw its end.
@@ -349,6 +350,11 @@ test("the board has what others may see, and nothing else", () => {
   const stopped = (put) => summary(data, { phase, put, ended: { text: "It stopped here." } });
   assert.deepEqual([stopped(true), stopped(false)].map(({ status, text }) => [status, text]),
     [["later", "Open it to go on"], ["stopped", "Open it to see why"]]);
+  // One that stopped needs its operator, but not one that they put off or no longer watch.
+  const unwatched = summary({ ...data, respond: { stopped: true } }, { phase, ended: {} });
+  const asked = summary(data, { phase, question: { title: "Q" } });
+  assert.deepEqual([stopped(true), stopped(false), unwatched, asked].map(({ needed }) => needed),
+    [false, true, false, true]);
   const refused = summary({ ...data, outcome }, { phase });
   assert.deepEqual([refused.status, refused.text, refused.reason, refused.closed],
     ["done", "not taken", "Already fixed by BLOG-2.", "Solved By"]);

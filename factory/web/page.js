@@ -1287,7 +1287,7 @@ await loadTrackers();
       $("title").textContent = (past && "Past issues") || (care && "Look for problems")
         || (waiting && "Waiting for you") || (spec && "Write a spec") || "XWiki software factory";
       $("spent").textContent = "";
-      const count = runs.filter(({ status }) => status === "waiting").length;
+      const count = runs.filter(({ needed }) => needed).length;
       document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
       const ended = runs.filter(({ status }) => status === "done");
       const what = JSON.stringify(past ? ended.map(({ key: one, text }) => [one, text]) : runs);

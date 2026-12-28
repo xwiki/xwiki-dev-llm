@@ -108,7 +108,7 @@ function glance(data) {
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
  * "done", "waiting" (for the operator), "later" (they `put` it off), "stopped", "queued", "watching" (its pull request,
- * or CI) or "running".
+ * or CI) or "running". `needed` is whether it goes no further without its operator, who did not choose that.
  */
 export function summary(data, { question, ended, phase, offer, put }) {
   const { key, title, costUsd, outcome, publish, operator, proposed } = data;
@@ -137,6 +137,7 @@ export function summary(data, { question, ended, phase, offer, put }) {
     operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
     column: COLUMNS[at?.id] ?? "pull", status, text,
+    needed: status === "waiting" || (status === "stopped" && !data.respond?.stopped),
     reason, closed: outcome?.closed, unseen: isUnseen(data),
     endedAt: data.endedAt,
     since: phase.since };
@@ -409,7 +410,7 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
   const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
     proposes: Boolean(propose), fixesEasy: Boolean(fixEasy) });
   /** What else waits for the operator, who goes from one to the next. */
-  const others = (key) => board().runs.filter((one) => one.status === "waiting" && one.key !== key)
+  const others = (key) => board().runs.filter((one) => one.needed && one.key !== key)
     .map(({ key: other, title, glance: of }) => ({ key: other, title,
       glance: of && { lines: of.lines, points: of.points } }));
   const stateOf = (key) => ({ ...runs.get(key).state(), board: !single, others: others(key),
@@ -524,7 +525,7 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
     if (name === "waiting" && waiting) {
       return reply("application/json", JSON.stringify({ ...await waiting.read(),
         specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
-        runs: board().runs.filter(({ status }) => status === "waiting") }));
+        runs: board().runs.filter(({ needed }) => needed) }));
     }
     if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
     if (name === "past" && past && runs.has(key)) {
