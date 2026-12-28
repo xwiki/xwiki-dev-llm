@@ -52,13 +52,14 @@ export async function openBoard(options = {}, outside = world) {
   let correcting;
   let refused;
   /** Corrects a finding of a review, one at a time. */
-  const correct = async ({ started, number, auto, drop }) => {
+  const correct = async ({ started, number, auto, drop, corrected }) => {
     if (learning || correcting) return;
     correcting = { started, number };
     refused = undefined;
     let end;
     try {
-      const { url, unassigned, ready } = await correctFinding({ root, config, started, number, auto, drop }, outside);
+      const { url, unassigned, ready } = await correctFinding(
+        { root, config, started, number, auto, drop, corrected }, outside);
       end = drop ? undefined : (url && `The correction of the factory is ready for you: ${url}${
         unassigned ? ` ${unassigned}` : ""}`)
         || (ready && "The factory prepared a correction of itself. See Past issues to open its pull request.")

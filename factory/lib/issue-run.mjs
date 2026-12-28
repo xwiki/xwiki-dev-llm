@@ -31,7 +31,7 @@ import { checkIsolation } from "./isolation.mjs";
 import {
   PLAN_ANSWER, hasPlan, isHigh, isRisky, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
 } from "./plan.mjs";
-import { isOpen, proveCorrection } from "./correct.mjs";
+import { isMerged, isOpen, proveCorrection } from "./correct.mjs";
 import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { findRepository, findTarget, foundRepositories, listRepositories } from "./projects.mjs";
@@ -273,7 +273,7 @@ export const world = {
   startSites, keepBuilt, openSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
   trackerUser, keepTrackerUser,
   commitOf, readLanding, checkBranch, sendRuns,
-  isOpen, proveCorrection, replay, writeRules, addFact, dailyClose,
+  isOpen, isMerged, proveCorrection, replay, writeRules, addFact, dailyClose,
 };
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */

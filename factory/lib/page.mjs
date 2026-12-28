@@ -403,10 +403,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * in the last one when it is `over`. `care` looks for problems in an extension: `read()` resolves to what it found, and
  * the others do what the operator asks.
  * `learn({ own })` has the factory review its past runs or its own code, `correct({ started, number, drop })`
- * corrects what one of these reviews found, or drops the correction that is ready, and `learned()` resolves to all they
- * found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found, and `update()` looks
- * again. `sites` opens the two XWikis of a run, as createSites() makes it. `specs` makes the specs of what has no issue
- * yet: `read()` resolves to them. `log` prints in the terminal.
+ * corrects what one of these reviews found, or leaves it out, also as `corrected` already, and `learned()`
+ * resolves to all they found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found,
+ * and `update()` looks again. `sites` opens the two XWikis of a run, as createSites() makes it. `specs` makes the specs
+ * of what has no issue yet: `read()` resolves to them. `log` prints in the terminal.
  */
 export async function openPages({ single, start, propose, fixEasy, care, report, past, learn, correct, learned, waiting,
   works, specs, sites, log = console.log, tell = notify, show = openBrowser } = {}) {
@@ -463,7 +463,8 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
     }
     if (name === "correct" && correct) {
       const drop = body.drop === true;
-      const end = correct({ started: body.started, number: body.number, drop });
+      const end = correct({ started: body.started, number: body.number, drop,
+        ...drop && body.corrected === true && { corrected: true } });
       // It takes minutes otherwise, and tells its end itself.
       if (drop) await end;
       return response.writeHead(204, HEADERS).end();

@@ -257,18 +257,19 @@ test("a correction is done once its pull request is merged or closed, and not wh
   await go();
   const url = kept().url;
   const seen = [];
-  const close = (answer) => closeEnded(root, { isOpen: async (asked) => {
+  const close = (answer, isMerged = async () => true) => closeEnded(root, { isMerged, isOpen: async (asked) => {
     seen.push(asked);
     return answer();
   } });
   await close(() => true);
   await close(() => Promise.reject(new Error("no network")));
+  await close(() => false, () => Promise.reject(new Error("no network")));
   assert.equal(kept().dropped, undefined);
   await close(() => false);
-  assert.deepEqual([kept().dropped, kept().url], [true, url]);
+  assert.deepEqual([kept().dropped, kept().corrected, kept().url], [true, true, url]);
   // It is not asked again.
   await close(() => false);
-  assert.deepEqual(seen, [url, url, url]);
+  assert.deepEqual(seen, [url, url, url, url]);
 });
 
 test("a finding that the factory cannot correct can be left out", async () => {

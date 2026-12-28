@@ -8,16 +8,16 @@ const PLACES = { rules: "What a session is told", program: "The program of the f
 const VERDICTS = { confirmed: "A second session confirmed it", unsure: "A second session could not tell" };
 /** What becomes of a finding, what asks something of the operator first. */
 const STATES = { you: "Waits for you", opened: "Pull request opened", now: "Being corrected",
-  auto: "The factory will correct it", done: "Done or left out" };
+  auto: "The factory will correct it", corrected: "Corrected", done: "Left out" };
 
-/** The findings that were not refuted, by what becomes of each: `{ you, opened, now, auto, done }`. */
+/** The findings that were not refuted, by what becomes of each: `{ you, opened, now, auto, corrected, done }`. */
 export function byState({ done, auto, correcting }) {
   const states = Object.fromEntries(Object.keys(STATES).map((id) => [id, []]));
   for (const { started, findings } of done) {
     for (const one of findings.filter(({ check }) => check.verdict !== "refuted")) {
       const { number, correctable, correction } = one;
       const state = (correcting?.started === started && correcting.number === number && "now")
-        || (correction?.dropped && "done") || (correction?.url && "opened")
+        || (correction?.dropped && (correction.corrected ? "corrected" : "done")) || (correction?.url && "opened")
         || (correctable && !correction && auto && "auto") || "you";
       states[state].push({ ...one, started });
     }
@@ -44,14 +44,19 @@ export function drawLearned(root, data, { el, explain, ask, correct }) {
     const it = { started, number };
     const rule = where === "knowledge";
     if (state === "now") return ["It takes some minutes, and you get a notification at the end."];
-    if (state === "done") return [!correction.url && "You did not want this change, or it was done already."];
+    if (state === "corrected") return ["It is corrected: nothing is left to do."];
+    if (state === "done") {
+      return [correction.url ? "Its pull request was closed without a merge." : "You did not want this change."];
+    }
     if (state === "opened") return ["It is done once you merge or close it."];
     if (state === "auto") return ["Nothing for you to do.", act("Correct it now", it)];
     const drop = act(correction?.ready ? "I do not want it" : "Leave it out", { ...it, drop: true });
-    if (!correctable) return ["The factory cannot correct this one by itself.", drop];
+    const already = act("It is corrected already", { ...it, drop: true, corrected: true });
+    if (!correctable) return ["The factory cannot correct this one by itself.", already, drop];
     if (correction?.ready) return ["Its change is ready and proven.", act("Open its pull request", it, true), drop];
     return [correction?.stopped && `${rule ? "Not proposed" : "Its correction stopped"}: ${correction.stopped}`,
-      act((correction && "Try again") || (rule ? "Propose it for the knowledge base" : "Correct it"), it, true), drop];
+      act((correction && "Try again") || (rule ? "Propose it for the knowledge base" : "Correct it"), it, true),
+      already, drop];
   };
   const box = (state) => (one) => {
     const { started, number, kind, title, issues, said, evidence, where, change, proof, check, correction } = one;
@@ -87,7 +92,7 @@ export function drawLearned(root, data, { el, explain, ask, correct }) {
     shown.length > 0 && counts(shown.map((id) => [states[id].length, STATES[id], `state-${id}`])),
     ...shown.map((id) => {
       const nodes = states[id].map(box(id));
-      return id === "done" ? fold(`state-${id}`, `${STATES[id]} (${nodes.length})`, [cards(nodes)])
+      return ["corrected", "done"].includes(id) ? fold(`state-${id}`, `${STATES[id]} (${nodes.length})`, [cards(nodes)])
         : group(`state-${id}`, STATES[id], nodes);
     }),
     fold("reviews", `Its reviews (${done.length})`, [
