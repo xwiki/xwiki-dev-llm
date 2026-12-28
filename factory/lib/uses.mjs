@@ -58,20 +58,31 @@ const RESULTS = {
   notChecked: { tone: "unknown", how: "Not checked" },
 };
 
-/** What else uses what the fix of a run touches, what is wrong first: `{ who, tone, how, why, test }`. */
+/**
+ * What else uses what the fix of a run touches, what is wrong first: `{ who, tone, how, why, test }`. A test of the fix
+ * itself that could not run in its checks, and that it then breaks, is one too.
+ */
 export function usesOf({ reviewer, stages }) {
   const own = stages.fix?.result;
   const covered = (own?.answer?.functionalTests ?? []).filter(({ select }) => !own.checked?.notRun?.includes(select));
+  const stateOf = ({ select }) => own.checked?.red?.includes(select) ? "before" : "passed";
   const results = stages.uses?.result?.tests ?? [];
+  const isNamed = (test) => named(reviewer?.uses ?? []).some((one) => idOf(one) === idOf(test));
+  const others = results.filter((test) => test.state === "broken" && !isNamed(test))
+    .map(({ select, text: why }) => ({ who: "What a test of the fix does", ...RESULTS.broken, test: select, why }));
   const all = (reviewer?.uses ?? []).map(({ who, test, how, why }) => {
     const result = test.select && (results.find((one) => idOf(one) === idOf(test))
-      ?? (covered.some((one) => idOf(one) === idOf(test)) ? { state: "passed" } : undefined));
+      ?? (covered.some((one) => idOf(one) === idOf(test)) ? { state: stateOf(test) } : undefined));
     const said = RESULTS[result ? result.state : how];
     return { who, ...said, test: result ? test.select : undefined,
       why: result?.text ? `${why}\n\n${result.text}` : why };
   });
-  return ["wrong", "unknown", "right"].flatMap((tone) => all.filter((one) => one.tone === tone));
+  return ["wrong", "unknown", "right"].flatMap((tone) => [...others, ...all].filter((one) => one.tone === tone));
 }
+
+/** The functional tests of the fix that could not run, in its checks nor after. */
+export const notRunOf = ({ stages }) => (stages.fix?.result?.checked?.notRun ?? [])
+  .filter((select) => !stages.uses?.result?.tests.some((one) => one.select === select && one.state === "broken"));
 
 /** What broke, for the session that wrote the fix. */
 export const brokenUses = ({ stages }) =>

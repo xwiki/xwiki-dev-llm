@@ -77,6 +77,16 @@ test("another easy issue takes the place of one that cannot go on by itself", as
     keep("BLOG-1", stuck);
     assert.deepEqual(await nextEasy(root), ["BLOG-3"], JSON.stringify(stuck));
   }
+  const show = { result: { answer: { outcome: "nothing" } } };
+  const went = { stages: { triage, show }, outcome: { state: "accepted" } };
+  keep("BLOG-1", went);
+  assert.deepEqual(await nextEasy(root), []);
+  // It turned out to need a plan, which waits for the operator.
+  const planned = { ...went, stages: { triage, plan: { result: { answer: { outcome: "done" } } } } };
+  keep("BLOG-1", planned);
+  assert.deepEqual(await nextEasy(root), ["BLOG-3"]);
+  keep("BLOG-1", { ...planned, plan: { approved: { kinds: [] } } });
+  assert.deepEqual(await nextEasy(root), []);
   // One that the operator took off the board is not started again, nor replaced.
   renameSync(join(root, "runs", "BLOG-1"), join(root, "runs", "BLOG-1.2026-12-28T00-00-00-000Z"));
   assert.deepEqual(await nextEasy(root), []);

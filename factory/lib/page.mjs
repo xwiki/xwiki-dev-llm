@@ -14,7 +14,7 @@ import { isFeature } from "./feature.mjs";
 import { expectations } from "./expected.mjs";
 import { coverage } from "./reviewer.mjs";
 import { toldOf } from "./sum.mjs";
-import { usesOf } from "./uses.mjs";
+import { notRunOf, usesOf } from "./uses.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, allPicturesOf, shown } from "./show.mjs";
 import { notify, oneLine, plain } from "./terminal.mjs";
@@ -187,7 +187,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
       mistakes: reviewer?.mistakes ?? [],
-      uses: usesOf(data()), told: stages.fix?.result && toldOf(data()),
+      uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
       expected: expectations(data(), shown(data())?.tried), talk, triageTalk,
       comments: review?.comments, url: publish?.url, pull: respond?.pull,
       pictures: publish?.pictures, notUploaded: publish?.notUploaded, shown: shown(data()),

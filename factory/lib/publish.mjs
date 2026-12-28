@@ -382,11 +382,20 @@ export async function writeReplies(record) {
   await record.save();
 }
 
-/** Writes the texts of the run for the fix `fixId`. An empty `body` is that of a pull request already open. */
-export async function writeTexts(record, { commit, body }, fixId) {
+/** Whether the operator changed the texts since a session wrote them, as `{ commit, body }`. */
+export async function isEdited(record, written) {
+  const texts = await readTexts(record).catch(() => undefined);
+  return Boolean(texts && written) && ["commit", "body"].some((id) => texts[id].trim() !== written[id].trim());
+}
+
+/**
+ * Writes the texts of the run for the fix `fixId`, `told` being what the operator reads of it. An empty `body` is that
+ * of a pull request already open.
+ */
+export async function writeTexts(record, { commit, body }, fixId, told) {
   const { data } = record;
   await writeFile(record.path(COMMIT.file), `${commit.trimEnd()}\n`);
   if (body) await writeFile(record.path(BODY.file), `${body.trimEnd()}\n`);
-  data.publish = { ...data.publish, fix: fixId };
+  data.publish = { ...data.publish, fix: fixId, told };
   await record.save();
 }

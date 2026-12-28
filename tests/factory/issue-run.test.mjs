@@ -121,6 +121,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     moved: [], follows: [], branches: [], picks: [], templates: [], posted: [] };
   let refusals = [];
   let clock = 0;
+  let commit = "c1";
   const outside = {
     root,
     now: () => clock,
@@ -244,6 +245,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       patches: patches.map((patch) => Buffer.from(`${patch} on m2`)) }),
     moveOnto: async ({ onto, from, proof }) => {
       seen.moved.push(onto);
+      commit = onto ?? commit;
       writeFileSync(proof, readFileSync(from));
     },
     unpublished: async () => late,
@@ -322,7 +324,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return { log: "", tests: tests.map((one, i) => ({ ...one, ...next[i] })) };
     },
     keepBuilt: async () => {},
-    commitOf: async () => "c1",
+    commitOf: async () => commit,
     startSites: async (name, patch, repository) => {
       assert.deepEqual([name, repository], ["factory-blog-272-show", "xwiki-contrib/application-blog"]);
       seen.sites.push(patch.toString());
@@ -742,6 +744,52 @@ test("a functional test of the fix that could not run is tried again before the 
       notRun: [USE.test.select] }] });
   assert.deepEqual(seen.used, [[[USE.test.select], ["."]]]);
   assert.deepEqual([saved().look, saved().stages.fix.result.checked.notRun], [[], []]);
+  // The factory was stopped before it kept what the test says.
+  const run = saved();
+  Object.assign(run.stages.fix.result.checked, { notRun: [USE.test.select] });
+  run.stages.uses.result.tests = [{ ...USE.test, ...PASSES[0] }];
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(run));
+  const again = await started({ ...ONCE, used: [PASSES], reviews: ["q"] });
+  assert.deepEqual([again.seen.used, saved().stages.fix.result.checked.notRun], [undefined, []]);
+});
+
+test("what else uses a fix is tested again on another commit of the main branch", async () => {
+  const config = { ...ONCE.config, large: { "xwiki-contrib/application-blog": {} } };
+  const { seen } = await looked(["one", "one"], [{}, {}], { config, marked: [], code: () => "same",
+    used: [PASSES, PASSES], verdicts: [RED, RED],
+    critiques: [{ uses: [USE] }, { uses: [USE] }], reviews: ["s", "Say it better", "q"] });
+  assert.deepEqual([seen.moved, seen.used.length], [["m2"], 2]);
+});
+
+test("what could not run is tried again a day later, or with another Docker image, and not at each start", async () => {
+  await looked(["one"], [{}], { critiques: [{ uses: [USE] }], used: [new Error("No image")] });
+  const again = async (change = {}) => {
+    const run = saved();
+    Object.assign(run.stages.uses.result, change);
+    writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(run));
+    const { seen } = await started({ ...ONCE, used: [new Error("No image")], reviews: ["q"] });
+    return seen.used?.length ?? 0;
+  };
+  assert.deepEqual([await again(), await again({ at: -25 * 3_600_000 }), await again({ images: "others" })], [0, 1, 1]);
+});
+
+test("the texts of a fix are written again when what the operator reads of it is corrected", async () => {
+  await looked(["one"], [{}], {});
+  const run = saved();
+  delete run.stages.sum;
+  delete run.publish.told;
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(run));
+  const file = join(root, "runs", KEY, "commit-message.txt");
+  const written = readFileSync(file, "utf8");
+  // What the operator wrote is kept.
+  writeFileSync(file, `${written}Mine.\n`);
+  const kept = await started({ ...ONCE, sums: [{ effect: "Only half is fixed." }], reviews: ["q"] });
+  assert.deepEqual([kept.seen.composed.length, readFileSync(file, "utf8")], [0, `${written}Mine.\n`]);
+  writeFileSync(file, written);
+  const { seen } = await started({ ...ONCE, sums: [], reviews: ["q"] });
+  assert.match(seen.composed[0], /Only half is fixed/);
+  const again = await started({ ...ONCE, sums: [], reviews: ["q"] });
+  assert.equal(again.seen.composed.length, 0);
 });
 
 test("the reviewer names tests that exist", async () => {
@@ -2783,10 +2831,12 @@ test("an issue is not closed when the operator leaves out its fix version", asyn
 
 test("a correction is given up when the pull request is merged or closed meanwhile", async () => {
   const { seen, outside, go } = accepted({ pulls: [{ checks: [JENKINS] }, { state: "merged" }],
-    judged: [[decide("fix")]] });
+    judged: [[decide("fix")]], sums: [{ effect: "Only half is fixed." }] });
   outside.isOpen = async () => false;
   assert.equal(await go(), 0);
   assert.deepEqual([seen.pushed.length, saved().publish.ended], [0, "merged"]);
+  // What follows the merge tells what was corrected.
+  assert.equal(saved().stages.sum.result.answer.effect, "Only half is fixed.");
   assert.ok(seen.told.some((text) => /merged or closed before its correction/.test(text)));
 });
 
