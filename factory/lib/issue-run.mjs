@@ -63,7 +63,7 @@ import { CHECKOUT,
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
 import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, runUses, verifyChange } from "./proof.mjs";
-import { brokenUses, checksOfUses, passedUses, problemWithUses, settleOwn, testsOfUses } from "./uses.mjs";
+import { brokenUses, checksOfUses, idOf, passedUses, problemWithUses, settleOwn, testsOfUses } from "./uses.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import { refreshSnapshots, unpublished, unpublishedText } from "./snapshots.mjs";
 import {
@@ -1311,23 +1311,23 @@ async function usesAlone({ term, record, config }, outside) {
   const changes = await outside.readChanges(folder, "HEAD", patch);
   const of = hash(await outside.commitOf(folder) + functionalContent(changes));
   const last = data.stages.uses?.result;
-  const images = hash(JSON.stringify([config.images, await outside.knownImages()]));
-  const isRecent = last?.images === images && outside.now() - last.at < AGAIN_MS;
+  const imagesNow = async () => hash(JSON.stringify([config.images, await outside.knownImages()]));
+  const isRecent = last?.images === await imagesNow() && outside.now() - last.at < AGAIN_MS;
   const known = last?.of === of ? last.tests.filter(({ state }) => isRecent || state !== "notRun") : [];
-  const isKnown = (test) => known.some((one) => one.module === test.module && one.select === test.select);
+  const isKnown = (test) => known.some((one) => idOf(one) === idOf(test));
   const left = tests.filter((test) => !isKnown(test));
-  if (left.length > 0) {
+  // A new try of those that could not run is not worth a question before the review, which tells that they did not.
+  const isNew = last?.of !== of || left.some((test) => !last.tests.some((one) => idOf(one) === idOf(test)));
+  if (left.length > 0 && (isNew || outside.isAgreed())) {
     delete data.stages.uses?.result;
     const run = async () => {
       term.step(`${data.key}  ${oneLine(data.title)}\nOther uses: preparing the sandbox…`);
-      try {
-        const url = await outside.checkout(data.repository, folder);
-        const ran = await runUses({ term, record, config, folder, url, patch, changes, tests: left }, outside);
-        return { of, images, at: outside.now(), tests: [...known, ...ran] };
-      } catch (error) {
-        return { of, images, at: outside.now(), tests: [...known, ...left.map((test) => ({ ...test, state: "notRun",
-          text: `Functional test ${test.select} could not run here: ${error.message}` }))] };
-      }
+      const ran = await outside.checkout(data.repository, folder)
+        .then((url) => runUses({ term, record, config, folder, url, patch, changes, tests: left }, outside))
+        .catch((error) => left.map((test) => ({ ...test, state: "notRun",
+          text: `Functional test ${test.select} could not run here: ${error.message}` })));
+      // The tests themselves can have added an image.
+      return { of, images: await imagesNow(), at: outside.now(), tests: [...known, ...ran] };
     };
     if (!await finishStage({ term, record, config, id: "uses", label: "Other uses", run }, outside)) return "stopped";
   }
@@ -1413,9 +1413,12 @@ async function show({ term, record, config, of, visible }, outside) {
       }, outside);
       // What goes back changes the fix: it is tried once it looks right.
       const back = looked.answer?.wrong?.some(({ cause }) => cause === "fix") && mayGoBack(data, config);
-      if (!looked.stopped && !back && config.stages.try) {
-        await tryFix({ term, record, config, name, of, fix: hash(patch), issue, sites: describeSites(version) },
-          outside);
+      if (!looked.stopped && config.stages.try) {
+        if (back) putOff(data, { of, fix: hash(patch) });
+        else {
+          await tryFix({ term, record, config, name, of, fix: hash(patch), issue, sites: describeSites(version) },
+            outside);
+        }
       }
       return looked;
     }, outside);
@@ -1433,13 +1436,20 @@ async function show({ term, record, config, of, visible }, outside) {
 
 const mayGoBack = ({ pictured }, { stages }) => (pictured?.rounds ?? 0) < stages.show.rounds;
 
+/** Says that a fix was not tried, as what looks wrong in its pictures may change it. */
+function putOff(data, { of, fix }) {
+  const { attempts = 0, result: { answer, last = answer } = {} } = data.stages.try ?? {};
+  data.stages.try = { attempts, refusals: [], result: { isPutOff: true, of, fix, last,
+    failed: "It waits until nothing looks wrong in the screenshots." } };
+}
+
 /**
  * The Manual test stage, in the sandbox `name` where the two XWikis run. As for the pictures, what goes wrong here
  * never stops the run.
  */
 async function tryFix({ term, record, config, name, of, fix, issue, sites }, outside) {
   const { data } = record;
-  const { answer: last } = data.stages.try?.result ?? {};
+  const { answer, last = answer } = data.stages.try?.result ?? {};
   const state = data.stages.try = { attempts: (data.stages.try?.attempts ?? 0) + 1, refusals: [] };
   const { told = [], replies = [] } = data.pictured ?? {};
   const earlier = last && { tried: last.checks, sawWrong: told, authorSays: replies };
@@ -1498,8 +1508,9 @@ async function takeShots({ term, record, config }, outside) {
   const of = hash(releasedContent(changes));
   const { of: last, failed, answer } = data.stages.show?.result ?? {};
   // What failed is tried again for any new fix. An answer without `wrong` comes from an older version of the factory.
-  const { failed: untried, fix } = data.stages.try?.result ?? {};
-  if (!untried || fix === hash(patch)) {
+  const { failed: untried, isPutOff, fix } = data.stages.try?.result ?? {};
+  // The author of the fix can answer about its pictures without a change: it was still not tried.
+  if (isPutOff ? failed : !untried || fix === hash(patch)) {
     if (failed ? last === hash(patch) : last === of && answer.wrong) return true;
   }
   if (data.stages.show) delete data.stages.show.result;
@@ -1594,10 +1605,10 @@ async function compose({ term, record, config }, outside) {
   }, outside);
 }
 
-/** Tells what is said of a fix from what was said of it before its Summary. */
+/** Tells what is said of a fix, and shown of it, from what was before its Summary and its last pictures. */
 const toldId = (data) => {
   const { effect, change } = toldOf(data);
-  return hash(JSON.stringify([effect, change]));
+  return hash(JSON.stringify([effect, change, ...picturesOf(shown(data)?.views ?? [])]));
 };
 
 /**
@@ -1609,7 +1620,8 @@ async function writeUp({ term, record, config }, outside) {
   const fixId = hash(await readFile(record.path("fix.patch")));
   const told = toldId(data);
   const written = data.stages.publish?.result;
-  if (data.publish?.fix === fixId && (data.publish.url || data.publish.told === told
+  // What the operator agreed to merge goes out with the texts that they read.
+  if (data.publish?.fix === fixId && (data.publish.url || data.publish.told === told || mayMerge(data)
     || await isEdited(record, written?.answer))) return true;
   if (written?.of !== fixId || written.told !== told) delete data.stages.publish?.result;
   // As the summary, it only reads, and the operator waits for it: it needs no agreement after a restart.
@@ -1802,10 +1814,12 @@ async function endedMeanwhile({ term, record }, outside) {
   // One that cannot be read now is read again before anything is sent.
   if (await outside.isOpen(data.publish.url).catch(() => true)) return false;
   // What follows the merge is about the fix that was sent.
-  if (!data.stages.fix.result) {
-    data.stages.fix.result = { answer: data.review.previous, checked: { checks: [] } };
-    if (data.review.sum) data.stages.sum = data.review.sum;
-  }
+  const { fix, sum } = data.publish.about ?? {};
+  if (fix) data.stages.fix.result = fix;
+  // One that an older version of the factory sent.
+  else data.stages.fix.result ??= { answer: data.review.previous, checked: { checks: [] } };
+  if (sum) data.stages.sum = sum;
+  else if (fix) delete data.stages.sum;
   await record.save();
   term.say("\nThe pull request was merged or closed meanwhile: the correction is not sent.");
   await term.tell(`${data.key}: the pull request was merged or closed before its correction was sent`);
@@ -2662,7 +2676,7 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
       }
       return choice !== "q";
     };
-    const outside = { ...outer, mayWork };
+    const outside = { ...outer, mayWork, isAgreed: () => agreed };
     const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };

@@ -330,7 +330,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     startSites: async (name, patch, repository) => {
       assert.deepEqual([name, repository], ["factory-blog-272-show", "xwiki-contrib/application-blog"]);
       seen.sites.push(patch.toString());
-      if (broken.length > 0) throw new Error(broken.shift());
+      const problem = broken.shift();
+      if (problem) throw new Error(problem);
       return "14.10.20";
     },
     takePictures: async (name, files) => Object.fromEntries(files.map((file) =>
@@ -801,6 +802,101 @@ test("the texts of a fix are written again when what the operator reads of it is
   assert.deepEqual(seen.questions, []);
   const again = await started({ ...ONCE, sums: [], reviews: ["q"] });
   assert.equal(again.seen.composed.length, 0);
+});
+
+const RESTARTED = { careful: { all: new Promise(() => {}) } };
+/** Changes what is saved of the run, as an earlier version, or time, would have left it. */
+const amend = (change) => {
+  const run = saved();
+  change(run);
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(run));
+};
+
+test("a functional test that could not run hides no review on a board that was started again", async () => {
+  await looked(["one"], [{}], { critiques: [{ uses: [USE] }], used: [new Error("No image")] });
+  amend((run) => {
+    run.stages.uses.result.at = -25 * 3_600_000;
+  });
+  const { seen, go } = play({ ...ONCE, used: [PASSES], reviews: ["q"] });
+  await go(RESTARTED);
+  assert.deepEqual([seen.questions, seen.reviews.length, seen.used], [[], 1, undefined]);
+  assert.equal(saved().stages.uses.result.tests[0].state, "notRun");
+});
+
+test("an image that the functional tests add is not a new one at the next start", async () => {
+  const images = ["ryuk:2", "firefox"];
+  const { outside, go } = play({ sessions: [{ answer: DONE }], ...ONCE, patches: ["one"], shows: [{}],
+    critiques: [{ uses: [USE] }], used: [new Error("No image")], reviews: ["q"] });
+  outside.knownImages = async () => images;
+  outside.sendImages = async () => {};
+  const { checkUses } = outside;
+  outside.checkUses = async (...given) => {
+    images.push("new:3");
+    return checkUses(...given);
+  };
+  await go();
+  const again = play({ ...ONCE, used: [PASSES], reviews: ["q"] });
+  Object.assign(again.outside, { knownImages: async () => images, sendImages: async () => {} });
+  await again.go();
+  assert.equal(again.seen.used, undefined);
+});
+
+test("what the operator agreed to merge goes out with the texts that they read", async () => {
+  const first = play({ sessions: [{ answer: DONE }], ...ONCE, patches: ["one"], shows: [{}], reviews: ["m"],
+    publishes: [] });
+  first.outside.sendPullRequest = async () => {
+    throw new Error("GitHub is down");
+  };
+  await assert.rejects(first.go(), /GitHub is down/);
+  amend((run) => {
+    delete run.publish.told;
+    delete run.stages.publish.result.told;
+  });
+  const { seen } = await started({ ...ONCE, pulls: [{ checks: [] }], pauses: ["q"] });
+  assert.deepEqual([seen.composed.length, seen.published.length], [0, 1]);
+});
+
+test("the pull request shows the screenshots that were taken after its texts were written", async () => {
+  const { seen } = await looked(["one"], [{}], { broken: ["No XWiki"], sums: [{}, {}], reviews: ["a", "t", "a"],
+    publishes: ["b", "p"], pulls: [{ checks: [] }], pauses: ["q"] });
+  assert.equal(seen.composed.length, 2);
+  assert.match(seen.published[0].body, /shots\/after\.png/);
+});
+
+test("a fix whose author only answers about its pictures is tried by hand", async () => {
+  const answers = { answer: { ...FIXED, replies: [{ comment: CUT.what, reply: "It is on purpose." }] } };
+  const { seen } = await looked(["one", "one"], [{ wrong: [CUT] }, {}], { tries: [{}],
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }, answers] });
+  assert.deepEqual([seen.shows.length, seen.tries.length, saved().look], [2, 1, []]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Screenshots of the next fix that fail are not taken again at each start.
+  await looked(["one", "two"], [{ wrong: [CUT] }], { tries: [], broken: [undefined, "No XWiki"] });
+  assert.equal(saved().stages.show.result.failed, "No XWiki");
+  const again = await started({ ...ONCE, shows: [], tries: [{}], reviews: ["q"] });
+  assert.deepEqual(again.seen.sites, []);
+});
+
+test("what the author answers about a problem stays when the operator asks for something else", async () => {
+  const answers = { answer: { ...FIXED, replies: [{ comment: LOST.title, reply: "It is on purpose." }] } };
+  const { seen } = await looked(["one", "one", "one"], [{}], { tries: [{ wrong: [LOST] }], sums: [{}, {}],
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }, answers, { answer: FIXED }],
+    reviews: ["s", "Name the test better", "q"] });
+  assert.deepEqual(seen.sums.map((facts) => /It is on purpose/.test(facts)), [true, true]);
+});
+
+test("what follows a merge is about the fix that was sent, not about its correction", async () => {
+  const unsent = { ...FIXED, effect: "Never sent.", functionalTests: [{ module: "m", select: "UnsentIT" }],
+    replies: [{ comment: "1. Red build", reply: "Done" }] };
+  await accepted({ pulls: [{ checks: [JENKINS] }], judged: [[decide("fix")]], reviews: ["a", "q"],
+    patches: ["the fix", "better"], sessions: [{ answer: REPRODUCED }, { answer: FIXED }, { answer: unsent }] }).go();
+  assert.equal(saved().stages.fix.result.answer.effect, "Never sent.");
+  const { seen, outside, go } = play({ pulls: [{ state: "merged" }] });
+  outside.isOpen = async () => false;
+  await go();
+  assert.deepEqual(seen.pushed ?? [], []);
+  assert.ok(seen.closes[0].includes(FIXED.effect));
+  assert.doesNotMatch(seen.closes[0], /Never sent/);
+  assert.equal(saved().stages.fix.result.answer.effect, FIXED.effect);
 });
 
 test("the reviewer names tests that exist", async () => {

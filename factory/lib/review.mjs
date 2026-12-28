@@ -185,7 +185,8 @@ export async function sendBack(record, patch, sent, { asNew = false } = {}) {
   if (asNew) {
     if (reviewer) reviewer.rounds = 0;
     delete stages.uses?.rounds;
-    delete record.data.pictured;
+    // What its author answered about it still holds when only the tests change.
+    if (record.data.pictured) record.data.pictured.rounds = 0;
     // The operator saw it, and asks for something else. When the factory changes the fix by itself, it stays.
     delete record.data.talk?.unanswered;
   }
@@ -196,8 +197,6 @@ export async function sendBack(record, patch, sent, { asNew = false } = {}) {
   review.previous = stages.fix.result.answer;
   delete stages.fix.result;
   delete stages.review?.result;
-  // When the pull request is merged before the correction, what follows needs it again.
-  review.sum = stages.sum;
   delete stages.sum;
   await record.save();
 }
