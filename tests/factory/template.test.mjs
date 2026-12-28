@@ -86,6 +86,21 @@ test("what a test misses is downloaded, and kept for the next ones", async () =>
   assert.deepEqual(scripts.filter(Boolean), ["a:new:1:jar", "a:other:2:jar"]);
 });
 
+test("an XWiki starts with the Java of its own version", () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-home-"));
+  writeFileSync(join(home, "env.sh"), 'echo "$FACTORY_JAVA"\nexit');
+  const script = new URL("../../factory/template/start-xwiki.sh", import.meta.url).pathname;
+  const javaOf = (...args) =>
+    spawnSync("bash", [script, ...args], { env: { ...process.env, HOME: home } }).stdout.toString().trim();
+  try {
+    assert.deepEqual(["9.11", "14.10.20", "15.10.16", "16.0.0", "17.10.0", "18.0.0", "19.0.0-SNAPSHOT"]
+      .map((version) => javaOf(version)), ["11", "11", "11", "17", "17", "21", "21"]);
+    assert.equal(javaOf("get", "17.10.0", "/x"), "17");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("only what is not there yet is downloaded, and what was missed last is kept first", async () => {
   const home = mkdtempSync(join(tmpdir(), "factory-home-"));
   const before = process.env.XWIKI_LLM_WORK;
