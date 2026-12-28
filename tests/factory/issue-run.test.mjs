@@ -3780,6 +3780,24 @@ test("a run that reached its cap goes on when the operator says so, its last ste
   assert.deepEqual([on.seen.closes.length, saved().extended], [1, 1]);
 });
 
+test("a session that the cap of the run cuts goes on once the operator says so, and is not lost", async () => {
+  const cut = { status: "time cap", costUsd: undefined, answer: undefined, ms: 180 * 60_000 };
+  const later = accepted({ sessions: [{ answer: REPRODUCED }, cut], answers: ["q"] });
+  assert.equal(await later.go(), 3);
+  assert.match(later.seen.questions.at(-1), /the run reached its cap/);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, cut, { answer: FIXED }], answers: ["g"] });
+  assert.equal(await go(), 0);
+  const asked = seen.options.at(-1);
+  assert.match(asked.prompt, /^You were stopped for a while/);
+  assert.deepEqual([asked.resume, asked.minutes, saved().extended, saved().stages.fix.attempts], ["s1", 120, 1, 1]);
+  // Its own cap still ends it, without a question.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const own = accepted({ sessions: [{ answer: REPRODUCED }, { ...cut, ms: 120 * 60_000 }] });
+  assert.equal(await own.go(), 3);
+  assert.doesNotMatch(own.seen.questions.join(), /its cap/);
+});
+
 test("the screenshots reach the issue even when the factory stopped just after the pull request opened", async () => {
   const { seen, outside, go } = accepted();
   let sent = 0;

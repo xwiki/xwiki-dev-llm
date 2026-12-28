@@ -107,11 +107,12 @@ export async function stageSession(
   let prompt = from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`;
   let resume = from?.id;
   // A session that goes on counts its cost from its beginning.
-  const alreadyUsd = from?.costUsd ?? 0;
+  let alreadyUsd = from?.costUsd ?? 0;
   let spentUsd = alreadyUsd;
   let spentMs = 0;
   let attempt = 1;
   let accessRounds = 0;
+  let goesOn = false;
   let isLast = false;
   const count = (ms) => {
     data.activeMs += ms;
@@ -138,6 +139,12 @@ export async function stageSession(
       if (choice !== "g") return { stopped: "The cost or time cap of the run is reached.", asked: true };
       data.extended = (data.extended ?? 0) + 1;
       await record.save();
+    }
+    if (goesOn) {
+      // What the operator just gave is for this stage first.
+      goesOn = false;
+      alreadyUsd = spentUsd;
+      spentMs = 0;
     }
     const budgetUsd = Math.min(isLast ? spentUsd + LAST_WORD.usd : limits.budgetUsd + alreadyUsd,
       left().usd + spentUsd);
@@ -166,6 +173,13 @@ export async function stageSession(
       isLast = true;
       resume = session.id;
       prompt = field ? `${LAST_WORD.prompt} Answer in \`${field}\`.` : LAST_WORD.prompt;
+      continue;
+    }
+    // The cap of the run cut it, not its own: the operator is asked, and it goes on where it was.
+    if (session.id && /cap$/.test(session.status) && (left().usd <= 0 || left().minutes <= 0)) {
+      goesOn = true;
+      resume = session.id;
+      prompt = "You were stopped for a while. Go on where you were, then answer as you were asked.";
       continue;
     }
     if (session.status !== "done") {
