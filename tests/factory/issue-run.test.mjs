@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { problemWithProposed } from "../../factory/lib/discuss.mjs";
 import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
 import { sendBack } from "../../factory/lib/review.mjs";
 import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
@@ -2297,6 +2298,25 @@ test("an issue that is not created stays proposed, and one that JIRA cannot take
   assert.ok(seen.said.includes("The issue was not created. JIRA answered 400."));
   assert.equal(seen.created.length, 0);
   assert.equal(saved().talk.issues.length, 1);
+});
+
+test("an issue goes to the project of its code, with the versions of that project", async () => {
+  const elsewhere = { ...PROPOSED, project: "XRENDERING", affects: ["1.0"] };
+  const fields = { affects: elsewhere.affects, components: [] };
+  const read = async (project) => {
+    if (project === "NONE") throw new Error("404");
+    return { versions: project === "XRENDERING" ? ["1.0"] : ["2.0"], components: [] };
+  };
+  const own = { versions: ["2.0"], components: [] };
+  const problem = (issue) => problemWithProposed([issue], { key: KEY, own, read });
+  assert.equal(await problem(elsewhere), undefined);
+  assert.match(await problem({ ...PROPOSED, ...fields, project: "" }), /no such released version/);
+  assert.match(await problem({ ...elsewhere, project: "NONE" }), /The project NONE of .* cannot be read/);
+  const { seen, go } = accepted({ talks: [{ reply: "Here", toApply: [], issues: [elsewhere] }],
+    reviews: ["d", "Prepare it", "i", "p", "a"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.created[0][0], "XRENDERING");
+  assert.equal(seen.searched[0], "XRENDERING");
 });
 
 test("what was agreed is not lost when the operator approves", async () => {

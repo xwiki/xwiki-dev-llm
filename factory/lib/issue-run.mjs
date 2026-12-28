@@ -20,7 +20,7 @@ import { knownImages } from "./images.mjs";
 import { easiestIssues } from "./intake.mjs";
 import { alreadyReported } from "./known-issues.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
-import { FIX_SESSION, createProposed, discussPrompt } from "./discuss.mjs";
+import { FIX_SESSION, createProposed, discussPrompt, problemWithProposed } from "./discuss.mjs";
 import { expectedOf, problemWithExpected } from "./expected.mjs";
 import { NEEDS_NEW_CODE, NOTHING_TO_REPRODUCE, isFeature } from "./feature.mjs";
 import { correctPrompt, fixDetails, fixPrompt } from "./fix.mjs";
@@ -85,7 +85,7 @@ import {
 import { oneLine } from "./terminal.mjs";
 import {
   CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
-  fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithNewIssues, problemWithResolving,
+  fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithResolving,
 } from "./issue-fields.mjs";
 import { earlierFiles, folderOf, keepFiles, sendFiles, takeFiles } from "./made.mjs";
 import {
@@ -794,8 +794,8 @@ async function discuss({ term, record, config }, { message, comments, edits, by 
         term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: FIX_SESSION, field: "talk",
         tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: Boolean(from?.wrote) }, outside),
         quiet: true,
-        check: ({ issues }) => {
-          const problem = project && problemWithNewIssues(issues, project);
+        check: async ({ issues }) => {
+          const problem = await problemWithProposed(issues, { key: data.key, own: project, read: outside.readProject });
           return problem && { problem: `${problem} Give your whole answer again, in \`talk\`.` };
         },
       }, outside), outside);

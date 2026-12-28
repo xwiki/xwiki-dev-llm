@@ -711,7 +711,8 @@ await loadTrackers();
       ...proposed.length > 0 ? [el("p", "Claude proposes, and “Do what Claude proposes” below asks for it:"),
         list(proposed)] : [],
       ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
-        ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
+        ...issues.map(({ project, type, title, description }) =>
+          more(`${project ? `${project}, ` : ""}${type}: ${title}`, description))] : [],
       ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {
         const node = el("a", key);
         toIssue(node, key);
