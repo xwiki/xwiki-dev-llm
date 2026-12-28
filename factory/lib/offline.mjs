@@ -36,6 +36,25 @@ const LIST_VERSIONS = `
     echo "</versions></versioning></metadata>"
   } > maven-metadata-local.xml`;
 
+/**
+ * Downloads what a functional test misses: artifacts as `group:artifact:version:type[:classifier]`, and ranges of
+ * versions as `group:artifact:range`. What is there is then found offline, whatever the repository it came from.
+ */
+const GET = `
+  get() {${DOWNLOAD}
+  }
+  list() (${LIST_VERSIONS}
+  )
+  artifacts=()
+  for wanted in "$@"; do
+    case "$wanted" in
+      *:[[\\(]*) IFS=: read -r group artifact range <<< "$wanted"; list "$group" "$artifact" "$range" ;;
+      *) artifacts+=("$wanted") ;;
+    esac
+  done
+  if [ "\${#artifacts[@]}" -gt 0 ]; then get "\${artifacts[@]}"; fi
+  ${FORGET_ORIGINS}`;
+
 /** An artifact as Maven writes it in its messages, written as `dependency:get` wants it. */
 function toGet(name) {
   const [group, artifact, type, ...rest] = name.split(":");
@@ -80,7 +99,16 @@ const earlier = {
     await rename(own, file);
   },
 };
-const isRange = (name) => /:[[(]/.test(name);
+
+/**
+ * Has the session of the sandbox `name` run functional tests: it gets what earlier ones missed, and `~/get.sh` to
+ * download what its own test misses, as stages/browser.md says.
+ */
+export async function giveDownloads(name, { kept = earlier } = {}, runner) {
+  const { code, stderr } = await execIn(name, 'printf "%s\\n" "$1" > "$HOME/get.sh"\nshift\nbash "$HOME/get.sh" "$@"',
+    { args: [GET, ...await kept.read()], timeout: 1_800_000 }, runner);
+  if (code !== 0) throw new Error(`What functional tests need could not be downloaded: ${stderr.trim()}`);
+}
 
 /**
  * Has `build` run a functional test in the sandbox `name`, again as long as it shows something more that it needs,
@@ -116,9 +144,7 @@ export async function withDownloads({ name, build, say, also = async () => false
     say(`Downloading what XWiki did not find: ${found.slice(0, 5).join(", ")}${
       found.length > 5 ? ` and ${found.length - 5} more` : ""}${
       others.length > 0 ? `, with ${others.length} that earlier tests missed` : ""}…`);
-    for (const library of all.filter(isRange)) await inside(LIST_VERSIONS, library.split(":"));
-    const artifacts = all.filter((one) => !isRange(one));
-    if (artifacts.length > 0) await inside(DOWNLOAD, artifacts);
+    await inside(GET, all);
     await kept.add(found);
     tried.push(...all);
   }

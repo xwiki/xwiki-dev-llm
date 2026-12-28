@@ -247,7 +247,7 @@ test("a red functional test is tried twice, and the second result is told apart"
   code = 1;
   const away = await play(stopped, stopped);
   assert.deepEqual([away.problem, away.builds.length], [undefined, 3]);
-  assert.deepEqual(away.downloads, ["f g [1,2)", "a.b:c:1.0:jar d:e:2:jar:tests"]);
+  assert.deepEqual(away.downloads, ["f:g:[1,2) a.b:c:1.0:jar d:e:2:jar:tests"]);
   assert.match(away.checks[1], /could not run here: it needs f:g:\[1,2\) and 2 more, which could not/);
   code = 0;
   // Nor does a Docker that the test is too old for.

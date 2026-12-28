@@ -292,6 +292,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     editor: () => editor,
     openEditor: async (command, folder) => seen.opened.push(`${command} ${folder}`),
     knownImages: async () => ["ryuk:2", "firefox"],
+    giveDownloads: async () => {},
     sendImages: async (name, images) => {
       assert.deepEqual(images, ["firefox", "ryuk:2"]);
       seen.images += 1;
