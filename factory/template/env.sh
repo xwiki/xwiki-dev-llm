@@ -1,6 +1,6 @@
 # Read before every command of a stage: puts Java, Maven and Node on the PATH.
-# java.sh writes which Java the project needs. Until then, any will do.
-export JAVA_HOME="$HOME/tools/java-$(cat "$HOME/java-version" 2>/dev/null || echo 11)"
+# java.sh writes which Java the project needs. Until then, any will do. What needs another one sets FACTORY_JAVA.
+export JAVA_HOME="$HOME/tools/java-${FACTORY_JAVA:-$(cat "$HOME/java-version" 2>/dev/null || echo 11)}"
 export PATH="$JAVA_HOME/bin:$HOME/tools/maven/bin:$HOME/tools/node/bin:$PATH"
 
 # The tests that fail in a sandbox without any change: they would say nothing of a fix.

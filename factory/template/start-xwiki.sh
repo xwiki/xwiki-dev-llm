@@ -3,6 +3,13 @@
 #   start-xwiki.sh <version> [port]   returns once it answers; it runs until the sandbox goes
 #   start-xwiki.sh get <version> <folder>   only downloads it
 set -eu
+# The Java of this XWiki, which the project may not use. An old one can refuse Java 11, as 11.8.1 does: no Java 8 here.
+[ "$1" = get ] && asked="$2" || asked="$1"
+case "${asked%%.*}" in
+  [0-9]|1[0-5]) FACTORY_JAVA=11 ;;
+  16|17) FACTORY_JAVA=17 ;;
+  *) FACTORY_JAVA=21 ;;
+esac
 . "$HOME/env.sh"
 FLAVOR=xwiki-platform-distribution-flavor-jetty-hsqldb
 NEXUS=https://nexus.xwiki.org/nexus/content/groups/public
