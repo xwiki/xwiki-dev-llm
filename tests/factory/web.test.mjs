@@ -208,6 +208,21 @@ describe("the pages in a browser", { skip }, () => {
       ["1 situation tried in XWiki: something is wrong because of the fix", "Because of the fix: No menu"]);
   });
 
+  test("what the author of the fix answered about what looks wrong comes before how to see it", async (t) => {
+    const { term, record, there, texts } = await open(t);
+    record.data.pictured = { rounds: 1, told: [],
+      replies: [{ comment: "The `menu` is lost.", reply: "It was before." }] };
+    Object.assign(record.data.stages, { show: { result: { of: "1", answer: { outcome: "nothing", views: [] } } },
+      try: { result: { of: "1", answer: { checks: [{ what: "a", result: "right" }], notTried: [], wrong: [
+        { cause: "fix", title: "The menu is lost", what: "No menu.", steps: "Open it.", picture: "" }] } } } });
+    await record.save();
+    term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
+    await there(".chips");
+    assert.ok((await texts(".chips > details > p")).includes(
+      "The author of the fix was asked, and answers: It was before."));
+    assert.deepEqual(await texts(".chips > details > details > summary"), ["What was seen, and how to see it"]);
+  });
+
   test("what else uses the change says what was not checked, and what it breaks", async (t) => {
     const name = "AllIT$NestedCommentIT";
     const use = (who, how, select = "") => ({ who, how, why: "", test: { module: select && "m", select } });

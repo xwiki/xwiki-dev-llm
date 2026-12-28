@@ -117,10 +117,13 @@ await loadTrackers();
     else if (bad.length > 0) result = isOld ? "nothing wrong because of the fix" : `${bad.length} wrong`;
     const mark = caused || (bad.length > 0 && !isOld) ? "" : "✓ ";
     const because = (wanted, says) => test.wrong.filter(({ cause }) => cause === wanted)
-      .map(({ title, what, steps, picture: file }) => {
-        const node = el("details", [el("summary", `${says}: ${title}`), el("p", what), el("p", "To see it:"),
+      .map(({ title, what, steps, picture: file, reply }) => {
+        const seenThere = [el("p", what), el("p", "To see it:"),
           ...steps.split("\n").filter((line) => line.trim()).map((line) => el("p", line)),
-          file && el("div", [shot(file, title, "what was seen")], "shots")]);
+          file && el("div", [shot(file, title, "what was seen")], "shots")];
+        const node = el("details", [el("summary", `${says}: ${title}`), ...reply
+          ? [el("p", `The author of the ${thing()} was asked, and answers: ${reply}`),
+            el("details", [el("summary", "What was seen, and how to see it"), ...seenThere])] : seenThere]);
         node.open = wanted === "fix";
         return node;
       });
