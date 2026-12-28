@@ -872,19 +872,22 @@ await loadTrackers();
       const { title, tone } = warningAs(state.look);
       const withPictures = seen();
       const toRead = guide();
+      // The factory has asked Claude to check what nobody did: the operator decides after that.
+      const checking = answering("decision") && talkOf("decision").said.at(-1).check;
       // The pictures say it, so one line is enough for the rest.
       const asSeen = state.shown?.views?.length > 0 && state.expected.length > 0
         && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
       return answer && [
-        heard(), el("h2", once ? `Merge this ${thing()} once its checks pass?`
-          : `Is this ${thing()} right?`),
+        heard(), el("h2", checking ? "Not for you yet: Claude checks what nobody checked"
+          : once ? `Merge this ${thing()} once its checks pass?` : `Is this ${thing()} right?`),
         el("p", answer.effect, "lead"), !asSeen && expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)], ...cases(),
         answer.watchOut.length > 0 && el("div", [el("b", title), list(answer.watchOut)], tone),
-        answer.notChecked.length > 0 && el("div", [el("b", "Nobody checked"), list(answer.notChecked),
-          state.looked ? el("p", "Claude looked at this since: see its answer in the discussion.")
+        answer.notChecked.length > 0 && el("div", [
+          el("b", checking ? "Claude checks this now" : "Nobody checked"), list(answer.notChecked),
+          state.looked && !checking ? el("p", "Claude looked at this since: see its answer in the discussion.")
             : el("div", [], "actions unchecked")], "known"),
         ...evidence(checked, asSeen),
         answer.ifWrong && el("p", [el("b", "If it turns out wrong: "), ...inCode([[answer.ifWrong]])]), ...sites(),

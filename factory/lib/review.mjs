@@ -338,7 +338,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
       message ??= await term.line("\nWhat do you want to ask or suggest? ", { cancel: true });
       const { edits } = await outside.readEdits(folder, fix);
       const answered = message && await discuss({ message, comments: review.comments, edits: edits.toString(),
-        by: asks[choice] ? "factory" : "operator" });
+        by: asks[choice] ? "factory" : "operator", check: choice === "n" });
       // The button stays for what Claude had no time for.
       if (asks[choice] && answered === "answered") {
         if (choice === "n") data.talk.unchecked = data.stages.sum.result.of;
