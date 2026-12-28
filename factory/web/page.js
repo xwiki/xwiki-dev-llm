@@ -664,7 +664,7 @@ await loadTrackers();
 
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
-    const { said = [], toApply = [], issues = [], created = [], unanswered } = talkOf(step);
+    const { said = [], toApply = [], proposed = [], issues = [], created = [], unanswered } = talkOf(step);
     const [title, hint] = TALKS[step];
     const open = Boolean(state.question?.write) && state.question.view === step;
     if (!open && said.length === 0) return [];
@@ -689,6 +689,8 @@ await loadTrackers();
       answering(step) && el("p", "Claude is answering. It takes a minute or two, or up to 20 when it tries something "
         + "in an XWiki…"),
       ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
+      ...proposed.length > 0 ? [el("p", "Claude proposes, and “Do what Claude proposes” below asks for it:"),
+        list(proposed)] : [],
       ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
         ...issues.map(({ type, title, description }) => more(`${type}: ${title}`, description))] : [],
       ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {

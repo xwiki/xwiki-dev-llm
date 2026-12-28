@@ -292,7 +292,7 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
     if (added === undefined || (!any && !added)) return false;
     const more = [...agreed.map((one) => `- ${one}`), added].filter(Boolean).join("\n");
     const sent = { comments: review.comments, edits: edits.toString(), more };
-    if (data.talk) data.talk.toApply = [];
+    if (data.talk) Object.assign(data.talk, { toApply: [], proposed: [] });
     review.asked = [...review.asked ?? [], sent];
     review.operatorPatch = `review-${review.round}.patch`;
     review.comments = "";
@@ -307,10 +307,12 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
   const { show, try: tried } = data.stages;
   for (;;) {
     let message;
+    const proposed = data.talk?.proposed ?? [];
     const choice = await term.ask(`${data.key}: review the fix`,
       { ...texts ? { m: "merge it once its checks pass" } : {}, v: "see the full code and comment",
         e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve", s: "send back",
-        d: "discuss", ...data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
+        d: "discuss", ...proposed.length > 0 ? { y: "do what Claude proposes" }
+          : data.talk?.toApply.length > 0 ? { y: "apply what we agreed" } : {},
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
@@ -331,7 +333,12 @@ export async function reviewFix({ term, record, texts, discuss, create }, outsid
       await record.save();
       return "again";
     } else if (choice === "y") {
-      if (await send(await wishes(), { asking: false })) return "sent";
+      if (proposed.length > 0) {
+        term.say("\nWhat Claude proposes:");
+        for (const one of proposed) term.item(one);
+      }
+      const { agreed, ...more } = await wishes();
+      if (await send({ ...more, agreed: [...agreed, ...proposed], any: true }, { asking: false })) return "sent";
     } else if (choice === "s") {
       const wanted = await wishes();
       // The page already shows the comments, and says that they are sent.

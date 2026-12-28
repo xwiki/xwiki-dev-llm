@@ -812,6 +812,7 @@ async function discuss({ term, record, config }, { message, comments, edits }, o
   }
   talk.said.push({ by: "claude", text: result.answer.reply, round, ...made });
   talk.toApply = result.answer.toApply;
+  talk.proposed = result.answer.proposed;
   talk.issues = result.answer.issues;
   delete talk.edited;
   for (const one of talk.created ?? []) one.told = true;
