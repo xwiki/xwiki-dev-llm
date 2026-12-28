@@ -80,10 +80,12 @@ export async function sayInWork(root, { id, words, texts = [], entry }, now) {
 /** What is wrong with the texts of an answer about `entries`; undefined when each can be posted where it says. */
 export function problemWithTexts({ reply, texts }, entries) {
   if (!reply.trim()) return "`reply` is empty: it is what the operator reads.";
+  const secret = entries.some((entry) => entry.private);
   for (const { on, to, path, line, text } of texts) {
     const entry = entries.find(({ id }) => id === on);
     const where = `\`on\`: "${oneLine(on)}"`;
     if (!entry) return `Nothing here has this id: ${where}.`;
+    if (secret && !entry.private) return `Anyone can read it, and you read something private: ${where}.`;
     if (!text.trim()) return `A text is empty: ${where}.`;
     if (path && entry.kind !== "pull request") return `Only a pull request has lines: ${where}.`;
     if (path && to) return `A text has a \`to\` or a \`path\`, not both: ${where}.`;
@@ -116,18 +118,20 @@ const asRead = ({ lines, ...entry }) => ({ ...entry, ...lines && {
     return [path, ranges.map((range) => range.join("-"))];
   })) } });
 
-async function promptOf({ title, steps, rounds }, { entries, changed, resumed, me, texts }) {
+async function promptOf({ title, steps, rounds }, { entries, changed, resumed, me, from, texts }) {
   const now = entries.map(asRead);
+  const code = from && "The code in the current directory is that of the private pull request. "
+    + `\`git diff ${from} HEAD\` shows its change.\n`;
   const said = `\nWhat the operator says, in their own words:\n\n${rounds.at(-1).said}`;
   if (resumed) {
-    return [changed && `It is no longer as you read it. This is how it is now:\n\n${asData(now)}`,
+    return [code, changed && `It is no longer as you read it. This is how it is now:\n\n${asData(now)}`,
       texts.length > 0 && `They posted these texts, or changed them, and this is how they are now:\n\n${
         asData(texts)}`, said].filter(Boolean).join("\n");
   }
   const before = rounds.slice(0, -1).map((round) => ({ operator: round.said, you: round.answer?.reply }));
   return [await stageRules("work"), "\n", asData({ operator: me, title,
     todo: steps.map(({ id, what, notes }) => ({ id, what, notes })), entries: now,
-    ...before.length > 0 && { before, texts } }), said].join("");
+    ...before.length > 0 && { before, texts } }), "\n", code, said].filter(Boolean).join("");
 }
 
 /** The repository whose code goes with the `entries`; that of the factory when none does, as a sandbox needs one. */
@@ -153,14 +157,24 @@ export const goOnWithWork = ({ root, config, id }, outside) => withWork(root, id
     const entries = await Promise.all(steps.map((step) => outside.readEntry(step.id)));
     const now = JSON.stringify(entries);
     const changed = now !== await readFile(path("entries.json"), "utf8").catch(() => undefined);
-    const url = await outside.checkout(await repositoryOf(steps, { root, config }, outside), checkout);
+    const secret = entries.find((entry) => entry.private);
+    // It stays so: its session goes on with what it read.
+    if (secret) work.private = true;
+    if (work.private && !secret) throw new Error("It is no longer private: end this conversation, then start again.");
+    const { url, from } = secret
+      ? await outside.checkoutPrivate({ ...outside.partsOf(secret.id), base: secret.base }, checkout)
+      : { url: await outside.checkout(await repositoryOf(steps, { root, config }, outside), checkout) };
     const me = await outside.operator();
-    const { answer } = await goOn(work, { path, file: `round-${rounds.length}`, checkout, url, hide: [], tools: TOOLS,
+    const { answer } = await goOn(work, { path, file: `round-${rounds.length}`, checkout, url, hide: [],
+      // Anthropic's servers do the searches, and would send the words of a search out.
+      web: !secret, tools: secret ? TOOLS.filter((tool) => tool !== "WebSearch") : TOOLS,
       name: `factory-work-${nameOf(id).toLowerCase().replace(/[^a-z\d]+/g, "-").slice(0, 40).replace(/-$/, "")}`,
       schema: WORK_ANSWER, limits: config.work,
-      promptOf: (resumed) => promptOf(work, { entries, changed, resumed, me, texts: theirsOf(work) }),
+      promptOf: (resumed) => promptOf(work, { entries, changed, resumed, me, from, texts: theirsOf(work) }),
       problemWith: (found) => problemWithTexts(found, entries) }, outside);
     await writeFile(path("entries.json"), now);
+    // Those who read a private pull request know of the vulnerability.
+    if (secret) for (const text of answer.texts) text.security = false;
     Object.assign(rounds.at(-1), { answer });
   } catch (error) {
     work.stopped = oneLine(error.message);

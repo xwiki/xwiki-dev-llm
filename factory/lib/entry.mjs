@@ -1,7 +1,7 @@
-// What an entry of "Waiting for you" says now, as anyone can read it, and what the operator answers there: a pull
-// request, an issue, a topic of the forum. Its sessions can read the web: nothing private may be near them.
+// What an entry of "Waiting for you" says now, and what the operator answers there: a pull request, an issue, a topic
+// of the forum. One that not everyone can read is `private`: no session that reads the web may get it.
 import { postReply, readTopic } from "./forum.mjs";
-import { gh, readPullRequest, sendReply } from "./pull-request.mjs";
+import { gh, readChecks, readComments, readPullRequest, sendReply } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { issueUrl, trackers } from "./trackers.mjs";
 import { CREDIT } from "./writing.mjs";
@@ -38,21 +38,50 @@ export function linesOf(diff) {
   return files;
 }
 
+const CONVERSATION = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+  pullRequest(number: $number) { comments(last: 100) { nodes { id: databaseId user: author { login } body
+    html_url: url } } } } }`;
+
+/**
+ * What readPullRequest() says that matters here, for a private repository. In the private fork of a security advisory,
+ * GitHub answers "not found" for the conversation and the checks: the first is read in another way.
+ */
+async function readPrivate({ repository, number }, about, runner) {
+  const [owner, name] = repository.split("/");
+  const all = async (path) => (await gh([`repos/${repository}/pulls/${number}/${path}?per_page=100`, "--paginate",
+    "--slurp"], {}, runner)).flat();
+  const check = (path) => gh([`repos/${repository}/commits/${about.head.sha}/${path}?per_page=100`], {}, runner)
+    .catch(() => ({}));
+  const [inline, reviews, said, status, runs] = await Promise.all([all("comments"), all("reviews"),
+    gh(["graphql", "-f", `query=${CONVERSATION}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F",
+      `number=${number}`], {}, runner), check("status"), check("check-runs")]);
+  return { state: about.merged_at ? "merged" : about.state, head: about.head.sha, conflict: about.mergeable === false,
+    base: about.base.ref, checks: readChecks(status, runs),
+    requested: (about.requested_reviewers ?? []).map(({ login }) => login),
+    reviews: reviews.map(({ user, state, submitted_at: at }) => ({ author: user?.login, state, at })),
+    comments: readComments({ comments: said.data.repository.pullRequest.comments.nodes, inline, reviews })
+      .map(({ answered, ...comment }) => comment) };
+}
+
 async function readPull({ repository, number }, runner) {
-  const [about, now, diff] = await Promise.all([gh([`repos/${repository}/pulls/${number}`], {}, runner),
-    readPullRequest({ repository, number }, runner),
+  const [about, home, diff] = await Promise.all([gh([`repos/${repository}/pulls/${number}`], {}, runner),
+    gh([`repos/${repository}`], {}, runner),
     runner("gh", ["api", "-H", "Accept: application/vnd.github.diff", `repos/${repository}/pulls/${number}`], {})]);
   const { title, body, user, draft, base, html_url: url } = about;
-  if (base.repo.private) throw new Error(`${repository} is private: the factory only works on what anyone can read.`);
+  // What the pull request says of it is wrong for the private fork of an advisory: "public".
+  const secret = home.private !== false;
+  const now = await (secret ? readPrivate({ repository, number }, about, runner)
+    : readPullRequest({ repository, number }, runner));
   const checks = now.checks.map(({ name, state, detail }) => ({ name, state, ...state === "red" && { detail } }));
-  return { url, title, author: user?.login, body: body ?? "", draft, state: now.state, base: now.base, head: now.head,
-    conflict: now.conflict, requested: now.requested, reviews: now.reviews, checks,
+  return { ...secret && { private: true }, url, title, author: user?.login, body: body ?? "", draft,
+    state: now.state, base: now.base, head: now.head, conflict: now.conflict, requested: now.requested,
+    reviews: now.reviews, checks,
     comments: now.comments.map(({ code, answers, outsider, ...comment }) => comment),
     // GitHub refuses the diff of a very large one: its review then has no comment on a line.
     lines: diff.code === 0 ? linesOf(diff.stdout.toString()) : {} };
 }
 
-/** What the step `id` says now. It fails for what only some can read. */
+/** What the step `id` says now. It fails for an issue or a topic that only some can read. */
 export async function readEntry(id, { runner = run, topic = readTopic, issue = trackers.readIssue } = {}) {
   const { repository, number, key, topic: of } = partsOf(id);
   if (repository) return { id, kind: "pull request", ...await readPull({ repository, number }, runner) };
@@ -79,7 +108,9 @@ export async function postReview(entry, texts, runner = run) {
     { input: JSON.stringify(body) }, runner).catch((error) => {
     throw refused(error);
   });
-  const { html_url: url } = comments.length === 0 ? await post(`issues/${number}/comments`, { body: signed(general) })
+  // In the private fork of a security advisory, GitHub only takes reviews.
+  const { html_url: url } = comments.length === 0 && !entry.private
+    ? await post(`issues/${number}/comments`, { body: signed(general) })
     : await post(`pulls/${number}/reviews`, { commit_id: entry.head, event: "COMMENT",
       body: signed(general), comments });
   return url;
@@ -96,6 +127,9 @@ export async function postText(entry, { to, text }, { runner = run, reply = post
     return entry.url;
   }
   const comment = entry.comments.find(({ id }) => id === to);
+  if (entry.private && comment.thread === undefined) {
+    return postReview(entry, [{ text: `> ${comment.body.trim().split("\n")[0]}\n\n${text.trim()}` }], runner);
+  }
   const id = await sendReply({ repository, number, comment, text, known: entry.comments.map((one) => one.id) }, runner)
     .catch((error) => {
       throw refused(error);

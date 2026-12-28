@@ -25,8 +25,6 @@ const WRITES = /^(?:answer|tell|post|ping)\b/i;
 const OPENS = { pr: "Open the pull request", issue: "Open the issue" };
 /** What the button that opens the work with Claude says, by how far it is. */
 const WORKS = { working: "Claude is at work", answered: "Claude answered", stopped: "Claude stopped" };
-// A fix that is still secret: its sessions can read the web.
-const SECRET = /-ghsa-/i;
 
 /** An entry of the daily close: its first step is what to do. */
 function fromUnit({ title, cls, waitingOnYou, theirs, age, steps }) {
@@ -90,7 +88,7 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
       .join(". ")]);
   /** What opens the work with Claude on an entry of the daily close. */
   const workOn = (id, steps, name) => {
-    if (!works || steps.length === 0 || steps.some((one) => SECRET.test(one.id))) return undefined;
+    if (!works || steps.length === 0) return undefined;
     const found = works.find((one) => steps.some((step) => step.id === one.id));
     const says = found ? WORKS[found.state] : "Ask Claude";
     const a = el("a", says, "button");

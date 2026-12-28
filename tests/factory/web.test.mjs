@@ -616,22 +616,28 @@ describe("the pages in a browser", { skip }, () => {
   const PULL = { id: "gh:x/y#1", kind: "pr", label: "y#1", url: "https://x/1", what: "review it", notes: [] };
   const waits = (...steps) => ({ title: `Waits ${steps[0].id}`, cls: "close", theirs: true, steps });
 
-  test("the work with Claude starts from what waits, except from a fix that is still secret", async (t) => {
+  test("the work with Claude starts from what waits, and says when it has no web", async (t) => {
     const units = [waits(PULL), waits({ ...PULL, id: "gh:x/y-ghsa-1#1" }), waits({ ...PULL, id: "forum:3" })];
-    const { there, texts, click, until } = await open(t, { at: "waiting",
+    const { there, texts, click, run, until } = await open(t, { at: "waiting",
       works: { list: async () => [{ id: "forum:3", title: "T", state: "answered" }, { id: "forum:9", title: "Gone" }],
-        read: async (id) => ({ id, entry: units[0] }) },
+        read: async (id) => ({ id, entry: units.find(({ steps }) => steps[0].id === id) }) },
       waiting: { read: async () => ({ aside: [], waiting: { at: STARTED, ranked: { routine: [], units } } }) } });
     await there("#waiting .card");
     const boxes = await texts("#waiting .card");
     const of = (id) => boxes.find((one) => one.includes(id));
     assert.match(of("Waits gh:x/y#1"), /Ask Claude/);
     assert.match(of("Waits forum:3"), /Claude answered/);
-    assert.doesNotMatch(of("ghsa"), /Claude/);
+    assert.match(of("ghsa"), /Ask Claude/);
     assert.equal((await texts("#gone > summary"))[0], "Your other work with Claude (1)");
     await click("#waiting .card a", "Ask Claude");
     await until(() => /Review it/.test(document.querySelector("#work")?.innerText));
     assert.equal((await texts("#back"))[0], "← Waiting for you");
+    const isPrivate = () => /This is private/.test(document.querySelector("#work").innerText);
+    assert.equal(await run(isPrivate), false);
+    await run(() => {
+      location.hash = `work/${encodeURIComponent("gh:x/y-ghsa-1#1")}`;
+    });
+    await until(isPrivate);
   });
 
   test("only the ticked comments are posted, with the words of the operator", async (t) => {
