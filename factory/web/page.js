@@ -299,7 +299,7 @@ await loadTrackers();
   };
 
   /** Where the reviewer says to look in the code, by the number that the list of the page gives. */
-  const places = () => (state.places ?? []).map((place, i) => ({ ...place, number: i + 1 }));
+  const places = () => (state?.places ?? []).map((place, i) => ({ ...place, number: i + 1 }));
   const placeId = (number) => `place-${number}`;
   function goTo(number) {
     const note = document.getElementById(placeId(number));
@@ -318,7 +318,7 @@ await loadTrackers();
   /** What the fix says of a new test that passes without it too; undefined for any other. */
   const guardOf = (path, name) => {
     const ofJava = `${path.split("/").at(-1).split(".")[0]}#${name}`;
-    return state.results.fix?.answer?.guards?.find(({ test }) => test === ofJava || test.endsWith(`.${ofJava}`)
+    return state?.results.fix?.answer?.guards?.find(({ test }) => test === ofJava || test.endsWith(`.${ofJava}`)
       || test === name || test.endsWith(` > ${name}`));
   };
 
@@ -392,7 +392,7 @@ await loadTrackers();
     const show = (patch) => {
       box.replaceChildren(...filesOf(patch, isTest).map(changedFile));
     };
-    const file = `${name}?run=${encodeURIComponent(state.key)}`;
+    const file = name.includes("?") ? name : `${name}?run=${encodeURIComponent(state.key)}`;
     // What was read before is there at once: the page keeps its place.
     if (patches[file]) show(patches[file]);
     else box.textContent = "Loading…";
@@ -1317,7 +1317,8 @@ await loadTrackers();
         await showWork();
         if (!done?.ok) $("lost").textContent = "The factory did not get it. Try again.";
       };
-      drawWork($("work"), data, { el, ask, begin, render: (text) => markdown(text).map(render) });
+      drawWork($("work"), data, { el, ask, begin, diff,
+        render: (text) => markdown(text).map(render) });
       if (data.thinking) reading = setTimeout(showWork, 5000);
     }, () => {
       $("lost").textContent = "It could not be read. Reload the page to try again.";

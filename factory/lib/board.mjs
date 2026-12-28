@@ -16,7 +16,9 @@ import {
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
-import { endWork, goOnWithWork, isClaudesTurn, postFromWork, readWorks, sayInWork } from "./work.mjs";
+import {
+  endWork, goOnWithWork, isClaudesTurn, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
+} from "./work.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
@@ -318,18 +320,22 @@ export async function openBoard(options = {}, outside = world) {
   // What Claude works on among what waits for the operator, and what is wrong with what was last asked, by its id.
   const working = new Set();
   const workProblems = new Map();
+  /** Where the checks of its change are, by what is worked on. */
+  const workSteps = new Map();
   const workOn = (id) => {
     if (working.has(id)) return;
     working.add(id);
     inTurn(async () => {
       let end;
       try {
-        const { stopped, title } = await goOnWithWork({ root, config, id }, outside);
+        const { stopped, title } = await goOnWithWork({ root, config, id,
+          say: (text) => workSteps.set(id, text) }, outside);
         end = `${title}: ${stopped ? "Claude stopped" : "Claude answered you"}. See Waiting for you.`;
       } catch (error) {
         workProblems.set(id, error.message);
       } finally {
         working.delete(id);
+        workSteps.delete(id);
       }
       if (end) await (options.tell ?? notify)(end);
     });
@@ -351,13 +357,16 @@ export async function openBoard(options = {}, outside = world) {
     }),
     again: inWork(async ({ id }) => workOn(id)),
     post: inWork((body) => postFromWork(root, body, outside)),
+    send: inWork((body) => sendFromWork(root, body, outside)),
+    patch: (id) => readOwn(root, id),
     end: inWork((body) => endWork(root, body)),
     list: async () => (await readWorks(root)).map((work) => ({ id: work.id, title: work.title,
       state: (working.has(work.id) && "working") || (isClaudesTurn(work) ? "stopped" : "answered") })),
     read: async (id) => {
       const found = (await readWorks(root)).find((one) => one.id === id);
       if (found) delete found.session;
-      return { id, entry: await entryOf(id), work: found, thinking: working.has(id), problem: workProblems.get(id) };
+      return { id, entry: await entryOf(id), work: found, thinking: working.has(id), doing: workSteps.get(id),
+        problem: workProblems.get(id) };
     } };
 
   if (care) await closeCare(root);

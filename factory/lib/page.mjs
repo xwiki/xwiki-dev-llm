@@ -50,7 +50,8 @@ const CARE = { "care-start": "start", "care-file": "file", "care-drop": "drop" }
 const SPECS = { "spec-start": "start", "spec-answer": "answer", "spec-again": "again", "spec-create": "create",
   "spec-close": "close" };
 /** And of the work with Claude on what waits for them. */
-const WORKS = { "work-say": "say", "work-again": "again", "work-post": "post", "work-end": "end" };
+const WORKS = { "work-say": "say", "work-again": "again", "work-post": "post", "work-send": "send",
+  "work-end": "end" };
 const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 /** The browser says it more often than that. */
@@ -548,6 +549,7 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
     if (name === "work" && works) {
       return reply("application/json", JSON.stringify(await works.read(searchParams.get("of") ?? "")));
     }
+    if (name === "work.patch" && works) return reply("text/plain", await works.patch(searchParams.get("of") ?? ""));
     if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
     if (name === "past" && past && runs.has(key)) {
       return reply("application/json", JSON.stringify(await past(key, runs.get(key).over())));

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { NEW_ISSUE, NO_PROJECT, problemWithNewIssues } from "./issue-fields.mjs";
 import { CHECK_ANSWER, askSession, problemWithChecks } from "./learn.mjs";
 import { isLarge } from "./modules.mjs";
-import { takeTurn } from "./queue.mjs";
+import { inTurn } from "./queue.mjs";
 import { checkKey, withLock } from "./record.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
@@ -102,19 +102,6 @@ function problemWithCare({ looked, findings }, { project, kind, pictures }) {
 
 const hasPom = (folder) => access(join(folder, "pom.xml")).then(() => true, () => false);
 
-/** Waits for the machine: an issue that is under way comes first. */
-async function inTurn(root, action) {
-  const { result } = await takeTurn(action, { root, stage: "care", wait: async (ready) => {
-    let timer;
-    await Promise.race([ready, new Promise((resolve) => {
-      timer = setTimeout(resolve, 10_000);
-    })].filter(Boolean));
-    clearTimeout(timer);
-    return false;
-  } });
-  return result;
-}
-
 /**
  * Looks for problems of `kind` in the repository that `where` names, as findTarget() reads it, or in the part of it
  * that `only` says, and keeps the result in `care`. Resolves to it. Only one is under way on a machine:
@@ -156,10 +143,10 @@ export async function careRun({ root, config, where, only, kind }, outside) {
         await stageRules(`care-${kind}`, { alone: true })].join("");
       // What Maven does not build needs nothing more than the common one.
       if (key || await hasPom(checkout)) {
-        await inTurn(root, () => outside.readyTemplate(repository, { say: () => {} }));
+        await inTurn(root, "care", () => outside.readyTemplate(repository, { say: () => {} }));
       }
-      const { answer } = await inTurn(root, async () => askSession({ ...context, limits: limits.read, file: "read",
-        schema: careAnswer(limits.most),
+      const { answer } = await inTurn(root, "care", async () => askSession({ ...context, limits: limits.read,
+        file: "read", schema: careAnswer(limits.most),
         prompt: `${await rules("care")}\n${asData({ repository, project: key ? { key, ...project } : undefined,
           only: part || undefined, most: limits.most,
           openIssues: titles, openIssuesPartial: partial || undefined, notLookedLastTime: last?.notLooked ?? [],
@@ -177,8 +164,9 @@ export async function careRun({ root, config, where, only, kind }, outside) {
         // They cost most of the search: they stay when the second session fails.
         care.findings = numbered.map((one) => ({ ...one, check: { verdict: "unchecked", why: "", better: "" } }));
         await save(root, name, care);
-        const { answer: { checks } } = await inTurn(root, async () => askSession({ ...context, limits: limits.check,
-          file: "check", schema: CARE_CHECK, prompt: `${await rules("care-check")}\n${asData(numbered)}`,
+        const { answer: { checks } } = await inTurn(root, "care", async () => askSession({ ...context,
+          limits: limits.check, file: "check", schema: CARE_CHECK,
+          prompt: `${await rules("care-check")}\n${asData(numbered)}`,
           problemWith: (found) => problemWithChecks(found, numbered.length) }, outside));
         care.findings = numbered.map((one) => withCheck(one, checks.find(({ number }) => number === one.number)));
         for (const finding of !key ? [] : care.findings.filter(({ check }) => check.verdict !== "refuted")) {

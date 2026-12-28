@@ -21,6 +21,7 @@ import { browsersIn, knownImages } from "./images.mjs";
 import { easiestIssues } from "./intake.mjs";
 import { alreadyReported } from "./known-issues.mjs";
 import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
+import { openBase, ownChange } from "./finish.mjs";
 import { canPost, offerProposal, postProposal } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt, problemWithProposed } from "./discuss.mjs";
 import { expectedOf, problemWithExpected } from "./expected.mjs";
@@ -252,7 +253,8 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
   now: Date.now, root: factoryRoot(), freeGigabytes, readConfig, allowAlways, ...trackers, openPullRequests, prepare,
-  checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate),
+  checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),
+  ownChange: inClone(ownChange),
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,

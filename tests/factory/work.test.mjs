@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { linesOf, partsOf, postReview, postText, readEntry } from "../../factory/lib/entry.mjs";
 import { postReply, readTopic } from "../../factory/lib/forum.mjs";
 import {
-  endWork, goOnWithWork, isClaudesTurn, postFromWork, problemWithTexts, readWorks, sayInWork,
+  endWork, goOnWithWork, isClaudesTurn, postFromWork, problemWithTexts, readOwn, readWorks, sayInWork, sendFromWork,
 } from "../../factory/lib/work.mjs";
 import { publicOf } from "../../factory/lib/issue-run.mjs";
 import { startsOf } from "../../factory/web/work.js";
@@ -22,7 +22,8 @@ const pull = (more = {}) => ({ id: PULL, kind: "pull request", url: "https://x/3
   lines: { "A.java": [1, 2, 3, 9] }, comments: [{ id: "inline-4", thread: 4, body: "Why?" }], ...more });
 const topic = (more = {}) => ({ id: TOPIC, kind: "topic", url: "https://f/12", posts: [{ number: 2 }], ...more });
 const text = (more = {}) => ({ on: PULL, to: "", path: "", line: 0, about: "", text: "T", security: false, ...more });
-const answer = (texts = [], more = {}) => ({ reply: "R", texts, next: [], ...more });
+const NO_CODE = { commit: "", functionalTests: [], guards: [] };
+const answer = (texts = [], more = {}) => ({ reply: "R", texts, next: [], code: NO_CODE, ...more });
 
 let root;
 beforeEach(() => {
@@ -213,6 +214,115 @@ test("a comment goes on a line that GitHub shows, even when the code looks like 
   assert.deepEqual(linesOf(diff), { "A.java": [1, 2, 3, 10] });
 });
 
+const CODE = { commit: "X-1: T", functionalTests: [], guards: [] };
+/** Adds what a change of the code needs: each take of the files gives the next of `patches`. */
+function withCode(outside, patches, { gone = [], verdict = async () => ({ checks: ["Built"] }) } = {}) {
+  const { seen } = outside;
+  const changesOf = (patch) => patch.length === 0 ? [] : [{ status: "M", path: "src/A.java", id: "1",
+    added: patch.toString().split("\n"), removed: [] }];
+  Object.assign(seen, { kept: [], onto: [], verified: [], commits: [], pushed: [] });
+  return Object.assign(outside, {
+    openBase: async ({ base, onto }) => {
+      seen.onto.push(onto ?? base);
+      return onto ?? "b0";
+    },
+    sendPatch: async (name, patch) => {
+      // The sandboxes of the checks get it too.
+      if (!name.endsWith("-check")) seen.kept.push(patch.toString());
+    },
+    takePatch: async (name, onto) => {
+      assert.equal(onto, "b0");
+      const patch = Buffer.from(patches.shift());
+      return { patch, changes: changesOf(patch) };
+    },
+    ownChange: async ({ patch }) => ({ own: Buffer.from(patch.toString().replace("theirs", "")), from: "m0", gone }),
+    readChanges: async (_, from, own) => changesOf(own),
+    problemWithNames: async () => undefined, freeGigabytes: async () => 50, readyTemplate: async () => {},
+    dependentsOf: async () => undefined,
+    verify: async () => {
+      seen.verified.push(1);
+      return { log: "", ...await verdict(seen.verified.length) };
+    },
+    makeCommit: async ({ fix, message, parent }) => {
+      seen.commits.push([fix.toString(), message, parent]);
+      return "c1";
+    },
+    pushCommit: async ({ branch, commit, previous, remote }) => seen.pushed.push([branch, commit, previous, remote]),
+  });
+}
+const toPush = (more) => pull({ state: "open", base: "stable", branch: "fix", from: "x/y", canPush: true, ...more });
+const send = (outside) => sendFromWork(root, { id: PULL }, outside);
+
+test("Claude finishes the code of a pull request, which goes out once, when the operator says so", async () => {
+  const entries = [toPush({ from: "ann/y" }), topic()];
+  const outside = withCode(world([answer([], { code: CODE }), answer([], { code: CODE }), answer(), answer()],
+    { entries }), ["theirs", "theirs mine"], { gone: ["B.java"] });
+  await say("Finish it");
+  await goOn(outside);
+  const { seen } = outside;
+  // It had left the files as the pull request has them.
+  assert.match(seen.asked[1].prompt, /leave `code\.commit` empty/);
+  assert.deepEqual([seen.onto, seen.verified.length, await readOwn(root, PULL)], [["stable"], 1, " mine"]);
+  const [work] = await readWorks(root);
+  assert.deepEqual(work.code.checks, ["To look at: the pull request no longer changes B.java.", "Built"]);
+  assert.equal(seen.pushed.length, 0);
+  // A question keeps the change, and the session finds it in its files.
+  await say("Why?");
+  await goOn(outside);
+  assert.deepEqual([seen.kept, seen.onto[1]], [["theirs mine"], "b0"]);
+  assert.match(seen.asked[2].prompt, /is in the files as you left it/);
+  await send(outside);
+  assert.deepEqual(seen.commits, [["theirs mine",
+    "X-1: T\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n", "abc"]]);
+  assert.deepEqual(seen.pushed, [["fix", "c1", "abc", "https://github.com/ann/y.git"]]);
+  await assert.rejects(send(outside), /no change to send/);
+  assert.match((await readWorks(root))[0].code.sent, /3\/commits\/c1$/);
+  await say("And now?");
+  await goOn(outside);
+  assert.match(seen.asked[3].prompt, /The operator sent your change/);
+  assert.equal(seen.kept.length, 1);
+});
+
+test("a change that a check refuses goes back to Claude, and one whose message alone changed is not built again",
+  async () => {
+    const again = { ...CODE, commit: "X-1: Other" };
+    const outside = withCode(world([answer([], { code: CODE }), answer([], { code: CODE }),
+      answer([], { code: again })], { entries: [toPush(), topic()] }), ["theirs a", "theirs b", "theirs b"],
+    { verdict: async (time) => time === 1 ? { problem: "It does not build" } : { checks: [] } });
+    await say("Finish it");
+    await goOn(outside);
+    assert.match(outside.seen.asked[1].prompt, /It does not build/);
+    await say("Another message");
+    await goOn(outside);
+    assert.deepEqual([outside.seen.verified.length, (await readWorks(root))[0].code.commit], [2, "X-1: Other"]);
+    await send(outside);
+    assert.deepEqual(outside.seen.pushed, [["fix", "c1", "abc", undefined]]);
+  });
+
+test("nothing is sent over what someone else pushed, nor where the operator cannot push", async () => {
+  const entries = [toPush(), topic()];
+  const outside = withCode(world([answer([], { code: CODE }), answer()], { entries }), ["theirs a"]);
+  await say("Finish it");
+  await goOn(outside);
+  entries[0] = toPush({ head: "def" });
+  await assert.rejects(send(outside), /Not sent/);
+  assert.equal(outside.seen.pushed.length, 0);
+  await say("Go on");
+  await goOn(outside);
+  assert.match(outside.seen.asked[1].prompt, /other commits since your change/);
+  assert.deepEqual([outside.seen.kept, outside.seen.onto], [[], ["stable", "stable"]]);
+  // The page no longer offers it.
+  assert.equal((await readWorks(root))[0].code, undefined);
+  await endWork(root, { id: PULL });
+  for (const more of [{ canPush: false }, { state: "closed" }]) {
+    const closed = withCode(world([answer([], { code: CODE }), answer()], { entries: [toPush(more), topic()] }), []);
+    await say("Finish it");
+    await goOn(closed);
+    assert.match(closed.seen.asked[1].prompt, /No pull request here can get code/);
+    await endWork(root, { id: PULL });
+  }
+});
+
 test("a private pull request has no web, and its texts only go where it is", async () => {
   const open = topic();
   const outside = world([answer([text({ on: TOPIC })]), answer([text({ security: true })]), answer()],
@@ -274,6 +384,25 @@ test("the private fork of an advisory is read, and gets reviews only", async () 
   // Checks that could not be read are not "no checks".
   refusal = "HTTP 502";
   await assert.rejects(readEntry(PULL, { runner }), /502/);
+});
+
+test("the operator can push to the repository, to a fork open to its committers, and to their own", async () => {
+  const canPush = async (from, { open = false, mine = [] } = {}) => {
+    const about = { state: "open", base: { ref: "master" }, maintainer_can_modify: open,
+      head: { sha: "abc", ref: "fix", repo: from && { full_name: from } } };
+    const entry = await readEntry(PULL, { runner: async (_, args) => {
+      const [, name] = /^repos\/(\w+\/\w+)$/.exec(args[1]) ?? [];
+      const found = name ? { private: false, permissions: { push: mine.includes(name) } }
+        : /pulls\/3$/.test(args[1]) ? about : /commits/.test(args[1]) ? {} : [];
+      return { code: 0, stderr: "", stdout: Buffer.from(JSON.stringify(found)) };
+    } });
+    return entry.canPush;
+  };
+  assert.deepEqual([await canPush("x/y", { mine: ["x/y"] }), await canPush("x/y")], [true, false]);
+  assert.deepEqual([await canPush("ann/y", { mine: ["x/y"], open: true }), await canPush("ann/y", { mine: ["x/y"] }),
+    await canPush("ann/y", { open: true }), await canPush("ann/y", { mine: ["ann/y"] })], [true, false, false, true]);
+  // The fork was deleted.
+  assert.equal(await canPush(undefined, { mine: ["x/y"], open: true }), false);
 });
 
 test("the private fork of an advisory is read into the clone of its public repository", () => {
@@ -360,10 +489,13 @@ test("GitHub that refuses a comment did not post it, and one that breaks may hav
 
 test("a click starts what fits: a review is for the work of someone else", () => {
   const names = (theirs, ...kinds) =>
-    startsOf({ theirs, steps: kinds.map((kind) => ({ kind })) }).map(([name]) => name);
-  assert.deepEqual(names(true, "pr"), ["Review it", "What is left to do?"]);
-  assert.deepEqual(names(false, "pr", "pr"), ["Draft my answers", "What is left to do?"]);
+    startsOf({ theirs, steps: kinds.map((kind) => ({ kind, id: "gh:x/y#1" })) }).map(([name]) => name);
+  assert.deepEqual(names(true, "pr"), ["Review it", "Finish its code", "What is left to do?"]);
+  assert.deepEqual(names(false, "pr", "pr"), ["Draft my answers", "Finish its code", "What is left to do?"]);
+  // The code of a private one cannot change here.
+  assert.deepEqual(startsOf({ steps: [{ kind: "pr", id: "gh:x/y-ghsa-ab12-cd34-ef56#1" }] }).map(([name]) => name),
+    ["Draft my answers", "What is left to do?"]);
   assert.deepEqual(names(false, "topic", "pr", "issue"),
-    ["Draft my answers", "What is left to do?", "Who thinks what?"]);
+    ["Draft my answers", "Finish its code", "What is left to do?", "Who thinks what?"]);
   assert.deepEqual(names(false, "issue"), ["What should be done?"]);
 });

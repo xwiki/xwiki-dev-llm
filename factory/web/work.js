@@ -12,6 +12,8 @@ export function startsOf({ steps, theirs }) {
   return [
     pull && theirs && ["Review it", "Review this pull request, and write the comments to post."],
     (topic || (pull && !theirs)) && ["Draft my answers", "Draft my answers to what waits for one."],
+    pull && !steps.some(({ id }) => SECRET.test(id)) && ["Finish its code",
+      "Do what is left to do in the code of this pull request, and draft the answers to its reviewers."],
     pull && ["What is left to do?", "What is left to do before it can be merged, and by whom?"],
     topic && ["Who thinks what?", "Who thinks what, what is agreed, and what is still open?"],
     issue && !pull && ["What should be done?", "What should be done about this issue, and is it still worth it?"],
@@ -32,9 +34,9 @@ function placeOf({ on, to, path, line }) {
 
 /**
  * Draws the page in `root`. `ask(name, body)` sends what the operator wants, `begin(key)` makes the button that has the
- * factory fix an issue, and `render(markdown)` the nodes of a text.
+ * factory fix an issue, `render(markdown)` the nodes of a text, and `diff(file)` those of a patch.
  */
-export function drawWork(root, { id, entry, work, thinking, problem }, { el, render, ask, begin }) {
+export function drawWork(root, { id, entry, work, thinking, doing, problem }, { el, render, ask, begin, diff }) {
   // Drawn again while Claude works: what the operator opened, chose or wrote stays.
   const nodes = (selector) => [...root.querySelectorAll(selector)];
   const written = new Map(nodes("textarea").map((node) => [node.id, node.value]));
@@ -106,7 +108,9 @@ export function drawWork(root, { id, entry, work, thinking, problem }, { el, ren
     const review = all.filter(isNew).map((text) => card(text, true));
     const left = review.filter(({ read }) => read);
     const others = all.filter((text) => !isNew(text)).map((text) => card(text));
+    const early = work.code && !work.code.sent && all.some(({ on, posted }) => on === work.code.on && !posted);
     return [
+      early && el("p", "Send the change first: what follows may say that it is there."),
       review.length > 0 && el("h2", `Comments on ${all.find(isNew).on.slice("gh:".length)}`),
       ...review.map(({ node }) => node),
       left.length > 0 && row(button("Post what is ticked", () => {
@@ -118,6 +122,19 @@ export function drawWork(root, { id, entry, work, thinking, problem }, { el, ren
       all.some(({ posted, security }) => !posted && !security) && el("p", "It goes out under your name, with a line "
         + "that says it was written with Claude. It approves nothing.", "why"),
     ];
+  }
+
+  /** The change that Claude made to the code of the pull request, until the operator sends it. */
+  function change() {
+    const { code } = work;
+    const name = code.on.slice("gh:".length);
+    if (code.sent) return [el("p", ["✓ ", out("Sent", code.sent), ` to ${name}`], "status")];
+    return [el("h2", `The change of ${name}`), el("pre", code.commit),
+      code.checks.length > 0 && el("ul", code.checks.map((text) => el("li", text))),
+      diff(`work.patch?of=${encodeURIComponent(id)}`),
+      el("p", "It passed the checks of the factory. It goes out as one commit, under your name, on the branch of the "
+        + "pull request. It is not merged.", "why"),
+      row(button("Send this change", () => ask("work-send", { id }), true))];
   }
 
   const turns = rounds.map(({ said, answer }, i) => {
@@ -154,9 +171,10 @@ export function drawWork(root, { id, entry, work, thinking, problem }, { el, ren
     ...turns,
     posted.length > 0 && el("p", ["Posted before: ", ...posted.flatMap((text, i) =>
       [i > 0 ? ", " : "", out(placeOf(text), text.posted)])]),
-    thinking && el("p", "Claude is at work. It takes some minutes, and you get a notification.", "lead"),
+    thinking && el("p", doing ?? "Claude is at work. It takes some minutes, and you get a notification.", "lead"),
     over && el("p", work.stopped ? `It stopped: ${work.stopped}` : "The factory was closed while Claude worked on it."),
     over && row(button("Go on", () => ask("work-again", { id }), true)),
+    ...answered && work.code ? change() : [],
     ...answered ? texts() : [],
     first && row(...starts, ...keys.map(begin)),
     answered?.next.length > 0 && row(...answered.next.map((text) => button(text, () => say(text)))),

@@ -2,8 +2,10 @@
 // session reads what it says and the code, and writes the texts. Each one is posted only when the operator says so.
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { CODE, OWN, checkCode, keptCode, sendCode, sendKept, toFinish } from "./finish.mjs";
 import { goOn } from "./goes-on.mjs";
 import { FACTORY } from "./learn.mjs";
+import { modelName } from "./publish.mjs";
 import { withLock } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -16,10 +18,13 @@ export const WORK_ANSWER = object({
   texts: list(object({ on: upTo(200), to: upTo(60), path: upTo(400), line: { type: "integer" }, about: upTo(120),
     text: upTo(12_000), security: { type: "boolean" } }), 25),
   next: list(upTo(100), 3),
+  code: CODE,
 });
 
 const folderOf = (root) => join(root, "waiting", "work");
 const nameOf = (id) => `on-${String(id).replace(/[^\w.-]+/g, "-").slice(0, 150)}`;
+/** The same for a sandbox, whose name takes fewer characters. */
+const slugOf = (id) => nameOf(id).toLowerCase().replace(/[^a-z\d]+/g, "-").slice(0, 40).replace(/-$/, "");
 const pathIn = (root, id) => (...parts) => join(folderOf(root), nameOf(id), ...parts);
 const readOne = (path) => readFile(path("work.json"), "utf8").then(JSON.parse).catch(() => undefined);
 async function save(root, work) {
@@ -118,10 +123,22 @@ const asRead = ({ lines, ...entry }) => ({ ...entry, ...lines && {
     return [path, ranges.map((range) => range.join("-"))];
   })) } });
 
-async function promptOf({ title, steps, rounds }, { entries, changed, resumed, me, from, texts }) {
+/** What the session is told of the code it has; undefined when there is nothing to say. */
+function codeText({ code }, { from, kept, pull }) {
+  if (from) {
+    return "The code in the current directory is that of the private pull request. "
+      + `\`git diff ${from} HEAD\` shows its change.\n`;
+  }
+  if (kept) return `Your change of ${pull.id}, which is not sent yet, is in the files as you left it.\n`;
+  if (!code || !pull) return undefined;
+  return code.sent ? `The operator sent your change of ${code.on}: ${code.sent}\n`
+    : `${code.on} has other commits since your change, which was not sent and is no longer in the files.\n`;
+}
+
+async function promptOf(work, { entries, changed, resumed, me, from, texts, kept, pull }) {
+  const { title, steps, rounds } = work;
   const now = entries.map(asRead);
-  const code = from && "The code in the current directory is that of the private pull request. "
-    + `\`git diff ${from} HEAD\` shows its change.\n`;
+  const code = codeText(work, { from, kept, pull });
   const said = `\nWhat the operator says, in their own words:\n\n${rounds.at(-1).said}`;
   if (resumed) {
     return [code, changed && `It is no longer as you read it. This is how it is now:\n\n${asData(now)}`,
@@ -145,8 +162,8 @@ async function repositoryOf(steps, { root, config }, outside) {
   return FACTORY;
 }
 
-/** Has Claude answer the operator about `id`. What stops it is kept. Resolves to the work. */
-export const goOnWithWork = ({ root, config, id }, outside) => withWork(root, id, async (work) => {
+/** Has Claude answer the operator about `id`, and `say` where it is. What stops it is kept. Resolves to the work. */
+export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => withWork(root, id, async (work) => {
   if (!isClaudesTurn(work)) return work;
   delete work.stopped;
   const path = pathIn(root, id);
@@ -161,21 +178,43 @@ export const goOnWithWork = ({ root, config, id }, outside) => withWork(root, id
     // It stays so: its session goes on with what it read.
     if (secret) work.private = true;
     if (work.private && !secret) throw new Error("It is no longer private: end this conversation, then start again.");
+    const pull = work.private ? undefined : toFinish(entries);
+    const kept = keptCode(work, pull);
+    const repository = pull ? outside.partsOf(pull.id).repository : secret ? undefined
+      : await repositoryOf(steps, { root, config }, outside);
     const { url, from } = secret
       ? await outside.checkoutPrivate({ ...outside.partsOf(secret.id), base: secret.base }, checkout)
-      : { url: await outside.checkout(await repositoryOf(steps, { root, config }, outside), checkout) };
+      : { url: await outside.checkout(repository, checkout) };
+    const onto = pull && await outside.openBase({ checkout, base: pull.base, onto: kept?.onto });
     const me = await outside.operator();
-    const { answer } = await goOn(work, { path, file: `round-${rounds.length}`, checkout, url, hide: [],
+    let checks = 0;
+    let code;
+    const problemWithCode = async (found, name) => {
+      if (!found.commit.trim()) return undefined;
+      if (!pull) return "No pull request here can get code from you: leave `code.commit` empty, and say why.";
+      checks += 1;
+      const checked = await checkCode({ root, config, path, key: `work-${slugOf(id)}`, name, url, checkout, onto, pull,
+        repository, code: found, kept, say, round: `${rounds.length}-${checks}` }, outside);
+      code = checked.code;
+      return checked.problem;
+    };
+    const { answer, log } = await goOn(work, { path, file: `round-${rounds.length}`, checkout, url, hide: [],
       // Anthropic's servers do the searches, and would send the words of a search out.
       web: !secret, tools: secret ? TOOLS.filter((tool) => tool !== "WebSearch") : TOOLS,
-      name: `factory-work-${nameOf(id).toLowerCase().replace(/[^a-z\d]+/g, "-").slice(0, 40).replace(/-$/, "")}`,
+      name: `factory-work-${slugOf(id)}`,
       schema: WORK_ANSWER, limits: config.work,
-      promptOf: (resumed) => promptOf(work, { entries, changed, resumed, me, from, texts: theirsOf(work) }),
-      problemWith: (found) => problemWithTexts(found, entries) }, outside);
+      before: kept && ((name) => sendKept(name, path, outside)),
+      promptOf: (resumed) => promptOf(work, { entries, changed, resumed, me, from, texts: theirsOf(work), kept,
+        pull }),
+      problemWith: async (found, { name }) => problemWithTexts(found, entries)
+        ?? await problemWithCode(found.code, name) }, outside);
     await writeFile(path("entries.json"), now);
     // Those who read a private pull request know of the vulnerability.
     if (secret) for (const text of answer.texts) text.security = false;
     Object.assign(rounds.at(-1), { answer });
+    if (code) work.code = { ...code, model: modelName(log) };
+    // It can no longer be sent: the pull request has other commits, or is closed.
+    else if (!kept && !work.code?.sent) delete work.code;
   } catch (error) {
     work.stopped = oneLine(error.message);
   } finally {
@@ -223,6 +262,29 @@ export const postFromWork = (root, { id, texts }, outside) => withWork(root, id,
     for (const one of own.filter((text) => !review.includes(text))) {
       await send([one], () => outside.postText(entry, one));
     }
+  }
+});
+
+/** The change of the code that is to be sent, as a patch, for the work on `id`. */
+export const readOwn = (root, id) => readFile(pathIn(root, id)(OWN), "utf8").catch(() => "");
+
+/** Sends the change of the code to the branch of the pull request of `id`, once the operator says so. */
+export const sendFromWork = (root, { id }, outside) => withWork(root, id, async (work) => {
+  if (isClaudesTurn(work)) throw new Error("Claude did not answer yet.");
+  const { code } = work;
+  if (!code || code.sent) throw new Error("There is no change to send.");
+  const pull = await outside.readEntry(code.on);
+  if (!keptCode(work, pull) || !toFinish([pull])) {
+    throw new Error("Not sent: the pull request is closed, or has other commits than Claude read. Ask it to go on.");
+  }
+  const path = pathIn(root, id);
+  const checkout = path("checkout");
+  try {
+    const { repository } = outside.partsOf(pull.id);
+    await outside.checkout(repository, checkout);
+    code.sent = await sendCode({ code, path, pull, repository, checkout }, outside);
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
   }
 });
 
