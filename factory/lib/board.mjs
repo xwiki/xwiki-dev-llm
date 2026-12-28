@@ -1,6 +1,6 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
 import { KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare } from "./care.mjs";
-import { correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
+import { closeEnded, correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
 import { runIssue, setAside, world } from "./issue-run.mjs";
 import { chooseEasy, nextEasy, toPropose } from "./intake.mjs";
 import { createSites } from "./sites.mjs";
@@ -317,6 +317,7 @@ export async function openBoard(options = {}, outside = world) {
   const pages = await openPages({ ...options, start, care, waiting, specs, sites,
     ...intake && { propose: () => propose({ backlog: true }), ...easy && { fixEasy } },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
+      if (limits.correct) await closeEnded(root, outside);
       const found = await learned(root, limits);
       for (const one of found.done.flatMap(({ findings }) => findings)) {
         one.correctable = Boolean(limits.correct) && !whyNot(one)

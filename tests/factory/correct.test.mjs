@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  cautions, correctFinding, correctionTexts, nextToCorrect, problemWithCorrection, proveCorrection,
+  cautions, closeEnded, correctFinding, correctionTexts, nextToCorrect, problemWithCorrection, proveCorrection,
 } from "../../factory/lib/correct.mjs";
 import { run } from "../../factory/lib/sbx.mjs";
 
@@ -250,6 +250,25 @@ test("a prepared correction outlives a pull request that could not open, and goe
   await go(false, true);
   assert.deepEqual([kept().ready, kept().stopped, kept().dropped, kept().costUsd], [undefined, undefined, true, 1]);
   assert.deepEqual([seen.asked.length, seen.sent], [1, undefined]);
+});
+
+test("a correction is done once its pull request is merged or closed, and not when that cannot be read", async () => {
+  const { kept, go } = correct();
+  await go();
+  const url = kept().url;
+  const seen = [];
+  const close = (answer) => closeEnded(root, { isOpen: async (asked) => {
+    seen.push(asked);
+    return answer();
+  } });
+  await close(() => true);
+  await close(() => Promise.reject(new Error("no network")));
+  assert.equal(kept().dropped, undefined);
+  await close(() => false);
+  assert.deepEqual([kept().dropped, kept().url], [true, url]);
+  // It is not asked again.
+  await close(() => false);
+  assert.deepEqual(seen, [url, url, url]);
 });
 
 test("a finding that the factory cannot correct can be left out", async () => {

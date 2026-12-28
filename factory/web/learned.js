@@ -45,7 +45,7 @@ export function drawLearned(root, data, { el, explain, ask, correct }) {
     const rule = where === "knowledge";
     if (state === "now") return ["It takes some minutes, and you get a notification at the end."];
     if (state === "done") return [!correction.url && "You did not want this change, or it was done already."];
-    if (state === "opened") return ["", act("It is merged or closed", { ...it, drop: true })];
+    if (state === "opened") return ["It is done once you merge or close it."];
     if (state === "auto") return ["Nothing for you to do.", act("Correct it now", it)];
     const drop = act(correction?.ready ? "I do not want it" : "Leave it out", { ...it, drop: true });
     if (!correctable) return ["The factory cannot correct this one by itself.", drop];
