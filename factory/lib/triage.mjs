@@ -27,6 +27,8 @@ export const TRIAGE_ANSWER = object({
   fix: brief,
   proof: brief,
   expected: EXPECTED,
+  // What someone has to settle before any work; empty when it can start.
+  waitFor: brief,
   watchOut: { type: "array", items: brief, maxItems: 3 },
   stillApplies: object({ answer: yesNo, evidence: text }),
   agreement: object({ recommended: yesNo, why: brief, link: text }),

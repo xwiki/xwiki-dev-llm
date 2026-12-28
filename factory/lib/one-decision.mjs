@@ -11,8 +11,8 @@ import { notAsked } from "./try.mjs";
 import { usesOf } from "./uses.mjs";
 
 /** Whether the work can start without asking, from what the Triage says. */
-export const startsAlone = ({ oneDecision }, { work, tier, agreement }) =>
-  Boolean(oneDecision) && work !== "feature" && !isHigh(tier) && !agreement.recommended;
+export const startsAlone = ({ oneDecision }, { work, tier, agreement, waitFor }) =>
+  Boolean(oneDecision) && work !== "feature" && !isHigh(tier) && !agreement.recommended && !waitFor;
 
 const RATIO = /^\s*<xwiki\.jacoco\.instructionRatio>([\d.]+)<\/xwiki\.jacoco\.instructionRatio>\s*$/;
 const ratioIn = (lines) => lines.length === 1 ? Number(RATIO.exec(lines[0])?.[1]) : NaN;

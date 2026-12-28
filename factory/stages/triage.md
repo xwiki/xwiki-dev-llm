@@ -28,7 +28,7 @@ Find out, from the code and not from the issue's word:
 
 `reply` stays empty, unless the operator wrote to you about an earlier answer.
 
-Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request is for this issue. `mentionedIn` lists those for another issue that mention it: read them, and say in `watchOut` when one also fixes it or changes the same code. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
+Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request is for this issue. `mentionedIn` lists those for another issue that mention it: read them, and say in `waitFor` when one also fixes it, or in `watchOut` when it changes the same code. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
 
 The operator decides from these fields, written as the last section says:
 
@@ -39,6 +39,7 @@ The operator decides from these fields, written as the last section says:
 - `fix`: what would change, and how big it is.
 - `proof`: how a test would show the bug.
 - `expected`: one to five things that must be true once it is done, each in one short sentence that someone can check without reading the code, such as "Deleting a category that has no parent keeps its subcategories in the tree." The bug itself comes first, then the other cases it covers, then what must not change around it. The factory has each one checked on the finished fix, and the operator reads those ticks first. No file, class or test in it. Empty when `work` is `test`, or when nothing is to be done.
+- `waitFor`: why the work should not start now, although it could: an open pull request already fixes the bug, or the people on the issue disagree, or wait for an answer, on what the right behaviour is. Say what to do meanwhile. The factory then asks the operator instead of starting by itself. Empty in any other case: a risk or a choice that a good fix can handle goes in `watchOut`, and what is said here is not repeated there.
 - `watchOut`: up to three things that could change the decision, one or two short sentences each, such as a fix that is incomplete, a duplicate or an existing test that must change. Leave it empty when there is none.
 
 Put the evidence, with its files and lines, in the other fields. Keep those short too.
