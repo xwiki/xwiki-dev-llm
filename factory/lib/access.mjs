@@ -11,9 +11,6 @@ const NEVER = ["localhost", "docker.internal", "anthropic.com", "claude.ai", "cl
 // Requests that Chrome and Claude Code make by themselves, whatever the task.
 const NOISE = ["google.com", "googleapis.com", "gvt1.com", "datadoghq.com"];
 
-// An XWiki that runs tells xwiki.org that it exists: one made for a test must not be counted among the real ones.
-const PING = /^extensions\.xwiki\.org:443 \/activeinstalls/;
-
 const within = (host, domains) => domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
 
 /** Is it `never` offered, `noise`, or something to `ask` about? An address given as a number is never offered. */
@@ -34,17 +31,13 @@ export function groupRefusals(approvals, name) {
     if (sandbox !== name) continue;
     const field = (label) => new RegExp(`^${label}: (.*)$`, "m").exec(detail)?.[1].trim();
     const site = (field("Target scope") ?? title).toLowerCase();
-    const path = field("Path");
-    const isPing = PING.test(`${site} ${path}`);
-    // On its own: the operator is asked about the other requests to its site, without it.
-    const key = isPing ? `${site} ping` : site;
-    const entry = sites.get(key)
-      ?? { site, kind: isPing ? "noise" : classify(site), methods: [], paths: [], requests: 0 };
+    const entry = sites.get(site) ?? { site, kind: classify(site), methods: [], paths: [], requests: 0 };
     const method = field("Method");
     if (method && !entry.methods.includes(method)) entry.methods.push(method);
+    const path = field("Path");
     if (path && !entry.paths.includes(path)) entry.paths.push(path);
     entry.requests += 1;
-    sites.set(key, entry);
+    sites.set(site, entry);
   }
   return [...sites.values()];
 }

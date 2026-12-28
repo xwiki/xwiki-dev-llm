@@ -33,6 +33,14 @@ test("this machine and its networks are denied, since any site can be read", () 
   }
 });
 
+test("an XWiki made for a test is not counted among the installed ones, whatever the operator opens", () => {
+  const denied = policyCommands("box").map((command) => command.join(" "));
+  for (const path of ["/activeinstalls/**", "/activeinstalls2/**"]) {
+    assert.ok(denied.includes(
+      `policy deny network extensions.xwiki.org:443 --method ANY --path ${path} --sandbox box`), path);
+  }
+});
+
 test("Claude's API keeps only the message calls", () => {
   const denied = policyCommands("box").map((command) => command.join(" "));
   assert.ok(denied.some((rule) => rule.includes("--method GET,HEAD,PUT,PATCH,DELETE,OPTIONS --path /**")));
