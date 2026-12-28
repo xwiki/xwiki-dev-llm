@@ -845,7 +845,9 @@ await loadTrackers();
           : [],
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)], ...cases(),
         answer.watchOut.length > 0 && el("div", [el("b", title), list(answer.watchOut)], tone),
-        answer.notChecked.length > 0 && el("div", [el("b", "Nobody checked"), list(answer.notChecked)], "known"),
+        answer.notChecked.length > 0 && el("div", [el("b", "Nobody checked"), list(answer.notChecked),
+          state.looked ? el("p", "Claude looked at this since: see its answer in the discussion.")
+            : el("div", [], "actions unchecked")], "known"),
         ...evidence(checked, asSeen),
         answer.ifWrong && el("p", [el("b", "If it turns out wrong: "), ...inCode([[answer.ifWrong]])]), ...sites(),
         ...part("The change", el("p", answer.change), answer.alike && el("p", answer.alike), toRead,
@@ -961,15 +963,16 @@ await loadTrackers();
       const said = question.view === "decision" && question.choices.s ? state.comments : "";
       const main = said ? "s" : question.main ?? Object.keys(question.choices)[0];
       // What helps to look at the code is beside it: only what answers the question stays in view.
-      const beside = view.querySelector(".beside");
-      const isBeside = ([choice]) => Boolean(beside && question.beside?.includes(choice));
+      const places = ["beside", "unchecked"].map((name) => [view.querySelector(`.${name}`), question[name] ?? []])
+        .filter(([node]) => node);
+      const isElsewhere = ([choice]) => places.some(([, choices]) => choices.includes(choice));
       const all = Object.entries(said ? Object.assign({ s: "", d: "" }, question.choices,
         { s: "send back with your comments", d: "get an answer first" }) : question.choices);
       const row = (some) => some.map(([choice, text]) => button(text, () =>
         said && choice === "d" ? { choice, text: "Answer my comments on the code." } : { choice }, choice === main));
       if (said) box.append(el("p", said, "said-on-code"));
-      beside?.replaceChildren(...row(all.filter(isBeside)));
-      box.append(el("div", row(all.filter((one) => !isBeside(one))), "actions"));
+      for (const [node, choices] of places) node.replaceChildren(...row(all.filter(([one]) => choices.includes(one))));
+      box.append(el("div", row(all.filter((one) => !isElsewhere(one))), "actions"));
     } else {
       const words = el("textarea");
       words.rows = 5;

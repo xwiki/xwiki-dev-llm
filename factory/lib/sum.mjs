@@ -42,6 +42,14 @@ export const sumPrompt = async (facts) => `${await stageRules("sum")}\n${asData(
 export const problemWithSum = ({ effect, change }) =>
   effect.trim() && change.trim() ? undefined : "`effect` and `change` cannot be empty.";
 
+/** Whether Claude looked since, for the operator, at what nobody had checked of the fix. */
+export const isLookedAt = ({ stages: { sum }, talk }) => Boolean(sum?.result && talk?.unchecked === sum.result.of);
+
+/** The message that asks for it, as the operator would write it. */
+export const checkThem = (left) => `Check now what nobody checked, in a running XWiki for what shows there:\n\n${
+  left.map((one) => `- ${one}`).join("\n")}\n\nFor each one, say what you did and what you saw, or why it cannot be `
+  + "checked here. When something is wrong because of the fix, propose how to correct it.";
+
 /** What is told of the fix of a run: what its author wrote, as corrected since. */
 export function toldOf({ stages }) {
   const { answer } = stages.fix.result;
