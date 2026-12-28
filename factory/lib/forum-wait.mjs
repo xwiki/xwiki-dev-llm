@@ -1,0 +1,132 @@
+// An issue whose proposal is on the forum: it waits for the answers there, and comes back to the operator with them.
+import { day } from "./ask-reviewer.mjs";
+
+const DAY = 86_400_000;
+/** The number of the topic at an address of the forum. */
+const topicIn = (link) =>
+  /^https:\/\/forum\.xwiki\.org\/t\/(?:[^/\s]*[^/\s\d][^/\s]*\/)?(\d+)(?:[/?#]|$)/.exec(link)?.[1];
+
+const lastOf = ({ answers }) => answers.at(-1)?.number ?? 0;
+/** The answers that came since the operator chose to wait, and those that Claude did not read. */
+const since = ({ answers, waits }) => answers.filter(({ number }) => number > (waits?.last ?? 0));
+const unread = ({ answers, read }) => answers.filter(({ number }) => number > read);
+
+/** Whether nothing is to do before someone answers, or until it lasted for too long. */
+export const isWaiting = (forum, now) =>
+  Boolean(forum?.waits) && since(forum).length === 0 && now < Date.parse(forum.waits.until);
+
+/** The operator waits for the next answers, `days` at most. */
+export function waitForAnswers(forum, days, now) {
+  forum.waits = { last: lastOf(forum), from: new Date(now).toISOString(),
+    until: new Date(now + days * DAY).toISOString() };
+}
+
+/** Claude reads the topic for its next answer, which the operator then reads: nothing waits meanwhile. */
+export function readByClaude(forum) {
+  delete forum.waits;
+  const last = lastOf(forum);
+  return () => {
+    forum.read = last;
+  };
+}
+
+/**
+ * Keeps in `data.forum` who answered in the topic of the proposal, when there is one, as
+ * `{ id, url, answers, read, waits }`: without the posts of the operator in a topic of theirs, for whose answers the
+ * run waits by itself. Resolves to whether
+ * something changed. A forum that does not answer changes nothing.
+ */
+export async function lookAtForum(data, { days }, outside) {
+  const { agreement: { recommended, link } } = data.stages.triage.result.answer;
+  const id = recommended ? topicIn(link) : undefined;
+  const before = JSON.stringify(data.forum);
+  if (!id) delete data.forum;
+  else {
+    const mine = topicIn(data.proposalUrl ?? "") === id;
+    const known = data.forum?.id === id;
+    const topic = await outside.readTopic(id).catch(() => undefined);
+    if (!topic && !known && !mine) return false;
+    const [first] = topic?.posts ?? [];
+    const answers = topic ? topic.posts.filter(({ number, author }) => number > 1 && !(mine && author === first.author))
+      .map(({ number, name, author, at }) => ({ number, by: name || author, at })) : data.forum?.answers ?? [];
+    if (known) data.forum.answers = answers;
+    else {
+      data.forum = { id, url: link, answers, read: mine ? 0 : answers.at(-1)?.number ?? 0 };
+      if (mine) {
+        waitForAnswers(data.forum, days, topic ? Date.parse(first.at) : outside.now());
+        data.forum.waits.last = 0;
+      }
+    }
+  }
+  return JSON.stringify(data.forum) !== before;
+}
+
+/**
+ * Looks at the forum from time to time while the run waits for it. `ready` resolves once there is something to tell the
+ * operator, `came()` says whether it did, and `stop()` ends it.
+ */
+export function watchForum(record, limits, outside) {
+  let timer;
+  let over = false;
+  let came = false;
+  const ready = new Promise((resolve) => {
+    const again = () => {
+      timer = setTimeout(async () => {
+        const changed = await lookAtForum(record.data, limits, outside);
+        if (over) return;
+        if (changed) await record.save();
+        if (isWaiting(record.data.forum, outside.now())) return again();
+        came = true;
+        resolve();
+      }, limits.everyMinutes * 60_000);
+    };
+    again();
+  });
+  return { ready, came: () => came, stop: () => {
+    over = true;
+    clearTimeout(timer);
+  } };
+}
+
+const people = (answers) => {
+  const names = [...new Set(answers.map(({ by }) => by))];
+  return names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} others`
+    : names.join(", ").replace(/, ([^,]*)$/, " and $1");
+};
+const count = (answers, what = "answer") => `${answers.length} ${what}${answers.length === 1 ? "" : "s"}`;
+
+/** What to tell the operator of the forum: `{ waits, title, text, url }`, with `asks` when it is why they are asked. */
+export function forumSays(forum, now) {
+  if (!forum) return undefined;
+  const { answers, url, waits } = forum;
+  const all = answers.length === 0 ? "Nobody has answered yet."
+    : `${count(answers)} so far, the last one by ${answers.at(-1).by} on ${day(answers.at(-1).at)}.`;
+  if (isWaiting(forum, now)) {
+    return { waits: true, url, title: "Waiting for the forum", text: `${all} You have nothing to do: the factory looks `
+      + `at the topic by itself, and asks you again when someone answers, or on ${day(waits.until)}.` };
+  }
+  const news = waits ? since(forum) : unread(forum);
+  if (news.length > 0) {
+    return { asks: true, url, title: `${count(news, "new answer")} on the forum`, text: `By ${people(news)
+    }. Claude can read ${news.length === 1 ? "it" : "them"} and say what changes for this issue, or you read the topic.`
+    };
+  }
+  if (!waits) return { asks: false, url, title: "There is a topic on the forum", text: all };
+  return { asks: true, url, title: "The forum is silent",
+    text: `No new answer since ${day(waits.from)}. ${all} Accept if that is enough for you, or wait more.` };
+}
+
+/** What the operator can answer about the forum, by choice, with what each does. */
+export function forumChoices(forum, now, days) {
+  if (!forum || isWaiting(forum, now)) return { choices: {}, what: {} };
+  const read = unread(forum).length > 0;
+  return { choices: { ...read && { n: "have Claude read the answers" },
+    k: forum.answers.length > 0 ? "wait for more answers" : "wait for answers" },
+  what: { n: "Claude reads the topic, says who agrees and what is asked, and corrects what it proposes.",
+    k: `The issue leaves what waits for you, until someone answers or ${days} days have passed.` } };
+}
+
+/** What the operator asks in the discussion with one click, when someone answered. */
+export const READ_ANSWERS = "Read the answers to the proposal on the forum. Tell me who agrees, who does not and why, "
+  + "what is asked of me, and whether the change can start now. Correct what you propose for this issue where they are "
+  + "right. If someone waits for an answer, write it in your reply: I post it myself.";

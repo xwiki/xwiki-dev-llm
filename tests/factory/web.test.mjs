@@ -95,6 +95,27 @@ describe("the pages in a browser", { skip }, () => {
       } };
   }
 
+  test("an issue that waits for the forum says so, and does not wait for the operator", async (t) => {
+    const { stages } = reviewed();
+    const url = "https://forum.xwiki.org/t/a/7";
+    const answer = { ...stages.triage.result.answer, agreement: { recommended: true, why: "W", link: url } };
+    const forum = { id: "7", url, read: 0, answers: [],
+      waits: { last: 0, from: new Date().toISOString(), until: new Date(Date.now() + 86_400_000).toISOString() } };
+    const page = await open(t, { data: { outcome: undefined, forum, stages: { triage: { result: { answer } } } } });
+    page.term.ask("BLOG-1: may the factory take this issue?", { a: "accept without waiting", r: "refuse" },
+      { view: "triage", main: "", waits: "Waiting for the forum" });
+    await page.there(`.awaited a[href="${url}"]`);
+    assert.match((await page.texts(".awaited"))[0], /^Waiting for the forum\s+Nobody has answered yet\./);
+    assert.match((await page.texts("#steps [aria-current]"))[0], /Waiting for the forum/);
+    assert.deepEqual(await page.texts(".decide .main"), []);
+    await page.run(() => {
+      location.hash = "";
+    });
+    await page.there(".card.forum");
+    assert.match((await page.texts(".card.forum"))[0], /Waiting for the forum\s+Nobody has answered yet/);
+    assert.match((await page.texts("#runs > h2"))[0], /Nothing waits for you/);
+  });
+
   test("a question on the other uses is asked, before anything is known of them and after", async (t) => {
     const { stages } = reviewed();
     const page = await open(t, { data: { stages: { ...stages, uses: { attempts: 1 } } } });

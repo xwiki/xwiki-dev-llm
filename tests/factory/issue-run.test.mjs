@@ -117,7 +117,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [],
+  unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
   changed = "what changed" } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -132,7 +132,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   const outside = {
     root,
     now: () => clock, freeGigabytes: async () => room.shift() ?? 100,
-    readConfig: async () => ({ askedReview: { days: 3 },
+    readConfig: async () => ({ askedReview: { days: 3 }, forum: { everyMinutes: 0.0001, days: 7 },
       repositories: { BLOG: "xwiki-contrib/application-blog" },
       run: { budgetUsd: 25, activeMinutes: 180 },
       stages: { triage: { model: "m", budgetUsd: 3, minutes: 20, attempts: 2 },
@@ -173,6 +173,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         return undefined;
       }
       return "https://forum.xwiki.org/t/a/7";
+    },
+    readTopic: async () => {
+      const next = topics.length > 1 ? topics.shift() : topics[0];
+      if (!next) throw new Error("The forum did not answer.");
+      return { posts: next.map((author, i) => ({ number: i + 1, author, at: new Date(clock).toISOString() })) };
     },
     canCorrect: () => token, whoAmI: async () => "op",
     readPlace: async (on) => ({ title: "Spacing", url: `https://forum.xwiki.org/${on}`, posts: 2 }),
@@ -498,7 +503,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/What should be different/.test(prompt)) return lines.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
-    ask: async (title, choices, { view, write } = {}) => {
+    ask: async (title, choices, { view, write, waits, ready } = {}) => {
       // The page has a place for the message only in the content of a step.
       assert.ok(!write || view, `${title} has no view`);
       if (/would not change the fix|correct the fix\?|should Claude read|look again|send the replies/.test(title)) {
@@ -526,7 +531,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       }
       seen.questions.push(title);
       seen.offered = Object.keys(choices);
+      seen.waited = [...seen.waited ?? [], waits];
       const next = answers.shift();
+      if (next === "ready") return ready;
       return typeof next === "function" ? next() : next;
     },
   };
@@ -3138,6 +3145,44 @@ test("the next answer of the discussion gets what the operator changed in the pr
   assert.equal(await go(), 3);
   assert.match(seen.prompts[1], /edited `proposal`[^]*"title": "Mine"/);
   assert.doesNotMatch(seen.prompts[2], /edited `proposal`/);
+});
+
+test("an issue whose proposal is posted waits for the forum, and comes back with the answers", async () => {
+  const proposal = { ...PREPARED.proposal, body: "Hi" };
+  const link = "https://forum.xwiki.org/t/a/7";
+  const { seen, go } = play({ page: true, topics: [["op"], ["op", "op"], ["op", "op", "ann"]],
+    answers: ["o", "p", "ready", "n", "k", "q"],
+    sessions: [{ answer: { ...PREPARED, proposal } },
+      { answer: { ...PREPARED, proposal, agreement: { ...PREPARED.agreement, link }, reply: "Ann agrees." } }] });
+  assert.equal(await go(), 3);
+  // What the operator wrote there is no answer. Nothing waits for them until someone else writes, nor after `k`.
+  const waits = "Waiting for the forum";
+  assert.deepEqual(seen.waited, [undefined, undefined, waits, undefined, undefined, waits]);
+  const asks = "may the factory take this issue?";
+  assert.deepEqual(seen.questions.slice(2), [asks, `1 new answer on the forum, ${asks}`, asks, asks]
+    .map((text) => `BLOG-272: ${text}`));
+  assert.match(seen.prompts[1], /Read the answers to the proposal/);
+  assert.ok(!seen.offered.includes("n") && !seen.offered.includes("k") && !seen.offered.includes("q"));
+  const { forum, answers } = saved();
+  assert.deepEqual([forum.read, forum.waits.last], [3, 3]);
+  // The time of others is not the operator's.
+  const waitedFor = answers.filter(({ answer }) => /accept|answers/.test(answer)).map(({ waitedMs }) => waitedMs);
+  assert.deepEqual(waitedFor.map((ms) => ms < 60_000), [true, true]);
+  assert.equal(Object.keys(saved().waiting).length, 0);
+});
+
+test("a proposal without an answer comes back after some days, or when the operator accepts all the same", async () => {
+  const agreement = { recommended: true, why: "It adds an API.", link: "https://forum.xwiki.org/t/a/7" };
+  const first = play({ page: true, sessions: [{ answer: { ...DONE, agreement } }], topics: [["ann", "bob"]],
+    answers: ["k", "q"] });
+  assert.equal(await first.go(), 3);
+  // Claude read that topic, which is not the operator's: only they decide to wait for more.
+  assert.deepEqual(first.seen.waited, [undefined, "Waiting for the forum"]);
+  const later = play({ page: true, topics: [], answers: ["a"], reviews: ["q"] });
+  later.outside.now = () => 8 * 86_400_000;
+  assert.equal(await later.go(), 3);
+  assert.equal(later.seen.questions[0], "BLOG-272: the forum is silent, may the factory take this issue?");
+  assert.equal(saved().outcome.state, "accepted");
 });
 
 test("a proposal that a moderator must approve is not offered again", async () => {

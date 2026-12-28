@@ -57,6 +57,10 @@
   "askedReview": {
     "days": 3
   },
+  "forum": {
+    "everyMinutes": 30,
+    "days": 7
+  },
   "learn": {
     "every": 5,
     "most": 8,
