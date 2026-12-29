@@ -156,7 +156,8 @@ describe("the pages in a browser", { skip }, () => {
     await page.click("#turn button", "Go on");
     page.record.data.stages.uses.result = {};
     page.term.ask("BLOG-1: approve?", CHOICES, REVIEW);
-    await page.there("#turn button");
+    // A new question brings the page back to its step.
+    await page.until(() => document.querySelector("#turn h2")?.innerText === "Approve?");
     await page.click("#steps button", "Fix");
     await page.click("#parts button", "Other uses");
     await page.until(() => document.querySelector("#view").innerText.includes("Nothing yet"));
