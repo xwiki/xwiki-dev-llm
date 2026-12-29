@@ -4958,6 +4958,12 @@ test("a session that the cap of the run cuts goes on once the operator says so, 
     { ...cut, status: "time cap" }] });
   assert.equal(await own.go(), 3);
   assert.doesNotMatch(own.seen.questions.join(), /its cap/);
+  // So does its own cost cap, while the run has money left.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const cost = accepted({ sessions: [{ answer: REPRODUCED }, cut] });
+  assert.equal(await cost.go(), 3);
+  assert.deepEqual([cost.seen.questions.filter((text) => /its cap/.test(text)), saved().stages.fix.stopped],
+    [[], "The session ended early (cost cap)."]);
 });
 
 test("the screenshots reach the issue even when the factory stopped just after the pull request opened", async () => {
