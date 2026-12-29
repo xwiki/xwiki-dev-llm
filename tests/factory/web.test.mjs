@@ -664,19 +664,25 @@ describe("the pages in a browser", { skip }, () => {
   test("after the merge, the operator reads what was written and asks Claude about it", async (t) => {
     const said = [{ by: "operator", text: "Before the merge" }, { by: "claude", text: "Old" },
       { by: "operator", text: "Is it right?", merged: true }, { by: "claude", text: "No.", merged: true }];
-    const { term, texts, there, write, click } = await open(t, { data: { review: { approved: { fix: "1" } },
+    const { term, texts, there, write, click, run } = await open(t, { data: { review: { approved: { fix: "1" } },
       publish: { url: "https://github.com/x/y/pull/1", fix: "1", sent: "1", ended: "merged" },
-      talk: { said, toApply: [], proposed: ["Move it"], issues: [] },
+      talk: { said, toApply: [], proposed: ["Move it"], issues: [{ project: "BLOG", type: "Bug", title: "Another",
+        description: "Its text" }] },
       after: { merge: {}, branches: [], news: [{ author: "ann", body: "Not here", url: "https://github.com/x" }] } } });
     let message;
-    const answer = term.ask("BLOG-1: what follows?", { y: "do it", d: "ask Claude" }, { view: "after",
+    const answer = term.ask("BLOG-1: what follows?", { y: "do it", i: "create it", d: "ask Claude" }, { view: "after",
       write: { choice: "d", take: (text) => {
         message = text;
       } } });
     await there("#message");
     assert.deepEqual(await texts("#view h2"), ["What follows?"]);
     assert.deepEqual(await texts(".turn .mine"), ["Is it right?"]);
-    assert.match((await texts("#view")).join(), /ann: Not here[^]*Move it/);
+    assert.match((await texts("#view")).join(), /ann: Not here[^]*Its text[^]*Move it/);
+    assert.equal(await run(() => [...document.querySelectorAll("#view details")]
+      .find((node) => node.textContent.includes("Another")).open), true);
+    // Each button is also beside what it is about.
+    assert.deepEqual(await texts(".actions.here button"), ["Create it", "Do it"]);
+    assert.deepEqual(await texts(".decide button"), ["Do it", "Create it", "Ask Claude"]);
     await write("#message", "Then where?");
     await click("button", "Send");
     assert.deepEqual([await answer, message], ["d", "Then where?"]);

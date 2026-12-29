@@ -719,7 +719,14 @@ await loadTrackers();
         again && el("p", "It may be posted already, as the last try had no answer: look there first.")]),
       ...also.map((one) => el("p", [el("b", "Solve this issue with the same fix: "), toIssue(el("a", one.key), one.key),
         ` ${one.title}`])),
-      ...changes.length > 0 ? [el("p", [el("b", "Change the fix:")]), list(changes)] : []].filter(Boolean);
+      ...changes.length > 0 ? [el("p", [el("b", "Change the fix:")]), list(changes), answerHere("y")] : []]
+      .filter(Boolean);
+  }
+  /** Where the button of `choice` is shown again, beside what it is about: the other ones can be far above. */
+  function answerHere(choice) {
+    const node = el("div", [], "actions here");
+    node.dataset.choice = choice;
+    return node;
   }
 
   /** Whether the top of the page of a fix shows what Claude prepared. */
@@ -801,14 +808,19 @@ await loadTrackers();
       answering(step) && el("p", said.at(-1).check
         ? "Claude checks it, once another issue gives it its turn. It takes up to 40 minutes…"
         : "Claude is answering. It takes a minute or two, or up to 15 when it tries something in an XWiki…"),
+      // Its text is what the operator has to check now.
+      ...issues.map(({ project, type, title, description }, i) => {
+        const node = el("details", [el("summary", title), el("p", description ?? "")]);
+        node.open = open;
+        return el("div", [el("small", `New issue${project ? ` in ${project}` : ""}, ${type}, not created yet`), node,
+          // They are created one by one.
+          i === 0 && answerHere("i")], "draft");
+      }),
       // The top of the page shows it already.
       ...step !== "triage" ? step === "decision" && asksToSend() || from === said.length ? [] : prepared() : [
         ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
         ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : []],
       ...sent.length > 0 ? [el("p", "Posted:"), ...sent.map(({ url }) => link(url))] : [],
-      ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
-        ...issues.map(({ project, type, title, description }) =>
-          more(`${project ? `${project}, ` : ""}${type}: ${title}`, description))] : [],
       ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {
         const node = el("a", key);
         toIssue(node, key);
@@ -1088,7 +1100,7 @@ await loadTrackers();
           if (box) box.open = true;
           $("message").focus();
         }
-        else if (!(node.closest(".decide") && answer().choice !== "q" && drafts[state.key]?.trim())
+        else if (!(node.closest(".decide, .here") && answer().choice !== "q" && drafts[state.key]?.trim())
           || confirm("Your message to Claude is not sent. Go on without it?")) reply(answer(), buttons);
       });
       buttons.push(node);
@@ -1115,6 +1127,9 @@ await loadTrackers();
         said && choice === "d" ? { choice, text: "Answer my comments on the code." } : { choice }, choice === main));
       if (said) box.append(el("p", said, "said-on-code"));
       for (const [node, choices] of places) node.replaceChildren(...row(all.filter(([one]) => choices.includes(one))));
+      for (const node of view.querySelectorAll(".actions.here")) {
+        node.replaceChildren(...row(all.filter(([one]) => one === node.dataset.choice)));
+      }
       const here = all.filter((one) => !isElsewhere(one));
       const isAside = ([choice]) => !said && question.aside?.includes(choice);
       const first = here.filter((one) => !isAside(one)).sort(([one], [other]) => (other === main) - (one === main));
