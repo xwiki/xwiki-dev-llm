@@ -3404,6 +3404,16 @@ test("a pull request with a missing test only needs builds, with the mistake tha
     /You are the Test stage[^]*"failed": "With your mistake in the code: a\.B#delete/);
   assert.ok(again.seen.sent.some((one) => one === "reproduce: their fix"));
   assert.deepEqual([again.code, again.seen.pushed.length], [0, 1]);
+  // A mistake that cannot be made, or in a page object, is not tried: the session is told, and makes its own.
+  for (const [more, reason] of [[{ mistake: { ...mistake, from: "" } }, /"failed": "The mistake of the Triage cannot/],
+    [{ in: NEW_IT[1] }, /"failed": "The mistake of the Triage does not fit\. Leave/]]) {
+    const { seen: unfit } = await takenOver({ ...given(), files: WITH_MISTAKE, reviews: ["q"], pulls: [{}],
+      reads: { ...reads, ...more.in && { "the mistake": [more.in] } },
+      sessions: [{ answer: { ...answer, pull: { ...answer.pull, mistake: more.mistake ?? mistake } } },
+        { answer: REPRODUCED }] });
+    assert.match(unfit.prompts[1], reason);
+    assert.equal(unfit.checked, 1);
+  }
   const other = await takenOver({ ...given(), taken: { code: true }, pulls: [] });
   assert.match(saved().outcome.reason, /also changes other code/);
   assert.equal(other.seen.prompts.length, 1);

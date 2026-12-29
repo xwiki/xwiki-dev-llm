@@ -7,7 +7,7 @@ export const isTest = (path) => /(^|\/)src\/test\//.test(path) || isScriptTest(p
 /** The modules named as functional tests that are something else: the tools for tests, which are released. */
 const NOT_FUNCTIONAL = new RegExp("(^|/)(xwiki-(commons-tool|commons-filter|rendering|platform)-test"
   + "|xwiki-rendering-integration-tests)/");
-/** The page objects that the functional tests of all modules share. */
+/** The page objects that the functional tests of all modules share: built with these, and with all checks. */
 const SHARED_PAGES = /(^|\/)xwiki-platform-test-ui\/src\/main\/.*\/po\//;
 /** Is this file part of the functional tests? Their page objects are main code, and only these tests use them. */
 export const isFunctional = (path) => SHARED_PAGES.test(path)

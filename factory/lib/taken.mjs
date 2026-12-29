@@ -23,9 +23,9 @@ export const TAKEN_ANSWER = object({ ...TRIAGE_ANSWER.properties, pull: object({
 /**
  * Why the factory cannot finish a pull request whose issue asks for `work`: an issue that only asks for tests has
  * nothing else to change, and any other needs more. Undefined when it can. `code` is whether it changes more than
- * tests.
+ * tests, which a record without it did.
  */
-export function problemWithTaken(work, { code }) {
+export function problemWithTaken(work, { code = true }) {
   if (work === "test") return code ? "The issue only asks for tests, and the pull request also changes other code: the "
     + "factory cannot prove both." : undefined;
   return code ? undefined : "The pull request only has tests, and the issue asks for more than tests.";

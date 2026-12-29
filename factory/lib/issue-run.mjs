@@ -9,7 +9,7 @@ import { ANSWERS, answerOf, askReview, chooseReviewer, day, whoKnows, whyNotAsk 
 import { commitOf } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
 import {
-  MISTAKE, asFix, caughtBy, makeMistake, onlyTests, onlyTestsPrompt, problemWithMistake, problemWithWork,
+  MISTAKE, asFix, caughtBy, makeMistake, onlyTests, onlyTestsPrompt, problemWithMistake, problemWithWork, splitMistake,
 } from "./only-tests.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
@@ -529,9 +529,10 @@ async function catchFromPull({ term, record, config, folder, url }, outside) {
   const wrong = problemWithFiles({ tests }, changes);
   if (wrong) return goesOn(wrong);
   const mistake = await outside.makeMistake(folder, made);
-  if (!mistake) return goesOn("");
-  const wide = problemWithMistake(await outside.readChanges(folder, onto, mistake));
-  if (wide) return goesOn("");
+  if (!mistake) return goesOn(`The mistake of the Triage cannot be made: its text is not once in ${made.path}.`);
+  // One in a page object would only show that the tests use it.
+  const unfit = problemWithMistake(splitMistake(await outside.readChanges(folder, onto, mistake)).mistake);
+  if (unfit) return goesOn(`The mistake of the Triage does not fit. ${unfit}`);
   const { problem, stop, ...checked } = await counted(record, outside, () => proveCaught({ term, record, config, folder,
     url, proof: pull, mistake, changes, tests, round: "pull" }, outside));
   if (stop) return { result: { stopped: stop } };

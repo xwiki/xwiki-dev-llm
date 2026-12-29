@@ -30,6 +30,8 @@ test("what the factory cannot finish is not taken", async () => {
     [{ base: { ref: "stable-1.x", repo: REPO } }, /into stable-1\.x/], [{ title: "[Misc] A bug" }, /key of an issue/],
   ]) await assert.rejects(read(pull), why);
   assert.deepEqual(["test", "bug"].map((work, i) => problemWithTaken(work, { code: i === 1 })), [undefined, undefined]);
+  // A run that was started before this was kept.
+  assert.equal(problemWithTaken("bug", {}), undefined);
   assert.match(problemWithTaken("test", { code: true }), /also changes other code/);
   assert.match(problemWithTaken("bug", { code: false }), /asks for more than tests/);
   await assert.rejects(readTaken("jira:BLOG-1"), /not a pull request/);
