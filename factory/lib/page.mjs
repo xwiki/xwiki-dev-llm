@@ -160,7 +160,7 @@ export function summary(data, { question, ended, phase, offer, put }) {
     status = "stopped";
     // Why may name a file of this machine.
     text = data.respond?.stopped ? "not watched" : "Open it to see why";
-    if (put) [status, text] = ["later", "Open it to go on"];
+    if (put || data.halted) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
   else if (offer) status = isHeld(data.forum, Date.now()) ? "forum" : "watching";
   // Another question can be asked there: access to a site, or whether to post something.
@@ -211,6 +211,12 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   let offer;
   // What they wrote then: it answers the question that this choice leads to.
   let written;
+  // The operator stops the run: whatever it wants to say or ask next ends it, as a stop of the factory would.
+  let halting = false;
+  const stopped = () => Object.assign(new Error("You stopped it."), { code: "HALTED" });
+  const goesOn = () => {
+    if (halting) throw stopped();
+  };
   let accept;
   let phase = { text: "Starting…", since: Date.now() };
   let ended;
@@ -250,7 +256,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       after: after && { ...after, branches: after.branches.map((branch) =>
         ({ ...branch, text: describeBranch(branch) })),
       followUps: after.followUps?.map((of) => ({ ...of, name: nameOf(of) })) },
-      did: didOf(data(), correctsOf(data())?.titles), items: respond?.items ?? respond?.last,
+      halting, did: didOf(data(), correctsOf(data())?.titles), items: respond?.items ?? respond?.last,
       corrects: correctsOf(data()), offer, now: Date.now(),
     };
   };
@@ -314,6 +320,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     changed();
   };
   const wait = async (title, asked, { apply, take, ready } = {}) => {
+    goesOn();
     if (written && (asked.write || !asked.choices)) {
       const text = written;
       written = undefined;
@@ -340,18 +347,20 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   /** Shows `choices` until one is taken, `ms` have passed or `ready` resolves. `write` is the one with a message. */
   const pause = (ms, choices, ready, { write } = {}) => {
+    goesOn();
     offer = { id: randomUUID(), choices, write };
     // Nothing asked for it: it is not the answer to what comes much later.
     written = undefined;
     changed();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const mine = offer;
       const timer = ms === undefined ? undefined : setTimeout(() => accept(), ms);
       accept = (choice) => {
         if (offer !== mine) return;
         clearTimeout(timer);
         offer = undefined;
-        resolve(choice);
+        if (halting) return reject(stopped());
+        return resolve(choice);
       };
       ready?.then(accept);
     });
@@ -362,6 +371,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     answer,
     attend,
     activity: () => activity,
+    halting: () => halting,
     refused: () => data().outcome?.state === "refused",
     merged: () => Boolean(data().after?.done),
     over: () => finished(data()),
@@ -389,8 +399,21 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       return Promise.all(["sent.patch", "fix.patch"].map(read))
         .then(([sent, fix]) => comparePatches(record.path("checkout"), "HEAD", sent, fix)).catch(() => "");
     },
+    /** Stops the run where it is: what it works on is lost, and the rest is kept. */
+    halt() {
+      halting = true;
+      phase = { text: "Stopping…", since: Date.now() };
+      if (offer) accept();
+      if (question) {
+        const { reject } = answered;
+        goOn();
+        reject(stopped());
+      }
+      changed();
+    },
     /** The run goes on after end(). */
     begin() {
+      halting = false;
       // What was offered while it was stopped.
       if (offer) accept();
       ended = undefined;
@@ -401,6 +424,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     /** Shows how the run ended. */
     end(text) {
       ended = { text: plain(text) };
+      halting = false;
       question = undefined;
       changed();
     },
@@ -420,12 +444,15 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       working(value) {
         atWork = value;
       },
+      /** Ends the run here when the operator stopped it. */
+      goesOn,
       say: (text) => note("text", text),
       title: (text) => note("title", text),
       field: (label, text) => note("field", text, label),
       item: (text) => note("item", text),
       block: (text) => note("text", text),
       step(text, { queued = false } = {}) {
+        goesOn();
         const last = text.split("\n").at(-1);
         phase = { text: plain(last), since: Date.now(), queued };
         notes = [];
@@ -450,7 +477,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
         wait(title, { choices, proposal, why, what, waits, halted, view, main, places, texts, fields, files, about,
           write: write?.choice },
           { apply, take: write?.take, ready }),
-      tell,
+      // They know that it stopped.
+      tell: async (text) => (halting ? undefined : tell(text)),
       pause,
     },
   };
@@ -459,7 +487,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
 /**
  * Starts the pages, which only this machine can reach, and only with the secret in their address, which other pages of
  * the browser do not know. They show the run `single`, or a board of all the runs; `start(key)` then takes the keys the
- * operator types, and resolves to what is wrong with one; `propose()` has the factory look for issues to take, and
+ * operator types, and resolves to what is wrong with one; `leave(key, { drop })` stops a run, and takes it off
+ * the board with `drop`; `propose()` has the factory look for issues to take, and
  * resolves to what it found; `fixEasy({ projects, count })` has it fix the easiest ones, and resolves to the same;
  * `report()` resolves to the past issues with their
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
@@ -472,8 +501,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * of what has no issue yet: `read()` resolves to them. `login` tells whether Claude answers on this machine, as
  * createLogin() does. `addressFile` keeps the address for the next time. `log` prints in the terminal.
  */
-export async function openPages({ single, start, propose, fixEasy, care, report, past, learn, correct, learned, waiting,
-  works, specs, sites, login, addressFile, log = console.log, tell = notify, show = openBrowser } = {}) {
+export async function openPages({ single, start, leave, propose, fixEasy, care, report, past, learn, correct, learned,
+  waiting, works, specs, sites, login, addressFile, log = console.log, tell = notify, show = openBrowser } = {}) {
   // The same after a restart: the pages that are open then find the factory again.
   const kept = addressFile ? await readFile(addressFile, "utf8").then(JSON.parse).catch(() => ({})) : {};
   const secret = /^[\da-f-]{36}$/.test(kept.secret) ? kept.secret : randomUUID();
@@ -531,6 +560,10 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
     if (name === "login" && login) {
       const wrong = await login.again() ?? "";
       return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(wrong);
+    }
+    if (name === "leave" && leave && runs.has(body.run)) {
+      await leave(body.run, { drop: body.drop === true });
+      return response.writeHead(204, HEADERS).end();
     }
     if (name === "seen") {
       await runs.get(body.run)?.see();

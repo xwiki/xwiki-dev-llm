@@ -269,7 +269,8 @@ const replyFields = (data) => (data.respond?.replies ?? []).map(({ number, comme
 
 /**
  * Publishes the fix, or its next commit when the pull request is open, and the replies that go with it, once the
- * operator says so, or at once when they `agreed` to the texts already. Resolves to "sent", "later", "back" to the
+ * operator says so, or at once when they `agreed` to the texts already: replies that are more than easy answers are
+ * shown to them all the same. Resolves to "sent", "later", "back" to the
  * review, or "conflict" when the fix must first be merged with the main branch. `refuse()` resolves to why the pull
  * request, or its next commit, may not go out any more, if so: days can pass before the operator answers.
  */
@@ -296,8 +297,11 @@ export async function askPublish({ term, record, repository, agreed = false, ref
       + "issue." : ""}` : "";
   const agreedTexts = async () => ({ ...await readTexts(record), ...Object.fromEntries(await Promise.all(
     replies.map(async ({ id, file }) => [id, await readFile(record.path(file), "utf8")]))) });
-  const { choice, texts } = agreed ? { choice: "go", texts: await agreedTexts() } : await askTexts({
-    term, record, title: "publish the fix?", what: `${what}${review}`, back: "back to the review",
+  // They were read when the commit was made with them, and could not be sent.
+  const unread = replies.length > 0 && !data.respond.easy && publish.of !== publish.fix;
+  const { choice, texts } = agreed && !unread ? { choice: "go", texts: await agreedTexts() } : await askTexts({
+    term, record, title: replies.length > 0 ? "publish the correction, with these replies?"
+      : "publish the fix?", what: `${what}${review}`, back: "back to the review",
     fields: [COMMIT, ...previous ? replies : [BODY]],
     check: ({ commit }) => commit.startsWith(`${key}: `) ? undefined
       : `The commit message must start with "${key}: ".` });

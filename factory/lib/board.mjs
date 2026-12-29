@@ -1,5 +1,6 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isListening, keepRemarks, lookForRemarks, releasedIn, takeUpAgain } from "./afterwards.mjs";
 import { KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare } from "./care.mjs";
 import { closeEnded, correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
@@ -186,20 +187,43 @@ export async function openBoard(options = {}, outside = world) {
       }
     }
   };
+  const takeOff = async (page) => {
+    try {
+      await setAside(page.key, page.term.say, outside);
+      pages.drop(page.key);
+      improve();
+    } catch (error) {
+      stop(page, error);
+    }
+  };
   /** What the operator can do with a run that stopped. */
   const offerMore = async (page) => {
-    const { key } = page;
-    const choice = await page.term.pause(undefined, { g: "go on", x: "take it off the board" });
-    if (choice === "g") go(key);
-    else if (choice === "x") {
-      try {
-        await setAside(key, page.term.say, outside);
-        pages.drop(key);
-        improve();
-      } catch (error) {
-        stop(page, error);
-      }
+    if (await page.term.pause(undefined, { g: "go on" }) === "g") go(page.key);
+  };
+  // The runs that leave the board once they are stopped.
+  const leaving = new Set();
+  /** Stops a run at once, wherever it is, and takes it off the board with `drop`. */
+  const leave = async (key, { drop }) => {
+    const page = pages.open(key);
+    if (!active.has(key)) return drop ? takeOff(page) : undefined;
+    if (drop) leaving.add(key);
+    page.halt();
+    // The session that works in one ends with it. One that was about to be created is there a little later.
+    while (active.has(key) && page.halting()) {
+      await outside.removeSandboxes(`factory-${key.toLowerCase()}-`).catch(() => {});
+      await sleep(1000);
     }
+    return undefined;
+  };
+  /** The operator stopped it: it does not go on by itself when the factory starts again. */
+  const halted = async (page) => {
+    const record = await openRecord(page.key, root);
+    record.data.halted = true;
+    await record.save();
+    page.term.follow(record);
+    page.end("You stopped it.");
+    if (leaving.delete(page.key)) await takeOff(page);
+    else offerMore(page);
   };
   const stop = (page, error) => {
     page.end(error.code === "BUSY" ? "It is open in another window of the factory."
@@ -216,14 +240,17 @@ export async function openBoard(options = {}, outside = world) {
       const code = await runIssue(key, page.term, options, { ...outside, waits: startEasy, begin: start });
       active.delete(key);
       startEasy();
+      if (page.halting()) return await halted(page);
       page.end(code === 0 ? "This run is finished." : "It stopped here.");
       if (code !== 0) offerMore(page);
       else offerOver(page);
       if (code === 0) improve();
     } catch (error) {
       active.delete(key);
-      stop(page, error);
+      if (page.halting()) await halted(page).catch((other) => stop(page, other));
+      else stop(page, error);
     }
+    return undefined;
   };
   /** Starts on the issue `asked`, or on that of the open pull request `pull`. Resolves to what prevents it. */
   const start = async (asked, pull) => {
@@ -430,8 +457,8 @@ export async function openBoard(options = {}, outside = world) {
     changed: (key) => pages.changed(key) }, outside);
   await sites.clean();
   const { login } = outside;
-  const pages = await openPages({ addressFile: join(root, "address.json"), ...options, start, care, waiting, works,
-    specs, sites, login,
+  const pages = await openPages({ addressFile: join(root, "address.json"), ...options, start, leave, care, waiting,
+    works, specs, sites, login,
     ...intake && { propose: () => propose({ backlog: true }), ...easy && { fixEasy } },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       if (limits.correct) await closeEnded(root, outside);
@@ -452,10 +479,6 @@ export async function openBoard(options = {}, outside = world) {
     if (problem && !before) (options.tell ?? notify)("Claude does not answer on this machine: see the board");
   });
   login?.check();
-  const careful = {};
-  careful.all = new Promise((resolve) => {
-    careful.goAll = resolve;
-  });
   for (const key of await keptRuns(root)) {
     const page = pages.open(key);
     try {
@@ -464,10 +487,13 @@ export async function openBoard(options = {}, outside = world) {
       if (finished(record.data) && record.data.endedAt) {
         page.end("This run is finished.");
         offerOver(page);
+      } else if (record.data.halted) {
+        page.end("You stopped it.");
+        offerMore(page);
       } else if (record.data.respond?.stopped) {
         page.end("You stopped watching the pull request.");
         offerMore(page);
-      } else go(key, { careful });
+      } else go(key, { restarted: true });
     } catch (error) {
       // One that cannot be read does not hide the others.
       stop(page, error);

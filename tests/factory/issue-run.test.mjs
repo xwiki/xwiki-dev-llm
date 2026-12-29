@@ -550,7 +550,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         return asks.shift();
       }
       if (title.endsWith("who should review it?")) return people.shift();
-      if (title.endsWith("publish the fix?")) {
+      if (title.endsWith("publish the fix?") || title.endsWith("with these replies?")) {
         const next = publishes.shift();
         return typeof next === "function" ? next() : next;
       }
@@ -568,7 +568,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return typeof next === "function" ? next() : next;
     },
   };
-  return { seen, outside, go: (options) => runIssue(KEY, term, options, outside) };
+  return { seen, outside, term, go: (options) => runIssue(KEY, term, options, outside) };
 }
 
 test("an accepted issue is asked about once, and its sandbox is removed", async () => {
@@ -637,16 +637,16 @@ test("what is not usual is asked at the start, or needs a full review", async ()
     assert.equal(await go({ restart: true }), 3);
     assert.match(saved().look.join(" "), why);
     assert.ok(!seen.choices.includes("m"));
-    assert.equal(seen.composed.length, 0);
+    // Approving sends it: its texts are there to read.
+    assert.equal(seen.composed.length, 1);
   }
 });
 
-test("the operator can still approve the fix alone, and decide on each next step", async () => {
-  const { seen, go } = once({ triage: TO_CORRECT, reviews: ["a"], answers: ["n"], publishes: ["p"],
+test("the operator can keep the merge for them, and is not asked again what they read", async () => {
+  const { seen, go } = once({ triage: TO_CORRECT, reviews: ["a"],
     pulls: [{ checks: [BUILT] }, { state: "merged" }] });
   assert.equal(await go(), 0);
-  assert.deepEqual([seen.merged, seen.corrected], [[], []]);
-  assert.deepEqual(seen.questions, ["BLOG-272: correct the issue in JIRA?"]);
+  assert.deepEqual([seen.merged, seen.corrected, seen.questions], [[], ["affects", "link"], []]);
 });
 
 test("it merges neither before ci.xwiki.org has built it, nor what someone comments or changes", async () => {
@@ -926,7 +926,7 @@ test("a corrected commit is shown to its reviewer again, and only its approval c
   const { seen, go } = reviewed([WAITING, asks, asks, { ...asks, ...WAITING }, older,
     { comments, reviews: [...older.reviews, { ...APPROVED, commit: `next of ${APPROVED.commit}` }] },
     { state: "merged" }],
-  { judged: [[decide("fix")]], reviews: ["r", "a"], publishes: ["p"], patches: ["one", "two"] });
+  { judged: [[decide("fix")]], reviews: ["r", "m"], publishes: ["p"], patches: ["one", "two"] });
   assert.equal(await go(), 0);
   // The correction waits for the operator, as any other.
   assert.equal(seen.reviews.length, 2);
@@ -1181,14 +1181,14 @@ test("the texts of a fix are written again when what the operator reads of it is
   writeFileSync(file, written);
   // Without a question, on a board that was started again.
   const { seen, go } = play({ ...ONCE, sums: [], reviews: ["q"] });
-  await go({ careful: { all: new Promise(() => {}) } });
+  await go({ restarted: true });
   assert.match(seen.composed[0], /Only half is fixed/);
   assert.deepEqual(seen.questions, []);
   const again = await started({ ...ONCE, sums: [], reviews: ["q"] });
   assert.equal(again.seen.composed.length, 0);
 });
 
-const RESTARTED = { careful: { all: new Promise(() => {}) } };
+const RESTARTED = { restarted: true };
 /** Changes what is saved of the run, as an earlier version, or time, would have left it. */
 const amend = (change) => {
   const run = saved();
@@ -1241,8 +1241,8 @@ test("what the operator agreed to merge goes out with the texts that they read",
 });
 
 test("the pull request shows the screenshots that were taken after its texts were written", async () => {
-  const { seen } = await looked(["one"], [{}], { broken: ["No XWiki"], sums: [{}, {}], reviews: ["a", "t", "a"],
-    publishes: ["b", "p"], pulls: [{ checks: [] }], pauses: ["q"] });
+  const { seen } = await looked(["one"], [{}], { broken: ["No XWiki"], sums: [{}, {}], reviews: ["t", "a"],
+    publishes: [], pulls: [{ checks: [] }], pauses: ["q"] });
   assert.equal(seen.composed.length, 2);
   assert.match(seen.published[0].body, /shots\/after\.png/);
 });
@@ -1354,6 +1354,48 @@ test("one click has Claude prepare the issues of what is wrong without the fix t
     talks: [{ reply: "One is new.", toApply: [], issues: [PROPOSED] }] });
   assert.match(seen.talks[0].prompt, /without the fix too:\n\n- The menu has no icon\.\n\nPrepare the issues/);
   assert.ok(seen.choices.includes("i") && !seen.choices.includes("o"));
+});
+
+/** What the page does once the operator clicked "Stop here". */
+function stoppable({ term }) {
+  let isStopped = false;
+  const stopped = () => Object.assign(new Error("You stopped it."), { code: "HALTED" });
+  term.goesOn = () => {
+    if (isStopped) throw stopped();
+  };
+  const { step } = term;
+  term.step = (...said) => {
+    term.goesOn();
+    step(...said);
+  };
+  return () => {
+    isStopped = true;
+  };
+}
+
+test("a stage that goes on without a result is done again when the operator stopped the run in it", async () => {
+  const run = accepted({ reviews: ["q"] });
+  const stop = stoppable(run);
+  run.outside.startSites = async () => {
+    stop();
+    throw new Error("sandbox not found");
+  };
+  await assert.rejects(run.go(), { code: "HALTED" });
+  assert.equal(saved().stages.show.result, undefined);
+  const next = play({ reviews: ["q"], sums: [{}] });
+  const { runSession } = next.outside;
+  const stopNext = stoppable(next);
+  next.outside.runSession = async (name, options) => {
+    if (!name.endsWith("-sum")) return runSession(name, options);
+    stopNext();
+    return { id: "u", status: "failed", detail: "gone", costUsd: 0, log: "" };
+  };
+  await assert.rejects(next.go(), { code: "HALTED" });
+  assert.equal(next.seen.sites.length, 1);
+  assert.equal(saved().stages.sum.result, undefined);
+  const last = play({ reviews: ["q"], sums: [{}] });
+  assert.equal(await last.go(), 3);
+  assert.deepEqual([last.seen.sites.length, last.seen.sums.length], [0, 1]);
 });
 
 const UNCHECKED = { notChecked: ["No image was tried."], checkable: true };
@@ -1693,6 +1735,13 @@ test("the fields of an accepted issue are corrected as the operator chooses, and
   const asked = seen.questions.length;
   assert.equal(await go(), 0);
   assert.equal(seen.questions.length, asked);
+});
+
+test("accepting an issue on its page corrects what that page shows, and asks again only when it fails", async () => {
+  const { seen, go } = play({ page: true, sessions: [{ answer: TO_CORRECT }], answers: ["a"], reviews: ["q"] });
+  await go();
+  assert.deepEqual(seen.questions, [`${KEY}: may the factory take this issue?`]);
+  assert.deepEqual(seen.corrected, ["affects", "link"]);
 });
 
 const SOLVED = { ...DONE, stillApplies: { answer: false, evidence: "A.java:63 removes the slash." },
@@ -4064,15 +4113,22 @@ test("a build that the fix made red is corrected at once, and the operator decid
   assert.deepEqual(seen.causes, [[8, "m1"], [9, "m1", "m2"]]);
 });
 
-test("a red build after the merge is shown, and a later one can be waited for", async () => {
-  const { seen, go } = accepted({ says: ["w"], builds: { master: [RED_MASTER] } });
+// A first one that nobody explains is not asked.
+const redAgain = () => [RED_MASTER, { ...RED_MASTER, build: 9 }];
+
+test("a red build that nobody explains is asked once the next one is red too", async () => {
+  const chance = accepted({ builds: { master: [RED_MASTER] } });
+  assert.equal(await chance.go(), 0);
+  assert.deepEqual([chance.seen.questions.slice(1), saved().after.branches[0].verdict.state], [[], "green"]);
+  rmSync(join(root, "runs"), { recursive: true });
+  const { seen, go } = accepted({ says: ["w"], builds: { master: redAgain() } });
   assert.equal(await go(), 0);
   assert.deepEqual(seen.questions.slice(1),
     [`${KEY}: master is red after the merge, and it is not clear why. What now?`]);
-  assert.deepEqual(seen.looked.map(([, after]) => after), [undefined, 8]);
+  assert.deepEqual(seen.looked.map(([, after]) => after), [undefined, 8, 9]);
   assert.deepEqual(saved().after.lessons.map(({ source }) => source), ["CI was red after the merge"]);
   rmSync(join(root, "runs"), { recursive: true });
-  const left = accepted({ says: ["e"], builds: { master: [{ ...RED_MASTER, ours: [] }] } });
+  const left = accepted({ says: ["e"], builds: { master: redAgain().map((one) => ({ ...one, ours: [] })) } });
   assert.equal(await left.go(), 0);
   assert.deepEqual(saved().after.lessons, []);
 });
@@ -4103,7 +4159,7 @@ test("a backport starts once CI is green, and is merged as the operator decided"
 
 test("the factory corrects a red build when asked, then looks for the correction there", async () => {
   const corrected = { ...MASTER, commit: "m2" };
-  const { seen, go } = accepted({ says: ["c"], asks: ["p"], builds: { master: [RED_MASTER] },
+  const { seen, go } = accepted({ says: ["c"], asks: ["p"], builds: { master: redAgain() },
     follows: [{ outcome: "done" }], landings: [MASTER, MASTER, MASTER, corrected].map((one) =>
       ({ files: [], branches: [one] })), pulls: [MERGED(1), MERGED(2)] });
   assert.equal(await go(), 0);
@@ -4121,7 +4177,7 @@ test("the new tests of a correction must fail without it, and what the operator 
   const test = "a/src/test/java/a/B.java";
   const legacy = "a/x-legacy/src/main/java/a/C.java";
   const changes = [{ ...change(test, "M"), added: ["@Test", "void again()", "{"] }, change(legacy, "M")];
-  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: [RED_MASTER] },
+  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: redAgain() },
     follows: [{}, { guards: [{ test: "B#again", why: "It keeps the order." }] }],
     news: [{ problem: "These new tests pass without the correction" }, { check: "They keep what works." }],
     follow: [changes, changes] });
@@ -4139,7 +4195,7 @@ test("the new tests of a correction must fail without it, and what the operator 
 
 test("a correction of tests alone is not run without itself", async () => {
   const changes = [{ ...change("a/src/test/java/a/B.java", "M"), added: ["void renamed()"], removed: ["void old()"] }];
-  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: [RED_MASTER] }, follows: [{}],
+  const { seen, go } = accepted({ says: ["c"], asks: ["q"], builds: { master: redAgain() }, follows: [{}],
     follow: [changes] });
   assert.equal(await go(), 3);
   assert.ok(seen.news.every(({ what }) => !what));
@@ -4147,7 +4203,8 @@ test("a correction of tests alone is not run without itself", async () => {
 });
 
 test("a correction that weakens a check goes back, and one that is impossible can be dropped", async () => {
-  const { seen, go } = accepted({ says: ["c", "e"], asks: ["x"], builds: { master: [RED_MASTER, RED_MASTER] },
+  const { seen, go } = accepted({ says: ["c", "e"], asks: ["x"],
+    builds: { master: [...redAgain(), { ...RED_MASTER, build: 10 }] },
     follows: [{}, { outcome: "cannot", problem: "Not the fix" }], follow: [
       [change("a/src/test/java/a/B.java", "D")]] });
   assert.equal(await go(), 0);
@@ -4183,7 +4240,7 @@ test("a revert on an older branch names the pull request of its backport", async
   const { seen, go } = accepted({ follows: [{}], asks: ["m", "p"], says: ["a", "v"], picked: [undefined, {}],
     landings: [landing, landing, { files: [], without: [], branches: [MASTER, stable] }],
     closing: [{}, { fix: ["2.1.0"] }], closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
-    builds: { "stable-1.x": [RED_MASTER] },
+    builds: { "stable-1.x": redAgain() },
     pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, { state: "merged" }, MERGED(3)] });
   await go();
   const [{ url }] = saved().after.followUps;
@@ -4194,7 +4251,7 @@ test("a revert on an older branch names the pull request of its backport", async
 });
 
 test("a revert is not the operator's to finish when GitHub fails to say that it merged it", async () => {
-  const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: [RED_MASTER] }, picked: [{}],
+  const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: redAgain() }, picked: [{}],
     merges: ["HTTP 502"], pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, MERGED(2)] });
   assert.equal(await go(), 0);
   assert.equal(seen.merged.length, 1);
@@ -4203,7 +4260,7 @@ test("a revert is not the operator's to finish when GitHub fails to say that it 
 });
 
 test("a revert needs no session, and the operator is told to open the issue again", async () => {
-  const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: [RED_MASTER] }, picked: [{}],
+  const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: redAgain() }, picked: [{}],
     pulls: [MERGED(1), { head: "follows", comments: [COMMENT], ...GREEN_PULL },
       MERGED(2)] });
   assert.equal(await go(), 0);
@@ -4219,7 +4276,7 @@ test("a revert needs no session, and the operator is told to open the issue agai
 });
 
 test("what waits after the merge is asked again at the next start, and can be sent back with a remark", async () => {
-  const world = { builds: { master: [RED_MASTER] }, picked: [{}] };
+  const world = { builds: { master: redAgain() }, picked: [{}] };
   assert.equal(await accepted({ ...world, says: ["v"], asks: ["q"] }).go(), 3);
   const { seen, go } = play({ picked: [{}],
     follows: [{ commit: 'Revert "BLOG-272: A bug"\n\nThis reverts commit m1.' }], asks: ["s", "p"],

@@ -1102,13 +1102,13 @@ await loadTrackers();
     const buttons = [];
     // What the operator wrote on the code comes first: approving would leave it out.
     const said = question?.view === "decision" && question.choices?.s ? state.comments : "";
-    const asked = (question ? question.choices : offer?.choices) ?? {};
+    const asked = { ...question ? question.choices : offer?.choices };
+    if (phase.queued && state.board) delete asked.q;
     const all = said ? { ...asked, s: "send back with your comments", d: "get an answer first" } : asked;
     let main = ended && all.g ? "g" : undefined;
     if (question) main = said ? "s" : question.main ?? Object.keys(all)[0];
     if (!Object.hasOwn(all, main)) main = undefined;
-    const what = { q: question ? "It stays on your list." : undefined,
-      x: "Nothing changes on GitHub nor in the issue.", ...question?.what };
+    const what = { q: question ? "It stays on your list." : undefined, ...question?.what };
     const press = (choice) => {
       const says = choice === main && question?.proposal && !said ? "Yes" : capital(all[choice]);
       const node = el("button", says, choice === main ? "main" : "");
@@ -1152,6 +1152,7 @@ await loadTrackers();
       else title = "This issue is finished";
       why = main ? ended.text : undefined;
     }
+    if (state.halting) [title, why] = ["Stopping…", "What was done is kept."];
     const { write } = question ?? offer ?? {};
     if (write) message = messageBox({ write, view: question?.view ?? current(),
       hasProposal: Boolean(main) });
@@ -1164,7 +1165,22 @@ await loadTrackers();
     if (isShown && main && question && ["triage", "decision"].includes(question.view)) {
       view.append(el("div", [el("h2", title), el("div", [press(main)], "actions")], "again"));
     }
-    drawTurn($("turn"), { el, turn: turnOf(state), title, why, message, press, what,
+    const leaveBy = (text, effect, drop) => {
+      const node = el("button", text);
+      node.addEventListener("click", () => {
+        if (drop && !confirm(`Take ${state.key} off the board?`)) return;
+        node.disabled = true;
+        send("leave", { run: state.key, drop });
+      });
+      return [node, effect];
+    };
+    const isAtWork = !question && !ended && (!offer || phase.queued);
+    const canLeave = state.board && !state.halting;
+    const ways = [
+      canLeave && isAtWork && leaveBy("Stop here", "What was done is kept, and you can go on later.", false),
+      canLeave && !state.after && (!ended || all.g) && leaveBy("Take it off the board",
+        "The factory stops working on it, and gives the issue back. What is on GitHub stays.", true)].filter(Boolean);
+    drawTurn($("turn"), { ways, el, turn: turnOf(state), title, why, message, press, what,
       content: [notes(), ...question && ["decision", "after"].includes(question.view) ? [heard()] : [],
         said && el("p", said, "said-on-code"), toNext].filter(Boolean),
       asks: Boolean(main) || Boolean(question && !question.waits),
@@ -1243,7 +1259,7 @@ await loadTrackers();
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
       after, talk, triageTalk, forum: topic, uses, told, mistakes: made } = state;
     const asked = [question?.id, state.notes, state.offer?.choices, state.offer && state.phase.text, state.phase.queued,
-      state.did, now, state.others];
+      state.did, now, state.others, state.halting];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
       state.corrects, corrected, after, talk, triageTalk, topic, uses, told, made]);
     // They open while the operator reads or writes: only their own part is drawn again.

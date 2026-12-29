@@ -69,7 +69,7 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
     sendRuns: async () => {},
     prepare: async () => "base",
     takeRefusals: async () => [],
-    removeSandbox: async () => {},
+    removeSandbox: async () => {}, removeSandboxes: async () => {},
     runSession: () => new Promise((resolve, reject) => {
       sessions.push(() => reject(new Error("The session broke in /Users/me")));
     }),
@@ -113,42 +113,57 @@ async function atWork() {
 const statuses = ({ runs }) => runs.map(({ key, status }) => `${key} ${status}`).join(", ");
 const board = (expected) => first("board", (data) => statuses(data) === expected);
 
-test("the runs that were kept go on where they were, and none works before the operator agrees", async () => {
+test("the runs that were kept go on where they were, but for one that the operator stopped", async () => {
   keep("BLOG-1", { stages: { triage: TRIAGED } });
-  keep("BLOG-2", { stages: { triage: TRIAGED }, outcome: { state: "accepted" } });
+  keep("BLOG-2", { halted: true, allowed: [], refused: [] });
   keep("BLOG-3", { outcome: { state: "refused" } });
-  keep("BLOG-4", "{ not JSON");
+  keep("BLOG-4", { allowed: [], refused: [] });
   keep("BLOG-1.2026-12-23T18-04-44-003Z", {});
   await open();
-  const { runs } = await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 done, BLOG-4 stopped");
-  assert.deepEqual(runs.map(({ column }) => column), ["triage", "reproduce", "triage", "triage"]);
-  assert.equal(runs[1].text, "go on with Reproduce?");
-  assert.equal(sessions.length, 0);
-  const { question } = await first("state", (state) => state.question, "BLOG-2");
-  assert.equal((await post("answer", { run: "BLOG-1", id: question.id, choice: "q" })).status, 409);
-  assert.equal((await post("answer", { run: "BLOG-2", id: question.id, choice: "q" })).status, 204);
-  await board("BLOG-1 waiting, BLOG-2 stopped, BLOG-3 done, BLOG-4 stopped");
-  const [{ question: asked, answer, by, at }] = saved("BLOG-2").answers;
-  assert.deepEqual([asked, answer, by, Number.isNaN(Date.parse(at))],
-    ["BLOG-2: go on with Reproduce?", "not now", "Op", false]);
+  await atWork();
+  const { runs } = await board("BLOG-1 waiting, BLOG-2 later, BLOG-3 done, BLOG-4 running");
+  assert.equal(runs[1].text, "Open it to go on");
+  const { question } = await first("state", (state) => state.question, "BLOG-1");
+  assert.equal((await post("answer", { run: "BLOG-2", id: question.id, choice: "q" })).status, 409);
+  sessions.shift()();
+  // It goes on once the operator says so.
+  const { offer } = await first("state", (state) => state.offer, "BLOG-2");
+  await post("answer", { run: "BLOG-2", id: offer.id, choice: "g" });
+  await atWork();
+  await first("board", ({ runs: now }) => now.find(({ key }) => key === "BLOG-2").status === "running");
+  assert.equal(saved("BLOG-2").halted, undefined);
+  sessions.shift()();
 });
 
-test("one answer lets all the runs that were kept go on, but for one that the operator stopped", async () => {
-  for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) {
-    keep(key, { stages: { triage: TRIAGED }, outcome: { state: "accepted" } });
-  }
+test("a run is stopped at any time, and does not go on by itself after that", async () => {
+  const outside = await open();
+  const removed = [];
+  outside.removeSandboxes = async (start) => {
+    removed.push(start);
+    // The first time, it is not there yet.
+    if (removed.length > 2) sessions.shift()();
+  };
+  await post("start", { key: "BLOG-1" });
+  await atWork();
+  await post("start", { key: "BLOG-2" });
+  await board("BLOG-1 running, BLOG-2 queued");
+  // While it waits for its turn, then in the middle of a session.
+  await post("leave", { run: "BLOG-2" });
+  await board("BLOG-1 running, BLOG-2 later");
+  await post("leave", { run: "BLOG-1" });
+  await board("BLOG-1 later, BLOG-2 later");
+  assert.deepEqual(removed, ["factory-blog-2-", "factory-blog-1-", "factory-blog-1-"]);
+  assert.deepEqual([saved("BLOG-1").halted, saved("BLOG-2").halted], [true, true]);
+  assert.match((await first("state", (state) => state.ended, "BLOG-1")).ended.text, /You stopped it/);
+});
+
+test("a run leaves the board while it asks something, and its files are kept", async () => {
+  keep("BLOG-1", { stages: { triage: TRIAGED } });
   await open();
-  await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 waiting");
-  const asked = async (key) => (await first("state", (state) => state.question, key)).question.id;
-  await post("answer", { run: "BLOG-3", id: await asked("BLOG-3"), choice: "q" });
-  await board("BLOG-1 waiting, BLOG-2 waiting, BLOG-3 stopped");
-  await post("answer", { run: "BLOG-1", id: await asked("BLOG-1"), choice: "a" });
-  // Either one can be the first to get its turn.
-  await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "queued,running,stopped");
-  // Their files are not there, so both stop once they have had their turn.
-  await board("BLOG-1 stopped, BLOG-2 stopped, BLOG-3 stopped");
-  assert.deepEqual(["BLOG-1", "BLOG-2", "BLOG-3"].map((key) => saved(key).answers?.map(({ answer }) => answer)),
-    [["go on with all the issues that wait for this"], undefined, ["not now"]]);
+  await board("BLOG-1 waiting");
+  await post("leave", { run: "BLOG-1", drop: true });
+  await board("");
+  assert.equal(readdirSync(join(root, "runs")).filter((name) => name.startsWith("BLOG-1.")).length, 1);
 });
 
 test("issues are started from the page, and work one after the other", async () => {
@@ -201,7 +216,8 @@ test("a run that stopped goes on, or leaves the board with its files kept", asyn
   await post("answer", { run: "BLOG-1", id: offer.id, choice: "g" });
   const again = await first("state", (state) => state.offer && state.offer.id !== offer.id, "BLOG-1");
   const gone = first("gone", () => true, "BLOG-1");
-  await post("answer", { run: "BLOG-1", id: again.offer.id, choice: "x" });
+  assert.deepEqual(Object.keys(again.offer.choices), ["g"]);
+  await post("leave", { run: "BLOG-1", drop: true });
   await board("");
   assert.equal(existsSync(folder("BLOG-1")), false);
   assert.equal(readdirSync(join(root, "runs")).filter((name) => name.startsWith("BLOG-1.")).length, 1);
@@ -215,7 +231,7 @@ test("a pull request that the operator stopped watching is left alone when the b
   assert.equal(runs[0].text, "not watched");
   const { ended, offer } = await first("state", (state) => state.offer, "BLOG-1");
   assert.match(ended.text, /You stopped watching/);
-  assert.deepEqual(Object.keys(offer.choices), ["g", "x"]);
+  assert.deepEqual(Object.keys(offer.choices), ["g"]);
 });
 
 test("a refused issue can be started again", async () => {
@@ -283,7 +299,7 @@ test("a run open in another window is shown, and left alone", async () => {
   await board("BLOG-1 stopped");
   const { ended, offer } = await first("state", (state) => state.offer, "BLOG-1");
   assert.match(ended.text, /another window/);
-  await post("answer", { run: "BLOG-1", id: offer.id, choice: "x" });
+  await post("leave", { run: "BLOG-1", drop: true });
   await first("state", (state) => state.offer && state.offer.id !== offer.id, "BLOG-1");
   assert.equal(existsSync(folder("BLOG-1")), true);
 });
@@ -545,8 +561,7 @@ test("no other issue starts while as many as allowed are under way", async () =>
   assert.equal(refused.status, 400);
   assert.match(await refused.text(), /3 issues are under way \(BLOG-1, BLOG-2, BLOG-3\)/);
   assert.equal(existsSync(folder("BLOG-6")), false);
-  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
-  await post("answer", { run: "BLOG-1", id: offer.id, choice: "x" });
+  await post("leave", { run: "BLOG-1", drop: true });
   await board("BLOG-2 stopped, BLOG-3 stopped, BLOG-4 done, BLOG-5 done");
   assert.equal((await post("start", { key: "BLOG-6" })).status, 204);
   await atWork();

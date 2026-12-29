@@ -50,7 +50,7 @@ import {
   TAKEN_ANSWER, adopt, asAuthor, caughtIn, joinPull, problemWithTaken, provenBy, readTaken, startFromPull, takeOver,
   waitsForOthers,
 } from "./taken.mjs";
-import { codeSize, mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
+import { codeSize, mayMerge, maySend, startsAlone, whyLook } from "./one-decision.mjs";
 import {
   closeFirst, closeOthers, editPost, keepPrepared, problemWithCloseToo, problemWithPrepared, readPlace, sendPost,
   sendPrepared, takeOthers,
@@ -83,7 +83,7 @@ import {
   reviewerPrompt,
 } from "./reviewer.mjs";
 import { CHECKOUT,
-  createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
+  createSandbox, readChanges, removeSandbox, removeSandboxes, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
 import {
   checkOnlyTests, loadBrowser, poms, proveCaught, proveNewTests, proveRed, runUses, verifyChange,
@@ -278,7 +278,8 @@ export const world = {
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   judgeAnswers, readRemarks, judgeRemarks,
   loadTrackers: () => loadTrackers(factoryRoot()),
-  takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
+  takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, removeSandboxes, takePatch,
+  readChanges, sendPatch,
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
   verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
@@ -1201,7 +1202,8 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
         proposal: waits ? undefined : { a: `Have the factory ${answer.work === "bug" ? "fix it" : "do it"}?`,
           n: "Have Claude read the answers on the forum?", q: "Wait before it starts?" }[main],
         waits: waits ? says.title : undefined, ready: watch?.ready,
-        what: { ...what, a: "Claude works on it by itself. You review the fix before anything goes out.",
+        what: { ...what, a: `Claude works on it by itself${term.page && fields?.changes.length > 0
+            ? ", and the factory corrects the issue as shown below" : ""}. You review the fix before it goes out.`,
           r: "The run ends, and you say why. The issue does not change.",
           c: "You see first what changes in it, then decide on this issue.",
           o: "You read the text first. It then goes on the forum under your name.",
@@ -1317,7 +1319,7 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     await record.save();
     if (left.length > 0) return false;
   }
-  if (!await outside.mayWork(label)) return false;
+  outside.works();
   const result = await atWork(async () => {
     state.attempts += 1;
     delete state.stopped;
@@ -1325,6 +1327,8 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     if (!READERS.includes(id)) await outside.readyTemplate(data.repository, { say: (text) => term.step(text) });
     return stage({ term, record, config }, outside);
   }, { term, record, label, turn: turnOf(id, data), builds: !READERS.includes(id) }, outside);
+  // What a stage says once its sandbox is taken away is no result, even for those that go on without one.
+  term.goesOn?.();
   if (result.stopped) state.stopped = result.stopped;
   else state.result = result;
   await record.save();
@@ -1479,7 +1483,8 @@ async function decideOnce({ term, record, config, talk }, outside) {
   if (data.outcome.state === "accepted") await assign({ term, record }, outside);
   // What the operator has not seen yet is shown to them with the fix.
   if (data.outcome.state === "accepted" && data.outcome.by === "factory") return undefined;
-  if (data.outcome.state === "accepted") return correctFields({ term, record, talk }, outside);
+  // The page showed what is wrong in the issue next to the button.
+  if (data.outcome.state === "accepted") return correctFields({ term, record, talk, agreed: term.page }, outside);
   term.say(`\n${data.key} is refused.`);
   return 0;
 }
@@ -1805,6 +1810,7 @@ async function tryFix({ term, record, config, name, of, fix, issue, sites }, out
   } catch (error) {
     result = { stopped: error.message };
   }
+  term.goesOn?.();
   state.result = result.stopped ? { failed: oneLine(result.stopped, 500), of, fix } : { ...result, of };
   await record.save();
 }
@@ -1911,7 +1917,7 @@ async function sumUp({ term, record, config }, outside) {
     }
   };
   const done = await finishStage({ term, record, config, id: "sum", label: "Summary", run },
-    { ...outside, mayWork: async () => true });
+    { ...outside, works() {} });
   // A site that it was refused is not worth a question.
   data.stages.sum.pending = [];
   const { result: now } = data.stages.sum;
@@ -1941,6 +1947,7 @@ async function checkLeft(all, outside) {
   data.review ??= { round: 1, comments: "" };
   const answered = await discuss(all, { message: checkThem(notChecked), comments: "", edits: "", by: "factory",
     check: true }, outside);
+  term.goesOn?.();
   if (answered === "later") return "stopped";
   const { talk, review } = data;
   talk.byItself = answered ? { at: talk.said.length - 1, round: review.round, cut: answered === "cut" } : {};
@@ -2014,9 +2021,9 @@ async function writeUp({ term, record, config }, outside) {
   if (data.publish?.fix === fixId && (data.publish.url || data.publish.told === told || mayMerge(data)
     || await isEdited(record, written?.answer))) return true;
   if (written?.of !== fixId || written.told !== told) delete data.stages.publish?.result;
-  // As the summary, it only reads, and the operator waits for it: it needs no agreement after a restart.
+  // As the summary, it only reads, and the operator waits for it.
   if (!await finishStage({ term, record, config, id: "publish", label: "Publish", run: compose },
-    { ...outside, mayWork: async () => true })) return false;
+    { ...outside, works() {} })) return false;
   await writeTexts(record, data.stages.publish.result.answer, fixId, told);
   return true;
 }
@@ -2038,7 +2045,7 @@ async function publish({ term, record, config }, outside) {
       await record.save();
     }
     if (!await writeUp({ term, record, config }, outside)) return "later";
-    return askPublish({ term, record, repository, agreed: mayMerge(data) || Boolean(easy),
+    return askPublish({ term, record, repository, agreed: maySend(data) || Boolean(easy),
       // Hours can pass before the operator answers. One that cannot be read is tried all the same.
       refuse: async () => await outside.isOpen(data.publish.url).catch(() => true) ? undefined
         : "The pull request was merged or closed." }, outside);
@@ -2052,16 +2059,17 @@ async function publish({ term, record, config }, outside) {
   }
   if (data.title !== issue.title) {
     data.title = issue.title;
-    if (mayMerge(data)) {
+    if (maySend(data)) {
       // The operator agreed to texts with another title.
       delete data.review.approved.merge;
+      delete data.review.approved.send;
       delete data.publish.fix;
       delete data.stages.publish.result;
       await record.save();
     }
   }
   await assign({ term, record }, outside);
-  const agreed = mayMerge(data);
+  const agreed = maySend(data);
   if (await correctFields({ term, record, agreed }, outside) === 3) return "later";
   const wrong = data.taken && await adopt(record, { fix, fixId: hash(fix) }, outside);
   if (wrong) {
@@ -2415,11 +2423,12 @@ async function repair({ term, record, config }, outside) {
         data.look = [...new Set([...whyLook(config, data, changes), ...more])];
       }
       await record.save();
-      const texts = data.look?.length === 0;
+      const texts = Boolean(config.oneDecision);
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, { ...data.stages.fix.result, answer: toldOf(data) });
       const stopLooking = followHold(record, config.forum, outside, (why) => term.tell(`${data.key}: ${why}`));
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
+        usual: data.look?.length === 0,
         discuss: (said) => discuss({ term, record, config }, said, outside),
         create: () => createProposed({ term, record, config }, outside),
         prepared: { edit: () => editPost({ term, record }, outside), take: () => takeOthers({ term, record }, outside),
@@ -2886,7 +2895,7 @@ async function closeIssue({ term, record, config }, outside) {
       return true;
     }
     // The operator agreed to it with the fix, as long as it replaces nothing that a person wrote.
-    const agreed = mayMerge(data) && !after.others && !problem && outside.canCorrect(data.key)
+    const agreed = maySend(data) && !after.others && !problem && outside.canCorrect(data.key)
       // Someone reopened it since.
       && !(after.closed && changes.some(({ field }) => field === "resolution"))
       && changes.every(({ field, from }) => field === "fix" || from.length === 0);
@@ -3473,7 +3482,10 @@ async function closeOut({ term, record, config }, outside) {
           shown = undefined;
           continue;
         }
-        if (branch.failed !== build) {
+        // A test can fail by chance: the next build tells, and the operator is asked if it is red again.
+        const again = cause.by !== "fix" && !branch.unclear;
+        if (again) branch.unclear = true;
+        else if (branch.failed !== build) {
           branch.failed = build;
           if (cause.by === "fix" || branch.verdict.ours.length > 0) {
             after.failures.push({ url, text: describeBranch(branch) });
@@ -3487,7 +3499,8 @@ async function closeOut({ term, record, config }, outside) {
           await term.tell(`${data.key}: ${branch.name} is red because of the fix. The factory prepares a correction, `
             + "which you read before it goes out");
         }
-        const choice = alone ? "correction" : await askRed({ term, key: data.key, branch, canFollow });
+        const choice = alone ? "correction" : again ? "wait"
+          : await askRed({ term, key: data.key, branch, canFollow });
         if (choice === undefined) return 3;
         if (choice === "leave") branch.verdict.left = true;
         else {
@@ -3679,12 +3692,12 @@ export async function setAside(key, say, outside = world) {
 }
 
 /**
- * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. With `careful`, it asks before the
- * first work that costs something, unless the operator has answered it before that. Its `all` resolves once they let
- * all such runs go on, which `goAll()` says. Resolves to the exit code: 0 when
- * the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator.
+ * Starts, or goes on with, the run on `key`; `restart` sets the previous one aside. One that goes on because the
+ * factory was `restarted` leaves out what is only worth it once, until it works or the operator answers. Resolves to
+ * the exit code: 0 when the issue is refused or its pull request closed, 3 when the run stopped or waits for the
+ * operator.
  */
-export async function runIssue(key, given, { restart = false, careful, proposed, taken: asked } = {},
+export async function runIssue(key, given, { restart = false, restarted, proposed, taken: asked } = {},
   outer = world) {
   checkKey(key);
   const end = await withLock(async () => {
@@ -3717,7 +3730,8 @@ export async function runIssue(key, given, { restart = false, careful, proposed,
       await record.save();
     }
     given.follow?.(record);
-    let agreed = !careful;
+    delete data.halted;
+    let agreed = !restarted;
     const agree = () => {
       agreed = true;
     };
@@ -3729,23 +3743,7 @@ export async function runIssue(key, given, { restart = false, careful, proposed,
       await record.save();
       term.say(`The factory stopped before Claude answered. Your message was: ${text}`);
     }
-    const mayWork = async (label) => {
-      if (agreed) return true;
-      term.say("The factory was started again while this issue was under way. It goes on where it was.");
-      const question = `${key}: go on with ${label}?`;
-      const choice = await term.ask(question,
-        { g: "go on", a: "go on with all the issues that wait for this", q: "not now" },
-        { ready: careful.all, halted: "The factory was started again.", what: { g: "Only this issue goes on.",
-          q: "It waits, and you can go on later." } });
-      if (choice === "a") careful.goAll();
-      if (choice === undefined) {
-        // Their one answer is in the record of the issue where they gave it.
-        agree();
-        delete data.waiting[question];
-      }
-      return choice !== "q";
-    };
-    const outside = { ...outer, mayWork, isAgreed: () => agreed };
+    const outside = { ...outer, works: agree, isAgreed: () => agreed };
     const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url && !data.publish.commits) {
