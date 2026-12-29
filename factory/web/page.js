@@ -976,8 +976,9 @@ await loadTrackers();
         el("h2", done ? "Merged, and followed to its end" : "The fix is merged"), el("div", [], "ask"),
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
         ...followUps.length > 0 ? part("What it still needed", ...followUps.flatMap(onFollowUp)) : [],
-        ...updated.length + left.length > 0
-          ? part("In the issue", list([...updated.map((text) => `✓ ${text}`), ...left])) : [],
+        ...left.length > 0 ? part("Left for you in the issue", list(left)) : [],
+        updated.length > 0 && el("details",
+          [el("summary", `What the factory already did in the issue (${updated.length})`), list(updated)]),
         ...part("What had to be corrected on the way", lessons.length === 0 && el("p", "Nothing."),
           ...lessons.map(({ source, text }) => more(source, text))),
       ];

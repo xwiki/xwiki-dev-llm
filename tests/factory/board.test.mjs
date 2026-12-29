@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { openBoard } from "../../factory/lib/board.mjs";
+import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { live } from "../../factory/lib/live.mjs";
 import { summary } from "../../factory/lib/page.mjs";
 import { byEffort, effort, ticks } from "../../factory/web/board.js";
@@ -315,6 +316,32 @@ test("a fix that waits for its operator shows on the board what it does", () => 
     const { glance, text } = summary(data, { phase, question });
     assert.deepEqual([glance, text], [undefined, question.title.replace("BLOG-1: ", "")]);
   }
+});
+
+test("a fix that the forum holds is not among what waits for its operator, unless something there is for them", () => {
+  const data = { key: "BLOG-1", outcome: { state: "accepted" },
+    stages: { triage: { result: { answer: { expected: ["A"] } } },
+      reproduce: { result: { answer: { outcome: "done" } } }, review: { result: {} },
+      fix: { result: { answer: { effect: "Users see why." } } },
+      show: { result: { of: "f", answer: { outcome: "done", views: [] } } } },
+    forum: holdFor({ id: 12, url: "u", number: 3, until: "2999-01-05" }, 0) };
+  const question = { title: "BLOG-1: review the fix", view: "decision", main: "a" };
+  const place = (more, asked) => {
+    const { status, needed, glance } = summary({ ...data, ...more }, { phase: { text: "" },
+      question: { ...question, ...asked } });
+    assert.equal(Boolean(glance), needed);
+    return status;
+  };
+  assert.equal(place(), "forum");
+  assert.match(summary(data, { phase: { text: "" }, question }).text,
+    /^not to merge before .*2999\. You can already review it$/);
+  // The day came, or someone answered.
+  assert.equal(place({ forum: { ...data.forum, waits: { ...data.forum.waits, until: "2020-01-05T00:00:00Z" } } }),
+    "waiting");
+  assert.equal(place({ forum: { ...data.forum, answers: [{ number: 4, by: "ann" }] } }), "waiting");
+  // Claude prepared a message, or answered what they asked.
+  assert.equal(place({}, { main: "p" }), "waiting");
+  assert.equal(place({ review: { round: 1 }, talk: { said: [{ by: "claude", text: "Yes", round: 1 }] } }), "waiting");
 });
 
 test("what takes the operator less time comes first: the fixes with nothing to decide, then the short ones", () => {

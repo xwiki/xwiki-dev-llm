@@ -4,6 +4,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { describeSession, live, mavenReader, watcher } from "../../factory/lib/live.mjs";
 import { openPage, steps } from "../../factory/lib/page.mjs";
 import { mentions } from "../../factory/web/board.js";
@@ -87,6 +88,26 @@ test("a question waits in the page, and is answered once", async () => {
   assert.equal((await post({ id: question.id, choice: "s" })).status, 204);
   assert.equal(await reply, "s");
   assert.equal((await post({ id: question.id, choice: "a" })).status, 409);
+});
+
+test("the review of a fix that the forum holds is asked without a notification", async () => {
+  const stages = Object.fromEntries(["triage", "review", "show"].map((id) => [id, { result: {} }]));
+  const answer = { outcome: "done", views: [] };
+  const data = { outcome: { state: "accepted" }, costUsd: 0, activeMs: 0,
+    stages: { ...stages, reproduce: { result: { answer } }, fix: { result: { answer } },
+      show: { result: { answer } } } };
+  term.follow({ data, save: async () => {} });
+  const ask = async (forum) => {
+    data.forum = forum;
+    const next = await connect();
+    const reply = term.ask("BLOG-1: review the fix", { a: "approve" }, { view: "decision", main: "a" });
+    const { question } = await next("state", (state) => state.question);
+    await post({ id: question.id, choice: "a" });
+    await reply;
+    return told.splice(0).length;
+  };
+  assert.equal(await ask(holdFor({ id: 12, url: "u", number: 3, until: "2999-01-05" }, 0)), 0);
+  assert.equal(await ask(undefined), 1);
 });
 
 test("an answer that comes with a message is refused without one", async () => {

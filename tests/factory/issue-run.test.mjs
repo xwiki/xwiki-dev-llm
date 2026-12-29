@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  holdFor, holdSays, goOnAsPlanned, isHeld, lookAtHold, objections, waitForAnswers, waitLonger, watchForum,
+  followHold, holdFor, holdSays, goOnAsPlanned, isHeld, lookAtHold, objections, waitForAnswers, waitLonger,
+  watchForum,
 } from "../../factory/lib/forum-wait.mjs";
 import { discussPrompt, problemWithProposed } from "../../factory/lib/discuss.mjs";
 import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
@@ -765,6 +766,48 @@ test("what Claude judges is all that is not settled, again after each answer or 
   await look("op", "ann", "op", "ann");
   assert.deepEqual([objections(forum).length, isHeld(forum, Date.parse("2027-01-06"))], [0, false]);
   assert.deepEqual(given, [[1, 1, "limits"], [1, 1, "limits"], [2, 2, "limits"]]);
+});
+
+test("the operator is told once when a fix that the forum held is theirs again", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const told = [];
+  let saves = 0;
+  let now = Date.parse("2027-01-04T12:00:00");
+  let answers = ["op"];
+  const follow = (until, more) => followHold({ save: async () => {
+    saves++;
+  }, data: { key: "BLOG-1", forum: { ...holdFor({ id: 12, url: "u", number: 1, until }, 0), ...more } } },
+  { everyMinutes: 30 }, { now: () => now, judgeAnswers: async () => ({ clear: false, said: "Ann objects." }),
+    readTopic: async () => ({ posts: answers.map((author, i) => ({ number: i + 1, author })) }) },
+  async (why) => told.push(why));
+  const passes = async () => {
+    t.mock.timers.tick(30 * 60_000);
+    await settled();
+  };
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+  const stop = follow("2027-01-05");
+  await settled();
+  await passes();
+  assert.deepEqual([told, saves], [[], 0]);
+  now = Date.parse("2027-01-05T00:10:00");
+  await passes();
+  await passes();
+  assert.deepEqual([told, saves], [["The time to object on the forum is over"], 1]);
+  stop();
+  // The topic of a proposal that the operator did not wait for holds nothing.
+  now = Date.parse("2027-01-04T12:00:00");
+  const proposal = follow("2027-01-05", { holds: undefined });
+  await settled();
+  now = Date.parse("2027-01-05T00:10:00");
+  await passes();
+  assert.equal(told.length, 1);
+  proposal();
+  const other = follow("2027-02-05");
+  await settled();
+  answers = ["op", "ann"];
+  await passes();
+  assert.equal(told[1], "1 answer on the forum to read before the merge");
+  other();
 });
 
 test("the operator can wait for more answers, and nothing is merged meanwhile", async () => {
