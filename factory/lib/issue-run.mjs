@@ -903,7 +903,9 @@ async function fix({ term, record, config }, outside) {
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
     const shows = isFeature(data) && without.unbuilt ? NEEDS_NEW_CODE : without.check;
-    return { ...result, checks: [onlyTests(data) ? caughtBy(reproduced.tests) : shows, reproduced.replaced
+    const caught = onlyTests(data)
+      && caughtBy(reproduced.tests, data.stages.reproduce.result.checked.caughtToo);
+    return { ...result, checks: [caught || shows, reproduced.replaced
       && `In place of the first test, as you asked, the bug is proven by ${
         reproduced.tests.map(({ class: name, method }) => `${name}#${method}`).join(", ")}, red without the fix.`,
       unproven, ...result.checks, ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };

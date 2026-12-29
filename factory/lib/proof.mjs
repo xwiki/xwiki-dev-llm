@@ -114,7 +114,9 @@ export async function proveRed(
   const { older, ...result } = await pastOlderChecks(runChecks, { record, folder, url, logName, testModules, alone,
     say: (text) => term.step(`Proof of the bug: ${text}`) }, outside);
   if (!older) return result;
-  if (unfixed && onlyTests(record.data)) return { failures: result.failures };
+  if (unfixed && onlyTests(record.data)) {
+    return { failures: result.failures, caughtToo: older.flatMap((one) => one.tests) };
+  }
   term.step("Older tests of the class fail too, looking whether they do without the new one…");
   const without = await redBefore({ term, record, config, folder, url, red: older, say: term.step,
     logName: logName.replace(".log", "-older.log") }, outside);
@@ -231,7 +233,8 @@ export async function proveCaught({ term, record, config, folder, url, proof, mi
     functionalTests: withBrowserTests([], tests) }, outside);
   if (stop) return { stop };
   if (problem) return { problem: `Without your mistake: ${problem}` };
-  return { failures: red.failures, notRun, checks: [caughtBy(tests), ...checks] };
+  const { failures, caughtToo } = red;
+  return { failures, caughtToo, notRun, checks: [caughtBy(tests, caughtToo), ...checks] };
 }
 
 /**

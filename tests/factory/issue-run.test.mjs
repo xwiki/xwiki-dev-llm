@@ -3420,8 +3420,10 @@ test("a pull request with a missing test only needs builds, with the mistake tha
 });
 
 test("an issue that asks for a test with a browser gets one, which runs with the mistake built", async () => {
-  const more = { answers: ["a"], files: [...NEW_IT, WITH_MISTAKE.at(-1)], config: { ...ONCE.config,
-    large: { "xwiki-contrib/application-blog": {} } } };
+  const more = { answers: ["a"], files: [...NEW_IT, WITH_MISTAKE.at(-1)],
+    verdicts: [{ ...RED, problem: "Other tests fail too", older: [{ module: DOCKER, select: "XIT",
+      tests: ["a.IT#old"] }] }],
+    config: { ...ONCE.config, large: { "xwiki-contrib/application-blog": {} } } };
   const { seen, go } = play({ ...more, sessions: [{ answer: { ...FOR_TESTS,
     failingCheck: { possible: true, how: "browser", needsUiTest: true } } }, { answer: IN_BROWSER }] });
   seen.sent.length = 0;
@@ -3429,7 +3431,7 @@ test("an issue that asks for a test with a browser gets one, which runs with the
   assert.match(seen.prompts[1], /You are the Test stage[^]*The test of this bug needs a browser/);
   assert.deepEqual(seen.reds[0].mistake.packages, ["node"]);
   assert.equal(seen.verified[0].functionalTests.length, 1);
-  assert.match(saved().stages.fix.result.checked.checks[0], /each new test fails, twice/);
+  assert.match(saved().stages.fix.result.checked.checks[0], /each new test fails, twice\. Older .*: a\.IT#old\. /);
 });
 
 test("a pull request that is right as it is needs builds, and no session to write a test or the fix", async () => {

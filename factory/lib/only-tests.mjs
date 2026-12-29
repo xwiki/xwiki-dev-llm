@@ -14,10 +14,14 @@ import { asData, stageRules } from "./writing.mjs";
 /** The file of the run that has the mistake. */
 export const MISTAKE = "mistake.patch";
 const MAX_LINES = 15;
-/** What the factory checked of the new `tests`, for the operator. */
-export const caughtBy = (tests) => tests.some(inBrowser)
-  ? "With a deliberate mistake in the code, each new test fails, twice. Whether another test with a browser catches it "
-    + "too was not checked."
+/**
+ * What the factory checked of the new `tests`, for the operator. Those of the same classes with a browser that fail
+ * with the mistake too are `caughtToo`.
+ */
+export const caughtBy = (tests, caughtToo = []) => tests.some(inBrowser)
+  ? `With a deliberate mistake in the code, each new test fails, twice. ${caughtToo.length > 0
+    ? `Older tests of the same class fail too, because of it or of what it broke before them: ${caughtToo.join(", ")}. `
+    : ""}Whether a test of another class with a browser catches it was not checked.`
   : "With a deliberate mistake in the code, each new test fails, and every other test of its module that passes "
     + "without it still passes.";
 
