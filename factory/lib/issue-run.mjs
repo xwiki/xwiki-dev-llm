@@ -1178,6 +1178,7 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
     delete answer.doNow;
     await record.save();
     if (closeToo.length > 0) await closeFirst({ term, record }, closeToo, outside);
+    else if (forum.o) return "o";
   }
   for (;;) {
     const [other] = closeToo;

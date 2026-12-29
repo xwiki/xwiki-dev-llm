@@ -3248,6 +3248,15 @@ test("a recommended proposal is prepared in the discussion with one click", asyn
 const PREPARED = { ...DONE, reply: "Here it is.", agreement: { recommended: true, why: "It adds an API.", link: "" },
   proposal: { title: "An API", category: "Development", tags: ["proposal"], body: "Hi\n\n![A](<Design A.png>)" } };
 
+test("the proposal that the operator says to post is shown to them at once", async () => {
+  const { seen, go } = play({ me: "vmassol", sessions: [{ answer: DONE },
+    { answer: { ...PREPARED, proposal: { ...PREPARED.proposal, body: "Hi" }, doNow: true } }],
+  answers: ["t", "Post the proposal", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.questions.at(-1), /post this proposal on the forum\?/);
+  assert.equal(seen.posted.length, 0);
+});
+
 test("a prepared proposal is posted once, when the operator says so, with the pictures of the discussion", async () => {
   const made = { "Design A.png": Buffer.from("png") };
   const { seen, go } = play({ shown: [{ files: made, left: [] }], posts: ["The forum answered 502."],
