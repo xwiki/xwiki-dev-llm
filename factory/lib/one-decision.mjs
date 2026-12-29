@@ -43,20 +43,23 @@ const COMMENTS = [
   [/\.(xml|vm|html)$/, /^\s*(##|<!--.*-->\s*$)/],
   [/\.properties$/, /^\s*#/],
 ];
-export const codeIn = (path, lines) => {
+const linesOfCode = (path, lines) => {
   const [, comment] = COMMENTS.find(([type]) => type.test(path)) ?? [];
-  return lines.filter((line) => line.trim() !== "" && !comment?.test(line)).length;
+  return lines.filter((line) => line.trim() !== "" && !comment?.test(line));
 };
+export const codeIn = (path, lines) => linesOfCode(path, lines).length;
 
 /** How many lines of code outside the tests the `changes` of a fix make, which is what the operator reads. */
 export const codeSize = (changes) => changes.filter((one) => isReleased(one.path) && !onlyForTests(one))
   .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
 
-const CHECK = /\b(assert\w*|verify\w*|expect\w*|fail)\s*[(.]/;
-/** Whether each line of a test that checks something is still there, in another place perhaps. */
-export const keepsChecks = ({ added, removed }) => {
+/**
+ * Whether each line of code of a test is still there, in another place perhaps. What is expected can be on a line of
+ * its own, or come from a value set above: any line that is gone can be part of a check, but for an import.
+ */
+export const keepsChecks = ({ path, added, removed }) => {
   const now = new Set(added.map((line) => line.trim()));
-  return removed.filter((line) => CHECK.test(line)).every((line) => now.has(line.trim()));
+  return linesOfCode(path, removed).every((line) => /^import /.test(line) || now.has(line.trim()));
 };
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
@@ -64,6 +67,7 @@ export function whyLook({ oneDecision }, data, changes) {
   const own = changes.filter((one) => !onlyForTests(one));
   const lines = codeSize(changes);
   const show = shown(data);
+  const { checks = [], wrong = [] } = data.stages.try?.result?.answer ?? {};
   const expects = (mark) => expectations(data, show?.tried).some((one) => one.mark === mark);
   return [
     [isRisky(data), "It is a high-risk change."],
@@ -88,6 +92,8 @@ export function whyLook({ oneDecision }, data, changes) {
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
     [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
     [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
+    [checks.filter(({ result }) => result === "wrong").length > wrong.length,
+      "The test in XWiki has a wrong result that nothing explains."],
     [data.respond?.replies?.length > 0 && !data.respond.easy, "It comes with replies to people, under your name."],
     [notRunOf(data).length > 0, "A functional test that covers it could not run."],
   ].filter(([applies]) => applies).map(([, why]) => why);

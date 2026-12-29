@@ -125,7 +125,8 @@ export async function takePatch(name, base, checkout, runner = run) {
     export GIT_INDEX_FILE="$(mktemp -u)"
     git read-tree "$2"
     git add --all
-    git diff --cached --binary --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ "$2"
+    git -c core.quotePath=false diff --cached --binary --no-ext-diff --no-textconv --no-color \\
+      --src-prefix=a/ --dst-prefix=b/ "$2"
     rm -f "$GIT_INDEX_FILE"`,
   { args: [CHECKOUT, base] }, runner);
   return { patch, changes: await readChanges(checkout, base, patch, runner) };

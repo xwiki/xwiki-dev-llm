@@ -43,6 +43,8 @@ export function settleOwn({ stages: { fix: { result }, uses } }) {
   uses.result.tests = tests.filter((test) => !settled.includes(test));
   const { checked } = result;
   checked.notRun = checked.notRun.filter((select) => !settled.some((test) => test.select === select));
+  const red = settled.filter(({ state }) => state === "before").map(({ select }) => select);
+  if (red.length > 0) checked.red = [...checked.red ?? [], ...red];
   const isOld = (one) => retried.some(({ select }) =>
     [" ", ":"].some((next) => one.startsWith(`Functional test ${select}${next}`)));
   checked.checks = [...checked.checks.filter((one) => !isOld(one)), ...settled.map(({ text: said }) => said)];

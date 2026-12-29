@@ -33,6 +33,10 @@ test("Node.js is downloaded once, and refused when it is not the one that its si
   assert.deepEqual(right.asked.sort(),
     ["https://nodejs.org/dist/v26.15.0/SHASUMS256.txt", `https://nodejs.org/dist/v26.15.0/${FILE}`]);
   await nodeArchive("v26.15.0", folder, () => assert.fail("downloaded twice"));
+  // Two sandboxes that need it at the same time.
+  const other = join(folder, "other");
+  const both = await Promise.all([1, 2].map(() => nodeArchive("v26.15.0", other, right.read)));
+  assert.deepEqual(both.map(String), ["bytes", "bytes"]);
 });
 
 /** Runs giveNode() where the sandbox answers `version`. */

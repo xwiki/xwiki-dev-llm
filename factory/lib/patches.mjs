@@ -9,6 +9,9 @@ import { run } from "./sbx.mjs";
 const EXACT = ["--patch", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
   "--src-prefix=a/", "--dst-prefix=b/"];
 
+/** Has git write the names of the files as they are, for those who read them in a patch. */
+const NAMES = ["-c", "core.quotePath=false"];
+
 /**
  * Runs `action` with an index of its own on `checkout`, and resolves to what it does. `action` gets `git(args)`, which
  * uses that index, `put(base, patch)`, which fills it with the commit `base` and applies `patch` when it is given, and
@@ -34,7 +37,7 @@ export async function withIndex(checkout, action, runner = run) {
 
 /** The patch that goes from one commit or tree to another. */
 export const diffTrees = (checkout, from, to, runner = run) =>
-  git(checkout, ["diff-tree", "-r", ...EXACT, from, to], {}, runner);
+  git(checkout, [...NAMES, "diff-tree", "-r", ...EXACT, from, to], {}, runner);
 
 /** What changed between two patches of the commit `base`, as text, with the rest of these files when `whole`. */
 export const comparePatches = (checkout, base, before, after, { whole, runner = run } = {}) =>
@@ -46,7 +49,7 @@ export const comparePatches = (checkout, base, before, after, { whole, runner = 
     }
     const options = ["-r", "--patch", "--no-ext-diff", "--no-textconv", "--no-color",
       ...whole ? ["--unified=1000000"] : []];
-    return (await git(checkout, ["diff-tree", ...options, ...trees], {}, runner)).toString();
+    return (await git(checkout, [...NAMES, "diff-tree", ...options, ...trees], {}, runner)).toString();
   }, runner);
 
 /** A line of Java that changes nothing in what runs. One that starts with a star can also be a multiplication. */
@@ -70,5 +73,6 @@ export function changesOnlyWords(difference) {
 export const limitPatch = (checkout, base, patch, paths, runner = run) =>
   withIndex(checkout, async (index) => {
     await index.put(base, patch);
-    return index.git(["diff-index", "--cached", ...EXACT, base, "--", ...paths.map((path) => `:(literal)${path}`)]);
+    return index.git([...NAMES, "diff-index", "--cached", ...EXACT, base, "--",
+      ...paths.map((path) => `:(literal)${path}`)]);
   }, runner);

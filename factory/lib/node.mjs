@@ -1,7 +1,7 @@
 // The Node.js that a build asks for. Its Maven plugin downloads it from nodejs.org, which is closed to the sandboxes:
 // it is downloaded here, checked, and put where the plugin looks for it first.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { execIn, run } from "./sbx.mjs";
 
@@ -34,8 +34,10 @@ export async function nodeArchive(version, folder, fetchFrom = read) {
     throw new Error(`The download of ${file} is not the one that nodejs.org describes`);
   }
   await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, `${file}.${process.pid}`), bytes);
-  await rename(join(folder, `${file}.${process.pid}`), join(folder, file));
+  // Two sandboxes can need it at the same time.
+  const own = join(folder, `${file}.${randomUUID()}`);
+  await writeFile(own, bytes);
+  await rename(own, join(folder, file));
   return bytes;
 }
 

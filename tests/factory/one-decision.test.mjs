@@ -86,7 +86,12 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   assert.match(why([older]).join(), /an existing test/);
   // The operator is told when it only moves what is checked.
   const moved = (added) => why([{ ...older, removed: ["    assertEquals(1, a);", "a = 1;"], added }]).join();
-  assert.match(moved(["  assertEquals(1, a);", "a = 2;"]), /`\w+\.java`, and keeps all its checks\.$/);
+  assert.match(moved(["  assertEquals(1, a);", "  a = 1;"]), /`\w+\.java`, and keeps all its checks\.$/);
+  // The value that is expected can be set above, or be on a line of its own.
+  assert.match(moved(["  assertEquals(1, a);", "a = 2;"]), /`\w+\.java`\.$/);
+  const wrapped = why([{ ...older, removed: ["import a.B;", '      "&lt;b&gt;",'], added: ['      "<b>",'] }]);
+  assert.match(wrapped.join(), /`\w+\.java`\.$/);
+  assert.match(why([{ ...older, removed: ["import a.B;", "    // Why"], added: [] }]).join(), /keeps all its checks/);
   assert.match(moved(["  assertEquals(2, a);", "a = 1;"]), /`\w+\.java`\.$/);
   assert.deepEqual(why([{ ...older, grows: true }, { ...older, status: "A" }]), []);
   assert.match(why([], { raised: [{ kinds: ["api"], why: "New method" }] }).join(), /high-risk/);
@@ -94,4 +99,12 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   const notRun = { ...stages, fix: { result: { ...stages.fix.result, checked: { notRun: ["AIT"] } } } };
   assert.match(why([], { ...more, stages: notRun }).join(), /could not run/);
   assert.match(why([], { respond: { replies: [{}] } }).join(), /replies/);
+  const tried = (results, wrong) => {
+    const checks = results.map((result) => ({ what: "A", change: "none", result }));
+    const answer = { wrong, checks, notTried: [], expected: [] };
+    return why([], { ...more, stages: { ...stages, try: { result: { of: "p", answer } } } }).join();
+  };
+  const old = { title: "T", what: "W", steps: "S", cause: "before", picture: "" };
+  assert.match(tried(["wrong", "wrong", "right"], [old]), /a wrong result that nothing explains/);
+  assert.doesNotMatch(tried(["wrong", "right"], [old]), /nothing explains/);
 });
