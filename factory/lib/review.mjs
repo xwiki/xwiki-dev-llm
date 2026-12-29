@@ -238,7 +238,8 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
     await record.save();
   }
   const builds = buildFiles(await outside.readChanges(folder, "HEAD", fix));
-  term.say(`\n  The full code, with the fix: ${folder}\n`);
+  // The page has a button that opens it.
+  if (!term.page) term.say(`\n  The full code, with the fix: ${folder}\n`);
 
   const view = async () => {
     const since = outside.now();
@@ -344,7 +345,10 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
       { view: "decision", main: first ?? (texts ? "m" : "a"), texts,
-        ...first ? { aside: ["m", "a", "r", "s", "p", "k", "y", "i", "t"].filter((one) => one !== first) } : {},
+        proposal: { w: "Do all that Claude prepared?", p: "Post this message?", y: "Have Claude change the fix?",
+          k: `Solve ${others} with this fix too?` }[first] ?? (texts ? `${data.publish?.url
+          ? "Send what changed to the pull request" : "Open the pull request"}, then merge it once ${
+          data.asked ? `${data.asked.login} approves it and ` : ""}its checks pass?` : "Approve this fix?"),
         what: { w: [posts.length > 0 && "The messages above go out under your name.",
           also.length > 0 && `You get ${others} too, closed after the merge.`,
           code && "Claude then changes the fix, and you review it again."].filter(Boolean).join(" "),

@@ -1198,6 +1198,8 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
       { ...choices, a: waits ? "accept without waiting" : "accept", r: "refuse", ...term.page ? {} : { d: "details" },
         ...other && { c: `close ${other.key} as ${other.resolution}` }, ...forum, ...ON_TRIAGE,
         ...!watch && { q: "decide later" } }, { view: "triage", main: waits ? "" : main, write: talk,
+        proposal: waits ? undefined : { a: `Have the factory ${answer.work === "bug" ? "fix it" : "do it"}?`,
+          n: "Have Claude read the answers on the forum?", q: "Wait before it starts?" }[main],
         waits: waits ? says.title : undefined, ready: watch?.ready,
         what: { ...what, a: "Claude works on it by itself. You review the fix before anything goes out.",
           r: "The run ends, and you say why. The issue does not change.",
@@ -2730,7 +2732,7 @@ async function watch({ term, record, config }, outside) {
           : {},
         ...data.first ? { o: `do not wait for ${data.first.key}` } : {},
         p: `ask someone ${asked ? "else " : ""}for a review, then merge it`,
-        c: "ask Claude for a correction", q: "stop watching" });
+        c: "ask Claude for a correction", q: "stop watching" }, undefined, { write: "c" });
     if (choice === "c") {
       const more = await term.line("\nWhat should be corrected? You review it before it goes out. ", { cancel: true });
       if (!more) continue;
@@ -3243,7 +3245,10 @@ async function talkMerged({ term, record, config, change }, outside) {
       ...stays ? { w: waits ? "wait for the forum" : `leave ${key} open` } : {},
       ...news.length > 0 || topic ? { l: "have Claude look into it" } : {},
       d: "ask Claude", n: "nothing more to do", q: "decide later" },
-    { view: "after", main: first, why: news.length > 0 ? after.said : undefined, what: {
+    { proposal: { y: "Have the factory make this change?", p: "Post this message?", i: "Create this issue?",
+        r: `Open ${key} again?`, l: "Have Claude look into it?", n: "Is there nothing more to do?",
+        w: waits ? "Keep waiting for the forum?" : `Leave ${key} open?` }[first],
+      view: "after", main: first, why: news.length > 0 ? after.said : undefined, what: {
       y: `Claude makes the change in a new pull request for ${key}, which you read before it goes out. `
         + "The issue is open again until it is merged.",
       p: "You can change its text before it goes out under your name.",
@@ -3530,7 +3535,7 @@ async function closeOut({ term, record, config }, outside) {
       ...sent.map((of) => `the pull request of ${nameOf(of)}`)].join(" and ")}…`);
     }
     const choice = await term.pause(QUIET_MS,
-      { r: "check now", t: "ask Claude about the merged fix", q: "stop watching" });
+      { r: "check now", t: "ask Claude about the merged fix", q: "stop watching" }, undefined, { write: "t" });
     if (choice === "t") after.talks = true;
     if (choice === "r") listenedAt = undefined;
     if (choice === "q") {

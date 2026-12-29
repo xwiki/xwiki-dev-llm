@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { describeSession, live, mavenReader, watcher } from "../../factory/lib/live.mjs";
-import { openPage, steps } from "../../factory/lib/page.mjs";
+import { openPage, openPages, steps } from "../../factory/lib/page.mjs";
+import { didOf } from "../../factory/lib/did.mjs";
 import { mentions } from "../../factory/web/board.js";
 
 let term;
@@ -324,4 +325,47 @@ test("the issues that a text mentions are found, and not what only looks like on
   assert.deepEqual(keys("(XWIKI-12345) BLOG-1: see BLOG-2."), ["XWIKI-12345", "BLOG-1", "BLOG-2"]);
   assert.deepEqual(keys("UTF-8, SHA-256, CVE-2026-1, https://x.org/browse/JIRA-1, factory-BLOG-1, BLOG-1-fix"), []);
   assert.deepEqual(keys("LGPL-2.1, TLS-1.3, AES-256, ES-2015, JDK-17, XWIKI-1.0"), []);
+});
+
+test("the factory keeps its address after a restart, unless something else took it", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "factory-"));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const addressFile = join(folder, "address.json");
+  const start = () => openPages({ addressFile, log() {}, tell: async () => {}, show: async () => {} });
+  const first = await start();
+  const second = await start();
+  assert.notEqual(new URL(second.url).port, new URL(first.url).port);
+  await first.close();
+  await second.close();
+  const third = await start();
+  assert.equal(third.url, second.url);
+  await third.close();
+  assert.equal(statSync(addressFile).mode & 0o077, 0);
+  writeFileSync(addressFile, "{");
+  await (await start()).close();
+});
+
+test("what was done is told from the record, the last first", () => {
+  const texts = (data) => didOf({ stages: {}, ...data }).map(({ text }) => text);
+  assert.deepEqual(texts({}), []);
+  const stages = { triage: { result: { answer: { work: "bug" } } },
+    reproduce: { result: { answer: { outcome: "done" } } }, fix: { result: { answer: {} } }, review: { result: {} } };
+  assert.deepEqual(texts({ stages, outcome: { state: "accepted" }, review: { round: 2 },
+    reviewer: { findings: [{ severity: "major" }, { severity: "existing" }] } }),
+  ["Another session reviewed it, with 1 remark.", "The change is written and passes its checks, after 1 correction.",
+    "The bug is reproduced by a test.", "You let the factory take it.",
+    "Claude read the issue and the code that it is about."]);
+  const url = "https://github.com/x/y/pull/1";
+  const respond = { corrected: [{ kind: "check", title: "Quality is red" },
+    { kind: "comment", title: "Their words" }] };
+  const after = { merge: { base: "master" }, updated: ["Fix version: none → 2.0. The fix is there.", "Closed."],
+    followUps: [{ kind: "backport", branch: "stable-1.x", state: "sent", url }, { kind: "revert", state: "todo" }] };
+  assert.deepEqual(texts({ publish: { url }, asked: { login: "ann" }, respond, after }),
+    ["The issue is updated: Fix version: none → 2.0; Closed.",
+      "The backport to stable-1.x: its pull request is open.",
+      "Merged into master.", "Corrected on the pull request: what a comment asked.",
+      "Corrected on the pull request: Quality is red.", "ann is asked to review it.",
+      "The pull request is open."]);
+  assert.equal(didOf({ stages: {}, respond }, ["Quality is red"])[1].text,
+    "Corrected here, not on the pull request yet: Quality is red.");
 });

@@ -11,6 +11,7 @@ import { drawSpecs } from "./spec.js";
 import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
 import { drawLearned } from "./learned.js";
+import { drawTurn, grouped, sorted, turnOf } from "./turn.js";
 import { drawWaiting, finishNext } from "./waiting.js";
 import { drawWork } from "./work.js";
 
@@ -448,8 +449,7 @@ await loadTrackers();
   /** The question of the operator without its issue, which the page already names. */
   const asks = ({ title }) => capital(title.trim().replace(`${state.key}: `, ""));
   /** What a question sends out: the operator must see all of it, whatever the step. */
-  const publishing = () => [el("h2", asks(state.question)), el("p", state.question.texts.what), el("div", [], "ask"),
-    ...fields(), ...picturesOf(state.question)];
+  const publishing = () => [el("p", state.question.texts.what), ...fields(), ...picturesOf(state.question)];
 
   /** What came up on the pull request: each with what is proposed, or was decided. */
   const items = (sending) => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply,
@@ -466,7 +466,8 @@ await loadTrackers();
 
   /** What was corrected in answer to the pull request, and is not sent. */
   const corrected = () => [state.corrects.titles.length > 0 && list(state.corrects.titles),
-    el("p", [el("b", "What was done: "), state.corrects.done.join(" ")]), el("p", [el("b", "Everything that changed since, what you asked for included:")]),
+    el("p", [el("b", "What was done: "), state.corrects.done.join(" ")]),
+    el("p", [el("b", "Everything that changed since, what you asked for included:")]),
   diff("since.patch")];
 
   /** What the reviewer found, a line each. */
@@ -613,13 +614,11 @@ await loadTrackers();
     return Boolean(last) && !state.question && last.by !== "claude";
   };
   const TALKS = {
-    triage: ["Discuss this issue", "Ask anything about the issue, or say what is wrong here. Claude answers, and "
-      + "corrects this page and what it proposes for the issue."],
-    decision: ["Discuss this fix", "Ask anything, or say all that you want, such as “post it, take that issue too, "
-      + "then change the code”. Claude answers here and prepares it. Nothing is sent or changed until you click a "
-      + "button."],
-    after: ["Discuss the merged fix", "Ask anything, or say what should change. Claude answers here. As the fix is "
-      + "merged, a change goes out in a pull request of its own, which you read first."],
+    triage: ["What you said about this issue", "Ask anything about the issue, or say what is wrong here"],
+    decision: ["What you said about this fix", "Ask anything, or say all that you want, such as: post it, take that "
+      + "issue too, then change the code"],
+    respond: ["", "What should be corrected? You review it before it goes out"],
+    after: ["What you said about the merged fix", "Ask anything, or say what should change"],
   };
 
   /** The Markdown of a session, made of nodes whose texts are only texts. */
@@ -728,7 +727,7 @@ await loadTrackers();
         again && el("p", "It may be posted already, as the last try had no answer: look there first.")]),
       ...also.map((one) => el("p", [el("b", "Solve this issue with the same fix: "), toIssue(el("a", one.key), one.key),
         ` ${one.title}`])),
-      ...changes.length > 0 ? [el("p", [el("b", "Change the fix:")]), list(changes), answerHere("y")] : []]
+      ...changes.length > 0 ? [el("p", [el("b", "Change the fix:")]), list(changes)] : []]
       .filter(Boolean);
   }
   /** Where the button of `choice` is shown again, beside what it is about: the other ones can be far above. */
@@ -737,9 +736,6 @@ await loadTrackers();
     node.dataset.choice = choice;
     return node;
   }
-
-  /** Whether the top of the page of a fix shows what Claude prepared. */
-  const asksToSend = () => Boolean(state.question) && prepared().length > 0;
 
   /**
    * Says first what Claude answered about this fix, and what it prepared: the discussion is at the end of a long page.
@@ -790,28 +786,12 @@ await loadTrackers();
 
   /** The discussion that the operator has at a step, one of TALKS, and where to go on with it. */
   function discussion(step) {
-    const { said = [], toApply = [], proposed = [], issues = [], created = [], sent = [], unanswered } = talkOf(step);
-    const [title, hint] = TALKS[step];
+    const { said = [], toApply = [], proposed = [], issues = [], created = [], sent = [] } = talkOf(step);
+    const [title] = TALKS[step];
     const open = Boolean(state.question?.write) && state.question.view === step;
     const since = step === "after" ? said.findIndex(({ merged }) => merged) : 0;
     const from = since < 0 ? said.length : since;
-    if (!open && from === said.length) return [];
-    const words = el("textarea");
-    words.id = "message";
-    words.rows = 3;
-    words.value = drafts[state.key] ?? unanswered?.text ?? "";
-    words.setAttribute("aria-label", "Your message to Claude");
-    words.addEventListener("input", () => {
-      drafts[state.key] = words.value;
-    });
-    const send = el("button", "Send");
-    send.addEventListener("click", async () => {
-      if (!words.value.trim()) return;
-      const { key } = state;
-      const text = words.value;
-      // They may be writing the next message already.
-      if (await reply({ choice: state.question.write, text }, [send]) && drafts[key] === text) delete drafts[key];
-    });
+    if (from === said.length) return [];
     const content = [
       ...turns(step, said, from),
       answering(step) && el("p", said.at(-1).check
@@ -825,8 +805,8 @@ await loadTrackers();
           // They are created one by one.
           i === 0 && answerHere("i")], "draft");
       }),
-      // The top of the page shows it already.
-      ...step !== "triage" ? step === "decision" && asksToSend() || from === said.length ? [] : prepared() : [
+      // The top of the page shows what is prepared for a fix.
+      ...step !== "triage" ? [] : [
         ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
         ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : [], answerHere("c"), answerHere("o")],
       ...sent.length > 0 ? [el("p", "Posted:"), ...sent.map(({ url }) => link(url))] : [],
@@ -834,16 +814,35 @@ await loadTrackers();
         const node = el("a", key);
         toIssue(node, key);
         return el("p", [node, `: ${title} `, state.board && begin(key)]);
-      })] : [],
-      open && unanswered && el("div", [el("b", "Claude could not answer"), el("p", unanswered.why),
-        el("p", "Your message is still here: send it again, or change it.")], "careful"),
-      ...open ? [el("p", hint), words, el("div", [send], "actions")] : []];
-    // It takes no room until the operator wants it.
-    if (from < said.length) return part(title, ...content);
-    const node = folded(title, ...content);
-    // After the merge, the operator asked for it.
-    node.open = step === "after" || Boolean(words.value);
-    return [node];
+      })] : []];
+    return part(title, ...content);
+  }
+
+  /** Where the operator says anything else than what is proposed; what they wrote stays there until it is sent. */
+  function messageBox({ write, view, hasProposal }) {
+    const { unanswered } = talkOf(view);
+    const words = el("textarea");
+    words.id = "message";
+    words.rows = 2;
+    words.placeholder = TALKS[view]?.[1] ?? "";
+    words.value = drafts[state.key] ?? unanswered?.text ?? "";
+    words.setAttribute("aria-label", "Your message to Claude");
+    words.addEventListener("input", () => {
+      drafts[state.key] = words.value;
+    });
+    const send = el("button", "Send");
+    send.addEventListener("click", async () => {
+      if (!words.value.trim()) return;
+      const { key } = state;
+      const text = words.value;
+      // They may be writing the next message already.
+      if (await reply({ choice: write, text }, [send]) && drafts[key] === text) delete drafts[key];
+    });
+    const label = el("label", hasProposal ? "Or say what you want instead"
+      : view === "respond" ? "Ask for a correction" : "Ask Claude, or say what you want");
+    label.htmlFor = words.id;
+    return el("div", [unanswered && el("div", [el("b", "Claude could not answer"), el("p", unanswered.why),
+      el("p", "Your message is still here: send it again, or change it.")], "careful"), label, words, send], "say");
   }
 
   /** Whether the issue only asks for tests: the code is right, and only a deliberate mistake makes them fail. */
@@ -880,7 +879,7 @@ await loadTrackers();
         refused && el("p", state.refusal),
         !refused && answer.waitFor && el("div", [el("b", "To settle before it starts"), el("p", answer.waitFor)],
           "careful"),
-        ...refused ? [...discussion("triage"), el("div", [], "ask")] : [],
+        ...refused ? discussion("triage") : [],
         ...explain("Background", answer.background),
         ...explain({ test: "What no test checks", feature: "What is missing" }[answer.work] ?? "The bug",
           answer.problem),
@@ -893,7 +892,7 @@ await loadTrackers();
         ...watchOut(answer.watchOut),
         !refused && (state.risk.why.length > 0 || answer.work === "feature")
           && el("p", "Before any code is written, you will see a plan and approve it."),
-        ...refused ? [] : [...discussion("triage"), el("div", [], "ask")],
+        ...refused ? [] : discussion("triage"),
         // The question lists them already.
         ...(refused || state.outcome) && state.question ? [] : inJira(jira),
         ...part("Details",
@@ -922,13 +921,13 @@ await loadTrackers();
         state.risk.what.length > 0 && list(state.risk.what.map(capital)),
         more("What the stages say of it", state.risk.why.join("\n\n")));
       if (answer.outcome !== "done") {
-        return [el("h2", "No plan was found"), el("p", answer.problem), el("div", [], "ask"), ...risks];
+        return [el("h2", "No plan was found"), el("p", answer.problem), ...risks];
       }
       return [
         el("h2", "The plan"), ...made("plan", 1, drawn ?? {}), ...explain("Background", answer.background),
         ...explain("What would change", answer.change), picture(answer.picture),
         ...explain("What could go wrong", answer.risk), ...explain("What protects from it", answer.safety),
-        ...watchOut(answer.watchOut), el("div", [], "ask"), ...risks,
+        ...watchOut(answer.watchOut), ...risks,
         ...part("Details", more("What would change, file by file", answer.steps.join("\n\n")),
           more("Tests", answer.tests), more("Compatibility and existing data", answer.compatibility),
           more("Other ways, not chosen", answer.alternatives)),
@@ -973,10 +972,8 @@ await loadTrackers();
       const asSeen = state.shown?.views?.length > 0 && state.expected.length > 0
         && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
       return answer && [
-        ...forum(), heard(), asksToSend() ? el("h2", `The ${thing()} as it is now`)
-          : el("h2", checking ? "Not for you yet: Claude checks what nobody checked"
-          : once ? `Merge this ${thing()} once ${
-            state.asked ? `${state.asked.login} approves it and ` : ""}its checks pass?` : `Is this ${thing()} right?`),
+        ...forum(), el("h2", checking ? "Not for you yet: Claude checks what nobody checked"
+          : `What this ${thing()} does`),
         el("p", answer.effect, "lead"), state.corrects && el("div", [el("b",
           "Corrected since what is on the pull request, which gets it once you agree"), ...corrected()], "known"),
         !asSeen && expected(),
@@ -996,7 +993,7 @@ await loadTrackers();
         ...part("More", answer.background && folded("Background", ...explain("", answer.background).slice(1)),
           withPictures && answer.picture?.rows?.length > 0 && folded("An example", picture(answer.picture)),
           texts && folded("What the factory does once you agree, and the texts that it sends", ...next(texts))),
-        ...discussion("decision"), el("div", [], "ask"),
+        ...discussion("decision"),
       ];
     },
     publish: () => {
@@ -1007,9 +1004,8 @@ await loadTrackers();
     respond: () => {
       const asked = state.question?.view === "respond";
       return state.url && [
-        ...forum(), asked && el("h2", asks(state.question)), link(state.url), asked && el("div", [], "ask"),
+        ...forum(), link(state.url),
         ...state.corrects ? part("Corrected here, and not on the pull request yet",
-          state.ended && el("p", "Go on, above, sends what follows to the pull request once it is approved."),
           ...corrected()) : [],
         ...state.pull && !asked ? [state.corrects && el("p", "The checks of what is on the pull request now:"),
           list(state.pull.checks.map((check) => `${check.name} ${CHECKS[check.state]}`))] : [],
@@ -1021,12 +1017,10 @@ await loadTrackers();
       if (!after) return undefined;
       const { branches, updated = [], notes: left = [], lessons = [], followUps = [], done, news = [], quiet = [] }
         = after;
-      const talks = state.question?.write && state.question.view === "after";
       const asked = followUps.find(({ number }) => number === state.question?.about);
       if (asked) return deciding(asked);
       return [
-        el("h2", (talks && asks(state.question)) || (done ? "Merged, and followed to its end" : "The fix is merged")),
-        talks && state.question.why && el("p", state.question.why), el("div", [], "ask"),
+        el("h2", done ? "Merged, and followed to its end" : "The fix is merged"),
         ...news.length > 0 ? part("Written about the merged fix", ...news.flatMap(({ author, body, url }) =>
           [el("p", [el("b", `${author}: `), body]), link(url)])) : [],
         ...state.forum?.change ? forum() : [], ...discussion("after"),
@@ -1044,7 +1038,7 @@ await loadTrackers();
 
   /** What is ready to go out after the merge, for the operator to decide. */
   const deciding = ({ number, name, why, answer, checks }) => [
-    el("h2", `Send ${name}?`), why && el("p", why), el("div", [], "ask"),
+    el("h2", capital(name)), why && el("p", why),
     ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
     ...watchOut(answer.watchOut), ...part("What was checked", list(checks)),
     more("Commit message", answer.commit), more("Text of the pull request", answer.body),
@@ -1081,9 +1075,9 @@ await loadTrackers();
 
   async function reply(answer, buttons) {
     for (const button of buttons) button.disabled = true;
-    const { id: answered, title } = state.question;
+    const { id: answered, title } = state.question ?? state.offer;
     const own = unsent[state.key] ?? {};
-    const values = state.question.fields
+    const values = state.question?.fields
       && Object.fromEntries(state.question.fields.map(({ id }) => [id, $(`text-${id}`).value]));
     try {
       const { ok, status } = await fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -1102,87 +1096,129 @@ await loadTrackers();
     }
   }
 
-  /** The question, in the place that the step's content keeps for it, or alone at the top. */
-  function ask(view) {
-    const { question } = state;
+  /** What is proposed now, how to say anything else, and the ways out: above what the step shows, in `view`. */
+  function drawNow(view, isShown) {
+    const { question, offer, ended, corrects, phase } = state;
     const buttons = [];
-    const button = (text, answer, main) => {
-      const node = el("button", capital(text), main ? "main" : "");
+    // What the operator wrote on the code comes first: approving would leave it out.
+    const said = question?.view === "decision" && question.choices?.s ? state.comments : "";
+    const asked = (question ? question.choices : offer?.choices) ?? {};
+    const all = said ? { ...asked, s: "send back with your comments", d: "get an answer first" } : asked;
+    let main = ended && all.g ? "g" : undefined;
+    if (question) main = said ? "s" : question.main ?? Object.keys(all)[0];
+    if (!Object.hasOwn(all, main)) main = undefined;
+    const what = { q: question ? "It stays on your list." : undefined,
+      x: "Nothing changes on GitHub nor in the issue.", ...question?.what };
+    const press = (choice) => {
+      const says = choice === main && question?.proposal && !said ? "Yes" : capital(all[choice]);
+      const node = el("button", says, choice === main ? "main" : "");
       node.addEventListener("click", () => {
-        // This one comes with a message.
-        if (question.write && answer().choice === question.write && !answer().text) {
-          const box = $("message").closest("details");
-          if (box) box.open = true;
-          $("message").focus();
+        if (!question) return send("answer", { run: state.key, id: state.offer?.id, choice });
+        // Its texts are in the step.
+        if (question.fields && !isShown) {
+          chosen = undefined;
+          return draw();
         }
-        else if (!(node.closest(".decide, .here") && answer().choice !== "q" && drafts[state.key]?.trim())
-          || confirm("Your message to Claude is not sent. Go on without it?")) reply(answer(), buttons);
+        const isLost = choice !== "q" && node.closest("#turn, .here, .again") && drafts[state.key]?.trim();
+        if (isLost && !confirm("Your message to Claude is not sent. Go on without it?")) return undefined;
+        const text = said && choice === "d" ? "Answer my comments on the code." : undefined;
+        return reply({ choice, text }, buttons);
       });
       buttons.push(node);
       return node;
     };
-    const place = question.view && view.querySelector(".ask");
-    // What happens after each answer, for those that say it.
-    const what = Object.entries(question.what ?? {}).filter(([choice]) => question.choices?.[choice]);
-    const explained = what.length > 0 && el("dl", what.flatMap(([choice, text]) =>
-      [el("dt", capital(question.choices[choice])), el("dd", text)]), "what");
-    const box = el("div", place ? []
-      : [el("h2", asks(question)), notes(), question.why && el("p", question.why)]);
-    if (question.choices) {
-      // What the operator wrote on the code comes first: approving would leave it out.
-      const said = question.view === "decision" && question.choices.s ? state.comments : "";
-      const main = said ? "s" : question.main ?? Object.keys(question.choices)[0];
-      // What helps to look at the code is beside it: only what answers the question stays in view.
-      const places = Object.entries(question.places ?? {}).map(([name, choices]) =>
-        [view.querySelector(`.actions.${name}`), choices]).filter(([node]) => node);
-      const isElsewhere = ([choice]) => places.some(([, choices]) => choices.includes(choice));
-      const all = Object.entries(said ? Object.assign({ s: "", d: "" }, question.choices,
-        { s: "send back with your comments", d: "get an answer first" }) : question.choices);
-      const row = (some) => some.map(([choice, text]) => button(text, () =>
-        said && choice === "d" ? { choice, text: "Answer my comments on the code." } : { choice }, choice === main));
-      if (said) box.append(el("p", said, "said-on-code"));
-      for (const [node, choices] of places) node.replaceChildren(...row(all.filter(([one]) => choices.includes(one))));
-      for (const node of view.querySelectorAll(".actions.here")) {
-        node.replaceChildren(...row(all.filter(([one]) => one === node.dataset.choice)));
+    // What helps to look at the code is beside it.
+    const elsewhere = [];
+    const put = (node, choices) => {
+      node.replaceChildren(...choices.filter((choice) => Object.hasOwn(all, choice)).map(press));
+      elsewhere.push(...choices.filter((choice) => choice !== main));
+    };
+    if (question) {
+      for (const [name, choices] of Object.entries(question.places ?? {})) {
+        const node = view.querySelector(`.actions.${name}`);
+        if (node) put(node, choices);
       }
-      const here = all.filter((one) => !isElsewhere(one));
-      const isAside = ([choice]) => !said && question.aside?.includes(choice);
-      const first = here.filter((one) => !isAside(one)).sort(([one], [other]) => (other === main) - (one === main));
-      box.append(el("div", row(first), "actions"));
-      if (here.some(isAside)) {
-        box.append(el("details", [el("summary", "Other choices"), el("div", row(here.filter(isAside)), "actions")]));
-      }
-      // Beside what the step shows, the answers stay in view: they must take little room.
-      if (explained && place) {
-        box.append(el("details", [el("summary", "What each answer does"), question.why && el("p", question.why),
-          explained]));
-      } else if (explained) box.append(explained);
-    } else {
-      const words = el("textarea");
-      words.rows = 5;
-      words.setAttribute("aria-label", question.title.trim());
-      keepDraft(words, "text");
-      box.append(words, el("div", [button("send", () => ({ text: words.value }), true),
-        question.cancel && button("back", () => ({ choice: "cancel" }))], "actions"));
+      for (const node of view.querySelectorAll(".actions.here")) put(node, [node.dataset.choice]);
     }
-    if (place) {
-      box.className = "decide";
-      // Only the answers stay in view: the notes can be long, and would hide what is above.
-      place.replaceWith(...[notes(), box].filter(Boolean));
-    } else view.replaceChildren(box);
+    let title = "Nothing for you to do";
+    let why = question?.waits ?? (offer ? capital(phase.text.replace(/^[^:]*: /, "")) : undefined);
+    let message;
+    if (question && !question.waits) {
+      title = said ? "Send it back with your comments?" : question.proposal ?? asks(question);
+      why = question.why ?? (question.proposal && !said ? what[main] : undefined);
+      if (!question.choices) message = answerBox(question, buttons);
+    } else if (ended) {
+      if (main) title = corrects ? "Go on, and send what was corrected?" : "Go on where it stopped?";
+      else title = "This issue is finished";
+      why = main ? ended.text : undefined;
+    }
+    const { write } = question ?? offer ?? {};
+    if (write) message = messageBox({ write, view: question?.view ?? current(),
+      hasProposal: Boolean(main) });
+    // Nothing is asked here: what else waits for them, the quickest first.
+    const [next] = question && !question.waits || main ? [] : (state.others ?? []).toSorted(byEffort);
+    const toNext = next && el("a", `Next for you: ${[next.key, next.glance && effort(next.glance)].filter(Boolean)
+      .join(", ")} →`, "button");
+    if (toNext) Object.assign(toNext, { id: "next", href: `#${next.key}`, title: next.title ?? "" });
+    // What is to read before the answer is long: it is there again at its end.
+    if (isShown && main && question && ["triage", "decision"].includes(question.view)) {
+      view.append(el("div", [el("h2", title), el("div", [press(main)], "actions")], "again"));
+    }
+    drawTurn($("turn"), { el, turn: turnOf(state), title, why, message, press, what,
+      content: [notes(), ...question && ["decision", "after"].includes(question.view) ? [heard()] : [],
+        said && el("p", said, "said-on-code"), toNext].filter(Boolean),
+      asks: Boolean(main) || Boolean(question && !question.waits),
+      choices: sorted(all, { main, write: said ? undefined : write, elsewhere, asked: Boolean(question) }) });
+  }
+
+  /** A question that is answered with words. */
+  function answerBox(question, buttons) {
+    const words = el("textarea");
+    words.rows = 5;
+    words.setAttribute("aria-label", question.title.trim());
+    keepDraft(words, "text");
+    const send = el("button", "Send", "main");
+    send.addEventListener("click", () => reply({ text: words.value }, buttons));
+    const back = question.cancel && el("button", "Back");
+    if (back) back.addEventListener("click", () => reply({ choice: "cancel" }, buttons));
+    buttons.push(...[send, back].filter(Boolean));
+    return el("div", [words, el("div", [send, back], "actions")]);
+  }
+
+  /** What was done, the last first. */
+  function drawDid() {
+    const lines = (some) => el("ul", some.map(({ text, url, at }) => el("li", [el("span", text),
+      at && el("small", ` ${new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`),
+      url && Object.assign(link(url).firstChild, { textContent: " See it" })])));
+    const { did } = state;
+    $("did").replaceChildren(...did.length === 0 ? [] : [el("h3", "What was done"), lines(did.slice(0, 3)),
+      did.length > 3 ? folded(`Before that (${did.length - 3})`, lines(did.slice(3))) : ""]);
   }
 
   const current = () => (state.steps.find(({ state: at }) => !["done", "todo"].includes(at)) ?? state.steps.at(-1)).id;
 
   function drawSteps(shown) {
-    $("steps").replaceChildren(...state.steps.map(({ id, state: at }) => {
-      const [mark, text] = STATES[at];
-      const node = el("button", [el("span", mark), el("b", NAMES[id]), el("small", text)], at);
-      if (id === shown) node.setAttribute("aria-current", "step");
-      node.addEventListener("click", () => {
-        chosen = id === current() ? undefined : id;
-        draw();
-      });
+    const to = (id) => {
+      chosen = id === current() ? undefined : id;
+      draw();
+    };
+    const groups = grouped(state.steps);
+    const own = groups.find(({ steps }) => steps.some(({ id }) => id === shown));
+    $("steps").replaceChildren(...groups.map((group) => {
+      const { name, steps, at } = group;
+      const node = el("button", [el("span", STATES[at][0]), el("b", name)], at);
+      node.title = STATES[at][1];
+      if (group === own) node.setAttribute("aria-current", "step");
+      // Where the run is in it, or its end.
+      node.addEventListener("click", () => to((steps.find(({ id }) => id === current())
+        ?? steps.findLast(({ state: is }) => is === "done") ?? steps[0]).id));
+      return node;
+    }));
+    // The steps of the factory in this one, for who wants to see each.
+    $("parts").replaceChildren(...own.steps.length < 2 ? [] : own.steps.map(({ id, state: at }) => {
+      const node = el("button", `${STATES[at][0]} ${NAMES[id]}`, at);
+      if (id === shown) node.setAttribute("aria-current", "true");
+      node.addEventListener("click", () => to(id));
       return node;
     }));
   }
@@ -1200,42 +1236,28 @@ await loadTrackers();
     else if (state.ended) mark = "■";
     document.title = `${mark} ${state.key}`;
     drawSteps(shown);
-    $("live").hidden = !running;
+    // The top says already what is waited for.
+    $("live").hidden = !running || Boolean(state.offer);
     $("log").hidden = !running;
-    $("offer").replaceChildren(...Object.entries(state.offer?.choices ?? {}).map(([choice, text]) => {
-      const node = el("button", capital(text));
-      node.addEventListener("click", () => fetch("answer", { method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run: state.key, id: state.offer?.id, choice }) }));
-      return node;
-    }));
-    // Nothing is asked here: what else waits for them, the quickest first.
-    const [next] = state.question ? [] : (state.others ?? []).toSorted(byEffort);
-    $("next").hidden = !next;
-    if (next) {
-      $("next").href = `#${next.key}`;
-      $("next").title = next.title ?? "";
-      $("next").textContent = `Next for you: ${[next.key, next.glance && effort(next.glance)].filter(Boolean)
-        .join(", ")} →`;
-    }
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
       after, talk, triageTalk, forum: topic, uses, told, mistakes: made } = state;
-    const asked = shown === now && [question?.id, state.notes];
+    const asked = [question?.id, state.notes, state.offer?.choices, state.offer && state.phase.text, state.phase.queued,
+      state.did, now, state.others];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
       state.corrects, corrected, after, talk, triageTalk, topic, uses, told, made]);
     // They open while the operator reads or writes: only their own part is drawn again.
     if (key === drawn) return drawSites();
     drawn = key;
-    $("status").textContent = ended?.text ?? "";
+    $("status").textContent = "";
+    drawDid();
     const view = $("view");
     // While the pull request or CI is watched, what is there stays in view.
     const kept = ["respond", "after"].includes(shown) || (Object.hasOwn(TALKS, shown) && answering(shown));
     let content = shown === now && question?.fields && publishing();
     content ||= running && !kept ? [] : VIEWS[shown](results[shown]) || [];
     view.replaceChildren(...content.filter(Boolean));
-    if (shown === now && question) ask(view);
-    else if (shown === now && !running && state.notes.length > 0) view.prepend(notes());
+    drawNow(view, shown === now);
     if (!running && view.children.length === 0) view.append(el("p", "Nothing yet."));
   }
 
@@ -1514,6 +1536,10 @@ await loadTrackers();
       events.close();
       // Without a new page in the history: "back" would come here again.
       location.replace("#");
+    });
+    on("failed", ({ message }) => {
+      $("lost").textContent =
+        `This page cannot be shown, because of a defect of the factory: ${message}. The run goes on.`;
     });
     events.addEventListener("error", () => {
       $("lost").textContent = "The factory no longer answers. If you stopped it, run the same command to go on.";

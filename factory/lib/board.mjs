@@ -1,4 +1,5 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
+import { join } from "node:path";
 import { isListening, keepRemarks, lookForRemarks, releasedIn, takeUpAgain } from "./afterwards.mjs";
 import { KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare } from "./care.mjs";
 import { closeEnded, correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
@@ -145,7 +146,9 @@ export async function openBoard(options = {}, outside = world) {
   };
   /** The operator can ask Claude about a fix that is merged, even once the factory has nothing left to do with it. */
   const offerTalk = async (page) => {
-    if (await page.term.pause(undefined, { t: "ask Claude about the merged fix" }) !== "t") return;
+    const choice = await page.term.pause(undefined, { t: "ask Claude about the merged fix" }, undefined,
+      { write: "t" });
+    if (choice !== "t") return;
     try {
       const record = await openRecord(page.key, root);
       takeUpAgain(record.data);
@@ -427,7 +430,8 @@ export async function openBoard(options = {}, outside = world) {
     changed: (key) => pages.changed(key) }, outside);
   await sites.clean();
   const { login } = outside;
-  const pages = await openPages({ ...options, start, care, waiting, works, specs, sites, login,
+  const pages = await openPages({ addressFile: join(root, "address.json"), ...options, start, care, waiting, works,
+    specs, sites, login,
     ...intake && { propose: () => propose({ backlog: true }), ...easy && { fixEasy } },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       if (limits.correct) await closeEnded(root, outside);

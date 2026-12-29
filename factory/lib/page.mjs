@@ -2,10 +2,11 @@
 // what the terminal does, so that the run does not know which one it talks to. The browser gets everything from here,
 // and nothing from the files of a run.
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { day } from "./ask-reviewer.mjs";
+import { didOf } from "./did.mjs";
 import { nameOf } from "./follow-up.mjs";
 import { forumSays, holdSays, isHeld, isHeldQuietly } from "./forum-wait.mjs";
 import { picturesIn } from "./forum.mjs";
@@ -29,7 +30,7 @@ import { refusalFromAnswer } from "./triage.mjs";
 const WEB = new URL("../web/", import.meta.url);
 const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/javascript"],
   "care.js": ["care.js", "text/javascript"], "spec.js": ["spec.js", "text/javascript"],
-  "work.js": ["work.js", "text/javascript"],
+  "turn.js": ["turn.js", "text/javascript"], "work.js": ["work.js", "text/javascript"],
   "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
   "redraw.js": ["redraw.js", "text/javascript"], "boxes.js": ["boxes.js", "text/javascript"],
   "learned.js": ["learned.js", "text/javascript"],
@@ -206,8 +207,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   let notes = [];
   let question;
   let answered;
-  // What the operator can do while nothing is asked: `{ id, choices }`.
+  // What the operator can do while nothing is asked: `{ id, choices, write }`, as for a question.
   let offer;
+  // What they wrote then: it answers the question that this choice leads to.
+  let written;
   let accept;
   let phase = { text: "Starting…", since: Date.now() };
   let ended;
@@ -247,7 +250,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       after: after && { ...after, branches: after.branches.map((branch) =>
         ({ ...branch, text: describeBranch(branch) })),
       followUps: after.followUps?.map((of) => ({ ...of, name: nameOf(of) })) },
-      items: respond?.items ?? respond?.last, corrects: correctsOf(data()), offer, now: Date.now(),
+      did: didOf(data(), correctsOf(data())?.titles), items: respond?.items ?? respond?.last,
+      corrects: correctsOf(data()), offer, now: Date.now(),
     };
   };
   const add = ({ kind, text, detail, progress }) => {
@@ -278,6 +282,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   const answer = async ({ id, choice, text, values, attention }) => {
     attend(attention);
     if (offer?.id === id && Object.hasOwn(offer.choices, choice)) {
+      if (choice === offer.write && typeof text === "string") written = text.trim() || undefined;
       accept(choice);
       return true;
     }
@@ -309,6 +314,12 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     changed();
   };
   const wait = async (title, asked, { apply, take, ready } = {}) => {
+    if (written && (asked.write || !asked.choices)) {
+      const text = written;
+      written = undefined;
+      take?.(text);
+      return asked.write ?? text;
+    }
     const id = randomUUID();
     question = { id, title, ...asked };
     const reply = new Promise((resolve, reject) => {
@@ -327,9 +338,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     if (own().status !== "forum") await tell(title.trim());
     return reply;
   };
-  /** Shows `choices` until one is taken, `ms` have passed or `ready` resolves. */
-  const pause = (ms, choices, ready) => {
-    offer = { id: randomUUID(), choices };
+  /** Shows `choices` until one is taken, `ms` have passed or `ready` resolves. `write` is the one with a message. */
+  const pause = (ms, choices, ready, { write } = {}) => {
+    offer = { id: randomUUID(), choices, write };
+    // Nothing asked for it: it is not the answer to what comes much later.
+    written = undefined;
     changed();
     return new Promise((resolve) => {
       const mine = offer;
@@ -423,17 +436,18 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       line: (prompt, { cancel = false } = {}) => wait(prompt, { cancel }),
       /**
        * `why` says why it is asked, and `what`, by choice, what happens then.
-       * `view` is the step whose content goes with the question, `main` the answer that stands out, `aside` those that
-       * are a click away, `places` those that go somewhere else in the page, by the name of the place, `texts` what the
-       * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `about` is the number of
-       * the change after the merge that it decides on. `write.choice` is the answer that comes with a message, which `write.take` gets.
+       * `proposal` is the question as the page asks it, when it is about the answer `main`, which stands out.
+       * `view` is the step whose content goes with the question, `places` the answers that go somewhere else in the
+       * page, by the name of the place, `texts` what the operator can edit in `fields`: `apply` gets it as they left
+       * it, before the answer. `about` is the number of the change after the merge that it decides on. `write.choice`
+       * is the answer that comes with a message, which `write.take` gets.
        * `halted` says why the work stopped in the middle, when it only goes on with an answer.
        * `waits` says who else the run waits for: the operator has nothing to do, and is not told.
        * Once `ready` resolves, there is no need to ask any more, and no answer.
        */
-      ask: (title, choices, { view, main, aside, places, texts, fields, files, apply, write, ready, about, why,
+      ask: (title, choices, { proposal, view, main, places, texts, fields, files, apply, write, ready, about, why,
         what, waits, halted } = {}) =>
-        wait(title, { choices, why, what, waits, halted, view, main, aside, places, texts, fields, files, about,
+        wait(title, { choices, proposal, why, what, waits, halted, view, main, places, texts, fields, files, about,
           write: write?.choice },
           { apply, take: write?.take, ready }),
       tell,
@@ -456,11 +470,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * resolves to all they found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found,
  * and `update()` looks again. `sites` opens the two XWikis of a run, as createSites() makes it. `specs` makes the specs
  * of what has no issue yet: `read()` resolves to them. `login` tells whether Claude answers on this machine, as
- * createLogin() does. `log` prints in the terminal.
+ * createLogin() does. `addressFile` keeps the address for the next time. `log` prints in the terminal.
  */
 export async function openPages({ single, start, propose, fixEasy, care, report, past, learn, correct, learned, waiting,
-  works, specs, sites, login, log = console.log, tell = notify, show = openBrowser } = {}) {
-  const secret = randomUUID();
+  works, specs, sites, login, addressFile, log = console.log, tell = notify, show = openBrowser } = {}) {
+  // The same after a restart: the pages that are open then find the factory again.
+  const kept = addressFile ? await readFile(addressFile, "utf8").then(JSON.parse).catch(() => ({})) : {};
+  const secret = /^[\da-f-]{36}$/.test(kept.secret) ? kept.secret : randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
   const clients = new Map();
@@ -473,10 +489,20 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
   const others = (key) => board().runs.filter((one) => one.needed && one.key !== key)
     .map(({ key: other, title, glance: of }) => ({ key: other, title,
       glance: of && { lines: of.lines, points: of.points } }));
+  /** A record that the page cannot show must stop neither the run nor the other pages. */
+  const sendState = (client, key) => {
+    let state;
+    try {
+      state = stateOf(key);
+    } catch (error) {
+      return send(client, "failed", { message: error.message });
+    }
+    return send(client, "state", state);
+  };
   const stateOf = (key) => ({ ...runs.get(key).state(), board: !single, others: others(key),
     sites: sites && (sites.of(key) ?? {}) });
   const changed = (key) => {
-    if (runs.has(key)) for (const client of showing(key)) send(client, "state", stateOf(key));
+    if (runs.has(key)) for (const client of showing(key)) sendState(client, key);
     for (const client of showing(undefined)) send(client, "board", board());
   };
   const open = (key) => {
@@ -578,7 +604,7 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
       request.on("close", () => clients.delete(response));
       if (key === undefined) return send(response, "board", board());
       send(response, "start", runs.get(key).activity());
-      return send(response, "state", stateOf(key));
+      return sendState(response, key);
     }
     const reply = (type, content) =>
       response.writeHead(200, { ...HEADERS, "Content-Type": `${type}; charset=utf-8` }).end(content);
@@ -629,10 +655,16 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
       response.end();
     });
   });
-  await new Promise((resolve, reject) => {
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
+  const listen = (at) => new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(at, "127.0.0.1", () => resolve(server.off("error", reject)));
   });
+  // Another program can have taken it.
+  await listen(Number.isInteger(kept.port) ? kept.port : 0).catch(() => listen(0));
+  if (addressFile) {
+    // Whoever knows the secret can answer for the operator.
+    await writeFile(addressFile, JSON.stringify({ port: server.address().port, secret }), { mode: 0o600 });
+  }
   if (single) open(single);
   const url = `http://127.0.0.1:${server.address().port}/${secret}/`;
   log(`The ${single ? "run is" : "factory is"} in your browser: ${url}`);
