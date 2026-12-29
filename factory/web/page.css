@@ -81,7 +81,10 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; min-height: 44px; padding: 8px 12px; width: 12em; }
 .stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 28px 0; }
-.stages section { background: var(--zone); border-radius: 6px; padding: 12px; min-height: 220px; }
+.stages section { background: var(--zone); border-radius: 6px; padding: 12px; min-height: 120px; }
+.stages .page { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.stages .running { border-color: var(--main); }
+.stages .running .status { color: var(--main); }
 .stages h3 { margin: 0 0 10px; }
 #to-waiting { margin-left: auto; }
 #waiting { max-width: none; }
@@ -98,6 +101,8 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
   max-width: 1000px; }
 .counts button { text-align: left; background: var(--zone); border-color: transparent; padding: 10px 14px; }
 .counts button:hover { border-color: var(--main); }
+.counts div { background: var(--zone); border-radius: 6px; padding: 10px 14px; }
+.counts small { display: block; color: var(--soft); }
 .counts b { display: block; font-size: 28px; line-height: 1.15; }
 #care form { display: grid; grid-template-columns: max-content minmax(0, 34em); gap: 10px; align-items: center;
   margin: 0 0 20px; }
@@ -108,14 +113,17 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
 #care img { display: block; max-width: 100%; }
 #care .actions { margin: 12px 0; }
 ul.ended { list-style: none; padding: 0; max-width: none; }
-ul.ended li { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 10px 0;
+ul.ended li { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 4px 0;
   border-top: 1px solid var(--line); }
-ul.ended p { margin: 0; }
+ul.ended p { margin: 0; max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ul.ended button { min-height: 32px; padding: 2px 12px; font-size: 14px; flex: none; }
 #past { max-width: none; }
 #reading:empty { display: none; }
+#past .counts { max-width: none; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 #find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 24px 0 0; }
 #find label { margin: 0; }
 #table table { width: 100%; }
+#table td:first-child { min-width: 22em; }
 #learned { margin: 28px 0; }
 .opens { cursor: pointer; }
 .opens:hover { background: var(--zone); }
@@ -201,7 +209,7 @@ ul + p { margin-top: 10px; }
 .turn > .said { margin: 14px 16px; }
 .said { border-left: 3px solid var(--main); padding-left: 14px; margin: 14px 0; }
 .said h4 { margin: 16px 0 4px; }
-.said pre { padding: 10px 12px; margin: 10px 0; }
+.said pre { padding: 10px 12px; margin: 10px 0; white-space: pre-wrap; }
 .said li > ul, .said li > ol { margin: 4px 0; }
 .said blockquote { margin: 10px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--soft); }
 .said figure, #view > figure { margin: 14px 0; }
@@ -248,6 +256,7 @@ pre .place button { min-height: 0; margin-left: 14px; padding: 1px 10px; font-si
   text-decoration: underline; text-underline-offset: 3px; }
 .guide small { margin-left: 10px; color: var(--soft); }
 progress { width: 100%; max-width: 480px; accent-color: var(--main); }
+#phase { font-size: 20px; margin-top: 20px; }
 #feed { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 #feed li { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 5px 0; overflow-wrap: anywhere; }
 #feed time { color: var(--soft); font-variant-numeric: tabular-nums; }

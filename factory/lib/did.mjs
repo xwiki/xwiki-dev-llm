@@ -38,8 +38,8 @@ export function didOf(data, unsent = []) {
     add(["sent", "merged"].includes(of.state), `${nameOf(of)}: ${of.state === "sent" ? "its pull request is open"
       : "merged"}.`.replace(/^./, (first) => first.toUpperCase()), { url: of.url });
   }
-  // The first words say what, and the rest why.
-  const updated = (after?.updated ?? []).map((text) => text.split(". ")[0].replace(/\.$/, ""));
-  add(updated.length > 0, `The issue is updated: ${updated.join("; ")}.`);
+  // The first words say what: its values and why are in the step.
+  const updated = (after?.updated ?? []).map((text) => text.split(/: |\. /)[0].replace(/\.$/, ""));
+  add(updated.length > 0, `The issue is updated: ${updated.join(", ")}.`);
   return done.reverse();
 }

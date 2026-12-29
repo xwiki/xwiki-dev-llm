@@ -8,7 +8,7 @@ import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { describeSession, live, mavenReader, watcher } from "../../factory/lib/live.mjs";
 import { openPage, openPages, steps } from "../../factory/lib/page.mjs";
 import { didOf } from "../../factory/lib/did.mjs";
-import { mentions } from "../../factory/web/board.js";
+import { mentions, shortly } from "../../factory/web/board.js";
 
 let term;
 let logged;
@@ -345,6 +345,20 @@ test("the factory keeps its address after a restart, unless something else took 
   await (await start()).close();
 });
 
+test("a card says where its issue is in a few words", () => {
+  const says = (status, text) => shortly({ status, text });
+  assert.equal(says("running", "Verify: JavaScript tests are red, looking whether they are without the change too…"),
+    "Claude works: verify");
+  assert.equal(says("watching", "waiting for the review of ann, asked on 28 December 2026. Its checks pass."),
+    "Waiting for the review of ann");
+  assert.equal(says("watching", "waiting for the next build of master on ci.xwiki.org…"),
+    "Waiting for the next build of master");
+  assert.equal(says("forum", "nobody has answered yet"), "Waiting for the forum");
+  assert.equal(says("forum", "not to merge before 5 January 2027. You can already review it"),
+    "Not to merge before 5 January 2027");
+  assert.equal(says("queued", "Reproduce: waiting for its turn, after another issue…"), "In the queue");
+});
+
 test("what was done is told from the record, the last first", () => {
   const texts = (data) => didOf({ stages: {}, ...data }).map(({ text }) => text);
   assert.deepEqual(texts({}), []);
@@ -363,7 +377,7 @@ test("what was done is told from the record, the last first", () => {
   const after = { merge: { base: "master" }, updated: ["Fix version: none → 2.0. The fix is there.", "Closed."],
     followUps: [{ kind: "backport", branch: "stable-1.x", state: "sent", url }, { kind: "revert", state: "todo" }] };
   assert.deepEqual(texts({ publish: { url }, asked: { login: "ann" }, respond, after }),
-    ["The issue is updated: Fix version: none → 2.0; Closed.",
+    ["The issue is updated: Fix version, Closed.",
       "The backport to stable-1.x: its pull request is open.",
       "Merged into master.", "Corrected on the pull request: what a comment asked.",
       "Corrected on the pull request: Quality is red.", "ann is asked to review it.",

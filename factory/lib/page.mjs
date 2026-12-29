@@ -655,10 +655,19 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
       return made ? response.writeHead(200, { ...HEADERS, ...made.headers }).end(made.content) : refuse(404);
     }
     if (name === "waiting" && waiting) {
-      return reply("application/json", JSON.stringify({ ...await waiting.read(),
+      const { runs: here } = board();
+      const read = await waiting.read();
+      // What was read this morning can still list a pull request that was merged since.
+      const isMerged = ({ steps }) => steps.some(({ url }) => url && here.some((run) => run.url === url
+        && (run.column === "after" || run.status === "done")));
+      const ranked = read.waiting?.ranked;
+      if (ranked) {
+        read.waiting = { ...read.waiting, ranked: { ...ranked, units: ranked.units.filter((one) => !isMerged(one)) } };
+      }
+      return reply("application/json", JSON.stringify({ ...read,
         works: await works?.list(),
         specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
-        runs: board().runs.filter(({ needed }) => needed), underWay: board().runs.map(({ key }) => key) }));
+        runs: here.filter(({ needed }) => needed), underWay: here.map(({ key }) => key) }));
     }
     if (name === "work" && works) {
       return reply("application/json", JSON.stringify(await works.read(searchParams.get("of") ?? "")));
