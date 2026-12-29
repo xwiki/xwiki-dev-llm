@@ -179,6 +179,7 @@ ul + p { margin-top: 10px; }
 .draft { border: 1px solid var(--line); border-left: 4px solid var(--main); border-radius: 6px; padding: 12px 16px;
   margin: 14px 0; }
 .draft small { color: var(--soft); }
+.actions.here:empty { display: none; }
 .draft details { border: 0; padding: 4px 0 0; }
 .turn > .said { margin: 14px 16px; }
 .said { border-left: 3px solid var(--main); padding-left: 14px; margin: 14px 0; }

@@ -670,7 +670,7 @@ describe("the pages in a browser", { skip }, () => {
         description: "Its text" }] },
       after: { merge: {}, branches: [], news: [{ author: "ann", body: "Not here", url: "https://github.com/x" }] } } });
     let message;
-    const answer = term.ask("BLOG-1: what follows?", { y: "do it", d: "ask Claude" }, { view: "after",
+    const answer = term.ask("BLOG-1: what follows?", { y: "do it", i: "create it", d: "ask Claude" }, { view: "after",
       write: { choice: "d", take: (text) => {
         message = text;
       } } });
@@ -680,6 +680,9 @@ describe("the pages in a browser", { skip }, () => {
     assert.match((await texts("#view")).join(), /ann: Not here[^]*Its text[^]*Move it/);
     assert.equal(await run(() => [...document.querySelectorAll("#view details")]
       .find((node) => node.textContent.includes("Another")).open), true);
+    // Each button is also beside what it is about.
+    assert.deepEqual(await texts(".actions.here button"), ["Create it", "Do it"]);
+    assert.deepEqual(await texts(".decide button"), ["Do it", "Create it", "Ask Claude"]);
     await write("#message", "Then where?");
     await click("button", "Send");
     assert.deepEqual([await answer, message], ["d", "Then where?"]);
