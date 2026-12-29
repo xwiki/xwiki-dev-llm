@@ -57,8 +57,7 @@ test("others work while one waits for the operator, which then waits for its tur
   });
   const first = takeTurn(async (aside) => {
     seen.push("asks");
-    const { result } = await aside(() => answered);
-    seen.push(result);
+    seen.push(await aside(() => answered));
     return asks.action();
   }, { root, stage: "review", ...patient });
   const second = takeTurn(other.action, { root, stage: "triage", ...patient });
@@ -72,21 +71,6 @@ test("others work while one waits for the operator, which then waits for its tur
   assert.deepEqual(seen.slice(2), ["other ends", "go on", "asks starts", "asks ends"]);
 });
 
-test("one that is stopped after its answer, before its turn comes again, lets the others work", async () => {
-  const seen = [];
-  const other = work("other", seen);
-  let waits = false;
-  const first = takeTurn((aside) => aside(async () => {
-    await until(() => seen.length > 0);
-    waits = true;
-  }), { root, stage: "review", wait: async () => waits });
-  const second = takeTurn(other.action, { root, stage: "triage", ...patient });
-  assert.deepEqual(await first, { result: { left: true } });
-  other.end();
-  await second;
-  assert.deepEqual(await takeTurn(() => "next", { root, ...patient }), { result: "next" });
-});
-
 test("after the last answer, the turn is not waited for", async () => {
   const seen = [];
   const other = work("other", seen);
@@ -95,7 +79,7 @@ test("after the last answer, the turn is not waited for", async () => {
     return "later";
   }, (answer) => answer === "later"), { root, stage: "review", ...patient });
   const second = takeTurn(other.action, { root, ...patient });
-  assert.deepEqual(await first, { result: { result: "later" } });
+  assert.deepEqual(await first, { result: "later" });
   other.end();
   await second;
 });

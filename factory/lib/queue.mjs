@@ -93,19 +93,19 @@ async function haveTurn({ root, stage, wait }) {
  * when the turn may have come, and is undefined when another process works, which cannot tell. Resolves to
  * `{ result }`, or to `{ left: true }` as soon as `wait` resolves to true.
  * `action` gets `aside(ask)`, for a question to the operator, who can be away for hours: the others work meanwhile, and
- * it resolves to `{ result }` once the turn is there again, or to `{ left: true }` as above. After a result that
- * `isLast`, nothing is left to do that needs the turn.
+ * it resolves to what `ask` does once the turn is there again. After a result that `isLast`, nothing is left to do that
+ * needs the turn.
  */
 export async function takeTurn(action, place) {
   let giveBack = await haveTurn(place);
   if (!giveBack) return { left: true };
   const aside = async (ask, isLast) => {
-    await giveBack();
+    await giveBack?.();
     giveBack = undefined;
     const result = await ask();
-    if (isLast?.(result)) return { result };
-    giveBack = await haveTurn(place);
-    return giveBack ? { result } : { left: true };
+    // It cannot be left in the middle of its work.
+    while (!giveBack && !isLast?.(result)) giveBack = await haveTurn(place);
+    return result;
   };
   try {
     return { result: await action(aside) };

@@ -3502,15 +3502,17 @@ async function waitForRoom({ term, key, label }, outside) {
 async function atWork(action, { term, record, label, turn, builds }, outside) {
   const { data } = record;
   let told = false;
+  let isStarted = false;
   const { result, left } = await takeTurn(async (aside) => {
     if (builds && await outside.freeGigabytes() < DISK_GB) return { noRoom: true };
     term.working?.(true);
     term.aside = async (ask, isLast) => {
       term.working?.(false);
       told = false;
-      const answered = await aside(ask, isLast);
-      if (!answered.left) term.working?.(true);
-      return answered;
+      isStarted = true;
+      const answer = await aside(ask, isLast);
+      term.working?.(!isLast(answer));
+      return answer;
     };
     try {
       return await action();
@@ -3528,7 +3530,7 @@ async function atWork(action, { term, record, label, turn, builds }, outside) {
         await record.save();
       }
     }
-    return await term.pause(WATCH_MS, { q: "stop here" }, ready) === "q";
+    return await term.pause(WATCH_MS, isStarted ? {} : { q: "stop here" }, ready) === "q";
   } });
   if (left) return { stopped: "You stopped it before its turn came.", asked: true };
   if (!result.noRoom) return result;
@@ -3572,9 +3574,7 @@ function keepingAnswers(term, record, { onAnswer }) {
       if (!kept.aside) return ask();
       // With `ends`, the stage has nothing left to do once they answer "later".
       const { ends } = rest[0] ?? {};
-      const { result, left } = await kept.aside(ask, (choice) => ends && choice === "q");
-      if (left && !ends) throw new Error("You stopped it before its turn came.");
-      return left ? "q" : result;
+      return kept.aside(ask, (choice) => Boolean(ends) && choice === "q");
     },
     line: async (prompt, ...rest) => {
       await asked(prompt);
