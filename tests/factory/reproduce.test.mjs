@@ -161,6 +161,13 @@ test("the class of a test with a browser runs whole, twice, once its page object
     .length, 1);
   assert.match((await play({ runs: [[], red, [one("height")]] })).problem, /On a second run: .*it passed/);
   assert.match((await play({ runs: [[], [one("height", ERROR)]] })).problem, /stops on an error/);
+  // What is broken on purpose is built first, and the page can then lack what the test waits for.
+  const broken = await play({ runs: [[], [], [one("height", ERROR)], [one("height", ERROR)]],
+    mistake: { modules: ["code", "legacy"], packages: [] } });
+  assert.deepEqual([broken.problem, broken.failures.length], [undefined, 1]);
+  assert.match(broken.builds[0], /-pl code,legacy .*-DskipTests/);
+  assert.match((await play({ runs: [[], [], [one("height")]], mistake: { modules: ["code"], packages: [] } })).problem,
+    /does not fail/);
   // XWiki did not start: that says nothing of the bug.
   const setup = [testcase("initializationError", ERROR, "a.AllIT")];
   assert.match((await play({ runs: [[], setup], output: 'failed to resolve reference "docker.io/x:1"' })).stop,

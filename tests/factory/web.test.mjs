@@ -764,13 +764,13 @@ describe("the pages in a browser", { skip }, () => {
       .filter((one) => one.textContent.includes("Have the factory f"))
       .map((one) => one.querySelector("h3").textContent);
     await until(() => document.querySelectorAll("#waiting .card").length === 8);
-    assert.deepEqual(await run(offered), ["BLOG-9: A fix", "Waits BLOG-7"]);
+    assert.deepEqual(await run(offered), ["BLOG-9: A fix", "BLOG-10: Add automated test for it", "Waits BLOG-7"]);
     await run(() => document.querySelectorAll("#waiting details").forEach((one) => Object.assign(one, { open: true })));
     await click("#waiting .card button", "Have the factory fix it");
     await until(() => /The factory works on it: see the board/.test(document.querySelector("#waiting").textContent));
     assert.deepEqual(started, ["BLOG-7", undefined]);
     await click("#waiting .card button", "Have the factory finish it");
-    await until(() => !document.querySelector("#waiting").textContent.includes("Have the factory finish it"));
+    await until(() => document.querySelector("#waiting").textContent.split("Have the factory finish it").length === 2);
     assert.deepEqual(started, ["BLOG-9", PULL.id]);
   });
 

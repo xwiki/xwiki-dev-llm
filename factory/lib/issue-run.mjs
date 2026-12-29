@@ -8,7 +8,9 @@ import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
 import { ANSWERS, answerOf, askReview, chooseReviewer, day, whoKnows, whyNotAsk } from "./ask-reviewer.mjs";
 import { commitOf } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
-import { CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithWork } from "./only-tests.mjs";
+import {
+  MISTAKE, asFix, caughtBy, makeMistake, onlyTests, onlyTestsPrompt, problemWithMistake, problemWithWork,
+} from "./only-tests.mjs";
 import {
   BUILD_WAIT_MS, checkBranch, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage, readLanding,
 } from "./after-merge.mjs";
@@ -42,7 +44,8 @@ import { sendRuns } from "./learn.mjs";
 import { findRepository, findTarget, foundRepositories, listRepositories } from "./projects.mjs";
 import { agreedTo, isEasy, whyAsk } from "./easy-answers.mjs";
 import {
-  ONLY_TESTS, TAKEN_ANSWER, adopt, asAuthor, joinPull, provenBy, readTaken, startFromPull, takeOver, waitsForOthers,
+  TAKEN_ANSWER, adopt, asAuthor, caughtIn, joinPull, problemWithTaken, provenBy, readTaken, startFromPull, takeOver,
+  waitsForOthers,
 } from "./taken.mjs";
 import { codeSize, mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import {
@@ -79,7 +82,9 @@ import {
 import { CHECKOUT,
   createSandbox, readChanges, removeSandbox, sendCommits, sendImages, sendPatch, takePatch,
 } from "./sandbox.mjs";
-import { checkOnlyTests, loadBrowser, poms, proveNewTests, proveRed, runUses, verifyChange } from "./proof.mjs";
+import {
+  checkOnlyTests, loadBrowser, poms, proveCaught, proveNewTests, proveRed, runUses, verifyChange,
+} from "./proof.mjs";
 import { brokenUses, checksOfUses, idOf, passedUses, problemWithUses, settleOwn, testsOfUses } from "./uses.mjs";
 import { showResult, spent, writePage } from "./screens.mjs";
 import { refreshSnapshots, unpublished, unpublishedText } from "./snapshots.mjs";
@@ -264,7 +269,7 @@ export const world = {
   now: Date.now, root: factoryRoot(), login: ownLogin, freeGigabytes, readConfig, allowAlways, ...trackers,
   openPullRequests, prepare,
   checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),
-  ownChange: inClone(ownChange), joinPull: inClone(joinPull), readTaken,
+  ownChange: inClone(ownChange), joinPull: inClone(joinPull), makeMistake: inClone(makeMistake), readTaken,
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   judgeAnswers,
   loadTrackers: () => loadTrackers(factoryRoot()),
@@ -509,6 +514,30 @@ async function counted({ data }, outside, work) {
   }
 }
 
+/**
+ * Proves that the tests of the pull request that was taken over catch the mistake that the Triage found. Resolves to
+ * the `result` of the stage, or to why a session has to go on from them: what `failed`, if anything, and the `start`
+ * and the `conflicts` that joinPull() gives.
+ */
+async function catchFromPull({ term, record, config, folder, url }, outside) {
+  const triaged = record.data.stages.triage.result.answer;
+  const { proof: tests, missing, mistake: made } = triaged.pull;
+  const { onto, pull, files: conflicts } = await startFromPull(record, Buffer.alloc(0), outside);
+  const goesOn = (failed) => ({ start: pull, conflicts, failed });
+  if (missing || conflicts.length > 0) return goesOn(missing);
+  const changes = await outside.readChanges(folder, onto, pull);
+  const wrong = problemWithFiles({ tests }, changes);
+  if (wrong) return goesOn(wrong);
+  const mistake = await outside.makeMistake(folder, made);
+  if (!mistake) return goesOn("");
+  const wide = problemWithMistake(await outside.readChanges(folder, onto, mistake));
+  if (wide) return goesOn("");
+  const { problem, stop, ...checked } = await counted(record, outside, () => proveCaught({ term, record, config, folder,
+    url, proof: pull, mistake, changes, tests, round: "pull" }, outside));
+  if (stop) return { result: { stopped: stop } };
+  return problem ? goesOn(problem) : { result: caughtIn(triaged, checked) };
+}
+
 /** Proves the bug with the tests of the pull request that was taken over. Resolves to undefined when they do not. */
 async function proveFromPull({ term, record, config, folder, url }, outside) {
   const { data } = record;
@@ -538,13 +567,17 @@ async function reproduce({ term, record, config }, outside) {
   const name = `factory-${data.key.toLowerCase()}-reproduce`;
   const forTests = onlyTests(data);
   const triaged = data.stages.triage.result.answer;
-  const known = await proveFromPull({ term, record, config, folder, url }, outside);
+  const from = forTests && data.taken && await catchFromPull({ term, record, config, folder, url }, outside);
+  const known = from ? from.result : await proveFromPull({ term, record, config, folder, url }, outside);
   if (known) return known;
-  const browser = !forTests && triaged.failingCheck.needsUiTest
+  const browser = triaged.failingCheck.needsUiTest
     ? await browserRules(isLarge(config, data.repository)) : undefined;
-  const prompt = forTests ? await onlyTestsPrompt(issue, triaged) : await reproducePrompt(issue, triaged, browser);
+  const prompt = forTests
+    ? await onlyTestsPrompt({ issue, triage: triaged, browser, conflicts: from?.conflicts, failed: from?.failed })
+    : await reproducePrompt(issue, triaged, browser);
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (browser) await loadBrowser(name, config, outside);
+    if (from) await outside.sendPatch(name, from.start);
     return stageSession({
       term, record, config, id: "reproduce", label: "Reproduce", name, prompt, schema: REPRODUCE_ANSWER,
       tools: WRITE_TOOLS,
@@ -869,7 +902,7 @@ async function fix({ term, record, config }, outside) {
     const earlier = ({ select }) =>
       `Functional test ${select} passed on an earlier version of this fix: only unit tests changed since.`;
     const shows = isFeature(data) && without.unbuilt ? NEEDS_NEW_CODE : without.check;
-    return { ...result, checks: [onlyTests(data) ? CAUGHT : shows, reproduced.replaced
+    return { ...result, checks: [onlyTests(data) ? caughtBy(reproduced.tests) : shows, reproduced.replaced
       && `In place of the first test, as you asked, the bug is proven by ${
         reproduced.tests.map(({ class: name, method }) => `${name}#${method}`).join(", ")}, red without the fix.`,
       unproven, ...result.checks, ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
@@ -1338,7 +1371,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
       details: triageDetails(result.answer, result.fields) });
   }
   const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser)
-    ?? (data.taken && result.answer.work === "test" ? ONLY_TESTS : undefined);
+    ?? (data.taken && problemWithTaken(result.answer.work, data.taken));
   if (refusal) {
     outside.waits?.();
     // The operator's page shows it from the record.

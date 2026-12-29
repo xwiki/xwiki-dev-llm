@@ -5,8 +5,10 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { neededImages } from "./images.mjs";
-import { inBrowser, isLarge, modulesOf, testModulesOf } from "./modules.mjs";
-import { CAUGHT, MISTAKE, onlyTests, problemWithMistake, splitMistake } from "./only-tests.mjs";
+import {
+  inBrowser, isLarge, modulesOf, readModules, runningWith, testModulesOf, withBrowserTests,
+} from "./modules.mjs";
+import { MISTAKE, caughtBy, onlyTests, problemWithMistake, splitMistake } from "./only-tests.mjs";
 import { problemWithFiles } from "./reproduce.mjs";
 import { imagesFor } from "./sandbox.mjs";
 import { inScript } from "./script-tests.mjs";
@@ -81,25 +83,38 @@ async function pastOlderChecks(
   }
 }
 
+/** What XWiki needs to run the deliberate mistake in its functional tests: the `modules` and `packages` to build. */
+async function mistakeModules({ record, folder }, outside) {
+  const patch = await readFile(record.path(MISTAKE), "utf8");
+  const files = [...patch.matchAll(/^(?:--- a|\+\+\+ b)\/(.+)$/gm)].map(([, path]) => ({ path }));
+  const changed = modulesOf(files, poms(folder, []), true);
+  const { packages } = await outside.scriptModules(folder, changed);
+  return { modules: runningWith(changed, await readModules(folder)), packages };
+}
+
 /**
  * Proves in a clean sandbox that the `tests` of the bug fail on the unfixed code, where the `patch` puts them. When
  * older tests of the same classes fail with them, they are run without the patch: they are its fault or are left out.
- * So is a quality check of their modules, for this proof alone: what the fix adds is still to be checked.
+ * So is a quality check of their modules, for this proof alone: what the fix adds is still to be checked. Older tests
+ * with a browser may fail with a deliberate mistake: a class is one scenario, which goes no further once it is broken.
  */
 export async function proveRed(
   { term, record, config, folder, url, patch, changes, logName, unfixed, tests, ...more }, outside) {
   const alone = isLarge(config, record.data.repository);
   const testModules = testModulesOf(changes, poms(folder, changes));
+  const mistake = unfixed && onlyTests(record.data) && alone && tests.some(inBrowser)
+    ? await mistakeModules({ record, folder }, outside) : undefined;
   const runChecks = (knownRed) => inCleanSandbox({ record, folder, url, patch, logName, unfixed },
     async (clean) => {
       if (tests.some(inBrowser)) await loadBrowser(clean, config, outside);
       const packages = await packagesOf({ folder, tests, alone, modules: tests.map(({ module }) => module) }, outside);
-      return outside.checkRed(clean, tests, { ...more, packages, knownRed,
+      return outside.checkRed(clean, tests, { ...more, packages, knownRed, mistake,
         testModules, alone, say: term.step });
     }, outside);
   const { older, ...result } = await pastOlderChecks(runChecks, { record, folder, url, logName, testModules, alone,
     say: (text) => term.step(`Proof of the bug: ${text}`) }, outside);
   if (!older) return result;
+  if (unfixed && onlyTests(record.data)) return { failures: result.failures };
   term.step("Older tests of the class fail too, looking whether they do without the new one…");
   const without = await redBefore({ term, record, config, folder, url, red: older, say: term.step,
     logName: logName.replace(".log", "-older.log") }, outside);
@@ -196,19 +211,27 @@ export async function checkOnlyTests({ term, record, config, folder, url, base, 
   const wrong = problemWithFiles(answer, tests) ?? problemWithMistake(mistake);
   if (wrong) return { problem: wrong };
   const only = (files) => outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
-  const proof = await only(tests);
+  return proveCaught({ term, record, config, folder, url, proof: await only(tests), mistake: await only(mistake),
+    changes: tests, tests: answer.tests, round }, outside);
+}
+
+/** Whether the new `tests`, whose patch is `proof`, catch the `mistake`, and everything passes without it. */
+export async function proveCaught({ term, record, config, folder, url, proof, mistake, changes, tests, round },
+  outside) {
   await writeFile(record.path("reproduce.patch"), proof);
-  await writeFile(record.path(MISTAKE), await only(mistake));
+  await writeFile(record.path(MISTAKE), mistake);
   term.step("Test: checking in a clean sandbox that the new test catches the mistake…");
-  const red = await proveRed({ term, record, config, folder, url, patch: proof, changes: tests, unfixed: true,
-    logName: `reproduce-check-${round}.log`, tests: answer.tests }, outside);
+  const red = await proveRed({ term, record, config, folder, url, patch: proof, changes, unfixed: true,
+    logName: `reproduce-check-${round}.log`, tests }, outside);
+  if (red.stop) return red;
   if (red.problem) return { problem: `With your mistake in the code: ${red.problem}` };
-  const { problem, checks, notRun } = await verifyChange({ term, record, config, folder, url, patch: proof,
-    changes: tests, logName: `fix-check-${round}.log`,
-    modules: modulesOf(tests, poms(folder, tests), isLarge(config, record.data.repository)), proofTests: answer.tests,
-    functionalTests: [] }, outside);
+  const { problem, stop, checks, notRun } = await verifyChange({ term, record, config, folder, url, patch: proof,
+    changes, logName: `fix-check-${round}.log`,
+    modules: modulesOf(changes, poms(folder, changes), isLarge(config, record.data.repository)), proofTests: tests,
+    functionalTests: withBrowserTests([], tests) }, outside);
+  if (stop) return { stop };
   if (problem) return { problem: `Without your mistake: ${problem}` };
-  return { failures: red.failures, notRun, checks: [CAUGHT, ...checks] };
+  return { failures: red.failures, notRun, checks: [caughtBy(tests), ...checks] };
 }
 
 /**
