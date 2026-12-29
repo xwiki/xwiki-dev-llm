@@ -86,6 +86,8 @@ test("a green build proves the fix only when its tests ran", async () => {
   assert.match(describeBranch({ name: "master", verdict: good }), /passes, and the tests of the fix ran/);
   const cached = await check([[8, "SUCCESS", 200]], { ran: new Set(["a.BTest#delete"]) });
   assert.match(describeBranch({ name: "master", verdict: cached }), /did not run AllIT\$NestedXIT/);
+  assert.match(describeBranch({ name: "master", verdict: { state: "pending" }, unrun: { verdict: cached } }),
+    /build 8 passes, but it did not run AllIT\$NestedXIT\. The factory waits for a build that does/);
 });
 
 test("a browser test is found in CI by its own class, which runs nested in a suite", async () => {

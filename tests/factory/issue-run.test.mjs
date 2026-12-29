@@ -4072,6 +4072,26 @@ test("an issue that someone reopened is not closed again without asking", async 
   assert.deepEqual(seen.questions, [`${KEY}: update the issue in JIRA?`]);
 });
 
+test("a green build that did not run the tests of the fix waits for one that does, for two days", async () => {
+  const unrun = { state: "green", build: 8, url: "u", missing: ["a.B#delete"] };
+  const ran = accepted({ builds: { master: [unrun, { state: "pending" }, { ...unrun, build: 10, missing: [] }] } });
+  assert.equal(await ran.go(), 0);
+  assert.deepEqual(ran.seen.looked.map(([, after]) => after), [undefined, 8, 8]);
+  assert.equal(saved().after.branches[0].verdict.build, 10);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const never = accepted({ builds: { master: [unrun, ...Array(9).fill({ state: "pending" })] } });
+  passing(never.outside, "checkBranch", 30 * 3_600_000);
+  assert.equal(await never.go(), 0);
+  const [{ verdict }] = saved().after.branches;
+  assert.deepEqual([verdict.state, verdict.missing], ["green", ["a.B#delete"]]);
+  assert.equal(never.seen.told.filter((text) => /no build of master ran the tests of the fix/.test(text)).length, 1);
+  // A later build that is red has its say all the same.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const red = accepted({ builds: { master: [unrun, RED_MASTER] }, says: ["q"] });
+  await red.go();
+  assert.equal(saved().after.branches[0].unrun, undefined);
+});
+
 test("a build that the operator waits for holds the backports, and they are told when none comes", async () => {
   const { seen, outside, go } = accepted({ says: ["w"], follows: [{}], pauses: [undefined, "q"],
     landings: [{ files: [], without: ["stable-1.x"], branches: [MASTER] }],

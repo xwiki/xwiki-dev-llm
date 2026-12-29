@@ -1455,6 +1455,22 @@ async function reviewAlone({ term, record, config }, outside) {
   return "sent";
 }
 
+/**
+ * Has a green build that did not run the tests of the fix wait for one that does, as it proves nothing of the fix. When
+ * there is none in time, the `branch` has that verdict, which the operator is told.
+ */
+async function waitForTests({ term, key, branch }, outside) {
+  const { verdict } = branch;
+  if (verdict.state === "green" && verdict.missing.length > 0) {
+    branch.unrun = { verdict, since: branch.unrun?.since ?? outside.now() };
+    Object.assign(branch, { skipped: verdict.build, verdict: { state: "pending" } });
+  } else if (verdict.state !== "pending") delete branch.unrun;
+  if (!branch.unrun || outside.now() - branch.unrun.since <= BUILD_WAIT_MS) return;
+  branch.verdict = branch.unrun.verdict;
+  delete branch.unrun;
+  await term.tell(`${key}: no build of ${branch.name} ran the tests of the fix in 48 hours`);
+}
+
 /** How long a functional test that could not run is left alone, unless another Docker image is known since. */
 const AGAIN_MS = 24 * 3_600_000;
 
@@ -2924,7 +2940,9 @@ async function closeOut({ term, record, config }, outside) {
         const since = Date.parse(branch.at ?? after.merge.at);
         branch.verdict = await outside.checkBranch({ repository, branch: branch.name, commit: branch.commit, since,
           expected, after: branch.skipped });
-        if (branch.verdict.state === "pending" && outside.now() - (branch.waitsFrom ?? since) > BUILD_WAIT_MS) {
+        await waitForTests({ term, key: data.key, branch }, outside);
+        const isLate = !branch.unrun && outside.now() - (branch.waitsFrom ?? since) > BUILD_WAIT_MS;
+        if (branch.verdict.state === "pending" && isLate) {
           // After a red build that had the fix, only the operator can say that no other one is worth waiting for.
           if (branch.skipped) {
             branch.waitsFrom = outside.now();

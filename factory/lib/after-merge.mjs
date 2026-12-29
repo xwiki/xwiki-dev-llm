@@ -126,11 +126,15 @@ export async function checkBranch({ repository, branch, commit, since, expected,
 }
 
 /** What a branch's verdict means, in a sentence. */
-export function describeBranch({ name, verdict, other }) {
+export function describeBranch({ name, verdict, other, unrun }) {
   const { state, build, missing = [], ours = [], tests = [], failing, summary, cause } =
     verdict ?? { state: "pending" };
   if (state === "reverted") return `${name}: the fix was taken out again.`;
   if (state === "none") return `${name}: no build had the fix within 48 hours of the merge.`;
+  if (state === "pending" && unrun) {
+    return `${name}: build ${unrun.verdict.build} passes, but it did not run ${unrun.verdict.missing.join(", ")}. `
+      + "The factory waits for a build that does, for 48 hours at most.";
+  }
   if (state === "pending") {
     if (!other) return `${name}: waiting for a complete build that has the fix.`;
     const whose = other.ours ? "because of the fix, and it is corrected since" : "but not because of the fix";
