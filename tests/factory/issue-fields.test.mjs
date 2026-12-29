@@ -181,6 +181,20 @@ test("an issue is closed once its fields are right, by the way JIRA offers", asy
   { transition: { id: "2" }, fields: { resolution: { name: "Fixed" } } }]);
   await correctIssue("BLOG-1", changes, { token: "secret", request });
   assert.equal(sent.length, 2);
+  const again = [{ field: "reopen", text: "Open it" }];
+  await assert.rejects(correctIssue("BLOG-1", again, { token: "secret", request }), /does not let you open/);
+  transitions = [{ id: "3", to: { name: "Open" } }];
+  const opens = async (url, { method, body }) => {
+    if (method === "POST") {
+      assert.deepEqual(JSON.parse(body), { transition: { id: "3" } });
+      fields.resolution = null;
+      return new Response(null, { status: 204 });
+    }
+    return request(url, { method });
+  };
+  fields.resolution = { name: "Fixed" };
+  await correctIssue("BLOG-1", again, { token: "secret", request: opens });
+  assert.equal(fields.resolution, null);
   fields.resolution = { name: "Duplicate" };
   await assert.rejects(correctIssue("BLOG-1", changes, { token: "secret", request }), /Someone changed this field/);
   fields.resolution = null;

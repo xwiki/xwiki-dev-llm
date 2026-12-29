@@ -337,6 +337,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     attend,
     activity: () => activity,
     refused: () => data().outcome?.state === "refused",
+    merged: () => Boolean(data().after?.done),
     over: () => finished(data()),
     /** The operator knows how the run ended. */
     async see() {

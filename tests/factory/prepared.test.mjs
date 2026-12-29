@@ -129,6 +129,22 @@ test("what cannot go out goes back to Claude", async () => {
   }
 });
 
+test("a comment on the merged pull request is answered there, and no other one", async (t) => {
+  const remark = { id: "comment-9", author: "ann", body: "Why?", url: "u#9" };
+  const sent = [];
+  const post = { on: "comment:comment-9", text: "Because." };
+  const { run, record, world, seen } = await prepared(t, { posts: [{ ...post, title: "T", url: "u#9" }] },
+    { sendReply: async (reply) => sent.push(reply) });
+  Object.assign(record.data, { repository: "x/y", publish: { url: "https://github.com/x/y/pull/12" },
+    after: { heard: [remark], handled: ["comment-9"] } });
+  assert.equal(await problemWithPrepared({ posts: [post] }, record.data, world), undefined);
+  assert.match(await problemWithPrepared({ posts: [{ ...post, on: "comment:comment-1" }] }, record.data, world),
+    /no such comment/);
+  assert.equal(await sendPrepared(run, world), true);
+  assert.deepEqual(sent, [{ repository: "x/y", number: 12, comment: remark, text: "Because.", known: ["comment-9"] }]);
+  assert.equal(seen.posted.length, 0);
+});
+
 test("a message that may be out stays known as such when Claude writes it again", async () => {
   const talk = { posts: [{ ...TOPIC, tried: true }, { ...TOPIC, text: "Other" }] };
   await keepPrepared(talk, { posts: [{ on: "forum:12", text: "Again" }, { on: "forum:12", text: "Other" },

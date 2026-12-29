@@ -12,7 +12,8 @@ import { oneLine } from "./terminal.mjs";
 import { issueUrl, trackerOf, trackers } from "./trackers.mjs";
 
 export const POSTS = list(object({
-  on: { type: "string", pattern: "^(forum:[0-9]+|(jira|op):[A-Z][A-Z0-9]*-[0-9]+)$" },
+  on: { type: "string",
+    pattern: "^(forum:[0-9]+|(jira|op):[A-Z][A-Z0-9]*-[0-9]+|comment:(comment|inline|review)-[0-9]+)$" },
   text: { type: "string", maxLength: 6000 },
   until: { type: "string", pattern: "^(20[0-9]{2}-[01][0-9]-[0-3][0-9])?$" } }), 3);
 export const ALSO_FIXES = list({ type: "string", pattern: "^[A-Z][A-Z0-9]*-[0-9]+$" }, 5);
@@ -31,6 +32,27 @@ export async function readPlace(on, { topic: readOne = readTopic, issue: readIss
   const issue = await readIssue(key);
   if (!issue || issue.restricted) throw new Error(`${key} does not exist or is restricted.`);
   return { title: `${key}: ${issue.title}`, url: issueUrl(key) };
+}
+
+/** The comment on the merged pull request that a message answers; undefined for a message that goes elsewhere. */
+const remarkOf = ({ after }, on) => after?.heard?.find(({ id }) => on === `comment:${id}`);
+
+/** Where a message goes, as readPlace() says it, for the run of `data`. */
+const placeOf = async (on, data, outside) => {
+  const remark = remarkOf(data, on);
+  if (remark) return { title: `the comment by ${remark.author}`, url: remark.url };
+  if (on.startsWith("comment:")) throw new Error("There is no such comment in the data.");
+  return outside.readPlace(on);
+};
+
+/** Sends a message where it goes. Resolves to its address. */
+async function sendTo(post, data, outside) {
+  const comment = remarkOf(data, post.on);
+  if (!comment) return outside.sendPost(post);
+  const { publish, repository, after } = data;
+  await outside.sendReply({ repository, number: Number(/\/pull\/(\d+)$/.exec(publish.url)[1]), comment,
+    text: post.text, known: after.handled });
+  return comment.url;
 }
 
 /** Posts a message as the operator. Resolves to its address. */
@@ -107,7 +129,8 @@ const problemWithDay = ({ on, until }, forum) => !until ? undefined
       : undefined;
 
 /** What is wrong with what a discussion about the issue `key` prepares; undefined when it can go out. */
-export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key, also = [], forum }, outside) {
+export async function problemWithPrepared({ posts = [], alsoFixes = [] }, data, outside) {
+  const { key, also = [], forum } = data;
   if (new Set(posts.filter(({ until }) => until).map(({ on }) => on)).size > 1) {
     return "In `posts`, `until` can be given in one topic only.";
   }
@@ -119,7 +142,7 @@ export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key,
     if (!on.startsWith("forum:") && picturesIn(text).length > 0) {
       return "In `posts`, only a message on the forum can have pictures.";
     }
-    const problem = await outside.readPlace(on).then(() => undefined, ({ message }) => message);
+    const problem = await placeOf(on, data, outside).then(() => undefined, ({ message }) => message);
     if (problem) return `Nothing can be posted on ${on}, in \`posts\`: ${oneLine(problem)}`;
   }
   for (const other of alsoFixes) {
@@ -132,14 +155,15 @@ export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key,
 }
 
 /** Keeps what the answer of the session prepares, with where each message goes. */
-export async function keepPrepared(talk, { posts = [], alsoFixes = [] }, { also = [] }, outside) {
+export async function keepPrepared(talk, { posts = [], alsoFixes = [] }, data, outside) {
+  const { also = [] } = data;
   const before = talk.posts ?? [];
   const isKept = ({ on, text }) => before.some((one) => !one.tried && one.on === on && one.text === text);
   talk.posts = await Promise.all(posts.map(async (post) => ({ ...post,
     // It may be posted already, as its last try had no answer. Another one for the same place counts too, unless it is
     // known not to be out: a warning for nothing is better than the same message twice.
     ...before.some((one) => one.tried && one.on === post.on) && !isKept(post) && { tried: true },
-    ...await outside.readPlace(post.on).catch(() => ({ title: post.on })) })));
+    ...await placeOf(post.on, data, outside).catch(() => ({ title: post.on })) })));
   talk.also = await Promise.all(alsoFixes.filter((key) => !also.some((one) => one.key === key)).map(async (key) =>
     ({ key, title: (await outside.readIssue(key).catch(() => undefined))?.title ?? "" })));
 }
@@ -154,7 +178,7 @@ async function sendOne({ term, record }, post, outside) {
     term.say(`Not posted: the discussion has no such picture: ${lacking.join(", ")}.`);
     return false;
   }
-  const { topic } = partsOf(post.on);
+  const { topic } = post.on.startsWith("forum:") ? partsOf(post.on) : {};
   const { forum } = record.data;
   const wrong = problemWithDay(post, forum);
   if (wrong) {
@@ -163,7 +187,7 @@ async function sendOne({ term, record }, post, outside) {
   }
   term.step(`Discussion: posting on "${oneLine(post.title)}"…`);
   try {
-    const { posts } = await outside.readPlace(post.on);
+    const { posts } = await placeOf(post.on, record.data, outside);
     if (posts !== undefined && post.posts !== undefined && posts > post.posts) {
       post.posts = posts;
       await record.save();
@@ -175,8 +199,8 @@ async function sendOne({ term, record }, post, outside) {
     const holds = topic && post.until && { id: topic, url: post.url, number: posts ?? 0, until: post.until };
     if (holds) record.data.forum = holdFor({ ...holds, unsure: true }, outside.now());
     await record.save();
-    const url = await outside.sendPost({ ...post,
-      pictures: Object.fromEntries(names.map((name) => [name, files[name]])) });
+    const url = await sendTo({ ...post,
+      pictures: Object.fromEntries(names.map((name) => [name, files[name]])) }, record.data, outside);
     talk.posts = talk.posts.filter((one) => one !== post);
     // The operator's own message is not one that they have to read before the next one.
     for (const one of talk.posts) if (one.on === post.on && one.posts !== undefined) one.posts += 1;
@@ -202,16 +226,19 @@ const TEXT = { id: "text", label: "Text, in Markdown", file: "message.md", rows:
 const DAY = { id: "until", label: "Not to merge before, as the text says: a day such as 2027-01-05, or nothing",
   file: "message-day.txt" };
 
-/** Has the operator read and edit the first message, then posts it. Resolves to "later" when they decide later. */
-export async function editPost({ term, record }, outside) {
+/**
+ * Has the operator read and edit the first message, then posts it. Resolves to "later" when they decide later. `view`
+ * is where the page shows it, and `back` where not posting it leads.
+ */
+export async function editPost({ term, record, back = "back to the review", view = "decision" }, outside) {
   const { talk, key } = record.data;
   const [post] = talk.posts;
   const onForum = post.on.startsWith("forum:");
-  const syntax = onForum ? "Markdown" : trackerOf(partsOf(post.on).key).syntax;
+  const syntax = /^(?:jira|op):/.test(post.on) ? trackerOf(partsOf(post.on).key).syntax : "Markdown";
   await writeFile(record.path(TEXT.file), `${post.text.trim()}\n`);
   if (onForum) await writeFile(record.path(DAY.file), `${post.until ?? ""}\n`);
-  const { choice } = await askTexts({ term, record, title: "post this message?", go: "post it", view: "decision",
-    back: "back to the review", drop: "do not post it", fields: [{ ...TEXT, label: `Text, in ${syntax}` },
+  const { choice } = await askTexts({ term, record, title: "post this message?", go: "post it", view,
+    back, drop: "do not post it", fields: [{ ...TEXT, label: `Text, in ${syntax}` },
       ...onForum ? [DAY] : []],
     what: `It goes on "${oneLine(post.title)}" (${post.url}), under your name, with a last line that says it was `
       + `written with Claude.${post.tried

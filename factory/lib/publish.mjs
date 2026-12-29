@@ -341,6 +341,8 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   }
   publish.commits = [...publish.commits ?? [], publish.commit];
   publish.sent = publish.fix;
+  // A correction that is given up leaves another one in fix.patch.
+  await writeFile(record.path("sent.patch"), await readFile(record.path("fix.patch")));
   // What follows the merge is about this one, whatever becomes of its corrections.
   const { fix: { result }, sum, reproduce } = record.data.stages;
   publish.about = structuredClone({ fix: result, sum, reproduce: reproduce?.result });

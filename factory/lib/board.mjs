@@ -1,4 +1,5 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
+import { isListening, keepRemarks, lookForRemarks, releasedIn, takeUpAgain } from "./afterwards.mjs";
 import { KINDS, carePicture, careRun, closeCare, dropFinding, fileFinding, isPending, readCare } from "./care.mjs";
 import { closeEnded, correctFinding, nextToCorrect, whyNot } from "./correct.mjs";
 import { runIssue, setAside, world } from "./issue-run.mjs";
@@ -142,6 +143,46 @@ export async function openBoard(options = {}, outside = world) {
   const offerAgain = async (page) => {
     if (await page.term.pause(undefined, { t: "start again" }) === "t") go(page.key, { restart: true });
   };
+  /** The operator can ask Claude about a fix that is merged, even once the factory has nothing left to do with it. */
+  const offerTalk = async (page) => {
+    if (await page.term.pause(undefined, { t: "ask Claude about the merged fix" }) !== "t") return;
+    try {
+      const record = await openRecord(page.key, root);
+      takeUpAgain(record.data);
+      await record.save();
+      go(page.key);
+    } catch (error) {
+      stop(page, error);
+    }
+  };
+  /** What the operator can do with a run that is over. */
+  const offerOver = (page) => {
+    if (page.refused()) offerAgain(page);
+    else if (page.merged()) offerTalk(page);
+  };
+  /** Looks for what people say of the merged fixes that no run follows any more, until they are released. */
+  const listen = async () => {
+    for (const key of await keptRuns(root)) {
+      if (active.has(key)) continue;
+      try {
+        const { data } = await openRecord(key, root);
+        if (!isListening(data, config.remarks, outside.now())) continue;
+        const released = await releasedIn(key, outside);
+        const found = released ? undefined : await lookForRemarks(data, config.forum.read, outside);
+        if (!released && !found || active.has(key)) continue;
+        // The operator can have used its page meanwhile.
+        const record = await openRecord(key, root);
+        if (released) record.data.after.released = released;
+        else keepRemarks(record.data.after, found);
+        if (found?.news.length > 0) takeUpAgain(record.data);
+        await record.save();
+        pages.open(key).term.follow(record);
+        if (found?.news.length > 0) go(key);
+      } catch {
+        // What cannot be read now is read the next time.
+      }
+    }
+  };
   /** What the operator can do with a run that stopped. */
   const offerMore = async (page) => {
     const { key } = page;
@@ -174,7 +215,7 @@ export async function openBoard(options = {}, outside = world) {
       startEasy();
       page.end(code === 0 ? "This run is finished." : "It stopped here.");
       if (code !== 0) offerMore(page);
-      else if (page.refused()) offerAgain(page);
+      else offerOver(page);
       if (code === 0) improve();
     } catch (error) {
       active.delete(key);
@@ -418,7 +459,7 @@ export async function openBoard(options = {}, outside = world) {
       page.term.follow(record);
       if (finished(record.data) && record.data.endedAt) {
         page.end("This run is finished.");
-        if (page.refused()) offerAgain(page);
+        offerOver(page);
       } else if (record.data.respond?.stopped) {
         page.end("You stopped watching the pull request.");
         offerMore(page);
@@ -428,12 +469,19 @@ export async function openBoard(options = {}, outside = world) {
       stop(page, error);
     }
   }
-  if (!intake) return pages;
-  propose();
-  startEasy();
-  const timer = setInterval(propose, intake.everyMinutes * 60_000);
-  return { ...pages, close: () => {
-    clearInterval(timer);
+  const timers = [];
+  const close = () => {
+    for (const timer of timers) clearInterval(timer);
     return pages.close();
-  } };
+  };
+  if (config.remarks) {
+    listen();
+    timers.push(setInterval(listen, config.remarks.everyMinutes * 60_000));
+  }
+  if (intake) {
+    propose();
+    startEasy();
+    timers.push(setInterval(propose, intake.everyMinutes * 60_000));
+  }
+  return { ...pages, close };
 }

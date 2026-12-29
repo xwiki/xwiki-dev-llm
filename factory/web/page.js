@@ -609,6 +609,8 @@ await loadTrackers();
     decision: ["Discuss this fix", "Ask anything, or say all that you want, such as “post it, take that issue too, "
       + "then change the code”. Claude answers here and prepares it. Nothing is sent or changed until you click a "
       + "button."],
+    after: ["Discuss the merged fix", "Ask anything, or say what should change. Claude answers here. As the fix is "
+      + "merged, a change goes out in a pull request of its own, which you read first."],
   };
 
   /** The Markdown of a session, made of nodes whose texts are only texts. */
@@ -650,7 +652,9 @@ await loadTrackers();
   }
   /** The files that came with the reply `at` of the discussion of a step. */
   function made(step, at, { files = [], left = [] }) {
-    const shows = figures(files, (name) => `made?${new URLSearchParams({ run: state.key, of: step, at, name })}`);
+    // It is one discussion, before and after the merge.
+    const of = step === "after" ? "decision" : step;
+    const shows = figures(files, (name) => `made?${new URLSearchParams({ run: state.key, of, at, name })}`);
     return [...shows, left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`)];
   }
 
@@ -670,8 +674,8 @@ await loadTrackers();
     ?.replace(/[`*#]/g, "").trim() || "open it to see what it shows.";
   /** Whether the text has this name of a file, and not only as a part of a longer one. */
   const names = (text, name) => new RegExp(`(?<![\\w.-])${name.replace(/[.-]/g, "\\$&")}(?![\\w-])`).test(text);
-  /** What was said, each message of the operator with its answer under it. Only the last one is open. */
-  function turns(step, said) {
+  /** What was said since `from`, each message of the operator with its answer under it. Only the last one is open. */
+  function turns(step, said, from) {
     /** Each file is shown under the first part of the answer that names it, and those that none names at its end. */
     const answer = (one, at) => {
       let { files = [] } = one;
@@ -682,9 +686,9 @@ await loadTrackers();
       });
       return el("div", [...blocks, ...made(step, at, { ...one, files })], "said claude");
     };
-    const starts = said.flatMap(({ by }, at) => by === "claude" ? [] : [at]);
+    const starts = said.flatMap(({ by }, at) => by === "claude" || at < from ? [] : [at]);
     const upTo = (start, end) => said.slice(start, end).map((one, i) => answer(one, start + i));
-    return [...upTo(0, starts[0]), ...starts.map((at, i) => {
+    return [...upTo(from, starts[0]), ...starts.map((at, i) => {
       const answers = upTo(at + 1, starts[i + 1]);
       const id = `${state.key} ${step} ${at}`;
       const who = said[at].by === "factory" ? "The factory" : "You";
@@ -773,7 +777,9 @@ await loadTrackers();
     const { said = [], toApply = [], proposed = [], issues = [], created = [], sent = [], unanswered } = talkOf(step);
     const [title, hint] = TALKS[step];
     const open = Boolean(state.question?.write) && state.question.view === step;
-    if (!open && said.length === 0) return [];
+    const since = step === "after" ? said.findIndex(({ merged }) => merged) : 0;
+    const from = since < 0 ? said.length : since;
+    if (!open && from === said.length) return [];
     const words = el("textarea");
     words.id = "message";
     words.rows = 3;
@@ -791,12 +797,12 @@ await loadTrackers();
       if (await reply({ choice: state.question.write, text }, [send]) && drafts[key] === text) delete drafts[key];
     });
     const content = [
-      ...turns(step, said),
+      ...turns(step, said, from),
       answering(step) && el("p", said.at(-1).check
         ? "Claude checks it, once another issue gives it its turn. It takes up to 40 minutes…"
         : "Claude is answering. It takes a minute or two, or up to 15 when it tries something in an XWiki…"),
       // The top of the page shows it already.
-      ...step === "decision" ? asksToSend() ? [] : prepared() : [
+      ...step !== "triage" ? step === "decision" && asksToSend() || from === said.length ? [] : prepared() : [
         ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
         ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : []],
       ...sent.length > 0 ? [el("p", "Posted:"), ...sent.map(({ url }) => link(url))] : [],
@@ -812,9 +818,10 @@ await loadTrackers();
         el("p", "Your message is still here: send it again, or change it.")], "careful"),
       ...open ? [el("p", hint), words, el("div", [send], "actions")] : []];
     // It takes no room until the operator wants it.
-    if (said.length > 0) return part(title, ...content);
+    if (from < said.length) return part(title, ...content);
     const node = folded(title, ...content);
-    node.open = Boolean(words.value);
+    // After the merge, the operator asked for it.
+    node.open = step === "after" || Boolean(words.value);
     return [node];
   }
 
@@ -985,13 +992,20 @@ await loadTrackers();
     after: () => {
       const { after } = state;
       if (!after) return undefined;
-      const { branches, updated = [], notes: left = [], lessons = [], followUps = [], done } = after;
+      const { branches, updated = [], notes: left = [], lessons = [], followUps = [], done, news = [], quiet = [] }
+        = after;
+      const talks = state.question?.write && state.question.view === "after";
       const asked = followUps.find(({ number }) => number === state.question?.about);
       if (asked) return deciding(asked);
       return [
-        el("h2", done ? "Merged, and followed to its end" : "The fix is merged"), el("div", [], "ask"),
+        el("h2", (talks && asks(state.question)) || (done ? "Merged, and followed to its end" : "The fix is merged")),
+        talks && state.question.why && el("p", state.question.why), el("div", [], "ask"),
+        ...news.length > 0 ? part("Written about the merged fix", ...news.flatMap(({ author, body, url }) =>
+          [el("p", [el("b", `${author}: `), body]), link(url)])) : [],
+        ...discussion("after"),
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
         ...followUps.length > 0 ? part("What it still needed", ...followUps.flatMap(onFollowUp)) : [],
+        ...quiet.length > 0 ? part("Written there since, with nothing to do", list(quiet)) : [],
         ...left.length > 0 ? part("Left for you in the issue", list(left)) : [],
         updated.length > 0 && el("details",
           [el("summary", `What the factory already did in the issue (${updated.length})`), list(updated)]),

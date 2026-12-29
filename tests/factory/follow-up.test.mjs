@@ -89,6 +89,7 @@ test("git and the factory find from its texts what a commit is about", () => {
   assert.match(problemWithFollow({ commit: "BLOG-1: Bug" }, backport), /cherry picked from commit c1/);
   assert.equal(titleOf(backport, good), "[stable-1.x] BLOG-1: Bug");
   assert.equal(headOf(backport, "BLOG-1"), "backport/stable-1.x/BLOG-1");
+  assert.equal(headOf({ ...backport, number: 3, again: true }, "BLOG-1"), "backport/stable-1.x/BLOG-1-3");
   const revert = { ...backport, kind: "revert", branch: "master", number: 2 };
   const texts = revertTexts({ ...revert, title: "Bug", undone: "https://github.com/x/y/pull/3" });
   assert.equal(problemWithFollow(texts, revert), undefined);
