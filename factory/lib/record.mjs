@@ -168,7 +168,7 @@ const statesOf = async (root) => Promise.all((await keptRuns(root)).map(async (n
   const { outcome, publish, proposed, after, forum, asked } = await readFile(file, "utf8").then(JSON.parse)
     .catch(() => ({}));
   return { name, over: outcome?.state === "refused" || Boolean(publish?.ended), easy: proposed === "easy",
-    elsewhere: isWaiting(forum, Date.now()) || Boolean(asked && publish?.url),
+    elsewhere: isWaiting(forum, Date.now()) || Boolean(asked?.waits && publish?.url),
     ending: publish?.ended === "merged" && !after?.done,
     open: Boolean(proposed) && (!outcome || (proposed === "easy" && !publish?.url)) };
 }));
@@ -187,7 +187,7 @@ export async function tooMany(key, most, root = factoryRoot(), { accepting = fal
   if (!most) return undefined;
   const states = await statesOf(root);
   const own = states.find(({ name }) => name === key);
-  if ((own?.ending && !restart) || (own?.open && !accepting)) return undefined;
+  if (own?.elsewhere || (own?.ending && !restart) || (own?.open && !accepting)) return undefined;
   const going = states.filter(({ over, open, elsewhere }) => !over && !open && !elsewhere).map(({ name }) => name);
   return going.length < most || going.includes(key) ? undefined
     : `${going.length} issues are under way (${going.join(", ")}), the most that the factory takes at once. Get one `

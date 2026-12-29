@@ -113,9 +113,15 @@ test("an easy issue takes no place of another until it has a pull request", asyn
   const forum = (more) => ({ answers: [], waits: { last: 1, from: days(-1), until: days(1), ...more } });
   for (const [data, refused] of [[{ forum: forum() }, false], [{ forum: forum({ until: days(-1) }) }, true],
     [{ forum: { ...forum(), answers: [{ number: 2 }] } }, true], [{ asked: { login: "ann" } }, true],
-    [{ asked: { login: "ann" }, publish: { url: "https://github.com/a/b/pull/1" } }, false]]) {
+    [{ asked: { login: "ann", waits: true }, publish: { url: "https://github.com/a/b/pull/1" } }, false],
+    [{ asked: { login: "ann", waits: false }, publish: { url: "https://github.com/a/b/pull/1" } }, true]]) {
     keep({ outcome: { state: "accepted" }, ...data });
     assert.equal(Boolean(await tooMany("BLOG-2", 1, root)), refused, JSON.stringify(data));
+    // It goes on when the factory starts again, whatever took its place.
+    mkdirSync(join(root, "runs", "BLOG-9"), { recursive: true });
+    writeFileSync(join(root, "runs", "BLOG-9", "run.json"), JSON.stringify({ outcome: { state: "accepted" } }));
+    assert.equal(await tooMany("BLOG-1", 1, root), undefined, JSON.stringify(data));
+    rmSync(join(root, "runs", "BLOG-9"), { recursive: true });
   }
   keep({ ...accepted, publish: { url: "https://github.com/a/b/pull/1" } });
   // The factory was started again after the merge: what is left of it goes on, whatever else is under way.

@@ -2244,8 +2244,17 @@ async function followReview({ term, record, config, repository, number, head, pu
     await record.save();
     await term.tell(`${key}: ${text}`);
   };
+  // The issue does not count as under way meanwhile.
+  const waitsForThem = async (waits) => {
+    if (Boolean(asked.waits) === waits) return;
+    asked.waits = waits;
+    await record.save();
+  };
   let at = answerOf(asked, pull);
-  if (at === "approved") return undefined;
+  if (at === "approved") {
+    await waitsForThem(false);
+    return undefined;
+  }
   if (asked.commit !== head) {
     try {
       // They see a new commit without being asked again when they had not answered yet.
@@ -2265,6 +2274,7 @@ async function followReview({ term, record, config, repository, number, head, pu
   // GitHub can show the request a moment later.
   if (at === "removed" && outside.now() - asked.since < LATE_MS) at = "waiting";
   const text = ANSWERS[at](asked);
+  await waitsForThem(at === "waiting");
   if (at !== "waiting") await tell(at, `${text}. The pull request is not merged without their approval`);
   else if (outside.now() - Date.parse(asked.at) > config.askedReview.days * 86_400_000) await tell("late", text);
   return text;

@@ -859,6 +859,18 @@ test("nothing is sent before the operator chose someone that GitHub can ask", as
   assert.deepEqual([seen.asked, seen.published, saved().asked], [undefined, [], undefined]);
 });
 
+test("an issue waits for its reviewer only until they answer", async () => {
+  const waits = async (...pulls) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { go } = reviewed(pulls, { pauses: [...pulls.slice(1).map(() => undefined), "q"] });
+    await go();
+    return saved().asked.waits;
+  };
+  const dismissed = { reviews: [{ ...APPROVED, state: "DISMISSED" }] };
+  assert.deepEqual([await waits(WAITING), await waits(WAITING, dismissed), await waits(WAITING, dismissed, WAITING)],
+    [true, false, true]);
+});
+
 test("what the reviewer writes comes to the operator, and the merge still waits for the approval", async () => {
   const comments = [{ id: "review-1", author: "ann", body: "Rename it", url: "u" }];
   const changes = { comments, reviews: [{ ...APPROVED, state: "CHANGES_REQUESTED" }] };
