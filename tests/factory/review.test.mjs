@@ -6,7 +6,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { comparePatches, limitPatch } from "../../factory/lib/patches.mjs";
+import { changesOnlyWords, comparePatches, limitPatch } from "../../factory/lib/patches.mjs";
 import {
   buildFiles, openCopy, openEditor, readComments, readEdits, showDiff,
 } from "../../factory/lib/review.mjs";
@@ -239,6 +239,33 @@ test("what changed between two fixes is only that", async () => {
   const text = await comparePatches(checkout, "HEAD", fix, patch);
   assert.match(text, /^-three\n\+3$/m);
   assert.doesNotMatch(text, /PageTest/);
+});
+
+test("a comment or a silenced warning in Java changes nothing in what runs", async () => {
+  const before = "class A\n{\n    int a = 1;\n}\n";
+  const change = async (path, content, old = before) => {
+    const repository = mkdtempSync(join(root, "words-"));
+    git(repository, "init", "-q");
+    if (old) writeFileSync(join(repository, path), old);
+    writeFileSync(join(repository, "other"), "");
+    git(repository, "add", "-A");
+    git(repository, "commit", "-q", "-m", "a");
+    writeFileSync(join(repository, path), content);
+    git(repository, "add", "-A");
+    const patch = git(repository, "diff", "--cached", "HEAD");
+    return changesOnlyWords(await comparePatches(repository, "HEAD", undefined, patch, { whole: true }));
+  };
+  const inside = (line) => before.replace("    int", `${line}\n    int`);
+  for (const line of ["    // Why.", "", '    @SuppressWarnings("java:S1")', '    @SuppressWarnings({ "a", "b" })',
+    "    /** The value. */"]) assert.equal(await change("A.java", inside(line)), true, line);
+  for (const line of ["    int b; // Why.", "    * 2", '    @SuppressWarnings("a") int b;', "    @Deprecated",
+    "    /* a */ int b; /* c */"]) assert.equal(await change("A.java", inside(line)), false, line);
+  assert.equal(await change("A.java", before.replace("1", "2")), false);
+  const text = `${before}String b = """\n${"line\n".repeat(9)}`;
+  assert.equal(await change("A.java", `${text}// Shown\n""";\n`, `${text}""";\n`), false);
+  assert.equal(await change("A.java", inside("    // \\u000a b();")), false);
+  assert.equal(await change("A.xml", inside("// Shown to users")), false);
+  assert.equal(await change("A.java", "// New\n", null), false);
 });
 
 test("the reviewer's findings are shown on their lines, and only what the operator answers comes back", async () => {

@@ -67,7 +67,7 @@ import {
   askedBefore, hash, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
 } from "./review.mjs";
 import { giveDownloads } from "./offline.mjs";
-import { comparePatches, limitPatch } from "./patches.mjs";
+import { changesOnlyWords, comparePatches, limitPatch } from "./patches.mjs";
 import {
   REVIEW_ANSWER, addFindings, coverage, describeFinding, openFindings, problemWithReview, reviewerDetails,
   reviewerPrompt,
@@ -549,19 +549,25 @@ async function plan({ term, record, config }, outside) {
 
 const SESSION = "fix-session.tar";
 
-/** The session that wrote the fix, when it can go on: after a new plan, one that knows only that plan is better. */
-const fixSession = ({ data, path }) => data.fixSession && existsSync(path(SESSION))
-  && data.fixSession.plan === data.plan?.approved?.at ? data.fixSession : undefined;
+/**
+ * The session that wrote the fix, when it can go on: after a new plan, one that knows only that plan is better. A long
+ * one that waited is not worth its price either: Claude reads all of it again, while a new one reads what was kept.
+ */
+function fixSession({ data: { fixSession: kept, plan }, path }, { longSession: limits }, now) {
+  if (!kept || !existsSync(path(SESSION)) || kept.plan !== plan?.approved?.at) return undefined;
+  const isDear = limits && kept.tokens > limits.tokens && now - kept.at > limits.minutes * 60_000;
+  return isDear ? undefined : kept;
+}
 
 /**
  * Keeps the session of the sandbox `name` for what comes next. Without it, that only costs more. `wrote` is false for
  * one that only discussed the fix: it was never told the rules of the Fix stage.
  */
-const keepSession = ({ record, name, wrote }, outside) => async ({ id, costUsd }) => {
+const keepSession = ({ record, name, wrote }, outside) => async ({ id, costUsd, tokens }) => {
   const { data } = record;
   try {
     await writeFile(record.path(SESSION), await outside.saveSession(name, id));
-    data.fixSession = { id, costUsd, wrote, plan: data.plan?.approved?.at };
+    data.fixSession = { id, costUsd, tokens, at: outside.now(), wrote, plan: data.plan?.approved?.at };
   } catch {
     delete data.fixSession;
   }
@@ -630,7 +636,7 @@ async function fix({ term, record, config }, outside) {
   const proof = await readFile(record.path("reproduce.patch"));
   const start = sent ? await readFile(record.path(sentPatch)) : proof;
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
-  const from = sent && fixSession(record);
+  const from = sent && fixSession(record, config, outside.now());
   // One that stops midway is not used again.
   delete data.fixSession;
   const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.last || sent?.broken;
@@ -642,6 +648,7 @@ async function fix({ term, record, config }, outside) {
   const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
     plan: approvedPlan(data), previous, ...await mistakeOf(record),
+    discussed: from || !sent ? undefined : data.talk?.said.map(({ by, text }) => ({ by, text })),
     // The operator's last review is in `sent`, unless the factory sent the fix back since.
   }, asked, browser);
   term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
@@ -868,7 +875,7 @@ async function discuss({ term, record, config: given }, { message, comments, edi
   const talk = data.talk ??= { said: [], toApply: [], issues: [] };
   const { round } = data.review;
   const said = [...talk.said];
-  const from = fixSession(record);
+  const from = fixSession(record, config, outside.now());
   talk.said.push({ by, check, text: message, round });
   // What the operator wrote and that got no answer still waits for them.
   if (by === "operator") delete talk.unanswered;
@@ -1609,7 +1616,10 @@ async function show({ term, record, config, of, visible }, outside) {
   } catch (error) {
     result = { stopped: error.message };
   }
-  if (!result.stopped) return { ...result, of };
+  if (!result.stopped) {
+    await writeFile(record.path(SHOWN), patch);
+    return { ...result, of };
+  }
   // A site that the operator did not answer about is not asked again.
   data.stages.show.pending = [];
   const failed = oneLine(result.stopped, 500);
@@ -1683,6 +1693,19 @@ async function showAlone({ term, record, config }, outside) {
   return "sent";
 }
 
+const SHOWN = "shown.patch";
+
+/** Has what was seen of the fix hold for `of`, its released files now, when only comments changed in them since. */
+async function keepIfSame({ record: { data, path }, of, patch }, outside) {
+  const { show: { result: seen } = {}, try: { result: tried } = {} } = data.stages;
+  if (!seen || seen.failed || seen.of === of || tried?.failed || !existsSync(path(SHOWN))) return;
+  const since = await outside.comparePatches(path("checkout"), "HEAD", await readFile(path(SHOWN)), patch,
+    { whole: true }).catch(() => "");
+  if (!since || !changesOnlyWords(since)) return;
+  seen.of = of;
+  if (tried) tried.of = of;
+}
+
 /** Takes the pictures of the fix, when users may see it and there are none yet. Resolves to false to go on later. */
 async function takeShots({ term, record, config }, outside) {
   const { data } = record;
@@ -1690,6 +1713,7 @@ async function takeShots({ term, record, config }, outside) {
   const changes = await outside.readChanges(record.path("checkout"), "HEAD", patch);
   // Another test in the fix changes nothing in what users see.
   const of = hash(releasedContent(changes));
+  await keepIfSame({ record, of, patch }, outside);
   const { of: last, failed, answer } = data.stages.show?.result ?? {};
   // What failed is tried again for any new fix. An answer without `wrong` comes from an older version of the factory.
   const { failed: untried, isPutOff, fix } = data.stages.try?.result ?? {};

@@ -18,14 +18,18 @@ test("a session is done only with a structured answer", () => {
   const done = {
     subtype: "success", is_error: false, total_cost_usd: 0.08, session_id: "s", structured_output: { a: 1 },
   };
-  assert.deepEqual(readSession(event(done), 0), { id: "s", costUsd: 0.08, answer: { a: 1 }, workedAround: [],
-    status: "done" });
+  assert.deepEqual(readSession(event(done), 0), { id: "s", tokens: undefined, costUsd: 0.08,
+    answer: { a: 1 }, workedAround: [], status: "done" });
   const told = readSession(event({ ...done, structured_output: { a: 1, workedAround: ["No `file`."] } }), 0);
   assert.deepEqual([told.answer, told.workedAround], [{ a: 1 }, ["No `file`."]]);
   assert.equal(readSession(event({ ...done, structured_output: undefined }), 0).status, "failed");
   assert.equal(readSession(event({ ...done, is_error: true }), 0).status, "failed");
   assert.equal(readSession(event(done), 1).status, "failed");
   assert.equal(readSession("", 0).status, "failed");
+  const turn = (usage) => JSON.stringify({ type: "assistant", session_id: "s", message: { usage } });
+  assert.equal(readSession([turn({ input_tokens: 1, cache_creation_input_tokens: 9 }),
+    turn({ input_tokens: 2, cache_read_input_tokens: 10, cache_creation_input_tokens: 5, output_tokens: 3 }),
+    event(done)].join("\n"), 0).tokens, 20);
 });
 
 test("a capped session is recognised, though it exits with code 0", () => {

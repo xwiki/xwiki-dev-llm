@@ -122,7 +122,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
-  changed = "what changed" } = {}) {
+  changed = "what changed", tokens } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -418,7 +418,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         refusals = next.refusals ?? [];
         clock += next.ms ?? 0;
         if (next.cut) return { id: "s2", status: next.cut, costUsd: next.costUsd, log: "" };
-        return { id: "s1", status: "done", costUsd: 1.2, log: "", answer: { talk: { issues: [], ...next } } };
+        return { id: "s1", tokens, status: "done", costUsd: 1.2, log: "",
+          answer: { talk: { issues: [], ...next } } };
       }
       if (name.endsWith("-review")) {
         seen.critiques.push(options);
@@ -487,7 +488,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       clock += next.ms ?? 60_000;
       // A check completes the answer.
       const answer = structuredClone(next.answer);
-      return { id: "s1", status: "done", costUsd: 1, log: "", ...next,
+      return { id: "s1", tokens, status: "done", costUsd: 1, log: "", ...next,
         answer: name.endsWith("-fix") ? { fix: answer } : answer };
     },
   };
@@ -1552,6 +1553,18 @@ test("the pictures are kept when a correction only changes tests", async () => {
   assert.equal(seen.critiques.length, 2);
   assert.deepEqual(seen.sites, ["the fix"]);
   assert.ok(saved().stages.show.result);
+});
+
+test("the pictures and what was tried are kept when a correction only changes a comment", async () => {
+  const comment = "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1 +1,2 @@\n+// Why.\n a\n";
+  const sites = async (changed) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen } = await looked(["the fix", "the fix and why"], [{}, {}], { tries: [{}, {}],
+      reviews: ["s", "Say why", "q"], changed });
+    return [seen.sites, seen.tries.length];
+  };
+  assert.deepEqual(await sites(comment), [["the fix"], 1]);
+  assert.deepEqual(await sites(comment.replace("// Why.", "b();")), [["the fix", "the fix and why"], 2]);
 });
 
 test("pictures that failed are tried again even when only tests changed", async () => {
@@ -2955,6 +2968,23 @@ test("what was agreed is not lost when the operator approves", async () => {
   assert.equal(await go(), 0);
   assert.ok(seen.reviews.some((title) => /not in the fix/.test(title)));
   assert.match(seen.prompts[3], /- Rename it/);
+});
+
+test("a long session that waited is not gone on with: a new one reads what was kept", async () => {
+  const talk = async (longSession) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen, go } = accepted({ reviews: ["d", "Why?", "s", "Rename it", "a"], fixes: [FIX, FIX],
+      talks: [{ reply: "Because", toApply: [], ms: 2 * 3_600_000 }], tokens: 200_000, config: { longSession } });
+    assert.equal(await go(), 0);
+    return [seen.talks[0].resume, seen.options[3].resume, seen.prompts[3]];
+  };
+  const [first, second, prompt] = await talk({ tokens: 100_000, minutes: -1 });
+  assert.deepEqual([first, second], [undefined, undefined]);
+  assert.match(prompt, /"discussed": \[[^]*Why\?[^]*Because/);
+  // One that is short, or that Claude still has at hand, goes on.
+  for (const limits of [{ tokens: 300_000, minutes: -1 }, { tokens: 100_000, minutes: 600 }, undefined]) {
+    assert.ok((await talk(limits)).slice(0, 2).every(Boolean));
+  }
 });
 
 test("a discussion that fails keeps the fix and the message, and then starts afresh", async () => {

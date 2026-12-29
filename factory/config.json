@@ -37,6 +37,7 @@
     "budgetUsd": 25,
     "activeMinutes": 180
   },
+  "longSession": { "tokens": 120000, "minutes": 60 },
   "maxUnderWay": 5,
   "intake": {
     "everyMinutes": 60,

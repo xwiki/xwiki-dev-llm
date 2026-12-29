@@ -36,17 +36,35 @@ export async function withIndex(checkout, action, runner = run) {
 export const diffTrees = (checkout, from, to, runner = run) =>
   git(checkout, ["diff-tree", "-r", ...EXACT, from, to], {}, runner);
 
-/** What changed between two patches of the commit `base`, as text. */
-export const comparePatches = (checkout, base, before, after, runner = run) =>
+/** What changed between two patches of the commit `base`, as text, with the rest of these files when `whole`. */
+export const comparePatches = (checkout, base, before, after, { whole, runner = run } = {}) =>
   withIndex(checkout, async ({ put, tree }) => {
     const trees = [];
     for (const patch of [before, after]) {
       await put(base, patch);
       trees.push(await tree());
     }
-    const options = ["-r", "--patch", "--no-ext-diff", "--no-textconv", "--no-color"];
+    const options = ["-r", "--patch", "--no-ext-diff", "--no-textconv", "--no-color",
+      ...whole ? ["--unified=1000000"] : []];
     return (await git(checkout, ["diff-tree", ...options, ...trees], {}, runner)).toString();
   }, runner);
+
+/** A line of Java that changes nothing in what runs. One that starts with a star can also be a multiplication. */
+const SILENT = /^\s*(\/\/.*|\/\*((?!\*\/).)*\*\/|@SuppressWarnings\((?:"[^"]*"|\{[^}]*\})\))?\s*$/;
+
+/**
+ * Whether what comparePatches() gave of the `whole` files only changes comments and silenced warnings, in Java files
+ * that stay. In one with a text block, a comment can be text; and an escaped end of line ends one.
+ */
+export function changesOnlyWords(difference) {
+  const files = difference.split(/^diff --git /m).slice(1);
+  return files.length > 0 && files.every((file) => {
+    const [head, ...parts] = file.split(/^@@ .*$/m);
+    return !/"""|\\u/.test(file) && /^\+\+\+ .*\.java$/m.test(head) && !/^(new|deleted|old) /m.test(head)
+      && parts.length > 0 && parts.every((part) => part.split("\n").filter((line) => /^[+-]/.test(line))
+        .every((line) => SILENT.test(line.slice(1))));
+  });
+}
 
 /** The part of `patch` that concerns `paths`. */
 export const limitPatch = (checkout, base, patch, paths, runner = run) =>

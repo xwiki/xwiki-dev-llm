@@ -52,11 +52,13 @@ export const withWorkedAround = (schema) => ({ ...schema,
  * Reads what a session ended with, from its event log. The session's own words are data: only `status` and the
  * costs come from Claude Code itself. A capped session exits with code 0, so the exit code is not enough.
  * `workedAround` is apart from the `answer`: it is not for the operator. The `detail` of a failure is Claude Code's
- * when it `isError`, and the session's own words otherwise.
+ * when it `isError`, and the session's own words otherwise. `tokens` is the length of the session, which Claude reads
+ * again at each turn.
  */
 export function readSession(log, code) {
   let result;
   let id;
+  let tokens;
   for (const line of log.split("\n")) {
     if (!line.startsWith("{")) continue;
     try {
@@ -64,12 +66,17 @@ export function readSession(log, code) {
       if (event.type === "result") result = event;
       // One that is stopped has no result, and can go on all the same.
       id = event.session_id ?? id;
+      const { usage } = event.message ?? {};
+      if (event.type === "assistant" && usage) {
+        tokens = (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0)
+          + (usage.cache_creation_input_tokens ?? 0) + (usage.output_tokens ?? 0);
+      }
     } catch {
       // A line cut by a stopped session.
     }
   }
   const { workedAround = [], ...answer } = result?.structured_output ?? {};
-  const session = { id, costUsd: result?.total_cost_usd,
+  const session = { id, tokens, costUsd: result?.total_cost_usd,
     answer: result?.structured_output && answer, workedAround };
   if (code === TIMED_OUT || code === 137) return { ...session, status: "time cap" };
   if (result?.subtype === "error_max_budget_usd") return { ...session, status: "cost cap" };
