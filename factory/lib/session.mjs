@@ -4,6 +4,10 @@ import { describeSession, watcher } from "./live.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 
+/** What the session of a stage can use, when nothing it writes is kept, and when its patch is. */
+export const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
+export const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
+
 const REPOSITORY = fileURLToPath(new URL("../..", import.meta.url));
 
 /** `timeout`'s exit code when it had to stop the command. */

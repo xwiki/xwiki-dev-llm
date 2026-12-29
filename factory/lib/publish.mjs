@@ -2,6 +2,7 @@
 // texts by the rules of the plugin, from what the earlier stages said and the checks measured.
 import { readFile, writeFile } from "node:fs/promises";
 import { git } from "./sandbox.mjs";
+import { numberOf } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
@@ -430,7 +431,7 @@ export async function askReplies({ term, record, repository, agreed = false }, o
 async function sendReplies({ term, record, repository, texts }, outside) {
   const { respond, publish } = record.data;
   if (!respond?.replies?.length) return;
-  const number = Number(/\/pull\/(\d+)$/.exec(publish.url)[1]);
+  const number = numberOf(publish.url);
   if (Object.values(texts).length > 0) term.step("Publish: sending the replies…");
   while (respond.replies.length > 0) {
     const [reply] = respond.replies;

@@ -9,9 +9,6 @@ const MAX_ACCESS_ROUNDS = 4;
 /** What a session that ran out of time or money gets on top, to answer the operator who waits for it. */
 const LAST_WORD = { usd: 0.5, minutes: 4, prompt: "Your time is over. Answer now, with what you know: run nothing "
   + "more. Say what you did not finish and what it would tell, so that the operator can ask you to go on with it." };
-/** What the session of a stage can use, when nothing it writes is kept, and when its patch is. */
-export const READ_TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
-export const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
 const hostOf = ({ site }) => site.replace(/:\d+$/, "");
 /** Why a stage says in `reasons` that it needs the site of `refusal`; undefined when it does not. */
