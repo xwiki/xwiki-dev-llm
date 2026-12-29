@@ -67,8 +67,6 @@ The next session makes the fix, following the plan if there is one. The factory 
 
 A change that only now turns out to be high risk goes back to a plan, and so does one whose approved plan did not work. At the end, the folder holds `fix.md` and `fix.patch`.
 
-**One session can do all of this for a usual bug**, when `oneSession` is `true` in `config.json` (it is `false` for now, until it is compared on enough issues). It finds the cause, writes the tests and makes the fix in the order it prefers, instead of three sessions that each read the code again. The factory still runs the tests without the fix by itself, and every check above, the review and the manual test stay. The session changes nothing, and the steps above follow its diagnosis, when you have something to decide first: a high risk, a proposal on the forum, something to settle, something new. The same goes for an issue that only asks for a test, and for a bug that only a test with a browser shows.
-
 A Mac does not go to sleep by itself while a sandbox works. When you close the lid, the work waits, and goes on when you open it: the time asleep does not count against a stage. When the screenshots or the manual test could not be done, *Try it in XWiki again* does them again.
 
 ## One decision for a usual fix
@@ -324,7 +322,6 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/images.mjs` | The Docker images of the functional tests |
 | `lib/one-decision.mjs` | When a fix is usual enough for a single decision |
 | `lib/triage.mjs`, `stages/triage.md` | The Triage: facts, prompt, and the reasons to refuse |
-| `lib/solve.mjs`, `stages/solve.md` | The session that does the work of Triage, Reproduce and Fix, when `oneSession` is on |
 | `lib/reproduce.mjs`, `stages/reproduce.md` | The Reproduce stage, and what counts as a failing test |
 | `lib/plan.mjs`, `stages/plan.md` | What is high risk, and the plan of such a change |
 | `lib/fix.mjs`, `stages/fix.md` | The Fix stage |
