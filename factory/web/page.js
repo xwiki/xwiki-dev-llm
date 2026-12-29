@@ -801,14 +801,18 @@ await loadTrackers();
       answering(step) && el("p", said.at(-1).check
         ? "Claude checks it, once another issue gives it its turn. It takes up to 40 minutes…"
         : "Claude is answering. It takes a minute or two, or up to 15 when it tries something in an XWiki…"),
+      // Its text is what the operator has to check now.
+      ...issues.map(({ project, type, title, description }) => {
+        const node = el("details", [el("summary", title), el("p", description ?? "")]);
+        node.open = open;
+        return el("div", [el("small", `New issue${project ? ` in ${project}` : ""}, ${type}, not created yet`), node],
+          "draft");
+      }),
       // The top of the page shows it already.
       ...step !== "triage" ? step === "decision" && asksToSend() || from === said.length ? [] : prepared() : [
         ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
         ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : []],
       ...sent.length > 0 ? [el("p", "Posted:"), ...sent.map(({ url }) => link(url))] : [],
-      ...issues.length > 0 ? [el("p", "To create, once you have read it:"),
-        ...issues.map(({ project, type, title, description }) =>
-          more(`${project ? `${project}, ` : ""}${type}: ${title}`, description))] : [],
       ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {
         const node = el("a", key);
         toIssue(node, key);

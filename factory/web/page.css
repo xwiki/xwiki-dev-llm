@@ -175,6 +175,11 @@ ul + p { margin-top: 10px; }
 .turn .start { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turn:not([open]) .mine { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .turn[open] .start { display: none; }
+/* An issue that Claude wrote, as one thing: its state, its title and its text. */
+.draft { border: 1px solid var(--line); border-left: 4px solid var(--main); border-radius: 6px; padding: 12px 16px;
+  margin: 14px 0; }
+.draft small { color: var(--soft); }
+.draft details { border: 0; padding: 4px 0 0; }
 .turn > .said { margin: 14px 16px; }
 .said { border-left: 3px solid var(--main); padding-left: 14px; margin: 14px 0; }
 .said h4 { margin: 16px 0 4px; }
