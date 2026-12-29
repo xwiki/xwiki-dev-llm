@@ -49,7 +49,7 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
       repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},
       ...remarks && { remarks: { everyMinutes: 60, days: 120 } },
-      run: { budgetUsd, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
+      run: { budgetUsd }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     findRepository: async (key) => {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
       return "x/application-blog";

@@ -123,23 +123,16 @@ export async function stageSession(
   const failed = (text) => {
     data.trouble = [...data.trouble ?? [], { stage: id, text: oneLine(text, 500) }];
   };
-  /** What is left of the caps of the whole run. */
-  const left = () => {
-    const times = 1 + (data.extended ?? 0);
-    return { usd: config.run.budgetUsd * times - data.costUsd,
-      minutes: config.run.activeMinutes * times - data.activeMs / 60_000 };
-  };
+  /** What is left of the cap of the whole run. Its time has none: each stage has its own. */
+  const leftUsd = () => config.run.budgetUsd * (1 + (data.extended ?? 0)) - data.costUsd;
   for (let round = 1; ; round += 1) {
-    while (left().usd <= 0 || left().minutes <= 0) {
-      const choice = await term.ask(`${data.key}: the run reached its cap, after $${data.costUsd.toFixed(2)} and ${
-        Math.round(data.activeMs / 60_000)} minutes of work. Go on?`,
+    while (leftUsd() <= 0) {
+      const choice = await term.ask(`${data.key}: the run reached its cap, after $${data.costUsd.toFixed(2)}. Go on?`,
       { g: "go on, up to as much again", q: "decide later" },
-      { ends: true, halted: `It reached its limit of money or time, after $${data.costUsd.toFixed(2)} and ${
-        Math.round(data.activeMs / 60_000)} minutes of work.`,
+      { ends: true, halted: `It reached its limit of money, after $${data.costUsd.toFixed(2)}.`,
       why: "Each issue has a cap, so that one that goes nowhere does not cost more and more.",
-        what: { g: `Up to $${config.run.budgetUsd} and ${config.run.activeMinutes} minutes of work more. It asks again `
-          + "after that." } });
-      if (choice !== "g") return { stopped: "The cost or time cap of the run is reached.", asked: true };
+        what: { g: `Up to $${config.run.budgetUsd} more. It asks again after that.` } });
+      if (choice !== "g") return { stopped: "The cost cap of the run is reached.", asked: true };
       data.extended = (data.extended ?? 0) + 1;
       await record.save();
     }
@@ -149,13 +142,11 @@ export async function stageSession(
       alreadyUsd = spentUsd;
       spentMs = 0;
     }
-    const ofRun = { usd: left().usd + spentUsd, minutes: left().minutes };
+    const ofRunUsd = leftUsd() + spentUsd;
     const own = isLast ? { usd: spentUsd + LAST_WORD.usd, minutes: LAST_WORD.minutes }
       : { usd: limits.budgetUsd + alreadyUsd, minutes: limits.minutes - spentMs / 60_000 };
-    const budgetUsd = Math.min(own.usd, ofRun.usd);
-    const minutes = Math.min(own.minutes, ofRun.minutes);
-    // What a cut session cost is not known, so only what it was given tells whose cap it reached.
-    const capsOfRun = [ofRun.usd < own.usd && "cost cap", ofRun.minutes < own.minutes && "time cap"];
+    const budgetUsd = Math.min(own.usd, ofRunUsd);
+    const { minutes } = own;
     if (budgetUsd <= spentUsd || minutes <= 0) return { stopped: "The cost or time cap of the stage is reached." };
     term.step(round === 1 ? `${label}: Claude is working…` : `${label}: Claude goes on…`);
     const start = outside.now();
@@ -182,8 +173,9 @@ export async function stageSession(
       prompt = field ? `${LAST_WORD.prompt} Answer in \`${field}\`.` : LAST_WORD.prompt;
       continue;
     }
-    // The cap of the run cut it, not its own: the operator is asked, and it goes on where it was.
-    if (session.id && !isLast && capsOfRun.includes(session.status)) {
+    // The cap of the run cut it, not its own: the operator is asked, and it goes on where it was. What a cut session
+    // cost is not known, so only what it was given tells whose cap it reached.
+    if (session.id && !isLast && session.status === "cost cap" && ofRunUsd < own.usd) {
       goesOn = true;
       resume = session.id;
       prompt = "You were stopped for a while. Go on where you were, then answer as you were asked.";
