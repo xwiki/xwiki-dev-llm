@@ -34,13 +34,16 @@ const RELATIONS = {
   duplicates: (key, other) => ({ type: "Duplicate", inward: key, outward: other }),
 };
 /** How an issue can be closed without a fix. */
-const RESOLUTIONS = ["Duplicate", "Solved By", "Cannot Reproduce", "Won't Fix", "Invalid"];
+export const RESOLUTIONS = ["Duplicate", "Solved By", "Cannot Reproduce", "Won't Fix", "Invalid"];
 
 const brief = { type: "string", maxLength: 160 };
 
 /** An issue to create: its description is in JIRA's own syntax. */
 export const NEW_ISSUE = object({ type: { type: "string", enum: TYPES }, title: { type: "string", maxLength: 250 },
   description: { type: "string", maxLength: 6000 }, affects: list(text), components: list(text) });
+
+/** Its `project` is empty for the one of the issue of the run. */
+export const ISSUE = object({ project: { type: "string", pattern: "^[A-Z]{0,20}$" }, ...NEW_ISSUE.properties });
 
 /** What the issues of a repository without a tracker can have. */
 export const NO_PROJECT = { versions: [], components: [] };
