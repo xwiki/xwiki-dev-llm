@@ -578,7 +578,7 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
       return reply("application/json", JSON.stringify({ ...await waiting.read(),
         works: await works?.list(),
         specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
-        runs: board().runs.filter(({ needed }) => needed) }));
+        runs: board().runs.filter(({ needed }) => needed), underWay: board().runs.map(({ key }) => key) }));
     }
     if (name === "work" && works) {
       return reply("application/json", JSON.stringify(await works.read(searchParams.get("of") ?? "")));
