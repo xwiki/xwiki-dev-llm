@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   changesToSolve, closeOthers, editPost, keepPrepared, problemWithPrepared, readPlace, sendPrepared, takeOthers,
 } from "../../factory/lib/prepared.mjs";
+import { lookAtHold, objections } from "../../factory/lib/forum-wait.mjs";
 import { openRecord } from "../../factory/lib/record.mjs";
 
 const TOPIC = { on: "forum:12", text: "Hello", title: "Spacing", url: "https://forum.xwiki.org/t/12", posts: 3 };
@@ -197,8 +198,21 @@ test("a message that may be out holds the merge too, but not one that the forum 
     await sendPrepared(run, world);
     return saved().forum;
   };
+  // Whose message is the last one is not known, so nobody's answer is taken for the operator's own.
+  const forum = await held(new Error("socket hang up"));
+  await lookAtHold({ forum }, { readTopic: async () => ({ posts: ["op", "bob", "ann", "op", "ann"].map((author, i) =>
+    ({ number: i + 1, author })) }) });
+  assert.deepEqual(objections(forum).map(({ by }) => by), ["op", "ann"]);
   assert.deepEqual([(await held(new Error("socket hang up"))).read, await held(Object.assign(new Error("Too short"),
     { refused: true }))], [3, undefined]);
+});
+
+test("a message with a day in another topic than the one the fix waits for is not posted", async (t) => {
+  const { seen, run, world, record } = await prepared(t, { posts: [{ ...TOPIC, on: "forum:13", until: "2027-01-05" }] },
+    { data: { forum: { id: "12", holds: true, url: "u" } } });
+  assert.equal(await sendPrepared(run, world), false);
+  assert.deepEqual([seen.posted.length, record.data.forum.id], [0, "12"]);
+  assert.match(seen.said[0], /waits for another topic/);
 });
 
 test("the operator can change the day with the text", async (t) => {

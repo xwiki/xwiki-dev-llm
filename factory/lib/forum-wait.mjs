@@ -137,11 +137,11 @@ export const READ_ANSWERS = "Read the answers to the proposal on the forum. Tell
   + "right. If someone waits for an answer, write it in your reply: I post it myself.";
 
 /**
- * The operator wrote a message in a topic, `number` or the one after it: the fix can be merged from the day `until`,
- * such as 2027-01-05.
+ * The operator wrote the message `number` in a topic: the fix can be merged from the day `until`, such as 2027-01-05.
+ * With `unsure`, their message may be after that one, or not be there: all that follows is then told as an answer.
  */
-export const holdFor = ({ id, url, number, until }, now) => ({ id: String(id), url, answers: [], read: number,
-  holds: true, waits: { last: number, from: new Date(now).toISOString(),
+export const holdFor = ({ id, url, number, until, unsure }, now) => ({ id: String(id), url, answers: [], read: number,
+  holds: true, ...unsure && { unsure }, waits: { last: number, from: new Date(now).toISOString(),
     until: new Date(`${until}T00:00:00`).toISOString() } });
 
 /** The operator read the answers, which do not change from when the fix can be merged. */
@@ -166,7 +166,7 @@ export async function lookAtHold({ forum }, outside) {
   if (!topic) return undefined;
   const before = JSON.stringify(forum.answers);
   // `waits.last` can be an answer of someone else by now.
-  const me = topic.posts.find(({ number }) => number === forum.read)?.author;
+  const me = forum.unsure ? undefined : topic.posts.find(({ number }) => number === forum.read)?.author;
   forum.answers = topic.posts.filter(({ number, author }) => number > forum.read && author !== me)
     .map(({ number, name, author, at }) => ({ number, by: name || author, at }));
   return JSON.stringify(forum.answers) !== before;

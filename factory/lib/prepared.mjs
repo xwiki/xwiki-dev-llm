@@ -96,6 +96,11 @@ async function sendOne({ term, record }, post, outside) {
   }
   const { topic } = partsOf(post.on);
   const { forum } = record.data;
+  const wrong = problemWithDay(post, forum);
+  if (wrong) {
+    term.say(`Not posted on "${oneLine(post.title)}". Its day ${wrong}.`);
+    return false;
+  }
   term.step(`Discussion: posting on "${oneLine(post.title)}"…`);
   try {
     const { posts } = await outside.readPlace(post.on);
@@ -108,7 +113,7 @@ async function sendOne({ term, record }, post, outside) {
     // Kept before: the factory can stop before it gets the answer.
     post.tried = true;
     const holds = topic && post.until && { id: topic, url: post.url, number: posts ?? 0, until: post.until };
-    if (holds) record.data.forum = holdFor(holds, outside.now());
+    if (holds) record.data.forum = holdFor({ ...holds, unsure: true }, outside.now());
     await record.save();
     const url = await outside.sendPost({ ...post,
       pictures: Object.fromEntries(names.map((name) => [name, files[name]])) });
