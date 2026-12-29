@@ -3214,7 +3214,7 @@ async function talkMerged({ term, record, config, change }, outside) {
         ?? [known.length > 0 && READ_REMARKS, topic].filter(Boolean).join("\n\n"),
       by: words ? "operator" : "factory", merged: { branch: after.merge.base, pullRequest: data.publish.url,
         releasedIn: after.released, issueIsOpenAgain: Boolean(after.keptOpen), topic: data.forum?.change
-          && { url: data.forum.url, peopleCanObjectUntil: data.forum.waits.until.slice(0, 10) },
+          && { url: data.forum.url, canBeMadeFrom: day(data.forum.waits.until) },
         comments: known } }, outside);
       failed = !["answered", "cut"].includes(answered);
       if (!failed) after.news = news.filter(isStrange);

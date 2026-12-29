@@ -4345,7 +4345,7 @@ test("Claude reads an objection to the change at once, and the answer waits for 
   const answer = { on: "forum:7", title: "", text: "Good point.", until: "" };
   const run = proposed({ topics: [["op", "ann"]], talks: [talkedAbout({ posts: [answer] })], lately: ["q"] });
   assert.equal(await run.go(), 3);
-  assert.match(run.seen.talks[1].prompt, /"peopleCanObjectUntil": "1970-01-0[^]*Someone answered on the forum: read/);
+  assert.match(run.seen.talks[1].prompt, /"canBeMadeFrom": "2 January 1970"[^]*Someone answered on the forum: read/);
   assert.ok(run.seen.lately.includes("p"));
   // The day still holds.
   const { after, forum } = saved();
