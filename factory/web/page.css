@@ -45,6 +45,11 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 #key { color: #fff; }
 #back { color: #fff; display: inline-block; margin-right: 16px; }
 #board { max-width: none; }
+#places { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 0 0 20px; }
+#more { margin-top: 28px; }
+#more > summary { font-size: 20px; margin-bottom: 14px; }
+.then { margin: 10px 0 0; }
+.then + h2 { margin-top: 24px; }
 #start { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 28px; }
 #easy { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: -12px 0 28px; }
 #easy[hidden] { display: none; }

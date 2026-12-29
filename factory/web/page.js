@@ -1,5 +1,7 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
-import { byEffort, drawBoard, drawHistory, drawPast, effort, mentions, mine, toIssue } from "./board.js";
+import {
+  atAGlance, byEffort, drawBoard, drawHistory, drawPast, effort, mentions, mine, toIssue,
+} from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
 import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
@@ -9,7 +11,7 @@ import { drawSpecs } from "./spec.js";
 import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
 import { drawLearned } from "./learned.js";
-import { drawWaiting } from "./waiting.js";
+import { drawWaiting, finishNext } from "./waiting.js";
 import { drawWork } from "./work.js";
 
 await loadTrackers();
@@ -666,9 +668,20 @@ await loadTrackers();
   /** The first words of an answer, which can start with a table or a block of code. */
   const firstLine = (text) => text.split("\n").find((line) => /^[^`|]*\p{L}/u.test(line) || /^`[^`]/.test(line))
     ?.replace(/[`*#]/g, "").trim() || "open it to see what it shows.";
+  /** Whether the text has this name of a file, and not only as a part of a longer one. */
+  const names = (text, name) => new RegExp(`(?<![\\w.-])${name.replace(/[.-]/g, "\\$&")}(?![\\w-])`).test(text);
   /** What was said, each message of the operator with its answer under it. Only the last one is open. */
   function turns(step, said) {
-    const answer = (one, at) => el("div", [...markdown(one.text).map(render), ...made(step, at, one)], "said claude");
+    /** Each file is shown under the first part of the answer that names it, and those that none names at its end. */
+    const answer = (one, at) => {
+      let { files = [] } = one;
+      const blocks = markdown(one.text).map(render).flatMap((block) => {
+        const named = files.filter((name) => names(block.textContent, name));
+        files = files.filter((name) => !named.includes(name));
+        return [block, ...made(step, at, { files: named })];
+      });
+      return el("div", [...blocks, ...made(step, at, { ...one, files })], "said claude");
+    };
     const starts = said.flatMap(({ by }, at) => by === "claude" ? [] : [at]);
     const upTo = (start, end) => said.slice(start, end).map((one, i) => answer(one, start + i));
     return [...upTo(0, starts[0]), ...starts.map((at, i) => {
@@ -1322,6 +1335,35 @@ await loadTrackers();
     });
   }
 
+  let onBoard = [];
+  let painted;
+  /** The board, with what to finish next: what waits everywhere is read again each time that something changed. */
+  function showBoard(runs = onBoard) {
+    onBoard = runs;
+    clearTimeout(reading);
+    const root = $("runs");
+    const paint = (data = {}) => {
+      const what = JSON.stringify([onBoard, data]);
+      if (what === painted) return;
+      painted = what;
+      const next = finishNext(root, data, onBoard.filter(({ needed, halted }) => needed && !halted), { el, begin,
+        moreOf: (key) => atAGlance(onBoard.find((run) => run.key === key), el),
+        put: async (id) => {
+          await send("aside", { id });
+          await showBoard();
+          root.querySelector(".start a")?.focus({ preventScroll: true });
+        } });
+      drawBoard(root, onBoard, el, { see, next, answer: (run, id, choice) => fetch("answer", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, id, choice }) }) });
+      // With nothing to finish, it is the time to start something.
+      if (!next && !onBoard.some(({ status }) => status !== "done")) $("more").open = true;
+    };
+    return read("", "waiting", (data) => {
+      paint(data);
+      if (data.updating) reading = setTimeout(() => location.hash === "" && showBoard(), 10_000);
+    }, () => paint());
+  }
+
   /** What the operator works on with Claude, read again while it is at it. */
   function showWork() {
     clearTimeout(reading);
@@ -1421,8 +1463,7 @@ await loadTrackers();
       if (spec) return showSpecs();
       if (work) return showWork();
       if (past) showPast();
-      else drawBoard($("runs"), runs, el, { see, answer: (run, id, choice) => fetch("answer", { method: "POST",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, id, choice }) }) });
+      else showBoard(runs);
     });
     // The run was taken off the board, or was never there.
     on("gone", () => {

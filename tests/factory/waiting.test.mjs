@@ -154,6 +154,13 @@ test("in a group, the factory comes first, then the fewest steps, then the most 
     "stopped, See why it stopped, ", "spec, Answer, ", "three, Review the fix, "]);
 });
 
+test("what is nearest to its end comes first, and an issue that is not started last", () => {
+  const run = (key, column) => ({ key, title: key, text: "go on?", status: "waiting", column });
+  const found = arrange({ units: [unit("merge", "ready")],
+    runs: [run("start", "triage"), run("fix", "fix"), run("merged", "after"), run("pull", "pull")] });
+  assert.deepEqual(names(found), ["merged", "quick: pull fix merge start"]);
+});
+
 test("who wrote and waits comes before a pull request that is only old and ready", () => {
   const others = { theirs: true };
   const wrote = { waitingOnYou: true, theirs: true };

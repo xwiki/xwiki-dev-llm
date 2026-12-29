@@ -4,6 +4,8 @@ import { trackerOf } from "./trackers.js";
 
 const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
   pull: "Pull request", after: "After the merge" };
+/** How far the stage of a column is: the higher, the nearer to the end. */
+export const stageOf = (column) => Object.keys(COLUMNS).indexOf(column);
 const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the queue", watching: "Watching",
   forum: "Waiting for the forum",
   later: "For later", stopped: "Stopped" };
@@ -67,11 +69,16 @@ export const byEffort = ({ glance: one }, { glance: other }) => {
   return one.points - other.points || (one.lines ?? Infinity) - (other.lines ?? Infinity) || 0;
 };
 
+/** What the fix of `run` gives, for the box that has it finished next. */
+export const atAGlance = (run, el) => run.glance ? [el("p", run.glance.effect, "effect"),
+  run.glance.marks.length > 0 && el("small", ticks(run.glance.marks)),
+  run.glance.view && changeOf(run)].filter(Boolean) : [];
+
 /**
  * Draws `runs` in `root`; `el` makes an element whose content is put there as text, `see(key)` dismisses one, and
- * `answer(key, id, choice)` answers the question `id` of one.
+ * `answer(key, id, choice)` answers the question `id` of one. `next` is what to finish next, as finishNext() gives it.
  */
-export function drawBoard(root, runs, el, { see, answer }) {
+export function drawBoard(root, runs, el, { see, answer, next }) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
   /** Lets one that stopped in the middle go on, without opening it. */
   const goOn = ({ key, goOn: { id, text } }) => {
@@ -131,15 +138,17 @@ export function drawBoard(root, runs, el, { see, answer }) {
     return el("li", [el("div", [el("p", [toIssue(el("a"), key), " ", page]),
       el("p", reason ? `${how}. ${reason}` : how)]), dismiss]);
   };
+  const others = waiting.filter(({ key }) => key !== next?.run);
   const unseen = runs.filter((run) => run.unseen)
     .sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
   root.replaceChildren(...[
     stopped.length > 0 && el("h2", `Stopped until you answer (${stopped.length})`, "alert"),
     stopped.length > 0 && el("div", stopped.map((run) => card(run, true)), "cards"),
-    waiting.length > 0 && el("h2", "Waiting for you"),
-    waiting.length + stopped.length === 0 && el("h2", "Nothing waits for you"),
-    waiting.filter(({ glance }) => glance).length > 1 && el("p", "The quickest to review come first."),
-    waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),
+    next && el("h2", "Finish next"), ...next?.nodes ?? [],
+    others.length > 0 && el("h2", next ? "Also waiting for you here" : "Waiting for you"),
+    waiting.length + stopped.length === 0 && !next && el("h2", "Nothing waits for you"),
+    others.filter(({ glance }) => glance).length > 1 && el("p", "The quickest to review come first."),
+    others.length > 0 && el("div", others.map((run) => card(run, true)), "cards"),
     el("div", Object.entries(COLUMNS).map(([id, name]) => {
       const mine = going.filter(({ column }) => column === id);
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
