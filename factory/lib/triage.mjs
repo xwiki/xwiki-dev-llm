@@ -1,6 +1,6 @@
 // The Triage stage: what is known about an issue before any session, what the session is asked, and the verdict.
 // Whatever a script can check is decided here, not by the session.
-import { CLOSING, ISSUE_FIELDS, RESOLVE } from "./issue-fields.mjs";
+import { CLOSE_TOO, CLOSING, ISSUE_FIELDS, RESOLVE } from "./issue-fields.mjs";
 import { EXPECTED } from "./expected.mjs";
 import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
@@ -39,6 +39,7 @@ export const TRIAGE_ANSWER = object({
   tier: TIER,
   issueFields: ISSUE_FIELDS,
   closing: RESOLVE,
+  closeToo: CLOSE_TOO,
   // To what the operator said of an earlier answer.
   reply: REPLY,
   needsAccess: NEEDS_ACCESS,
@@ -191,6 +192,10 @@ export function triageTalkPrompt({ message, issue, edited, posted, rules, known,
       + "When you disagree, say why. Then give your whole answer again, changed where you now agree or where they "
       + "decide otherwise, as the decision is theirs, and the same everywhere else. Every field must agree with the "
       + "others, the comment for JIRA too. Say in `reply` what you changed.",
+    "When you both agree that another open issue is to be closed now, such as a duplicate of this one, put it in "
+      + "`closeToo`, with how to close it: its fields are those of `closing`, by the same rules, and the factory links "
+      + "it to this issue. A button under your answer then closes it: name it in `reply`, and never leave it to them "
+      + "to do by hand. An issue that the fix will solve is not for `closeToo`.",
     HOW_TO_REPLY,
   ].filter(Boolean).join("\n\n");
 }

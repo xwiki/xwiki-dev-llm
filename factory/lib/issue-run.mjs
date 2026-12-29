@@ -43,7 +43,8 @@ import { findRepository, findTarget, foundRepositories, listRepositories } from 
 import { agreedTo, isEasy, whyAsk } from "./easy-answers.mjs";
 import { codeSize, mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import {
-  closeOthers, editPost, keepPrepared, problemWithPrepared, readPlace, sendPost, sendPrepared, takeOthers,
+  closeFirst, closeOthers, editPost, keepPrepared, problemWithCloseToo, problemWithPrepared, readPlace, sendPost,
+  sendPrepared, takeOthers,
 } from "./prepared.mjs";
 import { isFunctional, isTest } from "./paths.mjs";
 import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
@@ -391,11 +392,13 @@ async function askTriageSession({ term, record, config, name, issue, project, me
   const result = await stageSession({
     term, record, config, id: "triage", label: talking ? "Discussion" : "Triage", name, prompt, schema: TRIAGE_ANSWER,
     tools: READ_TOOLS, from, quiet: talking,
-    check: (answer) => {
-      const { closing, reply, work, tier } = answer;
+    check: async (answer) => {
+      const { closing, reply, work, tier, closeToo = [] } = answer;
       const problem = problemWithResolving(closing, project, me) ?? problemWithWork(work, tier)
         ?? problemWithExpected(answer)
-        ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined);
+        ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined)
+        ?? (!talking && closeToo.length > 0 ? "`closeToo` stays empty until the operator discusses it." : undefined)
+        ?? await problemWithCloseToo(closeToo, { key: data.key, me }, outside);
       return problem && { problem };
     },
     // Without it, a discussion only costs more.
@@ -1056,7 +1059,9 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
   const { agreement, proposal } = answer;
   const forum = agreement.link || proposalHeld ? {} : (proposal?.title && { o: "post the proposal" })
     || (agreement.recommended ? { p: "prepare the proposal" } : {});
+  const { closeToo = [] } = answer;
   for (;;) {
+    const [other] = closeToo;
     if (await lookAtForum(record.data, limits, outside)) await record.save();
     const topic = record.data.forum;
     const says = forumSays(topic, outside.now());
@@ -1069,15 +1074,20 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
     const choice = await term.ask(`${key}: ${says?.asks ? `${says.title.toLowerCase()}, ` : ""
       }may the factory take this issue?`,
       { ...choices, a: waits ? "accept without waiting" : "accept", r: "refuse", ...term.page ? {} : { d: "details" },
-        ...forum, ...ON_TRIAGE,
+        ...other && { c: `close ${other.key} as ${other.resolution}` }, ...forum, ...ON_TRIAGE,
         ...!watch && { q: "decide later" } }, { view: "triage", main: waits ? "" : main, write: talk,
         waits: waits ? says.title : undefined, ready: watch?.ready,
         what: { ...what, a: "Claude works on it by itself. You review the fix before anything goes out.",
           r: "The run ends, and you say why. The issue does not change.",
+          c: "You see first what changes in it, then decide on this issue.",
           o: "You read the text first. It then goes on the forum under your name.",
           p: "Claude writes the text of the proposal, for you to read.", ...ON_TALK } });
     watch?.stop();
     if (watch?.came()) continue;
+    if (choice === "c") {
+      await closeFirst({ term, record }, closeToo, outside);
+      continue;
+    }
     if (choice === "k") {
       waitForAnswers(topic, limits.days, outside.now());
       await record.save();
@@ -1284,6 +1294,10 @@ async function decideOnce({ term, record, config, talk }, outside) {
       if (choice !== "e") code = Object.hasOwn(ON_TRIAGE, choice) ? choice : 3;
     }
     if (code !== undefined) return code;
+    const { closeToo = [] } = result.answer ?? {};
+    while (!data.outcome && closeToo.length > 0) {
+      if (await closeFirst({ term, record }, closeToo, outside) === "later") return 3;
+    }
     const closing = result.fields?.changes.find(({ field }) => field === "resolution");
     const closed = closing && data.corrected?.includes(closing.text) ? closing.to[0] : undefined;
     data.outcome ??= { state: "refused", by: "factory", reason: refusal, closed };
