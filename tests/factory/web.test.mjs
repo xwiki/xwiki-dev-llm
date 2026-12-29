@@ -953,8 +953,11 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => /C running/.test(document.querySelector("#view")?.innerText));
     const summaries = "#view > details:not([open]) > summary";
     assert.deepEqual(await texts(summaries), ["✓ 2 checks pass",
-      "Nothing for you to do on 2 comments, 1 answered under your name"]);
+      "Nothing for you to do on 2 points, 1 answered under your name"]);
     assert.deepEqual(await texts("#view > h3"), ["3. T3"]);
+    // It asks whether these decisions are right, with no reply to send.
+    term.ask("BLOG-1: Claude would not change the fix. Is that right?", { y: "yes" }, { view: "respond" });
+    await until(() => document.querySelectorAll("#view > h3").length === 3);
   });
 
   test("a correction that is not on the pull request yet is told in the review, and where it stopped", async (t) => {

@@ -473,15 +473,14 @@ await loadTrackers();
     sending && reply && decision !== "fix" && el("p", [el("b", "Proposed reply: "), reply]),
     more("The whole comment", body), more("Evidence", evidence),
     (!sending || decision === "fix") && more("Proposed reply", reply)]);
-  /** All of them, those that need nothing more from the operator in a fold when no answer is to be sent. */
-  function items(sending) {
+  /** All of them, those that need nothing more from the operator in a fold unless a question is `asked` about them. */
+  function items(asked, sending) {
     const all = state.items ?? [];
-    const isOver = ({ decision, needsYou }) => !sending && decision && decision !== "fix" && !needsYou?.trim();
+    const isOver = ({ decision, needsYou }) => !asked && decision && decision !== "fix" && !needsYou?.trim();
     const over = all.filter(isOver);
     const answered = over.filter(({ sent }) => sent).length;
-    const many = over.length === 1 ? "1 comment" : `${over.length} comments`;
     return [...drawItems(all.filter((item) => !isOver(item)), sending),
-      over.length > 0 && folded(`Nothing for you to do on ${many}${
+      over.length > 0 && folded(`Nothing for you to do on ${count(over.length, "point")}${
         answered > 0 ? `, ${answered} answered under your name` : ""}`, ...drawItems(over))];
   }
 
@@ -1047,7 +1046,7 @@ await loadTrackers();
           ...corrected()) : [],
         ...state.pull && !asked ? [state.corrects && el("p", "The checks of what is on the pull request now:"),
           ...checksOf(state.pull)] : [],
-        ...items(asked && state.question.choices.g),
+        ...items(asked, asked && state.question.choices.g),
       ];
     },
     after: () => {
