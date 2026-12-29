@@ -774,9 +774,9 @@ test("the operator is told once when a fix that the forum held is theirs again",
   let saves = 0;
   let now = Date.parse("2027-01-04T12:00:00");
   let answers = ["op"];
-  const follow = (until) => followHold({ save: async () => {
+  const follow = (until, more) => followHold({ save: async () => {
     saves++;
-  }, data: { key: "BLOG-1", forum: holdFor({ id: 12, url: "u", number: 1, until }, 0) } },
+  }, data: { key: "BLOG-1", forum: { ...holdFor({ id: 12, url: "u", number: 1, until }, 0), ...more } } },
   { everyMinutes: 30 }, { now: () => now, judgeAnswers: async () => ({ clear: false, said: "Ann objects." }),
     readTopic: async () => ({ posts: answers.map((author, i) => ({ number: i + 1, author })) }) },
   async (why) => told.push(why));
@@ -794,6 +794,14 @@ test("the operator is told once when a fix that the forum held is theirs again",
   await passes();
   assert.deepEqual([told, saves], [["The time to object on the forum is over"], 1]);
   stop();
+  // The topic of a proposal that the operator did not wait for holds nothing.
+  now = Date.parse("2027-01-04T12:00:00");
+  const proposal = follow("2027-01-05", { holds: undefined });
+  await settled();
+  now = Date.parse("2027-01-05T00:10:00");
+  await passes();
+  assert.equal(told.length, 1);
+  proposal();
   const other = follow("2027-02-05");
   await settled();
   answers = ["op", "ann"];

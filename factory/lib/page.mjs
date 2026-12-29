@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { day } from "./ask-reviewer.mjs";
 import { nameOf } from "./follow-up.mjs";
-import { forumSays, holdSays, isHeld, isWaiting } from "./forum-wait.mjs";
+import { forumSays, holdSays, isHeld, isHeldQuietly } from "./forum-wait.mjs";
 import { picturesIn } from "./forum.mjs";
 import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
@@ -152,8 +152,7 @@ export function summary(data, { question, ended, phase, offer, put }) {
   // Another question can be asked there: access to a site, or whether to post something.
   const reviews = status === "waiting" && at?.id === "decision" && question.view === "decision" && !question.fields;
   // Not when Claude has something for its operator, who did not answer yet.
-  if (reviews && data.forum?.holds && isWaiting(data.forum, Date.now()) && ["a", "m"].includes(question.main)
-    && !isHeard(data)) {
+  if (reviews && isHeldQuietly(data.forum, Date.now()) && ["a", "m"].includes(question.main) && !isHeard(data)) {
     status = "forum";
     text = `${lower(holdSays(data.forum, Date.now()).title)}. You can already review it`;
   }
@@ -290,6 +289,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     return true;
   };
 
+  const own = () => summary({ ...data(), key }, { question, ended, phase, offer, put });
   const note = (kind, text, label) => {
     if (!String(text ?? "").trim()) return;
     notes.push({ kind, text: plain(text, 3000).trim(), label });
@@ -310,7 +310,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       changed();
       resolve();
     });
-    if (!asked.waits) await tell(title.trim());
+    // Nothing presses while the forum has its say.
+    if (own().status !== "forum") await tell(title.trim());
     return reply;
   };
   /** Shows `choices` until one is taken, `ms` have passed or `ready` resolves. */
@@ -343,7 +344,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       record.data.seen = true;
       await record.save();
     },
-    summary: () => summary({ ...data(), key }, { question, ended, phase, offer, put }),
+    summary: own,
     /** A picture of the fix as it is now; undefined for any other name. */
     picture(name) {
       const { views = [], tried } = record && shown(record.data) || {};
