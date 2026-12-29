@@ -59,6 +59,10 @@ export const RESOLVE = object({ resolution: { type: "string", enum: ["", ...RESO
   versions: list(text), assignee: text, documentation: text, releaseNotes: text,
   comment: { type: "string", maxLength: 600 } });
 
+/** Other issues to close, each with how. */
+export const CLOSE_TOO = list(object({ key: { type: "string", pattern: "^[A-Z][A-Z0-9]*-[0-9]+$" },
+  ...RESOLVE.properties }), 5);
+
 const same = (one, two) => one.length === two.length && one.every((value) => two.includes(value));
 const names = (values) => values.join(", ") || "none";
 
@@ -297,6 +301,8 @@ const REASONS = {
     alone: "do it" },
   resolve: { title: "There is nothing to fix. The factory can do this in TRACKER, under your name:", act: "close",
     yes: "do all of it", alone: "do it", view: "triage" },
+  other: { title: "What closing it does in TRACKER, under your name:", act: "close", yes: "do all of it",
+    alone: "do it" },
 };
 
 /** What the operator can do instead of answering a question about the Triage, by what the question resolves to. */

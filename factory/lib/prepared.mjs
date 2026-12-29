@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { partsOf, postText } from "./entry.mjs";
 import { holdFor } from "./forum-wait.mjs";
 import { hasOther, picturesIn, readTopic } from "./forum.mjs";
+import { askFields, changesToResolve, problemWithResolving } from "./issue-fields.mjs";
 import { earlierFiles } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
 import { list, object } from "./schema.mjs";
@@ -37,6 +38,64 @@ export const sendPost = ({ on, text, pictures, url }) => postText({ id: on, url 
 
 const isOpen = (issue) => issue && !issue.restricted && !issue.resolution
   && !/^(closed|resolved)$/i.test(issue.status ?? "");
+
+/** What is wrong with the issues `closeToo` that a discussion about the issue `key` wants closed too. */
+export async function problemWithCloseToo(closeToo, { key, me }, outside) {
+  for (const { key: other, ...closing } of closeToo) {
+    if (other === key) return "`closeToo` lists other issues only: this one goes in `closing`.";
+    if (!closing.resolution) return `In \`closeToo\`, ${other} has no resolution.`;
+    if (!isOpen(await outside.readIssue(other).catch(() => undefined))) {
+      return `In \`closeToo\`, ${other} is not an open issue that everyone can read.`;
+    }
+    const project = await outside.readProject(other.split("-")[0]);
+    const problem = problemWithResolving(closing, project, me);
+    if (problem) return `${problem} This is about ${other}, in \`closeToo\`.`;
+  }
+  return undefined;
+}
+
+/**
+ * Closes the first of the issues `closeToo`, linked to the issue of the run, once the operator agrees to each change.
+ * It stays in the list when they decide later.
+ */
+export async function closeFirst({ term, record }, closeToo, outside) {
+  const { data } = record;
+  const [{ key, ...closing }] = closeToo;
+  let problem;
+  for (;;) {
+    let issue;
+    try {
+      issue = await outside.readIssue(key);
+    } catch ({ message }) {
+      term.say(`${key} is not closed: ${oneLine(message)}`);
+      return;
+    }
+    if (!isOpen(issue)) {
+      term.say(`There is nothing to close: ${key} cannot be read, or is not open any more.`);
+      closeToo.shift();
+      await record.save();
+      return;
+    }
+    const relation = closing.resolution === "Duplicate" ? "duplicates" : "relates to";
+    const changes = [{ field: "link", relation, key: data.key, text: `New link: ${relation} ${data.key}.` },
+      ...changesToResolve(issue, closing)];
+    const chosen = await askFields({ term, key, changes, canWrite: outside.canCorrect(key), problem, reason: "other",
+      tracker: trackerOf(key) });
+    if (!chosen) return;
+    try {
+      if (chosen.length > 0) {
+        term.step(`Closing ${key}…`);
+        await outside.correctIssue(key, chosen);
+        term.say(`Done in ${trackerOf(key).name} for ${key}: ${chosen.map(({ text }) => text).join(" ")}`);
+      }
+      closeToo.shift();
+      await record.save();
+      return;
+    } catch (error) {
+      problem = oneLine(error.message);
+    }
+  }
+}
 
 /** What is wrong with the day `until` of a message on `on`; undefined when nothing is. */
 const problemWithDay = ({ on, until }, forum) => !until ? undefined

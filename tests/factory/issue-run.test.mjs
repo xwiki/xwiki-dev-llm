@@ -1746,6 +1746,25 @@ test("the operator discusses the Triage, whose session then corrects its answer"
   assert.deepEqual(triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
 });
 
+test("another issue that the discussion finds to be a duplicate is closed once the operator agrees", async () => {
+  const closing = { ...DUPLICATE.closing, key: "BLOG-9", assignee: "vmassol", documentation: "", releaseNotes: "" };
+  const answer = (more) => ({ answer: { ...DONE, reply: "Yes.", closeToo: [{ ...closing, ...more }] } });
+  const { seen, go } = play({ me: "vmassol", unwritten: ["JIRA answered 500"],
+    sessions: [{ answer: { ...DONE, waitFor: "A duplicate?" } }, answer({ key: KEY }), answer(),
+      answer({ versions: ["9.0"] }), answer()],
+    answers: ["t", "Is BLOG-9 a duplicate?", "t", "Are you sure?", "c", "q", "c", "a", "a", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[2], /lists other issues only/);
+  assert.match(seen.prompts[4], /no version 9\.0[^]*about BLOG-9/);
+  // Deciding later leads back to the question, with the button still there.
+  assert.ok(seen.said.includes("1. New link: duplicates BLOG-272."));
+  assert.ok(seen.said.some((text) => /was not corrected: JIRA answered 500/.test(text)));
+  assert.deepEqual(seen.corrected, ["link", "assignee", "resolution"]);
+  assert.equal(seen.questions.at(-1), "BLOG-272: may the factory take this issue?");
+  assert.ok(!seen.offered.includes("c"));
+  assert.deepEqual(saved().stages.triage.result.answer.closeToo, []);
+});
+
 test("what a session shows in a discussion is kept with its reply, and given to the next session", async () => {
   const answer = { ...DUPLICATE, reply: "See `a.png`." };
   const { seen, go } = play({ me: "vmassol", sessions: [SOLVED, answer, answer, answer].map((one) => ({ answer: one })),
