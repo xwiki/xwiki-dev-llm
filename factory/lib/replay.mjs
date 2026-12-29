@@ -12,7 +12,7 @@ import { withIndex } from "./patches.mjs";
 import { pullRequestsOf } from "./policy.mjs";
 import { REPRODUCE_ANSWER, reproducePrompt } from "./reproduce.mjs";
 import { run } from "./sbx.mjs";
-import { READ_TOOLS, WRITE_TOOLS } from "./stage.mjs";
+import { READ_TOOLS, WRITE_TOOLS } from "./session.mjs";
 import { TRIAGE_ANSWER, triagePrompt } from "./triage.mjs";
 import { asData, stageRules, withRules } from "./writing.mjs";
 

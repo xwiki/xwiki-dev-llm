@@ -1,6 +1,6 @@
 // What people say of a fix once it is merged, until it is released: on its pull request and in its issue.
 import { askAlone } from "./known-issues.mjs";
-import { readPullRequest } from "./pull-request.mjs";
+import { numberOf, readPullRequest } from "./pull-request.mjs";
 import { object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { issueUrl, trackers } from "./trackers.mjs";
@@ -46,7 +46,7 @@ export const judgeRemarks = (data, limits, ask = askAlone) => ask("remarks", dat
  */
 export async function lookForRemarks({ key, title, publish, respond, after, stages, repository }, limits, outside) {
   const known = new Set([...respond?.handled ?? [], ...after.handled ?? []]);
-  const number = Number(/\/pull\/(\d+)$/.exec(publish.url)[1]);
+  const number = numberOf(publish.url);
   const me = await outside.trackerUser(key);
   // "Ignore everyone who cannot commit" was said of the pull request.
   const isMuted = ({ id, outsider }) => respond?.muted && outsider && !id.startsWith(IN_ISSUE);

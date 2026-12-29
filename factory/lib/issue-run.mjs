@@ -67,7 +67,7 @@ import {
   problemWithTexts, publishPrompt, readBranches, readTexts, sendPullRequest, writeReplies, writeTexts,
 } from "./publish.mjs";
 import {
-  explainCheck, jenkinsBuild, mergePullRequest, pushCommit, readPullRequest, sendReply,
+  explainCheck, jenkinsBuild, mergePullRequest, numberOf, pushCommit, readPullRequest, sendReply,
 } from "./pull-request.mjs";
 import {
   RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, needsNothing, overall, problemWithAnswer,
@@ -99,10 +99,10 @@ import {
   TRY_ANSWER, describeCheck, describeWrong, hideCode, picturesTried, problemWithTry, tryPrompt,
 } from "./try.mjs";
 import { run, sbx } from "./sbx.mjs";
-import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
+import { READ_TOOLS, WRITE_TOOLS, restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { DISK_GB, freeGigabytes } from "./setup.mjs";
 import { SUM_ANSWER, adviceOf, checkThem, problemWithSum, sumFacts, sumPrompt, toldOf } from "./sum.mjs";
-import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
+import { reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import {
   chooseJava, ensureTemplate, giveXWiki, hasTemplate, sayHowToBuild, templateName,
@@ -329,8 +329,6 @@ async function withFiles({ record, name, of, said }, answer, outside) {
     return { result, shown: { files: [], left: [oneLine(error.message)] } };
   }
 }
-
-const numberOf = (pullRequest) => Number(/\/pull\/(\d+)$/.exec(pullRequest)[1]);
 
 /** Shows a reply where there is no page. */
 function printReply({ term, record }, of, { text, files }, at) {
@@ -3134,7 +3132,7 @@ async function followUp({ term, record, config, repository, of }, outside) {
 async function watchFollowUp({ term, record, repository, of }, outside) {
   const { data } = record;
   const { after } = data;
-  const number = Number(/\/pull\/(\d+)$/.exec(of.url)[1]);
+  const number = numberOf(of.url);
   const { state, head, checks, comments, base, conflict, merge: merged } =
     await outside.readPullRequest({ repository, number });
   if (state === "merged") {

@@ -15,6 +15,9 @@ export async function gh(args, options, runner) {
   return JSON.parse(stdout.toString());
 }
 
+/** The number of the pull request at `url`. */
+export const numberOf = (url) => Number(/\/pull\/(\d+)$/.exec(url)[1]);
+
 /** The checks of a commit. `state` is "pending", "green" or "red", and `url` changes with each try of a check. */
 export function readChecks({ statuses = [] }, { check_runs: runs = [] }) {
   const ofStatus = { success: "green", pending: "pending" };
