@@ -300,16 +300,21 @@ test("an issue that the factory suggests counts once it is accepted", async () =
 
 test("the board says why Claude does not answer on this machine, until it does", async () => {
   const told = [];
-  let answer = { is_error: true, result: "Your plan has ended" };
+  let answer = { is_error: true, result: "Claude Code can't use your Claude subscription" };
   const login = createLogin(async (program, [first]) => ({ code: 0,
     stdout: Buffer.from(first === "auth" ? '{ "loggedIn": true }' : JSON.stringify(answer)) }));
   await open({ login, told });
   assert.equal((await first("board")).loginProblem, undefined);
-  login.heard({ status: "failed", detail: "Not logged in · Please run /login" });
+  login.heard({ status: "failed", isError: true, detail: "Not logged in · Please run /login" });
   await first("board", ({ loginProblem }) => /^Not logged in/.test(loginProblem));
   assert.deepEqual(told, ["Claude does not answer on this machine: see the board"]);
-  await post("login", {});
-  await first("board", ({ loginProblem }) => loginProblem === "Your plan has ended");
+  assert.equal(await (await post("login", {})).text(), answer.result);
+  await first("board", ({ loginProblem }) => loginProblem === answer.result);
+  assert.equal(told.length, 1);
+  // It says nothing of the login.
+  answer = { is_error: true, result: "API Error: 529 Overloaded" };
+  assert.equal(await (await post("login", {})).text(), answer.result);
+  assert.match(login.problem(), /subscription/);
   answer = { result: "ok" };
   await post("login", {});
   assert.equal(login.problem(), undefined);

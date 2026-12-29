@@ -391,9 +391,9 @@ export async function openBoard(options = {}, outside = world) {
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
       notes: over ? await notesOf(root, key) : [] }) });
-  login?.follow((problem) => {
+  login?.follow((problem, before) => {
     pages.changed();
-    if (problem) (options.tell ?? notify)("Claude does not answer on this machine: see the board");
+    if (problem && !before) (options.tell ?? notify)("Claude does not answer on this machine: see the board");
   });
   login?.check();
   const careful = {};

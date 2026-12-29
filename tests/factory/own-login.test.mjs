@@ -20,6 +20,9 @@ test("a session tells whether the login of this machine works, and only when it 
   assert.equal(login.problem(), undefined);
   await ask({ is_error: true, result: "API Error: 529 Overloaded" }, 1);
   assert.equal(login.problem(), undefined);
+  // Its own words.
+  await ask({ is_error: false, result: "They ask about OAuth and /bin/login/XWiki" });
+  assert.equal(login.problem(), undefined);
 });
 
 test("a login that is missing is seen before any session", async () => {
@@ -30,5 +33,7 @@ test("a login that is missing is seen before any session", async () => {
   };
   assert.equal(await problem(says('{ "loggedIn": false }', 1)), "Not logged in.");
   assert.equal(await problem(says('{ "loggedIn": true }')), undefined);
-  assert.equal(await problem(async () => Promise.reject(new Error("ENOENT"))), "`claude` is missing.");
+  assert.equal(await problem(async () => Promise.reject(Object.assign(new Error("No"), { code: "ENOENT" }))),
+    "`claude` is missing.");
+  assert.equal(await problem(async () => Promise.reject(new Error("It took too long"))), undefined);
 });

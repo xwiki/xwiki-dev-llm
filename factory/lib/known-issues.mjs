@@ -87,8 +87,9 @@ export async function askAlone(id, data, schema, { model, budgetUsd, minutes }, 
     "--setting-sources", "", "--no-session-persistence", "--output-format", "stream-json", "--verbose"],
   { input: prompt, timeout: minutes * 60_000, cwd: tmpdir(),
     env: { JIRA_API_TOKEN: undefined, OPENPROJECT_API_TOKEN: undefined } });
-  const { status, detail, answer } = readSession(stdout.toString(), code);
-  login.heard({ status, detail });
+  const session = readSession(stdout.toString(), code);
+  login.heard(session);
+  const { status, detail, answer } = session;
   if (status !== "done") throw new Error(`The session ended with: ${status}. ${detail ?? stderr.slice(0, 300)}`);
   return answer;
 }

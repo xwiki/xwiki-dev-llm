@@ -482,8 +482,8 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
       return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(said);
     }
     if (name === "login" && login) {
-      await login.again();
-      return response.writeHead(204, HEADERS).end();
+      const wrong = await login.again() ?? "";
+      return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(wrong);
     }
     if (name === "seen") {
       await runs.get(body.run)?.see();

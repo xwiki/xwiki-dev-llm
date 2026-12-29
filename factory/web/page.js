@@ -1443,7 +1443,10 @@ await loadTrackers();
   });
   $("login-again").addEventListener("click", async ({ target }) => {
     target.disabled = true;
-    await fetch("login", { method: "POST", body: "{}" }).catch(() => {});
+    $("login-said").textContent = "Asking Claude…";
+    const wrong = await fetch("login", { method: "POST", body: "{}" }).then((response) => response.text())
+      .catch(() => "The factory does not answer.");
+    $("login-said").textContent = wrong && `It still does not answer: ${wrong}`;
     target.disabled = false;
   });
   /** Has the factory look for issues, and says what it does with them. */

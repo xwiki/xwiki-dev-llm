@@ -7,14 +7,15 @@ import { oneLine } from "./terminal.mjs";
 const REFUSED = new RegExp("not logged in|/login\\b|can't use your Claude subscription|authentication[ _]error|"
   + "invalid api key|OAuth", "i");
 
-/** Follows the login of this machine: `tell(problem)` is called each time that it is refused, or accepted again. */
+/** Follows the login of this machine: `tell(problem, before)` is called each time that `problem()` changes. */
 export function createLogin(runner = run) {
   let problem;
   const listeners = new Set();
   const learn = (now) => {
     if (now === problem) return;
+    const before = problem;
     problem = now;
-    for (const tell of listeners) tell(problem);
+    for (const tell of listeners) tell(problem, before);
   };
   return {
     /** Why Claude does not answer; undefined when it does, as far as is known. */
@@ -24,30 +25,33 @@ export function createLogin(runner = run) {
       return () => listeners.delete(tell);
     },
     /** Learns from how a session ended, as readSession() tells it. Another failure says nothing of the login. */
-    heard({ status, detail = "" }) {
+    heard({ status, isError, detail = "" }) {
       if (status !== "failed") learn(undefined);
-      else if (REFUSED.test(detail)) learn(oneLine(detail, 300));
+      else if (isError && REFUSED.test(detail)) learn(oneLine(detail, 300));
     },
     /** Looks without a session. An account whose plan does not have Claude Code is logged in all the same. */
     async check() {
       const { stdout } = await runner("claude", ["auth", "status"], { timeout: 60_000 })
-        .catch(() => ({ stdout: "" }));
-      if (!stdout.toString()) return learn("`claude` is missing.");
-      if (/"loggedIn":\s*false/.test(stdout.toString())) learn("Not logged in.");
+        .catch(({ code }) => ({ stdout: code === "ENOENT" ? "missing" : "" }));
+      if (stdout === "missing") learn("`claude` is missing.");
+      else if (/"loggedIn":\s*false/.test(stdout.toString())) learn("Not logged in.");
     },
-    /** Asks Claude for a word, as only an answer proves that it works. */
+    /** Asks Claude for a word, as only an answer proves that it works. Resolves to what went wrong, if anything. */
     async again() {
       const { stdout, stderr = "" } = await runner("claude", ["-p", "--model", "haiku", "--max-budget-usd", "0.1",
         "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--output-format",
         "json"], { input: "Answer with the word: ok", timeout: 120_000, cwd: tmpdir() })
         .catch(({ message }) => ({ stdout: "", stderr: message }));
-      let said;
+      let wrong;
       try {
-        said = JSON.parse(stdout.toString());
+        const said = JSON.parse(stdout.toString());
+        wrong = said.is_error ? String(said.result ?? said.subtype) : undefined;
       } catch {
-        return learn(oneLine(stderr || stdout.toString() || "`claude` gave no answer.", 300));
+        wrong = stderr || stdout.toString() || "`claude` gave no answer.";
       }
-      learn(said.is_error ? oneLine(String(said.result ?? said.subtype), 300) : undefined);
+      wrong = wrong && oneLine(wrong, 300);
+      if (!wrong || REFUSED.test(wrong)) learn(wrong);
+      return wrong;
     },
   };
 }
