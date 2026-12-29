@@ -3391,9 +3391,19 @@ test("a pull request that is taken over waits for each of its reviewers", async 
     { state: "merged" }];
   const held = await takenOver({ changed: "", pauses: ["q"], pulls: pulls() });
   assert.equal(held.seen.merged.length, 0);
-  assert.ok(held.seen.said.some((line) => /bob must still approve it/.test(line)));
+  assert.ok(held.seen.said.some((line) => /bob must still approve its last commit/.test(line)));
   const { seen } = await takenOver({ changed: "", pulls: pulls("APPROVED") });
   assert.equal(seen.merged.length, 1);
+  // An approval from before the commit of the factory is not for it, and a team counts too.
+  const approved = reviews("APPROVED");
+  const last = approved.map((one) => ({ ...one, commit: "next of h9" }));
+  for (const [pull, who] of [[{ reviews: [...last.slice(0, 2), approved[2]] }, /bob must/],
+    [{ reviews: last, teams: ["core"] }, /the team core must/]]) {
+    const later = await takenOver({ pauses: ["q"], pulls: [{ requested: ["ann"], reviews: reviews().slice(0, 1) },
+      { ...pull, head: "next of h9" }] });
+    assert.equal(later.seen.merged.length, 0);
+    assert.ok(later.seen.said.some((line) => who.test(line)));
+  }
 });
 
 test("nothing is sent to a pull request that is merged while its operator reads the texts", async () => {

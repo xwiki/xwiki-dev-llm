@@ -101,11 +101,13 @@ function reviewersOf({ requested, reviews }, now) {
 
 /** Why the pull request waits for someone besides the reviewer that the run asked; undefined when it does not. */
 export function waitsForOthers({ taken }, pull) {
+  if (!taken?.others) return undefined;
   // Only what they decided matters, whenever that was.
   const at = new Date(0).toISOString();
-  const left = (taken?.others ?? []).filter((login) =>
-    ["waiting", "changes", "comments"].includes(answerOf({ login, at }, pull)));
-  return left.length > 0 ? `${left.join(" and ")} must still approve it` : undefined;
+  const left = [...taken.others.filter((login) =>
+    ["waiting", "changes", "comments", "older"].includes(answerOf({ login, at }, pull))),
+  ...(pull.teams ?? []).map((name) => `the team ${name}`)];
+  return left.length > 0 ? `${left.join(" and ")} must still approve its last commit` : undefined;
 }
 
 /**

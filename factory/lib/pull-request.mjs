@@ -96,6 +96,7 @@ export async function readPullRequest({ repository, number }, runner = run) {
     base: pull.base.ref, checks: readChecks(status, runs),
     // Who is asked for a review, and what each review decided, the oldest first.
     requested: (pull.requested_reviewers ?? []).map(({ login }) => login),
+    teams: (pull.requested_teams ?? []).map(({ name }) => name),
     reviews: reviews.map(({ user, state, commit_id: commit, submitted_at: at }) =>
       ({ author: user?.login, state, commit, at })),
     // What an application reports below the pull request is in its check too. What one writes on the code counts.
