@@ -250,7 +250,7 @@ async function sendOne({ term, record }, post, outside) {
 
 const TITLE = { id: "title", label: "Title", file: "message-title.txt", rows: 1 };
 const TEXT = { id: "text", label: "Text, in Markdown", file: "message.md", rows: 16 };
-const DAY = { id: "until", label: "People can object until, as the text says: a day such as 2027-01-05, or nothing",
+const DAY = { id: "until", label: "The first day after the time to object: a day such as 2027-01-05, or nothing",
   file: "message-day.txt" };
 
 /**
