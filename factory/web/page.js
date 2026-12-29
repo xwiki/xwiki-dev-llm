@@ -465,8 +465,8 @@ await loadTrackers();
     (!sending || decision === "fix") && more("Proposed reply", reply)]);
 
   /** What was corrected in answer to the pull request, and is not sent. */
-  const corrected = () => [list(state.corrects.titles), el("p", [el("b", "What was done: "),
-    state.corrects.done.join(" ")]), el("p", [el("b", "Everything that changed since, what you asked for included:")]),
+  const corrected = () => [state.corrects.titles.length > 0 && list(state.corrects.titles),
+    el("p", [el("b", "What was done: "), state.corrects.done.join(" ")]), el("p", [el("b", "Everything that changed since, what you asked for included:")]),
   diff("since.patch")];
 
   /** What the reviewer found, a line each. */

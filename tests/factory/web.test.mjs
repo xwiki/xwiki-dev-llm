@@ -894,6 +894,17 @@ describe("the pages in a browser", { skip }, () => {
       .test(document.querySelector("#view")?.textContent));
     assert.match((await texts("#view"))[0],
       /what is on the pull request now[^]*is red[^]*Corrected, not sent yet\. Sonar/);
+    // Asked by the operator, without any comment; then given up, as the pull request was merged without it.
+    const { last } = record.data.respond;
+    delete record.data.respond.last;
+    await record.save();
+    await until(() => !/Corrected, not sent yet/.test(document.querySelector("#view")?.innerText));
+    assert.match((await texts("#view"))[0], /Corrected here, and not on/);
+    record.data.publish.ended = "merged";
+    await record.save();
+    await until(() => !/Corrected here/.test(document.querySelector("#view")?.innerText));
+    Object.assign(record.data, { respond: { ...record.data.respond, last } });
+    record.data.publish.ended = "";
     Object.assign(record.data.publish, { sent: "new", fix: "new" });
     await record.save();
     await until(() => /Correct the fix\. Sonar/.test(document.querySelector("#view")?.innerText));

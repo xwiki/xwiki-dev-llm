@@ -96,8 +96,12 @@ const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen 
 
 /** What was corrected in answer to the pull request, `titles`, and how, while it still has the code from before. */
 function correctsOf({ publish, review, respond }) {
-  if (!publish?.sent || !respond?.done || respond.items || publish.sent === review?.approved?.fix) return undefined;
-  return { titles: respond.last.filter(({ decision }) => decision === "fix").map(({ title }) => title),
+  // One that was not sent before the pull request was merged or closed is given up.
+  const isOver = ["merged", "closed"].includes(publish?.ended);
+  if (!publish?.sent || isOver || !respond?.done || respond.correcting || respond.items
+    || publish.sent === review?.approved?.fix) return undefined;
+  // The operator can have asked for it without any comment.
+  return { titles: (respond.last ?? []).filter(({ decision }) => decision === "fix").map(({ title }) => title),
     done: respond.done };
 }
 
