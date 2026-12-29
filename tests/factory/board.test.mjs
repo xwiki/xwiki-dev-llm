@@ -328,6 +328,27 @@ test("what takes the operator less time comes first: the fixes with nothing to d
   assert.equal(effort({ lines: 0, points: 0 }), "No code, only tests or text");
 });
 
+test("what stopped in the middle of its work is told from what waits for a decision", () => {
+  const data = { key: "BLOG-1", stages: { triage: { result: {} } }, outcome: { state: "accepted" } };
+  const phase = { text: "" };
+  const told = (more, given) => {
+    const { halted, goOn, needed } = summary({ ...data, ...more }, { phase, ...given });
+    return [halted, goOn, needed];
+  };
+  const question = { id: "q1", title: "BLOG-1: go on?", halted: "It reached its limit.",
+    choices: { g: "go on", q: "x" } };
+  assert.deepEqual(told({}, { question }), ["It reached its limit.", { id: "q1", text: "go on" }, true]);
+  // The access to a site is not given without reading what asks for it.
+  assert.deepEqual(told({}, { question: { ...question, choices: { o: "allow" } } }).slice(0, 2),
+    ["It reached its limit.", undefined]);
+  // Such an answer to a decision does something else.
+  assert.deepEqual(told({}, { question: { ...question, halted: undefined } }), [undefined, undefined, true]);
+  const ended = { text: "It stopped here." };
+  assert.deepEqual(told({}, { ended }), ["Open it to see why.", undefined, true]);
+  assert.deepEqual([told({}, { ended, put: true }), told({ respond: { stopped: true } }, { ended })],
+    [[undefined, undefined, false], [undefined, undefined, false]]);
+});
+
 test("the board counts what was expected and is true", () => {
   assert.equal(ticks(["right", "right"]), "✓ 2 of 2 expected");
   assert.equal(ticks(["right", "unknown"]), "? 1 of 2 expected");
@@ -341,7 +362,7 @@ test("the board has what others may see, and nothing else", () => {
   assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
     operatorMs: 0, answers: 0, proposed: false,
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", needed: false, since: 5,
-    held: undefined,
+    halted: undefined, goOn: undefined, held: undefined,
     reason: undefined, closed: undefined,
     unseen: false, endedAt: undefined });
   // The rounds of its pictures, in the runs of before under the name of what tells that the operator saw its end.

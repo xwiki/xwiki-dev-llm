@@ -1411,7 +1411,8 @@ await loadTrackers();
       if (spec) return showSpecs();
       if (work) return showWork();
       if (past) showPast();
-      else drawBoard($("runs"), runs, el, see);
+      else drawBoard($("runs"), runs, el, { see, answer: (run, id, choice) => fetch("answer", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, id, choice }) }) });
     });
     // The run was taken off the board, or was never there.
     on("gone", () => {

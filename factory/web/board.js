@@ -67,38 +67,57 @@ export const byEffort = ({ glance: one }, { glance: other }) => {
   return one.points - other.points || (one.lines ?? Infinity) - (other.lines ?? Infinity) || 0;
 };
 
-/** Draws `runs` in `root`; `el` makes an element whose content is put there as text, and `see(key)` dismisses one. */
-export function drawBoard(root, runs, el, see) {
+/**
+ * Draws `runs` in `root`; `el` makes an element whose content is put there as text, `see(key)` dismisses one, and
+ * `answer(key, id, choice)` answers the question `id` of one.
+ */
+export function drawBoard(root, runs, el, { see, answer }) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
+  /** Lets one that stopped in the middle go on, without opening it. */
+  const goOn = ({ key, goOn: { id, text } }) => {
+    const button = el("button", capital(text));
+    button.setAttribute("aria-label", `${key}: ${text}`);
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      // Once it is taken, the board is drawn again.
+      answer(key, id, "g").then(({ ok }) => ok, () => false).then((ok) => {
+        button.disabled = ok;
+      });
+    });
+    return button;
+  };
   const card = (run, named) => {
-    const { key, title, status, text, costUsd, column, proposed, glance, held } = run;
+    const { key, title, status, text, costUsd, column, proposed, glance, halted, held } = run;
     // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
     const place = proposed ? "Suggested by the factory" : COLUMNS[column];
-    const stop = status === "stopped" ? ": stopped" : "";
-    const where = named ? `${place}${stop}` : STATUS[status];
+    const where = named ? `${place}${halted ? ": stopped" : ""}` : STATUS[status];
     return el("div", [
       toIssue(el("a", "", "key"), key), page,
       el("small", [where, named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
         "status"),
       named && held && el("small", held, "held"),
       named && glance && el("small", effort(glance)),
-      named && glance ? el("p", glance.effect, "effect") : status !== "queued" && el("small", capital(text)),
+      named && glance ? el("p", glance.effect, "effect")
+        : status !== "queued" && el("small", named && halted || capital(text)),
       named && glance?.view && changeOf(run),
       !named && costUsd > 0 && el("small", dollars(costUsd)),
-    ], `card ${status}`);
+      named && run.goOn && goOn(run),
+    ], `card ${status}${halted ? " halted" : ""}`);
   };
   /** Where one that waits is: the rest of it is above. */
-  const marker = ({ key, title, status }) => {
+  const marker = ({ key, title, status, halted }) => {
     const page = el("a", key, "page");
     page.href = `#${key}`;
     page.title = title ?? "";
-    return el("div", [page, el("small", STATUS[status], "status")], `card ${status}`);
+    return el("div", [page, el("small", halted ? "Stopped: needs you" : STATUS[status], "status")],
+      `card ${status}${halted ? " halted" : ""}`);
   };
   const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
-  const waiting = going.filter(({ needed }) => needed).sort(byEffort);
+  const waiting = going.filter(({ needed, halted }) => needed && !halted).sort(byEffort);
+  const stopped = going.filter(({ needed, halted }) => needed && halted);
   const shown = new Set(waiting.filter(({ glance }) => glance?.view).map(idOf));
   for (const id of changes.keys()) if (!shown.has(id)) changes.delete(id);
   /** An issue that ended and that the operator did not look at: with why, as nothing else tells them. */
@@ -115,7 +134,10 @@ export function drawBoard(root, runs, el, see) {
   const unseen = runs.filter((run) => run.unseen)
     .sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
   root.replaceChildren(...[
-    el("h2", waiting.length > 0 ? "Waiting for you" : "Nothing waits for you"),
+    stopped.length > 0 && el("h2", `Stopped until you answer (${stopped.length})`, "alert"),
+    stopped.length > 0 && el("div", stopped.map((run) => card(run, true)), "cards"),
+    waiting.length > 0 && el("h2", "Waiting for you"),
+    waiting.length + stopped.length === 0 && el("h2", "Nothing waits for you"),
     waiting.filter(({ glance }) => glance).length > 1 && el("p", "The quickest to review come first."),
     waiting.length > 0 && el("div", waiting.map((run) => card(run, true)), "cards"),
     el("div", Object.entries(COLUMNS).map(([id, name]) => {

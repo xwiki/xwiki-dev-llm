@@ -32,7 +32,7 @@ const FINDING = {
   said: upTo(1000),
   evidence: upTo(1500),
   where: { type: "string", enum: ["rules", "program", "knowledge"] },
-  stage: { type: "string", enum: ["", "solve", "triage", "reproduce", "plan", "fix", "discuss", "review", "show", "try",
+  stage: { type: "string", enum: ["", "triage", "reproduce", "plan", "fix", "discuss", "review", "show", "try",
     "publish", "respond", "close", "follow"] },
   change: upTo(1000),
   proof: upTo(600),
