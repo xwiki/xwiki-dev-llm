@@ -1,7 +1,8 @@
 // The two XWikis of a fix, without it and with it, for the operator to use from their browser. No session works in
 // them, so it costs nothing but time. One pair is open at a time, and it closes by itself.
 import { readFile } from "node:fs/promises";
-import { inSandbox, startBoth } from "./issue-run.mjs";
+import { inSandbox } from "./run/common.mjs";
+import { startBoth } from "./run/show.mjs";
 import { takeTurn } from "./queue.mjs";
 import { openRecord, withLock } from "./record.mjs";
 import { oneLine } from "./terminal.mjs";

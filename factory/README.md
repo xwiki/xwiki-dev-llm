@@ -336,7 +336,8 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/policy.mjs` | What a sandbox may reach, and the `sbx` settings required |
 | `lib/sandbox.mjs` | Creating a sandbox, commits in, patch out |
 | `lib/isolation.mjs` | The isolation check |
-| `lib/issue-run.mjs` | A run: its stages in order, and what the operator is asked |
+| `lib/issue-run.mjs` | A run: its stages in order |
+| `lib/run/` | The steps of a run, and what the operator is asked: `triage.mjs`, `write.mjs` for the test, the plan and the fix, `check.mjs`, `show.mjs`, `publish.mjs`, `discuss.mjs`, `pull.mjs`, `after.mjs` once it is merged, `common.mjs` for what they share, and `world.mjs` for what is outside |
 | `lib/stage.mjs` | What every stage does: its session, its caps, and trying again |
 | `lib/sum.mjs`, `stages/sum.md` | What you read first about a fix, corrected once everything was checked |
 | `lib/images.mjs` | The Docker images of the functional tests |

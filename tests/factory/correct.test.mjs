@@ -75,9 +75,9 @@ test("what a session is told needs no test, but nothing else goes without one", 
 
 test("each file that opens a sandbox is refused or told, wherever that code moves", () => {
   const lib = new URL("../../factory/lib/", import.meta.url);
-  const open = readdirSync(lib).filter((name) =>
-    /\b(prepare|createSandbox|allowAccess|allowAlways)\(/.test(readFileSync(new URL(name, lib), "utf8")));
-  assert.ok(open.includes("proof.mjs"));
+  const open = readdirSync(lib, { recursive: true }).filter((name) => name.endsWith(".mjs")
+    && /\b(prepare|createSandbox|allowAccess|allowAlways)\(/.test(readFileSync(new URL(name, lib), "utf8")));
+  assert.ok(open.includes("proof.mjs") && open.includes("run/world.mjs"));
   for (const name of open) {
     const changes = [change(`factory/lib/${name}`)];
     assert.ok(problemWithCorrection(changes)?.includes("may reach") || /opens the sandboxes/.test(cautions(changes)[0]),
