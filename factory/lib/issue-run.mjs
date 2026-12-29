@@ -2799,7 +2799,8 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
             ...checked.checks].filter(Boolean) };
         }
         // An older branch can need it, for example in what Revapi accepts: the operator judges.
-        const weaker = of.kind === "backport" && changes.map(weakened).find(Boolean);
+        const agreed = silenceable(data);
+        const weaker = of.kind === "backport" && changes.map((one) => weakened(one, agreed)).find(Boolean);
         return weaker ? { ...checked, checks: [`To look at, as it makes a check weaker: ${weaker}`, ...checked.checks] }
           : checked;
       },

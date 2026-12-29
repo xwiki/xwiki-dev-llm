@@ -3727,6 +3727,16 @@ test("a backport cannot change what runs by itself, and says when it makes a che
   assert.match(checks[0], /^To look at.*pom\.xml changes what Revapi accepts/);
 });
 
+test("a backport tells of a rule that it silences", async () => {
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const added = ['  @SuppressWarnings("java:S2259")'];
+  const { go } = accepted({ follows: [{}], asks: ["q"], landings: [landing, landing],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }], pulls: [MERGED(1)],
+    follow: [[change("a/src/main/java/a/A.java", "M", { added })]] });
+  assert.equal(await go(), 3);
+  assert.match(saved().after.followUps[0].checks[0], /^To look at.*A\.java silences a check/);
+});
+
 test("a revert on an older branch names the pull request of its backport", async () => {
   const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
   const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
