@@ -88,14 +88,19 @@ test("no run gives an empty report", async () => {
 
 test("an issue is opened again when it loses its resolution after the merge", async () => {
   const change = (created, to) => ({ created, items: [{ field: "resolution", to, toString: to && "Fixed" }] });
-  const fate = async (histories, messages = [], ok = true) => readFate(
-    { repository: "x/y", key: "BLOG-1", merge: MERGE },
+  const fate = async (histories, messages = [], ok = true, openedAgain = undefined) => readFate(
+    { repository: "x/y", key: "BLOG-1", merge: MERGE, openedAgain },
     (key, at) => wasReopened(key, at,
       async () => ({ ok, status: 503, json: async () => ({ changelog: { histories } }) })),
     async () => ({ code: 0, stdout: JSON.stringify([messages.map((message) => ({ commit: { message } }))]) }));
   const closed = change("2026-12-24T16:18:01.000+0100", "1");
   assert.deepEqual(await fate([closed]), { reopened: false, reverted: false });
   assert.equal((await fate([closed, change("2026-12-25T09:00:00.000+0100", null)])).reopened, true);
+  // The factory opened it, to add something to the fix.
+  const own = change("2026-12-25T09:00:00.000+0100", null);
+  const byFactory = (histories) => fate(histories, [], true, "2026-12-25T08:00:00.000Z");
+  assert.equal((await byFactory([closed, own])).reopened, false);
+  assert.equal((await byFactory([closed, own, change("2026-12-26T09:00:00.000+0100", null)])).reopened, true);
   // One minute before the merge, in another time zone.
   assert.equal((await fate([change("2026-12-24T16:15:00.000+0100", null)])).reopened, false);
   assert.equal((await fate([closed], ["Revert \"x\"\n\nThis reverts commit abc123."])).reverted, true);

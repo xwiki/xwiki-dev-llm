@@ -33,9 +33,9 @@ export const FIX_SESSION = {
  * did not write it, with what is known of it, in `known`, and with what was `said` before. `created` are the issues
  * that the operator created since the last message, and `edited` the first one to create, when they changed its text.
  * `out` is what else went out since: `sent` messages, issues `taken` because the fix solves them too, and the messages
- * whose text the operator changed, in `changed`.
+ * whose text the operator changed, in `changed`. `merged` is what a session must know once the fix is.
  */
-export async function discussPrompt({ message, comments, edits, since, known, said = [], created = [], edited,
+export async function discussPrompt({ message, comments, edits, since, merged, known, said = [], created = [], edited,
   out: { sent = [], taken = [], changed = [] } = {} }) {
   const parts = [];
   if (since) {
@@ -53,6 +53,7 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
       parts.push(`The discussion so far:\n\n${said.map(({ by, text }) => `${by}: ${text}`).join("\n\n")}`);
     }
   }
+  if (merged) parts.push(await stageRules("merged"), asData(merged).trimEnd());
   if (since?.agreed?.length > 0) {
     parts.push(`Agreed earlier, and not in the fix yet: keep these in \`toApply\`, unless the operator drops them or `
       + `the fix has them now.\n\n${since.agreed.map((one) => `- ${one}`).join("\n")}`);
@@ -104,9 +105,11 @@ const DESCRIPTION = { id: "description", label: "Description", file: "new-issue-
 
 /**
  * Creates the first issue that the discussion proposes, and links it to the one of the run, once the operator agrees
- * to its text. Resolves to "later" when they decide later. `back` says where not creating it leads.
+ * to its text. Resolves to "later" when they decide later. `back` says where not creating it leads, and `view` where
+ * the page shows it.
  */
-export async function createProposed({ term, record, config, back = "back to the review" }, outside) {
+export async function createProposed({ term, record, config, back = "back to the review", view = "decision" },
+  outside) {
   const { data } = record;
   const { talk, key } = data;
   const [issue] = talk.issues;
@@ -121,7 +124,7 @@ export async function createProposed({ term, record, config, back = "back to the
   await writeFile(record.path(TITLE.file), `${oneLine(issue.title)}\n`);
   await writeFile(record.path(DESCRIPTION.file), `${issue.description.trim()}\n`);
   const { choice } = await askTexts({ term, record, title: `create this issue in ${tracker.name}?`, go: "create it",
-    view: "decision", back,
+    view, back,
     fields: [TITLE, { ...DESCRIPTION, label: `Description, in ${tracker.syntax}` }],
     what: `It creates this ${issue.type} in ${project}, under your name, and links it to ${key}. Affects version: ${
       issue.affects.join(", ") || "none"}. Component: ${issue.components.join(", ") || "none"}. ${reported}`,

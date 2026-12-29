@@ -262,6 +262,7 @@ export async function correctIssue(key, changes, { token = TOKEN(), request } = 
   const isDone = ({ now, linked, comments }, { field, key: other, from, to }) => {
     if (field === "link") return linked.includes(others.get(other));
     if (field === "comment") return comments.includes(words(to[0]));
+    if (field === "reopen") return now.resolution.length === 0;
     if (same(now[field], to)) return true;
     return same(now[field], from) ? false : undefined;
   };
@@ -323,8 +324,8 @@ export async function correctIssue(key, changes, { token = TOKEN(), request } = 
   }
   // Closed last, once its fields are right.
   const closing = todo.find(({ field }) => field === "resolution");
-  if (closing) {
-    const [status] = await linksTo([`${CLOSED}${closing.to[0]}`], "statuses", options);
+  if (closing || todo.some(({ field }) => field === "reopen")) {
+    const [status] = await linksTo([closing ? `${CLOSED}${closing.to[0]}` : "In Progress"], "statuses", options);
     // A comment changes it too.
     ({ lockVersion } = await need(`work_packages/${key}`, options));
     await patch(lockVersion, { _links: { status } });

@@ -34,7 +34,7 @@ function openProject({ comments = [], changed, refused } = {}) {
     "projects/DA": { id: 14, identifier: "DA" }, "projects/14/versions": versions,
     "projects/14/types": list("types", ["Bug", "Task"]), "projects/14/categories": list("categories", ["Generic"]),
     priorities: list("priorities", ["Low", "Normal"]), "workspaces/14/labels": list("labels", []),
-    statuses: list("statuses", ["Open", "Closed - Fixed"]), "users/6": { id: 6, name: "Ann" },
+    statuses: list("statuses", ["Open", "Closed - Fixed", "In Progress"]), "users/6": { id: 6, name: "Ann" },
     "users/me": { id: 6, name: "Ann" }, "work_packages/12": { id: 12, displayId: "DA-2", subject: "Other",
       _links: { type: { title: "Task" } } },
     "work_packages/DA-1": issue, "work_packages/DA-1/activities": { _embedded: { elements: activities } },
@@ -45,6 +45,7 @@ function openProject({ comments = [], changed, refused } = {}) {
       createdAt: `2026-12-0${day}T10:00:00Z`, _links: { type: { title: type }, priority: { title: priority } } })) } },
   };
   const named = { "/api/v3/versions/1": "1.1", "/api/v3/versions/2": "1.0", "/api/v3/statuses/2": "Closed - Fixed",
+    "/api/v3/statuses/3": "In Progress",
     "/api/v3/users/6": "Ann", "/api/v3/categories/1": "Generic", "/api/v3/custom_options/9": "Unit" };
   const request = async (address, { method, headers, body }) => {
     const path = address.replace(API, "").split("?")[0];
@@ -125,6 +126,8 @@ test("an issue is closed last, with its fields, its comment and nobody told by m
   // What is there already is not written again.
   await correctIssue("DA-1", changes, write);
   assert.equal(wrote.length, 3);
+  await correctIssue("DA-1", [{ field: "reopen", text: "Open it" }], write);
+  assert.equal(issue._links.status.title, "In Progress");
 });
 
 test("nothing is written over what someone changed, and what did not stick is told", async () => {

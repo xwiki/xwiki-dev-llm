@@ -8,9 +8,17 @@ import { trackers } from "./trackers.mjs";
 
 const WEEK_MS = 7 * 24 * 3600_000;
 
-/** What became of a merged fix: whether its issue was opened again since, and its commit reverted. */
-export async function readFate({ repository, key, merge }, reopened = trackers.wasReopened, runner = run) {
-  const [again, commits] = await Promise.all([reopened(key, merge.at),
+/** The clock of a tracker may be ahead of the one here. */
+const CLOCK_MS = 60_000;
+
+/**
+ * What became of a merged fix: whether its issue was opened again since, and its commit reverted. When the factory
+ * opened it, at `openedAgain`, to add something to the fix, only what came later says that the fix failed.
+ */
+export async function readFate({ repository, key, merge, openedAgain }, reopened = trackers.wasReopened,
+  runner = run) {
+  const since = openedAgain ? new Date(Date.parse(openedAgain) + CLOCK_MS).toISOString() : merge.at;
+  const [again, commits] = await Promise.all([reopened(key, since),
     gh([`repos/${repository}/commits?sha=${encodeURIComponent(merge.base)}&since=${merge.at}&per_page=100`,
       "--paginate", "--slurp"], {}, runner),
   ]);
@@ -69,7 +77,7 @@ function lineOf(runs) {
     waitedMs: runs.every(({ answers }) => answers?.some(({ waitedMs }) => waitedMs !== undefined))
       ? sum(({ answers = [] }) => answers.reduce((total, { waitedMs = 0 }) => total + waitedMs, 0)) : undefined,
     costUsd: sum(({ costUsd }) => costUsd),
-    merge: after?.merge, redAfter: (after?.failures ?? []).length > 0,
+    merge: after?.merge, openedAgain: after?.openedAgain, redAfter: (after?.failures ?? []).length > 0,
   };
 }
 
@@ -88,7 +96,8 @@ export async function report({ root, now = Date.now, fateOf = readFate }) {
     const line = lineOf(runs);
     if (!line.merge) return line;
     const repository = line.url.split("/").slice(3, 5).join("/");
-    return { ...line, fate: await fateOf({ repository, key: line.key, merge: line.merge }).catch(() => undefined) };
+    const { key, merge, openedAgain } = line;
+    return { ...line, fate: await fateOf({ repository, key, merge, openedAgain }).catch(() => undefined) };
   }));
   lines.sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
   const merged = lines.filter(({ state }) => state === "merged");

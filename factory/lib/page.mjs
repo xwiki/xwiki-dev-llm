@@ -83,7 +83,8 @@ export function steps(data, doing, asked) {
   let reached = false;
   return Object.entries(done).map(([id, finished]) => {
     if (reached) return { id, state: "todo" };
-    if (finished && id !== asked) return { id, state: "done" };
+    // A correction that someone's merge made useless took back what came before: nobody waits for it any more.
+    if ((finished || (after && id !== "after")) && id !== asked) return { id, state: "done" };
     reached = true;
     return { id, state: outcome?.state === "refused" ? "refused" : doing };
   });
@@ -337,6 +338,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     attend,
     activity: () => activity,
     refused: () => data().outcome?.state === "refused",
+    merged: () => Boolean(data().after?.done),
     over: () => finished(data()),
     /** The operator knows how the run ended. */
     async see() {

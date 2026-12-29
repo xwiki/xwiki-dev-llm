@@ -66,6 +66,10 @@
       "minutes": 5
     }
   },
+  "remarks": {
+    "everyMinutes": 60,
+    "days": 120
+  },
   "learn": {
     "every": 5,
     "most": 8,

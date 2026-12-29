@@ -383,6 +383,7 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
         const words = (body) => body.split(/\s+/).join(" ").trim();
         return (fields.comment?.comments ?? []).some(({ body }) => words(body) === words(to[0]));
       }
+      if (field === "reopen") return valuesOf(fields[ALL.resolution.id]).length === 0;
       const value = valuesOf(fields[ALL[field].id]);
       if (same(value, to)) return true;
       return same(value, from) ? false : undefined;
@@ -392,7 +393,7 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
   const stale = changes.find((change) => isDone(change) === undefined);
   if (stale) throw new Error(`Someone changed this field since the factory read it. ${stale.text}`);
   const todo = changes.filter((change) => !isDone(change));
-  const plainFields = todo.filter(({ field }) => !["link", "comment", "resolution"].includes(field));
+  const plainFields = todo.filter(({ field }) => !["link", "comment", "resolution", "reopen"].includes(field));
   const fields = Object.fromEntries(plainFields.map(({ field, to }) => {
     const { id, single, form = "name" } = ALL[field];
     const values = form === "text" ? to : to.map((value) => ({ [form]: value }));
@@ -407,6 +408,12 @@ export async function correctIssue(key, changes, { token = process.env.JIRA_API_
   }
   for (const { to } of todo.filter(({ field }) => field === "comment")) {
     await call(`issue/${key}/comment`, "POST", { body: to[0] });
+  }
+  if (todo.some(({ field }) => field === "reopen")) {
+    const { transitions } = await call(`issue/${key}/transitions`);
+    const open = transitions.find(({ to }) => /^(?:re)?open(?:ed)?$/i.test(to.name));
+    if (!open) throw new Error("JIRA does not let you open this issue again");
+    await call(`issue/${key}/transitions`, "POST", { transition: { id: open.id } });
   }
   // Closed last, once its fields are right.
   const closing = todo.find(({ field }) => field === "resolution");

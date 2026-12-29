@@ -24,13 +24,17 @@ const NAME = ["-c", "user.name=XWiki software factory", "-c", "user.email=factor
 /** What is at work, waits for the operator, or for a merge. */
 export const isOpen = ({ state }) => !["merged", "closed", "dropped"].includes(state);
 
-/** What the operator reads of one, in a few words. */
-export const nameOf = ({ kind, branch }) => ({ backport: `the backport to ${branch}`,
-  correction: `the correction of ${branch}`, revert: `the revert on ${branch}` })[kind];
+/** What the operator reads of one, in a few words. `wanted` are the changes that they agreed to after the merge. */
+export const nameOf = ({ kind, branch, wanted }) => ({ backport: `the backport to ${branch}`,
+  correction: wanted ? `the change of ${branch} that you asked for` : `the correction of ${branch}`,
+  revert: `the revert on ${branch}` })[kind];
 
-/** The branch of its pull request: the one of a backport is named as the `xwiki-backport` skill does. */
-export const headOf = ({ kind, branch, number }, key) =>
-  kind === "backport" ? `backport/${branch}/${key}` : `${key}-${kind}-${number}`;
+/**
+ * The branch of its pull request: the one of a backport is named as the `xwiki-backport` skill does, and one that comes
+ * `again` on the same branch has a name of its own.
+ */
+export const headOf = ({ kind, branch, number, again }, key) =>
+  kind === "backport" ? `backport/${branch}/${key}${again ? `-${number}` : ""}` : `${key}-${kind}-${number}`;
 
 /** The title of its pull request, from its commit message. */
 export const titleOf = ({ kind, branch }, commit) =>

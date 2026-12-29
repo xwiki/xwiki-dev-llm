@@ -122,7 +122,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
-  changed = "what changed", tokens, joins = [], reads = {} } = {}) {
+  changed = "what changed", tokens, joins = [], reads = {}, remarks = [], clear = [], lately = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
     prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -179,6 +179,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return "https://forum.xwiki.org/t/a/7";
     },
     judgeAnswers: async () => ({ clear: false, said: "Ann objects." }),
+    readRemarks: async () => remarks.shift() ?? [],
+    judgeRemarks: async ({ comments }) => ({ clear: clear.shift() ?? false, said: `${comments.length} said.` }),
     readTopic: async () => {
       const next = topics.length > 1 ? topics.shift() : topics[0];
       if (!next) throw new Error("The forum did not answer.");
@@ -534,6 +536,14 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/update the issue|will this fix be released|after the merge|do it yourself|the merge failed/.test(title)) {
         seen.questions.push(title);
         return says.shift();
+      }
+      if (/about the merged fix|from Claude's answer/.test(title)) {
+        seen.questions.push(title);
+        seen.lately = Object.keys(choices);
+        const next = lately.shift();
+        if (!next || next.length === 1) return next;
+        write.take(next);
+        return "d";
       }
       if (/: send the |is not ready/.test(title)) {
         seen.questions.push(title);
@@ -4190,6 +4200,174 @@ test("what waits after the merge is asked again at the next start, and can be se
   assert.equal(saved().after.followUps[0].state, "merged");
 });
 
+const REMARK = { id: "comment-9", author: "ann", body: "The captcha is of another module.", url: "u#9" };
+const MOVE = "Move the captcha code to its module";
+const talkedAbout = (more = {}) => ({ reply: "You are right.", toApply: [], proposed: [], posts: [], alsoFixes: [],
+  ...more });
+
+test("what the operator asks after the merge is answered, and changed in a second pull request", async () => {
+  const changed = { ...MASTER, commit: "m2" };
+  const { seen, go } = accepted({ builds: { master: [{ state: "pending" }] }, pauses: ["t"],
+    lately: ["Is it at the right place?", "y"], talks: [talkedAbout({ proposed: [MOVE] })], asks: ["p"],
+    follows: [{ outcome: "done" }], landings: [MASTER, MASTER, changed].map((one) => ({ files: [], branches: [one] })),
+    closing: [{}, {}, {}, {}], pulls: [MERGED(1), MERGED(2)] });
+  assert.equal(await go(), 0);
+  assert.match(seen.talks[0].prompt, /The fix is merged now[^]*"branch": "master"[^]*Is it at the right place\?$/);
+  assert.match(seen.follows[0].prompt, /"wanted": \[\n\s*"Move the captcha code to its module"/);
+  assert.ok(seen.questions.includes(`${KEY}: send the change of master that you asked for?`));
+  const { after, talk } = saved();
+  assert.deepEqual([after.followUps.map(({ kind, state }) => [kind, state]), after.merge.commit, talk.proposed],
+    [[["correction", "merged"]], "m2", []]);
+  assert.equal(after.talks, undefined);
+});
+
+test("a backport waits for the change that the operator asked for, and has it", async () => {
+  const landing = (one) => ({ files: [], without: ["stable-1.x"], branches: [one] });
+  const { seen, go } = accepted({ remarks: [[REMARK]], lately: ["y"], talks: [talkedAbout({ proposed: [MOVE] })],
+    asks: ["p", "q"], follows: [{ outcome: "done" }, { commit: [`${KEY}: A bug`, "(cherry picked from commit m1)",
+      "(cherry picked from commit m2)", "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n") }],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    landings: [landing(MASTER), landing(MASTER), landing({ ...MASTER, commit: "m2" })],
+    pulls: [MERGED(1), MERGED(2)] });
+  await go();
+  assert.deepEqual(saved().after.followUps.map(({ kind, state }) => [kind, state]),
+    [["correction", "merged"], ["backport", "ready"]]);
+  assert.deepEqual(seen.picks, [[false, "m1", "m2"]]);
+});
+
+/** An issue that is open once the factory, or the operator, opened it again. */
+function openedAgain({ seen, outside }, byHand) {
+  const { readIssue, readClosing, correctIssue } = outside;
+  let open = false;
+  outside.readIssue = async () => ({ ...await readIssue(), 
+    ...!byHand && !open && seen.lately && { resolution: "Fixed" } });
+  outside.correctIssue = async (key, changes) => {
+    open ||= changes.some(({ field }) => field === "reopen");
+    return correctIssue(key, changes);
+  };
+  outside.readClosing = async () => {
+    const read = await readClosing();
+    return open || (byHand && seen.lately) ? { ...read, now: { ...read.now, resolution: [] } } : read;
+  };
+}
+
+for (const [what, byHand, end] of [["whose change is closed without a merge", false, { state: "closed" }],
+  ["that the operator opened themselves", true, MERGED(2)]]) {
+  test(`an issue ${what} is closed again after the change`, async () => {
+    const run = accepted({ builds: { master: [{ state: "pending" }] }, pauses: ["t"], lately: ["Move it", "y"],
+      talks: [talkedAbout({ toApply: [MOVE] })], asks: ["p"], follows: [{ outcome: "done" }],
+      pulls: [MERGED(1), end] });
+    openedAgain(run, byHand);
+    run.outside.readLanding = async ({ merge }) => ({ files: [], without: [],
+      branches: [{ ...MASTER, commit: merge.commit }] });
+    await run.go();
+    assert.deepEqual(run.seen.corrected, byHand ? [] : ["reopen"]);
+    assert.match(run.seen.questions.at(-1), /update the issue in JIRA/);
+  });
+}
+
+test("a backport has both changes that were asked for at the same time", async () => {
+  const run = accepted({ pauses: ["t", "t"], builds: { master: [{ state: "pending" }] },
+    lately: ["Move it", "y", "Rename it", "y"], asks: ["p", "p", "q"],
+    talks: [talkedAbout({ toApply: [MOVE] }), talkedAbout({ toApply: ["Rename it"] })],
+    follows: [{ outcome: "done" }, { outcome: "done" }, { commit: [`${KEY}: A bug`,
+      ...["m1", "m2", "m3"].map((one) => `(cherry picked from commit ${one})`),
+      "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n") }],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    pulls: [MERGED(1), {}, MERGED(2), {}, MERGED(3)] });
+  run.outside.checkBranch = async ({ commit }) => ({ state: commit === "m3" ? "green" : "pending", missing: [] });
+  run.outside.readLanding = async ({ merge }) => ({ files: [], without: ["stable-1.x"],
+    branches: [{ ...MASTER, commit: merge.commit }] });
+  await run.go();
+  assert.deepEqual(run.seen.picks, [[false, "m1", "m2", "m3"]]);
+});
+
+test("what nobody answered before the merge is read after it", async () => {
+  const other = { ...COMMENT, id: "comment-8", body: "Why this way?" };
+  const mixed = accepted({ pulls: [{ comments: [COMMENT, other] }, { state: "merged" }],
+    judged: [[decide("fix"), decide("decline", { number: 2, reply: "Because of X" })]], says: ["g"] });
+  mixed.outside.isOpen = async () => false;
+  await mixed.go();
+  assert.deepEqual([saved().respond.handled, saved().respond.replies], [[], []]);
+});
+
+test("what the operator asked about a comment just before the merge is answered after it", async () => {
+  const { outside, go } = accepted({ pulls: [{ comments: [COMMENT] }, { state: "merged" }],
+    answers: ["Also move the captcha"], judged: [[decide("decline", { reply: "No" })]], says: ["s"],
+    talks: [talkedAbout()], lately: ["n"] });
+  outside.isOpen = async () => false;
+  await go();
+  assert.match(saved().talk.said.find(({ merged }) => merged).text, /Also move the captcha/);
+});
+
+test("what the operator asked just before someone merged is answered after the merge", async () => {
+  const { seen, outside, go } = accepted({ answers: ["Look at the captcha"], pauses: ["c"],
+    pulls: [{}, MERGED(1)], talks: [talkedAbout()], lately: ["n"] });
+  outside.isOpen = async () => false;
+  assert.equal(await go(), 0);
+  assert.match(seen.talks[0].prompt, /Look at the captcha$/);
+  assert.equal(seen.pushed.length, 0);
+  assert.deepEqual([saved().after.words, saved().respond.from], [undefined, undefined]);
+});
+
+test("Claude looks at a comment written after the merge, but at nothing that asks for nothing", async () => {
+  const { seen, go } = accepted({ remarks: [[REMARK]], talks: [talkedAbout({
+    posts: [{ on: "comment:comment-9", text: "Done soon.", until: "" }] })], lately: ["n"] });
+  assert.equal(await go(), 0);
+  assert.match(seen.talks[0].prompt, /"The captcha is of another module\."/);
+  assert.deepEqual(seen.lately, ["p", "d", "n", "q"]);
+  assert.deepEqual([saved().after.handled, saved().after.news], [["comment-9"], undefined]);
+  rmSync(join(root, "runs"), { recursive: true });
+  const thanks = accepted({ remarks: [[REMARK]], clear: [true] });
+  assert.equal(await thanks.go(), 0);
+  assert.deepEqual([thanks.seen.talks.length, saved().after.quiet], [0, ["1 said."]]);
+});
+
+test("the comment of someone who cannot commit is read by a session only once the operator agrees", async () => {
+  const { seen, go } = accepted({ remarks: [[{ ...REMARK, outsider: "ann" }]], talks: [talkedAbout()],
+    lately: ["l", "n"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.questions.filter((title) => /someone wrote about the merged fix/.test(title)).length, 1);
+  assert.equal(seen.talks.length, 1);
+  rmSync(join(root, "runs"), { recursive: true });
+  const left = accepted({ remarks: [[{ ...REMARK, outsider: "ann" }]], lately: ["n"] });
+  assert.equal(await left.go(), 0);
+  assert.equal(left.seen.talks.length, 0);
+});
+
+test("a released fix is not changed: what is wrong goes in an issue", async () => {
+  const { seen, go } = accepted({ remarks: [[REMARK]], closing: [{ fix: ["2.0"] }, {}],
+    talks: [talkedAbout({ proposed: [MOVE] }), talkedAbout()], lately: ["n"] });
+  assert.equal(await go(), 0);
+  assert.match(seen.talks[0].prompt, /"releasedIn": "2\.0"/);
+  assert.match(seen.talks[1].prompt, /The fix is released in 2\.0/);
+  assert.equal(saved().after.followUps.length, 0);
+});
+
+test("a change asked for once the issue is closed opens it again, and goes to each branch of the fix", async () => {
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const changed = { ...MASTER, commit: "m2" };
+  const { seen, outside, go } = accepted({ builds: { master: [{ state: "pending" }] }, pauses: ["t"],
+    lately: ["Move it", "y"], talks: [talkedAbout({ toApply: [MOVE] })], asks: ["p", "p"],
+    follows: [{ outcome: "done" }, { commit: [`${KEY}: A bug`, "(cherry picked from commit m2)",
+      "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n") }],
+    landings: [[MASTER, stable], [MASTER, stable], [changed, stable], [changed, stable],
+      [changed, stable], [changed, stable], [changed, { ...stable, commit: "s2" }]]
+      .map((branches) => ({ files: [], branches })), closing: [{ fix: ["2.1.0", "1.9.0"] }],
+    pulls: [MERGED(1), MERGED(2), MERGED(3)] });
+  const { readIssue } = outside;
+  outside.readIssue = async () => ({ ...await readIssue(), ...seen.lately && { resolution: "Fixed" } });
+  assert.equal(await go(), 0);
+  assert.ok(seen.corrected.includes("reopen"));
+  assert.ok(saved().after.openedAgain);
+  const { after } = saved();
+  assert.deepEqual(after.followUps.map(({ kind, branch, state, again }) => [kind, branch, state, again]),
+    [["correction", "master", "merged", undefined], ["backport", "stable-1.x", "merged", true]]);
+  assert.deepEqual(seen.picks, [[false, "m2"]]);
+  assert.equal(seen.published.at(-1).branch, "backport/stable-1.x/BLOG-272-2");
+  assert.deepEqual(after.corrected["stable-1.x"], ["s1"]);
+});
+
 test("a red build waits for the operator, and is not counted twice", async () => {
   const builds = { master: [RED_MASTER, RED_MASTER] };
   assert.equal(await accepted({ builds }).go(), 3);
@@ -4300,6 +4478,12 @@ test("a correction is given up when the pull request is merged or closed meanwhi
   // What follows the merge tells what was corrected.
   assert.equal(saved().stages.sum.result.answer.effect, "Only half is fixed.");
   assert.ok(seen.told.some((text) => /merged or closed before its correction/.test(text)));
+  rmSync(join(root, "runs"), { recursive: true });
+  // The comment that it was for got no answer: it is read again after the merge.
+  const asked = accepted({ pulls: [{ comments: [COMMENT] }, { state: "merged" }], judged: [[decide("fix")]] });
+  asked.outside.isOpen = async () => false;
+  assert.equal(await asked.go(), 0);
+  assert.deepEqual(saved().respond.handled, []);
 });
 
 test("nothing is published once the issue changed while the texts waited for the operator", async () => {

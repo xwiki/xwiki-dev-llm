@@ -41,17 +41,21 @@ function keep(key, data) {
 }
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
-async function open({ learn, login, told = [], intake, easy, easiest, issues = [], searches = [] } = {}) {
+async function open({ learn, login, told = [], intake, easy, easiest, issues = [], searches = [], remarks,
+  released = [] } = {}) {
   const outside = {
     now: Date.now, root, login, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ forum: { everyMinutes: 30, days: 7 },
       repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},
+      ...remarks && { remarks: { everyMinutes: 60, days: 120 } },
       run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     findRepository: async (key) => {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
       return "x/application-blog";
     },
+    readClosing: async () => ({ now: { fix: ["2.0"] }, released }), readRemarks: async () => remarks,
+    judgeRemarks: async () => ({ clear: false, said: "Ann asks." }),
     loadTrackers: async () => {}, foundRepositories: async () => ({}), readyTemplate: async () => {},
     readIssue: async (key) => ({ key, title: `Title of ${key}`, status: "Open" }),
     openPullRequests: async () => [],
@@ -223,6 +227,42 @@ test("a refused issue can be started again", async () => {
   await atWork();
   sessions.shift()();
   await board("BLOG-1 stopped");
+});
+
+test("a merged fix is at its last step, even when a correction was under way", () => {
+  const { column, status } = summary({ key: "BLOG-1", stages: { triage: TRIAGED }, outcome: { state: "accepted" },
+    review: { sent: {} }, publish: { url: "u", ended: "merged" }, after: {} },
+  { phase: { text: "Discussion" }, offer: undefined });
+  assert.deepEqual([column, status], ["after", "running"]);
+});
+
+const MERGED = { publish: { url: "https://github.com/x/y/pull/1", ended: "merged", commits: ["c"] }, seen: true,
+  endedAt: new Date().toISOString(),
+  stages: { reproduce: { result: { answer: { tests: [] } } }, fix: { result: { answer: { functionalTests: [] } } } },
+  after: { merge: { at: new Date().toISOString(), base: "master", commit: "m1" }, branches: [], done: "now" } };
+const REMARK = { id: "comment-9", author: "ann", body: "Why?", outsider: "ann" };
+
+test("a finished run comes back when someone writes about its fix, until it is released", async () => {
+  keep("BLOG-1", MERGED);
+  await open({ remarks: [REMARK] });
+  const { question } = await first("state", (state) => state.question, "BLOG-1");
+  assert.match(question.title, /someone wrote about the merged fix/);
+  assert.deepEqual([saved("BLOG-1").after.done, saved("BLOG-1").seen], [undefined, undefined]);
+  await pages.close();
+  keep("BLOG-1", MERGED);
+  await open({ remarks: [REMARK], released: ["2.0"] });
+  await board("BLOG-1 done");
+  while (saved("BLOG-1").after.released !== "2.0") await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(saved("BLOG-1").after.done, "now");
+});
+
+test("the operator can ask Claude about a fix once its run is finished", async () => {
+  keep("BLOG-1", MERGED);
+  await open();
+  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "t" });
+  const { question } = await first("state", (state) => state.question, "BLOG-1");
+  assert.match(question.title, /what do you want to ask/);
 });
 
 test("a run open in another window is shown, and left alone", async () => {

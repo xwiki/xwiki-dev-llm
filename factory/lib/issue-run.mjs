@@ -23,6 +23,9 @@ import { browsersIn, knownImages } from "./images.mjs";
 import { easiestIssues } from "./intake.mjs";
 import { causeOf } from "./ci-cause.mjs";
 import { alreadyReported } from "./known-issues.mjs";
+import {
+  READ_REMARKS, judgeRemarks, keepRemarks, lookForRemarks, readRemarks, releasedIn,
+} from "./afterwards.mjs";
 import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
 import { openBase, ownChange } from "./finish.mjs";
 import {
@@ -71,7 +74,7 @@ import {
   respondPrompt, silenceable, solvedItem, toItems,
 } from "./respond.mjs";
 import {
-  askedBefore, hash, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
+  CREATE_ISSUE, askedBefore, hash, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
 } from "./review.mjs";
 import { giveDownloads } from "./offline.mjs";
 import { changesOnlyWords, comparePatches, limitPatch } from "./patches.mjs";
@@ -271,7 +274,7 @@ export const world = {
   checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),
   ownChange: inClone(ownChange), joinPull: inClone(joinPull), makeMistake: inClone(makeMistake), readTaken,
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
-  judgeAnswers,
+  judgeAnswers, readRemarks, judgeRemarks,
   loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
@@ -967,11 +970,13 @@ async function fix({ term, record, config }, outside) {
 /**
  * Has the session that wrote the fix answer a message of the operator, who has not decided yet. It does not wait for
  * its turn, as it builds nothing. The message is of the factory when `by` says so, and a `check` when it asks to try
- * what nobody checked: that one has the sandbox and the time of a tester, and so waits for its turn. Resolves to
+ * what nobody checked: that one has the sandbox and the time of a tester, and so waits for its turn. Once the fix is
+ * `merged`, that says what the session must know of it: `{ branch, releasedIn, comments }`. Resolves to
  * "answered", to "cut" when Claude had no time for all of it, to "later" when they put it off, or to undefined without
  * an answer.
  */
-async function discuss({ term, record, config: given }, { message, comments, edits, by = "operator", check }, outside) {
+async function discuss({ term, record, config: given },
+  { message, comments, edits, by = "operator", check, merged }, outside) {
   const { data } = record;
   const { check: ofCheck, ...ofAnswer } = given.stages.discuss;
   const config = { ...given, stages: { ...given.stages, discuss: { ...ofAnswer, ...check ? ofCheck : {} } } };
@@ -979,7 +984,8 @@ async function discuss({ term, record, config: given }, { message, comments, edi
   const { round } = data.review;
   const said = [...talk.said];
   const from = fixSession(record, config, outside.now());
-  talk.said.push({ by, check, text: message, round });
+  const isMerged = Boolean(merged);
+  talk.said.push({ by, check, text: message, round, merged: isMerged || undefined });
   // What the operator wrote and that got no answer still waits for them.
   if (by === "operator") delete talk.unanswered;
   data.stages.discuss ??= { attempts: 0, refusals: [] };
@@ -990,11 +996,12 @@ async function discuss({ term, record, config: given }, { message, comments, edi
   const known = from ? undefined : { issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), author };
   // Without it, JIRA itself refuses what is wrong in an issue to create.
   const project = await outside.readProject(data.key.split("-")[0]).catch(() => undefined);
-  const prompt = await discussPrompt({ message, comments, edits, known, said,
+  const last = said.at(-1);
+  const prompt = await discussPrompt({ message, comments, edits, known, said, merged,
     created: talk.created?.filter(({ told }) => !told), edited: talk.edited ? talk.issues[0] : undefined,
     out: { sent: talk.sent?.filter(({ told }) => !told), taken: data.also?.filter(({ told }) => !told),
       changed: talk.posts?.filter((post) => post.edited) },
-    since: from && said.at(-1)?.round === round ? undefined
+    since: from && last?.round === round && Boolean(last.merged) === isMerged ? undefined
       : { reviewer: data.reviewer, checks: [...checked.checks, ...checksOfUses(data)], project, seen: shown(data),
         agreed: talk.toApply } });
   const name = `factory-${data.key.toLowerCase()}-discuss`;
@@ -1011,8 +1018,11 @@ async function discuss({ term, record, config: given }, { message, comments, edi
         tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: Boolean(from?.wrote) }, outside),
         quiet: true,
         check: async ({ issues, ...prepared }) => {
-          const problem = await problemWithProposed(issues, { key: data.key, own: project, read: outside.readProject })
-            ?? await problemWithPrepared(prepared, record.data, outside);
+          const late = merged?.releasedIn && prepared.toApply.length + prepared.proposed.length > 0
+            && `The fix is released in ${merged.releasedIn}: \`toApply\` and \`proposed\` must be empty.`;
+          const problem = late
+            || (await problemWithProposed(issues, { key: data.key, own: project, read: outside.readProject })
+            ?? await problemWithPrepared(prepared, record.data, outside));
           return problem && { problem: `${problem} Give your whole answer again, in \`talk\`.` };
         },
       }, outside), outside);
@@ -1038,7 +1048,7 @@ async function discuss({ term, record, config: given }, { message, comments, edi
     if (by === "operator") term.say(`Your message was: ${message}`);
     return result.asked ? "later" : undefined;
   }
-  talk.said.push({ by: "claude", text: result.answer.reply, round, ...made });
+  talk.said.push({ by: "claude", text: result.answer.reply, round, merged: isMerged || undefined, ...made });
   talk.toApply = result.answer.toApply;
   talk.proposed = result.answer.proposed;
   talk.issues = result.answer.issues;
@@ -2315,6 +2325,16 @@ async function endedMeanwhile({ term, record }, outside) {
   else data.stages.fix.result ??= { answer: data.review.previous, checked: { checks: [] } };
   if (sum) data.stages.sum = sum;
   else if (fix) delete data.stages.sum;
+  if (existsSync(record.path("sent.patch"))) {
+    await writeFile(record.path("fix.patch"), await readFile(record.path("sent.patch")));
+  }
+  // The comments that the correction was for, and those that no answer went to, are read again after the merge.
+  const { respond } = data;
+  const lost = (respond?.replies ?? []).map(({ comment }) => comment.id);
+  if (lost.length > 0) {
+    respond.handled = respond.handled.filter((id) => !lost.includes(id));
+    respond.replies = [];
+  }
   await record.save();
   term.say("\nThe pull request was merged or closed meanwhile: the correction is not sent.");
   await term.tell(`${data.key}: the pull request was merged or closed before its correction was sent`);
@@ -2357,6 +2377,9 @@ async function repair({ term, record, config }, outside) {
       if (verdict === "sent") continue;
     }
     if (data.review?.approved && isPublished(data)) {
+      // All that the operator asked for until now is out. What comes later can be lost to a merge.
+      data.publish.answered = data.review.asked?.length ?? 0;
+      await record.save();
       const easy = data.respond?.easy;
       if (data.respond?.replies?.length > 0) {
         await writeReplies(record);
@@ -2950,7 +2973,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   const prompt = await followPrompt({ kind: of.kind, branch: of.branch, key, title, writtenBy: model,
     commits: of.commits, conflicts: picked.files, gitSays: picked.said, asked: of.asked, why: of.why,
     fix: { change, effect, approach, functionalTests: fixed.functionalTests, tests: reproduced.tests },
-    ci: of.ci, pullRequest: revert ? undoneOn(data, of.branch) : data.publish.url });
+    ci: of.ci, wanted: of.wanted, pullRequest: revert ? undoneOn(data, of.branch) : data.publish.url });
   const name = `factory-${key.toLowerCase()}-follow`;
   return inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);
@@ -3065,9 +3088,16 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
   if (state === "merged") {
     of.state = "merged";
     if (of.kind === "correction") {
-      after.corrected = { ...after.corrected, [of.branch]: of.commits };
+      // Another correction can have been merged since this one started.
+      const last = of.branch === after.merge.base ? after.merge.commit
+        : after.branches.find(({ name }) => name === of.branch)?.commit;
+      after.corrected = { ...after.corrected, [of.branch]: [...new Set([...of.commits,
+        ...commitsOn(after, { name: of.branch, commit: last })])].filter((one) => one && one !== merged.commit) };
       // What came before the correction still counts from the first merge.
       if (of.branch === after.merge.base) after.merge = { ...merged, at: after.merge.at, correctedAt: merged.at };
+    } else if (of.kind === "backport" && of.again) {
+      after.corrected = { ...after.corrected, [of.branch]: [...after.corrected?.[of.branch] ?? [], of.before]
+        .filter(Boolean) };
     } else if (of.kind === "revert") {
       after.branches.find(({ name }) => name === of.branch).verdict = { state: "reverted" };
       after.notes = [...after.notes ?? [], `The fix was taken out of ${of.branch}: open ${data.key} again, and `
@@ -3099,6 +3129,114 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
   await record.save();
 }
 
+/** What Claude reads there only once the operator agrees: anyone can write on a pull request. */
+const isStrange = ({ outsider, allowed }) => Boolean(outsider) && !allowed;
+
+/** Opens the issue again, as a change of its fix is on its way. It is closed again once that is merged or given up. */
+async function openAgain({ term, record }, outside) {
+  const { key, after } = record.data;
+  const { name, token } = trackerOf(key);
+  // The operator can have opened it, or do it later: it has to be closed again all the same, with what is true then.
+  after.closed = false;
+  delete after.asked;
+  delete record.data.stages.close?.result;
+  try {
+    if ((await outside.readIssue(key))?.resolution) {
+      if (!outside.canCorrect(key)) throw new Error(`${token} is not set where you started it.`);
+      await outside.correctIssue(key, [{ field: "reopen", text: "Open the issue again." }]);
+      after.openedAgain = new Date(outside.now()).toISOString();
+    }
+  } catch ({ message }) {
+    term.say(`${key} is still closed: ${oneLine(message)} Open it again in ${name} yourself.`);
+  }
+  await record.save();
+}
+
+/**
+ * Has Claude answer what the operator asks about the merged fix, and what others wrote about it, then asks what to do
+ * with what it prepared. `change` gets what the operator wants to change in the fix. Resolves to false when they decide
+ * later.
+ */
+async function talkMerged({ term, record, config, change }, outside) {
+  const { data } = record;
+  const { after, key } = data;
+  let failed = false;
+  const end = async () => {
+    delete after.talks;
+    await record.save();
+    return true;
+  };
+  for (;;) {
+    after.released ??= await releasedIn(key, outside).catch(() => undefined);
+    const { words, news = [] } = after;
+    const known = news.filter((one) => !isStrange(one));
+    if (words || (known.length > 0 && !failed)) {
+      delete after.words;
+      after.talks = true;
+      // An answer to one of them is prepared by its id.
+      after.heard = [...(after.heard ?? []).filter(({ id }) => !known.some((one) => one.id === id)), ...known];
+      const answered = await discuss({ term, record, config }, { message: words ?? READ_REMARKS,
+        by: words ? "operator" : "factory", merged: { branch: after.merge.base, pullRequest: data.publish.url,
+          releasedIn: after.released, comments: known } }, outside);
+      failed = !["answered", "cut"].includes(answered);
+      if (!failed) after.news = news.filter(isStrange);
+      await record.save();
+      continue;
+    }
+    // What was prepared before the merge is not about the merged fix.
+    const talk = data.talk?.said.at(-1)?.merged ? data.talk : {};
+    const { toApply = [], proposed = [], posts = [], issues = [] } = talk;
+    const wanted = after.released ? [] : [...toApply, ...proposed];
+    const first = (wanted.length > 0 && "y") || (posts.length > 0 && "p") || (issues.length > 0 && "i")
+      || (news.length > 0 && "l") || (talk.said ? "n" : "d");
+    const title = first === "l" ? "someone wrote about the merged fix. What now?"
+      : first === "d" ? "what do you want to ask about the merged fix?" : "what follows from Claude's answer?";
+    let message;
+    const choice = await term.ask(`${key}: ${title}`, {
+      ...wanted.length > 0 ? { y: proposed.length > 0 ? "do what Claude proposes" : "change what we agreed" } : {},
+      ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
+      ...issues.length > 0 ? { i: CREATE_ISSUE } : {},
+      ...news.length > 0 ? { l: "have Claude look into it" } : {},
+      d: "ask Claude", n: "nothing more to do", q: "decide later" },
+    { view: "after", main: first, why: news.length > 0 ? after.said : undefined, what: {
+      y: `Claude makes the change in a new pull request for ${key}, which you read before it goes out. `
+        + "The issue is open again until it is merged.",
+      p: "You can change its text before it goes out under your name.",
+      l: "Claude reads it with the code of the fix, then tells you whether it is right and what to do.",
+      d: "You ask or suggest something. Nothing changes before you agree.",
+      n: "The factory goes on with what follows the merge. You can still ask Claude something later." },
+    write: { choice: "d", take: (text) => {
+      message = text;
+    } } });
+    if (choice === undefined || choice === "q") return false;
+    if (choice === "d") {
+      after.words = message ?? await term.line("\nWhat do you want to ask or suggest? ", { cancel: true });
+      continue;
+    }
+    if (choice === "l") {
+      for (const one of news) one.allowed = true;
+      failed = false;
+      continue;
+    }
+    if (choice === "n") {
+      delete after.news;
+      if (data.talk) Object.assign(data.talk, { toApply: [], proposed: [], posts: [], issues: [] });
+      delete data.talk?.unanswered;
+      return end();
+    }
+    const on = { term, record, config, back: "back", view: "after" };
+    if (choice === "p" && await editPost(on, outside) === "later") return false;
+    if (choice === "i" && await createProposed(on, outside) === "later") return false;
+    if (choice === "y") {
+      Object.assign(talk, { toApply: [], proposed: [] });
+      change(wanted);
+      await openAgain({ term, record }, outside);
+    }
+    const { talk: { toApply: more, proposed: others, posts: unsent, issues: toCreate } } = data;
+    if ([more, others, unsent, toCreate, after.news].every((list) => !list?.length)) return end();
+  }
+}
+
 /**
  * What is left once the pull request is merged: the issue, and CI on each branch that has the fix. A backport
  * made meanwhile is followed too. Resolves to the exit code.
@@ -3113,19 +3251,51 @@ async function closeOut({ term, record, config }, outside) {
   const followUps = after.followUps ??= [];
   const canFollow = Boolean(config.stages.follow);
   const add = (one) => followUps.push({ number: followUps.length + 1, state: "todo", ...one });
+  /** The issue stays open until the change that the operator asked for is merged. */
+  const isSettled = () => !followUps.some((of) => of.wanted && isUnderWay(of));
+  const whereItIs = () => after.branches.map(({ name }) => name).join(" ");
+  const isToClose = () => Boolean(whereItIs()) && after.asked !== whereItIs() && isSettled();
   /** One that changes the branch is under way: what CI says of it meanwhile is known. */
   const isBusy = ({ name }) => followUps.some((of) => of.branch === name && of.kind !== "backport" && isUnderWay(of));
-  /** A backport waits until the fix is known to do well where it is. */
+  /** A backport waits until the fix is known to do well where it is, and has all that the operator wants in it. */
   const mayStart = ({ kind }) => kind !== "backport"
-    || ["green", "others", "none"].includes(after.branches[0]?.verdict?.state);
+    || (isSettled() && ["green", "others", "none"].includes(after.branches[0]?.verdict?.state));
+  /** One that comes again waits for the one before on its branch. */
+  const isNext = (of) => !of.again || !followUps.some((other) => other !== of && other.kind === "backport"
+    && other.branch === of.branch && other.number < of.number && isUnderWay(other));
   const isLost = ({ kind }) => kind === "backport" && Boolean(after.branches[0]?.verdict?.left
     || after.branches[0]?.verdict?.state === "reverted");
+  const change = (wanted) => {
+    const { base, commit } = after.merge;
+    add({ kind: "correction", wanted, branch: base, commits: commitsOn(after, { name: base, commit }) });
+  };
+  /** A branch that has the fix without the change that was just merged needs it too. */
+  const bringTo = (of) => {
+    const names = [...after.branches, ...followUps.filter(({ kind, state }) => kind === "backport"
+      && !["todo", "dropped", "closed"].includes(state)).map(({ branch }) => ({ name: branch }))]
+      .map(({ name }) => name).filter((name) => name !== of.branch);
+    for (const branch of new Set(names)) {
+      add({ kind: "backport", again: true, branch, commits: [after.merge.commit],
+        why: `This branch has the fix, and not ${nameOf(of)}.` });
+    }
+  };
   const keepLessons = async () => {
     after.lessons = lessonsOf(data);
     await writeFile(record.path("lessons.md"), lessonsPage(data.key, after.lessons));
     await record.save();
   };
   delete data.respond?.stopped;
+  // What the operator asked just before the merge, and that no correction can bring any more. An older version of the
+  // factory did not say from where.
+  const asked = askedBefore(data.review);
+  const { sent } = data.review ?? {};
+  const unsaid = data.respond?.correcting && sent?.more && !sent.items ? 1 : 0;
+  const from = data.publish.answered ?? (isUnsent(data) ? 0 : asked.length - unsaid);
+  const words = asked.slice(from).filter(Boolean).join("\n\n");
+  if (words) after.words = words;
+  data.publish.answered = asked.length;
+  delete data.respond?.correcting;
+  let listenedAt;
   let shown;
   const show = (text, topic = text) => {
     if (topic !== shown) term.step(text);
@@ -3133,9 +3303,22 @@ async function closeOut({ term, record, config }, outside) {
   };
   await keepLessons();
   for (;;) {
+    if (!(outside.now() - listenedAt < QUIET_MS)) {
+      listenedAt = outside.now();
+      // What cannot be read now is read the next time.
+      const found = await lookForRemarks(data, config.forum.read, outside).catch(() => undefined);
+      if (found) {
+        keepRemarks(after, found);
+        await record.save();
+      }
+    }
+    if (after.words || after.talks) {
+      if (!await talkMerged({ term, record, config, change }, outside)) return 3;
+      shown = undefined;
+    }
     // What stops the Close stage stops the run: trying it again costs a session.
-    const where = after.branches.map(({ name }) => name).join(" ");
-    if (after.asked !== where && where) {
+    const where = whereItIs();
+    if (isToClose()) {
       if (!await closeIssue({ term, record, config }, outside)) return 3;
       await closeOthers({ term, record }, outside);
       after.asked = where;
@@ -3149,7 +3332,7 @@ async function closeOut({ term, record, config }, outside) {
         const known = after.branches.find(({ name, commit }) => name === branch.name && commit === branch.commit);
         return { ...known, ...branch };
       });
-      const isNew = after.asked !== after.branches.map(({ name }) => name).join(" ");
+      const isNew = isSettled() && after.asked !== whereItIs();
       // The facts are others than those of an earlier answer, which must not be there at the next start.
       if (isNew) delete data.stages.close?.result;
       await record.save();
@@ -3159,7 +3342,10 @@ async function closeOut({ term, record, config }, outside) {
       }
       // The commit to look for on its branch is another one now.
       if (followUps.some(({ state, read }) => state === "merged" && !read)) {
-        for (const of of followUps.filter(({ state }) => state === "merged")) of.read = true;
+        for (const of of followUps.filter(({ state, read }) => state === "merged" && !read)) {
+          of.read = true;
+          if (of.wanted) bringTo(of);
+        }
         continue;
       }
       for (const branch of after.branches.filter((one) => !final(one) && !isBusy(one))) {
@@ -3216,7 +3402,7 @@ async function closeOut({ term, record, config }, outside) {
         }
         // Once for each branch: when its correction did not make it green, the operator decides.
         const alone = cause.by === "fix" && canFollow
-          && !followUps.some((of) => of.kind === "correction" && of.branch === branch.name);
+          && !followUps.some((of) => of.kind === "correction" && !of.wanted && of.branch === branch.name);
         if (alone) {
           await term.tell(`${data.key}: ${branch.name} is red because of the fix. The factory prepares a correction, `
             + "which you read before it goes out");
@@ -3237,14 +3423,22 @@ async function closeOut({ term, record, config }, outside) {
         shown = undefined;
       }
       for (const of of followUps.filter((one) => one.state === "todo" && isLost(one))) of.state = "dropped";
-      if (after.branches.every(final) && !followUps.some(isUnderWay)) break;
+      if (after.branches.every(final) && !followUps.some(isUnderWay)) {
+        // A change that was given up leaves the issue open.
+        if (isToClose()) continue;
+        break;
+      }
     } catch (error) {
       show(`After the merge: it could not be read, trying again… (${oneLine(error.message)})`, "unread");
     }
     // What stops one stops the run, as for any stage.
-    const next = followUps.find((of) => ["todo", "ready", "sending"].includes(of.state) && mayStart(of));
+    const next = followUps.find((of) => ["todo", "ready", "sending"].includes(of.state) && mayStart(of) && isNext(of));
     if (next) {
-      if (next.kind === "backport" && next.state === "todo") next.commits = commitsOn(after, after.branches[0]);
+      if (next.kind === "backport" && next.state === "todo" && !next.again) {
+        next.commits = commitsOn(after, after.branches[0]);
+      }
+      // The commit of the first one, for a revert of both.
+      if (next.again) next.before ??= after.branches.find(({ name }) => name === next.branch)?.commit;
       if (!await followUp({ term, record, config, repository, of: next }, outside)) return 3;
       shown = undefined;
       continue;
@@ -3256,7 +3450,11 @@ async function closeOut({ term, record, config }, outside) {
         ? [`the next build of ${waiting.join(" and ")} on ci.xwiki.org`] : [],
       ...sent.map((of) => `the pull request of ${nameOf(of)}`)].join(" and ")}…`);
     }
-    if (await term.pause(QUIET_MS, { r: "check now", q: "stop watching" }) === "q") {
+    const choice = await term.pause(QUIET_MS,
+      { r: "check now", t: "ask Claude about the merged fix", q: "stop watching" });
+    if (choice === "t") after.talks = true;
+    if (choice === "r") listenedAt = undefined;
+    if (choice === "q") {
       data.respond = { ...data.respond, stopped: true };
       await record.save();
       return 3;
