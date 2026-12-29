@@ -11,6 +11,7 @@ import { forumSays, holdSays, isHeld, isHeldQuietly } from "./forum-wait.mjs";
 import { picturesIn } from "./forum.mjs";
 import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
+import { comparePatches } from "./patches.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime, finished } from "./record.mjs";
 import { isFeature } from "./feature.mjs";
@@ -92,6 +93,13 @@ export function steps(data, doing, asked) {
 
 /** Whether a run ended and its operator did not look at it since. One of an older version does not say when it did. */
 const isUnseen = (data) => finished(data) && Boolean(data.endedAt) && data.seen !== true;
+
+/** What was corrected in answer to the pull request, `titles`, and how, while it still has the code from before. */
+function correctsOf({ publish, review, respond }) {
+  if (!publish?.sent || !respond?.done || respond.items || publish.sent === review?.approved?.fix) return undefined;
+  return { titles: respond.last.filter(({ decision }) => decision === "fix").map(({ title }) => title),
+    done: respond.done };
+}
 
 /** Whether the last word of the discussion is an answer to the operator about the fix as it is now. */
 function isHeard({ talk, review }) {
@@ -235,7 +243,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       after: after && { ...after, branches: after.branches.map((branch) =>
         ({ ...branch, text: describeBranch(branch) })),
       followUps: after.followUps?.map((of) => ({ ...of, name: nameOf(of) })) },
-      items: respond?.items ?? respond?.last, offer, now: Date.now(),
+      items: respond?.items ?? respond?.last, corrects: correctsOf(data()), offer, now: Date.now(),
     };
   };
   const add = ({ kind, text, detail, progress }) => {
@@ -357,6 +365,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     /** What a session showed in a discussion. */
     made: (asked) => record && madeFile(record, asked),
     file: (name) => record && readFile(record.path(name)).catch(() => ""),
+    /** What the fix changes since what the pull request has, as a patch; empty when it cannot be known. */
+    since: async () => {
+      if (!record) return "";
+      const read = (name) => readFile(record.path(name));
+      return Promise.all(["sent.patch", "fix.patch"].map(read))
+        .then(([sent, fix]) => comparePatches(record.path("checkout"), "HEAD", sent, fix)).catch(() => "");
+    },
     /** The run goes on after end(). */
     begin() {
       // What was offered while it was stopped.
@@ -591,6 +606,7 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
       return reply("application/json", JSON.stringify(await past(key, runs.get(key).over())));
     }
     if (PATCHES.test(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
+    if (name === "since.patch" && runs.has(key)) return reply("text/plain", await runs.get(key).since());
     if (PICTURE.test(name) && runs.has(key)) {
       const content = await runs.get(key).picture(name);
       return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
