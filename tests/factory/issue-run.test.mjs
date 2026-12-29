@@ -176,6 +176,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       }
       return "https://forum.xwiki.org/t/a/7";
     },
+    judgeAnswers: async () => ({ clear: false, said: "Ann objects." }),
     readTopic: async () => {
       const next = topics.length > 1 ? topics.shift() : topics[0];
       if (!next) throw new Error("The forum did not answer.");
@@ -691,7 +692,7 @@ test("a fix is not merged while the forum can object, and its operator reads who
   assert.equal(seen.merged.length, 1);
   // It was green all along.
   assert.ok(seen.waits.length >= 2);
-  assert.deepEqual(seen.questions, ["BLOG-272: 1 new answer on the forum. Can the fix be merged?"]);
+  assert.deepEqual(seen.questions, ["BLOG-272: an answer on the forum needs you. Can the fix be merged?"]);
   assert.deepEqual(saved().forum.answers.map(({ by }) => by), ["ann"]);
   assert.equal(saved().forum.holds, undefined);
 });
@@ -713,9 +714,51 @@ test("the forum is read again right before the merge, and a forum that is down h
     return { posts: last.map((author, i) => ({ number: i + 1, author })) };
   };
   assert.equal(await go(), 0);
-  assert.deepEqual(seen.questions, ["BLOG-272: 1 new answer on the forum. Can the fix be merged?"]);
+  assert.deepEqual(seen.questions, ["BLOG-272: an answer on the forum needs you. Can the fix be merged?"]);
   assert.ok(seen.said.some((text) => /the forum does not answer, so it is not merged yet/.test(text)));
   assert.equal(seen.merged.length, 1);
+});
+
+test("an answer that changes nothing is not the operator's to read, and the fix is merged on its day", async () => {
+  const { seen, outside, go } = once({ reviews: ["d", "Tell them", "w", "m"],
+    talks: [{ reply: "Ready", toApply: [], posts: [{ on: "forum:12", text: "Today?", until: "1970-01-01" }] }],
+    topics: [["ann", "bob", "op", "ann"]], pulls: [...Array(3).fill({ checks: [BUILT] }), { state: "merged" }] });
+  outside.readConfig = ((config) => async () => ({ ...await config(), forum: { everyMinutes: 10_000, days: 7 } }))(
+    outside.readConfig);
+  const read = [];
+  outside.judgeAnswers = async ({ posts }) => {
+    read.push(posts.filter((one) => one.judge).map(({ by }) => by));
+    return { clear: true, said: "Ann agrees." };
+  };
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.questions, seen.merged.length], [[], 1]);
+  // Each answer is read once.
+  assert.deepEqual(read, [["ann"]]);
+  assert.match(holdSays(saved().forum, Date.now()).text, /1 answer since, and nothing to do about it\. Ann agrees\./);
+});
+
+test("what Claude judges is all that is not settled, again after each answer or a failure", async () => {
+  const forum = holdFor({ id: 12, url: "u", number: 1, until: "2027-01-05" }, 0);
+  const given = [];
+  const answers = [new Error("limit"), { clear: false, said: "Ann objects." },
+    { clear: true, said: "She takes it back." }];
+  const look = (...authors) => lookAtHold({ forum, key: "BLOG-1", title: "A bug" }, { read: "limits" }, {
+    readTopic: async () => ({ posts: authors.map((author, i) => ({ number: i + 1, author, text: "Hi" })) }),
+    judgeAnswers: async (topic, limits) => {
+      given.push([topic.posts.filter(({ judge }) => judge).length,
+        topic.posts.filter(({ operator }) => operator).length, limits]);
+      const answer = answers.shift();
+      if (answer instanceof Error) throw answer;
+      return answer;
+    } });
+  await look("op", "ann");
+  assert.match(holdSays(forum, 0).text, /could not read what is new there: limit/);
+  await look("op", "ann");
+  await look("op", "ann");
+  assert.deepEqual([objections(forum).length, holdSays(forum, 0).text], [1, "Ann objects."]);
+  await look("op", "ann", "op", "ann");
+  assert.deepEqual([objections(forum).length, isHeld(forum, Date.parse("2027-01-06"))], [0, false]);
+  assert.deepEqual(given, [[1, 1, "limits"], [1, 1, "limits"], [2, 2, "limits"]]);
 });
 
 test("the operator can wait for more answers, and nothing is merged meanwhile", async () => {
@@ -727,8 +770,8 @@ test("the operator can wait for more answers, and nothing is merged meanwhile", 
   assert.deepEqual([isHeld(forum, at), isHeld(forum, over)], [true, false]);
   assert.match(holdSays(forum, at).title, /^Not to merge before /);
   assert.match(holdSays(forum, over).text, /Nobody has answered since\. The fix can be merged/);
-  assert.equal(await lookAtHold({ forum }, posts("ann", "bob", "op", "op")), false);
-  assert.equal(await lookAtHold({ forum }, posts("ann", "bob", "op", "op", "ann")), true);
+  assert.equal(await lookAtHold({ forum }, {}, posts("ann", "bob", "op", "op")), false);
+  assert.equal(await lookAtHold({ forum }, {}, posts("ann", "bob", "op", "op", "ann")), true);
   // An answer holds it even after that day, until it is read.
   assert.deepEqual([isHeld(forum, over), objections(forum).length, holdSays(forum, over).waits], [true, 1, undefined]);
   // Waiting for more does not make it shorter than what the forum was told.
@@ -738,11 +781,12 @@ test("the operator can wait for more answers, and nothing is merged meanwhile", 
   const planned = structuredClone(forum);
   goOnAsPlanned(planned);
   assert.deepEqual([isHeld(planned, at), isHeld(planned, over)], [true, false]);
-  assert.match(holdSays(planned, at).text, /You read 1 answer\./);
+  assert.match(holdSays(planned, at).text, /1 answer since, and nothing to do about it\./);
   waitLonger(forum, 7, over);
   assert.deepEqual([isHeld(forum, over + 1), objections(forum).length], [true, 0]);
   // A forum that does not answer changes nothing.
-  assert.equal(await lookAtHold({ forum }, { readTopic: async () => Promise.reject(new Error("down")) }), undefined);
+  const down = { readTopic: async () => Promise.reject(new Error("down")) };
+  assert.equal(await lookAtHold({ forum }, {}, down), undefined);
   assert.equal(forum.answers.length, 1);
 });
 

@@ -200,7 +200,8 @@ test("a message that may be out holds the merge too, but not one that the forum 
   };
   // Whose message is the last one is not known, so nobody's answer is taken for the operator's own.
   const forum = await held(new Error("socket hang up"));
-  await lookAtHold({ forum }, { readTopic: async () => ({ posts: ["op", "bob", "ann", "op", "ann"].map((author, i) =>
+  const authors = ["op", "bob", "ann", "op", "ann"];
+  await lookAtHold({ forum }, {}, { readTopic: async () => ({ posts: authors.map((author, i) =>
     ({ number: i + 1, author })) }) });
   assert.deepEqual(objections(forum).map(({ by }) => by), ["op", "ann"]);
   assert.deepEqual([(await held(new Error("socket hang up"))).read, await held(Object.assign(new Error("Too short"),
