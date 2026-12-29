@@ -756,7 +756,9 @@ async function fix({ term, record, config }, outside) {
     const forChosen = changes.filter(({ path }) => proofTests.some((test) => isFileOf(path, test))
       || (proofTests.some(inBrowser) && isFunctional(path)));
     // What fails can be in a file that an older test reads.
-    if (chosen && forChosen.length === 0) forChosen.push(...changes.filter((one) => testFiles([one]).length > 0));
+    if (chosen && forChosen.length === 0) {
+      forChosen.push(...changes.filter(({ path }) => testFiles(changes).includes(path)));
+    }
     let files = chosen ? forChosen : proofIn(changes);
     let tests = await outside.limitPatch(folder, base, patch, files.map(({ path }) => path));
     term.step(onlyTests(data) ? "Fix: checking that the new test still catches the mistake…"
@@ -767,7 +769,7 @@ async function fix({ term, record, config }, outside) {
       changes: sentFiles, logName, unfixed: true, tests: proofTests, guards, beside, others }, outside);
     let red = await prove(tests, files, `fix-red-${round}.log`);
     // Its class can now need another file of the tests, which cannot always be there without the fix.
-    const all = changes.filter((one) => files.includes(one) || testFiles([one]).length > 0);
+    const all = changes.filter((one) => files.includes(one) || testFiles(changes).includes(one.path));
     if (red.problem && (chosen || !red.passed) && all.length > files.length) {
       const allTests = await outside.limitPatch(folder, base, patch, all.map(({ path }) => path));
       const again = await prove(allTests, all, `fix-red-${round}-all.log`);
