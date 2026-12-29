@@ -362,7 +362,7 @@ test("the board has what others may see, and nothing else", () => {
   assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
     operatorMs: 0, answers: 0, proposed: false,
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", needed: false, since: 5,
-    halted: undefined, goOn: undefined,
+    halted: undefined, goOn: undefined, held: undefined,
     reason: undefined, closed: undefined,
     unseen: false, endedAt: undefined });
   // The rounds of its pictures, in the runs of before under the name of what tells that the operator saw its end.

@@ -110,6 +110,7 @@ ul.ended p { margin: 0; }
 .card .status { font-weight: 600; }
 .card.waiting { border: 2px solid var(--main); }
 .card.waiting .status { color: var(--main); }
+.card .held { color: var(--ink); font-weight: 600; }
 .card.halted { border: 2px solid var(--warn); }
 .card:is(.stopped, .halted) .status { color: var(--warn); }
 .alert { color: var(--warn); }

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   changesToSolve, closeOthers, editPost, keepPrepared, problemWithPrepared, readPlace, sendPrepared, takeOthers,
 } from "../../factory/lib/prepared.mjs";
+import { lookAtHold, objections } from "../../factory/lib/forum-wait.mjs";
 import { openRecord } from "../../factory/lib/record.mjs";
 
 const TOPIC = { on: "forum:12", text: "Hello", title: "Spacing", url: "https://forum.xwiki.org/t/12", posts: 3 };
@@ -175,4 +176,68 @@ test("the other issues are closed after the one of the run, or told as left to d
   await closeOthers(failed.run, failed.world);
   assert.match(failed.record.data.after.notes[0], /Close BLOG-2 .*could not \(JIRA answered 500\)/);
   assert.equal(failed.record.data.also[0].closed, undefined);
+});
+
+test("a message on the forum that gives people a day to object holds the merge until then", async (t) => {
+  const { run, world, saved } = await prepared(t, { posts: [{ ...TOPIC, until: "2027-01-05" }] },
+    { now: () => Date.parse("2026-12-29T10:00:00Z") });
+  assert.equal(await sendPrepared(run, world), true);
+  const { forum } = saved();
+  assert.deepEqual([forum.id, forum.read, forum.holds, forum.waits.until],
+    ["12", 4, true, new Date("2027-01-05T00:00:00").toISOString()]);
+  // Without a day, nothing waits.
+  const other = await prepared(t, { posts: [{ ...TOPIC, until: "" }] }, { now: () => 0 });
+  await sendPrepared(other.run, other.world);
+  assert.equal(other.saved().forum, undefined);
+});
+
+test("a message that may be out holds the merge too, but not one that the forum refused", async (t) => {
+  const held = async (error) => {
+    const { run, world, saved } = await prepared(t, { posts: [{ ...TOPIC, until: "2027-01-05" }] }, { now: () => 0,
+      sendPost: async () => Promise.reject(error) });
+    await sendPrepared(run, world);
+    return saved().forum;
+  };
+  // Whose message is the last one is not known, so nobody's answer is taken for the operator's own.
+  const forum = await held(new Error("socket hang up"));
+  await lookAtHold({ forum }, { readTopic: async () => ({ posts: ["op", "bob", "ann", "op", "ann"].map((author, i) =>
+    ({ number: i + 1, author })) }) });
+  assert.deepEqual(objections(forum).map(({ by }) => by), ["op", "ann"]);
+  assert.deepEqual([(await held(new Error("socket hang up"))).read, await held(Object.assign(new Error("Too short"),
+    { refused: true }))], [3, undefined]);
+});
+
+test("a message with a day in another topic than the one the fix waits for is not posted", async (t) => {
+  const { seen, run, world, record } = await prepared(t, { posts: [{ ...TOPIC, on: "forum:13", until: "2027-01-05" }] },
+    { data: { forum: { id: "12", holds: true, url: "u" } } });
+  assert.equal(await sendPrepared(run, world), false);
+  assert.deepEqual([seen.posted.length, record.data.forum.id], [0, "12"]);
+  assert.match(seen.said[0], /waits for another topic/);
+});
+
+test("the operator can change the day with the text", async (t) => {
+  const { seen, run, world, saved } = await prepared(t, { posts: [{ ...TOPIC, until: "2027-01-05" }] },
+    { now: () => 0, answers: [{ text: "On the 12th", until: "2027-01-12" }] });
+  await editPost(run, world);
+  assert.equal(seen.posted[0].text, "On the 12th");
+  assert.equal(saved().forum.waits.until, new Date("2027-01-12T00:00:00").toISOString());
+});
+
+test("only a message on the forum can give a day, and a real one", async () => {
+  const outside = { readPlace: async () => ({}) };
+  const problem = (on, until) =>
+    problemWithPrepared({ posts: [{ on, text: "Hi", until }] }, { key: "BLOG-1" }, outside);
+  assert.equal(await problem("forum:12", "2027-01-05"), undefined);
+  assert.equal(await problem("jira:BLOG-2", ""), undefined);
+  for (const [on, until] of [["jira:BLOG-2", "2027-01-05"], ["forum:12", "2027-19-05"]]) {
+    assert.match(await problem(on, until), /`until` must be a day/);
+  }
+  // Another topic would no longer be read.
+  const posts = [{ on: "forum:12", text: "Hi", until: "2027-01-20" },
+    { on: "forum:13", text: "Hi", until: "2027-01-10" }];
+  const asked = (some, more) => problemWithPrepared({ posts: some }, { key: "BLOG-1", ...more }, outside);
+  const forum = { id: "12", holds: true };
+  assert.match(await asked(posts), /one topic only/);
+  assert.match(await asked(posts.slice(1), { forum }), /waits for another topic/);
+  assert.equal(await asked(posts.slice(0, 1), { forum }), undefined);
 });

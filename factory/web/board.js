@@ -87,7 +87,7 @@ export function drawBoard(root, runs, el, { see, answer }) {
     return button;
   };
   const card = (run, named) => {
-    const { key, title, status, text, costUsd, column, proposed, glance, halted } = run;
+    const { key, title, status, text, costUsd, column, proposed, glance, halted, held } = run;
     // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
@@ -97,6 +97,7 @@ export function drawBoard(root, runs, el, { see, answer }) {
       toIssue(el("a", "", "key"), key), page,
       el("small", [where, named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
         "status"),
+      named && held && el("small", held, "held"),
       named && glance && el("small", effort(glance)),
       named && glance ? el("p", glance.effect, "effect")
         : status !== "queued" && el("small", named && halted || capital(text)),

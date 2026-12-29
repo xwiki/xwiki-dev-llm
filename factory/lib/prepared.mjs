@@ -2,6 +2,7 @@
 // for the forum or an issue, and other issues that the same fix solves.
 import { readFile, writeFile } from "node:fs/promises";
 import { partsOf, postText } from "./entry.mjs";
+import { holdFor } from "./forum-wait.mjs";
 import { hasOther, picturesIn, readTopic } from "./forum.mjs";
 import { earlierFiles } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
@@ -11,7 +12,8 @@ import { issueUrl, trackerOf, trackers } from "./trackers.mjs";
 
 export const POSTS = list(object({
   on: { type: "string", pattern: "^(forum:[0-9]+|(jira|op):[A-Z][A-Z0-9]*-[0-9]+)$" },
-  text: { type: "string", maxLength: 6000 } }), 3);
+  text: { type: "string", maxLength: 6000 },
+  until: { type: "string", pattern: "^(20[0-9]{2}-[01][0-9]-[0-3][0-9])?$" } }), 3);
 export const ALSO_FIXES = list({ type: "string", pattern: "^[A-Z][A-Z0-9]*-[0-9]+$" }, 5);
 
 /**
@@ -36,9 +38,22 @@ export const sendPost = ({ on, text, pictures, url }) => postText({ id: on, url 
 const isOpen = (issue) => issue && !issue.restricted && !issue.resolution
   && !/^(closed|resolved)$/i.test(issue.status ?? "");
 
+/** What is wrong with the day `until` of a message on `on`; undefined when nothing is. */
+const problemWithDay = ({ on, until }, forum) => !until ? undefined
+  : !on.startsWith("forum:") || !/^\d{4}-\d\d-\d\d$/.test(until) || Number.isNaN(Date.parse(until))
+    ? "must be a day that a message on the forum gives, such as 2027-01-05, or empty"
+    // The answers are followed in one topic.
+    : forum?.holds && on !== `forum:${forum.id}` ? `must be empty, as the fix waits for another topic: ${forum.url}`
+      : undefined;
+
 /** What is wrong with what a discussion about the issue `key` prepares; undefined when it can go out. */
-export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key, also = [] }, outside) {
-  for (const { on, text } of posts) {
+export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key, also = [], forum }, outside) {
+  if (new Set(posts.filter(({ until }) => until).map(({ on }) => on)).size > 1) {
+    return "In `posts`, `until` can be given in one topic only.";
+  }
+  for (const { on, text, until } of posts) {
+    const wrong = problemWithDay({ on, until }, forum);
+    if (wrong) return `In \`posts\`, \`until\` ${wrong}.`;
     if (!text.trim()) return "A text in `posts` is empty.";
     if (hasOther(text)) return "In `posts`, write a picture as `![what it shows](<name.png>)`.";
     if (!on.startsWith("forum:") && picturesIn(text).length > 0) {
@@ -79,6 +94,13 @@ async function sendOne({ term, record }, post, outside) {
     term.say(`Not posted: the discussion has no such picture: ${lacking.join(", ")}.`);
     return false;
   }
+  const { topic } = partsOf(post.on);
+  const { forum } = record.data;
+  const wrong = problemWithDay(post, forum);
+  if (wrong) {
+    term.say(`Not posted on "${oneLine(post.title)}". Its day ${wrong}.`);
+    return false;
+  }
   term.step(`Discussion: posting on "${oneLine(post.title)}"…`);
   try {
     const { posts } = await outside.readPlace(post.on);
@@ -90,6 +112,8 @@ async function sendOne({ term, record }, post, outside) {
     }
     // Kept before: the factory can stop before it gets the answer.
     post.tried = true;
+    const holds = topic && post.until && { id: topic, url: post.url, number: posts ?? 0, until: post.until };
+    if (holds) record.data.forum = holdFor({ ...holds, unsure: true }, outside.now());
     await record.save();
     const url = await outside.sendPost({ ...post,
       pictures: Object.fromEntries(names.map((name) => [name, files[name]])) });
@@ -97,11 +121,16 @@ async function sendOne({ term, record }, post, outside) {
     // The operator's own message is not one that they have to read before the next one.
     for (const one of talk.posts) if (one.on === post.on && one.posts !== undefined) one.posts += 1;
     talk.sent = [...talk.sent ?? [], { on: post.on, title: post.title, url }];
+    const number = Number(/\/(\d+)$/.exec(url ?? "")?.[1]);
+    if (holds && number) record.data.forum = holdFor({ ...holds, url, number }, outside.now());
     await record.save();
     return true;
   } catch (error) {
     // Without an answer to the post itself, it may be there all the same.
-    if (error.refused || !post.tried) delete post.tried;
+    if (error.refused || !post.tried) {
+      delete post.tried;
+      record.data.forum = forum;
+    }
     await record.save();
     term.say(`The message was not posted. ${oneLine(error.message)}${post.tried
       ? ` It may be there all the same: look at ${post.url} before you try again.` : ""}`);
@@ -110,20 +139,26 @@ async function sendOne({ term, record }, post, outside) {
 }
 
 const TEXT = { id: "text", label: "Text, in Markdown", file: "message.md", rows: 16 };
+const DAY = { id: "until", label: "Not to merge before, as the text says: a day such as 2027-01-05, or nothing",
+  file: "message-day.txt" };
 
 /** Has the operator read and edit the first message, then posts it. Resolves to "later" when they decide later. */
 export async function editPost({ term, record }, outside) {
   const { talk, key } = record.data;
   const [post] = talk.posts;
-  const syntax = post.on.startsWith("forum:") ? "Markdown" : trackerOf(partsOf(post.on).key).syntax;
+  const onForum = post.on.startsWith("forum:");
+  const syntax = onForum ? "Markdown" : trackerOf(partsOf(post.on).key).syntax;
   await writeFile(record.path(TEXT.file), `${post.text.trim()}\n`);
+  if (onForum) await writeFile(record.path(DAY.file), `${post.until ?? ""}\n`);
   const { choice } = await askTexts({ term, record, title: "post this message?", go: "post it", view: "decision",
-    back: "back to the review", drop: "do not post it", fields: [{ ...TEXT, label: `Text, in ${syntax}` }],
+    back: "back to the review", drop: "do not post it", fields: [{ ...TEXT, label: `Text, in ${syntax}` },
+      ...onForum ? [DAY] : []],
     what: `It goes on "${oneLine(post.title)}" (${post.url}), under your name, with a last line that says it was `
       + `written with Claude.${post.tried
         ? " It may be there already, as the last try had no answer: look first." : ""}`,
     files: ({ text }) => picturesIn(text),
-    check: ({ text }) => !text.trim() && "The message is empty."
+    check: ({ text, until = "" }) => !text.trim() && "The message is empty."
+      || problemWithDay({ on: post.on, until: until.trim() }, record.data.forum)?.replace(/^/, "The day ")
       || hasOther(text) && "A picture must be written as `![what it shows](<name.png>)`." || undefined });
   if (choice === "drop") {
     talk.posts = talk.posts.filter((one) => one !== post);
@@ -131,7 +166,8 @@ export async function editPost({ term, record }, outside) {
     return undefined;
   }
   const text = (await readFile(record.path(TEXT.file), "utf8")).trim();
-  if (text !== post.text.trim()) Object.assign(post, { text, edited: true });
+  const until = onForum ? (await readFile(record.path(DAY.file), "utf8")).trim() : "";
+  if (text !== post.text.trim() || until !== (post.until ?? "")) Object.assign(post, { text, until, edited: true });
   await record.save();
   if (choice !== "go") return choice === "later" ? choice : undefined;
   if (await sendOne({ term, record }, post, outside)) term.say(`Your message is posted for ${key}.`);

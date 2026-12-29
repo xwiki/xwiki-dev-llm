@@ -34,13 +34,19 @@ export async function openRecord(key, root = factoryRoot()) {
   const data = text === undefined
     ? { key, started: new Date().toISOString(), costUsd: 0, activeMs: 0, allowed: [], refused: [], stages: {} }
     : JSON.parse(text);
+  let last = Promise.resolve();
   return {
     folder,
     data,
     path: (...names) => join(folder, ...names),
-    async save() {
-      await writeFile(`${file}.new`, `${JSON.stringify(data, null, 2)}\n`);
-      await rename(`${file}.new`, file);
+    /** One at a time: what looks at the forum from time to time saves too, whatever the run does. */
+    save() {
+      const next = last.catch(() => {}).then(async () => {
+        await writeFile(`${file}.new`, `${JSON.stringify(data, null, 2)}\n`);
+        await rename(`${file}.new`, file);
+      });
+      last = next;
+      return next;
     },
   };
 }

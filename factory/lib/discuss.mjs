@@ -77,8 +77,8 @@ export async function discussPrompt({ message, comments, edits, since, known, sa
       taken.map(({ key, title }) => `${key} "${title}"`).join(", ")}.`);
   }
   if (changed.length > 0) {
-    parts.push(`The operator edited these messages. Keep their text in \`posts\`:\n\n${
-      JSON.stringify(changed.map(({ on, text }) => ({ on, text })), null, 2)}`);
+    parts.push(`The operator edited these messages. Keep their text and day in \`posts\`:\n\n${
+      JSON.stringify(changed.map(({ on, text, until }) => ({ on, text, until })), null, 2)}`);
   }
   if (comments) parts.push(`The operator's comments on lines of the fix, separated by =====:\n\n${comments}`);
   if (edits) parts.push(`What the operator tried in the code, which is not in your files:\n\n${edits}`);

@@ -57,3 +57,12 @@ test("the lock is held by one at a time, even when many ask at the same moment",
   assert.equal(most, 1);
   assert.deepEqual(readdirSync(root).filter((name) => name.startsWith("lock")), []);
 });
+
+test("two parts of the factory can save a run at the same time", async () => {
+  const record = await openRecord("BLOG-9", root);
+  await Promise.all(Array.from({ length: 20 }, (_, i) => {
+    record.data.count = i;
+    return record.save();
+  }));
+  assert.equal((await openRecord("BLOG-9", root)).data.count, 19);
+});
