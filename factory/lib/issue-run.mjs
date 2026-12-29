@@ -2932,6 +2932,7 @@ async function closeOut({ term, record, config }, outside) {
         await record.save();
         if (branch.verdict.state !== "red") continue;
         const { build, url } = branch.verdict;
+        delete branch.other;
         // One question that was left for later is not a reason to look for the cause again.
         if (branch.cause?.build !== build || branch.cause.failed) {
           show(`After the merge: finding what makes ${branch.name} red on ci.xwiki.org…`);

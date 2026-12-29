@@ -3625,6 +3625,12 @@ test("a red build that is not from the fix asks nothing: the next one is waited 
   assert.equal(await since.go(), 0);
   assert.deepEqual([since.seen.questions.slice(1), saved().after.followUps ?? []], [[], []]);
   rmSync(join(root, "runs"), { recursive: true });
+  // What was said of a build does not stay once a later one is red for another reason.
+  const again = accepted({ builds: { master: [{ ...RED_MASTER, ours: [], missing: ["a.B#delete"] },
+    { ...RED_MASTER, build: 9 }] }, causes: [{ by: "other", why: "It flickers." }], says: ["w"] });
+  assert.equal(await again.go(), 0);
+  assert.deepEqual([again.seen.causes.length, saved().after.branches[0].other], [2, undefined]);
+  rmSync(join(root, "runs"), { recursive: true });
   // The tests of the fix passed there: no other build is waited for.
   const passed = accepted({ builds: { master: [{ ...RED_MASTER, ours: [], missing: [] }] },
     causes: [{ by: "other", why: "It flickers." }] });
