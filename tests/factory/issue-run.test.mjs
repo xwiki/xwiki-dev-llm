@@ -742,7 +742,8 @@ test("what Claude judges is all that is not settled, again after each answer or 
   const given = [];
   const answers = [new Error("limit"), { clear: false, said: "Ann objects." },
     { clear: true, said: "She takes it back." }];
-  const look = (...authors) => lookAtHold({ forum, key: "BLOG-1", title: "A bug" }, { read: "limits" }, {
+  const data = { forum, key: "BLOG-1", title: "A bug" };
+  const look = (...authors) => lookAtHold(data, { read: "limits" }, {
     readTopic: async () => ({ posts: authors.map((author, i) => ({ number: i + 1, author, text: "Hi" })) }),
     judgeAnswers: async (topic, limits) => {
       given.push([topic.posts.filter(({ judge }) => judge).length,
@@ -753,7 +754,8 @@ test("what Claude judges is all that is not settled, again after each answer or 
     } });
   await look("op", "ann");
   assert.match(holdSays(forum, 0).text, /could not read what is new there: limit/);
-  await look("op", "ann");
+  // Two at the same time are one.
+  await Promise.all([look("op", "ann"), look("op", "ann")]);
   await look("op", "ann");
   assert.deepEqual([objections(forum).length, holdSays(forum, 0).text], [1, "Ann objects."]);
   await look("op", "ann", "op", "ann");

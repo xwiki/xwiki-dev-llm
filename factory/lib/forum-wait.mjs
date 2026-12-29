@@ -187,11 +187,20 @@ async function judge({ forum, ...data }, posts, me, { read }, outside) {
   }
 }
 
+/** The look under way at the topic of each run. */
+const looks = new WeakMap();
+
 /**
  * Keeps in `data.forum` who answered since the operator wrote there, and what Claude thinks of it. Resolves to whether
- * something changed, undefined when the forum does not say.
+ * something changed, undefined when the forum does not say. A look that is under way is waited for: Claude does not
+ * read the same answers twice.
  */
-export async function lookAtHold(data, limits, outside) {
+export function lookAtHold(data, limits, outside) {
+  if (!looks.has(data)) looks.set(data, look(data, limits, outside).finally(() => looks.delete(data)));
+  return looks.get(data);
+}
+
+async function look(data, limits, outside) {
   const { forum } = data;
   if (!forum?.holds) return false;
   const topic = await outside.readTopic(forum.id).catch(() => undefined);
@@ -205,16 +214,14 @@ export async function lookAtHold(data, limits, outside) {
   return JSON.stringify(forum) !== before;
 }
 
-/** Looks there from time to time, until what it returns is called: the page then tells who answered. */
+/** Looks there now, then from time to time, until what it returns is called: the page then tells who answered. */
 export function followHold(record, limits, outside) {
-  let looking = false;
-  const timer = setInterval(async () => {
-    if (looking) return;
-    looking = true;
+  const lookThere = async () => {
     // When it cannot be saved, the run finds it out as it goes on.
     if (await lookAtHold(record.data, limits, outside)) await record.save().catch(() => {});
-    looking = false;
-  }, limits.everyMinutes * 60_000);
+  };
+  lookThere();
+  const timer = setInterval(lookThere, limits.everyMinutes * 60_000);
   timer.unref();
   return () => clearInterval(timer);
 }
