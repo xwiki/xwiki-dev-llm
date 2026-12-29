@@ -42,6 +42,9 @@ const brief = { type: "string", maxLength: 160 };
 export const NEW_ISSUE = object({ type: { type: "string", enum: TYPES }, title: { type: "string", maxLength: 250 },
   description: { type: "string", maxLength: 6000 }, affects: list(text), components: list(text) });
 
+/** Its `project` is empty for the one of the issue of the run. */
+export const ISSUE = object({ project: { type: "string", pattern: "^[A-Z]{0,20}$" }, ...NEW_ISSUE.properties });
+
 /** What the issues of a repository without a tracker can have. */
 export const NO_PROJECT = { versions: [], components: [] };
 

@@ -3293,6 +3293,55 @@ const COMMENT = { id: "comment-7", author: "ann", body: "Rename it" };
 const decide = (decision, more = {}) => ({ number: 1, decision, why: "Because", evidence: "", reply: "", ...more });
 const FIRST = "commit of BLOG-272: A bug";
 
+test("a real defect that a check finds in older code is solved first, in its own pull request", async () => {
+  const older = { ...PROPOSED, project: "" };
+  const red = { checks: [JENKINS] };
+  const begun = [];
+  let solved = false;
+  const judged = [[decide("separate", { issues: [{ ...older, affects: ["9.9"] }] })],
+    [decide("separate", { issues: [older] })]];
+  const { seen, outside, go } = accepted({ pulls: [red, red, red, { state: "merged" }], judged, says: ["c"],
+    reviews: ["a", "p", "a"], publishes: ["p", "p"], patches: ["the fix", "the fix there"], verdicts: [RED, RED] });
+  const { readIssue } = outside;
+  outside.readIssue = async (key) => key === "BLOG-300" ? { key, resolution: solved ? "Fixed" : undefined }
+    : readIssue(key);
+  outside.begin = async (key) => void begun.push(key);
+  const { readPullRequest } = outside;
+  let looks = 0;
+  outside.readPullRequest = async (asked) => {
+    looks += 1;
+    solved = looks > 2;
+    return readPullRequest(asked);
+  };
+  assert.equal(await go(), 0);
+  // An issue that the tracker would refuse goes back to the session.
+  assert.equal(seen.judged.length, 2);
+  assert.match(seen.judged[1], /9\.9/);
+  assert.deepEqual([begun, seen.created.length, seen.created[0][1].title], [["BLOG-300"], 1, older.title]);
+  assert.ok(seen.said.some((text) => /it waits until BLOG-300 is solved: "Skip empty months"/.test(text)));
+  // Then the fix goes on the main branch, and is checked again.
+  assert.equal(seen.prompts.length, 4);
+  assert.match(seen.prompts[3], /The main branch changed since\. Your files/);
+  assert.doesNotMatch(seen.prompts[3], /The fix conflicts with/);
+  assert.deepEqual([saved().first, saved().talk.issues], [undefined, []]);
+});
+
+test("the pull request does not wait for an issue that was not created, nor when its operator says so", async () => {
+  const judged = () => [[decide("separate", { issues: [{ ...PROPOSED, project: "" }] })]];
+  const red = { checks: [JENKINS] };
+  const later = accepted({ pulls: [red], judged: judged(), says: ["c"], reviews: ["a", "q"] });
+  assert.equal(await later.go(), 3);
+  assert.deepEqual([later.seen.created, saved().first, saved().talk.issues], [[], undefined, []]);
+  assert.equal(saved().respond.items.length, 1);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const stopped = accepted({ pulls: [red, red, red], judged: judged(), says: ["c"], reviews: ["a", "p"],
+    pauses: ["o", "q"] });
+  assert.equal(await stopped.go(), 3);
+  // Nothing starts it here.
+  assert.ok(stopped.seen.said.some((text) => /waits for BLOG-300, which you still have to start/.test(text)));
+  assert.equal(saved().first, undefined);
+});
+
 test("the pull request is watched until it is merged, and green is told once", async () => {
   const green = { checks: [{ name: "jenkins", state: "green" }] };
   const pending = { checks: [{ name: "jenkins", state: "pending" }] };

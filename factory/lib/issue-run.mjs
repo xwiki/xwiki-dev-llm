@@ -61,7 +61,7 @@ import {
 } from "./pull-request.mjs";
 import {
   RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, needsNothing, overall, problemWithAnswer,
-  respondPrompt, silenceable, toItems,
+  respondPrompt, silenceable, solvedItem, toItems,
 } from "./respond.mjs";
 import {
   askedBefore, hash, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
@@ -1929,6 +1929,9 @@ async function publish({ term, record, config }, outside) {
     refuse: async () => (await readFacts({ record }, outside)).refusal }, outside);
 }
 
+/** Whether an item needs the main branch as it is now. */
+const isOfMain = ({ kind }) => kind === "conflict" || kind === "main";
+
 /**
  * Moves the fix to the main branch as it is now, and sends it back to the Fix stage to solve the conflicts, along with
  * the other `items`. The checkout itself moves when that stage starts, so that a run stopped in between goes on.
@@ -1948,7 +1951,7 @@ async function sendToMain({ term, record, items, more }, outside) {
   // What the reviewer reads next is compared with a fix for the same main branch.
   if (data.reviewer?.last) data.reviewer.last = `review-${review.round}.patch`;
   await sendBack(record, patch, { more, onto: { commit: onto, proof: file },
-    items: items.map((item) => item.kind === "conflict" ? { ...item, ...conflictText(found) } : item) },
+    items: items.map((item) => isOfMain(item) ? { ...item, ...conflictText(found) } : item) },
     { asNew: true });
 }
 
@@ -1960,9 +1963,11 @@ async function judge({ term, record, config }, outside) {
   const patch = await readFile(record.path("fix.patch"));
   const { answer: { change, effect, approach } } = data.stages.fix.result;
   const items = data.respond.items.filter(({ decision }) => !decision);
+  // Without it, the tracker itself refuses what is wrong in an issue to create.
+  const project = await outside.readProject(data.key.split("-")[0]).catch(() => undefined);
   const prompt = await respondPrompt({
     issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), fix: { change, effect, approach },
-    items: items.map(({ id, thread, allowed, ...item }) => item),
+    items: items.map(({ id, thread, allowed, ...item }) => item), project,
   });
   term.step(`${data.key}  ${oneLine(data.title)}\nRespond: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-respond`;
@@ -1970,8 +1975,10 @@ async function judge({ term, record, config }, outside) {
     await outside.sendPatch(name, patch);
     return stageSession({
       term, record, config, id: "respond", label: "Respond", name, prompt, schema: RESPOND_ANSWER, tools: READ_TOOLS,
-      check: (answer) => {
-        const problem = answer.outcome === "done" ? problemWithAnswer(answer, items) : undefined;
+      check: async (answer) => {
+        const problem = answer.outcome !== "done" ? undefined : problemWithAnswer(answer, items)
+          ?? await problemWithProposed(answer.items.flatMap(({ issues = [] }) => issues),
+            { key: data.key, own: project, read: outside.readProject });
         return problem && { problem };
       },
     }, outside);
@@ -2053,7 +2060,8 @@ async function respond({ term, record, config }, outside) {
     }
   }
   if (!decided) return "later";
-  const { items, more, hold } = decided;
+  const { items, more, hold, first } = decided;
+  if (first && !await solveFirst({ term, record, config, issue: first }, outside)) return "later";
   // What they are not asked about, they are told.
   if ((nothing || state.easy) && items.some(({ kind }) => kind === "check")) {
     await term.tell(`${data.key}: a check of the pull request is red, but not because of the fix`);
@@ -2069,7 +2077,7 @@ async function respond({ term, record, config }, outside) {
     .map(({ number, decision, reply, id, author, body, thread }) =>
       ({ number, fixed: decision === "fix", draft: reply ?? "", comment: { id, author, body, thread } }));
   // Kept for the lessons, without the words of anyone who cannot commit, nor of a session that read them.
-  state.corrected = [...state.corrected ?? [], ...toFix.filter(({ kind, outsider }) => kind !== "conflict" && !outsider)
+  state.corrected = [...state.corrected ?? [], ...toFix.filter((item) => !isOfMain(item) && !item.outsider)
     .map(({ kind, title, body, url }) => ({ kind, title, body, url }))];
   state.handled.push(...items.map(({ id }) => id));
   state.last = items.map(({ number, kind, title, url, decision, why, evidence }) =>
@@ -2084,7 +2092,7 @@ async function respond({ term, record, config }, outside) {
   for (const kind of new Set(toFix.map((item) => item.kind))) state.rounds[kind] = (state.rounds[kind] ?? 0) + 1;
   state.correcting = true;
   if (more) review.asked = [...review.asked ?? [], { comments: "", edits: "", more: `On the pull request: ${more}` }];
-  if (toFix.some(({ kind }) => kind === "conflict")) {
+  if (toFix.some(isOfMain)) {
     await sendToMain({ term, record, items: toFix, more }, outside);
     return "fix";
   }
@@ -2117,6 +2125,29 @@ async function sendsAlone({ term, record, config }, look, outside) {
   term.step("The correction is small and needs no decision, so it goes out without asking you…");
   data.review.approved = { at: new Date(outside.now()).toISOString(), fix: hash(fix), byItself: true };
   await record.save();
+  return true;
+}
+
+/**
+ * Creates the `issue` of what a check found in older code, once the operator agrees to its text, and has the factory
+ * work on it. The pull request then waits for it. Resolves to false when they decide later.
+ */
+async function solveFirst({ term, record, config, issue }, outside) {
+  const { data } = record;
+  const talk = data.talk ??= { said: [], toApply: [], issues: [] };
+  const known = talk.created?.length ?? 0;
+  const others = talk.issues.filter(({ title }) => title !== issue.title);
+  talk.issues = [issue, ...others];
+  await createProposed({ term, record, config, back: "decide later" }, outside);
+  const created = talk.created?.[known];
+  talk.issues = others;
+  if (created) data.first = created;
+  await record.save();
+  if (!created) return false;
+  const { key } = created;
+  const problem = await outside.begin?.(key);
+  if (outside.begin && !problem) term.say(`The factory works on ${key}. This pull request waits for it.`);
+  else term.say(`This pull request waits for ${key}, which you still have to start. ${problem ?? ""}`.trim());
   return true;
 }
 
@@ -2460,6 +2491,14 @@ async function watch({ term, record, config }, outside) {
       } else if (late) {
         await show("Watching the pull request: GitHub does not show its last commit yet…");
       } else {
+        const { first } = data;
+        // One that cannot be read now is read again the next time.
+        if (first && (await outside.readIssue(first.key).catch(() => undefined))?.resolution) {
+          state.items = [solvedItem(first)];
+          delete data.first;
+          await record.save();
+          return undefined;
+        }
         if (objections(data.forum).length > 0) {
           if (!await askObjections({ term, record, config }, outside)) return 3;
           continue;
@@ -2485,7 +2524,8 @@ async function watch({ term, record, config }, outside) {
           continue;
         }
         if (["green", "red"].includes(now) && (!mine || review)) wait = QUIET_MS;
-        const wants = [due && "the forum does not answer, so it is not merged yet",
+        const wants = [first && `it waits until ${first.key} is solved: "${first.title}"`,
+          due && "the forum does not answer, so it is not merged yet",
           held && `not to merge before ${day(data.forum.waits.until)}, as you told the forum`,
           review].filter(Boolean).join(". ");
         await show(wants ? `Watching the pull request: ${wants}. ${CHECKED[now]}` : (mine ? TO_MERGE : WATCHED)[now],
@@ -2501,6 +2541,7 @@ async function watch({ term, record, config }, outside) {
         ...!mayMerge(data) && asked ? { m: `merge it once ${asked.login} approves it and its checks pass` } : {},
         ...asked ? { w: `do not wait for ${asked.login}: ${usual ? "merge it once its checks pass" : "I merge it"}` }
           : {},
+        ...data.first ? { o: `do not wait for ${data.first.key}` } : {},
         p: `ask someone ${asked ? "else " : ""}for a review, then merge it`,
         c: "ask Claude for a correction", q: "stop watching" });
     if (choice === "c") {
@@ -2514,6 +2555,10 @@ async function watch({ term, record, config }, outside) {
       data.review.operatorPatch = data.review.sentPatch;
       await record.save();
       return undefined;
+    }
+    if (choice === "o") {
+      delete data.first;
+      await record.save();
     }
     if (choice === "p" || choice === "w") {
       const login = choice === "p" && await chooseReviewer({ term, key: data.key, repository, open: true,

@@ -169,7 +169,7 @@ export async function openBoard(options = {}, outside = world) {
     const page = pages.open(key);
     page.begin();
     try {
-      const code = await runIssue(key, page.term, options, { ...outside, waits: startEasy });
+      const code = await runIssue(key, page.term, options, { ...outside, waits: startEasy, begin: start });
       active.delete(key);
       startEasy();
       page.end(code === 0 ? "This run is finished." : "It stopped here.");

@@ -56,6 +56,19 @@ test("a rule is silenced only for a red check that is corrected, or when the ope
     more: "Silence javabugs:S2259, as java:S1 is." }] } }), ["java:S1", "javabugs:S2259"]);
 });
 
+test("only a red check that is for another issue holds one to create, which then comes first", async () => {
+  const older = { ...item(1, "separate", "", "check"), issues: [{ title: "NPE" }] };
+  const problem = (more, kind = "check") => problemWithAnswer({ items: [{ ...older, ...more }] },
+    [item(1, undefined, "", kind)]);
+  assert.equal(problem({}), undefined);
+  for (const wrong of [problem({ decision: "fix" }), problem({}, "comment"), problem({ issues: [{}, {}] })]) {
+    assert.match(wrong, /only for a red check that is `separate`: correct it for 1/);
+  }
+  const { choices, result } = await asked([older], "c");
+  assert.equal(Object.keys(choices)[0], "c");
+  assert.deepEqual(result.first, { title: "NPE" });
+});
+
 test("when nothing is to correct nor to answer, leaving it comes first", async () => {
   const { title, choices, result } = await asked([item(1, "unrelated", "", "check")], "i",
     { after: "once ann agrees" });
