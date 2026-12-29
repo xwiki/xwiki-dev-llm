@@ -940,6 +940,23 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => /One\n/.test(document.querySelector(".card.start")?.innerText));
   });
 
+  test("the page of a pull request folds what passes and what needs nothing", async (t) => {
+    const item = (number, more) => ({ number, title: `T${number}`, kind: "comment", why: "W.", reply: "", evidence: "",
+      needsYou: "", ...more });
+    const respond = { last: [item(1, { decision: "none" }), item(2, { decision: "decline", sent: "No." }),
+      item(3, { decision: "separate", needsYou: "File it?" })], done: undefined,
+    pull: { checks: [{ name: "A", state: "green" }, { name: "B", state: "green" }, { name: "C", state: "pending" }] } };
+    const { term, there, until, texts } = await open(t, { data: { respond, publish: { url: "https://x/1",
+      sent: "a", fix: "a" }, review: { round: 1, approved: { fix: "a" } } } });
+    term.step("Watching the pull request: waiting for its checks…");
+    await there("#view > details");
+    await until(() => /C running/.test(document.querySelector("#view")?.innerText));
+    const summaries = "#view > details:not([open]) > summary";
+    assert.deepEqual(await texts(summaries), ["✓ 2 checks pass",
+      "Nothing for you to do on 2 comments, 1 answered under your name"]);
+    assert.deepEqual(await texts("#view > h3"), ["3. T3"]);
+  });
+
   test("a correction that is not on the pull request yet is told in the review, and where it stopped", async (t) => {
     const respond = { pull: { checks: [{ name: "Analyze", state: "red" }] }, done: ["Removed the two words."],
       last: [{ number: 1, title: "Analyze is red", decision: "fix", why: "SonarQube reports an issue." }] };

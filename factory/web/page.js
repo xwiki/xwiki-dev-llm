@@ -462,7 +462,7 @@ await loadTrackers();
   const publishing = () => [el("p", state.question.texts.what), ...fields(), ...picturesOf(state.question)];
 
   /** What came up on the pull request: each with what is proposed, or was decided. */
-  const items = (sending) => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply,
+  const drawItems = (all, sending) => all.flatMap(({ number, title, url, decision, why, evidence, reply,
     needsYou, body, sent }) => [
     el("h3", `${number}. ${title}`), url && link(url),
     el("p", decision ? `${decision === "fix" && state.corrects ? "Corrected, not sent yet" : DECISIONS[decision]}. ${
@@ -473,6 +473,26 @@ await loadTrackers();
     sending && reply && decision !== "fix" && el("p", [el("b", "Proposed reply: "), reply]),
     more("The whole comment", body), more("Evidence", evidence),
     (!sending || decision === "fix") && more("Proposed reply", reply)]);
+  /** All of them, those that need nothing more from the operator in a fold when no answer is to be sent. */
+  function items(sending) {
+    const all = state.items ?? [];
+    const isOver = ({ decision, needsYou }) => !sending && decision && decision !== "fix" && !needsYou?.trim();
+    const over = all.filter(isOver);
+    const answered = over.filter(({ sent }) => sent).length;
+    const many = over.length === 1 ? "1 comment" : `${over.length} comments`;
+    return [...drawItems(all.filter((item) => !isOver(item)), sending),
+      over.length > 0 && folded(`Nothing for you to do on ${many}${
+        answered > 0 ? `, ${answered} answered under your name` : ""}`, ...drawItems(over))];
+  }
+
+  /** The checks of the pull request: those that pass are only counted. */
+  function checksOf({ checks }) {
+    const passed = checks.filter(({ state: at }) => at === "green");
+    const others = checks.filter(({ state: at }) => at !== "green");
+    const names = (some) => list(some.map((check) => `${check.name} ${CHECKS[check.state]}`));
+    return [others.length > 0 && names(others), passed.length > 0 && folded(`✓ ${
+      passed.length === 1 ? "1 check passes" : `${passed.length} checks pass`}`, names(passed))];
+  }
 
   /** What was corrected in answer to the pull request, and is not sent. */
   const corrected = () => [state.corrects.titles.length > 0 && list(state.corrects.titles),
@@ -1026,7 +1046,7 @@ await loadTrackers();
         ...state.corrects ? part("Corrected here, and not on the pull request yet",
           ...corrected()) : [],
         ...state.pull && !asked ? [state.corrects && el("p", "The checks of what is on the pull request now:"),
-          list(state.pull.checks.map((check) => `${check.name} ${CHECKS[check.state]}`))] : [],
+          ...checksOf(state.pull)] : [],
         ...items(asked && state.question.choices.g),
       ];
     },
