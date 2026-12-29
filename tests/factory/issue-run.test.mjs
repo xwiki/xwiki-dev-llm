@@ -4221,6 +4221,20 @@ test("what the operator asks after the merge is answered, and changed in a secon
   assert.equal(after.talks, undefined);
 });
 
+test("a backport waits for the change that the operator asked for, and has it", async () => {
+  const landing = (one) => ({ files: [], without: ["stable-1.x"], branches: [one] });
+  const { seen, go } = accepted({ remarks: [[REMARK]], lately: ["y"], talks: [talkedAbout({ proposed: [MOVE] })],
+    asks: ["p", "q"], follows: [{ outcome: "done" }, { commit: [`${KEY}: A bug`, "(cherry picked from commit m1)",
+      "(cherry picked from commit m2)", "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n") }],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    landings: [landing(MASTER), landing(MASTER), landing({ ...MASTER, commit: "m2" })],
+    pulls: [MERGED(1), MERGED(2)] });
+  await go();
+  assert.deepEqual(saved().after.followUps.map(({ kind, state }) => [kind, state]),
+    [["correction", "merged"], ["backport", "ready"]]);
+  assert.deepEqual(seen.picks, [[false, "m1", "m2"]]);
+});
+
 test("what the operator asked just before someone merged is answered after the merge", async () => {
   const { seen, outside, go } = accepted({ answers: ["Look at the captcha"], pauses: ["c"],
     pulls: [{}, MERGED(1)], talks: [talkedAbout()], lately: ["n"] });
@@ -4280,6 +4294,7 @@ test("a change asked for once the issue is closed opens it again, and goes to ea
   outside.readIssue = async () => ({ ...await readIssue(), ...seen.lately && { resolution: "Fixed" } });
   assert.equal(await go(), 0);
   assert.ok(seen.corrected.includes("reopen"));
+  assert.ok(saved().after.openedAgain);
   const { after } = saved();
   assert.deepEqual(after.followUps.map(({ kind, branch, state, again }) => [kind, branch, state, again]),
     [["correction", "master", "merged", undefined], ["backport", "stable-1.x", "merged", true]]);

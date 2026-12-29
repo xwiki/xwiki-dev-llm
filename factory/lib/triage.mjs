@@ -77,7 +77,7 @@ export async function readIssue(key, get = fetch) {
     labels: fields.labels ?? [],
     restricted: Boolean(fields.security),
     comments: (fields.comment?.comments ?? []).map(({ author, created, body }) =>
-      ({ author: author?.displayName, created, body })),
+      ({ author: author?.displayName, login: author?.name, created, body })),
     links: (fields.issuelinks ?? []).map(({ type, inwardIssue, outwardIssue }) => {
       const other = outwardIssue ?? inwardIssue;
       return `${outwardIssue ? type?.outward : type?.inward} ${other?.key}: ${other?.fields?.summary}`;

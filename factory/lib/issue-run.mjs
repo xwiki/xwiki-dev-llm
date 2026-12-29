@@ -3136,6 +3136,7 @@ async function openAgain({ term, record }, outside) {
     if ((await outside.readIssue(key))?.resolution) {
       if (!outside.canCorrect(key)) throw new Error(`${token} is not set where you started it.`);
       await outside.correctIssue(key, [{ field: "reopen", text: "Open the issue again." }]);
+      after.openedAgain = new Date(outside.now()).toISOString();
       after.closed = false;
       delete after.asked;
     }
@@ -3244,18 +3245,18 @@ async function closeOut({ term, record, config }, outside) {
   const followUps = after.followUps ??= [];
   const canFollow = Boolean(config.stages.follow);
   const add = (one) => followUps.push({ number: followUps.length + 1, state: "todo", ...one });
+  /** The issue stays open until the change that the operator asked for is merged. */
+  const isSettled = () => !followUps.some((of) => of.wanted && isUnderWay(of));
   /** One that changes the branch is under way: what CI says of it meanwhile is known. */
   const isBusy = ({ name }) => followUps.some((of) => of.branch === name && of.kind !== "backport" && isUnderWay(of));
-  /** A backport waits until the fix is known to do well where it is. */
+  /** A backport waits until the fix is known to do well where it is, and has all that the operator wants in it. */
   const mayStart = ({ kind }) => kind !== "backport"
-    || ["green", "others", "none"].includes(after.branches[0]?.verdict?.state);
+    || (isSettled() && ["green", "others", "none"].includes(after.branches[0]?.verdict?.state));
   /** One that comes again waits for the one before on its branch. */
   const isNext = (of) => !of.again || !followUps.some((other) => other !== of && other.kind === "backport"
     && other.branch === of.branch && other.number < of.number && isUnderWay(other));
   const isLost = ({ kind }) => kind === "backport" && Boolean(after.branches[0]?.verdict?.left
     || after.branches[0]?.verdict?.state === "reverted");
-  // The issue stays open until the change that the operator asked for is merged.
-  const isSettled = () => !followUps.some((of) => of.wanted && isUnderWay(of));
   const change = (wanted) => {
     const { base, commit } = after.merge;
     add({ kind: "correction", wanted, branch: base, commits: commitsOn(after, { name: base, commit }) });

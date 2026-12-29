@@ -21,13 +21,15 @@ const timeOf = (date) => Date.parse(date.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
 
 /**
  * The comments on the pull request `number`, and those of the issue `key` after `since`. What the factory posted for
- * the operator is not one.
+ * the operator is not one. Anyone can write in an issue, and a tracker does not say who can commit: only the comments
+ * of `me`, the login of the operator, have no `outsider`. A display name proves nothing, as anyone chooses theirs.
  */
-export async function readRemarks({ repository, number, key, since },
+export async function readRemarks({ repository, number, key, since, me },
   { pull = readPullRequest, issue = trackers.readIssue } = {}) {
   const [{ comments }, found] = await Promise.all([pull({ repository, number }), issue(key)]);
   const inIssue = (found?.comments ?? []).filter(({ created }) => timeOf(created) > Date.parse(since))
-    .map(({ author, created, body }) => ({ id: `issue-${created}`, author, body, url: issueUrl(key) }));
+    .map(({ author = "someone", login, created, body }) => ({ id: `issue-${created}`, author, body, url: issueUrl(key),
+      outsider: me && login === me ? undefined : author }));
   return [...comments, ...inIssue].filter(({ body }) => !body.includes(CREDIT));
 }
 
@@ -41,7 +43,8 @@ export const judgeRemarks = (data, limits, ask = askAlone) => ask("remarks", dat
 export async function lookForRemarks({ key, title, publish, respond, after, stages, repository }, limits, outside) {
   const known = new Set([...respond?.handled ?? [], ...after.handled ?? []]);
   const number = Number(/\/pull\/(\d+)$/.exec(publish.url)[1]);
-  const found = (await outside.readRemarks({ repository, number, key, since: after.merge.at }))
+  const me = await outside.trackerUser(key);
+  const found = (await outside.readRemarks({ repository, number, key, since: after.merge.at, me }))
     .filter(({ id }) => !known.has(id));
   if (found.length === 0) return undefined;
   const { change, effect } = stages.fix?.result?.answer ?? {};
