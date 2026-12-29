@@ -71,6 +71,7 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
     }),
   };
   pages = await openBoard({ log: () => {}, tell: async (text) => told.push(text), show: async () => {} }, outside);
+  return outside;
 }
 
 /** Resolves to the first `event` that passes, of what a browser gets for `run`, or for the board without one. */
@@ -168,6 +169,25 @@ test("issues are started from the page, and work one after the other", async () 
   await atWork();
   sessions.shift()();
   await board("BLOG-1 stopped, BLOG-2 stopped");
+});
+
+test("an open pull request is taken over once, in the repository of its issue", async () => {
+  const outside = await open();
+  let repository = "x/other";
+  outside.readTaken = async (id) => {
+    if (id !== "gh:x/y#3") throw new Error("It is a draft.");
+    return { key: "BLOG-3", repository, number: 3, url: "https://github.com/x/y/pull/3", body: "" };
+  };
+  const take = async (pull) => (await post("start", { key: "BLOG-9", pull })).text();
+  assert.equal(await take("gh:x/y#4"), "It is a draft.");
+  assert.equal(await take("gh:x/y#3"), "The factory fixes BLOG-3 in x/application-blog.");
+  repository = "x/application-blog";
+  assert.equal(await take("gh:x/y#3"), "");
+  await atWork();
+  await board("BLOG-3 running");
+  assert.equal(await take("gh:x/y#3"), "BLOG-3 is on the board already.");
+  sessions.shift()();
+  await board("BLOG-3 stopped");
 });
 
 test("a run that stopped goes on, or leaves the board with its files kept", async () => {

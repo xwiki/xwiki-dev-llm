@@ -123,7 +123,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
   changed = "what changed", tokens } = {}) {
-  const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
+  const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
+    prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], assigned: [], looked: [], created: [], closes: [],
@@ -217,7 +218,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     readPullRequest: async () => {
       const next = pulls.shift() ?? { state: "merged" };
       if (next instanceof Error) throw next;
-      return { state: "open", base: "master", checks: [], comments: [], head: saved().publish.commits.at(-1),
+      return { state: "open", base: "master", checks: [], comments: [], requested: [], reviews: [],
+        head: saved().publish?.commits?.at(-1),
         merge: next.state === "merged" ? { commit: "m1", base: "master", at: new Date(0).toISOString() } : undefined,
         ...next };
     },
@@ -300,6 +302,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return "the new test";
     },
     comparePatches: async () => changed,
+    joinPull: async (options) => {
+      seen.joined.push(options);
+      return { pull: Buffer.from("their fix"), start: Buffer.from("their fix and the test"), files: ["a.xml"] };
+    },
     checkNewTests: async (name, options) => {
       seen.news.push(options);
       return { log: "", ...news.shift() ?? { check: "New tests fail without the fix." } };
@@ -3338,6 +3344,90 @@ const JENKINS = { name: "jenkins", state: "red", url: "https://ci.xwiki.org/job/
 const COMMENT = { id: "comment-7", author: "ann", body: "Rename it" };
 const decide = (decision, more = {}) => ({ number: 1, decision, why: "Because", evidence: "", reply: "", ...more });
 const FIRST = "commit of BLOG-272: A bug";
+
+const TAKEN = { repository: "xwiki-contrib/application-blog", number: 9, author: "op", head: "h9", branch: "my-fix",
+  url: "https://github.com/xwiki-contrib/application-blog/pull/9", body: "Mine" };
+/** A run that takes over an open pull request, whose state on GitHub is then each of `pulls`. */
+const takenOver = async (given) => {
+  const { seen, go } = once({ sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }],
+    pullRequests: [TAKEN.url], ...given,
+    pulls: given.pulls.map((pull) => ({ head: "h9", checks: [BUILT], ...pull })) });
+  return { code: await go({ taken: TAKEN, restart: true }), seen };
+};
+
+test("the fix starts from a pull request that is taken over, and what the factory adds is a commit on it", async () => {
+  const theirs = (id, author) => ({ id: `comment-${id}`, author, body: "Why?" });
+  const { code, seen } = await takenOver({ pulls: [
+    { comments: [theirs(1, "ann"), theirs(2, "op"), theirs(3, "ann")] }, { head: "next of h9" },
+    { state: "merged" }] });
+  assert.equal(code, 0);
+  assert.match(seen.prompts[0], /"takenOver": "[^"]+\/pull\/9"/);
+  assert.match(seen.prompts.at(-1), /"conflicts": \[\s*"a\.xml"/);
+  assert.ok(seen.sent.includes("fix: their fix and the test"));
+  assert.equal(seen.joined[0].head, "h9");
+  assert.deepEqual([seen.published.length, seen.pushed.length], [0, 1]);
+  assert.deepEqual([seen.pushed[0].branch, seen.pushed[0].previous], ["my-fix", "h9"]);
+  assert.deepEqual(saved().publish.commits, ["h9", "next of h9"]);
+  assert.equal(seen.merged[0].number, 9);
+  // Its operator answered the first one, and nobody the last one.
+  assert.deepEqual(saved().respond.handled, ["comment-1", "comment-2"]);
+});
+
+test("a pull request where the factory changes nothing gets no commit, and waits for its reviewer", async () => {
+  const against = { author: "ann", state: "CHANGES_REQUESTED", commit: "h9", at: "2026-12-01T00:00:00Z" };
+  const { seen } = await takenOver({ changed: "", pauses: ["q"], pulls: [{ reviews: [against] },
+    { reviews: [against] }] });
+  assert.deepEqual([seen.pushed.length, seen.published.length, seen.merged.length], [0, 0, 0]);
+  assert.equal(saved().publish.sent, saved().publish.fix);
+  assert.equal(saved().asked.login, "ann");
+  assert.ok(seen.said.some((line) => /the review of ann asks for changes/.test(line)));
+});
+
+test("a pull request that is taken over waits for each of its reviewers", async () => {
+  const reviews = (state) => [{ author: "bob", state: "CHANGES_REQUESTED", commit: "h9", at: "2026-12-01T00:00:00Z" },
+    { author: "ann", state: "APPROVED", commit: "h9", at: "2030-01-01T00:00:00Z" },
+    ...state ? [{ author: "bob", state, commit: "h9", at: "2030-01-02T00:00:00Z" }] : []];
+  const pulls = (state) => [{ requested: ["ann"], reviews: reviews().slice(0, 1) }, { reviews: reviews(state) },
+    { state: "merged" }];
+  const held = await takenOver({ changed: "", pauses: ["q"], pulls: pulls() });
+  assert.equal(held.seen.merged.length, 0);
+  assert.ok(held.seen.said.some((line) => /bob must still approve its last commit/.test(line)));
+  const { seen } = await takenOver({ changed: "", pulls: pulls("APPROVED") });
+  assert.equal(seen.merged.length, 1);
+  // An approval from before the commit of the factory is not for it, and a team counts too.
+  const approved = reviews("APPROVED");
+  const last = approved.map((one) => ({ ...one, commit: "next of h9" }));
+  for (const [pull, who] of [[{ reviews: [...last.slice(0, 2), approved[2]] }, /bob must/],
+    [{ reviews: last, teams: ["core"] }, /the team core must/]]) {
+    const later = await takenOver({ pauses: ["q"], pulls: [{ requested: ["ann"], reviews: reviews().slice(0, 1) },
+      { ...pull, head: "next of h9" }] });
+    assert.equal(later.seen.merged.length, 0);
+    assert.ok(later.seen.said.some((line) => who.test(line)));
+  }
+});
+
+test("nothing is sent to a pull request that is merged while its operator reads the texts", async () => {
+  let isOpen = true;
+  const { seen, outside, go } = once({ sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }],
+    config: {}, answers: ["a"], reviews: ["a"], publishes: ["p"], pulls: [{ head: "h9" }, { head: "h9" }] });
+  outside.isOpen = async () => {
+    const was = isOpen;
+    isOpen = false;
+    return was && saved().publish?.url === undefined;
+  };
+  assert.equal(await go({ taken: TAKEN, restart: true }), 0);
+  assert.deepEqual([seen.pushed.length, seen.published.length], [0, 0]);
+  // What was merged has none of the tests of the factory.
+  assert.deepEqual(saved().stages.reproduce.result.answer.tests, []);
+});
+
+test("a pull request that got other commits since it was taken over is left alone", async () => {
+  const { code, seen } = await takenOver({ pulls: [{ head: "other" }] });
+  assert.equal(code, 3);
+  assert.equal(seen.pushed.length, 0);
+  assert.ok(seen.said.some((line) => /got other commits since/.test(line)));
+  assert.equal(saved().publish?.url, undefined);
+});
 
 test("a real defect that a check finds in older code is solved first, in its own pull request", async () => {
   const older = { ...PROPOSED, project: "" };

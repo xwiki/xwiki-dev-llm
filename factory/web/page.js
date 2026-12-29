@@ -723,11 +723,14 @@ await loadTrackers();
       el("div", [read], "actions")], "known");
   }
 
-  /** Has the factory start on an issue. Resolves to what prevents it, empty when nothing does. */
-  async function startOn(key) {
+  /**
+   * Has the factory start on an issue, or take over its pull request `pull`. Resolves to what prevents it, empty when
+   * nothing does.
+   */
+  async function startOn(key, pull) {
     try {
       const response = await fetch("start", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key }) });
+        body: JSON.stringify({ key, pull }) });
       return response.ok ? "" : await response.text();
     } catch {
       return "The factory did not get it. Is it still running?";
@@ -735,15 +738,15 @@ await loadTrackers();
   }
   /** The issues started from here: they stay so when the page is drawn again. */
   const begun = new Set();
-  /** The button that starts on the issue `key`, with what prevents it. */
-  function begin(key) {
+  /** The button that starts on the issue `key`, from the pull request `pull` if any, with what prevents it. */
+  function begin(key, pull) {
     const box = el("span", []);
     const show = (problem = "") => box.replaceChildren(...begun.has(key)
       ? [el("small", "The factory works on it: see the board.")] : [button, el("small", ` ${problem}`)]);
-    const button = el("button", "Have the factory fix it");
+    const button = el("button", pull ? "Have the factory finish it" : "Have the factory fix it");
     button.addEventListener("click", async () => {
       button.disabled = true;
-      const problem = await startOn(key);
+      const problem = await startOn(key, pull);
       if (!problem) begun.add(key);
       button.disabled = false;
       show(problem);

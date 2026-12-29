@@ -41,6 +41,7 @@ import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { findRepository, findTarget, foundRepositories, listRepositories } from "./projects.mjs";
 import { agreedTo, isEasy, whyAsk } from "./easy-answers.mjs";
+import { ONLY_TESTS, adopt, joinPull, readTaken, startFromPull, takeOver, waitsForOthers } from "./taken.mjs";
 import { codeSize, mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import {
   closeFirst, closeOthers, editPost, keepPrepared, problemWithCloseToo, problemWithPrepared, readPlace, sendPost,
@@ -261,7 +262,7 @@ export const world = {
   now: Date.now, root: factoryRoot(), login: ownLogin, freeGigabytes, readConfig, allowAlways, ...trackers,
   openPullRequests, prepare,
   checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),
-  ownChange: inClone(ownChange),
+  ownChange: inClone(ownChange), joinPull: inClone(joinPull), readTaken,
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   judgeAnswers,
   loadTrackers: () => loadTrackers(factoryRoot()),
@@ -351,18 +352,26 @@ async function readFacts({ term, record }, outside) {
   const before = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const pullRequests = (await outside.openPullRequests(data.key, data.repository))
     // A run stopped while it opened its own finds it there.
-    .filter(({ branch }) => !data.publish?.commit || branch !== data.key);
+    .filter(({ branch }) => !data.publish?.commit || branch !== data.key)
+    .filter(isOther(data));
   const known = await outside.trackerUser(data.key) ?? before.assignee;
   const { me, waits } = term ? await whoIsOperator({ term, record }, { issue, pullRequests, me: known }, outside)
     : { me: known };
   return { issue, waits, refusal: refusalFromFacts(issue, pullRequests, me) };
 }
 
+/** The issue as a stage gets it, with the pull request that the operator has for it, if they gave it to the factory. */
+const withTaken = ({ taken }, issue) => taken ? { ...issue, takenOver: taken.url } : issue;
+const keptIssue = async ({ data, path }) =>
+  withTaken(data, JSON.parse(await readFile(path("issue.json"), "utf8")));
+/** Whether a pull request is not the one that the factory works on. */
+const isOther = ({ taken }) => ({ url }) => url !== taken?.url;
+
 async function triage({ term, record, config }, outside) {
   const { data } = record;
   const repository = data.repository;
   const issue = await outside.readIssue(data.key);
-  const pullRequests = issue ? await outside.openPullRequests(data.key, repository) : [];
+  const pullRequests = issue ? (await outside.openPullRequests(data.key, repository)).filter(isOther(data)) : [];
   const { me, waits } = await whoIsOperator({ term, record },
     { issue, pullRequests, me: await outside.trackerUser(data.key) }, outside);
   if (waits) return { stopped: "It waits for your answer about who has the issue.", asked: true };
@@ -375,7 +384,7 @@ async function triage({ term, record, config }, outside) {
   const url = await outside.checkout(repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
   const project = await outside.readProject(data.key.split("-")[0]);
-  const prompt = await triagePrompt(issue, project, pullRequests.map(({ url }) => url), me);
+  const prompt = await triagePrompt(withTaken(data, issue), project, pullRequests.map(({ url }) => url), me);
   return inSandbox(name, { record, config, folder, url }, () =>
     askTriageSession({ term, record, config, name, issue, project, me, prompt }, outside), outside);
 }
@@ -455,7 +464,8 @@ async function discussTriage({ term, record, config }, message, outside) {
     const prompt = triageTalkPrompt({ message, posted: data.proposalUrl,
       edited: data.proposalEdited && data.stages.triage.result.answer.proposal,
       ...from ? { issue: now === before ? undefined : issue }
-      : { rules: await triagePrompt(issue, project, [], me), known: data.stages.triage.result.answer, said } });
+      : { rules: await triagePrompt(withTaken(data, issue), project, [], me), said,
+        known: data.stages.triage.result.answer } });
     const folder = record.path("checkout");
     const url = await outside.checkout(data.repository, folder);
     ({ result, shown } = await inSandbox(name, { record, config, folder, url, small: true }, async () => {
@@ -488,7 +498,7 @@ async function discussTriage({ term, record, config }, message, outside) {
 
 async function reproduce({ term, record, config }, outside) {
   const { data } = record;
-  const issue = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
+  const issue = await keptIssue(record);
   const folder = record.path("checkout");
   const url = await outside.checkout(data.repository, folder);
   // The Triage can be days old.
@@ -535,7 +545,7 @@ async function plan({ term, record, config }, outside) {
   const url = await outside.checkout(data.repository, folder);
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const prompt = await planPrompt({
-    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
+    issue: await keptIssue(record), triage: triaged, reproduce: reproduced,
     risk: riskOf(data), previous: data.plan?.previous,
   }, data.plan?.asked);
   const patch = await readFile(record.path(data.review?.sentPatch ?? "reproduce.patch"));
@@ -637,7 +647,8 @@ async function fix({ term, record, config }, outside) {
       proof: record.path("reproduce.patch") });
   }
   const proof = await readFile(record.path("reproduce.patch"));
-  const start = sent ? await readFile(record.path(sentPatch)) : proof;
+  const taken = data.taken && !sent ? await startFromPull(record, proof, outside) : undefined;
+  const start = taken?.start ?? (sent ? await readFile(record.path(sentPatch)) : proof);
   const { triage: { result: { answer: triaged } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const from = sent && fixSession(record, config, outside.now());
   // One that stops midway is not used again.
@@ -649,7 +660,7 @@ async function fix({ term, record, config }, outside) {
   const browser = inPages
     ? await browserRules(isLarge(config, data.repository)) : undefined;
   const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
-    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")), triage: triaged, reproduce: reproduced,
+    issue: await keptIssue(record), triage: triaged, reproduce: reproduced, conflicts: taken?.files,
     plan: approvedPlan(data), previous, ...await mistakeOf(record),
     discussed: from || !sent ? undefined : data.talk?.said.map(({ by, text }) => ({ by, text })),
     // The operator's last review is in `sent`, unless the factory sent the fix back since.
@@ -1273,7 +1284,8 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await writePage(record, "triage.md", { ...triageScreen(result.answer),
       details: triageDetails(result.answer, result.fields) });
   }
-  const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser);
+  const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser)
+    ?? (data.taken && result.answer.work === "test" ? ONLY_TESTS : undefined);
   if (refusal) {
     outside.waits?.();
     // The operator's page shows it from the record.
@@ -1842,7 +1854,7 @@ async function compose({ term, record, config }, outside) {
   const answer = { ...data.stages.fix.result.answer, effect, change };
   const log = await authorLog(record);
   const changes = await outside.readChanges(folder, "HEAD", patch);
-  const url = data.publish?.url;
+  const url = data.publish?.url ?? data.taken?.url;
   const views = shown(data)?.views ?? [];
   const { type, affects } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const model = modelName(log);
@@ -1905,7 +1917,7 @@ async function publish({ term, record, config }, outside) {
   const repository = data.repository;
   const fix = await readFile(record.path("fix.patch"));
   if (hash(fix) !== data.review.approved.fix) throw new Error("fix.patch is not what you approved: review it again");
-  if (data.publish?.url) {
+  if (data.publish?.url && !isUnsent(data)) {
     await writeReplies(record);
     const { easy } = data.respond ?? {};
     if (easy && !easy.sent) {
@@ -1938,9 +1950,16 @@ async function publish({ term, record, config }, outside) {
   await assign({ term, record }, outside);
   const agreed = mayMerge(data);
   if (await correctFields({ term, record, agreed }, outside) === 3) return "later";
+  const wrong = data.taken && await adopt(record, { fix, fixId: hash(fix) }, outside);
+  if (wrong) {
+    term.say(`\nIt cannot be published now. ${wrong}`);
+    return "later";
+  }
+  if (isPublished(data)) return "sent";
   if (!await writeUp({ term, record, config }, outside)) return "later";
   return askPublish({ term, record, repository, agreed,
-    refuse: async () => (await readFacts({ record }, outside)).refusal }, outside);
+    refuse: async () => data.taken && !await outside.isOpen(data.publish.url).catch(() => true)
+      ? "The pull request was merged or closed." : (await readFacts({ record }, outside)).refusal }, outside);
 }
 
 /** Whether an item needs the main branch as it is now. */
@@ -2177,6 +2196,9 @@ async function tellSent({ term, record }, sent) {
   await term.tell(`${data.key}: Claude answered a comment on ${url} by itself. The page shows what it sent`);
 }
 
+/** Whether the run took over the pull request, and sent nothing to it yet. */
+const isUnsent = ({ taken, publish }) => Boolean(taken) && !publish.sent;
+
 /** Whether the approved fix is on the pull request: `publish.fix` is an older one until the texts are written. */
 const isPublished = ({ publish, review }) => Boolean(publish?.url) && publish.sent === publish.fix
   && review.approved.fix === publish.sent;
@@ -2187,6 +2209,14 @@ async function endedMeanwhile({ term, record }, outside) {
   if (!data.publish?.url || (data.review?.approved && isPublished(data))) return false;
   // One that cannot be read now is read again before anything is sent.
   if (await outside.isOpen(data.publish.url).catch(() => true)) return false;
+  if (isUnsent(data)) {
+    // What was merged is not what the factory has: it knows nothing of its tests.
+    const { answer } = data.stages.fix.result;
+    data.stages.fix.result = { answer: { ...answer, proof: [], guards: [], functionalTests: [],
+      change: `What is in ${data.publish.url}: the factory did not send what it had added.` },
+    checked: { checks: [] } };
+    data.stages.reproduce.result.answer.tests = [];
+  }
   // What follows the merge is about the fix that was sent.
   const { fix, sum, reproduce } = data.publish.about ?? {};
   // The correction can have another proof.
@@ -2537,7 +2567,8 @@ async function watch({ term, record, config }, outside) {
         const now = overall(checks);
         const held = isHeld(data.forum, outside.now());
         const mine = mayMerge(data) && !held;
-        const review = await followReview({ term, record, config, repository, number, head, pull }, outside);
+        const review = await followReview({ term, record, config, repository, number, head, pull }, outside)
+          ?? waitsForOthers(data, pull);
         // A quick check can pass before the build has even started.
         const due = mine && !review && now === "green" && checks.some(({ url }) => jenkinsBuild(url, base))
           && merged !== head;
@@ -2570,7 +2601,8 @@ async function watch({ term, record, config }, outside) {
       { r: "check now", ...mayMerge(data) ? { y: "leave the merge to me" } : {},
         ...!mayMerge(data) && !asked && usual ? { m: "merge it once its checks pass" } : {},
         ...!mayMerge(data) && asked ? { m: `merge it once ${asked.login} approves it and its checks pass` } : {},
-        ...asked ? { w: `do not wait for ${asked.login}: ${usual ? "merge it once its checks pass" : "I merge it"}` }
+        ...asked ? { w: `do not wait for ${[asked.login, ...data.taken?.others ?? []].join(" and ")}: ${
+          usual ? "merge it once its checks pass" : "I merge it"}` }
           : {},
         ...data.first ? { o: `do not wait for ${data.first.key}` } : {},
         p: `ask someone ${asked ? "else " : ""}for a review, then merge it`,
@@ -2596,7 +2628,10 @@ async function watch({ term, record, config }, outside) {
         changes: await outside.readChanges(record.path("checkout"), "HEAD", await readFile(record.path("fix.patch"))) },
       outside);
       if (login) data.asked = { login };
-      if (choice === "w") delete data.asked;
+      if (choice === "w") {
+        delete data.asked;
+        delete data.taken?.others;
+      }
       if (login || choice === "w") setMerge(data, Boolean(login) || usual);
       await record.save();
     }
@@ -3257,7 +3292,7 @@ export async function setAside(key, say, outside = world) {
  * all such runs go on, which `goAll()` says. Resolves to the exit code: 0 when
  * the issue is refused or its pull request closed, 3 when the run stopped or waits for the operator.
  */
-export async function runIssue(key, given, { restart = false, careful, proposed } = {},
+export async function runIssue(key, given, { restart = false, careful, proposed, taken: asked } = {},
   outer = world) {
   checkKey(key);
   const end = await withLock(async () => {
@@ -3268,7 +3303,12 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
     const problem = proposed ? undefined : await tooMany(key, config.maxUnderWay, outer.root, { restart });
     if (problem) throw new Error(problem);
     // The new run answers for the issue that the previous one took.
-    const { assigned } = restart ? (await readable(key, outer.root))?.data ?? {} : {};
+    const { assigned, taken: before } = restart ? (await readable(key, outer.root))?.data ?? {} : {};
+    // It may have other commits since.
+    const taken = asked ?? (before && await outer.readTaken(`gh:${before.repository}#${before.number}`)
+      .catch(({ message }) => {
+        throw new Error(`${before.url} cannot be taken over again. ${message} Take ${key} off the board instead.`);
+      }));
     if (restart) await archiveRecord(key, outer.root);
     const record = await openRecord(key, outer.root);
     const { data } = record;
@@ -3276,6 +3316,7 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
       data.assigned = assigned;
       await record.save();
     }
+    if (taken) await takeOver(record, taken);
     data.repository = repository;
     data.operator ??= await outer.operator();
     // Kept now: what the factory proposes must not count as what the operator started.
@@ -3315,7 +3356,9 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
     const outside = { ...outer, mayWork, isAgreed: () => agreed };
     const context = { term, record, config };
     // A run published before the factory watched its pull request.
-    if (data.publish?.url) data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
+    if (data.publish?.url && !data.publish.commits) {
+      data.publish = { commits: [data.publish.commit], sent: data.publish.fix, ...data.publish };
+    }
     // One that was stopped before its end was kept still has to give the issue back.
     const wasOver = finished(data) && Boolean(data.endedAt);
     const work = async () => {

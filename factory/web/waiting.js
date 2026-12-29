@@ -22,6 +22,8 @@ const SMALL = { lines: 30, points: 2 };
 const FOLLOWS = /^close once its pull request/;
 // What is written in the topic, rather than only read there.
 const WRITES = /^(?:answer|tell|post|ping)\b/i;
+// What the factory can take over: it needs an issue, and more than tests.
+const TAKEN = /^([A-Z][A-Z0-9]*-\d+): (?!Add automated tests? )/;
 const OPENS = { pr: "Open the pull request", issue: "Open the issue" };
 /** What the button that opens the work with Claude says, by how far it is. */
 const WORKS = { working: "Claude is at work", answered: "Claude answered", stopped: "Claude stopped" };
@@ -35,6 +37,8 @@ function fromUnit({ title, cls, waitingOnYou, theirs, age, steps }) {
   return { id: steps[0].id, title: title.replace(/^\[Misc\] /, ""), href: first.url, place: first.label, age,
     // One with a pull request, or that is fixed already, is not to fix.
     fixes: cls === "not-close" && steps.length === 1 && first.kind === "issue" ? first.id.split(":")[1] : undefined,
+    pull: !theirs && first.kind === "pr" && TAKEN.test(title) && !/-ghsa-/.test(first.id)
+      && !first.what.startsWith("draft") ? first.id : undefined,
     group: (cls === "not-close" && "later") || (person && "person") || (ready && "quick") || "thought",
     ready, asked: waitingOnYou, size: Math.max(todo.length, 1), what: capital(first.what),
     opens: OPENS[first.kind] ?? (WRITES.test(first.what) ? "Answer" : "Read the topic"),
@@ -81,7 +85,7 @@ export function arrange({ units = [], runs = [], specs = [], aside = [] }) {
 /**
  * Draws the page in `root`. `runs` are the issues of the factory that wait, `update()` reads everything again, and
  * `put(id, back)` puts an entry aside until tomorrow, or `back`. `begin(key)` makes the button that has the factory fix
- * an issue, for those that are not `underWay`.
+ * an issue, for those that are not `underWay`, and `begin(key, pull)` the one that has it finish a pull request.
  */
 export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside, works, underWay = [] },
   { el, update, put, begin }) {
@@ -100,7 +104,8 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
     a.setAttribute("aria-label", `${says}: ${name}`);
     return a;
   };
-  const box = ({ id, title, href, place, age, what, takes, opens, here, fixes, steps = [] }, { start, back } = {}) => {
+  const box = ({ id, title, href, place, age, what, takes, opens, here, fixes, pull, steps = [] },
+    { start, back } = {}) => {
     const name = title.replaceAll("`", "");
     const page = here ? el("a", opens) : link(opens, href);
     Object.assign(page, { href, className: start ? "page button main" : "page button" });
@@ -108,13 +113,14 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
     const move = button(back ? "Bring back" : "Not today", () => put(id, back));
     move.setAttribute("aria-label", `${back ? "Bring back" : "Not today"}: ${name}`);
     const old = age === 0 ? "opened today" : age > 0 && `opened ${plural(age, "day")} ago`;
+    const key = pull ? TAKEN.exec(title)[1] : fixes;
     return el("div", [
       start && el("p", start, "status"),
       el("small", [here && "In the factory", place, old].filter(Boolean).join(" · ")),
       el("h3", name), what && el("p", what), takes && el("small", takes, "takes"),
       (steps.length > 1 || steps.some(({ notes }) => notes.length > 0))
         && fold(`why ${id}`, "Details", [el("ul", steps.map(step))]),
-      el("div", [page, workOn(id, steps, name), fixes && !underWay.includes(fixes) && begin(fixes), move]
+      el("div", [page, workOn(id, steps, name), key && !underWay.includes(key) && begin(key, pull), move]
         .filter(Boolean), "actions")], start ? "card start" : "card");
   };
   const now = arrange({ units: ranked?.units, runs, specs, aside });

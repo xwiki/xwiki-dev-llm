@@ -88,7 +88,8 @@ export function answerOf({ login, at }, { head, requested = [], reviews = [] }) 
 
 /** What the operator reads while the review is not an approval. */
 export const ANSWERS = {
-  waiting: ({ login, at }) => `waiting for the review of ${login}, asked on ${day(at)}`,
+  // Asked `before` the factory took the pull request over, on a day that it does not know.
+  waiting: ({ login, at, before }) => `waiting for the review of ${login}${before ? "" : `, asked on ${day(at)}`}`,
   changes: ({ login }) => `the review of ${login} asks for changes, and they have not approved it since`,
   comments: ({ login }) => `the review of ${login} has comments, and they have not approved it yet`,
   older: ({ login }) => `the approval of ${login} is for an older commit, not the last one`,
