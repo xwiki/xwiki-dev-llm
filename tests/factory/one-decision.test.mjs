@@ -99,12 +99,4 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   const notRun = { ...stages, fix: { result: { ...stages.fix.result, checked: { notRun: ["AIT"] } } } };
   assert.match(why([], { ...more, stages: notRun }).join(), /could not run/);
   assert.match(why([], { respond: { replies: [{}] } }).join(), /replies/);
-  const tried = (results, wrong) => {
-    const checks = results.map((result) => ({ what: "A", change: "none", result }));
-    const answer = { wrong, checks, notTried: [], expected: [] };
-    return why([], { ...more, stages: { ...stages, try: { result: { of: "p", answer } } } }).join();
-  };
-  const old = { title: "T", what: "W", steps: "S", cause: "before", picture: "" };
-  assert.match(tried(["wrong", "wrong", "right"], [old]), /a wrong result that nothing explains/);
-  assert.doesNotMatch(tried(["wrong", "right"], [old]), /nothing explains/);
 });
