@@ -80,6 +80,14 @@ test("the first complete build that has the fix decides", async () => {
   assert.equal((await check([[9, "SUCCESS", 300], [8, "FAILURE", 200]], { after: 8 })).build, 9);
 });
 
+test("what else broke a build is told beside its failing tests", async () => {
+  const known = { failed: ["q.Other#x"], before: ["q.Other#x"], breaks: ["Checkstyle: a.B"] };
+  const both = await check([[8, "FAILURE", 200], [7, "UNSTABLE", 50]], known);
+  assert.match(both.summary, /Checkstyle: a\.B/);
+  assert.doesNotMatch(describeBranch({ name: "m", verdict: both }), /already failed/);
+  assert.equal((await check([[8, "UNSTABLE", 200], [7, "UNSTABLE", 50]], known)).summary, "");
+});
+
 test("a green build proves the fix only when its tests ran", async () => {
   const good = await check([[8, "SUCCESS", 200]]);
   assert.deepEqual([good.state, good.missing, good.url], ["green", [], `${JOB}/8/`]);

@@ -198,10 +198,12 @@ async function judge({ forum, ...data }, posts, me, { read }, outside) {
   const { change, effect } = data.stages?.fix?.result?.answer ?? {};
   const isNew = new Set(news.map(({ number }) => number));
   try {
-    const { clear, said } = await outside.judgeAnswers({ issue: `${data.key} ${data.title}`, fix: { effect, change },
-      posts: posts.map(({ number, author, name, text = "" }) => ({ number, by: name || author,
+    const { said, ...judged } = await outside.judgeAnswers({ issue: `${data.key} ${data.title}`,
+      fix: { effect, change }, posts: posts.map(({ number, author, name, text = "" }) => ({ number, by: name || author,
         ...author === me && { operator: true }, ...isNew.has(number) && { judge: true },
         text: text.slice(0, MOST_TEXT) })) }, read);
+    // The end of a long one was not read.
+    const clear = judged.clear && !posts.some(({ number, text = "" }) => isNew.has(number) && text.length > MOST_TEXT);
     forum.judged = { last, clear, said: oneLine(said, 500) };
     // Not after another answer that came meanwhile.
     if (clear) forum.waits.last = Math.max(forum.waits.last, last);

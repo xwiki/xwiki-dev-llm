@@ -70,8 +70,8 @@ import {
   explainCheck, jenkinsBuild, mergePullRequest, numberOf, pushCommit, readPullRequest, sendReply,
 } from "./pull-request.mjs";
 import {
-  RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, needsNothing, overall, problemWithAnswer,
-  respondPrompt, silenceable, solvedItem, toItems,
+  RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, keepHandled, needsNothing, overall,
+  problemWithAnswer, respondPrompt, silenceable, solvedItem, toItems,
 } from "./respond.mjs";
 import {
   CREATE_ISSUE, askedBefore, hash, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
@@ -1012,6 +1012,7 @@ async function discuss({ term, record, config: given },
       : { reviewer: data.reviewer, checks: [...checked.checks, ...checksOfUses(data)], project, seen: shown(data),
         agreed: talk.toApply } });
   const name = `factory-${data.key.toLowerCase()}-discuss`;
+  const startedAt = outside.now();
   let result;
   let made;
   const work = async () => {
@@ -1062,7 +1063,7 @@ async function discuss({ term, record, config: given },
   talk.reopen = isMerged && Boolean(result.answer.reopen);
   talk.doNow = by === "operator" && result.answer.doNow;
   delete talk.edited;
-  await keepPrepared(talk, result.answer, data, outside);
+  await keepPrepared(talk, result.answer, data, outside, startedAt);
   for (const one of [...talk.created ?? [], ...talk.sent ?? [], ...data.also ?? []]) one.told = true;
   await record.save();
   printReply({ term, record }, "decision", talk.said.at(-1), talk.said.length - 1);
@@ -2192,7 +2193,7 @@ async function respond({ term, record, config }, outside) {
   if (strangers.mute) state.muted = true;
   const kept = state.items.filter((item) => !asked.includes(item) || strangers.kept.includes(item));
   const ignored = state.items.filter((item) => !kept.includes(item));
-  state.handled.push(...ignored.map(({ id }) => id));
+  keepHandled(state, ignored);
   state.items = kept.map((item) => ({ ...item, allowed: true }));
   if (kept.length === 0) delete state.items;
   await record.save();
@@ -2208,7 +2209,7 @@ async function respond({ term, record, config }, outside) {
       if (choice === "later") return "later";
       if (choice === "leave" || choice === "hold") {
         if (choice === "hold") setMerge(data, false);
-        state.handled.push(...state.items.map(({ id }) => id));
+        keepHandled(state, state.items);
         delete state.items;
         await record.save();
         return "done";
@@ -2262,7 +2263,7 @@ async function respond({ term, record, config }, outside) {
   // Kept for the lessons, without the words of anyone who cannot commit, nor of a session that read them.
   state.corrected = [...state.corrected ?? [], ...toFix.filter((item) => !isOfMain(item) && !item.outsider)
     .map(({ kind, title, body, url }) => ({ kind, title, body, url }))];
-  state.handled.push(...items.map(({ id }) => id));
+  keepHandled(state, items);
   state.last = items.map(({ number, kind, title, url, decision, why, evidence }) =>
     ({ number, kind, title, url, decision, why, evidence }));
   delete state.items;
@@ -2920,9 +2921,13 @@ async function closeIssue({ term, record, config }, outside) {
   }
   let problem;
   for (;;) {
-    const { changes, notes } = fieldsToClose(await outside.readClosing(data.key), { landing: after, ...answer });
+    const found = await outside.readClosing(data.key);
+    const { changes, notes } = fieldsToClose(found, { landing: after, ...answer });
+    // A person can have closed it before the factory.
+    const isClosed = found.now.resolution.length > 0;
     if (changes.length === 0) {
       after.notes = notes;
+      after.closed ||= isClosed;
       return true;
     }
     // The operator agreed to it with the fix, as long as it replaces nothing that a person wrote.
@@ -2940,7 +2945,7 @@ async function closeIssue({ term, record, config }, outside) {
         await outside.correctIssue(data.key, chosen);
       }
       after.updated = [...after.updated ?? [], ...chosen.map(({ text }) => text)];
-      after.closed ||= chosen.some(({ field }) => field === "resolution");
+      after.closed ||= isClosed || chosen.some(({ field }) => field === "resolution");
       after.notes = [...notes, ...changes.filter((change) => !chosen.includes(change))
         .map(({ text }) => `Not done by the factory: ${text}`)];
       return true;

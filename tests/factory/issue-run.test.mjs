@@ -5069,6 +5069,24 @@ test("the replies go out when the commit that they go with could not be sent the
   assert.deepEqual([seen.pushed.length, seen.replies], [1, [["review-1", "Renamed."]]]);
 });
 
+test("an answer to a comment that was deleted is given up, and the fix is merged", async () => {
+  const { seen, outside, go } = accepted({ pulls: [{ comments: [COMMENT] }, { state: "merged" }],
+    judged: [[decide("decline", { reply: "It is right as it is." })]], says: ["g", "p"] });
+  outside.sendReply = async () => {
+    throw new Error("gh api repos/x failed: Not Found (HTTP 404)");
+  };
+  await go();
+  assert.deepEqual(saved().respond.replies, []);
+  assert.equal(seen.told.filter((text) => /answer to \S+ could not be sent/.test(text)).length, 1);
+  assert.ok(seen.said.some((text) => /It was: It is right as it is\./.test(text)));
+});
+
+test("an issue that a person closed first counts as closed, so that the others of the fix are closed too", async () => {
+  const { go } = accepted({ closing: [CLOSED], pulls: [{ state: "merged" }] });
+  await go();
+  assert.equal(saved().after.closed, true);
+});
+
 test("a run stopped once it saw a backport asks the Close stage about its branch at the next start", async () => {
   const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
   const landings = [{ files: [], branches: [MASTER] }, { files: [], branches: [MASTER, stable] }];

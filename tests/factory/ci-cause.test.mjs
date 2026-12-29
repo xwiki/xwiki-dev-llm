@@ -29,11 +29,14 @@ test("a session compares what fails with the fix and with the other commits of t
 });
 
 test("what failed before the merge too is not from the fix, and costs no session", async () => {
-  const { found, asked } = await cause({ ...RED, tests: [{ test: "a.B#c", before: true }] });
+  const { found, asked } = await cause({ ...RED, summary: "", tests: [{ test: "a.B#c", before: true }] });
   assert.deepEqual([found.by, asked.length], ["other", 0]);
   // Not when only some of the failing tests are kept.
-  const more = await cause({ ...RED, failing: 30, tests: [{ before: true }] }, { by: "fix", why: "" });
+  const more = await cause({ ...RED, summary: "", failing: 30, tests: [{ before: true }] }, { by: "fix", why: "" });
   assert.equal(more.asked.length, 1);
+  // Nor when something else broke the build too.
+  const both = await cause({ ...RED, tests: [{ before: true }] }, { by: "fix", why: "" });
+  assert.equal(both.asked.length, 1);
 });
 
 test("a cause that cannot be looked for is not known", async () => {

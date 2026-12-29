@@ -32,12 +32,13 @@ export function versionOf(pom) {
  */
 export async function readLanding({ repository, number, key, merge }, runner = run) {
   const get = (path, ...more) => gh([`repos/${repository}/${path}`, ...more], {}, runner);
-  const all = async (path) => (await get(`${path}?per_page=100`, "--paginate", "--slurp")).flat();
+  const all = async (path) => (await get(`${path}${path.includes("?") ? "&" : "?"}per_page=100`, "--paginate",
+    "--slurp")).flat();
   const [files, branches] = await Promise.all([all(`pulls/${number}/files`), all("branches")]);
   const others = branches.map(({ name }) => name)
     .filter((name) => name !== merge.base && /^(?:master|main|stable-.+)$/.test(name));
   const backports = await Promise.all(others.map(async (name) => {
-    const since = await get(`commits?sha=${encodeURIComponent(name)}&since=${merge.at}&per_page=100`);
+    const since = await all(`commits?sha=${encodeURIComponent(name)}&since=${merge.at}`);
     // The newest is first: a build has the whole fix once it has that one.
     // A backport's pull request is named after its branch, and GitHub can give that name to the commit.
     const found = since.find(({ commit: { message } }) =>
@@ -88,7 +89,7 @@ async function contains(repository, commit, other, runner) {
 /**
  * How the first complete build of a branch that has the fix ended, leaving out those up to the number `after`.
  * `state` is "pending" without one, "green" or "red". `missing` are the expected tests that it did not run, and
- * `ours` those that failed. Without a failing test, `summary` is what the build says of what broke it.
+ * `ours` those that failed. `summary` is what the build says of what broke it, when it is not only failing tests.
  */
 export async function checkBranch({ repository, branch, commit, since, expected, after = 0 },
   { reader = jenkins, runner = run } = {}) {
@@ -114,7 +115,8 @@ export async function checkBranch({ repository, branch, commit, since, expected,
   const failed = [...(await reader.testResults(url)).values()].filter((test) => test.failed.size > 0);
   const before = await Promise.all(ended.filter(({ timestamp, totalCount }) => timestamp < since && totalCount !== null)
     .slice(0, 3).map(({ number }) => reader.outcomes(`${job}/${number}`)));
-  const [cause, breaks] = failed.length > 0 ? []
+  // A build where only tests fail is unstable: something else broke this one too, which no test tells.
+  const [cause, breaks] = failed.length > 0 && found.result === "UNSTABLE" ? []
     : await Promise.all([reader.diagnose(url), reader.readBreaks(url)]);
   return { ...verdict, state: "red", missing,
     ours: expected.filter((test) => failed.some(({ id }) => isTest(id, test))),
@@ -153,7 +155,7 @@ export function describeBranch({ name, verdict, other, unrun }) {
   }
   if (ours.length > 0) return `${name}: build ${build} is red, and a test of the fix fails: ${ours.join(", ")}.`;
   if (failing === 0) return `${name}: build ${build} is red, without a failing test. ${oneLine(summary)}`.trim();
-  const known = tests.length === failing && tests.every(({ before }) => before);
+  const known = !summary && tests.length === failing && tests.every(({ before }) => before);
   return `${name}: build ${build} is red. ${known ? "Its failing tests already failed before the merge"
     : "The tests of the fix do not fail"}: ${tests.map(({ test }) => test).join(", ")}.`;
 }

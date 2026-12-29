@@ -8,6 +8,7 @@ import { diffTrees, withIndex } from "./patches.mjs";
 import { isPom, isReleased } from "./paths.mjs";
 import { gh } from "./pull-request.mjs";
 import { PROOF_TESTS } from "./reproduce.mjs";
+import { keepHandled } from "./respond.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { list, object, text } from "./schema.mjs";
@@ -163,7 +164,10 @@ export async function adopt(record, { fix, fixId }, outside) {
   const checkout = path("checkout");
   const { pull } = await outside.joinPull({ checkout, head, proof: Buffer.alloc(0) });
   data.publish = { ...data.publish, url, branch, commits: isIn ? [head, now.head] : [head] };
-  data.respond ??= { rounds: {}, handled: now.comments.filter(isAnswered(author, now.comments)).map(({ id }) => id) };
+  if (!data.respond) {
+    data.respond = { rounds: {} };
+    keepHandled(data.respond, now.comments.filter(isAnswered(author, now.comments)));
+  }
   const reviewers = reviewersOf(now, outside.now());
   if (reviewers.length > 0) data.asked ??= { ...reviewers[0], commit: head };
   data.taken.others = reviewers.map(({ login }) => login).filter((login) => login !== data.asked.login);

@@ -34,7 +34,8 @@ test("what someone else wrote with Claude is read", async () => {
 const RUN = { key: "BLOG-1", title: "A bug", publish: { url: "https://github.com/x/y/pull/1" },
   respond: { handled: ["comment-1"] }, after: { merge: { at: SINCE } }, stages: {}, repository: "x/y" };
 const NEW = { id: "comment-2", author: "eve", body: "Thanks", outsider: "eve" };
-const look = (judge, respond = RUN.respond) => lookForRemarks({ ...RUN, respond }, {}, { trackerUser: async () => "ann",
+const look = (judge, respond = RUN.respond, asked) => lookForRemarks({ ...RUN, respond, asked }, {}, {
+  trackerUser: async () => "ann",
   readRemarks: async () => [{ id: "comment-1", body: "Old" }, NEW],
   judgeRemarks: (data, limits) => judgeRemarks(data, limits, async (name, { comments }) => {
     assert.deepEqual([name, comments.map(({ text }) => text)], ["remarks", ["Thanks"]]);
@@ -44,13 +45,30 @@ const look = (judge, respond = RUN.respond) => lookForRemarks({ ...RUN, respond 
 test("a comment that asks for nothing is kept from the operator, one that cannot be judged is not", async () => {
   const quiet = {};
   keepRemarks(quiet, await look(() => ({ clear: true, said: "Eve says thanks." })));
-  assert.deepEqual(quiet, { handled: ["comment-2"], quiet: ["Eve says thanks."] });
+  assert.deepEqual(quiet, { handled: ["comment-2"], quiet: ["Eve says thanks."], asRead: quiet.asRead });
   const unsure = {};
   keepRemarks(unsure, await look(() => {
     throw new Error("Not logged in");
   }));
   assert.deepEqual([unsure.news, unsure.talks], [[NEW], true]);
   assert.match(unsure.said, /Not logged in/);
+});
+
+test("a comment that was changed since, and the end of a long one, are not taken for read", async () => {
+  const after = { merge: { at: SINCE } };
+  const see = async (body) => {
+    const found = await lookForRemarks({ ...RUN, respond: undefined, after }, {}, { trackerUser: async () => "ann",
+      readRemarks: async () => [{ ...NEW, body }], judgeRemarks: async () => ({ clear: true, said: "Thanks." }) });
+    if (found) keepRemarks(after, found);
+    return found?.news.length;
+  };
+  assert.deepEqual([await see("Thanks"), await see("Thanks"), await see("It breaks"), await see("a".repeat(4001))],
+    [0, undefined, 0, 1]);
+});
+
+test("whoever is asked for a review is heard after the merge, even with the others ignored", async () => {
+  const found = await look(() => ({ clear: true, said: "" }), { ...RUN.respond, muted: true }, { login: "Eve" });
+  assert.deepEqual(found.found, [NEW]);
 });
 
 test("those that the operator ignores on the pull request stay ignored after the merge", async () => {
