@@ -3187,7 +3187,7 @@ export async function runIssue(key, given, { restart = false, careful, proposed 
       const question = `${key}: go on with ${label}?`;
       const choice = await term.ask(question,
         { g: "go on", a: "go on with all the issues that wait for this", q: "not now" },
-        { ready: careful.all, what: { g: "Only this issue goes on.",
+        { ready: careful.all, halted: "The factory was started again.", what: { g: "Only this issue goes on.",
           q: "It waits, and you can go on later." } });
       if (choice === "a") careful.goAll();
       if (choice === undefined) {
