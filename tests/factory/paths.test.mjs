@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isFunctional, isReleased, isTest, isUi } from "../../factory/lib/paths.mjs";
-import { releasedContent, weakened } from "../../factory/lib/verify.mjs";
+import { forbidden, releasedContent, weakened } from "../../factory/lib/verify.mjs";
 
 const NODE = "core/web/src/main/node/src";
 
@@ -51,4 +51,18 @@ test("a JavaScript test is not turned off, deleted nor emptied", () => {
   assert.equal(change(moved), undefined);
   // The same words mean nothing in the code of the package.
   assert.equal(weakened({ path: `${NODE}/a.ts`, status: "M", added: ["  it.only(1);"], removed: [] }), undefined);
+});
+
+test("only the rules of an analyser that were agreed to can be silenced", () => {
+  const silenced = (line, rules) => forbidden(
+    [{ path: "a/src/main/java/A.java", status: "M", added: [line], removed: [] }], rules);
+  const line = '  @SuppressWarnings("javabugs:S2259")';
+  assert.match(silenced(line), /silences a check/);
+  assert.match(silenced(line, ["java:S2259"]), /silences a check/);
+  assert.equal(silenced(line, ["javabugs:S2259"]), undefined);
+  assert.match(silenced('  @SuppressWarnings({ "javabugs:S2259", "java:S1" })', ["javabugs:S2259"]), /silences/);
+  for (const other of ['  @SuppressWarnings("unchecked")', "  x(); // NOSONAR javabugs:S2259",
+    '  @SuppressWarnings({ "javabugs:S2259", "all" })', '  @SuppressWarnings("javabugs:S2259") // CHECKSTYLE:OFF']) {
+    assert.match(silenced(other, ["javabugs:S2259"]), /silences a check/, other);
+  }
 });

@@ -111,7 +111,7 @@ export async function checkCode({ root, config, path, key, name, url, checkout, 
   if (checked.problem) return { problem: checked.problem };
   await writeFile(path(WHOLE), patch);
   await writeFile(path(OWN), own);
-  const weaker = ours.map(weakened).find(Boolean);
+  const weaker = ours.map((change) => weakened(change)).find(Boolean);
   return { code: { ...found, checks: [
     gone.length > 0 && `To look at: the pull request no longer changes ${gone.join(", ")}.`,
     weaker && `To look at, as it makes a check weaker: ${weaker}`,

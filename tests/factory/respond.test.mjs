@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askItems, needsNothing, problemWithAnswer } from "../../factory/lib/respond.mjs";
+import { askItems, needsNothing, problemWithAnswer, silenceable } from "../../factory/lib/respond.mjs";
 
 const item = (number, decision, reply = "", kind = "comment") =>
   ({ number, kind, decision, reply, title: "ann: Rename it", why: "Because" });
@@ -43,6 +43,17 @@ test("only what is judged, and leaves nothing to decide, needs nothing", () => {
   }
   assert.match(problemWithAnswer({ items: [item(1, "none", "Thanks")] }, [item(1)]), /about 1, so leave `reply` empty/);
   assert.equal(problemWithAnswer({ items: [item(1, "none")] }, [item(1)]), undefined);
+});
+
+test("a rule is silenced only for a red check that is corrected, or when the operator names it", () => {
+  const problem = (more, kind) => problemWithAnswer({ items: [{ ...item(1, "fix"), silences: ["java:S1"], ...more }] },
+    [item(1, undefined, "", kind)]);
+  assert.equal(problem({}, "check"), undefined);
+  assert.match(problem({}, "comment"), /leave it empty for 1/);
+  assert.match(problem({ decision: "unrelated" }, "check"), /leave it empty for 1/);
+  assert.deepEqual(silenceable({}), []);
+  assert.deepEqual(silenceable({ respond: { silences: ["java:S1"] }, review: { asked: [{ comments: "", edits: "",
+    more: "Silence javabugs:S2259, as java:S1 is." }] } }), ["java:S1", "javabugs:S2259"]);
 });
 
 test("when nothing is to correct nor to answer, leaving it comes first", async () => {

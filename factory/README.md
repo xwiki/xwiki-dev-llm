@@ -141,9 +141,11 @@ Then **Approve** (`a`), or **Send back** (`s`) with all you wrote. On the page, 
 
 The factory reads the pull request, without Claude, until it is merged or closed: every minute while its checks run, then every five minutes. While it only watches, you can run another issue. If you click **stop watching**, it stays so when the board is started again, until you click **go on**. A Claude session starts only for something new, and proposes one of these for each red check or comment:
 
-- **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then it goes out as one more commit.
+- **Correct the fix.** It goes back to the Fix stage, passes every check and both reviews again, then it goes out as one more commit. A finding of SonarCloud is settled this way too, even when it is older than the fix or wrong: merged as it is, it could turn the build of the main branch red. A rule that is wrong there is silenced in the code with its reason, which your review shows first, and never on SonarCloud.
 - **Leave it, and say why:** the failure is not caused by the fix, the code is right as it is, or it belongs in another issue. The page shows the evidence and the reply, and its buttons say what goes out.
 - **Nothing to do:** a comment that asks for nothing, such as *LGTM*.
+
+**Ask Claude for a correction**, at any time while the pull request is watched, sends the fix back with what you write. You review the result before it goes out.
 
 You are not asked when nothing is to correct, to answer nor to decide: only such comments, and red checks that are proven not to come from the fix. The page still shows them, and you are told about a red check, and about such a comment when the factory is to merge.
 

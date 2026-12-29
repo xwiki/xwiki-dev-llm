@@ -1,6 +1,7 @@
 // The Respond stage: what came up on the pull request, what to do about it, and the operator's say.
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
+import { rulesIn } from "./verify.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
 export const RESPOND_ANSWER = object({
@@ -9,7 +10,7 @@ export const RESPOND_ANSWER = object({
   items: list(object({
     number: { type: "integer" },
     decision: { type: "string", enum: ["fix", "unrelated", "decline", "separate", "none"] },
-    why: brief, evidence: text, reply: text, needsYou: text,
+    why: brief, evidence: text, reply: text, needsYou: text, silences: list(text),
   })),
   needsAccess: NEEDS_ACCESS,
 });
@@ -36,6 +37,12 @@ export function problemWithAnswer({ items }, asked) {
   const answered = items.filter(({ decision, reply }) => decision === "none" && reply.trim());
   if (numbers === expected && answered.length > 0) {
     return `Nothing is to do about ${numbered(answered)}, so leave \`reply\` empty, or take another decision.`;
+  }
+  const misplaced = items.filter(({ number, decision, silences = [] }) => silences.length > 0
+    && (decision !== "fix" || asked.find((item) => item.number === number)?.kind !== "check"));
+  if (numbers === expected && misplaced.length > 0) {
+    return `\`silences\` is only for a red check that you decide to \`fix\`: leave it empty for ${
+      numbered(misplaced)}.`;
   }
   if (numbers === expected) return undefined;
   return `Decide on each item once: ${expected}. You answered: ${numbers || "none"}.`;
@@ -73,8 +80,9 @@ export const toItems = ({ red, comments, conflict = [] }) => [
 
 /** The text of a number of items for the Fix stage. Their words come from outside, so they stay between markers. */
 export function itemsPrompt(items) {
-  const shown = items.map(({ number, kind, author, body, path, line, code, answers, tests, summary, why, evidence }) =>
-    ({ number, kind, author, body, path, line, code, answers, tests, summary, why, evidence }));
+  const shown = items.map(({ number, kind, author, body, path, line, code, answers, tests, summary, why, evidence,
+    silences }) =>
+    ({ number, kind, author, body, path, line, code, answers, tests, summary, why, evidence, silences }));
   const { todo } = items.find(({ kind }) => kind === "conflict") ?? {};
   return `${todo ? `The fix conflicts with the main branch. ${todo}\n\n` : ""}`
     + "This came up since the fix was written. Take care of each item. What is between the two "
@@ -190,6 +198,13 @@ export async function askToRead({ term, key, items, read, after }) {
       what: { y: "Claude proposes what to do about each point, as before.", ...ON_LEAVING } });
   return { y: "read", i: "leave", n: "hold" }[choice] ?? "later";
 }
+
+/**
+ * The rules of an analyser that the fix may silence: those that a judged red check needs it for, which the operator
+ * sees with the fix, and those that the operator named in what they asked.
+ */
+export const silenceable = ({ respond, review }) => [...new Set([...respond?.silences ?? [],
+  ...(review?.asked ?? []).flatMap(({ comments, more, edits }) => rulesIn([comments, more, edits].join("\n")))])];
 
 /** The items as the operator wants them corrected: a proposal to leave one as it is no longer holds. */
 const corrected = (items) => items.map((item) =>

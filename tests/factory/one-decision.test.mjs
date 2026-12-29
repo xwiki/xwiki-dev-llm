@@ -39,6 +39,13 @@ test("what was expected and is not true, or that nobody could check, needs a ful
   assert.deepEqual(why(unknown, unknown), ["Something that was expected could not be checked."]);
 });
 
+test("a rule that a fix silences is told first", () => {
+  const silences = (line) => whyLook(config, data(), [{ path: "a/src/main/A.java", added: [line], removed: [] }]);
+  assert.deepEqual(silences('  @SuppressWarnings("javabugs:S2259")'), ["It silences the rule `javabugs:S2259` of the "
+    + "code analysis in `A.java`. The reason is in the comment above it."]);
+  assert.deepEqual(silences("  return true;"), []);
+});
+
 test("a fix needs a full review for its size, its risk, the build or the people it answers", () => {
   const why = (changes, more) => whyLook(config, data(more), changes);
   assert.deepEqual(why([change("a/src/main/A.java", 3), change("a/src/test/java/ATest.java", 500)]), []);
