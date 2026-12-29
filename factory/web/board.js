@@ -6,11 +6,19 @@ const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks
   pull: "Pull request", after: "After the merge" };
 /** How far the stage of a column is: the higher, the nearer to the end. */
 export const stageOf = (column) => Object.keys(COLUMNS).indexOf(column);
-const STATUS = { waiting: "Waiting for you", running: "Working", queued: "In the queue", watching: "Watching",
+const STATUS = { waiting: "Waiting for you", running: "Claude works", queued: "In the queue", watching: "Watching",
   forum: "Waiting for the forum",
   later: "For later", stopped: "Stopped" };
 const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+/** Where a run is, in the few words that a narrow card has room for: its page says the rest. */
+export function shortly({ status, text }) {
+  const [first] = text.split(/, asked on |\. /);
+  if (status === "running") return `${STATUS.running}: ${lower(text.split(/[:…]/)[0])}`;
+  if (status === "watching") return capital(first.replace(/ on ci\.xwiki\.org…?$/, ""));
+  return status === "forum" && /^not to merge/.test(text) ? capital(first) : STATUS[status];
+}
+const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 const ENDS = { merged: "Merged", closed: "Pull request closed", refused: "Not taken",
   "not taken": "Not taken", "set aside": "Taken off the board" };
 
@@ -94,12 +102,13 @@ export function drawBoard(root, runs, el, { see, answer, next }) {
     return button;
   };
   const card = (run, named) => {
-    const { key, title, status, text, costUsd, column, proposed, glance, halted, held } = run;
+    const { key, title, status, text, column, proposed, glance, halted, held } = run;
     // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
+    page.title = named ? "" : `${title ?? ""}\n${capital(text)}`;
     const place = proposed ? "Suggested by the factory" : COLUMNS[column];
-    const where = named ? `${place}${halted ? ": stopped" : ""}` : STATUS[status];
+    const where = named ? `${place}${halted ? ": stopped" : ""}` : shortly(run);
     return el("div", [
       toIssue(el("a", "", "key"), key), page,
       el("small", [where, named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
@@ -107,9 +116,8 @@ export function drawBoard(root, runs, el, { see, answer, next }) {
       named && held && el("small", held, "held"),
       named && glance && el("small", effort(glance)),
       named && glance ? el("p", glance.effect, "effect")
-        : status !== "queued" && el("small", named && halted || capital(text)),
+        : named && el("small", halted || capital(text)),
       named && glance?.view && changeOf(run),
-      !named && costUsd > 0 && el("small", dollars(costUsd)),
       named && run.goOn && goOn(run),
     ], `card ${status}${halted ? " halted" : ""}`);
   };
@@ -131,12 +139,18 @@ export function drawBoard(root, runs, el, { see, answer, next }) {
   const ended = ({ key, title, text, reason, closed }) => {
     const page = el("a", title ?? "Its title was not read");
     page.href = `#${key}`;
+    page.title = reason ?? "";
     const dismiss = el("button", "Dismiss");
     dismiss.setAttribute("aria-label", `Dismiss ${key}`);
     dismiss.addEventListener("click", () => see(key));
     const how = [ENDS[text] ?? capital(text), closed && `issue closed as ${closed}`].filter(Boolean).join(", ");
-    return el("li", [el("div", [el("p", [toIssue(el("a"), key), " ", page]),
-      el("p", reason ? `${how}. ${reason}` : how)]), dismiss]);
+    return el("li", [el("p", [el("b", how), " ", toIssue(el("a"), key), " ", page, reason && ` ${reason}`]
+      .filter(Boolean)), dismiss]);
+  };
+  const seeAll = () => {
+    const button = el("button", "Dismiss all");
+    button.addEventListener("click", () => unseen.forEach(({ key }) => see(key)));
+    return button;
   };
   const others = waiting.filter(({ key }) => key !== next?.run);
   const unseen = runs.filter((run) => run.unseen)
@@ -154,7 +168,8 @@ export function drawBoard(root, runs, el, { see, answer, next }) {
       return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
         ...mine.map((run) => run.needed ? marker(run) : card(run))]);
     }), "stages"),
-    unseen.length > 0 && el("h2", "Just ended"),
+    unseen.length > 0 && el("div", [el("h2", `Just ended (${unseen.length})`), unseen.length > 1 && seeAll()]
+      .filter(Boolean), "read"),
     unseen.length > 0 && el("ul", unseen.map(ended), "ended"),
   ].filter(Boolean));
   if (focused) root.querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
@@ -179,21 +194,22 @@ const FILTERS = { all: ["All", () => true], merged: ["Merged", ({ state }) => st
 /** The numbers of all the runs. */
 function drawTotals(root,
   { merged, lastWeek, usual, full, waited, advised, costUsd, costPerMerged, failed, unknown }, el) {
-  const time = (name, { count, medianMs }) =>
-    `${name}: ${count === 0 ? "not measured yet" : `${minutes(medianMs)} (median of ${count})`}.`;
-  root.replaceChildren(el("ul", [
-    el("li", `${merged} merged, ${lastWeek} of them in the last 7 days.`),
-    el("li", `${time("Your time for a usual fix", usual)} The target is under 5 min.`),
-    el("li", time("Your time for a fix that needs a full review", full)),
-    el("li", waited.count === 0 ? "How long a merged fix waited for your answers: not measured yet."
-      : `A merged fix waited ${lasting(waited.medianMs)} for your answers (median of ${waited.count}).`),
-    advised.count > 0 && el("li", `Claude said what it would do before ${
-      advised.count} of your decisions. You did the same ${advised.same} times.`),
-    el("li", `${failed} went wrong after the merge: CI red, issue opened again or fix reverted.${
-      unknown > 0 ? ` ${unknown} could not be checked now.` : ""}`),
-    el("li", `${dollars(costUsd)} spent in all.${costPerMerged === undefined ? ""
-      : ` ${dollars(costPerMerged)} for each merged fix, with what was not taken and without what is under way.`}`),
-  ].filter(Boolean)));
+  const box = (number, name, more) => el("div", [el("b", number), el("span", name), more && el("small", more)]
+    .filter(Boolean));
+  const time = ({ count, medianMs }, name, more) => box(count === 0 ? "–" : minutes(medianMs), name,
+    [count === 0 ? "not measured yet" : `median of ${count}`, more].filter(Boolean).join(", "));
+  root.replaceChildren(el("div", [
+    box(`${merged}`, "merged", `${lastWeek} in the last 7 days`),
+    box(`${failed}`, "went wrong after the merge", ["CI red, issue opened again or fix reverted",
+      unknown > 0 && `${unknown} could not be checked now`].filter(Boolean).join(". ")),
+    time(usual, "of your time for a usual fix", "target: under 5 min"),
+    time(full, "of your time for a full review"),
+    box(waited.count === 0 ? "–" : lasting(waited.medianMs), "that a merged fix waited for your answers",
+      waited.count === 0 ? "not measured yet" : `median of ${waited.count}`),
+    advised.count > 0 && box(`${advised.same} of ${advised.count}`, "of your decisions are what Claude advised"),
+    box(costPerMerged === undefined ? "–" : dollars(costPerMerged), "for each merged fix",
+      `with those not taken. ${dollars(costUsd)} spent in all, with what is under way`),
+  ].filter(Boolean), "counts"));
 }
 
 /** Draws the past issues that `filter`, one of FILTERS, and the words `search` keep. */

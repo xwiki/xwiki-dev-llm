@@ -113,7 +113,7 @@ describe("the pages in a browser", { skip }, () => {
       location.hash = "";
     });
     await page.there(".card.forum");
-    assert.match((await page.texts(".card.forum"))[0], /Waiting for the forum\s+Nobody has answered yet/);
+    assert.match((await page.texts(".card.forum"))[0], /Waiting for the forum$/);
     assert.match((await page.texts("#runs > h2"))[0], /Nothing waits for you/);
   });
 
@@ -136,6 +136,22 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(await page.texts("#runs > h2"), ["Finish next", "Also waiting for you here"]);
     await page.click("#more summary", "Start something new");
     await page.write("#new", "BLOG-2");
+  });
+
+  test("what waits everywhere leaves out a pull request that the factory saw merged", async (t) => {
+    const url = "https://github.com/a/b/pull/7";
+    const step = (n) => ({ id: `gh:a/b#${n}`, kind: "pr", label: `b ${n}`, url: url.replace("7", n), what: "merge",
+      notes: [] });
+    const unit = (...steps) => ({ title: `BLOG-${steps.at(-1).id.slice(-1)}: Older`, cls: "ready", waitingOnYou: false,
+      theirs: false, age: 3, steps });
+    const issue = { ...step(9), what: "close once its pull request is merged" };
+    const { stages } = reviewed();
+    const page = await open(t, { at: "waiting", waiting: { read: async () => ({ aside: [],
+      waiting: { at: new Date().toISOString(), ranked: { units: [unit(step(7), issue), unit(step(7), step(8))] } } }) },
+    data: { stages, review: { approved: { fix: "1" } }, publish: { url, fix: "1", sent: "1", ended: "merged" },
+      after: { merge: {}, branches: [], followUps: [] } } });
+    await page.there("#waiting .start");
+    assert.deepEqual(await page.texts("#waiting .card h3"), ["BLOG-8: Older"]);
   });
 
   test("a picture is shown where the answer names it", async (t) => {

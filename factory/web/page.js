@@ -696,7 +696,7 @@ await loadTrackers();
     };
     const starts = said.flatMap(({ by }, at) => by === "claude" || at < from ? [] : [at]);
     const upTo = (start, end) => said.slice(start, end).map((one, i) => answer(one, start + i));
-    return [...upTo(from, starts[0]), ...starts.map((at, i) => {
+    const all = [...upTo(from, starts[0]), ...starts.map((at, i) => {
       const answers = upTo(at + 1, starts[i + 1]);
       const id = `${state.key} ${step} ${at}`;
       const who = said[at].by === "factory" ? "The factory" : "You";
@@ -709,6 +709,15 @@ await loadTrackers();
       });
       return node;
     })];
+    // The last ones are what the operator reads.
+    if (all.length < 4) return all;
+    const id = `${state.key} ${step} earlier`;
+    const earlier = folded(`Earlier (${all.length - 2})`, ...all.slice(0, -2));
+    earlier.open = opened[id] ?? false;
+    earlier.addEventListener("toggle", () => {
+      opened[id] = earlier.open;
+    });
+    return [earlier, ...all.slice(-2)];
   }
 
   /** What Claude prepared for the operator, whole: what a click sends or changes. */
@@ -880,22 +889,21 @@ await loadTrackers();
         !refused && answer.waitFor && el("div", [el("b", "To settle before it starts"), el("p", answer.waitFor)],
           "careful"),
         ...refused ? discussion("triage") : [],
-        ...explain("Background", answer.background),
+        answer.background && folded("What to know first", ...explain("", answer.background).slice(1)),
         ...explain({ test: "What no test checks", feature: "What is missing" }[answer.work] ?? "The bug",
           answer.problem),
-        picture(answer.picture), ...explain("Why it happens", answer.cause),
-        ...explain("Who is affected", answer.affected),
+        picture(answer.picture),
         ...explain((refused && "What to do") || `The planned ${thing()}`, answer.fix),
+        ...watchOut(answer.watchOut),
         ...answer.expected?.length > 0 ? part("What must be true once it is done", list(answer.expected)) : [],
         ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
           el("p", answer.agreement.why), answer.agreement.link && link(answer.agreement.link)) : [],
-        ...watchOut(answer.watchOut),
         !refused && (state.risk.why.length > 0 || answer.work === "feature")
           && el("p", "Before any code is written, you will see a plan and approve it."),
         ...refused ? [] : discussion("triage"),
         // The question lists them already.
         ...(refused || state.outcome) && state.question ? [] : inJira(jira),
-        ...part("Details",
+        ...part("Details", more("Why it happens", answer.cause), more("Who is affected", answer.affected),
           more(`Why it ${answer.stillApplies.answer ? "still" : "no longer"} applies`, answer.stillApplies.evidence),
           more("Proposal on the forum", !answer.agreement.recommended && answer.agreement.why),
           more(refused ? "The test that could show it" : "The test that will prove it",
@@ -1019,19 +1027,22 @@ await loadTrackers();
         = after;
       const asked = followUps.find(({ number }) => number === state.question?.about);
       if (asked) return deciding(asked);
+      // Once it is over, what is left comes first.
+      const talks = state.question || answering("after");
       return [
         el("h2", done ? "Merged, and followed to its end" : "The fix is merged"),
         ...news.length > 0 ? part("Written about the merged fix", ...news.flatMap(({ author, body, url }) =>
           [el("p", [el("b", `${author}: `), body]), link(url)])) : [],
-        ...state.forum?.change ? forum() : [], ...discussion("after"),
+        ...state.forum?.change ? forum() : [], ...talks ? discussion("after") : [],
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
         ...followUps.length > 0 ? part("What it still needed", ...followUps.flatMap(onFollowUp)) : [],
         ...quiet.length > 0 ? part("Written there since, with nothing to do", list(quiet)) : [],
         ...left.length > 0 ? part("Left for you in the issue", list(left)) : [],
+        ...talks ? [] : discussion("after"),
         updated.length > 0 && el("details",
           [el("summary", `What the factory already did in the issue (${updated.length})`), list(updated)]),
-        ...part("What had to be corrected on the way", lessons.length === 0 && el("p", "Nothing."),
-          ...lessons.map(({ source, text }) => more(source, text))),
+        lessons.length > 0 && folded(`What had to be corrected on the way (${lessons.length})`,
+          ...lessons.flatMap(({ source, text }) => [el("h4", source.replace(/^The operator/, "You")), el("p", text)])),
       ];
     },
   };
@@ -1277,8 +1288,11 @@ await loadTrackers();
     if (!running && view.children.length === 0) view.append(el("p", "Nothing yet."));
   }
 
+  const isModule = (text) => /^Builds /.test(text);
   function drawFeed() {
-    $("feed").replaceChildren(...feed.slice(-40).reverse().map(({ kind, text, detail, at }) => {
+    // Of the modules that a build goes through, the last one says where it is.
+    const lines = feed.filter(({ text }, i) => !isModule(text) || !isModule(feed[i + 1]?.text));
+    $("feed").replaceChildren(...lines.slice(-12).reverse().map(({ kind, text, detail, at }) => {
       const said = el("span", text);
       // The command itself, under the pointer.
       if (detail) said.title = detail;

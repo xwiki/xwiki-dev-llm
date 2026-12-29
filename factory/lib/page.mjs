@@ -655,10 +655,14 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
       return made ? response.writeHead(200, { ...HEADERS, ...made.headers }).end(made.content) : refuse(404);
     }
     if (name === "waiting" && waiting) {
+      const { runs: here } = board();
       return reply("application/json", JSON.stringify({ ...await waiting.read(),
+        // What was read this morning can still list a pull request that was merged or closed since.
+        over: here.filter(({ url, column, status }) => url && (column === "after" || status === "done"))
+          .map(({ url }) => url),
         works: await works?.list(),
         specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
-        runs: board().runs.filter(({ needed }) => needed), underWay: board().runs.map(({ key }) => key) }));
+        runs: here.filter(({ needed }) => needed), underWay: here.map(({ key }) => key) }));
     }
     if (name === "work" && works) {
       return reply("application/json", JSON.stringify(await works.read(searchParams.get("of") ?? "")));
