@@ -140,7 +140,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     now: () => clock, freeGigabytes: async () => room.shift() ?? 100,
     readConfig: async () => ({ askedReview: { days: 3 }, forum: { everyMinutes: 0.0001, days: 7 },
       repositories: { BLOG: "xwiki-contrib/application-blog" },
-      run: { budgetUsd: 25, activeMinutes: 180 },
+      run: { budgetUsd: 25 },
       stages: { triage: { model: "m", budgetUsd: 3, minutes: 20, attempts: 2 },
         reproduce: { model: "m", budgetUsd: 6, minutes: 60, attempts: 3 },
         plan: { model: "m", budgetUsd: 4, minutes: 40 },
@@ -528,7 +528,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/What should be different/.test(prompt)) return lines.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
-    ask: async (title, choices, { view, write, waits, ready } = {}) => {
+    ask: async (title, choices, { view, write, waits, ready, why } = {}) => {
       // The page has a place for the message only in the content of a step.
       assert.ok(!write || view, `${title} has no view`);
       if (/would not change the fix|correct the fix\?|should Claude read|look again|send the replies/.test(title)) {
@@ -558,6 +558,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       }
       if (/review the fix|not in the fix|is not done|outside a sandbox|create this issue/.test(title)) {
         seen.reviews.push(title);
+        seen.why = why;
         seen.choices = Object.keys(choices);
         const next = reviews.shift();
         return typeof next === "function" ? next() : next;
@@ -1454,8 +1455,11 @@ test("what the last reader would correct is corrected before the operator sees t
 
 test("what the operator decides is kept beside what they were advised", async () => {
   // They come back to it from the texts, then approve again.
-  await accepted({ sums: [{ advice: { decision: "ask", why: "Is the name agreed?" } }], reviews: ["a", "a"],
-    publishes: ["b", "q"] }).go();
+  const { go, seen } = accepted({ sums: [{ advice: { decision: "ask", why: "Is the name agreed?" } }],
+    reviews: ["a", "a"], publishes: ["b", "q"] });
+  await go();
+  // No button says yes to the question itself.
+  assert.match(seen.why, /^Is the name agreed\? If the fix is right as it is, choose one of the answers/);
   assert.deepEqual(saved().advice, [{ said: "ask", did: "merge", round: 1 }]);
 });
 
@@ -2209,10 +2213,10 @@ test("a session cut by a cap counts for its whole cap, and the run's caps hold a
   assert.equal(await cut.go(), 3);
   assert.equal(saved().costUsd, 3);
   assert.equal(cut.seen.removed, 1);
-  const spent = play({ config: { run: { budgetUsd: 3, activeMinutes: 180 } } });
+  const spent = play({ config: { run: { budgetUsd: 3 } } });
   assert.equal(await spent.go(), 3);
   assert.equal(spent.seen.prompts.length, 0);
-  const almost = play({ sessions: [{ answer: DONE }], config: { run: { budgetUsd: 4, activeMinutes: 180 } } });
+  const almost = play({ sessions: [{ answer: DONE }], config: { run: { budgetUsd: 4 } } });
   await almost.go();
   assert.equal(almost.seen.options[0].budgetUsd, 1);
 });
@@ -4930,7 +4934,7 @@ test("a build that the operator waits for holds the backports, and they are told
 test("a run that reached its cap goes on when the operator says so, its last steps included", async () => {
   const first = accepted({ pulls: [{}], pauses: ["q"] });
   assert.equal(await first.go(), 3);
-  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify({ ...saved(), activeMs: 181 * 60_000 }));
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify({ ...saved(), costUsd: 26 }));
   const later = play({ pulls: [{ state: "merged" }], answers: ["q"] });
   assert.equal(await later.go(), 3);
   assert.deepEqual([later.seen.closes.length, later.seen.told], [0, []]);
@@ -4940,9 +4944,9 @@ test("a run that reached its cap goes on when the operator says so, its last ste
 });
 
 test("a session that the cap of the run cuts goes on once the operator says so, and is not lost", async () => {
-  // Reproduce leaves less than the 120 minutes of the Fix stage.
-  const long = { answer: REPRODUCED, ms: 100 * 60_000 };
-  const cut = { status: "time cap", costUsd: undefined, answer: undefined, ms: 79 * 60_000 };
+  // Reproduce leaves less than what the Fix stage may cost.
+  const long = { answer: REPRODUCED, costUsd: 18 };
+  const cut = { status: "cost cap", costUsd: undefined, answer: undefined };
   const later = accepted({ sessions: [long, cut], answers: ["q"] });
   assert.equal(await later.go(), 3);
   assert.match(later.seen.questions.at(-1), /the run reached its cap/);
@@ -4952,11 +4956,18 @@ test("a session that the cap of the run cuts goes on once the operator says so, 
   const asked = seen.options.at(-1);
   assert.match(asked.prompt, /^You were stopped for a while/);
   assert.deepEqual([asked.resume, asked.minutes, saved().extended, saved().stages.fix.attempts], ["s1", 120, 1, 1]);
-  // Its own cap still ends it, without a question, even when its unknown cost counts for all that the run had left.
+  // Its own time cap still ends it, without a question, even when its unknown cost counts for all that was left.
   rmSync(join(root, "runs"), { recursive: true, force: true });
-  const own = accepted({ sessions: [{ answer: REPRODUCED, costUsd: 18 }, { ...cut, ms: 120 * 60_000 }] });
+  const own = accepted({ sessions: [{ answer: REPRODUCED, costUsd: 18, ms: 300 * 60_000 },
+    { ...cut, status: "time cap" }] });
   assert.equal(await own.go(), 3);
   assert.doesNotMatch(own.seen.questions.join(), /its cap/);
+  // So does its own cost cap, while the run has money left.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const cost = accepted({ sessions: [{ answer: REPRODUCED }, cut] });
+  assert.equal(await cost.go(), 3);
+  assert.deepEqual([cost.seen.questions.filter((text) => /its cap/.test(text)), saved().stages.fix.stopped],
+    [[], "The session ended early (cost cap)."]);
 });
 
 test("the screenshots reach the issue even when the factory stopped just after the pull request opened", async () => {

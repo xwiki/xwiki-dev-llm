@@ -17,11 +17,11 @@ import { REPLAYED, whyNoReplay } from "./replay.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { upTo } from "./schema.mjs";
+import { WRITE_TOOLS } from "./session.mjs";
 import { oneLine } from "./terminal.mjs";
 import { asData, stageRules } from "./writing.mjs";
 import { issueUrl } from "./trackers.mjs";
 
-const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
 const list = { type: "array", items: upTo(400), maxItems: 6 };
 
 export const CORRECT_ANSWER = { type: "object", additionalProperties: false,
@@ -338,7 +338,7 @@ export async function correctFinding({ root, config, started, number, auto, drop
         let proven;
         let round = 0;
         const { answer, log } = await askSession({ costs: correction, folder, copies, hide, checkout, url,
-          limits, tools: TOOLS, file: "correct", schema: CORRECT_ANSWER,
+          limits, tools: WRITE_TOOLS, file: "correct", schema: CORRECT_ANSWER,
           prompt: `${await stageRules("learn-correct")}\n${asData(finding)}`,
           problemWith: async (given, { name, base }) => {
             if (given.outcome === "blocked") return undefined;

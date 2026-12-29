@@ -326,8 +326,11 @@ await loadTrackers();
       || test === name || test.endsWith(` > ${name}`));
   };
 
-  /** A file of a patch, which is drawn once opened. The name of a file says more than its folders. */
-  function changedFile({ path, name, module, added, removed, lines, test }) {
+  /**
+   * A file of a patch, which is drawn once opened, with the places to look `at` that it has. The name of a file says
+   * more than its folders.
+   */
+  function changedFile({ path, name, module, added, removed, lines, test }, at) {
     const summary = el("summary", [el("span", visible(name)), el("span", `+${added}`, "plus"),
       el("span", `−${removed}`, "minus"), el("small", visible(module))]);
     summary.title = visible(path);
@@ -341,10 +344,10 @@ await loadTrackers();
       }
       const shows = linesOf(lines).map(({ kind, parts }) =>
         el("span", parts.map(([text, changed]) => changed ? el("mark", visible(text)) : visible(text)), kind));
-      const noted = placesIn(lines, places().filter((place) => place.path === path)).map(({ at, number, why }) => {
+      const noted = placesIn(lines, at.filter((place) => place.path === path)).map(({ at: line, number, why }) => {
         const note = el("span", [el("b", String(number)), ...inCode([[why]])], "place");
         note.id = placeId(number);
-        return { at, line: shows[at], note };
+        return { at: line, line: shows[line], note };
       });
       const folds = (outline.length > 0 ? outline : foldsOf(lines, path))
         .filter(({ from, to }) => !noted.some(({ at }) => at >= from && at < to));
@@ -364,7 +367,7 @@ await loadTrackers();
     node.addEventListener("toggle", drawLines);
     // What changes in an existing test is what can hide a mistake.
     const isNew = /^@@ -0,0 /.test(lines[0] ?? "");
-    node.open = !test || outline.length > 0 || !isNew || places().some((place) => place.path === path);
+    node.open = !test || outline.length > 0 || !isNew || at.some((place) => place.path === path);
     drawLines();
     return node;
   }
@@ -377,24 +380,31 @@ await loadTrackers();
   /** The places to look at, in the order to read them. Each leads to its line. */
   const guide = () => places().length > 0 && el("ol", places().map(({ number, path, why }) => {
     const item = el("li", [placeButton(why, number), el("small", path.split("/").at(-1))]);
-    item.value = number;
+    item.dataset.place = number;
     return item;
   }), "guide");
-  /** Leaves in the `list` only the places that are in the code: it may have changed since the reviewer read it. */
+  /**
+   * Leaves in the `list` only the places that are in the code, which may have changed since the reviewer read it, and
+   * counts them from 1.
+   */
   const keepFound = (list, code) => {
     if (!list) return;
-    const noteOf = ({ value }) => code.querySelector(`#${placeId(value)}`);
+    const noteOf = ({ dataset }) => code.querySelector(`#${placeId(dataset.place)}`);
     for (const item of [...list.children]) if (!noteOf(item)) item.remove();
-    for (const item of list.children) {
+    for (const [i, item] of [...list.children].entries()) {
+      noteOf(item).querySelector("b").textContent = i + 1;
       const next = item.nextElementSibling;
-      if (next) noteOf(item).append(placeButton("Next", next.value));
+      if (next) noteOf(item).append(placeButton("Next", next.dataset.place));
     }
   };
 
+  /** The patch `name`. The places to look at are only in the one that has their `list` above it. */
   function diff(name, list) {
     const box = el("div");
+    const at = list ? places() : [];
     const show = (patch) => {
-      box.replaceChildren(...filesOf(patch, isTest).map(changedFile));
+      box.replaceChildren(...filesOf(patch, isTest, at.map(({ path }) => path))
+        .map((file) => changedFile(file, at)));
       if (!patch && name === "since.patch") {
         box.textContent = "It could not be compared with the pull request: read the whole change in your review.";
       }

@@ -7,6 +7,7 @@ import { NEW_TOPIC, hasOther, picturesIn, readTopic } from "./forum.mjs";
 import { askFields, changesToResolve, problemWithResolving } from "./issue-fields.mjs";
 import { earlierFiles } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
+import { numberOf } from "./pull-request.mjs";
 import { list, object } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { issueUrl, trackerOf, trackers } from "./trackers.mjs";
@@ -63,7 +64,7 @@ async function sendTo(post, data, outside) {
   const known = after.handled ?? [];
   // Its own words must not come back as a new comment.
   after.handled = [...known, await outside.sendReply({ repository, comment, text: post.text, known,
-    number: Number(/\/pull\/(\d+)$/.exec(publish.url)[1]) })];
+    number: numberOf(publish.url) })];
   return comment.url;
 }
 

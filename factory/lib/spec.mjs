@@ -9,11 +9,11 @@ import { FACTORY, askSession } from "./learn.mjs";
 import { HOW_TO_SHOW, earlierFiles, folderOf, keepFiles, served } from "./made.mjs";
 import { checkKey, withLock, writeJson } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
+import { WRITE_TOOLS } from "./session.mjs";
 import { oneLine } from "./terminal.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf, trackerRules } from "./trackers.mjs";
 
-const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
 const fileName = upTo(80);
 
 /** What the session answers each time: questions, or the spec with its issues once none is left. */
@@ -212,7 +212,7 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
     const url = await outside.checkout(repository, checkout);
     // It reads more than it builds: it works beside an issue, so that the operator does not wait for that one to end.
     const { answer } = await goOn(spec, {
-      path: record.path, file: `round-${rounds.length + 1}`, checkout, url, hide: [], tools: TOOLS,
+      path: record.path, file: `round-${rounds.length + 1}`, checkout, url, hide: [], tools: WRITE_TOOLS,
       name: `factory-spec-${nameOf(at).toLowerCase()}`, schema: SPEC_ANSWER, limits: config.spec,
       promptOf: (resumed) => promptOf(spec, { project, issues, resumed }),
       before: (name) => outside.sendFiles(name, earlier),

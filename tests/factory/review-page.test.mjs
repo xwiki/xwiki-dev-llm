@@ -248,4 +248,6 @@ test("the file with the most to read comes first", () => {
     `diff --git a/${name} b/${name}\n${isNew(lines).join("\n")}\n`).join("");
   assert.deepEqual(filesOf(patch, () => false).map(({ name, toRead }) => [name, toRead]), [["B.java", 10],
     ["A.xml", 9]]);
+  // The reviewer says where to start.
+  assert.deepEqual(filesOf(patch, () => false, ["A.xml"]).map(({ name }) => name), ["A.xml", "B.java"]);
 });

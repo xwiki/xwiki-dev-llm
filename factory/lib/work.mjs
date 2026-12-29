@@ -8,10 +8,9 @@ import { FACTORY } from "./learn.mjs";
 import { modelName } from "./publish.mjs";
 import { withLock, writeJson } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
+import { WRITE_TOOLS } from "./session.mjs";
 import { oneLine } from "./terminal.mjs";
 import { REPLY, asData, stageRules } from "./writing.mjs";
-
-const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
 
 export const WORK_ANSWER = object({
   reply: REPLY,
@@ -203,7 +202,7 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
     };
     const { answer, log } = await goOn(work, { path, file: `round-${rounds.length}`, checkout, url, hide: [],
       // Anthropic's servers do the searches, and would send the words of a search out.
-      web: !secret, tools: secret ? TOOLS.filter((tool) => tool !== "WebSearch") : TOOLS,
+      web: !secret, tools: secret ? WRITE_TOOLS.filter((tool) => tool !== "WebSearch") : WRITE_TOOLS,
       name: `factory-work-${slugOf(id)}`,
       schema: WORK_ANSWER, limits: config.work,
       before: (draft ?? kept) && ((name) => sendKept(name, { path, draft }, outside)),

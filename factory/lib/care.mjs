@@ -11,6 +11,7 @@ import { checkKey, withLock, writeJson } from "./record.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { list, object, upTo } from "./schema.mjs";
+import { WRITE_TOOLS } from "./session.mjs";
 import { PICTURE as PICTURE_NAME, keepPictures } from "./show.mjs";
 import { oneLine } from "./terminal.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
@@ -23,7 +24,6 @@ export const KINDS = {
   architecture: { name: "Architecture to improve" },
   ui: { name: "Problems of the pages", site: true },
 };
-const TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "WebSearch"];
 
 /** What a session answers; at most `most` findings. */
 export const careAnswer = (most) => object({
@@ -135,7 +135,7 @@ export async function careRun({ root, config, where, only, kind }, outside) {
         : { titles: [] };
       const last = known.find((one) => one.kind === kind && one.ended && (one.part ?? "") === part);
       const site = KINDS[kind].site && ((sandbox) => outside.startSites(sandbox, undefined, repository));
-      const context = { costs: care, folder, checkout, url, hide: [], tools: TOOLS,
+      const context = { costs: care, folder, checkout, url, hide: [], tools: WRITE_TOOLS,
         name: `factory-care-${kind}`, small: false, before: site };
       let pictures = {};
       const rules = async (stage) => [await trackerRules(key), await stageRules(stage), "\n",

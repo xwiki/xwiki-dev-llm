@@ -8,13 +8,13 @@ import { notesOf } from "./notes.mjs";
 import { pullRequestsOf } from "./policy.mjs";
 import { allRuns, finished, withLock, writeJson } from "./record.mjs";
 import { execIn, run } from "./sbx.mjs";
+import { READ_TOOLS } from "./session.mjs";
 import { object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { asData, stageRules } from "./writing.mjs";
 
 /** Whose code is reviewed: this plugin's, as every developer gets it. */
 export const FACTORY = "xwiki/xwiki-dev-llm";
-const TOOLS = ["Bash", "Read", "Skill", "WebSearch"];
 const MAX_SAID = 4000;
 const MAX_OUTPUT = 1500;
 const MAX_KNOWN = 30;
@@ -188,7 +188,7 @@ export const withReviews = (root, action) => withLock(action, root, join("review
  * `unfinished(name, session)` gets the one that its caps, or its last round, end before its work is right.
  */
 export async function askSession(
-  { costs, folder, copies, hide, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith,
+  { costs, folder, copies, hide, checkout, url, limits, tools = READ_TOOLS, file, prompt, schema, problemWith,
     name = "factory-learn", small = true, web = true, before, after, unfinished, resumed }, outside) {
   const base = await outside.prepare(name, { folder: checkout, url, small, web, hide });
   try {
