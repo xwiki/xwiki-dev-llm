@@ -214,11 +214,20 @@ async function look(data, limits, outside) {
   return JSON.stringify(forum) !== before;
 }
 
-/** Looks there now, then from time to time, until what it returns is called: the page then tells who answered. */
-export function followHold(record, limits, outside) {
+/**
+ * Looks there now, then from time to time, until what it returns is called: the page then tells who answered. `tell`
+ * gets why the fix is the operator's again: the day came, or someone answered.
+ */
+export function followHold(record, limits, outside, tell) {
+  const waits = () => isWaiting(record.data.forum, outside.now());
+  let waited = waits();
   const lookThere = async () => {
+    const news = await lookAtHold(record.data, limits, outside);
+    const back = waited && !waits();
+    waited = waits();
     // When it cannot be saved, the run finds it out as it goes on.
-    if (await lookAtHold(record.data, limits, outside)) await record.save().catch(() => {});
+    if (news || back) await record.save().catch(() => {});
+    if (back) await tell(holdSays(record.data.forum, outside.now()).title);
   };
   lookThere();
   const timer = setInterval(lookThere, limits.everyMinutes * 60_000);

@@ -2171,7 +2171,7 @@ async function repair({ term, record, config }, outside) {
       const texts = data.look?.length === 0;
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, { ...data.stages.fix.result, answer: toldOf(data) });
-      const stopLooking = followHold(record, config.forum, outside);
+      const stopLooking = followHold(record, config.forum, outside, (why) => term.tell(`${data.key}: ${why}`));
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
         discuss: (said) => discuss({ term, record, config }, said, outside),
         create: () => createProposed({ term, record, config }, outside),

@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { day } from "./ask-reviewer.mjs";
 import { nameOf } from "./follow-up.mjs";
-import { forumSays, holdSays, isHeld } from "./forum-wait.mjs";
+import { forumSays, holdSays, isHeld, isWaiting } from "./forum-wait.mjs";
 import { picturesIn } from "./forum.mjs";
 import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
@@ -104,6 +104,8 @@ const LATER = "decide later";
 const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "fix", review: "review",
   uses: "review", show: "review", sum: "review", decision: "review", publish: "pull", respond: "pull", after: "after" };
 
+const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
+
 /** What a fix that waits for its operator does, at a glance. */
 function glance(data) {
   const { views: [view] = [], tried } = shown(data) ?? {};
@@ -115,7 +117,8 @@ function glance(data) {
 
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
- * "done", "waiting" (for the operator), "forum" (for people there), "later" (they `put` it off),
+ * "done", "waiting" (for the operator), "forum" (for people there: a fix that cannot be merged yet is one, even if its
+ * operator can already review it), "later" (they `put` it off),
  * "stopped", "queued", "watching" (its pull request,
  * or CI) or "running". `halted` says why it stopped in the middle of its work, and `goOn` is the answer that lets it go
  * on, `{ id, text }`, when nothing is to read first. `needed` is whether it goes no further without its operator, who
@@ -146,13 +149,19 @@ export function summary(data, { question, ended, phase, offer, put }) {
     if (put) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
   else if (offer) status = isHeld(data.forum, Date.now()) ? "forum" : "watching";
+  // Another question can be asked there: access to a site, or whether to post something.
+  const reviews = status === "waiting" && at?.id === "decision" && question.view === "decision" && !question.fields;
+  // Not when Claude has something for its operator, who did not answer yet.
+  if (reviews && data.forum?.holds && isWaiting(data.forum, Date.now()) && ["a", "m"].includes(question.main)
+    && !isHeard(data)) {
+    status = "forum";
+    text = `${lower(holdSays(data.forum, Date.now()).title)}. You can already review it`;
+  }
   const held = status === "waiting" && isHeld(data.forum, Date.now()) ? holdSays(data.forum, Date.now()) : undefined;
   const halted = question?.halted
     ?? (status === "stopped" && !data.respond?.stopped ? "Open it to see why." : undefined);
   const goOn = question?.halted && question.choices.g ? { id: question.id, text: question.choices.g } : undefined;
-  // Another question can be asked there: access to a site, or whether to post something.
-  const ready = status === "waiting" && at?.id === "decision" && question.view === "decision" && !question.fields;
-  return { key, title, costUsd, ...ready && { glance: glance(data) },
+  return { key, title, costUsd, ...reviews && status === "waiting" && { glance: glance(data) },
     operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
     column: COLUMNS[at?.id] ?? "pull", status, text, halted, goOn, held: held?.title,
