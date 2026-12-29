@@ -2,8 +2,11 @@
 // fix about which the operator wrote there waits too: it is not merged before the day that they gave people to object.
 import { day } from "./ask-reviewer.mjs";
 import { askAlone } from "./known-issues.mjs";
+import { isWaiting, newAnswers } from "./record.mjs";
 import { object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
+
+export { isWaiting };
 
 const DAY = 86_400_000;
 /** The number of the topic at an address of the forum. */
@@ -11,13 +14,8 @@ const topicIn = (link) =>
   /^https:\/\/forum\.xwiki\.org\/t\/(?:[^/\s]*[^/\s\d][^/\s]*\/)?(\d+)(?:[/?#]|$)/.exec(link)?.[1];
 
 const lastOf = ({ answers }) => answers.at(-1)?.number ?? 0;
-/** The answers that came since the operator chose to wait, and those that Claude did not read. */
-const since = ({ answers, waits }) => answers.filter(({ number }) => number > (waits?.last ?? 0));
+/** The answers that Claude did not read. */
 const unread = ({ answers, read }) => answers.filter(({ number }) => number > read);
-
-/** Whether nothing is to do before someone answers, or until it lasted for too long. */
-export const isWaiting = (forum, now) =>
-  Boolean(forum?.waits) && since(forum).length === 0 && now < Date.parse(forum.waits.until);
 
 /** Whether the forum holds a fix, and nothing is to do about it before someone answers there or the day comes. */
 export const isHeldQuietly = (forum, now) => Boolean(forum?.holds) && isWaiting(forum, now);
@@ -116,7 +114,7 @@ export function forumSays(forum, now) {
     return { waits: true, url, title: "Waiting for the forum", text: `${all} You have nothing to do: the factory looks `
       + `at the topic by itself, and asks you again when someone answers, or on ${day(waits.until)}.` };
   }
-  const news = waits ? since(forum) : unread(forum);
+  const news = waits ? newAnswers(forum) : unread(forum);
   if (news.length > 0) {
     return { asks: true, url, title: `${count(news, "new answer")} on the forum`, text: `By ${people(news)
     }. Claude can read ${news.length === 1 ? "it" : "them"} and say what changes for this issue, or you read the topic.`
@@ -171,7 +169,7 @@ export const judgeAnswers = (topic, limits, ask = askAlone) => ask("forum", topi
 
 /** Has Claude judge the answers that nobody read: those that change nothing are not the operator's to read. */
 async function judge({ forum, ...data }, posts, me, { read }, outside) {
-  const news = since(forum);
+  const news = newAnswers(forum);
   const last = news.at(-1)?.number;
   if (!last || (forum.judged?.last === last && !forum.judged.failed)) return;
   const { change, effect } = data.stages?.fix?.result?.answer ?? {};
@@ -239,7 +237,7 @@ export function followHold(record, limits, outside, tell) {
 }
 
 /** The answers that the operator must read before the fix is merged. */
-export const objections = (forum) => forum?.holds ? since(forum) : [];
+export const objections = (forum) => forum?.holds ? newAnswers(forum) : [];
 /** Whether the fix must not be merged now, because of the forum. */
 export const isHeld = (forum, now) => Boolean(forum?.holds) && (isWaiting(forum, now) || objections(forum).length > 0);
 

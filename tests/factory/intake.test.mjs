@@ -108,6 +108,16 @@ test("an easy issue takes no place of another until it has a pull request", asyn
   }
   keep({ ...accepted, publish: { url: "https://github.com/a/b/pull/1" } });
   assert.match(await tooMany("BLOG-2", 1, root), /^1 issues are under way \(BLOG-1\)/);
+  // Nobody but someone else can do anything about it.
+  const days = (count) => new Date(Date.now() + count * 86_400_000).toISOString();
+  const forum = (more) => ({ answers: [], waits: { last: 1, from: days(-1), until: days(1), ...more } });
+  for (const [data, refused] of [[{ forum: forum() }, false], [{ forum: forum({ until: days(-1) }) }, true],
+    [{ forum: { ...forum(), answers: [{ number: 2 }] } }, true], [{ asked: { login: "ann" } }, true],
+    [{ asked: { login: "ann" }, publish: { url: "https://github.com/a/b/pull/1" } }, false]]) {
+    keep({ outcome: { state: "accepted" }, ...data });
+    assert.equal(Boolean(await tooMany("BLOG-2", 1, root)), refused, JSON.stringify(data));
+  }
+  keep({ ...accepted, publish: { url: "https://github.com/a/b/pull/1" } });
   // The factory was started again after the merge: what is left of it goes on, whatever else is under way.
   mkdirSync(join(root, "runs", "BLOG-2"));
   const merged = { outcome: { state: "accepted" }, publish: { url: "u", ended: "merged" } };
