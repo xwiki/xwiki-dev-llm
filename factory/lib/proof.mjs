@@ -13,7 +13,7 @@ import { problemWithFiles } from "./reproduce.mjs";
 import { imagesFor } from "./sandbox.mjs";
 import { inScript } from "./script-tests.mjs";
 import {
-  addedTests, judgeDependents, judgeFunctional, knownCheck, releasedContent, testFiles, testOf,
+  WORKSPACE, addedTests, judgeDependents, judgeFunctional, knownCheck, releasedContent, testFiles, testOf,
 } from "./verify.mjs";
 
 /** How many of the modules that use the changed ones are built too. */
@@ -251,7 +251,9 @@ export async function proveNewTests({ term, record, config, folder, url, base, p
     : "Fix: checking that the other new tests fail without the fix…");
   const newTests = await outside.limitPatch(folder, base, patch, files);
   const alone = isLarge(config, record.data.repository);
-  const modules = modulesOf(changes.filter(({ path }) => files.includes(path)), poms(folder, changes), alone);
+  // The workspace is no module: with it, all of them would be built.
+  const inModules = changes.filter(({ path }) => files.includes(path) && !WORKSPACE.test(path));
+  const modules = modulesOf(inModules, poms(folder, changes), alone);
   return inCleanSandbox({ record, folder, url, patch: newTests,
     logName: `${what ? "follow" : "fix"}-without-${round}.log`, unfixed: !what },
     async (clean) => outside.checkNewTests(clean, { tests, modules, guards, alone, what,

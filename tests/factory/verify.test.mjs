@@ -426,11 +426,13 @@ test("the new unit tests are found, without those already proven nor the functio
   assert.deepEqual(addedTests(changes, [{ class: "a.B", method: "one" }]), [{ class: "a.B", method: "two" }]);
   assert.deepEqual(testFiles(changes), ["ui/src/test/java/a/B.java", IT, "ui/pom.xml"]);
   // The first tests of a module made with Node.js, whose package must be in the workspace.
-  const workspace = ["pnpm-workspace.yaml", "pnpm-lock.yaml"].map((path) => ({ path, status: "M" }));
-  const first = [{ path: "ui/src/test/node/package.json", status: "A" }, ...workspace];
+  const workspace = ["pnpm-workspace.yaml", "pnpm-lock.yaml"].map((path) => change(path));
+  const first = [change("ui/src/test/node/package.json", { status: "A" }), ...workspace];
   assert.equal(testFiles(first).length, 3);
-  assert.equal(testFiles([...first, { path: "ui/src/main/node/package.json", status: "M" }]).length, 1);
+  assert.equal(testFiles([...first, change("ui/src/main/node/package.json")]).length, 1);
   assert.equal(testFiles(workspace).length, 0);
+  // A new version of a library, which can be the fix.
+  assert.equal(testFiles([first[0], change("pnpm-workspace.yaml", { removed: ["  jquery: 4.0.0"] })]).length, 1);
 });
 
 test("the new tests of XWiki Rendering that nothing checks are named", () => {

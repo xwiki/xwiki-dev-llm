@@ -281,15 +281,17 @@ export const olderClasses = (proof) => proof.filter(({ status }) => status === "
   .map((name) => ({ class: name }));
 
 /** What makes the packages of a repository one workspace: a package that it does not name cannot be installed. */
-const WORKSPACE = /^pnpm-(workspace|lock)\.yaml$/;
+export const WORKSPACE = /^pnpm-(workspace|lock)\.yaml$/;
 const isPackage = (path) => /(^|\/)package\.json$/.test(path);
 /**
  * The files to put on the unfixed code to run the new tests there. The first tests of a module that are made with
- * Node.js are a package of their own, which the workspace must have. It would not match other packages that changed.
+ * Node.js are a package of their own, which the workspace must have. It stays away when it brings something else: it
+ * would not match other packages that changed, and a new version of a library can be the fix itself.
  */
 export function testFiles(changes) {
   const packages = changes.filter(({ path }) => isPackage(path));
-  const isNew = packages.length > 0 && packages.every(({ path, status }) => status === "A" && isTest(path));
+  const isNew = packages.length > 0 && packages.every(({ path, status }) => status === "A" && isTest(path))
+    && changes.every(({ path, removed }) => !WORKSPACE.test(path) || removed.length === 0);
   return changes.map(({ path }) => path)
     .filter((path) => isTest(path) || isPom(path) || (isNew && WORKSPACE.test(path)));
 }
