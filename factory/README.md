@@ -90,7 +90,7 @@ The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolic
 
 The page and the board also count your time and your answers on each issue. The time is what you spend on a page that asks you something, and in the diff viewer, but not on GitHub or in your editor. It shows whether the factory really saves you work.
 
-**At most `maxUnderWay` issues at once**, five by default. An issue counts from its start until it is merged, refused or taken off the board; an easy one, whose number you chose, only once it has a pull request. Beyond that, the factory starts nothing new: more pull requests than you can look at help nobody.
+**At most `maxUnderWay` issues at once**, five by default. An issue counts from its start until it is merged, refused or taken off the board; an easy one, whose number you chose, only once it has a pull request. One that waits for the forum, or for the review of someone whom you asked, does not count meanwhile. Beyond that, the factory starts nothing new: more pull requests than you can look at help nobody.
 
 ## Review the fix
 

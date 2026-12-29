@@ -151,14 +151,24 @@ export async function allRuns(root) {
   }).sort();
 }
 
+/** The answers of a `forum` topic that came since the operator chose to wait for them. */
+export const newAnswers = ({ answers, waits }) => answers.filter(({ number }) => number > (waits?.last ?? 0));
+
+/** Whether nothing is to do before someone answers on the forum, or until it lasted for too long. */
+export const isWaiting = (forum, now) =>
+  Boolean(forum?.waits) && newAnswers(forum).length === 0 && now < Date.parse(forum.waits.until);
+
 /**
  * The kept runs, each with whether it is over, and whether the factory started it and the operator did not decide: on
- * an `easy` one, whose number they chose, they do when they agree to its pull request.
+ * an `easy` one, whose number they chose, they do when they agree to its pull request. One is `elsewhere` while it
+ * waits for answers on the forum, or for the review of someone whom the operator asked.
  */
 const statesOf = async (root) => Promise.all((await keptRuns(root)).map(async (name) => {
-  const { outcome, publish, proposed, after } = await readFile(join(root, "runs", name, "run.json"), "utf8")
-    .then(JSON.parse).catch(() => ({}));
+  const file = join(root, "runs", name, "run.json");
+  const { outcome, publish, proposed, after, forum, asked } = await readFile(file, "utf8").then(JSON.parse)
+    .catch(() => ({}));
   return { name, over: outcome?.state === "refused" || Boolean(publish?.ended), easy: proposed === "easy",
+    elsewhere: isWaiting(forum, Date.now()) || Boolean(asked?.waits && publish?.url),
     ending: publish?.ended === "merged" && !after?.done,
     open: Boolean(proposed) && (!outcome || (proposed === "easy" && !publish?.url)) };
 }));
@@ -169,16 +179,16 @@ export const undecided = async (root = factoryRoot()) =>
 
 /**
  * Why no run can start on `key`: as many issues as `most` are under way, and each one takes the operator's attention
- * until it is merged. Undefined when it can, or when it is under way itself, what comes after its merge included. One
- * that the factory proposed counts once the operator accepts it, which they are about to do when `accepting`.
- * With `restart`, a merged one starts afresh, as a new one.
+ * until it is merged, unless it waits for someone else. Undefined when it can, or when it is under way itself, what
+ * comes after its merge included. One that the factory proposed counts once the operator accepts it, which they are
+ * about to do when `accepting`. With `restart`, a merged one starts afresh, as a new one.
  */
 export async function tooMany(key, most, root = factoryRoot(), { accepting = false, restart = false } = {}) {
   if (!most) return undefined;
   const states = await statesOf(root);
   const own = states.find(({ name }) => name === key);
-  if ((own?.ending && !restart) || (own?.open && !accepting)) return undefined;
-  const going = states.filter(({ over, open }) => !over && !open).map(({ name }) => name);
+  if (own?.elsewhere || (own?.ending && !restart) || (own?.open && !accepting)) return undefined;
+  const going = states.filter(({ over, open, elsewhere }) => !over && !open && !elsewhere).map(({ name }) => name);
   return going.length < most || going.includes(key) ? undefined
     : `${going.length} issues are under way (${going.join(", ")}), the most that the factory takes at once. Get one `
       + "merged, or take it off the board, before you start another.";
