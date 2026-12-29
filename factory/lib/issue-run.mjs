@@ -2298,7 +2298,7 @@ async function sendsAlone({ term, record, config }, look, outside) {
   const fix = await readFile(record.path("fix.patch"));
   const before = await readFile(record.path(easy.from));
   const patch = await outside.comparePatches(record.path("checkout"), "HEAD", before, fix);
-  const why = whyAsk(config, data, { patch, look, agreed: easy });
+  const why = whyAsk(config, data, { patch, look, agreed: easy, advice: adviceOf(data) });
   if (why.length > 0) {
     delete data.respond.easy;
     data.respond.asks = { fix: hash(fix), why };

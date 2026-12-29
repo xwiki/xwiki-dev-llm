@@ -330,9 +330,10 @@ await loadTrackers();
    * A file of a patch, which is drawn once opened, with the places to look `at` that it has. The name of a file says
    * more than its folders.
    */
-  function changedFile({ path, name, module, added, removed, lines, test }, at) {
+  function changedFile({ path, name, module, became, added, removed, lines, test }, at) {
     const summary = el("summary", [el("span", visible(name)), el("span", `+${added}`, "plus"),
-      el("span", `−${removed}`, "minus"), el("small", visible(module))]);
+      el("span", `−${removed}`, "minus"), el("small", visible(module)),
+      became && el("small", visible(became))]);
     summary.title = visible(path);
     const node = el("details", [summary], "file");
     const outline = test ? outlineOf(lines, path) : [];

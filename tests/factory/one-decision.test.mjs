@@ -86,7 +86,12 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   assert.match(why([older]).join(), /an existing test/);
   // The operator is told when it only moves what is checked.
   const moved = (added) => why([{ ...older, removed: ["    assertEquals(1, a);", "a = 1;"], added }]).join();
-  assert.match(moved(["  assertEquals(1, a);", "a = 2;"]), /`\w+\.java`, and keeps all its checks\.$/);
+  assert.match(moved(["  assertEquals(1, a);", "  a = 1;"]), /`\w+\.java`, and keeps all its checks\.$/);
+  // The value that is expected can be set above, or be on a line of its own.
+  assert.match(moved(["  assertEquals(1, a);", "a = 2;"]), /`\w+\.java`\.$/);
+  const wrapped = why([{ ...older, removed: ["import a.B;", '      "&lt;b&gt;",'], added: ['      "<b>",'] }]);
+  assert.match(wrapped.join(), /`\w+\.java`\.$/);
+  assert.match(why([{ ...older, removed: ["import a.B;", "    // Why"], added: [] }]).join(), /keeps all its checks/);
   assert.match(moved(["  assertEquals(2, a);", "a = 1;"]), /`\w+\.java`\.$/);
   assert.deepEqual(why([{ ...older, grows: true }, { ...older, status: "A" }]), []);
   assert.match(why([], { raised: [{ kinds: ["api"], why: "New method" }] }).join(), /high-risk/);

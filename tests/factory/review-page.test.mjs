@@ -19,6 +19,17 @@ test("the files of a patch come with the code first, then a pom, then the tests"
     ["ui", []]);
 });
 
+test("a file that is new, renamed or gone says so, and keeps its name", () => {
+  const head = (from, to, ...more) => [`diff --git a/${from} b/${to}`, ...more, ""].join("\n");
+  const patch = head("a/Old.xml", "a/New.xml", "similarity index 100%", "rename from a/Old.xml", "rename to a/New.xml")
+    + head("a/icon.png", "a/icon.png", "deleted file mode 100644", "Binary files differ")
+    + head("a/A.java", "a/A.java", "new file mode 100644", "@@ -0,0 +1 @@", "+deleted file")
+    + head("a/Z.java", "a/Z.java", "@@ -1 +1 @@", "-a") + 'diff --git "a/a/\\"b.xml" "b/a/\\"b.xml"\n';
+  assert.deepEqual(Object.fromEntries(filesOf(patch, () => false).map(({ name, became }) => [name, became])),
+    { "New.xml": "renamed from Old.xml", "icon.png": "deleted", "A.java": "new", "Z.java": undefined,
+      '\\"b.xml': undefined });
+});
+
 test("only the words that changed are marked, in lines that have enough in common", () => {
   assert.deepEqual(changedWords("render(\"${a}x\")", "render(\"$!{a}x\")"),
     [[["render(\"${a}x\")", false]], [["render(\"$", false], ["!", true], ["{a}x\")", false]]]);

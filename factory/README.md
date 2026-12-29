@@ -165,7 +165,7 @@ You are not asked when nothing is to correct, to answer nor to decide: only such
 
 - The comment is from someone who can commit, and holds nothing from anyone who cannot.
 - The Claude session that reads it has no doubt about it, and sees nothing to decide: no choice of design, behaviour, text for users or API, no disagreement.
-- The correction changes at most `correctionLines` lines of code outside the tests, and no existing check of a test. It passes every check and both reviews, and brings no new reason to [show you the whole fix](#one-decision-for-a-usual-fix).
+- The correction changes at most `correctionLines` lines of code outside the tests, and takes no line of code out of a test. It passes every check and both reviews, Claude would merge it, and it brings no new reason to [show you the whole fix](#one-decision-for-a-usual-fix).
 
 Otherwise you are asked, and the page says why. A red check or a conflict always comes to you. A fix is still merged only after your click or the approval of the person that you asked. Remove `correctionLines` from `config.json` to be asked every time.
 

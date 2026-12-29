@@ -41,6 +41,11 @@ test("a small correction needs nobody, and anything new about the fix does", () 
   assert.equal(ask(patch(MAIN, "+b();"), {}, ["It changes 46 lines of code outside the tests."]), "");
   assert.match(ask(patch(MAIN, "+a();\n+b();\n+c();\n+d();")), /changes 4 lines/);
   assert.match(ask(patch(TEST, "-assertEquals(1, a());\n+a();")), /what a test checks/);
+  assert.match(ask(patch(TEST, '-  "the right result",\n+  "another result",')), /what a test checks/);
+  const advised = (decision) => whyAsk(config, data, { patch: patch(MAIN, "+b();"), look: [], agreed,
+    advice: { decision, why: "Guests see private pages." } }).join();
+  assert.equal(advised("merge"), "");
+  assert.match(advised("ask"), /would not merge it yet\. Guests see/);
   assert.match(ask("diff --git a/i.png b/i.png\nBinary files a/i.png and b/i.png differ\n"), /not text/);
   assert.match(ask(""), /changed nothing/);
   assert.match(ask(patch(MAIN, "+b();"), {}, ["It breaks another feature."]), /breaks another/);

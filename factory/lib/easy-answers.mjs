@@ -36,9 +36,9 @@ const withoutNumbers = (text) => text.replace(/\d+/g, "");
 /**
  * Why the operator must see a correction before it goes out; empty when nothing asks for it. `patch` is what it changes
  * in the fix that they agreed to, `look` why the whole fix is not a usual one now, and `agreed` is agreedTo(), with the
- * `round` of the review that the correction started.
+ * `round` of the review that the correction started. `advice` is what the last reader would do.
  */
-export function whyAsk({ oneDecision }, data, { patch, look, agreed }) {
+export function whyAsk({ oneDecision }, data, { patch, look, agreed, advice }) {
   if (patch.trim() === "") return ["A comment asks for a correction, and Claude changed nothing."];
   const files = filesOf(patch);
   const lines = files.filter(({ path }) => isReleased(path))
@@ -50,6 +50,8 @@ export function whyAsk({ oneDecision }, data, { patch, look, agreed }) {
     ...files.some(({ binary }) => binary) ? ["The correction changes a file that is not text."] : [],
     ...files.some((file) => !isReleased(file.path) && !keepsChecks(file))
       ? ["The correction changes or removes what a test checks."] : [],
+    ...advice && advice.decision !== "merge"
+      ? [`Claude, who read the correction last, would not merge it yet. ${advice.why}`] : [],
     ...warnings(data) > agreed.warnings ? ["The summary of the correction warns of something new."] : [],
     ...data.review.round !== agreed.round
       ? ["The correction changed again after its reply was written: check that the reply is still true."] : [],

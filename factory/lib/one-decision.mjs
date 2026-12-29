@@ -43,20 +43,23 @@ const COMMENTS = [
   [/\.(xml|vm|html)$/, /^\s*(##|<!--.*-->\s*$)/],
   [/\.properties$/, /^\s*#/],
 ];
-export const codeIn = (path, lines) => {
+const linesOfCode = (path, lines) => {
   const [, comment] = COMMENTS.find(([type]) => type.test(path)) ?? [];
-  return lines.filter((line) => line.trim() !== "" && !comment?.test(line)).length;
+  return lines.filter((line) => line.trim() !== "" && !comment?.test(line));
 };
+export const codeIn = (path, lines) => linesOfCode(path, lines).length;
 
 /** How many lines of code outside the tests the `changes` of a fix make, which is what the operator reads. */
 export const codeSize = (changes) => changes.filter((one) => isReleased(one.path) && !onlyForTests(one))
   .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
 
-const CHECK = /\b(assert\w*|verify\w*|expect\w*|fail)\s*[(.]/;
-/** Whether each line of a test that checks something is still there, in another place perhaps. */
-export const keepsChecks = ({ added, removed }) => {
+/**
+ * Whether each line of code of a test is still there, in another place perhaps. What is expected can be on a line of
+ * its own, or come from a value set above: any line that is gone can be part of a check, but for an import.
+ */
+export const keepsChecks = ({ path, added, removed }) => {
   const now = new Set(added.map((line) => line.trim()));
-  return removed.filter((line) => CHECK.test(line)).every((line) => now.has(line.trim()));
+  return linesOfCode(path, removed).every((line) => /^import /.test(line) || now.has(line.trim()));
 };
 
 /** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */

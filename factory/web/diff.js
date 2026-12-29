@@ -218,13 +218,18 @@ export function filesOf(patch, isTest, first = []) {
   const files = patch.split(/(?<=^|\n)(?=diff --git )/).filter(Boolean).map((text) => {
     const all = text.replace(/\n$/, "").split("\n");
     const start = all.findIndex((line) => line.startsWith("@@"));
-    const path = / b\/(.*)$/.exec(all[0])?.[1] ?? all[0];
+    const head = all.slice(0, start < 0 ? all.length : start);
+    const said = (what) => head.find((line) => line.startsWith(what))?.slice(what.length);
+    const path = / "?b\/(.*?)"?$/.exec(all[0])?.[1] ?? all[0];
+    const from = said("rename from ");
+    const became = (from && `renamed from ${from.split("/").at(-1)}`)
+      ?? (said("deleted file") && "deleted") ?? (said("new file") && "new");
     const lines = start < 0 ? [] : all.slice(start);
     const count = (mark) => lines.filter((line) => line.startsWith(mark)).length;
     const folders = path.split("/").slice(0, -1);
     const source = folders.indexOf("src");
     return { path, name: path.split("/").at(-1), module: source > 0 ? folders[source - 1] : folders.join("/"),
-      added: count("+"), removed: count("-"), lines, test: isTest(path),
+      became, added: count("+"), removed: count("-"), lines, test: isTest(path),
       toRead: count("+") + count("-") - foldsOf(lines, path).reduce((sum, { from, to }) => sum + to - from, 0) };
   });
   const rank = ({ test, name }) => Number(test) * 2 + Number(name === "pom.xml");

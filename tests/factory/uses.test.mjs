@@ -36,7 +36,8 @@ test("a test of the fix that could not run is tried again, and counts as its own
     [at("C"), at("A")]);
   for (const state of ["passed", "before"]) {
     const { stages } = retried(state);
-    assert.deepEqual(stages.fix.result.checked, { notRun: [], checks: ["Build passes.", ran(state).text] });
+    assert.deepEqual(stages.fix.result.checked, { notRun: [], checks: ["Build passes.", ran(state).text],
+      ...state === "before" && { red: [at("C").select] } });
     assert.deepEqual(stages.uses.result.tests.map(({ select }) => select), [at("A").select]);
   }
   const { stages: { fix } } = retried("passed", ": these fail, and it could not start without the change either: a.");
