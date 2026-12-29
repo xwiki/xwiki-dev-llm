@@ -1,13 +1,13 @@
 // Care runs: a session looks for one kind of problem in a repository, with a proof of each, and another one tries
 // to refute them. Nothing changes in the extension: the operator reads what is left, and has an issue created for what
 // is worth it, which then goes through the factory as any other.
-import { access, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { NEW_ISSUE, NO_PROJECT, problemWithNewIssues } from "./issue-fields.mjs";
 import { CHECK_ANSWER, askSession, problemWithChecks } from "./learn.mjs";
 import { isLarge } from "./modules.mjs";
 import { inTurn } from "./queue.mjs";
-import { checkKey, withLock } from "./record.mjs";
+import { checkKey, withLock, writeJson } from "./record.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { list, object, upTo } from "./schema.mjs";
@@ -58,8 +58,7 @@ const folderOf = (root, name) => {
 };
 async function save(root, name, care) {
   const file = join(folderOf(root, name), "care.json");
-  await writeFile(`${file}.new`, `${JSON.stringify(care, null, 2)}\n`);
-  await rename(`${file}.new`, file);
+  await writeJson(file, care);
 }
 /** Whether it is under way, perhaps in another window of the factory. */
 export const isPending = ({ ended, stopped }) => !ended && !stopped;

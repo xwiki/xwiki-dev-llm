@@ -1,13 +1,13 @@
 // A spec, for a topic that has no issue yet: a session reads the code, then asks the operator what only they can
 // decide, in rounds, until nothing is left open. It then writes the spec, and the issues that make it. Nothing is
 // created before the operator says so.
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { NEW_ISSUE, NO_PROJECT, problemWithNewIssues } from "./issue-fields.mjs";
 import { goOn } from "./goes-on.mjs";
 import { FACTORY, askSession } from "./learn.mjs";
 import { HOW_TO_SHOW, earlierFiles, folderOf, keepFiles, served } from "./made.mjs";
-import { checkKey, withLock } from "./record.mjs";
+import { checkKey, withLock, writeJson } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
@@ -49,8 +49,7 @@ const recordOf = (root, at) => {
 };
 async function save(root, spec) {
   const file = join(folderFor(root, spec.started), "spec.json");
-  await writeFile(`${file}.new`, `${JSON.stringify(spec, null, 2)}\n`);
-  await rename(`${file}.new`, file);
+  await writeJson(file, spec);
 }
 async function readSpec(root, at) {
   const file = join(folderFor(root, at), "spec.json");

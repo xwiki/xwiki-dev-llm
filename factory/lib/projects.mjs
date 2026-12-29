@@ -1,8 +1,9 @@
 // The repository of each project: the factory takes the issues of any of them in the organizations of XWiki.
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keyOfProject } from "./openproject.mjs";
 import { gh } from "./pull-request.mjs";
+import { writeJson } from "./record.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine } from "./terminal.mjs";
 import { trackerOf } from "./trackers.mjs";
@@ -73,8 +74,7 @@ export async function listRepositories(root, { now = Date.now, runner = run } = 
     const all = pages.flat(2).filter((one) => !one.archived && !one.private)
       .map((one) => ({ name: one.full_name, about: oneLine(one.description ?? "", 160) }));
     await mkdir(root, { recursive: true });
-    await writeFile(`${file}.new`, JSON.stringify({ at: new Date(now()).toISOString(), all }));
-    await rename(`${file}.new`, file);
+    await writeJson(file, { at: new Date(now()).toISOString(), all });
     return all;
   } catch (error) {
     if (kept.all) return kept.all;
@@ -143,7 +143,6 @@ async function find(key, { repositories }, root, search) {
   }
   const file = join(root, "projects.json");
   const all = { ...await foundRepositories(root), [project]: found[0] };
-  await writeFile(`${file}.new`, `${JSON.stringify(all, null, 2)}\n`);
-  await rename(`${file}.new`, file);
+  await writeJson(file, all);
   return found[0];
 }

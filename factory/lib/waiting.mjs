@@ -1,11 +1,11 @@
 // What waits for the operator everywhere: pull requests, issues, forum topics. The daily close of the plugin finds and
 // ranks it, and only reads again what changed. A session judges what its rules cannot, from what was read, once for
 // each change. The result is kept, so that the page shows it at once.
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FACTORY, askSession } from "./learn.mjs";
-import { withLock } from "./record.mjs";
+import { withLock, writeJson } from "./record.mjs";
 import { run } from "./sbx.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -121,8 +121,7 @@ export async function updateWaiting({ root, limits }, outside) {
       waiting.problem ??= oneLine(error.message, 500);
     });
     await mkdir(folder, { recursive: true });
-    await writeFile(`${fileOf(root)}.new`, `${JSON.stringify(waiting, null, 1)}\n`);
-    await rename(`${fileOf(root)}.new`, fileOf(root));
+    await writeJson(fileOf(root), waiting);
     return waiting;
   }, root, join("waiting", "lock"));
 }

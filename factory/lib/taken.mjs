@@ -153,7 +153,6 @@ export async function adopt(record, { fix, fixId }, outside) {
   const { data, path } = record;
   const { repository, number, url, branch, head, author } = data.taken;
   const now = await outside.readPullRequest({ repository, number });
-  if (now.state !== "open") return `The pull request is ${now.state}.`;
   // The run can have stopped right after it sent its own.
   if (now.head !== head && now.head !== data.publish?.commit) {
     return "The pull request got other commits since the factory took it. Take the issue off the board, then take the "

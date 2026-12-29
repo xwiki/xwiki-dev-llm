@@ -245,8 +245,10 @@ async function look(data, limits, outside) {
 export function followHold(record, limits, outside, tell) {
   const waits = () => isHeldQuietly(record.data.forum, outside.now());
   let waited = waits();
+  let over = false;
   const lookThere = async () => {
     const news = await lookAtHold(record.data, limits, outside);
+    if (over) return;
     const back = waited && !waits();
     waited = waits();
     // When it cannot be saved, the run finds it out as it goes on.
@@ -256,7 +258,10 @@ export function followHold(record, limits, outside, tell) {
   lookThere();
   const timer = setInterval(lookThere, limits.everyMinutes * 60_000);
   timer.unref();
-  return () => clearInterval(timer);
+  return () => {
+    over = true;
+    clearInterval(timer);
+  };
 }
 
 /** The answers that the operator must read before the fix is merged. */

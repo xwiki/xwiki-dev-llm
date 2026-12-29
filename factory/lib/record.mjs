@@ -6,6 +6,12 @@ import { link, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/p
 import { dirname, join } from "node:path";
 import { workRoot } from "../../xwiki/scripts/state-dir.mjs";
 
+/** Writes `data` in `file` at once: a stop in the middle leaves the file as it was. */
+export async function writeJson(file, data) {
+  await writeFile(`${file}.new`, `${JSON.stringify(data, null, 2)}\n`);
+  await rename(`${file}.new`, file);
+}
+
 const KEY = /^[A-Z][A-Z0-9]*-[1-9]\d*$/;
 
 /** Everything the factory keeps on this machine. */
@@ -42,8 +48,7 @@ export async function openRecord(key, root = factoryRoot()) {
     /** One at a time: what looks at the forum from time to time saves too, whatever the run does. */
     save() {
       const next = last.catch(() => {}).then(async () => {
-        await writeFile(`${file}.new`, `${JSON.stringify(data, null, 2)}\n`);
-        await rename(`${file}.new`, file);
+        await writeJson(file, data);
       });
       last = next;
       return next;

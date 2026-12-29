@@ -12,6 +12,7 @@ import {
 import { codeIn } from "./one-decision.mjs";
 import { gh } from "./pull-request.mjs";
 import { modelName, quiet } from "./publish.mjs";
+import { writeJson } from "./record.mjs";
 import { REPLAYED, whyNoReplay } from "./replay.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
@@ -251,8 +252,8 @@ export async function closeEnded(root, outside) {
   });
 }
 
-const save = (root, review) => writeFile(join(root, "reviews", review.started.replace(/[:.]/g, "-"), "review.json"),
-  `${JSON.stringify(review, null, 2)}\n`);
+const save = (root, review) => writeJson(join(root, "reviews", review.started.replace(/[:.]/g, "-"), "review.json"),
+  review);
 
 /**
  * The next finding to correct without being asked, the oldest first, as `{ started, number }`; undefined when there is

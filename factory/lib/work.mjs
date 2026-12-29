@@ -1,12 +1,12 @@
 // The operator works with Claude on one thing that waits for them: a review, what is left to do, an answer, ideas. A
 // session reads what it says and the code, and writes the texts. Each one is posted only when the operator says so.
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CODE, OWN, checkCode, keptCode, sendCode, sendKept, toFinish } from "./finish.mjs";
 import { goOn } from "./goes-on.mjs";
 import { FACTORY } from "./learn.mjs";
 import { modelName } from "./publish.mjs";
-import { withLock } from "./record.mjs";
+import { withLock, writeJson } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { REPLY, asData, stageRules } from "./writing.mjs";
@@ -29,8 +29,7 @@ const pathIn = (root, id) => (...parts) => join(folderOf(root), nameOf(id), ...p
 const readOne = (path) => readFile(path("work.json"), "utf8").then(JSON.parse).catch(() => undefined);
 async function save(root, work) {
   const file = pathIn(root, work.id)("work.json");
-  await writeFile(`${file}.new`, `${JSON.stringify(work, null, 2)}\n`);
-  await rename(`${file}.new`, file);
+  await writeJson(file, work);
 }
 /** Runs `action` with the work on `id`, then keeps what it changed. Another one at the same time fails with BUSY. */
 const withWork = (root, id, action) => withLock(async () => {

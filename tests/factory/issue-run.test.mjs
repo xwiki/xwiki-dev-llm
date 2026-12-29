@@ -14,6 +14,7 @@ import { CREDIT as CREDIT_LINE } from "../../factory/lib/writing.mjs";
 import { madeFile } from "../../factory/lib/made.mjs";
 import { prepare, runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 import { takeTurn } from "../../factory/lib/queue.mjs";
+import { tooMany } from "../../factory/lib/record.mjs";
 import { isLookedAt } from "../../factory/lib/sum.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
@@ -788,6 +789,46 @@ test("what Claude judges is all that is not settled, again after each answer or 
   await look("op", "ann", "op", "ann");
   assert.deepEqual([objections(forum).length, isHeld(forum, Date.parse("2027-01-06"))], [0, false]);
   assert.deepEqual(given, [[1, 1, "limits"], [1, 1, "limits"], [2, 2, "limits"]]);
+});
+
+test("what looks at the forum saves nothing once the run is over", async () => {
+  let answer;
+  let saves = 0;
+  const forum = holdFor({ id: 12, url: "u", number: 1, until: "2027-02-05" }, 0);
+  const stop = followHold({ data: { key: KEY, forum }, save: async () => {
+    saves++;
+  } }, { everyMinutes: 30 }, { now: () => Date.parse("2027-01-04T12:00:00"),
+    judgeAnswers: async () => ({ clear: true }),
+    readTopic: () => new Promise((resolve) => {
+      answer = resolve;
+    }) }, () => {});
+  stop();
+  answer({ posts: ["op", "ann"].map((author, n) => ({ number: n + 1, author })) });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(saves, 0);
+  const run = play({ page: true, sessions: [{ answer: { ...DONE, agreement: AGREED } }], topics: [["op"]],
+    config: { forum: { everyMinutes: 0.0002, days: 7 } }, answers: ["k", () => {
+      throw Object.assign(new Error("You stopped it."), { code: "HALTED" });
+    }] });
+  await assert.rejects(run.go(), { code: "HALTED" });
+  run.outside.readTopic = async () => assert.fail("it still looks");
+  await new Promise((resolve) => setTimeout(resolve, 40));
+});
+
+test("an issue accepted without waiting for the forum counts as under way", async () => {
+  const run = play({ sessions: [{ answer: { ...DONE, agreement: AGREED } }], topics: [["op"]], answers: ["k", "a"],
+    reviews: ["q"] });
+  run.outside.now = Date.now;
+  await run.go();
+  assert.equal(saved().outcome.state, "accepted");
+  assert.match(await tooMany("BLOG-999", 1, root), /under way/);
+});
+
+test("a bug that could not be reproduced is tried again at once on the page", async () => {
+  const cannot = { answer: { ...REPRODUCED, outcome: "cannot", problem: "No bug", why: "w" } };
+  const { seen, go } = play({ page: true, sessions: [{ answer: DONE }, cannot, cannot], answers: ["a", "t", "e"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.prompts.length, 3);
 });
 
 test("the operator is told once when a fix that the forum held is theirs again", async (t) => {
@@ -3294,6 +3335,7 @@ test("a recommended proposal is prepared in the discussion with one click", asyn
   assert.ok(seen.offered.includes("p"));
 });
 
+const AGREED = { recommended: true, why: "It adds an API", link: "https://forum.xwiki.org/t/a/7" };
 const PREPARED = { ...DONE, reply: "Here it is.", agreement: { recommended: true, why: "It adds an API.", link: "" },
   proposal: { title: "An API", category: "Development", tags: ["proposal"], body: "Hi\n\n![A](<Design A.png>)" } };
 
@@ -3446,11 +3488,19 @@ const PULL_SAYS = { change: "Keeps the parent", effect: "Subcategories stay", ap
 const withPull = (more) => ({ ...DONE, pull: { ...PULL_SAYS, proof: [], missing: "A test", ...more } });
 /** A run that takes over an open pull request, whose state on GitHub is then each of `pulls`. */
 const takenOver = async (given) => {
-  const { seen, go } = once({ sessions: [{ answer: withPull() }, { answer: REPRODUCED }, { answer: FIXED }],
+  const { seen, outside, go } = once({ sessions: [{ answer: withPull() }, { answer: REPRODUCED }, { answer: FIXED }],
     pullRequests: [TAKEN.url], ...given,
     pulls: given.pulls.map((pull) => ({ head: "h9", checks: [BUILT], ...pull })) });
+  if (given.isOpen === false) outside.isOpen = async () => false;
   return { code: await go({ taken: { ...TAKEN, ...given.taken }, restart: true }), seen };
 };
+
+test("a pull request taken over and merged before the factory sent anything ends the run", async () => {
+  const { code, seen } = await takenOver({ pulls: [{ state: "merged" }], isOpen: false });
+  assert.equal(code, 0);
+  assert.match(saved().outcome.reason, /merged or closed before the factory sent/);
+  assert.deepEqual([seen.pushed.length, seen.assigned], [0, [["op"]]]);
+});
 
 test("the fix starts from a pull request that is taken over, and what the factory adds is a commit on it", async () => {
   const theirs = (id, author) => ({ id: `comment-${id}`, author, body: "Why?" });

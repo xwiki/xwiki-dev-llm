@@ -12,7 +12,8 @@ export function didOf(data, unsent = []) {
   const done = [];
   const add = (is, text, more) => is && done.push({ text, ...more });
   add(answerOf("triage"), "Claude read the issue and the code that it is about.");
-  add(outcome?.state === "accepted", "You let the factory take it.");
+  add(outcome?.state === "accepted", outcome?.by === "factory" ? "The factory took it by itself."
+    : "You let the factory take it.");
   add(answerOf("reproduce")?.outcome === "done", answerOf("triage")?.work === "test"
     ? "A new test catches a mistake that no other test catches." : "The bug is reproduced by a test.");
   add(hasPlan(data) && plan?.approved, "You approved the plan.");
@@ -22,7 +23,7 @@ export function didOf(data, unsent = []) {
   const remarks = reviewer?.findings?.filter(({ severity }) => severity !== "existing").length ?? 0;
   add(stages.review?.result, remarks > 0 ? `Another session reviewed it, with ${remarks} remark${
     remarks > 1 ? "s" : ""}.` : "Another session reviewed it, and has no remark.");
-  add(answerOf("show") || answerOf("try"), "It was tried in a real XWiki.");
+  add(answerOf("show")?.outcome === "done" || answerOf("try"), "It was tried in a real XWiki.");
   for (const { title, url } of talk?.sent ?? []) add(true, `Posted: ${title}.`, { url });
   for (const { key, title } of talk?.created ?? []) add(true, `Created ${key}: ${title}.`);
   add(publish?.url, "The pull request is open.", { url: publish?.url });

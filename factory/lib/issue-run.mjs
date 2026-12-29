@@ -1207,8 +1207,8 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
           r: "The run ends, and you say why. The issue does not change.",
           c: "You see first what changes in it, then decide on this issue.",
           o: "You read the text first. It then goes on the forum under your name.",
-          p: "Claude writes the text of the proposal, for you to read.", ...ON_TALK } });
-    watch?.stop();
+          p: "Claude writes the text of the proposal, for you to read.", ...ON_TALK } })
+      .finally(() => watch?.stop());
     if (watch?.came()) continue;
     if (choice === "c") {
       await closeFirst({ term, record }, closeToo, outside);
@@ -1477,6 +1477,8 @@ async function decideOnce({ term, record, config, talk }, outside) {
     }
     data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
+    // They wait for nobody any more.
+    if (choice === "a" && !data.forum?.holds) delete data.forum?.waits;
     await record.save();
   }
   // An earlier start could not, or was stopped before it.
@@ -1530,9 +1532,10 @@ async function prove({ term, record, config }, outside) {
     data.outcome = { state: "refused", by: "operator", late: true, reason: result.answer.problem };
   } else if (choice === "t") {
     delete data.stages.reproduce.result;
-    term.say("\nRun the same command to try again.");
+    if (!term.page) term.say("\nRun the same command to try again.");
   }
   await record.save();
+  if (choice === "t" && term.page) return prove({ term, record, config }, outside);
   return choice === "e" ? 0 : 3;
 }
 
@@ -2029,8 +2032,8 @@ async function writeUp({ term, record, config }, outside) {
 }
 
 /**
- * Publishes the approved fix, once the operator agrees to the texts. Resolves to "sent", "later", "back", or
- * "conflict" when it no longer merges into the main branch.
+ * Publishes the approved fix, once the operator agrees to the texts. Resolves to "sent", "later", "back", "over" when
+ * the pull request that it took over is not open any more, or "conflict" when it no longer merges into the main branch.
  */
 async function publish({ term, record, config }, outside) {
   const { data } = record;
@@ -2071,6 +2074,15 @@ async function publish({ term, record, config }, outside) {
   await assign({ term, record }, outside);
   const agreed = maySend(data);
   if (await correctFields({ term, record, agreed }, outside) === 3) return "later";
+  if (data.taken && !await outside.isOpen(data.taken.url).catch(() => true)) {
+    data.outcome = { state: "refused", by: "factory", late: true,
+      reason: "The pull request was merged or closed before the factory sent what it added." };
+    // The issue stays theirs, as the pull request is.
+    delete data.assigned;
+    await record.save();
+    term.say(`\n${data.outcome.reason}`);
+    return "over";
+  }
   const wrong = data.taken && await adopt(record, { fix, fixId: hash(fix) }, outside);
   if (wrong) {
     term.say(`\nIt cannot be published now. ${wrong}`);
@@ -2459,6 +2471,7 @@ async function repair({ term, record, config }, outside) {
         await record.save();
       }
     }
+    if (decision === "over") return 0;
     if (decision === "later") return await endedMeanwhile({ term, record }, outside) ? undefined : later();
   }
 }
