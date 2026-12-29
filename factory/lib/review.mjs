@@ -212,15 +212,15 @@ export const askedBefore = (review) => (review?.asked ?? []).map(({ comments, mo
 /**
  * Asks the operator about the fix until they decide. Resolves to "approved", "later", "again" when what failed in a
  * running XWiki has to be done again, or "sent": the Fix stage then has no result any more, and
- * `record.data.review.sent` says what the operator wants. With the `texts` of the pull request, they can also let the
- * factory do all that follows, up to the merge. `discuss` has what they say answered, and keeps in `record.data.talk`
- * what they agree on. `create` creates an issue that came out of it, and
- * `prepared` sends what else it prepared: `edit()` the first message once the operator read it, `take()` the issues that
- * the fix solves too, and `all()` everything. `choose` resolves to the person whose approval the
- * merge then waits for, which `record.data.asked` keeps with whether
- * the factory does that `merge`, or to undefined when they ask nobody.
+ * `record.data.review.sent` says what the operator wants. With the `texts` of the pull request, approving sends them,
+ * and they can let the factory merge a fix that is `usual`, or that someone else approves. `discuss` has what they say
+ * answered, and keeps in `record.data.talk` what they agree on. `create` creates an issue that came out of it, and
+ * `prepared` sends what else it prepared: `edit()` the first message once the operator read it, `take()` the issues
+ * that the fix solves too, and `all()` everything. `choose` resolves to the person whose approval the merge then waits
+ * for, which `record.data.asked` keeps with whether the factory does that `merge`, or to undefined when they ask
+ * nobody.
  */
-export async function reviewFix({ term, record, texts, discuss, create, prepared, choose }, outside) {
+export async function reviewFix({ term, record, texts, usual, discuss, create, prepared, choose }, outside) {
   const { data } = record;
   const review = data.review ??= { round: 1, comments: "" };
   const fix = await readFile(record.path("fix.patch"));
@@ -326,14 +326,19 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
     const first = several && "w" || posts.length > 0 && "p" || also.length > 0 && "k" || code && "y" || undefined;
     const left = data.stages.sum?.result && !isLookedAt(data) ? toldOf(data).notChecked : [];
     const older = olderProblems(data);
+    // Someone else has to approve it all the same.
+    const canMerge = texts && (usual || data.asked?.merge);
+    const approved = data.asked ? `${data.asked.login} approves it and ` : "";
+    const capital = (text) => text[0].toUpperCase() + text.slice(1);
+    const goesOut = data.publish?.url ? "send what changed to the pull request" : "open the pull request";
     // What Claude is asked by a button alone.
     const asks = { ...left.length > 0 ? { n: checkThem(left) } : {},
       ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {} };
     const choice = toldToDo(data.talk) ?? await term.ask(`${data.key}: review the fix`,
       { ...several ? { w: "do all of this" } : {},
-        ...texts ? { m: `merge it once ${data.asked ? `${data.asked.login} approves it and ` : ""}its checks pass` } : {},
+        ...canMerge ? { m: `merge it once ${approved}its checks pass` } : {},
         v: "see the full code and comment",
-        e: "open it in your editor", a: texts ? "approve, and ask me before each next step" : "approve",
+        e: "open it in your editor", a: texts ? `${goesOut}, and leave the merge to me` : "approve",
         r: `ask someone ${data.asked ? "else " : ""}to review it too, then merge it`, s: "send back",
         d: "discuss", ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
         ...also.length > 0 ? { k: `solve ${others} with this fix too` } : {},
@@ -344,11 +349,10 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
         ...asks.o ? { o: "have Claude prepare the issues" } : {},
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
-      { view: "decision", main: first ?? (texts ? "m" : "a"), texts,
+      { view: "decision", main: first ?? (canMerge ? "m" : "a"), texts,
         proposal: { w: "Do all that Claude prepared?", p: "Post this message?", y: "Have Claude change the fix?",
-          k: `Solve ${others} with this fix too?` }[first] ?? (texts ? `${data.publish?.url
-          ? "Send what changed to the pull request" : "Open the pull request"}, then merge it once ${
-          data.asked ? `${data.asked.login} approves it and ` : ""}its checks pass?` : "Approve this fix?"),
+          k: `Solve ${others} with this fix too?` }[first] ?? (!texts ? "Approve this fix?"
+            : `${capital(goesOut)}${canMerge ? `, then merge it once ${approved}its checks pass` : ""}?`),
         what: { w: [posts.length > 0 && "The messages above go out under your name.",
           also.length > 0 && `You get ${others} too, closed after the merge.`,
           code && "Claude then changes the fix, and you review it again."].filter(Boolean).join(" "),
@@ -356,7 +360,7 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
           k: "It is assigned to you when nobody has it, linked to this one, and closed after the merge.",
           y: "Claude changes the fix as it says above, then you review it again.",
           m: "It goes out now, with the texts shown here. Nothing more to do unless a check or someone objects.",
-          a: texts ? "You check the texts before they go out, and decide about the merge later."
+          a: texts ? "It goes out now, with the texts shown here. You do the merge when you want, here or on GitHub."
             : "Claude then writes the texts of the pull request, which you check before they go out.",
           r: "You choose who. GitHub tells them, and it is merged once they approve it and its checks pass.",
           s: "Claude corrects the fix with your comments, then you review it again.",
@@ -431,7 +435,7 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
           data.asked.merge = choice === "m";
         }
         review.approved = { at: new Date(outside.now()).toISOString(), fix: hash(fix),
-          ...texts && choice !== "a" ? { merge: true } : {} };
+          ...texts ? choice === "a" ? { send: true } : { merge: true } : {} };
         await record.save();
         return "approved";
       }

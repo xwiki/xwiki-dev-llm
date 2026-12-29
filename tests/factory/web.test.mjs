@@ -665,7 +665,7 @@ describe("the pages in a browser", { skip }, () => {
       undefined, { write: "c" });
     await there("#message");
     assert.deepEqual(await texts("#turn :is(.who, h2)"), ["Waiting for others", "Nothing for you to do"]);
-    assert.deepEqual(await texts("#turn .out button"), ["Stop watching"]);
+    assert.deepEqual(await texts("#turn .out button"), ["Stop watching", "Take it off the board"]);
     await write("#message", "Use a constant");
     await click(".say button", "Send");
     assert.equal(await next, "c");
@@ -676,6 +676,18 @@ describe("the pages in a browser", { skip }, () => {
     await write("#turn textarea", "It is used twice");
     await click("#turn button", "Send");
     assert.equal(await other, "It is used twice");
+  });
+
+  test("while Claude works, the page has a way to stop it", async (t) => {
+    const left = [];
+    const { term, click, texts, there, until } = await open(t, { leave: async (...asked) => left.push(asked) });
+    term.step("Fix: Claude is working…");
+    await there("#turn .out button");
+    assert.deepEqual(await texts("#turn :is(.who, .out button)"),
+      ["Claude is working", "Stop here", "Take it off the board"]);
+    await click("#turn button", "Stop here");
+    await until(() => document.querySelector("#turn .out button").disabled);
+    assert.deepEqual(left, [["BLOG-1", { drop: false }]]);
   });
 
   test("a page that cannot be shown says so, and the others go on", async (t) => {

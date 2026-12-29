@@ -18,7 +18,8 @@ export const grouped = (steps) => GROUPS.map(([name, ids]) => {
 }).filter((group) => group.steps.length > 0);
 
 /** Whose turn it is, as `{ who, tone }`. */
-export function turnOf({ question, offer, ended, phase, steps }) {
+export function turnOf({ halting, question, offer, ended, phase, steps }) {
+  if (halting) return { who: "Stopping", tone: "stop" };
   if (question?.waits) return { who: "Waiting for the forum", tone: "other" };
   if (question) return { who: "Your turn", tone: "you" };
   if (ended && steps.some(({ state }) => state === "ended")) return { who: "Stopped", tone: "stop" };
@@ -42,9 +43,10 @@ export function sorted(choices, { main, write, elsewhere = [], asked }) {
 /**
  * Draws it in `root`. `title`, `why`, the nodes of `content` and `choices` say what is proposed, `what` what each
  * choice does, `message` is the place of the message if any, and `press(choice)` makes the button of a choice. It
- * `asks` something, or only tells what can be done.
+ * `asks` something, or only tells what can be done. `ways` are the other ways out, each `[button, what it does]`.
  */
-export function drawTurn(root, { el, turn, title, why, content = [], choices, what = {}, message, press, asks }) {
+export function drawTurn(root,
+  { el, turn, title, why, content = [], choices, what = {}, message, press, asks, ways = [] }) {
   const { main, others, out } = choices;
   const row = (some) => some.map(([choice]) => press(choice));
   const listed = el("dl", others.flatMap((one) =>
@@ -58,8 +60,9 @@ export function drawTurn(root, { el, turn, title, why, content = [], choices, wh
       el("dd", what[choice])]),
   "what small");
   const actions = [...main ? row([main]) : [], ...beside ? row(others) : []];
-  const ways = out.map((one) => el("p", [...row([one]), what[one[0]] && el("small", what[one[0]])]));
+  const leave = [...out.map((one) => [...row([one]), what[one[0]]]), ...ways]
+    .map(([button, effect]) => el("p", [button, effect && el("small", effect)]));
   root.replaceChildren(el("div", [el("p", turn.who, `who ${turn.tone}`), el("h2", title), why && el("p", why, "lead"),
     ...content, actions.length > 0 && el("div", actions, "actions"), does, message, extra], "proposal"),
-  el("div", ways.length > 0 ? [el("b", "You can always"), ...ways] : [], "out"));
+  el("div", leave.length > 0 ? [el("b", "You can always"), ...leave] : [], "out"));
 }

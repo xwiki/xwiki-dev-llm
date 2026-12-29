@@ -37,6 +37,12 @@ export async function removeSandbox(name, runner = run) {
   await sbx(["rm", "--force", name], {}, runner);
 }
 
+/** Removes those whose name starts with `start`, and so ends what runs there. */
+export async function removeSandboxes(start, runner = run) {
+  const all = JSON.parse(await sbx(["ls", "--json"], {}, runner));
+  await Promise.all(all.filter(({ name }) => name.startsWith(start)).map(({ name }) => removeSandbox(name, runner)));
+}
+
 /** A hook of the checkout must not run on this machine: a stage may have written what it calls. */
 const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
 

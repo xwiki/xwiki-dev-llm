@@ -95,3 +95,5 @@ export function whyLook({ oneDecision }, data, changes) {
 
 /** Whether the operator let the factory merge the fix that is approved now. */
 export const mayMerge = ({ review }) => Boolean(review?.approved?.merge);
+/** Whether they read all that goes out with it: it is not asked again. */
+export const maySend = ({ review }) => Boolean(review?.approved?.merge || review?.approved?.send);
