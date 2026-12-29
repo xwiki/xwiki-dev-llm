@@ -793,6 +793,16 @@ test("what Claude judges is all that is not settled, again after each answer or 
   assert.deepEqual(given, [[1, 1, "limits"], [1, 1, "limits"], [2, 2, "limits"]]);
 });
 
+test("an answer too long to be read whole is the operator's to read, and says so", async () => {
+  const forum = holdFor({ id: 12, url: "u", number: 1, until: "2027-01-05" }, 0);
+  await lookAtHold({ forum, key: "BLOG-1", title: "A bug" }, {}, {
+    readTopic: async () => ({ posts: ["op", "ann"].map((author, i) => ({ number: i + 1, author,
+      text: "a".repeat(4001) })) }),
+    judgeAnswers: async () => ({ clear: true, said: "Ann agrees." }) });
+  assert.equal(objections(forum).length, 1);
+  assert.match(holdSays(forum, 0).text, /too long to be read whole here, so read it yourself\. Ann agrees\./);
+});
+
 test("what looks at the forum saves nothing once the run is over", async () => {
   let answer;
   let saves = 0;

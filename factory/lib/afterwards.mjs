@@ -1,5 +1,6 @@
 // What people say of a fix once it is merged, until it is released: on its pull request and in its issue.
 import { askAlone } from "./known-issues.mjs";
+import { unlessCut } from "./forum-wait.mjs";
 import { numberOf, readPullRequest } from "./pull-request.mjs";
 import { isHandled, keepHandled } from "./respond.mjs";
 import { object, upTo } from "./schema.mjs";
@@ -60,9 +61,8 @@ export async function lookForRemarks(data, limits, outside) {
     comments: found.map(({ author, body, path, answers }) =>
       ({ author, path, answers: answers?.slice(-MOST_TEXT), text: body.slice(0, MOST_TEXT) })) }, limits)
     .catch(({ message }) => ({ clear: false, said: `Claude could not read it yet: ${oneLine(message, 300)}` }));
-  // The end of a long one was not read.
-  const isCut = found.some(({ body }) => body.length > MOST_TEXT);
-  return { found, news: judged.clear && !isCut ? [] : found, said: oneLine(judged.said, 500) };
+  const { clear, said } = unlessCut(judged, found.some(({ body }) => body.length > MOST_TEXT));
+  return { found, news: clear ? [] : found, said };
 }
 
 /** Keeps in `after` what lookForRemarks() found. */

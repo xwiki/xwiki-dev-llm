@@ -19,8 +19,9 @@ test("a fix is found on the branch of its pull request, and on those that got a 
   const answers = {
     "pulls/3/files": [[{ filename: "A.java" }], [{ filename: "B.java" }]],
     branches: [["master", "stable-1.x", "stable-10.x", "stable-2.x", "BLOG-1", "ann/x"].map((name) => ({ name }))],
-    "commits?sha=stable-1.x": [{ sha: "s2", commit: { message: "BLOG-1: Bug" } },
-      { sha: "s1", commit: { message: "BLOG-1: Bug" } }],
+    // On its second page, once there are many commits since.
+    "commits?sha=stable-1.x": [[{ sha: "s9", commit: { message: "BLOG-9: Other" } }],
+      [{ sha: "s2", commit: { message: "BLOG-1: Bug" } }, { sha: "s1", commit: { message: "BLOG-1: Bug" } }]],
     "commits?sha=stable-10.x": [{ sha: "s4",
       commit: { message: "[stable-10.x] BLOG-1: Bug", committer: { date: at } } }],
     "commits?sha=stable-2.x": [{ sha: "s3", commit: { message: "BLOG-11: Other, after BLOG-1: Bug" } }],
@@ -34,10 +35,13 @@ test("a fix is found on the branch of its pull request, and on those that got a 
     "contents/pom.xml?ref=s2": { content: Buffer.from(pom("1.9-SNAPSHOT")).toString("base64") },
   };
   const asked = [];
-  const runner = async (program, [, path]) => {
+  const runner = async (program, [, path, ...more]) => {
     asked.push(path);
     const found = Object.keys(answers).find((name) => path.startsWith(`repos/x/y/${name}`));
-    return { code: found ? 0 : 1, stdout: Buffer.from(JSON.stringify(answers[found] ?? "")), stderr: path };
+    // Without `--paginate`, only the first page comes.
+    const answer = Array.isArray(answers[found]?.[0]) && !more.includes("--paginate") ? answers[found][0]
+      : answers[found];
+    return { code: found ? 0 : 1, stdout: Buffer.from(JSON.stringify(answer ?? "")), stderr: path };
   };
   assert.deepEqual(await readLanding({ repository: "x/y", number: 3, key: "BLOG-1",
     merge: { base: "master", commit: "m1", at } }, runner), { files: ["A.java", "B.java"], without: ["stable-2.x"],

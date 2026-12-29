@@ -60,10 +60,10 @@ test("a comment that was changed since, and the end of a long one, are not taken
     const found = await lookForRemarks({ ...RUN, respond: undefined, after }, {}, { trackerUser: async () => "ann",
       readRemarks: async () => [{ ...NEW, body }], judgeRemarks: async () => ({ clear: true, said: "Thanks." }) });
     if (found) keepRemarks(after, found);
-    return found?.news.length;
+    return found && [found.news.length, /too long/.test(found.said)];
   };
   assert.deepEqual([await see("Thanks"), await see("Thanks"), await see("It breaks"), await see("a".repeat(4001))],
-    [0, undefined, 0, 1]);
+    [[0, false], undefined, [0, false], [1, true]]);
 });
 
 test("whoever is asked for a review is heard after the merge, even with the others ignored", async () => {
