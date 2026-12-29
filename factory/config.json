@@ -100,6 +100,11 @@
     "budgetUsd": 0.5,
     "minutes": 5
   },
+  "cause": {
+    "model": "opus",
+    "budgetUsd": 1,
+    "minutes": 5
+  },
   "waiting": {
     "model": "sonnet",
     "budgetUsd": 2,

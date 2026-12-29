@@ -998,12 +998,15 @@ await loadTrackers();
     url && link(url)];
 
   /** A branch that has the fix: how CI does there. */
-  const onBranch = ({ text, verdict: { url, tests = [] } = {} }) => {
+  const onBranch = ({ text, other, verdict: { url = other?.url, tests = [], summary } = {} }) => {
     const failing = tests.length > 0 && el("details", [el("summary", `Failing tests (${tests.length})`),
       list(tests.map(({ test, message, before }) =>
         `${test}${before ? " (it already failed before the merge)" : ""}: ${message}`))]);
     if (failing) failing.open = true;
-    return [el("p", text), url && link(url), failing];
+    // The verdict comes first, then why.
+    const [, says, why = ""] = /^(.+?\.)(?: (.+))?$/s.exec(text) ?? [undefined, text];
+    return [el("p", [el("strong", says), ` ${why}`]), url && link(url), failing,
+      summary && el("details", [el("summary", "What the build says"), el("pre", summary)])];
   };
 
   function notes() {

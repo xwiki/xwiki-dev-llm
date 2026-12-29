@@ -19,6 +19,7 @@ import {
 } from "./follow-up.mjs";
 import { browsersIn, knownImages } from "./images.mjs";
 import { easiestIssues } from "./intake.mjs";
+import { causeOf } from "./ci-cause.mjs";
 import { alreadyReported } from "./known-issues.mjs";
 import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
 import { openBase, ownChange } from "./finish.mjs";
@@ -276,7 +277,7 @@ export const world = {
   operator,
   startSites, keepBuilt, openSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
   trackerUser, keepTrackerUser,
-  commitOf, readLanding, checkBranch, sendRuns,
+  commitOf, readLanding, checkBranch, causeOf, sendRuns,
   isOpen, isMerged, proveCorrection, replay, writeRules, addFact, dailyClose,
 };
 
@@ -2639,9 +2640,11 @@ async function askRed({ term, key, branch, canFollow }) {
       term.item(`${test}${before ? " (it already failed before the merge)" : ""}: ${message}`);
     }
   }
-  const choice = await term.ask(`${key}: ${branch.name} is red after the merge. What now?`,
+  const ours = branch.verdict.cause.by === "fix";
+  const choice = await term.ask(`${key}: ${branch.name} is red after the merge${
+    ours ? ", because of the fix" : ", and it is not clear why"}. What now?`,
     { ...canFollow ? { c: "let the factory correct it", v: "prepare the revert" } : {}, w: "wait for a later build",
-      e: "leave it to me", q: "decide later" }, { view: "after", main: "w",
+      e: "leave it to me", q: "decide later" }, { view: "after", main: ours && canFollow ? "c" : "w",
       what: { c: "Claude prepares a second fix. You read it before it goes out.",
         v: "The factory prepares a pull request that takes the fix back. You read it before it goes out.",
         w: "Nothing is done now, as a test can fail by chance. The factory looks at the next build.",
@@ -2862,14 +2865,15 @@ async function closeOut({ term, record, config }, outside) {
   const repository = data.repository;
   const number = numberOf(data.publish.url);
   const expected = expectedTests(data.stages);
-  const final = ({ verdict }) => ["green", "none", "reverted"].includes(verdict?.state) || verdict?.left;
+  const final = ({ verdict }) => ["green", "others", "none", "reverted"].includes(verdict?.state) || verdict?.left;
   const followUps = after.followUps ??= [];
   const canFollow = Boolean(config.stages.follow);
   const add = (one) => followUps.push({ number: followUps.length + 1, state: "todo", ...one });
   /** One that changes the branch is under way: what CI says of it meanwhile is known. */
   const isBusy = ({ name }) => followUps.some((of) => of.branch === name && of.kind !== "backport" && isUnderWay(of));
   /** A backport waits until the fix is known to do well where it is. */
-  const mayStart = ({ kind }) => kind !== "backport" || ["green", "none"].includes(after.branches[0]?.verdict?.state);
+  const mayStart = ({ kind }) => kind !== "backport"
+    || ["green", "others", "none"].includes(after.branches[0]?.verdict?.state);
   const isLost = ({ kind }) => kind === "backport" && Boolean(after.branches[0]?.verdict?.left
     || after.branches[0]?.verdict?.state === "reverted");
   const keepLessons = async () => {
@@ -2928,18 +2932,55 @@ async function closeOut({ term, record, config }, outside) {
         await record.save();
         if (branch.verdict.state !== "red") continue;
         const { build, url } = branch.verdict;
+        delete branch.other;
+        // One question that was left for later is not a reason to look for the cause again.
+        if (branch.cause?.build !== build || branch.cause.failed) {
+          show(`After the merge: finding what makes ${branch.name} red on ci.xwiki.org…`);
+          const { change, effect } = data.stages.fix.result.answer;
+          branch.cause = { build, ...await outside.causeOf({ repository, branch: branch.name,
+            commits: commitsOn(after, branch), about: { issue: `${data.key} ${data.title}`, change, effect },
+            verdict: branch.verdict, limits: config.cause }) };
+        }
+        const { cause } = branch;
+        branch.verdict.cause = cause;
+        await record.save();
+        if (cause.by === "other" || (cause.by === "fix" && cause.corrected)) {
+          const ours = cause.by === "fix";
+          // Once the tests of the fix passed there, no other build has anything to add.
+          const { failing, missing, ours: failed } = branch.verdict;
+          if (!ours && failing > 0 && missing.length + failed.length === 0) {
+            branch.verdict.state = "others";
+          } else {
+            Object.assign(branch, { other: { build, url, why: cause.why, ours }, skipped: build,
+              waitsFrom: outside.now() });
+            branch.verdict = { state: "pending" };
+          }
+          await record.save();
+          shown = undefined;
+          continue;
+        }
         if (branch.failed !== build) {
           branch.failed = build;
-          if (branch.verdict.ours.length > 0) after.failures.push({ url, text: describeBranch(branch) });
+          if (cause.by === "fix" || branch.verdict.ours.length > 0) {
+            after.failures.push({ url, text: describeBranch(branch) });
+          }
           await keepLessons();
         }
-        const choice = await askRed({ term, key: data.key, branch, canFollow });
+        // Once for each branch: when its correction did not make it green, the operator decides.
+        const alone = cause.by === "fix" && canFollow
+          && !followUps.some((of) => of.kind === "correction" && of.branch === branch.name);
+        if (alone) {
+          await term.tell(`${data.key}: ${branch.name} is red because of the fix. The factory prepares a correction, `
+            + "which you read before it goes out");
+        }
+        const choice = alone ? "correction" : await askRed({ term, key: data.key, branch, canFollow });
         if (choice === undefined) return 3;
         if (choice === "leave") branch.verdict.left = true;
         else {
           const { tests, summary } = branch.verdict;
           if (choice !== "wait") {
-            add({ kind: choice, branch: branch.name, commits: commitsOn(after, branch), ci: { url, tests, summary } });
+            add({ kind: choice, branch: branch.name, commits: commitsOn(after, branch), ci: { url, tests, summary,
+              cause: cause.why } });
           }
           Object.assign(branch, { skipped: build, waitsFrom: outside.now() });
           branch.verdict = { state: "pending" };

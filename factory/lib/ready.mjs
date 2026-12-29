@@ -1,6 +1,6 @@
 // Whether the factory can take the issues of a repository, and how well it can work on them.
 import { buildSummaries, jobUrl } from "../../xwiki/scripts/jenkins.mjs";
-import { JENKINS_FOLDERS } from "./after-merge.mjs";
+import { JENKINS_FOLDERS } from "./ci-facts.mjs";
 import { projectIn, readPom } from "./projects.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
