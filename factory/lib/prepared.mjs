@@ -39,7 +39,14 @@ const isOpen = (issue) => issue && !issue.restricted && !issue.resolution
   && !/^(closed|resolved)$/i.test(issue.status ?? "");
 
 /** What is wrong with what a discussion about the issue `key` prepares; undefined when it can go out. */
-export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key, also = [] }, outside) {
+export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key, also = [], forum }, outside) {
+  // The answers are followed in one topic.
+  const waited = new Set([...forum?.holds ? [`forum:${forum.id}`] : [],
+    ...posts.filter(({ until }) => until).map(({ on }) => on)]);
+  if (waited.size > 1) {
+    return `In \`posts\`, \`until\` can be given in one topic only, and the fix waits for ${
+      [...waited].join(" and ")}.`;
+  }
   for (const { on, text, until } of posts) {
     if (until && (!on.startsWith("forum:") || Number.isNaN(Date.parse(until)))) {
       return "In `posts`, `until` is a day that a message on the forum gives, such as `2027-01-05`, or empty.";

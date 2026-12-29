@@ -125,7 +125,7 @@ The folder `review` of the run then holds the whole code with the fix applied, u
 
 **Discuss** (`d`) lets you talk about the fix before you decide: ask why it is done that way, or suggest something else. The session that wrote the fix answers, with all it knows, in as many messages as you want. It changes nothing meanwhile. The page lists what you agreed on, and **Apply what we agreed** (`y`) sends the fix back with that. When Claude recommends a change, you need not answer "yes": the button is then **Do what Claude proposes**, with what you agreed on before.
 
-When your message on the forum gives people until some day to object, the fix **waits for the forum**: its page and the board say until when. The factory looks at the topic every 30 minutes, does not merge the fix before that day, and asks you when someone answers. You can review the fix and open its pull request meanwhile.
+When your message on the forum says from which day the fix can be merged unless someone objects, the fix **waits for the forum**: its page and the board say that day. The factory looks at the topic every 30 minutes, does not merge the fix before that day, and asks you when someone answers. You can review the fix and open its pull request meanwhile.
 
 Claude also **prepares what goes elsewhere**: a message for the forum or for an issue, with its pictures, and the other issues that the same fix solves. So you can write all that you want at once, such as "post it, take XWIKI-2 too, then change the code". The top of the page then shows each thing whole, and nothing is sent or changed before you click:
 

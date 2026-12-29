@@ -24,7 +24,7 @@ import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
 import { openBase, ownChange } from "./finish.mjs";
 import {
   READ_ANSWERS, followHold, forumChoices, forumSays, isHeld, isWaiting, lookAtForum, lookAtHold, objections,
-  readByClaude, waitForAnswers, watchForum,
+  readByClaude, waitForAnswers, waitLonger, watchForum,
 } from "./forum-wait.mjs";
 import { canPost, offerProposal, postProposal, readTopic } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt, problemWithProposed } from "./discuss.mjs";
@@ -2392,9 +2392,10 @@ async function askObjections({ term, record, config }, outside) {
     + "Can the fix be merged?", { y: "yes, it can be merged", w: "no, wait for more answers", q: "decide later" },
   { view: "respond", why: "Your message there gave people time to object, so read what they say first.",
     what: { y: mayMerge(data) ? "The factory merges it once its checks pass." : "Nothing holds the merge any more.",
-      w: `The factory does not merge it, until someone else answers or ${config.forum.days} days have passed.` } });
+      w: `The factory does not merge it, until someone else answers or ${config.forum.days} days have passed, `
+        + "and never before the day that you gave." } });
   if (choice === "y") delete forum.holds;
-  if (choice === "w") waitForAnswers(forum, config.forum.days, outside.now());
+  if (choice === "w") waitLonger(forum, config.forum.days, outside.now());
   await record.save();
   return choice === "y" || choice === "w";
 }
@@ -2539,7 +2540,7 @@ async function watch({ term, record, config }, outside) {
           continue;
         }
         if (["green", "red"].includes(now) && (!mine || review)) wait = QUIET_MS;
-        const wants = [held && `people can object on the forum until ${day(data.forum.waits.until)}`,
+        const wants = [held && `not to merge before ${day(data.forum.waits.until)}, as you told the forum`,
           review].filter(Boolean).join(". ");
         await show(wants ? `Watching the pull request: ${wants}. ${CHECKED[now]}` : (mine ? TO_MERGE : WATCHED)[now],
           now === "green" && !mine && !wants && "the checks of the pull request pass");

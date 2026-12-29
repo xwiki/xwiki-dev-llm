@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  holdFor, holdSays, isHeld, lookAtHold, objections, waitForAnswers, watchForum,
+  holdFor, holdSays, isHeld, lookAtHold, objections, waitForAnswers, waitLonger, watchForum,
 } from "../../factory/lib/forum-wait.mjs";
 import { discussPrompt, problemWithProposed } from "../../factory/lib/discuss.mjs";
 import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
@@ -704,13 +704,17 @@ test("the operator can wait for more answers, and nothing is merged meanwhile", 
   const at = Date.parse("2027-01-04T23:00:00Z");
   const over = Date.parse("2027-01-05T01:00:00Z");
   assert.deepEqual([isHeld(forum, at), isHeld(forum, over)], [true, false]);
-  assert.match(holdSays(forum, at).title, /^Waits for the forum until /);
+  assert.match(holdSays(forum, at).title, /^Not to merge before /);
   assert.equal(holdSays(forum, over).title, "Nobody objected on the forum");
   assert.equal(await lookAtHold({ forum }, posts("ann", "bob", "op", "op")), false);
   assert.equal(await lookAtHold({ forum }, posts("ann", "bob", "op", "op", "ann")), true);
   // An answer holds it even after that day, until it is read.
   assert.deepEqual([isHeld(forum, over), objections(forum).length, holdSays(forum, over).waits], [true, 1, undefined]);
-  waitForAnswers(forum, 7, over);
+  // Waiting for more does not make it shorter than what the forum was told.
+  const early = structuredClone(forum);
+  waitLonger(early, 7, Date.parse("2026-12-20T00:00:00Z"));
+  assert.deepEqual([early.waits.until, isHeld(early, at)], ["2027-01-05T00:00:00.000Z", true]);
+  waitLonger(forum, 7, over);
   assert.deepEqual([isHeld(forum, over + 1), objections(forum).length], [true, 0]);
   // A forum that does not answer changes nothing.
   assert.equal(await lookAtHold({ forum }, { readTopic: async () => Promise.reject(new Error("down")) }), false);

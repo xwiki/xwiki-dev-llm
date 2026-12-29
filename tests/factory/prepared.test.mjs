@@ -199,4 +199,12 @@ test("only a message on the forum can give a day, and a real one", async () => {
   for (const [on, until] of [["jira:BLOG-2", "2027-01-05"], ["forum:12", "2027-19-05"]]) {
     assert.match(await problem(on, until), /`until` is a day/);
   }
+  // Another topic would no longer be read.
+  const posts = [{ on: "forum:12", text: "Hi", until: "2027-01-20" },
+    { on: "forum:13", text: "Hi", until: "2027-01-10" }];
+  const asked = (some, more) => problemWithPrepared({ posts: some }, { key: "BLOG-1", ...more }, outside);
+  const forum = { id: "12", holds: true };
+  assert.match(await asked(posts), /one topic only.*forum:12 and forum:13/);
+  assert.match(await asked(posts.slice(1), { forum }), /one topic only/);
+  assert.equal(await asked(posts.slice(0, 1), { forum }), undefined);
 });

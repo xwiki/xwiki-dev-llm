@@ -136,9 +136,16 @@ export const READ_ANSWERS = "Read the answers to the proposal on the forum. Tell
   + "what is asked of me, and whether the change can start now. Correct what you propose for this issue where they are "
   + "right. If someone waits for an answer, write it in your reply: I post it myself.";
 
-/** The operator wrote the message `number` in a topic, and gives people `until` a day, as 2027-01-05, to object. */
+/** The operator wrote the message `number` in a topic: the fix can be merged from the day `until`, as 2027-01-05. */
 export const holdFor = ({ id, url, number, until }, now) => ({ id: String(id), url, answers: [], read: number,
   holds: true, waits: { last: number, from: new Date(now).toISOString(), until: `${until}T00:00:00.000Z` } });
+
+/** The operator read the answers and waits for others, `days` at most, and never less than what they said there. */
+export function waitLonger(forum, days, now) {
+  const { until } = forum.waits;
+  waitForAnswers(forum, days, now);
+  if (until > forum.waits.until) forum.waits.until = until;
+}
 
 /** Keeps in `data.forum` who answered since the operator wrote there. Resolves to whether something changed. */
 export async function lookAtHold({ forum }, outside) {
@@ -179,9 +186,9 @@ export function holdSays(forum, now) {
       text: `By ${people(news)}. Read ${news.length === 1 ? "it" : "them"} before this is merged.` };
   }
   if (isWaiting(forum, now)) {
-    return { holds: true, waits: true, url, title: `Waits for the forum until ${day(forum.waits.until)}`,
-      text: "Your message there gives people until then to object, and nobody has answered since. You can review the "
-        + "fix now, but do not merge it before. The factory does not either." };
+    return { holds: true, waits: true, url, title: `Not to merge before ${day(forum.waits.until)}`,
+      text: "You told the forum so, to let people object before that day. Nobody has answered since. You can review "
+        + "the fix now. The factory does not merge it before that day either." };
   }
   return { holds: true, waits: true, url, title: "Nobody objected on the forum", text: "It can be merged." };
 }
