@@ -288,8 +288,8 @@ describe("the pages in a browser", { skip }, () => {
 
   test("when only the operator can decide, every answer is there and none stands out", async (t) => {
     const { term, there, texts } = await open(t);
-    term.ask("BLOG-1: review the fix", { m: "merge it", ...CHOICES }, { ...REVIEW, main: "", proposal: "What do you decide?",
-      why: "Old versions open more slowly. Do you accept it?" });
+    term.ask("BLOG-1: review the fix", { m: "merge it", ...CHOICES }, { ...REVIEW, main: "",
+      proposal: "What do you decide?", why: "Old versions open more slowly. Do you accept it?" });
     await there("#turn .what button");
     assert.match((await texts("#turn"))[0], /What do you decide\?\s+Old versions open more slowly/);
     assert.ok((await texts("#turn .what button")).includes("Approve"));
