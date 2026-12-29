@@ -30,18 +30,34 @@ const callFirst = () => {
   line[0]?.call?.();
 };
 
-/**
- * Runs `action`, the work of `stage`, when its turn comes: by `ORDER`, then first come, first served, in this process.
- * It works alone on the machine. While it is not its turn, `wait(ready)` is called again and again: `ready` resolves
- * when the turn may have come, and is undefined when another process works, which cannot tell. Resolves to
- * `{ result }`, or to `{ left: true }` as soon as `wait` resolves to true.
- */
-export async function takeTurn(action, { root, stage, wait }) {
+/** Holds the lock of the machine until the function that this resolves to is called. */
+const holdLock = (root) => new Promise((resolve, reject) => {
+  let free;
+  const until = new Promise((done) => {
+    free = done;
+  });
+  const over = withLock(() => {
+    resolve(async () => {
+      free();
+      await over;
+    });
+    return until;
+  }, root);
+  over.catch(reject);
+});
+
+/** Waits for the turn. Resolves to what gives it back, or to undefined as soon as `wait` resolves to true. */
+async function haveTurn({ root, stage, wait }) {
   const me = { rank: rankOf(stage) };
   const later = line.findIndex(({ works, rank }) => !works && rank > me.rank);
   line.splice(later < 0 ? line.length : later, 0, me);
   // It is the one waited for, or one that goes before all that wait.
   if (line[0] === me) callFirst();
+  const leave = () => {
+    line.splice(line.indexOf(me), 1);
+    if (me.works && line.length > 0) gap = setTimeout(callFirst, GAP_MS);
+    else if (!gap) callFirst();
+  };
   try {
     for (;;) {
       const ready = new Promise((resolve) => {
@@ -51,17 +67,50 @@ export async function takeTurn(action, { root, stage, wait }) {
       if (first) {
         me.works = true;
         try {
-          return { result: await withLock(action, root) };
+          const free = await holdLock(root);
+          return async () => {
+            await free();
+            leave();
+          };
         } catch (error) {
           if (error.code !== "BUSY") throw error;
         }
       }
-      if (await wait(first ? undefined : ready)) return { left: true };
+      if (await wait(first ? undefined : ready)) {
+        leave();
+        return undefined;
+      }
     }
+  } catch (error) {
+    leave();
+    throw error;
+  }
+}
+
+/**
+ * Runs `action`, the work of `stage`, when its turn comes: by `ORDER`, then first come, first served, in this process.
+ * It works alone on the machine. While it is not its turn, `wait(ready)` is called again and again: `ready` resolves
+ * when the turn may have come, and is undefined when another process works, which cannot tell. Resolves to
+ * `{ result }`, or to `{ left: true }` as soon as `wait` resolves to true.
+ * `action` gets `aside(ask)`, for a question to the operator, who can be away for hours: the others work meanwhile, and
+ * it resolves to what `ask` does once the turn is there again. After a result that `isLast`, nothing is left to do that
+ * needs the turn.
+ */
+export async function takeTurn(action, place) {
+  let giveBack = await haveTurn(place);
+  if (!giveBack) return { left: true };
+  const aside = async (ask, isLast) => {
+    await giveBack?.();
+    giveBack = undefined;
+    const result = await ask();
+    // It cannot be left in the middle of its work.
+    while (!giveBack && !isLast?.(result)) giveBack = await haveTurn(place);
+    return result;
+  };
+  try {
+    return { result: await action(aside) };
   } finally {
-    line.splice(line.indexOf(me), 1);
-    if (me.works && line.length > 0) gap = setTimeout(callFirst, GAP_MS);
-    else if (!gap) callFirst();
+    await giveBack?.();
   }
 }
 

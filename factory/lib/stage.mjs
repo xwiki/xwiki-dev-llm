@@ -134,7 +134,7 @@ export async function stageSession(
       const choice = await term.ask(`${data.key}: the run reached its cap, after $${data.costUsd.toFixed(2)} and ${
         Math.round(data.activeMs / 60_000)} minutes of work. Go on?`,
       { g: "go on, up to as much again", q: "decide later" },
-      { halted: `It reached its limit of money or time, after $${data.costUsd.toFixed(2)} and ${
+      { ends: true, halted: `It reached its limit of money or time, after $${data.costUsd.toFixed(2)} and ${
         Math.round(data.activeMs / 60_000)} minutes of work.`,
       why: "Each issue has a cap, so that one that goes nowhere does not cost more and more.",
         what: { g: `Up to $${config.run.budgetUsd} and ${config.run.activeMinutes} minutes of work more. It asks again `
