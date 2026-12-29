@@ -46,8 +46,11 @@ export function riskOf({ stages, raised = [] }) {
 export const isRisky = ({ stages, raised = [] }) =>
   raised.length > 0 || isHigh(stages.triage?.result?.answer?.tier ?? { level: "low" });
 
-/** Whether the run has a Plan stage: the operator also says how something new is done before it is written. */
-export const hasPlan = (data) => isRisky(data) || isFeature(data);
+/**
+ * Whether the run has a Plan stage: the operator also says how something new is done before it is written, unless they
+ * wrote it already.
+ */
+export const hasPlan = (data) => isRisky(data) || (isFeature(data) && !data.taken);
 
 /** Whether the fix has to wait for the operator to approve a plan. */
 export const mustPlan = (data) => hasPlan(data) && !data.plan?.approved;

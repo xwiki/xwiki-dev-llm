@@ -122,7 +122,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
-  changed = "what changed", tokens } = {}) {
+  changed = "what changed", tokens, joins = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
     prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -304,7 +304,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     comparePatches: async () => changed,
     joinPull: async (options) => {
       seen.joined.push(options);
-      return { pull: Buffer.from("their fix"), start: Buffer.from("their fix and the test"), files: ["a.xml"] };
+      return { onto: "m1", pull: Buffer.from("their fix"), start: Buffer.from("their fix and the test"),
+        files: joins.shift() ?? ["a.xml"] };
     },
     checkNewTests: async (name, options) => {
       seen.news.push(options);
@@ -3347,9 +3348,13 @@ const FIRST = "commit of BLOG-272: A bug";
 
 const TAKEN = { repository: "xwiki-contrib/application-blog", number: 9, author: "op", head: "h9", branch: "my-fix",
   url: "https://github.com/xwiki-contrib/application-blog/pull/9", body: "Mine" };
+const PULL_SAYS = { change: "Keeps the parent", effect: "Subcategories stay", approach: "", proof: REPRODUCED.tests,
+  functionalTests: [], noFunctionalTest: "Nothing shows", missing: "" };
+/** What the Triage says of an issue, and of the pull request that is taken over: something is `missing` by default. */
+const withPull = (more) => ({ ...DONE, pull: { ...PULL_SAYS, proof: [], missing: "A test", ...more } });
 /** A run that takes over an open pull request, whose state on GitHub is then each of `pulls`. */
 const takenOver = async (given) => {
-  const { seen, go } = once({ sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }],
+  const { seen, go } = once({ sessions: [{ answer: withPull() }, { answer: REPRODUCED }, { answer: FIXED }],
     pullRequests: [TAKEN.url], ...given,
     pulls: given.pulls.map((pull) => ({ head: "h9", checks: [BUILT], ...pull })) });
   return { code: await go({ taken: TAKEN, restart: true }), seen };
@@ -3371,6 +3376,37 @@ test("the fix starts from a pull request that is taken over, and what the factor
   assert.equal(seen.merged[0].number, 9);
   // Its operator answered the first one, and nobody the last one.
   assert.deepEqual(saved().respond.handled, ["comment-1", "comment-2"]);
+});
+
+test("a pull request that is right as it is needs builds, and no session to write a test or the fix", async () => {
+  const { code, seen } = await takenOver({ sessions: [{ answer: withPull(PULL_SAYS) }], joins: [[], []], changed: "",
+    pulls: [{}, {}, { state: "merged" }] });
+  assert.equal(code, 0);
+  assert.equal(seen.prompts.length, 1);
+  assert.deepEqual([seen.checked, seen.verified.length], [1, 1]);
+  assert.deepEqual([seen.pushed.length, seen.merged.length], [0, 1]);
+  assert.equal(saved().stages.fix.result.answer.change, "Keeps the parent");
+  assert.ok(seen.sent.includes("check: their fix and the test"));
+});
+
+test("what the checks find in a pull request that is taken over goes to a session", async () => {
+  const { code, seen } = await takenOver({ sessions: [{ answer: withPull(PULL_SAYS) }, { answer: FIXED }],
+    joins: [[], []], verified: [{ problem: "ATest fails", checks: [], log: "" }], pulls: [{}, { head: "next of h9" },
+      { state: "merged" }] });
+  assert.equal(code, 0);
+  assert.equal(seen.prompts.length, 2);
+  assert.match(seen.prompts[1], /"failed": "ATest fails"/);
+  assert.equal(seen.pushed.length, 1);
+});
+
+test("something new in a pull request that is taken over has no plan, unless it is high risk", async () => {
+  const feature = { ...withPull({ ...PULL_SAYS, proof: [] }), work: "feature" };
+  const { seen } = await takenOver({ sessions: [{ answer: feature }], joins: [[]], changed: "", reviews: ["q"],
+    answers: ["a"], pulls: [{}] });
+  assert.ok(!seen.prompts.some((prompt) => /You are the Plan stage/.test(prompt)));
+  assert.equal(saved().stages.plan, undefined);
+  // The fake change has no test of its own.
+  assert.match(seen.prompts[1], /"failed": "Nothing tests what is new/);
 });
 
 test("a pull request where the factory changes nothing gets no commit, and waits for its reviewer", async () => {
@@ -3408,7 +3444,7 @@ test("a pull request that is taken over waits for each of its reviewers", async 
 
 test("nothing is sent to a pull request that is merged while its operator reads the texts", async () => {
   let isOpen = true;
-  const { seen, outside, go } = once({ sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }],
+  const { seen, outside, go } = once({ sessions: [{ answer: withPull() }, { answer: REPRODUCED }, { answer: FIXED }],
     config: {}, answers: ["a"], reviews: ["a"], publishes: ["p"], pulls: [{ head: "h9" }, { head: "h9" }] });
   outside.isOpen = async () => {
     const was = isOpen;
