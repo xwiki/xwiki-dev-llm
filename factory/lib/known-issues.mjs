@@ -3,6 +3,7 @@
 // tool, on this machine: it can only answer, so a restricted issue goes nowhere but to the operator. What it answers is
 // never given to another session, as those can read the web, nor kept in the files of a run, which some are given.
 import { tmpdir } from "node:os";
+import { ownLogin } from "./own-login.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { run } from "./sbx.mjs";
 import { readSession } from "./session.mjs";
@@ -78,7 +79,7 @@ export async function compare(issue, issues, limits, runner = run) {
  * Has a session without any tool answer the stage `id` from `data`, on this machine. Resolves to its answer, of the
  * form of `schema`.
  */
-export async function askAlone(id, data, schema, { model, budgetUsd, minutes }, runner = run) {
+export async function askAlone(id, data, schema, { model, budgetUsd, minutes }, runner = run, login = ownLogin) {
   const prompt = `${await stageRules(id, { alone: true })}\n${asData(data)}`;
   // Nothing of this machine is given to it either: no settings, no server, and a folder that has nothing.
   const { code, stdout, stderr } = await runner("claude", ["-p", "--model", model, "--max-budget-usd",
@@ -86,7 +87,9 @@ export async function askAlone(id, data, schema, { model, budgetUsd, minutes }, 
     "--setting-sources", "", "--no-session-persistence", "--output-format", "stream-json", "--verbose"],
   { input: prompt, timeout: minutes * 60_000, cwd: tmpdir(),
     env: { JIRA_API_TOKEN: undefined, OPENPROJECT_API_TOKEN: undefined } });
-  const { status, detail, answer } = readSession(stdout.toString(), code);
+  const session = readSession(stdout.toString(), code);
+  login.heard(session);
+  const { status, detail, answer } = session;
   if (status !== "done") throw new Error(`The session ended with: ${status}. ${detail ?? stderr.slice(0, 300)}`);
   return answer;
 }

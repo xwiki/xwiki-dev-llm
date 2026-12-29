@@ -51,7 +51,8 @@ export const withWorkedAround = (schema) => ({ ...schema,
 /**
  * Reads what a session ended with, from its event log. The session's own words are data: only `status` and the
  * costs come from Claude Code itself. A capped session exits with code 0, so the exit code is not enough.
- * `workedAround` is apart from the `answer`: it is not for the operator.
+ * `workedAround` is apart from the `answer`: it is not for the operator. The `detail` of a failure is Claude Code's
+ * when it `isError`, and the session's own words otherwise.
  */
 export function readSession(log, code) {
   let result;
@@ -73,7 +74,8 @@ export function readSession(log, code) {
   if (code === TIMED_OUT || code === 137) return { ...session, status: "time cap" };
   if (result?.subtype === "error_max_budget_usd") return { ...session, status: "cost cap" };
   if (code !== 0 || !result || result.is_error || !session.answer) {
-    return { ...session, status: "failed", detail: String(result?.result ?? "no result").slice(0, 500) };
+    return { ...session, status: "failed", isError: code !== 0 || !result || result.is_error === true,
+      detail: String(result?.result ?? "no result").slice(0, 500) };
   }
   return { ...session, status: "done" };
 }

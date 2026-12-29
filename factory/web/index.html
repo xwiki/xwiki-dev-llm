@@ -33,6 +33,14 @@
     <button>Fix them</button>
     <small>It asks nothing until each fix can be reviewed. Each issue is assigned to you in JIRA.</small>
   </form>
+  <section id="login" role="alert" hidden>
+    <h2 class="alert">Claude does not answer on this machine</h2>
+    <p id="login-why"></p>
+    <p>Until it does, you are asked what it would judge, such as what makes CI red.</p>
+    <p>In a terminal, run <code>claude auth login</code>.</p>
+    <button id="login-again">I logged in: try again</button>
+    <p id="login-said" role="status"></p>
+  </section>
   <div id="runs"></div>
 </main>
 <main id="spec" hidden></main>
