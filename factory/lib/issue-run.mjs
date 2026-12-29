@@ -23,8 +23,8 @@ import { alreadyReported } from "./known-issues.mjs";
 import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
 import { openBase, ownChange } from "./finish.mjs";
 import {
-  READ_ANSWERS, followHold, forumChoices, forumSays, goOnAsPlanned, isHeld, isWaiting, lookAtForum, lookAtHold,
-  objections, readByClaude, waitForAnswers, waitLonger, watchForum,
+  READ_ANSWERS, followHold, forumChoices, forumSays, goOnAsPlanned, isHeld, isWaiting, judgeAnswers, lookAtForum,
+  lookAtHold, objections, readByClaude, waitForAnswers, waitLonger, watchForum,
 } from "./forum-wait.mjs";
 import { canPost, offerProposal, postProposal, readTopic } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt, problemWithProposed } from "./discuss.mjs";
@@ -259,6 +259,7 @@ export const world = {
   checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),
   ownChange: inClone(ownChange),
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
+  judgeAnswers,
   loadTrackers: () => loadTrackers(factoryRoot()),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, takePatch, readChanges, sendPatch,
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
@@ -2169,7 +2170,6 @@ async function repair({ term, record, config }, outside) {
       const texts = data.look?.length === 0;
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, { ...data.stages.fix.result, answer: toldOf(data) });
-      if (await lookAtHold(data, outside)) await record.save();
       const stopLooking = followHold(record, config.forum, outside);
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
         discuss: (said) => discuss({ term, record, config }, said, outside),
@@ -2268,8 +2268,8 @@ async function followReview({ term, record, config, repository, number, head, pu
 }
 
 /**
- * Has the operator say what the answers on the forum change, for a fix that waits for them. Resolves to whether they
- * did.
+ * Has the operator say what the answers on the forum change, when Claude does not find that they change nothing.
+ * Resolves to whether they did.
  */
 async function askObjections({ term, record, config }, outside) {
   const { data } = record;
@@ -2277,10 +2277,11 @@ async function askObjections({ term, record, config }, outside) {
   const count = objections(forum).length;
   const planned = outside.now() < Date.parse(forum.waits.until) && day(forum.waits.until);
   term.say(`\n${forum.url}`);
-  const choice = await term.ask(`${data.key}: ${count} new answer${count === 1 ? "" : "s"} on the forum. `
-    + "Can the fix be merged?", { ...planned ? { k: `yes, from ${planned}`, y: "yes, now" }
+  const choice = await term.ask(`${data.key}: ${count === 1 ? "an answer" : `${count} answers`} on the forum `
+    + `need${count === 1 ? "s" : ""} you. Can the fix be merged?`, {
+    ...planned ? { k: `yes, from ${planned}`, y: "yes, now" }
     : { y: "yes, it can be merged" }, w: "no, wait for more answers", q: "decide later" },
-  { view: "respond", why: "Your message there gave people time to object, so read what they say first.",
+  { view: "respond", why: forum.judged?.said,
     what: { k: "These answers change nothing: the fix waits for that day, as you told the forum.",
       y: mayMerge(data) ? "The factory merges it once its checks pass." : "Nothing holds the merge any more.",
       w: `The factory does not merge it, until someone else answers or ${config.forum.days} days have passed, `
@@ -2346,7 +2347,7 @@ async function watch({ term, record, config }, outside) {
   for (;;) {
     if (data.forum?.holds && !(outside.now() - lookedAt < config.forum.everyMinutes * 60_000)) {
       lookedAt = outside.now();
-      if (await lookAtHold(data, outside)) await record.save();
+      if (await lookAtHold(data, config.forum, outside)) await record.save();
     }
     let pull;
     let wait = WATCH_MS;
@@ -2426,7 +2427,7 @@ async function watch({ term, record, config }, outside) {
         const due = mine && !review && now === "green" && checks.some(({ url }) => jenkinsBuild(url, base))
           && merged !== head;
         // Someone can have answered since it was last read, and silence proves nothing when it cannot be.
-        const news = due && data.forum?.holds ? await lookAtHold(data, outside) : false;
+        const news = due && data.forum?.holds ? await lookAtHold(data, config.forum, outside) : false;
         if (news) {
           await record.save();
           continue;

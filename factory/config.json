@@ -58,7 +58,12 @@
   },
   "forum": {
     "everyMinutes": 30,
-    "days": 7
+    "days": 7,
+    "read": {
+      "model": "opus",
+      "budgetUsd": 0.5,
+      "minutes": 5
+    }
   },
   "learn": {
     "every": 5,

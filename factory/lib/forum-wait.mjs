@@ -1,6 +1,9 @@
 // An issue whose proposal is on the forum: it waits for the answers there, and comes back to the operator with them. A
 // fix about which the operator wrote there waits too: it is not merged before the day that they gave people to object.
 import { day } from "./ask-reviewer.mjs";
+import { askAlone } from "./known-issues.mjs";
+import { object, upTo } from "./schema.mjs";
+import { oneLine } from "./terminal.mjs";
 
 const DAY = 86_400_000;
 /** The number of the topic at an address of the forum. */
@@ -156,28 +159,69 @@ export function waitLonger(forum, days, now) {
   if (until > forum.waits.until) forum.waits.until = until;
 }
 
+const JUDGED = object({ clear: { type: "boolean" }, said: upTo(500) });
+/** How much of each post is read. */
+const MOST_TEXT = 4000;
+
+/** Has a session without any tool say whether the answers in a topic change nothing, as `{ clear, said }`. */
+export const judgeAnswers = (topic, limits, ask = askAlone) => ask("forum", topic, JUDGED, limits);
+
+/** Has Claude judge the answers that nobody read: those that change nothing are not the operator's to read. */
+async function judge({ forum, ...data }, posts, me, { read }, outside) {
+  const news = since(forum);
+  const last = news.at(-1)?.number;
+  if (!last || (forum.judged?.last === last && !forum.judged.failed)) return;
+  const { change, effect } = data.stages?.fix?.result?.answer ?? {};
+  const isNew = new Set(news.map(({ number }) => number));
+  try {
+    const { clear, said } = await outside.judgeAnswers({ issue: `${data.key} ${data.title}`, fix: { effect, change },
+      posts: posts.map(({ number, author, name, text = "" }) => ({ number, by: name || author,
+        ...author === me && { operator: true }, ...isNew.has(number) && { judge: true },
+        text: text.slice(0, MOST_TEXT) })) }, read);
+    forum.judged = { last, clear, said: oneLine(said, 500) };
+    // Not after another answer that came meanwhile.
+    if (clear) forum.waits.last = Math.max(forum.waits.last, last);
+  } catch (error) {
+    forum.judged = { last, failed: true,
+      said: `Claude could not read what is new there: ${oneLine(error.message, 300)}` };
+  }
+}
+
+/** The look under way at the topic of each run. */
+const looks = new WeakMap();
+
 /**
- * Keeps in `data.forum` who answered since the operator wrote there. Resolves to whether something changed, undefined
- * when the forum does not say.
+ * Keeps in `data.forum` who answered since the operator wrote there, and what Claude thinks of it. Resolves to whether
+ * something changed, undefined when the forum does not say. A look that is under way is waited for: Claude does not
+ * read the same answers twice.
  */
-export async function lookAtHold({ forum }, outside) {
+export function lookAtHold(data, limits, outside) {
+  if (!looks.has(data)) looks.set(data, look(data, limits, outside).finally(() => looks.delete(data)));
+  return looks.get(data);
+}
+
+async function look(data, limits, outside) {
+  const { forum } = data;
   if (!forum?.holds) return false;
   const topic = await outside.readTopic(forum.id).catch(() => undefined);
   if (!topic) return undefined;
-  const before = JSON.stringify(forum.answers);
+  const before = JSON.stringify(forum);
   // `waits.last` can be an answer of someone else by now.
   const me = forum.unsure ? undefined : topic.posts.find(({ number }) => number === forum.read)?.author;
   forum.answers = topic.posts.filter(({ number, author }) => number > forum.read && author !== me)
     .map(({ number, name, author, at }) => ({ number, by: name || author, at }));
-  return JSON.stringify(forum.answers) !== before;
+  await judge(data, topic.posts, me, limits, outside);
+  return JSON.stringify(forum) !== before;
 }
 
-/** Looks there from time to time, until what it returns is called: the page then tells who answered. */
-export function followHold(record, { everyMinutes }, outside) {
-  const timer = setInterval(async () => {
+/** Looks there now, then from time to time, until what it returns is called: the page then tells who answered. */
+export function followHold(record, limits, outside) {
+  const lookThere = async () => {
     // When it cannot be saved, the run finds it out as it goes on.
-    if (await lookAtHold(record.data, outside)) await record.save().catch(() => {});
-  }, everyMinutes * 60_000);
+    if (await lookAtHold(record.data, limits, outside)) await record.save().catch(() => {});
+  };
+  lookThere();
+  const timer = setInterval(lookThere, limits.everyMinutes * 60_000);
   timer.unref();
   return () => clearInterval(timer);
 }
@@ -193,10 +237,11 @@ export function holdSays(forum, now) {
   const { url } = forum;
   const news = objections(forum);
   if (news.length > 0) {
-    return { holds: true, url, title: `${count(news, "new answer")} on the forum`,
-      text: `By ${people(news)}. Read ${news.length === 1 ? "it" : "them"} before this is merged.` };
+    return { holds: true, url, title: `${count(news, "answer")} on the forum to read before the merge`,
+      text: forum.judged?.said ?? `By ${people(news)}.` };
   }
-  const read = forum.answers.length > 0 ? `You read ${count(forum.answers)}.` : "Nobody has answered since.";
+  const read = forum.answers.length === 0 ? "Nobody has answered since."
+    : `${count(forum.answers)} since, and nothing to do about it.${forum.judged?.clear ? ` ${forum.judged.said}` : ""}`;
   if (isWaiting(forum, now)) {
     return { holds: true, waits: true, url, title: `Not to merge before ${day(forum.waits.until)}`,
       text: `You told the forum so, to let people object before that day. ${read} You can review the fix now. The `
