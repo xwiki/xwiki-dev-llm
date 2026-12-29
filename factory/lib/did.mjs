@@ -39,7 +39,7 @@ export function didOf(data, unsent = []) {
       : "merged"}.`.replace(/^./, (first) => first.toUpperCase()), { url: of.url });
   }
   // The first words say what: its values and why are in the step.
-  const updated = (after?.updated ?? []).map((text) => text.split(/: |\. /)[0].replace(/\.$/, ""));
+  const updated = (after?.updated ?? []).map((text) => /^(?:[A-Z][A-Z0-9]*-\d+: )?.*?(?=: |\. |\.?$)/.exec(text)[0]);
   add(updated.length > 0, `The issue is updated: ${updated.join(", ")}.`);
   return done.reverse();
 }

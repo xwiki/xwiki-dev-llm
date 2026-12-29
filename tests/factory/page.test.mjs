@@ -374,10 +374,11 @@ test("what was done is told from the record, the last first", () => {
   const url = "https://github.com/x/y/pull/1";
   const respond = { corrected: [{ kind: "check", title: "Quality is red" },
     { kind: "comment", title: "Their words" }] };
-  const after = { merge: { base: "master" }, updated: ["Fix version: none → 2.0. The fix is there.", "Closed."],
+  const after = { merge: { base: "master" }, updated: ["Fix version: none → 2.0. The fix is there.", "Closed.",
+    "BLOG-2: Fix version: 17.0, as BLOG-1.", "BLOG-2: Close the issue, as Solved By. It is the same bug."],
     followUps: [{ kind: "backport", branch: "stable-1.x", state: "sent", url }, { kind: "revert", state: "todo" }] };
   assert.deepEqual(texts({ publish: { url }, asked: { login: "ann" }, respond, after }),
-    ["The issue is updated: Fix version, Closed.",
+    ["The issue is updated: Fix version, Closed, BLOG-2: Fix version, BLOG-2: Close the issue, as Solved By.",
       "The backport to stable-1.x: its pull request is open.",
       "Merged into master.", "Corrected on the pull request: what a comment asked.",
       "Corrected on the pull request: Quality is red.", "ann is asked to review it.",

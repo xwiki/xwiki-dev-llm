@@ -72,8 +72,14 @@ function fromSpec({ key, repository, idea, rounds, started }) {
  * who wrote and waits for an answer, what is ready, what has the fewest steps, and the most recent: what waited for
  * months can wait one more day. An issue whose fix is not started is last: it adds work, and finishes nothing.
  */
-export function arrange({ units = [], runs = [], specs = [], aside = [] }) {
-  const all = [...runs.map(fromRun), ...specs.map(fromSpec), ...units.map(fromUnit)];
+export function arrange({ units = [], runs = [], specs = [], aside = [], over = [] }) {
+  // The other steps of an entry can still wait, but not one that only follows those.
+  const left = (unit) => {
+    const steps = unit.steps.filter(({ url }) => !over.includes(url));
+    return steps.length === unit.steps.length || steps.some(({ what }) => !FOLLOWS.test(what))
+      ? [fromUnit({ ...unit, steps })] : [];
+  };
+  const all = [...runs.map(fromRun), ...specs.map(fromSpec), ...units.flatMap(left)];
   const is = (one) => Number(Boolean(one));
   const [first, ...rest] = all.filter(({ id }) => !aside.includes(id)).sort((one, other) =>
     ORDER.indexOf(one.group) - ORDER.indexOf(other.group) || is(one.starts) - is(other.starts)
@@ -136,9 +142,9 @@ const stepMaker = (el, link) => ({ label, url, what, notes }) =>
  * `{ first, nodes }`, or undefined when nothing does. `data` is what drawWaiting() gets, and `moreOf(key)` what the box
  * of an issue of the factory also shows.
  */
-export function finishNext(root, { waiting, specs, aside, ...data }, runs, { moreOf, ...page }) {
+export function finishNext(root, { waiting, specs, aside, over, ...data }, runs, { moreOf, ...page }) {
   const { el } = page;
-  const { first, counts } = arrange({ units: waiting?.ranked?.units, runs, specs, aside });
+  const { first, counts } = arrange({ units: waiting?.ranked?.units, runs, specs, aside, over });
   if (!first) return undefined;
   const { [first.group]: same, ...others } = counts;
   const left = Object.entries({ ...others, [first.group]: same - 1 }).filter(([, count]) => count > 0)
@@ -157,14 +163,14 @@ export function finishNext(root, { waiting, specs, aside, ...data }, runs, { mor
  * `put(id, back)` puts an entry aside until tomorrow, or `back`. `begin(key)` makes the button that has the factory fix
  * an issue, for those that are not `underWay`, and `begin(key, pull)` the one that has it finish a pull request.
  */
-export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside, works, underWay },
+export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside, over, works, underWay },
   { el, update, put, begin }) {
   const parts = boxesOf(root, el);
   const { fold, cards, link, button, group, counts } = parts;
   const ranked = waiting?.ranked;
   const step = stepMaker(el, link);
   const box = boxMaker(parts, { works, underWay }, { el, put, begin });
-  const now = arrange({ units: ranked?.units, runs, specs, aside });
+  const now = arrange({ units: ranked?.units, runs, specs, aside, over });
   const missing = Object.entries({ ...ranked?.skipped, ...ranked?.errors })
     .map(([name, why]) => `${NAMES[name] ?? name}: ${why}`);
   const renew = button("Update now", update);
