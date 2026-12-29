@@ -1,5 +1,5 @@
 // The page of what waits for the operator everywhere, as it was last read: what to start with, then the rest in groups.
-import { effort } from "./board.js";
+import { effort, stageOf } from "./board.js";
 import { JUDGED, boxesOf, plural } from "./boxes.js";
 import { workPage } from "./work.js";
 
@@ -47,9 +47,10 @@ function fromUnit({ title, cls, waitingOnYou, theirs, age, steps }) {
 }
 
 /** An issue of the factory: a fix to review, a question, or a run that stopped. */
-function fromRun({ key, title, text, status, glance }) {
+function fromRun({ key, title, text, status, glance, column }) {
   const quick = glance ? glance.points <= SMALL.points && glance.lines <= SMALL.lines : status === "waiting";
   return { id: `run ${key}`, title: title ?? key, href: `#${key}`, place: key, here: true, ready: quick,
+    stage: Math.max(stageOf(column), 0), starts: column === "triage",
     group: quick ? "quick" : "thought", size: glance?.points ?? 1, takes: glance && effort(glance),
     // The button says the rest.
     what: status === "waiting" && !glance && capital(text),
@@ -67,14 +68,16 @@ function fromSpec({ key, repository, idea, rounds, started }) {
 /**
  * What to do, in order: `first` is what to start with, `groups` has the others by the name of their group, `counts`
  * how many each group has with the first one, and `aside` what the operator put aside for today. In a group, what the
- * factory asks comes first, as it goes on by itself after the answer; then who wrote and waits for an answer, what is
- * ready, what has the fewest steps, and the most recent: what waited for months can wait one more day.
+ * factory asks comes first, as it goes on by itself after the answer, the nearest to its end before the others; then
+ * who wrote and waits for an answer, what is ready, what has the fewest steps, and the most recent: what waited for
+ * months can wait one more day. An issue whose fix is not started is last: it adds work, and finishes nothing.
  */
 export function arrange({ units = [], runs = [], specs = [], aside = [] }) {
   const all = [...runs.map(fromRun), ...specs.map(fromSpec), ...units.map(fromUnit)];
   const is = (one) => Number(Boolean(one));
   const [first, ...rest] = all.filter(({ id }) => !aside.includes(id)).sort((one, other) =>
-    ORDER.indexOf(one.group) - ORDER.indexOf(other.group) || is(other.here) - is(one.here)
+    ORDER.indexOf(one.group) - ORDER.indexOf(other.group) || is(one.starts) - is(other.starts)
+    || is(other.here) - is(one.here) || (other.stage ?? 0) - (one.stage ?? 0)
     || is(other.asked) - is(one.asked) || is(other.ready) - is(one.ready) || one.size - other.size
     || (one.age ?? 0) - (other.age ?? 0));
   const groups = Object.fromEntries(ORDER.map((id) => [id, rest.filter(({ group }) => group === id)]));
@@ -82,18 +85,14 @@ export function arrange({ units = [], runs = [], specs = [], aside = [] }) {
     counts: Object.fromEntries(ORDER.map((id) => [id, groups[id].length + is(first?.group === id)])) };
 }
 
+/** Why an entry is what to do first. */
+const why = ({ asked, group }) => asked && group === "person" ? "Someone wrote to you, and waits" : GROUPS[group][1];
+
 /**
- * Draws the page in `root`. `runs` are the issues of the factory that wait, `update()` reads everything again, and
- * `put(id, back)` puts an entry aside until tomorrow, or `back`. `begin(key)` makes the button that has the factory fix
- * an issue, for those that are not `underWay`, and `begin(key, pull)` the one that has it finish a pull request.
+ * What makes the box of an entry. `parts` are those of boxesOf(), and the others as for drawWaiting(). A box can say
+ * that it is what to `start` with, or give an entry `back`, and has `more` before its buttons.
  */
-export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside, works, underWay = [] },
-  { el, update, put, begin }) {
-  const { fold, cards, link, button, group, counts } = boxesOf(root, el);
-  const ranked = waiting?.ranked;
-  const step = ({ label, url, what, notes }) =>
-    el("li", [link(label, url), ": ", [what, ...notes].filter(Boolean).map((said) => said.replace(/\.$/, ""))
-      .join(". ")]);
+function boxMaker({ fold, link, button }, { works, underWay = [] }, { el, put, begin }) {
   /** What opens the work with Claude on an entry of the daily close. */
   const workOn = (id, steps, name) => {
     if (!works || steps.length === 0) return undefined;
@@ -104,8 +103,9 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
     a.setAttribute("aria-label", `${says}: ${name}`);
     return a;
   };
-  const box = ({ id, title, href, place, age, what, takes, opens, here, fixes, pull, steps = [] },
-    { start, back } = {}) => {
+  const step = stepMaker(el, link);
+  return ({ id, title, href, place, age, what, takes, opens, here, fixes, pull, steps = [] },
+    { start, back, more = [] } = {}) => {
     const name = title.replaceAll("`", "");
     const page = here ? el("a", opens) : link(opens, href);
     Object.assign(page, { href, className: start ? "page button main" : "page button" });
@@ -120,9 +120,50 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
       el("h3", name), what && el("p", what), takes && el("small", takes, "takes"),
       (steps.length > 1 || steps.some(({ notes }) => notes.length > 0))
         && fold(`why ${id}`, "Details", [el("ul", steps.map(step))]),
+      ...more,
       el("div", [page, workOn(id, steps, name), key && !underWay.includes(key) && begin(key, pull), move]
         .filter(Boolean), "actions")], start ? "card start" : "card");
   };
+}
+
+/** What makes the line of one thing to do. */
+const stepMaker = (el, link) => ({ label, url, what, notes }) =>
+  el("li", [link(label, url), ": ", [what, ...notes].filter(Boolean).map((said) => said.replace(/\.$/, ""))
+    .join(". ")]);
+
+/**
+ * What the board, in `root`, has the operator finish next, everything that waits for them anywhere taken into account:
+ * `{ first, nodes }`, or undefined when nothing does. `data` is what drawWaiting() gets, and `moreOf(key)` what the box
+ * of an issue of the factory also shows.
+ */
+export function finishNext(root, { waiting, specs, aside, ...data }, runs, { moreOf, ...page }) {
+  const { el } = page;
+  const { first, counts } = arrange({ units: waiting?.ranked?.units, runs, specs, aside });
+  if (!first) return undefined;
+  const { [first.group]: same, ...others } = counts;
+  const left = Object.entries({ ...others, [first.group]: same - 1 }).filter(([, count]) => count > 0)
+    .sort(([one], [other]) => ORDER.indexOf(one) - ORDER.indexOf(other))
+    .map(([group, count]) => `${GROUPS[group][0].toLowerCase()} (${count})`);
+  const all = el("a", `Then: ${left.join(", ")}`);
+  all.href = "#waiting";
+  const run = first.id.startsWith("run ") ? first.place : undefined;
+  return { run, nodes: [
+    boxMaker(boxesOf(root, el), data, page)(first, { start: why(first), more: run && moreOf(run) }),
+    left.length > 0 && el("p", [all], "then")].filter(Boolean) };
+}
+
+/**
+ * Draws the page in `root`. `runs` are the issues of the factory that wait, `update()` reads everything again, and
+ * `put(id, back)` puts an entry aside until tomorrow, or `back`. `begin(key)` makes the button that has the factory fix
+ * an issue, for those that are not `underWay`, and `begin(key, pull)` the one that has it finish a pull request.
+ */
+export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside, works, underWay },
+  { el, update, put, begin }) {
+  const parts = boxesOf(root, el);
+  const { fold, cards, link, button, group, counts } = parts;
+  const ranked = waiting?.ranked;
+  const step = stepMaker(el, link);
+  const box = boxMaker(parts, { works, underWay }, { el, put, begin });
   const now = arrange({ units: ranked?.units, runs, specs, aside });
   const missing = Object.entries({ ...ranked?.skipped, ...ranked?.errors })
     .map(([name, why]) => `${NAMES[name] ?? name}: ${why}`);
@@ -130,9 +171,7 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
   renew.disabled = updating;
   const state = updating ? `Reading what changed. It takes some minutes, the first time above all. ${
     waiting ? `Below is what was found on ${when(waiting.at)}.` : ""}` : waiting && `Read on ${when(waiting.at)}.`;
-  const start = now.first && box(now.first,
-    { start: now.first.asked && now.first.group === "person" ? "Someone wrote to you, and waits"
-      : GROUPS[now.first.group][1] });
+  const start = now.first && box(now.first, { start: why(now.first) });
   const others = ORDER.filter((id) => now.groups[id].length > 0);
   // Alone in its group, it is where the count of the group leads.
   if (start && !others.includes(now.first.group)) start.id = `group-${now.first.group}`;

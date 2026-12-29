@@ -66,7 +66,7 @@ describe("the pages in a browser", { skip }, () => {
         return true;
       }, selector, name),
       async unfold() {
-        await there("details");
+        await there("main:not([hidden]) details");
         await run(() => document.querySelectorAll("details").forEach((one) => {
           one.open = true;
         }));
@@ -114,6 +114,38 @@ describe("the pages in a browser", { skip }, () => {
     await page.there(".card.forum");
     assert.match((await page.texts(".card.forum"))[0], /Waiting for the forum\s+Nobody has answered yet/);
     assert.match((await page.texts("#runs > h2"))[0], /Nothing waits for you/);
+  });
+
+  test("the board says what to finish next, from everywhere, and starting something is folded", async (t) => {
+    const pull = { title: "BLOG-7: Older", cls: "ready", waitingOnYou: false, theirs: false, age: 3, steps: [
+      { id: "gh:a/b#7", kind: "pr", label: "b 7", url: "https://github.com/a/b/pull/7", what: "merge", notes: [] }] };
+    const aside = [];
+    const page = await open(t, { at: "", data: { lines: 5 }, waiting: { put: async (id) => aside.push(id),
+      read: async () => ({ aside, waiting: { at: new Date().toISOString(), ranked: { units: [pull] } } }) } });
+    page.term.ask("BLOG-1: approve?", CHOICES, REVIEW);
+    await page.there("#runs .start");
+    assert.deepEqual(await page.texts("#runs > h2"), ["Finish next"]);
+    assert.match((await page.texts(".start"))[0], /In the factory · BLOG-1\n+T\n[^]*\bE\b[^]*Review the fix/);
+    assert.deepEqual(await page.texts(".then"), ["Then: quick to finish (1)"]);
+    assert.equal(await page.run(() => document.querySelector("#more").open), false);
+    await page.click(".start button", "Not today");
+    await page.until(() => /BLOG-7/.test(document.querySelector("#runs .start")?.innerText));
+    assert.deepEqual(aside, ["run BLOG-1"]);
+    // It still waits, under what comes next.
+    assert.deepEqual(await page.texts("#runs > h2"), ["Finish next", "Also waiting for you here"]);
+    await page.click("#more summary", "Start something new");
+    await page.write("#new", "BLOG-2");
+  });
+
+  test("a picture is shown where the answer names it", async (t) => {
+    const text = "It is refused: `refused.png`.\n\n### Why\n\nSee `not-refused.png`.\n\nThe end.";
+    const page = await open(t, { data: { talk: { said: [{ by: "operator", text: "And this?" },
+      { by: "claude", text, files: ["refused.png", "not-refused.png", "other.png"] }] } } });
+    page.term.ask("BLOG-1: approve?", CHOICES, REVIEW);
+    await page.there(".said.claude figure");
+    assert.deepEqual(await page.run(() => [...document.querySelector(".said.claude").children].map((node) =>
+      node.querySelector("figcaption")?.innerText.trim() ?? node.tagName)),
+    ["P", "refused.png", "H4", "P", "not-refused.png", "P", "other.png"]);
   });
 
   test("a question on the other uses is asked, before anything is known of them and after", async (t) => {
