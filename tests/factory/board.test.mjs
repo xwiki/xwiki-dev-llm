@@ -6,6 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { openBoard } from "../../factory/lib/board.mjs";
 import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { live } from "../../factory/lib/live.mjs";
+import { createLogin } from "../../factory/lib/own-login.mjs";
 import { summary } from "../../factory/lib/page.mjs";
 import { byEffort, effort, ticks } from "../../factory/web/board.js";
 
@@ -40,9 +41,9 @@ function keep(key, data) {
 }
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
-async function open({ learn, told = [], intake, easy, easiest, issues = [], searches = [] } = {}) {
+async function open({ learn, login, told = [], intake, easy, easiest, issues = [], searches = [] } = {}) {
   const outside = {
-    now: Date.now, root, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
+    now: Date.now, root, login, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ forum: { everyMinutes: 30, days: 7 },
       repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},
@@ -295,6 +296,28 @@ test("an issue that the factory suggests counts once it is accepted", async () =
   await answer("BLOG-4", ({ title }) => /accept it all the same/.test(title), "q");
   await first("board", ({ runs }) => runs.find(({ key }) => key === "BLOG-4").status === "later");
   assert.equal(saved("BLOG-4").outcome, undefined);
+});
+
+test("the board says why Claude does not answer on this machine, until it does", async () => {
+  const told = [];
+  let answer = { is_error: true, result: "Claude Code can't use your Claude subscription" };
+  const login = createLogin(async (program, [first]) => ({ code: 0,
+    stdout: Buffer.from(first === "auth" ? '{ "loggedIn": true }' : JSON.stringify(answer)) }));
+  await open({ login, told });
+  assert.equal((await first("board")).loginProblem, undefined);
+  login.heard({ status: "failed", isError: true, detail: "Not logged in · Please run /login" });
+  await first("board", ({ loginProblem }) => /^Not logged in/.test(loginProblem));
+  assert.deepEqual(told, ["Claude does not answer on this machine: see the board"]);
+  assert.equal(await (await post("login", {})).text(), answer.result);
+  await first("board", ({ loginProblem }) => loginProblem === answer.result);
+  assert.equal(told.length, 1);
+  // It says nothing of the login.
+  answer = { is_error: true, result: "API Error: 529 Overloaded" };
+  assert.equal(await (await post("login", {})).text(), answer.result);
+  assert.match(login.problem(), /subscription/);
+  answer = { result: "ok" };
+  await post("login", {});
+  assert.equal(login.problem(), undefined);
 });
 
 test("a fix that waits for its operator shows on the board what it does", () => {

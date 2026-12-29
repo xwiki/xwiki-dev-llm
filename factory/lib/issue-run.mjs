@@ -95,6 +95,7 @@ import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import {
   chooseJava, ensureTemplate, giveXWiki, hasTemplate, sayHowToBuild, templateName,
 } from "./template.mjs";
+import { ownLogin } from "./own-login.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
   CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
@@ -256,7 +257,8 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
-  now: Date.now, root: factoryRoot(), freeGigabytes, readConfig, allowAlways, ...trackers, openPullRequests, prepare,
+  now: Date.now, root: factoryRoot(), login: ownLogin, freeGigabytes, readConfig, allowAlways, ...trackers,
+  openPullRequests, prepare,
   checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),
   ownChange: inClone(ownChange),
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
