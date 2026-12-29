@@ -550,7 +550,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         return asks.shift();
       }
       if (title.endsWith("who should review it?")) return people.shift();
-      if (title.endsWith("publish the fix?")) {
+      if (title.endsWith("publish the fix?") || title.endsWith("with these replies?")) {
         const next = publishes.shift();
         return typeof next === "function" ? next() : next;
       }
@@ -568,7 +568,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return typeof next === "function" ? next() : next;
     },
   };
-  return { seen, outside, go: (options) => runIssue(KEY, term, options, outside) };
+  return { seen, outside, term, go: (options) => runIssue(KEY, term, options, outside) };
 }
 
 test("an accepted issue is asked about once, and its sandbox is removed", async () => {
@@ -926,7 +926,7 @@ test("a corrected commit is shown to its reviewer again, and only its approval c
   const { seen, go } = reviewed([WAITING, asks, asks, { ...asks, ...WAITING }, older,
     { comments, reviews: [...older.reviews, { ...APPROVED, commit: `next of ${APPROVED.commit}` }] },
     { state: "merged" }],
-  { judged: [[decide("fix")]], reviews: ["r", "m"], patches: ["one", "two"] });
+  { judged: [[decide("fix")]], reviews: ["r", "m"], publishes: ["p"], patches: ["one", "two"] });
   assert.equal(await go(), 0);
   // The correction waits for the operator, as any other.
   assert.equal(seen.reviews.length, 2);
@@ -1354,6 +1354,48 @@ test("one click has Claude prepare the issues of what is wrong without the fix t
     talks: [{ reply: "One is new.", toApply: [], issues: [PROPOSED] }] });
   assert.match(seen.talks[0].prompt, /without the fix too:\n\n- The menu has no icon\.\n\nPrepare the issues/);
   assert.ok(seen.choices.includes("i") && !seen.choices.includes("o"));
+});
+
+/** What the page does once the operator clicked "Stop here". */
+function stoppable({ term }) {
+  let isStopped = false;
+  const stopped = () => Object.assign(new Error("You stopped it."), { code: "HALTED" });
+  term.goesOn = () => {
+    if (isStopped) throw stopped();
+  };
+  const { step } = term;
+  term.step = (...said) => {
+    term.goesOn();
+    step(...said);
+  };
+  return () => {
+    isStopped = true;
+  };
+}
+
+test("a stage that goes on without a result is done again when the operator stopped the run in it", async () => {
+  const run = accepted({ reviews: ["q"] });
+  const stop = stoppable(run);
+  run.outside.startSites = async () => {
+    stop();
+    throw new Error("sandbox not found");
+  };
+  await assert.rejects(run.go(), { code: "HALTED" });
+  assert.equal(saved().stages.show.result, undefined);
+  const next = play({ reviews: ["q"], sums: [{}] });
+  const { runSession } = next.outside;
+  const stopNext = stoppable(next);
+  next.outside.runSession = async (name, options) => {
+    if (!name.endsWith("-sum")) return runSession(name, options);
+    stopNext();
+    return { id: "u", status: "failed", detail: "gone", costUsd: 0, log: "" };
+  };
+  await assert.rejects(next.go(), { code: "HALTED" });
+  assert.equal(next.seen.sites.length, 1);
+  assert.equal(saved().stages.sum.result, undefined);
+  const last = play({ reviews: ["q"], sums: [{}] });
+  assert.equal(await last.go(), 3);
+  assert.deepEqual([last.seen.sites.length, last.seen.sums.length], [0, 1]);
 });
 
 const UNCHECKED = { notChecked: ["No image was tried."], checkable: true };

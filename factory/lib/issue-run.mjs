@@ -1327,6 +1327,8 @@ async function finishStage({ term, record, config, id, label, run: stage }, outs
     if (!READERS.includes(id)) await outside.readyTemplate(data.repository, { say: (text) => term.step(text) });
     return stage({ term, record, config }, outside);
   }, { term, record, label, turn: turnOf(id, data), builds: !READERS.includes(id) }, outside);
+  // What a stage says once its sandbox is taken away is no result, even for those that go on without one.
+  term.goesOn?.();
   if (result.stopped) state.stopped = result.stopped;
   else state.result = result;
   await record.save();
@@ -1808,6 +1810,7 @@ async function tryFix({ term, record, config, name, of, fix, issue, sites }, out
   } catch (error) {
     result = { stopped: error.message };
   }
+  term.goesOn?.();
   state.result = result.stopped ? { failed: oneLine(result.stopped, 500), of, fix } : { ...result, of };
   await record.save();
 }
@@ -1944,6 +1947,7 @@ async function checkLeft(all, outside) {
   data.review ??= { round: 1, comments: "" };
   const answered = await discuss(all, { message: checkThem(notChecked), comments: "", edits: "", by: "factory",
     check: true }, outside);
+  term.goesOn?.();
   if (answered === "later") return "stopped";
   const { talk, review } = data;
   talk.byItself = answered ? { at: talk.said.length - 1, round: review.round, cut: answered === "cut" } : {};

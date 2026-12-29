@@ -444,6 +444,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       working(value) {
         atWork = value;
       },
+      /** Ends the run here when the operator stopped it. */
+      goesOn,
       say: (text) => note("text", text),
       title: (text) => note("title", text),
       field: (label, text) => note("field", text, label),
