@@ -22,14 +22,19 @@ test("only the operator's comments in the issue are read without asking, as anyo
 test("what came before the merge and what the factory posted are not read", async () => {
   // One minute before the merge, in another time zone.
   assert.deepEqual(await read([said("eve", "2026-12-24T16:16:00.000+0100", "Before"),
-    said("ann", "2026-12-24T16:18:00.000+0100", `Done.\n\n${CREDIT}`)],
-  [{ id: "comment-1", author: "ann", body: `Yes.\n\n${CREDIT}` }]), []);
+    said("ann", "2026-12-24T16:18:00.000+0100", `Done.\n\n${CREDIT}`)]), []);
+});
+
+test("what someone else wrote with Claude is read", async () => {
+  const body = `This breaks LDAP.\n\n${CREDIT}`;
+  const found = await read([said("bob", "2026-12-24T16:18:00.000+0100", body)], [{ id: "comment-1", body }]);
+  assert.equal(found.length, 2);
 });
 
 const RUN = { key: "BLOG-1", title: "A bug", publish: { url: "https://github.com/x/y/pull/1" },
   respond: { handled: ["comment-1"] }, after: { merge: { at: SINCE } }, stages: {}, repository: "x/y" };
 const NEW = { id: "comment-2", author: "eve", body: "Thanks", outsider: "eve" };
-const look = (judge) => lookForRemarks(RUN, {}, { trackerUser: async () => "ann",
+const look = (judge, respond = RUN.respond) => lookForRemarks({ ...RUN, respond }, {}, { trackerUser: async () => "ann",
   readRemarks: async () => [{ id: "comment-1", body: "Old" }, NEW],
   judgeRemarks: (data, limits) => judgeRemarks(data, limits, async (name, { comments }) => {
     assert.deepEqual([name, comments.map(({ text }) => text)], ["remarks", ["Thanks"]]);
@@ -46,6 +51,10 @@ test("a comment that asks for nothing is kept from the operator, one that cannot
   }));
   assert.deepEqual([unsure.news, unsure.talks], [[NEW], true]);
   assert.match(unsure.said, /Not logged in/);
+});
+
+test("those that the operator ignores on the pull request stay ignored after the merge", async () => {
+  assert.equal(await look(() => assert.fail("read"), { ...RUN.respond, muted: true }), undefined);
 });
 
 test("comments are looked for until the fix is released, or for some days", async () => {

@@ -50,8 +50,10 @@ async function sendTo(post, data, outside) {
   const comment = remarkOf(data, post.on);
   if (!comment) return outside.sendPost(post);
   const { publish, repository, after } = data;
-  await outside.sendReply({ repository, number: Number(/\/pull\/(\d+)$/.exec(publish.url)[1]), comment,
-    text: post.text, known: after.handled });
+  const known = after.handled ?? [];
+  // Its own words must not come back as a new comment.
+  after.handled = [...known, await outside.sendReply({ repository, comment, text: post.text, known,
+    number: Number(/\/pull\/(\d+)$/.exec(publish.url)[1]) })];
   return comment.url;
 }
 

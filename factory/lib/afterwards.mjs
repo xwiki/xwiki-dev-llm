@@ -15,22 +15,26 @@ const JUDGED = object({ clear: { type: "boolean" }, said: upTo(500) });
 /** How much of each comment is read before a session that has the code reads it whole. */
 const MOST_TEXT = 4000;
 const DAY_MS = 86_400_000;
+/** How the id of a comment of the issue starts. */
+const IN_ISSUE = "issue-";
 
 /** JIRA writes the offset of a date without a colon. */
 const timeOf = (date) => Date.parse(date.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
 
 /**
- * The comments on the pull request `number`, and those of the issue `key` after `since`. What the factory posted for
- * the operator is not one. Anyone can write in an issue, and a tracker does not say who can commit: only the comments
- * of `me`, the login of the operator, have no `outsider`. A display name proves nothing, as anyone chooses theirs.
+ * The comments on the pull request `number`, and those of the issue `key` after `since`, without what the factory wrote
+ * in the issue for the operator. Anyone can write in an issue, and a tracker does not say who can commit: only the
+ * comments of `me`, the login of the operator, have no `outsider`. A display name proves nothing, as anyone chooses
+ * theirs.
  */
 export async function readRemarks({ repository, number, key, since, me },
   { pull = readPullRequest, issue = trackers.readIssue } = {}) {
   const [{ comments }, found] = await Promise.all([pull({ repository, number }), issue(key)]);
-  const inIssue = (found?.comments ?? []).filter(({ created }) => timeOf(created) > Date.parse(since))
-    .map(({ author = "someone", login, created, body }) => ({ id: `issue-${created}`, author, body, url: issueUrl(key),
-      outsider: me && login === me ? undefined : author }));
-  return [...comments, ...inIssue].filter(({ body }) => !body.includes(CREDIT));
+  const isOurs = ({ login, author, body }) => me && (login ?? author) === me && body.includes(CREDIT);
+  const inIssue = (found?.comments ?? []).filter((one) => timeOf(one.created) > Date.parse(since) && !isOurs(one))
+    .map(({ author = "someone", login, created, body }) => ({ id: `${IN_ISSUE}${created}`, author, body,
+      url: issueUrl(key), outsider: me && login === me ? undefined : author }));
+  return [...comments, ...inIssue];
 }
 
 /** Has a session without any tool say whether the `comments` on a merged fix leave nothing to do or to answer. */
@@ -44,8 +48,10 @@ export async function lookForRemarks({ key, title, publish, respond, after, stag
   const known = new Set([...respond?.handled ?? [], ...after.handled ?? []]);
   const number = Number(/\/pull\/(\d+)$/.exec(publish.url)[1]);
   const me = await outside.trackerUser(key);
+  // "Ignore everyone who cannot commit" was said of the pull request.
+  const isMuted = ({ id, outsider }) => respond?.muted && outsider && !id.startsWith(IN_ISSUE);
   const found = (await outside.readRemarks({ repository, number, key, since: after.merge.at, me }))
-    .filter(({ id }) => !known.has(id));
+    .filter((one) => !known.has(one.id) && !isMuted(one));
   if (found.length === 0) return undefined;
   const { change, effect } = stages.fix?.result?.answer ?? {};
   const judged = await outside.judgeRemarks({ issue: `${key} ${title}`, fix: { effect, change },

@@ -134,7 +134,10 @@ test("a comment on the merged pull request is answered there, and no other one",
   const sent = [];
   const post = { on: "comment:comment-9", text: "Because." };
   const { run, record, world, seen } = await prepared(t, { posts: [{ ...post, title: "T", url: "u#9" }] },
-    { sendReply: async (reply) => sent.push(reply) });
+    { sendReply: async (reply) => {
+      sent.push(reply);
+      return "comment-10";
+    } });
   Object.assign(record.data, { repository: "x/y", publish: { url: "https://github.com/x/y/pull/12" },
     after: { heard: [remark], handled: ["comment-9"] } });
   assert.equal(await problemWithPrepared({ posts: [post] }, record.data, world), undefined);
@@ -142,6 +145,7 @@ test("a comment on the merged pull request is answered there, and no other one",
     /no such comment/);
   assert.equal(await sendPrepared(run, world), true);
   assert.deepEqual(sent, [{ repository: "x/y", number: 12, comment: remark, text: "Because.", known: ["comment-9"] }]);
+  assert.deepEqual(record.data.after.handled, ["comment-9", "comment-10"]);
   assert.equal(seen.posted.length, 0);
 });
 

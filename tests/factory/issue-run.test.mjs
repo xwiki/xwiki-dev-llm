@@ -4235,6 +4235,71 @@ test("a backport waits for the change that the operator asked for, and has it", 
   assert.deepEqual(seen.picks, [[false, "m1", "m2"]]);
 });
 
+/** An issue that is open once the factory, or the operator, opened it again. */
+function openedAgain({ seen, outside }, byHand) {
+  const { readIssue, readClosing, correctIssue } = outside;
+  let open = false;
+  outside.readIssue = async () => ({ ...await readIssue(), 
+    ...!byHand && !open && seen.lately && { resolution: "Fixed" } });
+  outside.correctIssue = async (key, changes) => {
+    open ||= changes.some(({ field }) => field === "reopen");
+    return correctIssue(key, changes);
+  };
+  outside.readClosing = async () => {
+    const read = await readClosing();
+    return open || (byHand && seen.lately) ? { ...read, now: { ...read.now, resolution: [] } } : read;
+  };
+}
+
+for (const [what, byHand, end] of [["whose change is closed without a merge", false, { state: "closed" }],
+  ["that the operator opened themselves", true, MERGED(2)]]) {
+  test(`an issue ${what} is closed again after the change`, async () => {
+    const run = accepted({ builds: { master: [{ state: "pending" }] }, pauses: ["t"], lately: ["Move it", "y"],
+      talks: [talkedAbout({ toApply: [MOVE] })], asks: ["p"], follows: [{ outcome: "done" }],
+      pulls: [MERGED(1), end] });
+    openedAgain(run, byHand);
+    run.outside.readLanding = async ({ merge }) => ({ files: [], without: [],
+      branches: [{ ...MASTER, commit: merge.commit }] });
+    await run.go();
+    assert.deepEqual(run.seen.corrected, byHand ? [] : ["reopen"]);
+    assert.match(run.seen.questions.at(-1), /update the issue in JIRA/);
+  });
+}
+
+test("a backport has both changes that were asked for at the same time", async () => {
+  const run = accepted({ pauses: ["t", "t"], builds: { master: [{ state: "pending" }] },
+    lately: ["Move it", "y", "Rename it", "y"], asks: ["p", "p", "q"],
+    talks: [talkedAbout({ toApply: [MOVE] }), talkedAbout({ toApply: ["Rename it"] })],
+    follows: [{ outcome: "done" }, { outcome: "done" }, { commit: [`${KEY}: A bug`,
+      ...["m1", "m2", "m3"].map((one) => `(cherry picked from commit ${one})`),
+      "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n") }],
+    closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    pulls: [MERGED(1), {}, MERGED(2), {}, MERGED(3)] });
+  run.outside.checkBranch = async ({ commit }) => ({ state: commit === "m3" ? "green" : "pending", missing: [] });
+  run.outside.readLanding = async ({ merge }) => ({ files: [], without: ["stable-1.x"],
+    branches: [{ ...MASTER, commit: merge.commit }] });
+  await run.go();
+  assert.deepEqual(run.seen.picks, [[false, "m1", "m2", "m3"]]);
+});
+
+test("what nobody answered before the merge is read after it", async () => {
+  const other = { ...COMMENT, id: "comment-8", body: "Why this way?" };
+  const mixed = accepted({ pulls: [{ comments: [COMMENT, other] }, { state: "merged" }],
+    judged: [[decide("fix"), decide("decline", { number: 2, reply: "Because of X" })]], says: ["g"] });
+  mixed.outside.isOpen = async () => false;
+  await mixed.go();
+  assert.deepEqual([saved().respond.handled, saved().respond.replies], [[], []]);
+});
+
+test("what the operator asked about a comment just before the merge is answered after it", async () => {
+  const { outside, go } = accepted({ pulls: [{ comments: [COMMENT] }, { state: "merged" }],
+    answers: ["Also move the captcha"], judged: [[decide("decline", { reply: "No" })]], says: ["s"],
+    talks: [talkedAbout()], lately: ["n"] });
+  outside.isOpen = async () => false;
+  await go();
+  assert.match(saved().talk.said.find(({ merged }) => merged).text, /Also move the captcha/);
+});
+
 test("what the operator asked just before someone merged is answered after the merge", async () => {
   const { seen, outside, go } = accepted({ answers: ["Look at the captcha"], pauses: ["c"],
     pulls: [{}, MERGED(1)], talks: [talkedAbout()], lately: ["n"] });
