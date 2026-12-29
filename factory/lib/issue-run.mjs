@@ -510,7 +510,7 @@ async function discussTriage({ term, record, config }, message, outside) {
   printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
 }
 
-/** Runs builds that no session waits for: their time counts for the cap of the run. */
+/** Runs builds that no session waits for: their time counts in that of the run. */
 async function counted({ data }, outside, work) {
   const start = outside.now();
   try {

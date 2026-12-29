@@ -34,8 +34,7 @@
     "alpine:3.16"
   ],
   "run": {
-    "budgetUsd": 25,
-    "activeMinutes": 180
+    "budgetUsd": 25
   },
   "longSession": { "tokens": 120000, "minutes": 60 },
   "maxUnderWay": 5,
