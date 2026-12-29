@@ -69,14 +69,21 @@ export function whyLook({ oneDecision }, data, changes) {
   const show = shown(data);
   const expects = (mark) => expectations(data, show?.tried).some((one) => one.mark === mark);
   return [
-    [isRisky(data), "It is a high-risk change."],
-    [isFeature(data), "It is something new."],
-    [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
+    // What is wrong comes first, then what nobody could check.
     [data.reviewer?.proof?.matches === false, "The reviewer doubts that the test shows the reported bug."],
     [openFindings(data.reviewer?.findings ?? []).some(({ severity }) => severity === "important"),
       "The reviewer found something important that is not corrected."],
     [expects("wrong"), "Something that was expected is not true with it."],
+    [usesOf(data).some(({ tone }) => tone === "wrong"), "It breaks another feature."],
+    [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [expects("unknown"), "Something that was expected could not be checked."],
+    [usesOf(data).some(({ tone }) => tone === "unknown"), "Something else that uses it could not be checked."],
+    [notRunOf(data).length > 0, "A functional test that covers it could not run."],
+    [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
+    [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
+    [isRisky(data), "It is a high-risk change."],
+    [isFeature(data), "It is something new."],
+    [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
     ...changes.filter(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows)
       .map((one) => [true, `It changes an existing test, \`${one.path.split("/").at(-1)}\`${
         keepsChecks(one) ? ", and keeps all its checks" : ""}.`]),
@@ -85,15 +92,19 @@ export function whyLook({ oneDecision }, data, changes) {
         path.split("/").at(-1)}\`. The reason is in the comment above it.`])),
     [buildFiles(own).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
-    [usesOf(data).some(({ tone }) => tone === "wrong"), "It breaks another feature."],
-    [usesOf(data).some(({ tone }) => tone === "unknown"), "Something else that uses it could not be checked."],
     [notAsked(show?.tried).length > 0, "It changes something that the issue does not ask for."],
-    [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
-    [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
-    [show?.wrong.length > 0, "Something still looks wrong with the fix in XWiki."],
     [data.respond?.replies?.length > 0 && !data.respond.easy, "It comes with replies to people, under your name."],
-    [notRunOf(data).length > 0, "A functional test that covers it could not run."],
   ].filter(([applies]) => applies).map(([, why]) => why);
+}
+
+const KEPT = /^It changes an existing test, (`[^`]+`), and keeps all its checks\.$/;
+/** The reasons of whyLook() as the operator reads them: the tests that keep all their checks are one line. */
+export function toRead(look) {
+  const kept = look?.filter((why) => KEPT.test(why)) ?? [];
+  if (kept.length < 2) return look;
+  const all = `It changes ${kept.length} existing tests, and keeps all their checks: ${
+    kept.map((why) => KEPT.exec(why)[1]).join(", ")}.`;
+  return look.flatMap((why) => why === kept[0] ? [all] : kept.includes(why) ? [] : [why]);
 }
 
 /** Whether the operator let the factory merge the fix that is approved now. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { expectations } from "../../factory/lib/expected.mjs";
-import { startsAlone, whyLook } from "../../factory/lib/one-decision.mjs";
+import { startsAlone, toRead, whyLook } from "../../factory/lib/one-decision.mjs";
 
 const config = { oneDecision: { codeLines: 3 } };
 const TRIAGE = { tier: { level: "low", kinds: [] }, agreement: { recommended: false } };
@@ -84,6 +84,12 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   }
   const older = { ...change("a/src/test/java/ATest.java", 9), status: "M" };
   assert.match(why([older]).join(), /an existing test/);
+  // Those that keep all their checks are read as one.
+  const kept = (name) => `It changes an existing test, \`${name}.java\`, and keeps all its checks.`;
+  assert.deepEqual(toRead(["It is new.", kept("ATest"), "It is big.", kept("BTest")]), ["It is new.",
+    "It changes 2 existing tests, and keeps all their checks: `ATest.java`, `BTest.java`.", "It is big."]);
+  assert.deepEqual(toRead([kept("ATest")]), [kept("ATest")]);
+  assert.equal(toRead(undefined), undefined);
   // The operator is told when it only moves what is checked.
   const moved = (added) => why([{ ...older, removed: ["    assertEquals(1, a);", "a = 1;"], added }]).join();
   assert.match(moved(["  assertEquals(1, a);", "  a = 1;"]), /`\w+\.java`, and keeps all its checks\.$/);

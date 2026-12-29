@@ -745,6 +745,24 @@ describe("the pages in a browser", { skip }, () => {
       ["Send the backport?", "The backport to stable-1.x", "Merge it"]);
   });
 
+  test("while the merged fix is followed, the top says what is left for the operator", async (t) => {
+    const { term, texts, there, run } = await open(t, { data: { review: { approved: { fix: "1" } },
+      publish: { url: "https://github.com/x/y/pull/1", fix: "1", sent: "1", ended: "merged" },
+      talk: { said: [{ by: "operator", text: "Right?", merged: true }, { by: "claude", text: "Yes.", merged: true }] },
+      after: { merge: { base: "master" }, branches: [], notes: ["File an issue for the menu."],
+        followUps: [{ number: 1, kind: "backport", branch: "stable-1.x", state: "todo", why: "" }] } } });
+    term.pause(undefined, { q: "stop watching" });
+    await there("#turn .left");
+    assert.deepEqual(await texts("#turn :is(h2, .left li)"),
+      ["Nothing urgent: 1 thing left for you", "File an issue for the menu."]);
+    const view = (await texts("#view")).join();
+    assert.doesNotMatch(view, /Left for you/);
+    assert.match(view, /stable-1\.x: the factory prepares it once the fix does well on master\./);
+    // It was read already.
+    assert.equal(await run(() => document.querySelector("#view .turn").open), false);
+    assert.equal(await run(() => document.querySelector("#log").hidden), true);
+  });
+
   test("after the merge, the operator reads what was written and asks Claude about it", async (t) => {
     const said = [{ by: "operator", text: "Before the merge" }, { by: "claude", text: "Old" },
       { by: "operator", text: "Is it right?", merged: true }, { by: "claude", text: "No.", merged: true }];

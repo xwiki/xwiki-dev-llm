@@ -26,7 +26,7 @@ export function didOf(data, unsent = []) {
   add(answerOf("show")?.outcome === "done" || answerOf("try"), "It was tried in a real XWiki.");
   for (const { title, url } of talk?.sent ?? []) add(true, `Posted: ${title}.`, { url });
   for (const { key, title } of talk?.created ?? []) add(true, `Created ${key}: ${title}.`);
-  add(publish?.url, "The pull request is open.", { url: publish?.url });
+  add(publish?.url, "The pull request was opened.", { url: publish?.url });
   add(asked?.login && publish?.url, `${asked?.login} is asked to review it.`);
   // The words of the people themselves are not a line of a list.
   for (const { kind, title, url } of respond?.corrected ?? []) {

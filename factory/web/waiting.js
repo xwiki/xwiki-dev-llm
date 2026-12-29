@@ -9,6 +9,7 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The groups of the page, in the order of what to do first, each with why its first one is what to start with. */
 const GROUPS = {
+  stopped: ["Stopped until you answer", "It goes no further without you"],
   person: ["Someone waits for you", "The work of someone else waits for you"],
   quick: ["Quick to finish", "Nobody else waits for you"],
   thought: ["Needs some thought", "Nothing quick is left"],
@@ -47,11 +48,12 @@ function fromUnit({ title, cls, waitingOnYou, theirs, age, steps }) {
 }
 
 /** An issue of the factory: a fix to review, a question, or a run that stopped. */
-function fromRun({ key, title, text, status, glance, column }) {
+function fromRun({ key, title, text, status, glance, column, halted }) {
   const quick = glance ? glance.points <= SMALL.points && glance.lines <= SMALL.lines : status === "waiting";
   return { id: `run ${key}`, title: title ?? key, href: `#${key}`, place: key, here: true, ready: quick,
     stage: Math.max(stageOf(column), 0), starts: column === "triage",
-    group: quick ? "quick" : "thought", size: glance?.points ?? 1, takes: glance && effort(glance),
+    group: (halted && "stopped") || (quick ? "quick" : "thought"), size: glance?.points ?? 1,
+    takes: glance && effort(glance),
     // The button says the rest.
     what: status === "waiting" && !glance && capital(text),
     opens: (glance && "Review the fix") || (status === "waiting" ? "Answer" : "See why it stopped") };
