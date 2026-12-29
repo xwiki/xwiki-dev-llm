@@ -469,7 +469,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         const next = sums.shift();
         if (next instanceof Error) throw next;
         return { id: "u", status: "done", costUsd: 0, log: "",
-          answer: { effect: "Seen", change: "C", watchOut: [], notChecked: [], corrected: [], ...next } };
+          answer: { effect: "Seen", change: "C", watchOut: [], notChecked: [], corrected: [],
+            advice: { decision: "merge", why: "It is proven." }, ...next } };
       }
       if (name.endsWith("-publish")) {
         seen.composed.push(options.prompt);
@@ -1437,6 +1438,23 @@ test("a stage that goes on without a result is done again when the operator stop
   const last = play({ reviews: ["q"], sums: [{}] });
   assert.equal(await last.go(), 3);
   assert.deepEqual([last.seen.sites.length, last.seen.sums.length], [0, 1]);
+});
+
+test("what the last reader would correct is corrected before the operator sees the fix, once", async () => {
+  const advice = { decision: "correct", why: "The comments must not know of captchas: send an event." };
+  const { seen } = await looked(["one", "two", "three"], [{}, {}, {}], { sums: [{ advice }, { advice }, {}],
+    reviews: ["c", "q"] });
+  assert.match(seen.prompts.at(-2), /A last reader[^]*- The comments must not know of captchas: send an event\./);
+  assert.doesNotMatch(seen.prompts.at(-2), /The rest is from the operator/);
+  // The second time, they decide.
+  assert.match(seen.prompts.at(-1), /The rest is from the operator[^]*send an event/);
+  assert.equal(seen.reviews.length, 2);
+  assert.deepEqual(saved().advice, [{ said: "correct", did: "correct", round: 2 }]);
+});
+
+test("what the operator decides is kept beside what they were advised", async () => {
+  await looked(["one"], [{}], { sums: [{ advice: { decision: "ask", why: "Is the name agreed?" } }], reviews: ["a"] });
+  assert.deepEqual(saved().advice, [{ said: "ask", did: "merge", round: 1 }]);
 });
 
 const UNCHECKED = { notChecked: ["No image was tried."], checkable: true };

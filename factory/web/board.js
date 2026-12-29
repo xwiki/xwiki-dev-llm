@@ -177,7 +177,8 @@ const FILTERS = { all: ["All", () => true], merged: ["Merged", ({ state }) => st
   others: ["Not merged", ({ state }) => state !== "merged"], wrong: ["Went wrong after the merge", isBad] };
 
 /** The numbers of all the runs. */
-function drawTotals(root, { merged, lastWeek, usual, full, waited, costUsd, costPerMerged, failed, unknown }, el) {
+function drawTotals(root,
+  { merged, lastWeek, usual, full, waited, advised, costUsd, costPerMerged, failed, unknown }, el) {
   const time = (name, { count, medianMs }) =>
     `${name}: ${count === 0 ? "not measured yet" : `${minutes(medianMs)} (median of ${count})`}.`;
   root.replaceChildren(el("ul", [
@@ -186,11 +187,13 @@ function drawTotals(root, { merged, lastWeek, usual, full, waited, costUsd, cost
     el("li", time("Your time for a fix that needs a full review", full)),
     el("li", waited.count === 0 ? "How long a merged fix waited for your answers: not measured yet."
       : `A merged fix waited ${lasting(waited.medianMs)} for your answers (median of ${waited.count}).`),
+    advised.count > 0 && el("li", `Claude said what it would do before ${
+      advised.count} of your decisions. You did the same ${advised.same} times.`),
     el("li", `${failed} went wrong after the merge: CI red, issue opened again or fix reverted.${
       unknown > 0 ? ` ${unknown} could not be checked now.` : ""}`),
     el("li", `${dollars(costUsd)} spent in all.${costPerMerged === undefined ? ""
       : ` ${dollars(costPerMerged)} for each merged fix, with what was not taken and without what is under way.`}`),
-  ]));
+  ].filter(Boolean)));
 }
 
 /** Draws the past issues that `filter`, one of FILTERS, and the words `search` keep. */

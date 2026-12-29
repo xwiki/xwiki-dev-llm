@@ -86,6 +86,13 @@ test("no run gives an empty report", async () => {
   assert.deepEqual([issues, totals.merged, totals.costPerMerged], [[], 0, undefined]);
 });
 
+test("what Claude advised is compared with what the operator decided, but for its questions", async () => {
+  keep("BLOG-1", merged({ advice: [{ said: "merge", did: "merge" }, { said: "correct", did: "merge" },
+    { said: "ask", did: "merge" }] }));
+  const { totals } = await build();
+  assert.deepEqual(totals.advised, { count: 2, same: 1 });
+});
+
 test("an issue is opened again when it loses its resolution after the merge", async () => {
   const change = (created, to) => ({ created, items: [{ field: "resolution", to, toString: to && "Fixed" }] });
   const fate = async (histories, messages = [], ok = true, openedAgain = undefined) => readFate(

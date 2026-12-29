@@ -51,9 +51,10 @@ export function drawTurn(root,
   const row = (some) => some.map(([choice]) => press(choice));
   const listed = el("dl", others.flatMap((one) =>
     [el("dt", row([one])), el("dd", what[one[0]] ?? "")]), "what");
-  const beside = asks && (others.length <= BESIDE || !main);
-  const extra = !beside && others.length > 0 && el("details", [el("summary",
-    asks ? `Other answers (${others.length})` : `What you can do all the same (${others.length})`), listed], "others");
+  const beside = asks && others.length <= BESIDE;
+  // With nothing proposed, all the answers are there to compare.
+  const extra = !beside && others.length > 0 && (asks && !main ? listed : el("details", [el("summary",
+    asks ? `Other answers (${others.length})` : `What you can do all the same (${others.length})`), listed], "others"));
   // What they do is said under them, when it says more than their names.
   const does = beside && others.filter(([choice]) => what[choice]).length > 0 && el("dl", others
     .filter(([choice]) => what[choice]).flatMap(([choice, text]) => [el("dt", text[0].toUpperCase() + text.slice(1)),

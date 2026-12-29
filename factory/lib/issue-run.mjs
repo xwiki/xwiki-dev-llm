@@ -101,7 +101,7 @@ import {
 import { run, sbx } from "./sbx.mjs";
 import { restoreSession, runSession, saveSession, sendPlugin } from "./session.mjs";
 import { DISK_GB, freeGigabytes } from "./setup.mjs";
-import { SUM_ANSWER, checkThem, problemWithSum, sumFacts, sumPrompt, toldOf } from "./sum.mjs";
+import { SUM_ANSWER, adviceOf, checkThem, problemWithSum, sumFacts, sumPrompt, toldOf } from "./sum.mjs";
 import { READ_TOOLS, WRITE_TOOLS, reviewAccess, stageSession } from "./stage.mjs";
 import { loadTrackers, trackerOf, trackers } from "./trackers.mjs";
 import {
@@ -726,7 +726,7 @@ async function fix({ term, record, config }, outside) {
   const from = sent && fixSession(record, config, outside.now());
   // One that stops midway is not used again.
   delete data.fixSession;
-  const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.last || sent?.broken;
+  const byFactory = sent?.findings || sent?.items || sent?.seen || sent?.last || sent?.advised || sent?.broken;
   const asked = sent
     && { ...sent, before: askedBefore(data.review).slice(0, byFactory ? undefined : -1) };
   const inPages = reproduced.tests.some(inBrowser) || (isFeature(data) && triaged.failingCheck.needsUiTest);
@@ -1937,6 +1937,21 @@ async function sumUp({ term, record, config }, outside) {
 }
 
 /**
+ * Has what the last reader found to correct corrected before the operator sees the fix, once until they ask for
+ * something else. Resolves to whether it goes back.
+ */
+async function correctFirst({ term, record }, outside) {
+  const { data } = record;
+  const { decision, why } = adviceOf(data) ?? {};
+  if (decision !== "correct" || data.review?.advised || !outside.isAgreed()) return false;
+  data.review ??= { round: 1, comments: "" };
+  data.review.advised = why;
+  term.step("Summary: something must be corrected first, so the fix goes back…");
+  await sendBack(record, await readFile(record.path("fix.patch")), { advised: [why] });
+  return true;
+}
+
+/**
  * Has Claude check, once for each issue, what the summary says that nobody checked, when a session can. Resolves to
  * "sent" when the fix is wrong there, and goes back. The summary is written again otherwise, unless Claude could not
  * answer, which stops nothing. A factory started again leaves it to the operator, who has a button for it.
@@ -2406,6 +2421,7 @@ async function repair({ term, record, config }, outside) {
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;
       if (!await sumUp({ term, record, config }, outside)) return 3;
+      if (await correctFirst({ term, record }, outside)) continue;
       verdict = await checkLeft({ term, record, config }, outside);
       if (verdict === "stopped") return 3;
       if (verdict === "sent") continue;

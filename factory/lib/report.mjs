@@ -77,6 +77,7 @@ function lineOf(runs) {
     waitedMs: runs.every(({ answers }) => answers?.some(({ waitedMs }) => waitedMs !== undefined))
       ? sum(({ answers = [] }) => answers.reduce((total, { waitedMs = 0 }) => total + waitedMs, 0)) : undefined,
     costUsd: sum(({ costUsd }) => costUsd),
+    advice: runs.flatMap(({ advice = [] }) => advice),
     merge: after?.merge, openedAgain: after?.openedAgain, redAfter: (after?.failures ?? []).length > 0,
   };
 }
@@ -107,6 +108,8 @@ export async function report({ root, now = Date.now, fateOf = readFate }) {
     return { count: times.length, medianMs: times.length > 0 ? median(times) : undefined };
   };
   const waits = merged.map(({ waitedMs }) => waitedMs).filter((ms) => ms !== undefined);
+  // A question to the operator advises nothing.
+  const advised = lines.flatMap(({ advice }) => advice).filter(({ said }) => said !== "ask");
   const cost = (list) => list.reduce((total, { costUsd }) => total + costUsd, 0);
   return {
     issues: lines.filter(({ over }) => over),
@@ -115,6 +118,7 @@ export async function report({ root, now = Date.now, fateOf = readFate }) {
       lastWeek: merged.filter(({ merge }) => merge && now() - Date.parse(merge.at) < WEEK_MS).length,
       usual: time(false), full: time(true),
       waited: { count: waits.length, medianMs: waits.length > 0 ? median(waits) : undefined },
+      advised: { count: advised.length, same: advised.filter(({ said, did }) => said === did).length },
       costUsd: cost(lines),
       costPerMerged: merged.length > 0
         ? cost(lines.filter(({ state }) => state !== "under way")) / merged.length : undefined,
