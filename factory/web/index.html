@@ -62,17 +62,18 @@
   </div>
   <div id="table"></div>
 </main>
-<div class="columns" id="run" hidden>
+<div id="run" hidden>
   <nav id="steps" aria-label="Steps of the run"></nav>
   <main>
-    <a id="next" class="button" hidden></a>
+    <section id="turn"></section>
     <p id="status" role="status"></p>
     <section id="live" hidden>
       <h2 id="phase"></h2>
       <p id="progress"></p>
       <progress id="bar" aria-label="Modules built" hidden></progress>
     </section>
-    <div id="offer" class="actions"></div>
+    <section id="did"></section>
+    <nav id="parts" aria-label="What the factory did in this step"></nav>
     <section id="view"></section>
     <section id="earlier"></section>
     <section id="log" hidden>

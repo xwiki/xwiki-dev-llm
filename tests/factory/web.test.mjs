@@ -107,8 +107,8 @@ describe("the pages in a browser", { skip }, () => {
       { view: "triage", main: "", waits: "Waiting for the forum" });
     await page.there(`.awaited a[href="${url}"]`);
     assert.match((await page.texts(".awaited"))[0], /^Waiting for the forum\s+Nobody has answered yet\./);
-    assert.match((await page.texts("#steps [aria-current]"))[0], /Waiting for the forum/);
-    assert.deepEqual(await page.texts(".decide .main"), []);
+    assert.deepEqual(await page.texts("#turn :is(.who, h2, .main)"),
+      ["Waiting for the forum", "Nothing for you to do"]);
     await page.run(() => {
       location.hash = "";
     });
@@ -153,24 +153,26 @@ describe("the pages in a browser", { skip }, () => {
     const { stages } = reviewed();
     const page = await open(t, { data: { stages: { ...stages, uses: { attempts: 1 } } } });
     page.term.ask("BLOG-1: go on with Other uses?", { g: "go on", q: "not now" });
-    await page.click("#view button", "Go on");
+    await page.click("#turn button", "Go on");
     page.record.data.stages.uses.result = {};
     page.term.ask("BLOG-1: approve?", CHOICES, REVIEW);
-    await page.there(".decide button");
-    await page.click("#steps button", "Other uses");
+    await page.there("#turn button");
+    await page.click("#steps button", "Fix");
+    await page.click("#parts button", "Other uses");
     await page.until(() => document.querySelector("#view").innerText.includes("Nothing yet"));
   });
 
   test("what the operator writes stays when they look at another step, or the page is drawn again", async (t) => {
     /** `ask(term)` asks something, and has the operator write in the `field`. */
-    const staysIn = async (field, ask, opens) => {
+    const staysIn = async (field, ask, isBelow) => {
       const page = await open(t);
       const { term, click, valueOf } = page;
       const answer = ask(term);
-      if (opens) await click(".decide button", opens);
       await page.write(field, "My words");
-      await click("#steps button", "Fix and checks");
-      await page.until((one) => !document.querySelector(one), field);
+      await click("#steps button", "Fix");
+      // What is asked stays at the top of every step.
+      if (isBelow) await page.until((one) => !document.querySelector(one), field);
+      else await page.there("#parts [aria-current]");
       await click("#steps button", "Your review");
       await page.there(field);
       assert.equal(await valueOf(field), "My words", field);
@@ -178,8 +180,8 @@ describe("the pages in a browser", { skip }, () => {
       assert.equal(await valueOf(field), "My words", field);
       return { click, answer };
     };
-    const line = await staysIn("#view textarea", (term) => term.line("What should change? "));
-    await line.click("#view button", "Send");
+    const line = await staysIn("#turn textarea", (term) => term.line("What should change? "));
+    await line.click("#turn button", "Send");
     assert.equal(await line.answer, "My words");
 
     let sent;
@@ -187,13 +189,13 @@ describe("the pages in a browser", { skip }, () => {
       { view: "decision", texts: { commit: "One", body: "Two", what: "" },
         fields: ["commit", "body"].map((id) => ({ id, label: id })), apply: async (values) => {
           sent = values;
-        } }));
-    await publish.click("#view button", "Publish");
+        } }), true);
+    await publish.click("#turn button", "Publish");
     await publish.answer;
     assert.deepEqual(sent, { commit: "One", body: "My words" });
 
     await staysIn("#message", (term) => term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" },
-      { ...REVIEW, write: { choice: "d", take() {} } }), "Discuss");
+      { ...REVIEW, write: { choice: "d", take() {} } }));
   });
 
   test("what nobody checked has its own button, until Claude looked at it", async (t) => {
@@ -206,7 +208,7 @@ describe("the pages in a browser", { skip }, () => {
     const first = ask();
     await there(".known .unchecked button");
     assert.deepEqual(await texts(".known .unchecked button"), ["Have Claude check this"]);
-    assert.ok(!(await texts(".decide button")).includes("Have Claude check this"));
+    assert.ok(!(await texts("#turn button")).includes("Have Claude check this"));
     await click(".known button", "Have Claude check this");
     assert.equal(await first, "n");
     talk.looked = { at: 1, round: 1 };
@@ -221,7 +223,7 @@ describe("the pages in a browser", { skip }, () => {
     const { term, until, texts } = await open(t,
       { data: { talk, stages: { ...reviewed().stages, sum: { result: { of: "x", answer } } } } });
     term.step("Discussion: Claude is working");
-    await until(() => /^(Merge|Is) this fix/.test(document.querySelector("#view h2")?.textContent));
+    await until(() => /^What this fix does/.test(document.querySelector("#view h2")?.textContent));
     talk.said[0].check = true;
     term.step("Discussion: Claude goes on");
     await until(() => document.querySelector("#view h2")?.textContent.startsWith("Not for you yet"));
@@ -242,7 +244,7 @@ describe("the pages in a browser", { skip }, () => {
     await there("#message");
     assert.equal(await valueOf("#message"), "Is it simple?");
     assert.ok((await texts(".careful p")).includes("Its time was over."));
-    await click("#view .actions button", "Send");
+    await click(".say button", "Send");
     await review;
     assert.equal(sent, "Is it simple?");
   });
@@ -251,17 +253,17 @@ describe("the pages in a browser", { skip }, () => {
     const said = [{ by: "operator", text: "Is it simple?", round: 1 },
       { by: "claude", text: "**No.** One line is enough.", round: 1 }];
     const talk = { said, toApply: [], proposed: ["Keep one line"] };
-    const { term, record, there, texts } = await open(t, { data: { review: { round: 1 }, talk } });
+    const { term, record, there, texts, until } = await open(t, { data: { review: { round: 1 }, talk } });
     term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" }, { ...REVIEW, write: { choice: "d", take() {} } });
     await there("#message");
-    assert.deepEqual(await texts(".known:first-child :is(p, li)"),
+    assert.deepEqual(await texts("#turn .known :is(p, li)"),
       ["No. One line is enough.", "This is ready, and is done only when you click below:", "Change the fix:",
         "Keep one line"]);
     record.data.review.round = 2;
     record.data.talk.proposed = [];
     await record.save();
     term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" }, { ...REVIEW, write: { choice: "d", take() {} } });
-    await there("#view h2:first-child");
+    await until(() => !document.querySelector("#turn .known"));
   });
 
   test("what Claude prepared is shown whole with one button, and the usual answers are a click away", async (t) => {
@@ -269,25 +271,24 @@ describe("the pages in a browser", { skip }, () => {
     const talk = { said, toApply: [], proposed: ["Keep one line"], also: [{ key: "BLOG-2", title: "The entries" }],
       posts: [{ on: "forum:12", title: "Spacing", url: "https://forum.xwiki.org/t/12", text: "**8px** <b>it</b>" }] };
     const { term, there, texts, click } = await open(t, { data: { review: { round: 1 }, talk } });
-    const review = term.ask("BLOG-1: review the fix", { w: "do all of this", ...CHOICES, d: "discuss" },
-      { ...REVIEW, main: "w", aside: ["a"], write: { choice: "d", take() {} } });
+    const review = term.ask("BLOG-1: review the fix", { w: "do all of this", ...CHOICES, k: "keep it", d: "discuss" },
+      { ...REVIEW, main: "w", write: { choice: "d", take() {} } });
     await there(".message");
     assert.deepEqual(await texts(".known > p"), ["Ready.", "This is ready, and is done only when you click below:",
       "Post this under your name on Spacing", "Solve this issue with the same fix: BLOG-2 The entries",
       "Change the fix:"]);
     assert.equal((await texts(".message p"))[0], "8px <b>it</b>");
-    assert.deepEqual(await texts(".decide > .actions button.main"), ["Do all of this"]);
-    assert.ok(!(await texts(".decide > .actions button")).includes("Approve"));
-    await click(".decide summary", "Other choices");
-    assert.ok((await texts(".decide details button")).includes("Approve"));
-    await click(".decide button", "Do all of this");
+    assert.deepEqual(await texts("#turn .proposal > .actions button"), ["Do all of this"]);
+    await click("#turn summary", "Other answers");
+    assert.ok((await texts("#turn .others button")).includes("Approve"));
+    await click("#turn button", "Do all of this");
     assert.equal(await review, "w");
   });
 
   test("what is written for the next question stays when the factory confirms the answer before", async (t) => {
     const { term, click, write, there, valueOf, run, until } = await open(t);
     const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
-    await there(".decide button");
+    await there("#turn button");
     // The factory takes the answer at once, and the page only gets to know it when the test says so.
     await run(() => {
       const ask = window.fetch;
@@ -303,41 +304,42 @@ describe("the pages in a browser", { skip }, () => {
         return response;
       };
     });
-    await click(".decide button", "Send back");
+    await click("#turn button", "Send back");
     await review;
     const line = term.line("What should change? ");
-    await write("#view textarea", "My words");
+    await write("#turn textarea", "My words");
     await until(() => Boolean(window.confirmAnswer));
     await run(() => window.confirmAnswer());
     await until(() => window.confirmed);
-    await click("#steps button", "Fix and checks");
-    await until(() => !document.querySelector("#view textarea"));
+    await click("#steps button", "Fix");
     await click("#steps button", "Your review");
-    await there("#view textarea");
-    assert.equal(await valueOf("#view textarea"), "My words");
+    assert.equal(await valueOf("#turn textarea"), "My words");
     line.catch(() => {});
   });
 
   test("a question says why it is asked, and what each answer does", async (t) => {
-    const { term, there, texts, click } = await open(t);
+    const { term, there, texts, click, until } = await open(t);
     const more = { why: "Anyone can comment.", what: { a: "It goes out.", x: "Not offered." } };
     const first = term.ask("BLOG-1: should Claude read it?", CHOICES, more);
-    await there(".what");
-    assert.deepEqual([(await texts("#view p"))[0], await texts(".what dt"), await texts(".what dd")],
-      ["Anyone can comment.", ["Approve"], ["It goes out."]]);
-    await click("#view button", "Approve");
+    await there("#turn .lead");
+    assert.deepEqual([(await texts("#turn .lead"))[0], await texts("#turn h2")],
+      ["Anyone can comment.", ["Should Claude read it?"]]);
+    await click("#turn button", "Approve");
     await first;
-    // Where the answers stay in view, it opens on demand.
-    term.ask("BLOG-1: review the fix", CHOICES, { ...REVIEW, ...more });
-    await there(".decide details:not([open]) .what");
+    // What is proposed says it in a sentence, and the other answers are each explained beside them.
+    term.ask("BLOG-1: review the fix", CHOICES, { ...REVIEW, proposal: "Merge it?", what: { a: "It goes out.",
+      s: "It is dropped.", x: "Not offered." } });
+    await until(() => document.querySelector("#turn h2").textContent === "Merge it?");
+    assert.deepEqual([await texts("#turn .lead"), await texts("#turn .actions .main")], [["It goes out."], ["Yes"]]);
+    assert.deepEqual(await texts("#turn dd"), ["It is dropped."]);
   });
 
   test("the second click of a double click is not for the question that comes next", async (t) => {
     const { term, there, run, until } = await open(t);
-    const press = (detail) => run((nth) => document.querySelector(".decide button")
+    const press = (detail) => run((nth) => document.querySelector("#turn button")
       .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: nth })), detail);
     const first = term.ask("BLOG-1: who should review it?", { q: "back" }, REVIEW);
-    await there(".decide button");
+    await there("#turn button");
     await press(1);
     assert.equal(await first, "q");
     let answered;
@@ -345,9 +347,9 @@ describe("the pages in a browser", { skip }, () => {
     second.then((choice) => {
       answered = choice;
     });
-    await until(() => /approve/i.test(document.querySelector(".decide button")?.textContent));
+    await until(() => /approve/i.test(document.querySelector("#turn button")?.textContent));
     await press(2);
-    assert.equal(await run(() => document.querySelector(".decide button").disabled), false);
+    assert.equal(await run(() => document.querySelector("#turn button").disabled), false);
     assert.equal(answered, undefined);
     await press(1);
     assert.equal(await second, "a");
@@ -358,29 +360,28 @@ describe("the pages in a browser", { skip }, () => {
     const ask = () => term.line("What should change? ", { cancel: true });
     const next = async () => {
       term.step("Something else");
-      await until(() => !document.querySelector("#view textarea"));
+      await until(() => !document.querySelector("#turn textarea"));
     };
     const first = ask();
-    await write("#view textarea", "My words");
-    await click("#view button", "Back");
+    await write("#turn textarea", "My words");
+    await click("#turn button", "Back");
     await first;
     await next();
     const second = ask();
-    await there("#view textarea");
-    assert.equal(await valueOf("#view textarea"), "My words");
-    await click("#view button", "Send");
+    await there("#turn textarea");
+    assert.equal(await valueOf("#turn textarea"), "My words");
+    await click("#turn button", "Send");
     assert.equal(await second, "My words");
     await next();
     ask();
-    await there("#view textarea");
-    assert.equal(await valueOf("#view textarea"), "");
+    await there("#turn textarea");
+    assert.equal(await valueOf("#turn textarea"), "");
   });
 
   test("a decision does not forget a message that is not sent, and one that fails can be taken again", async (t) => {
     const { term, click, write, run, until, texts } = await open(t);
     const review = term.ask("BLOG-1: review the fix", { ...CHOICES, d: "discuss" },
       { ...REVIEW, write: { choice: "d", take() {} } });
-    await click(".decide button", "Discuss");
     await write("#message", "Is it simple?");
     await run(() => {
       window.asked = [];
@@ -392,12 +393,12 @@ describe("the pages in a browser", { skip }, () => {
         return { ok: false, status: 413 };
       };
     });
-    await click(".decide button", "Approve");
+    await click("#turn button", "Approve");
     assert.deepEqual(await run(() => window.asked), ["Your message to Claude is not sent. Go on without it?"]);
     assert.deepEqual(await texts("#status"), [""]);
-    await click(".decide button", "Approve");
+    await click("#turn button", "Approve");
     await until(() => /too long/.test(document.querySelector("#status").textContent));
-    await click(".decide button", "Approve");
+    await click("#turn button", "Approve");
     assert.equal(await review, "a");
   });
 
@@ -411,7 +412,7 @@ describe("the pages in a browser", { skip }, () => {
       scrollTo(0, 2000);
       location.hash = "BLOG-1";
     });
-    await there(".decide button");
+    await there("#turn button");
     await until(() => scrollY === 0);
   });
 
@@ -422,7 +423,7 @@ describe("the pages in a browser", { skip }, () => {
     const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
     await there(".place");
     assert.deepEqual(await texts(".guide button code, .place code"), ["one();", "one();"]);
-    await click("#view button", "Send back");
+    await click("#turn button", "Send back");
     await review;
 
     term.step("Fix: working");
@@ -634,7 +635,7 @@ describe("the pages in a browser", { skip }, () => {
       watchOut: ["The reporter waits for an answer."],
       notChecked: ["No screen reader was used."], corrected: [] } } };
     term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
-    await there(".decide button");
+    await there("#turn button");
     assert.deepEqual(await texts(".lead"), ["The button is gone, but not in the print view."]);
     assert.deepEqual(await texts(".known li"), ["The reporter waits for an answer.", "No screen reader was used."]);
     assert.ok((await texts("p")).includes("If it turns out wrong: Only the export is hit. A revert is enough."));
@@ -650,12 +651,43 @@ describe("the pages in a browser", { skip }, () => {
       asks.ask(`${key}: review the fix`, CHOICES, REVIEW);
     }
     const answer = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
-    await there(".decide button");
-    assert.deepEqual(await texts("#next:not([hidden])"), []);
-    await click(".decide button", "Approve");
+    await there("#turn button");
+    assert.deepEqual(await texts("#next"), []);
+    await click("#turn button", "Approve");
     assert.equal(await answer, "a");
-    await there("#next:not([hidden])");
+    await there("#next");
     assert.deepEqual(await texts("#next"), ["Next for you: BLOG-3, 5 lines of code →"]);
+  });
+
+  test("while nothing is asked, the operator can write all the same, and that answers the question", async (t) => {
+    const { term, write, click, texts, there, until } = await open(t);
+    const next = term.pause(undefined, { r: "check now", c: "ask Claude for a correction", q: "stop watching" },
+      undefined, { write: "c" });
+    await there("#message");
+    assert.deepEqual(await texts("#turn :is(.who, h2)"), ["Waiting for others", "Nothing for you to do"]);
+    assert.deepEqual(await texts("#turn .out button"), ["Stop watching"]);
+    await write("#message", "Use a constant");
+    await click(".say button", "Send");
+    assert.equal(await next, "c");
+    assert.equal(await term.line("What should be corrected? "), "Use a constant");
+    // It is the answer to one question only.
+    const other = term.line("And why? ");
+    await until(() => /And why/.test(document.querySelector("#turn h2").textContent));
+    await write("#turn textarea", "It is used twice");
+    await click("#turn button", "Send");
+    assert.equal(await other, "It is used twice");
+  });
+
+  test("a page that cannot be shown says so, and the others go on", async (t) => {
+    const { pages, record, term, until, run } = await open(t);
+    record.data.after = {};
+    term.step("After the merge");
+    await until(() => /cannot be shown, because of a defect/.test(document.querySelector("#lost").textContent));
+    pages.open("BLOG-2");
+    await run(() => {
+      location.hash = "";
+    });
+    await until(() => /BLOG-2/.test(document.querySelector("#runs").textContent));
   });
 
   test("after the merge, the page shows what the question is about", async (t) => {
@@ -665,13 +697,13 @@ describe("the pages in a browser", { skip }, () => {
         state: "ready", why: "", answer: ANSWER, checks: [] }] } } });
     const asked = async (title, choices, options) => {
       term.ask(title, choices, { view: "after", ...options });
-      await until((name) => document.querySelector(".decide")?.textContent.includes(name), Object.values(choices)[0]);
-      return [...await texts("#view h2"), ...await texts(".decide button")];
+      await until((name) => document.querySelector("#turn")?.textContent.includes(name), Object.values(choices)[0]);
+      return [...await texts("#turn h2"), ...await texts("#view h2"), ...await texts("#turn button")];
     };
     assert.deepEqual(await asked("BLOG-1: stable-2.x is red. What now?", { W: "Wait" }),
-      ["The fix is merged", "Wait"]);
+      ["Stable-2.x is red. What now?", "The fix is merged", "Wait"]);
     assert.deepEqual(await asked("BLOG-1: send the backport?", { M: "Merge it" }, { about: 1 }),
-      ["Send the backport to stable-1.x?", "Merge it"]);
+      ["Send the backport?", "The backport to stable-1.x", "Merge it"]);
   });
 
   test("after the merge, the operator reads what was written and asks Claude about it", async (t) => {
@@ -688,14 +720,15 @@ describe("the pages in a browser", { skip }, () => {
         message = text;
       } } });
     await there("#message");
-    assert.deepEqual(await texts("#view h2"), ["What follows?"]);
+    assert.deepEqual(await texts("#turn h2"), ["What follows?"]);
     assert.deepEqual(await texts(".turn .mine"), ["Is it right?"]);
-    assert.match((await texts("#view")).join(), /ann: Not here[^]*Its text[^]*Move it/);
+    assert.match((await texts("#turn")).join(), /Move it/);
+    assert.match((await texts("#view")).join(), /ann: Not here[^]*Its text/);
     assert.equal(await run(() => [...document.querySelectorAll("#view details")]
       .find((node) => node.textContent.includes("Another")).open), true);
-    // Each button is also beside what it is about.
-    assert.deepEqual(await texts(".actions.here button"), ["Create it", "Do it"]);
-    assert.deepEqual(await texts(".decide button"), ["Do it", "Create it", "Ask Claude"]);
+    // What is not proposed first is beside what it is about.
+    assert.deepEqual(await texts(".actions.here button"), ["Create it"]);
+    assert.deepEqual(await texts("#turn .proposal > .actions button"), ["Do it"]);
     await write("#message", "Then where?");
     await click("button", "Send");
     assert.deepEqual([await answer, message], ["d", "Then where?"]);
