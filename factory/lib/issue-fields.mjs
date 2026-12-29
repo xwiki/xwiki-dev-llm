@@ -34,7 +34,7 @@ const RELATIONS = {
   duplicates: (key, other) => ({ type: "Duplicate", inward: key, outward: other }),
 };
 /** How an issue can be closed without a fix. */
-const RESOLUTIONS = ["Duplicate", "Solved By", "Cannot Reproduce", "Won't Fix", "Invalid"];
+export const RESOLUTIONS = ["Duplicate", "Solved By", "Cannot Reproduce", "Won't Fix", "Invalid"];
 
 const brief = { type: "string", maxLength: 160 };
 

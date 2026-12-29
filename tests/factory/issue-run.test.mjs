@@ -3329,14 +3329,26 @@ test("a real defect that a check finds in older code is solved first, in its own
 test("the pull request does not wait for an issue that was not created, nor when its operator says so", async () => {
   const judged = () => [[decide("separate", { issues: [{ ...PROPOSED, project: "" }] })]];
   const red = { checks: [JENKINS] };
-  const later = accepted({ pulls: [red], judged: judged(), says: ["c"], reviews: ["a", "q"] });
+  const later = accepted({ pulls: [red], judged: judged(), says: ["c"],
+    reviews: ["a", editTitle("q")] });
   assert.equal(await later.go(), 3);
   assert.deepEqual([later.seen.created, saved().first, saved().talk.issues], [[], undefined, []]);
   assert.equal(saved().respond.items.length, 1);
+  // The text that they changed is kept for the next time, and is not that of another issue.
+  assert.equal(saved().respond.items[0].issues[0].title, "Skip the empty months");
+  assert.equal(saved().talk.edited, undefined);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   const stopped = accepted({ pulls: [red, red, red], judged: judged(), says: ["c"], reviews: ["a", "p"],
     pauses: ["o", "q"] });
   assert.equal(await stopped.go(), 3);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const refused = accepted({ pulls: [red, red, red], judged: judged(), says: ["c"], reviews: ["a", "p"],
+    pauses: ["q"] });
+  const { readIssue } = refused.outside;
+  refused.outside.readIssue = async (key) => key === "BLOG-300" ? { key, resolution: "Won't Fix" } : readIssue(key);
+  assert.equal(await refused.go(), 3);
+  assert.ok(refused.seen.told.some((text) => /BLOG-300 is closed as "Won't Fix"/.test(text)));
+  assert.deepEqual([saved().first, saved().respond.items, refused.seen.prompts.length], [undefined, undefined, 3]);
   // Nothing starts it here.
   assert.ok(stopped.seen.said.some((text) => /waits for BLOG-300, which you still have to start/.test(text)));
   assert.equal(saved().first, undefined);

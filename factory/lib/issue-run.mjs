@@ -98,7 +98,7 @@ import {
 import { ownLogin } from "./own-login.mjs";
 import { oneLine } from "./terminal.mjs";
 import {
-  CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
+  RESOLUTIONS, CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
   fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithResolving,
 } from "./issue-fields.mjs";
 import { earlierFiles, folderOf, keepFiles, sendFiles, takeFiles } from "./made.mjs";
@@ -2136,11 +2136,13 @@ async function solveFirst({ term, record, config, issue }, outside) {
   const { data } = record;
   const talk = data.talk ??= { said: [], toApply: [], issues: [] };
   const known = talk.created?.length ?? 0;
-  const others = talk.issues.filter(({ title }) => title !== issue.title);
+  const { issues: others, edited } = talk;
   talk.issues = [issue, ...others];
   await createProposed({ term, record, config, back: "decide later" }, outside);
   const created = talk.created?.[known];
-  talk.issues = others;
+  // The operator's text is there again the next time.
+  if (!created) Object.assign(issue, talk.issues[0]);
+  Object.assign(talk, { issues: others, edited });
   if (created) data.first = created;
   await record.save();
   if (!created) return false;
@@ -2493,11 +2495,16 @@ async function watch({ term, record, config }, outside) {
       } else {
         const { first } = data;
         // One that cannot be read now is read again the next time.
-        if (first && (await outside.readIssue(first.key).catch(() => undefined))?.resolution) {
-          state.items = [solvedItem(first)];
+        const ended = first && (await outside.readIssue(first.key).catch(() => undefined))?.resolution;
+        if (ended) {
           delete data.first;
+          const isFixed = !RESOLUTIONS.includes(ended);
+          if (isFixed) state.items = [solvedItem(first)];
           await record.save();
-          return undefined;
+          if (isFixed) return undefined;
+          await term.tell(`${data.key}: ${first.key} is closed as "${ended}", so the pull request does not wait for it `
+            + "any more. What the check found is still there");
+          continue;
         }
         if (objections(data.forum).length > 0) {
           if (!await askObjections({ term, record, config }, outside)) return 3;
