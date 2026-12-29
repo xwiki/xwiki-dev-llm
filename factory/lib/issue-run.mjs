@@ -41,13 +41,15 @@ import { replay, writeRules } from "./replay.mjs";
 import { sendRuns } from "./learn.mjs";
 import { findRepository, findTarget, foundRepositories, listRepositories } from "./projects.mjs";
 import { agreedTo, isEasy, whyAsk } from "./easy-answers.mjs";
-import { ONLY_TESTS, adopt, joinPull, readTaken, startFromPull, takeOver, waitsForOthers } from "./taken.mjs";
+import {
+  ONLY_TESTS, TAKEN_ANSWER, adopt, asAuthor, joinPull, provenBy, readTaken, startFromPull, takeOver, waitsForOthers,
+} from "./taken.mjs";
 import { codeSize, mayMerge, startsAlone, whyLook } from "./one-decision.mjs";
 import {
   closeFirst, closeOthers, editPost, keepPrepared, problemWithCloseToo, problemWithPrepared, readPlace, sendPost,
   sendPrepared, takeOthers,
 } from "./prepared.mjs";
-import { isFunctional, isTest } from "./paths.mjs";
+import { isFunctional, isPom, isTest } from "./paths.mjs";
 import { hidePullRequest, pullRequestsOf } from "./policy.mjs";
 import { takeTurn, turnOf, withClones } from "./queue.mjs";
 import { archiveRecord, checkKey, factoryRoot, finished, openRecord, tooMany, withLock } from "./record.mjs";
@@ -399,7 +401,8 @@ const TRIAGE_SESSION = "triage-session.tar";
 async function askTriageSession({ term, record, config, name, issue, project, me, prompt, talking, from }, outside) {
   const { data } = record;
   const result = await stageSession({
-    term, record, config, id: "triage", label: talking ? "Discussion" : "Triage", name, prompt, schema: TRIAGE_ANSWER,
+    term, record, config, id: "triage", label: talking ? "Discussion" : "Triage", name, prompt,
+    schema: data.taken ? TAKEN_ANSWER : TRIAGE_ANSWER,
     tools: READ_TOOLS, from, quiet: talking,
     check: async (answer) => {
       const { closing, reply, work, tier, closeToo = [] } = answer;
@@ -496,6 +499,34 @@ async function discussTriage({ term, record, config }, message, outside) {
   printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
 }
 
+/** Runs builds that no session waits for: their time counts for the cap of the run. */
+async function counted({ data }, outside, work) {
+  const start = outside.now();
+  try {
+    return await work();
+  } finally {
+    data.activeMs += outside.now() - start;
+  }
+}
+
+/** Proves the bug with the tests of the pull request that was taken over. Resolves to undefined when they do not. */
+async function proveFromPull({ term, record, config, folder, url }, outside) {
+  const { data } = record;
+  const triaged = data.stages.triage.result.answer;
+  if (!data.taken || triaged.pull.proof.length === 0) return undefined;
+  term.step("Reproduce: checking that the tests of the pull request fail without its change…");
+  const { onto, pull, files } = await startFromPull(record, Buffer.alloc(0), outside);
+  const tests = (await outside.readChanges(folder, onto, pull))
+    .filter(({ path }) => isTest(path) || isPom(path) || isFunctional(path));
+  if (files.length > 0 || problemWithFiles({ tests: triaged.pull.proof }, tests)) return undefined;
+  const patch = await outside.limitPatch(folder, onto, pull, tests.map(({ path }) => path));
+  const red = await counted(record, outside, () => proveRed({ term, record, config, folder, url, patch, changes: tests,
+    tests: triaged.pull.proof, logName: "reproduce-check-pull.log" }, outside));
+  if (red.problem || red.stop) return undefined;
+  await writeFile(record.path("reproduce.patch"), patch);
+  return provenBy(triaged, red);
+}
+
 async function reproduce({ term, record, config }, outside) {
   const { data } = record;
   const issue = await keptIssue(record);
@@ -507,6 +538,8 @@ async function reproduce({ term, record, config }, outside) {
   const name = `factory-${data.key.toLowerCase()}-reproduce`;
   const forTests = onlyTests(data);
   const triaged = data.stages.triage.result.answer;
+  const known = await proveFromPull({ term, record, config, folder, url }, outside);
+  if (known) return known;
   const browser = !forTests && triaged.failingCheck.needsUiTest
     ? await browserRules(isLarge(config, data.repository)) : undefined;
   const prompt = forTests ? await onlyTestsPrompt(issue, triaged) : await reproducePrompt(issue, triaged, browser);
@@ -659,13 +692,12 @@ async function fix({ term, record, config }, outside) {
   const inPages = reproduced.tests.some(inBrowser) || (isFeature(data) && triaged.failingCheck.needsUiTest);
   const browser = inPages
     ? await browserRules(isLarge(config, data.repository)) : undefined;
-  const prompt = from?.wrote ? correctPrompt(asked) : await fixPrompt({
-    issue: await keptIssue(record), triage: triaged, reproduce: reproduced, conflicts: taken?.files,
+  const promptWith = async (failed) => from?.wrote ? correctPrompt(asked) : fixPrompt({
+    issue: await keptIssue(record), triage: triaged, reproduce: reproduced, conflicts: taken?.files, failed,
     plan: approvedPlan(data), previous, ...await mistakeOf(record),
     discussed: from || !sent ? undefined : data.talk?.said.map(({ by, text }) => ({ by, text })),
     // The operator's last review is in `sent`, unless the factory sent the fix back since.
   }, asked, browser);
-  term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-fix`;
   let proven;
   // The main branch may not have the bug any more.
@@ -764,7 +796,7 @@ async function fix({ term, record, config }, outside) {
     if (reviewed) await writeFile(reviewed, reviewedOnMain);
     return { onto, result };
   };
-  const check = async (answer, { base, round }) => {
+  const check = async (answer, { base, round, take = () => outside.takePatch(name, base, folder) }) => {
     const allowed = data.plan?.approved?.kinds;
     const replan = (risk) => {
       reopenPlan(data, risk);
@@ -773,7 +805,7 @@ async function fix({ term, record, config }, outside) {
     if (answer.outcome === "cannot" && !allowed && (onlyTests(data) || !isHigh(answer.tier))) {
       return { stop: `It could not be fixed: ${answer.problem}` };
     }
-    const { patch, changes } = await outside.takePatch(name, base, folder);
+    const { patch, changes } = await take();
     await writeFile(record.path("fix.patch"), patch);
     // There is no code to plan: problemWithFix() refuses any other change.
     const raised = onlyTests(data) ? undefined : raisedRisk({ changes, answer, allowed });
@@ -842,6 +874,27 @@ async function fix({ term, record, config }, outside) {
         reproduced.tests.map(({ class: name, method }) => `${name}#${method}`).join(", ")}, red without the fix.`,
       unproven, ...result.checks, ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
   };
+  let failed;
+  // What the operator wrote may need no correction, which builds alone can tell.
+  if (taken && !data.plan?.approved) {
+    const { pull: { missing } } = triaged;
+    if (missing || taken.files.length > 0) failed = missing;
+    else {
+      term.step("Fix: checking the change of the pull request…");
+      proven = await outside.readChanges(folder, taken.onto, proof);
+      const answer = asAuthor(triaged);
+      const checked = await counted(record, outside, () => check(answer, { base: taken.onto, round: "pull",
+        take: async () => ({ patch: start, changes: await outside.readChanges(folder, taken.onto, start) }) }));
+      if (checked.stop) return { stopped: checked.stop, ...checked };
+      if (!checked.problem) {
+        delete data.onMain;
+        return { answer, checked };
+      }
+      failed = checked.problem;
+    }
+  }
+  const prompt = await promptWith(failed);
+  term.step(`${data.key}  ${oneLine(data.title)}\nFix: preparing the sandbox…`);
   let before;
   const result = await inSandbox(name, { record, config, folder, url }, async (base) => {
     if (start.length > 0) await outside.sendPatch(name, start);

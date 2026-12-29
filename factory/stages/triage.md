@@ -26,7 +26,12 @@ Find out, from the code and not from the issue's word:
    - `comment`: what the reporter needs to know, in JIRA's own syntax and in a few sentences: what settles it, from which release, and what to do if they still see the problem. It is public.
    - The issue that settles it also goes in the `links` of `issueFields`, unless `links` of the issue has it.
 
-When the issue has `takenOver`, the operator has an open pull request for it, and wants the factory to finish it. Judge the issue on the main branch, as if it had no fix: that this pull request exists is nothing to wait for. Read its change, with `git fetch origin pull/<number>/head`, and what was said on it. Say in `fix` what it does and what it still needs, and in `watchOut` what looks wrong in it.
+When the issue has `takenOver`, the operator has an open pull request for it, and wants the factory to finish it. Judge the issue on the main branch, as if it had no fix: that this pull request exists is nothing to wait for. Read its change, with `git fetch origin pull/<number>/head`, and what was said on it. Say in `fix` what it does and what it still needs, and in `watchOut` what looks wrong in it. The answer then has `pull`, about that change as it is. When nothing is missing, no other session writes code: builds check it, and another session reviews it.
+
+- `change` and `effect`: what it changes, then what users get and what stays as it was, in one or two sentences each. `approach`: how, for a developer.
+- `proof`: its tests that fail today because of the bug, each with its module's folder from the root of the repository, its full class name and its method. Empty when none does, or when `work` is `feature`.
+- `functionalTests`: the Docker tests that cover it, its own included, each with its module and what Maven's `-Dit.test` takes, such as `AllIT$NestedBlogPostIT`. When it shows in the UI and none does, say why in `noFunctionalTest`.
+- `missing`: what must be corrected or added before it can be merged: a case that it forgets, something wrong, a new behaviour without a test, a request of a reviewer that nobody answered. Not a matter of taste. Empty when nothing is.
 
 `reply` and `closeToo` stay empty, unless the operator wrote to you about an earlier answer.
 

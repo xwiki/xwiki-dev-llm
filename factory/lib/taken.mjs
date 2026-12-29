@@ -3,11 +3,21 @@
 import { writeFile } from "node:fs/promises";
 import { answerOf } from "./ask-reviewer.mjs";
 import { partsOf } from "./entry.mjs";
+import { NOTHING_TO_REPRODUCE } from "./feature.mjs";
 import { diffTrees, withIndex } from "./patches.mjs";
 import { isPom, isReleased } from "./paths.mjs";
 import { gh } from "./pull-request.mjs";
+import { PROOF_TESTS } from "./reproduce.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
+import { list, object, text } from "./schema.mjs";
+import { TRIAGE_ANSWER } from "./triage.mjs";
+import { brief } from "./writing.mjs";
+
+/** What the Triage says of the pull request too: with it, only builds are needed when nothing is to be corrected. */
+export const TAKEN_ANSWER = object({ ...TRIAGE_ANSWER.properties, pull: object({
+  change: brief, effect: brief, approach: text, proof: PROOF_TESTS, functionalTests: list(object({ module: text,
+    select: text })), noFunctionalTest: text, missing: brief }) });
 
 /** Why a pull request that only has tests is not taken: the factory proves another way that such tests are right. */
 export const ONLY_TESTS = "It only has tests: the factory cannot take over such a pull request yet.";
@@ -51,8 +61,9 @@ export async function takeOver({ data, path, save }, { body, ...taken }) {
 }
 
 /**
- * The change of the commit `head` with the test `proof`, on the commit checked out in `checkout`: `{ pull, start,
- * files }`, the patch of the pull request there, the one with the test too, and the files that hold conflicts.
+ * The change of the commit `head` with the test `proof`, on `onto`, the commit checked out in `checkout`: `{ onto,
+ * pull, start, files }`, the patch of the pull request there, the one with the test too, and the files that hold
+ * conflicts.
  */
 export async function joinPull({ checkout, head, proof }, runner = run) {
   await git(checkout, ["fetch", "--quiet", "--no-tags", "origin", head], { timeout: 600_000 }, runner);
@@ -73,16 +84,27 @@ export async function joinPull({ checkout, head, proof }, runner = run) {
       await index.put(onto, proof);
       return index.tree();
     }, runner)));
-  return { pull: await diffTrees(checkout, onto, pull.tree, runner),
+  return { onto, pull: await diffTrees(checkout, onto, pull.tree, runner),
     start: await diffTrees(checkout, onto, start.tree, runner), files: [...new Set([...pull.files, ...start.files])] };
 }
 
-/** Has the first fix of the run start from the pull request. Resolves to the patch, and the files with a conflict. */
+/** Has the first fix of the run start from the pull request. Resolves to what joinPull() gives. */
 export async function startFromPull({ path, data }, proof, outside) {
-  const { pull, start, files } = await outside.joinPull({ checkout: path("checkout"), head: data.taken.head, proof });
-  if (pull.length === 0) throw new Error("The main branch has all that the pull request changes already.");
-  return { start, files };
+  const joined = await outside.joinPull({ checkout: path("checkout"), head: data.taken.head, proof });
+  if (joined.pull.length === 0) throw new Error("The main branch has all that the pull request changes already.");
+  return joined;
 }
+
+/** What the Reproduce stage gives without a session, when the `tests` of the pull request prove the bug. */
+export const provenBy = ({ pull: { proof }, problem }, red) => ({ checked: red, answer: {
+  ...NOTHING_TO_REPRODUCE.result.answer, tests: proof, scenario: "The tests of the pull request do it.",
+  result: problem } });
+
+/** What the author of a fix would say of the pull request, from the answer of the Triage. */
+export const asAuthor = ({ pull: { change, effect, approach, functionalTests, noFunctionalTest }, background, picture,
+  tier, watchOut }) => ({ outcome: "done", problem: "", background, picture, change, effect, approach, functionalTests,
+  noFunctionalTest, tier, watchOut, changedTests: [], guards: [], proof: [], otherDefects: "", affects: "", design: "",
+  replies: [], needsAccess: [] });
 
 /** Whether the operator `me` wrote `comment`, or something after it in the same place: it needs no answer then. */
 const isAnswered = (me, all) => (comment, at) => {
