@@ -317,6 +317,19 @@ test("a session that its cap stops goes on with its files", async () => {
   assert.deepEqual([code.commit, draft], ["X-1: T", undefined]);
 });
 
+test("a checked change that a stopped session left as it was is still a checked one", async () => {
+  const outside = withCode(world([answer([], { code: CODE }), "cap", answer()], { entries: [toPush(), topic()] }),
+    ["theirs all", "theirs all"]);
+  await say("Finish it");
+  await goOn(outside);
+  await say("Is it right?");
+  assert.match((await goOn(outside)).stopped, /cost cap/);
+  await goOn(outside);
+  assert.match(outside.seen.asked[2].prompt, /which is not sent yet, is in the files/);
+  const [{ code, draft }] = await readWorks(root);
+  assert.deepEqual([code.commit, draft], ["X-1: T", undefined]);
+});
+
 test("a browser test that Claude changes must be named, to run", async () => {
   const outside = withCode(world([answer([], { code: CODE }), answer([], { code: { ...CODE,
     functionalTests: [{ module: "a-test-docker", select: "BlogIT" }] } })], { entries: [toPush(), topic()] }),

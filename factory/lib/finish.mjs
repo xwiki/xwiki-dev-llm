@@ -65,9 +65,13 @@ const DRAFT = "draft.patch";
 export const sendKept = async (name, { path, draft }, outside) =>
   outside.sendPatch(name, await readFile(path(draft ? DRAFT : WHOLE)));
 
-/** Keeps the files of the sandbox `name` as a draft. Resolves to whether there is anything in it. */
-export async function keepDraft(name, { path, checkout, onto }, outside) {
+/**
+ * Keeps the files of the sandbox `name` as a draft. Resolves to whether there is anything in it that the change `kept`
+ * does not have.
+ */
+export async function keepDraft(name, { path, checkout, onto, kept }, outside) {
   const { patch, changes } = await outside.takePatch(name, onto, checkout);
+  if (kept && String(patch) === await readFile(path(WHOLE), "utf8")) return false;
   await writeFile(path(DRAFT), patch);
   return changes.length > 0;
 }

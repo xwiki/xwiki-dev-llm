@@ -191,7 +191,9 @@ export async function stageSession(
     }
     if (session.status !== "done") {
       const closed = refusals.filter(({ kind }) => kind === "ask");
-      return { stopped: [`The session ended early (${session.status}).`, session.detail,
+      // One that ended well and says nothing is not one that Claude refused.
+      const how = session.status === "failed" && session.isError === false ? "no answer" : session.status;
+      return { stopped: [`The session ended early (${how}).`, session.detail,
         closed.length > 0 && `These sites were refused to it: ${listed(closed)}.`].filter(Boolean).join(" ") };
     }
     const answer = field ? session.answer[field] : session.answer;

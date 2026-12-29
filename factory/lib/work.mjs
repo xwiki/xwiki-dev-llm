@@ -208,7 +208,7 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
       schema: WORK_ANSWER, limits: config.work,
       before: (draft ?? kept) && ((name) => sendKept(name, { path, draft }, outside)),
       unfinished: pull && (async (name) => {
-        const isThere = await keepDraft(name, { path, checkout, onto }, outside);
+        const isThere = await keepDraft(name, { path, checkout, onto, kept }, outside);
         work.draft = isThere ? { on: pull.id, onto, head: pull.head } : undefined;
       }),
       promptOf: (resumed) => promptOf(work, { entries, changed, resumed, me, from, texts: theirsOf(work), kept,
