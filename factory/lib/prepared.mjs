@@ -47,7 +47,8 @@ export async function problemWithCloseToo(closeToo, { key, me }, outside) {
     if (!isOpen(await outside.readIssue(other).catch(() => undefined))) {
       return `In \`closeToo\`, ${other} is not an open issue that everyone can read.`;
     }
-    const project = await outside.readProject(other.split("-")[0]);
+    const project = await outside.readProject(other.split("-")[0]).catch(() => undefined);
+    if (!project) return `In \`closeToo\`, the project of ${other} cannot be read.`;
     const problem = problemWithResolving(closing, project, me);
     if (problem) return `${problem} This is about ${other}, in \`closeToo\`.`;
   }
@@ -56,7 +57,7 @@ export async function problemWithCloseToo(closeToo, { key, me }, outside) {
 
 /**
  * Closes the first of the issues `closeToo`, linked to the issue of the run, once the operator agrees to each change.
- * It stays in the list when they decide later.
+ * Resolves to "later" when it stays in the list: they decide later, or it cannot be read now.
  */
 export async function closeFirst({ term, record }, closeToo, outside) {
   const { data } = record;
@@ -68,20 +69,20 @@ export async function closeFirst({ term, record }, closeToo, outside) {
       issue = await outside.readIssue(key);
     } catch ({ message }) {
       term.say(`${key} is not closed: ${oneLine(message)}`);
-      return;
+      return "later";
     }
     if (!isOpen(issue)) {
       term.say(`There is nothing to close: ${key} cannot be read, or is not open any more.`);
       closeToo.shift();
       await record.save();
-      return;
+      return undefined;
     }
     const relation = closing.resolution === "Duplicate" ? "duplicates" : "relates to";
     const changes = [{ field: "link", relation, key: data.key, text: `New link: ${relation} ${data.key}.` },
       ...changesToResolve(issue, closing)];
     const chosen = await askFields({ term, key, changes, canWrite: outside.canCorrect(key), problem, reason: "other",
       tracker: trackerOf(key) });
-    if (!chosen) return;
+    if (!chosen) return "later";
     try {
       if (chosen.length > 0) {
         term.step(`Closing ${key}…`);
@@ -90,7 +91,7 @@ export async function closeFirst({ term, record }, closeToo, outside) {
       }
       closeToo.shift();
       await record.save();
-      return;
+      return undefined;
     } catch (error) {
       problem = oneLine(error.message);
     }

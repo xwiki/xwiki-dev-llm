@@ -1765,6 +1765,21 @@ test("another issue that the discussion finds to be a duplicate is closed once t
   assert.deepEqual(saved().stages.triage.result.answer.closeToo, []);
 });
 
+test("another issue can be closed with this one, and only once it was discussed", async () => {
+  const closeToo = [{ ...DUPLICATE.closing, key: "BLOG-10" }];
+  const { seen, go } = play({ me: "vmassol",
+    sessions: [{ answer: { ...SOLVED, closeToo } }, { answer: SOLVED }, { answer: { ...DUPLICATE, closeToo } }],
+    answers: ["t", "And BLOG-10?", "a", "q", "a"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.prompts[1], /stays empty until the operator discusses it/);
+  assert.equal(saved().outcome, undefined);
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.questions.slice(1), ["BLOG-272: close the issue in JIRA?", "BLOG-10: close the issue in JIRA?",
+    "BLOG-10: close the issue in JIRA?"]);
+  assert.equal(seen.corrected.filter((field) => field === "resolution").length, 2);
+  assert.equal(saved().outcome.closed, "Duplicate");
+});
+
 test("what a session shows in a discussion is kept with its reply, and given to the next session", async () => {
   const answer = { ...DUPLICATE, reply: "See `a.png`." };
   const { seen, go } = play({ me: "vmassol", sessions: [SOLVED, answer, answer, answer].map((one) => ({ answer: one })),

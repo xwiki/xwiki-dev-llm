@@ -397,6 +397,7 @@ async function askTriageSession({ term, record, config, name, issue, project, me
       const problem = problemWithResolving(closing, project, me) ?? problemWithWork(work, tier)
         ?? problemWithExpected(answer)
         ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined)
+        ?? (!talking && closeToo.length > 0 ? "`closeToo` stays empty until the operator discusses it." : undefined)
         ?? await problemWithCloseToo(closeToo, { key: data.key, me }, outside);
       return problem && { problem };
     },
@@ -1293,6 +1294,10 @@ async function decideOnce({ term, record, config, talk }, outside) {
       if (choice !== "e") code = Object.hasOwn(ON_TRIAGE, choice) ? choice : 3;
     }
     if (code !== undefined) return code;
+    const { closeToo = [] } = result.answer ?? {};
+    while (!data.outcome && closeToo.length > 0) {
+      if (await closeFirst({ term, record }, closeToo, outside) === "later") return 3;
+    }
     const closing = result.fields?.changes.find(({ field }) => field === "resolution");
     const closed = closing && data.corrected?.includes(closing.text) ? closing.to[0] : undefined;
     data.outcome ??= { state: "refused", by: "factory", reason: refusal, closed };
