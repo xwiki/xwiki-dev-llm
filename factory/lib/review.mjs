@@ -321,7 +321,10 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
   const advice = adviceOf(data);
   /** Keeps what the operator decided beside what they were advised. */
   const decided = (did) => {
-    if (advice) (data.advice ??= []).push({ said: advice.decision, did, round: review.round });
+    const { round } = review;
+    // They can come back to it from the texts.
+    if (advice) data.advice = [...(data.advice ?? []).filter((one) => one.round !== round),
+      { said: advice.decision, did, round }];
   };
   for (;;) {
     let message;

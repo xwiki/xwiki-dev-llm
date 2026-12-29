@@ -286,6 +286,16 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal(await review, "w");
   });
 
+  test("when only the operator can decide, every answer is there and none stands out", async (t) => {
+    const { term, there, texts } = await open(t);
+    term.ask("BLOG-1: review the fix", { m: "merge it", ...CHOICES }, { ...REVIEW, main: "", proposal: "What do you decide?",
+      why: "Old versions open more slowly. Do you accept it?" });
+    await there("#turn .what button");
+    assert.match((await texts("#turn"))[0], /What do you decide\?\s+Old versions open more slowly/);
+    assert.ok((await texts("#turn .what button")).includes("Approve"));
+    assert.deepEqual([await texts("#turn button.main"), await texts("#turn details.others")], [[], []]);
+  });
+
   test("what is written for the next question stays when the factory confirms the answer before", async (t) => {
     const { term, click, write, there, valueOf, run, until } = await open(t);
     const review = term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
@@ -687,7 +697,7 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(await texts("#turn :is(.who, .out button)"),
       ["Claude is working", "Stop here", "Take it off the board"]);
     await click("#turn button", "Stop here");
-    await until(() => document.querySelector("#turn .out button").disabled);
+    while (left.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.deepEqual(left, [["BLOG-1", { drop: false }]]);
   });
 

@@ -1453,7 +1453,9 @@ test("what the last reader would correct is corrected before the operator sees t
 });
 
 test("what the operator decides is kept beside what they were advised", async () => {
-  await looked(["one"], [{}], { sums: [{ advice: { decision: "ask", why: "Is the name agreed?" } }], reviews: ["a"] });
+  // They come back to it from the texts, then approve again.
+  await accepted({ sums: [{ advice: { decision: "ask", why: "Is the name agreed?" } }], reviews: ["a", "a"],
+    publishes: ["b", "q"] }).go();
   assert.deepEqual(saved().advice, [{ said: "ask", did: "merge", round: 1 }]);
 });
 
