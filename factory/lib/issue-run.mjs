@@ -2074,7 +2074,8 @@ async function publish({ term, record, config }, outside) {
   await assign({ term, record }, outside);
   const agreed = maySend(data);
   if (await correctFields({ term, record, agreed }, outside) === 3) return "later";
-  if (data.taken && !await outside.isOpen(data.taken.url).catch(() => true)) {
+  const wrong = data.taken && await adopt(record, { fix, fixId: hash(fix) }, outside);
+  if (wrong === "over") {
     data.outcome = { state: "refused", by: "factory", late: true,
       reason: "The pull request was merged or closed before the factory sent what it added." };
     // The issue stays theirs, as the pull request is.
@@ -2083,7 +2084,6 @@ async function publish({ term, record, config }, outside) {
     term.say(`\n${data.outcome.reason}`);
     return "over";
   }
-  const wrong = data.taken && await adopt(record, { fix, fixId: hash(fix) }, outside);
   if (wrong) {
     term.say(`\nIt cannot be published now. ${wrong}`);
     return "later";

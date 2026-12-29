@@ -3491,15 +3491,26 @@ const takenOver = async (given) => {
   const { seen, outside, go } = once({ sessions: [{ answer: withPull() }, { answer: REPRODUCED }, { answer: FIXED }],
     pullRequests: [TAKEN.url], ...given,
     pulls: given.pulls.map((pull) => ({ head: "h9", checks: [BUILT], ...pull })) });
-  if (given.isOpen === false) outside.isOpen = async () => false;
+  Object.assign(outside, given.outside);
   return { code: await go({ taken: { ...TAKEN, ...given.taken }, restart: true }), seen };
 };
 
 test("a pull request taken over and merged before the factory sent anything ends the run", async () => {
-  const { code, seen } = await takenOver({ pulls: [{ state: "merged" }], isOpen: false });
+  const { code, seen } = await takenOver({ pulls: [{ state: "merged" }] });
   assert.equal(code, 0);
   assert.match(saved().outcome.reason, /merged or closed before the factory sent/);
   assert.deepEqual([seen.pushed.length, seen.assigned], [0, [["op"]]]);
+});
+
+test("a commit that was sent to a pull request taken over right before the run stopped is not lost", async () => {
+  await assert.rejects(takenOver({ pulls: [{}], outside: { pushCommit: async () => {
+    throw new Error("stopped");
+  } } }), /stopped/);
+  const { commit } = saved().publish;
+  const next = once({ sessions: [], pulls: [{ state: "merged", head: commit, checks: [BUILT] }] });
+  assert.equal(await next.go(), 0);
+  assert.deepEqual([saved().outcome.state, saved().publish.commits, saved().publish.ended],
+    ["accepted", ["h9", commit], "merged"]);
 });
 
 test("the fix starts from a pull request that is taken over, and what the factory adds is a commit on it", async () => {
