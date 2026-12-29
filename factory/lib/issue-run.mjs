@@ -29,8 +29,8 @@ import {
 import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
 import { openBase, ownChange } from "./finish.mjs";
 import {
-  READ_ANSWERS, followHold, forumChoices, forumSays, goOnAsPlanned, isHeld, isWaiting, judgeAnswers, lookAtForum,
-  lookAtHold, objections, readByClaude, waitForAnswers, waitLonger, watchForum,
+  READ_ANSWERS, askAboutChange, followHold, forumChoices, forumSays, goOnAsPlanned, isHeld, isWaiting, judgeAnswers,
+  lookAtForum, lookAtHold, objections, readByClaude, readChange, waitForAnswers, waitLonger, watchForum,
 } from "./forum-wait.mjs";
 import { canPost, offerProposal, postProposal, readTopic } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt, problemWithProposed } from "./discuss.mjs";
@@ -131,6 +131,7 @@ import {
 } from "./modules.mjs";
 import { giveNode } from "./node.mjs";
 import { dailyClose } from "./waiting.mjs";
+import { CREDIT } from "./writing.mjs";
 
 const CONFIG = new URL("../config.json", import.meta.url);
 /** How often the pull request is read while its checks run. */
@@ -1055,6 +1056,7 @@ async function discuss({ term, record, config: given },
   talk.toApply = result.answer.toApply;
   talk.proposed = result.answer.proposed;
   talk.issues = result.answer.issues;
+  talk.reopen = isMerged && Boolean(result.answer.reopen);
   talk.doNow = by === "operator" && result.answer.doNow;
   delete talk.edited;
   await keepPrepared(talk, result.answer, data, outside);
@@ -3142,8 +3144,11 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
 /** What Claude reads there only once the operator agrees: anyone can write on a pull request. */
 const isStrange = ({ outsider, allowed }) => Boolean(outsider) && !allowed;
 
-/** Opens the issue again, as a change of its fix is on its way. It is closed again once that is merged or given up. */
-async function openAgain({ term, record }, outside) {
+/**
+ * Opens the issue again, as a change of its fix is on its way, with a `comment` when there is something to say. It is
+ * closed again once that is merged or given up.
+ */
+async function openAgain({ term, record, comment }, outside) {
   const { key, after } = record.data;
   const { name, token } = trackerOf(key);
   // The operator can have opened it, or do it later: it has to be closed again all the same, with what is true then.
@@ -3151,14 +3156,31 @@ async function openAgain({ term, record }, outside) {
   delete after.asked;
   delete record.data.stages.close?.result;
   try {
-    if ((await outside.readIssue(key))?.resolution) {
+    const isClosed = !after.released && Boolean((await outside.readIssue(key))?.resolution);
+    const changes = [...isClosed ? [{ field: "reopen", text: "Open the issue again." }] : [],
+      ...comment ? [{ field: "comment", to: [`${comment}\n\n${CREDIT}`], text: "New comment.", notify: true }] : []];
+    if (changes.length > 0) {
       if (!outside.canCorrect(key)) throw new Error(`${token} is not set where you started it.`);
-      await outside.correctIssue(key, [{ field: "reopen", text: "Open the issue again." }]);
-      after.openedAgain = new Date(outside.now()).toISOString();
+      await outside.correctIssue(key, changes);
     }
+    if (isClosed) after.openedAgain = new Date(outside.now()).toISOString();
   } catch ({ message }) {
-    term.say(`${key} is still closed: ${oneLine(message)} Open it again in ${name} yourself.`);
+    term.say(`${key} was not changed: ${oneLine(message)} Open it again in ${name} yourself${
+      comment ? `, with this comment: ${comment}` : ""}.`);
   }
+  await record.save();
+}
+
+/**
+ * Once a change of the merged fix is proposed on the forum, opens the issue again with the address of the topic: once
+ * for each topic, also after a stop in the middle. Not while the message may not be there.
+ */
+async function tellOfTopic({ term, record }, outside) {
+  const { after, forum } = record.data;
+  if (!forum?.change || forum.unsure || after.proposedOn === forum.id) return;
+  after.keptOpen = !after.released;
+  await openAgain({ term, record, comment: `A change of this fix is proposed on the forum: ${forum.url}` }, outside);
+  after.proposedOn = forum.id;
   await record.save();
 }
 
@@ -3179,17 +3201,24 @@ async function talkMerged({ term, record, config, change }, outside) {
   for (;;) {
     after.released ??= await releasedIn(key, outside).catch(() => undefined);
     const { words, news = [] } = after;
+    // The day can come while Claude reads.
+    const now = outside.now();
+    const topic = askAboutChange(data.forum, now);
     const known = news.filter((one) => !isStrange(one));
-    if (words || (known.length > 0 && !failed)) {
+    if (words || ((known.length > 0 || topic) && !failed)) {
       delete after.words;
       after.talks = true;
       // An answer to one of them is prepared by its id.
       after.heard = [...(after.heard ?? []).filter(({ id }) => !known.some((one) => one.id === id)), ...known];
-      const answered = await discuss({ term, record, config }, { message: words ?? READ_REMARKS,
-        by: words ? "operator" : "factory", merged: { branch: after.merge.base, pullRequest: data.publish.url,
-          releasedIn: after.released, comments: known } }, outside);
+      const answered = await discuss({ term, record, config }, { message: words
+        ?? [known.length > 0 && READ_REMARKS, topic].filter(Boolean).join("\n\n"),
+      by: words ? "operator" : "factory", merged: { branch: after.merge.base, pullRequest: data.publish.url,
+        releasedIn: after.released, issueIsOpenAgain: Boolean(after.keptOpen), topic: data.forum?.change
+          && { url: data.forum.url, peopleCanObjectUntil: data.forum.waits.until.slice(0, 10) },
+        comments: known } }, outside);
       failed = !["answered", "cut"].includes(answered);
       if (!failed) after.news = news.filter(isStrange);
+      if (!failed && topic && !words) data.forum = readChange(data.forum, now);
       await record.save();
       continue;
     }
@@ -3197,24 +3226,33 @@ async function talkMerged({ term, record, config, change }, outside) {
     const talk = data.talk?.said.at(-1)?.merged ? data.talk : {};
     const { toApply = [], proposed = [], posts = [], issues = [] } = talk;
     const wanted = after.released ? [] : [...toApply, ...proposed];
+    const waits = data.forum?.change && isWaiting(data.forum, now);
+    const stays = waits || after.keptOpen;
+    const reopen = talk.reopen && !after.released && !after.keptOpen;
     const first = (wanted.length > 0 && "y") || (posts.length > 0 && "p") || (issues.length > 0 && "i")
-      || (news.length > 0 && "l") || (talk.said ? "n" : "d");
-    const title = first === "l" ? "someone wrote about the merged fix. What now?"
+      || (reopen && "r") || ((news.length > 0 || topic) && "l") || (stays && "w") || (talk.said ? "n" : "d");
+    const title = first === "l" ? `${news.length > 0 ? "someone wrote about the merged fix"
+      : "the forum is to be read about the merged fix"}. What now?`
       : first === "d" ? "what do you want to ask about the merged fix?" : "what follows from Claude's answer?";
     let message;
     const choice = toldToDo(talk) ?? await term.ask(`${key}: ${title}`, {
       ...wanted.length > 0 ? { y: proposed.length > 0 ? "do what Claude proposes" : "change what we agreed" } : {},
       ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
       ...issues.length > 0 ? { i: CREATE_ISSUE } : {},
-      ...news.length > 0 ? { l: "have Claude look into it" } : {},
+      ...reopen ? { r: `open ${key} again` } : {},
+      ...stays ? { w: waits ? "wait for the forum" : `leave ${key} open` } : {},
+      ...news.length > 0 || topic ? { l: "have Claude look into it" } : {},
       d: "ask Claude", n: "nothing more to do", q: "decide later" },
     { view: "after", main: first, why: news.length > 0 ? after.said : undefined, what: {
       y: `Claude makes the change in a new pull request for ${key}, which you read before it goes out. `
         + "The issue is open again until it is merged.",
       p: "You can change its text before it goes out under your name.",
+      r: "It stays open until a change of the fix is merged, or until you say that there is nothing more to do.",
       l: "Claude reads it with the code of the fix, then tells you whether it is right and what to do.",
       d: "You ask or suggest something. Nothing changes before you agree.",
-      n: "The factory goes on with what follows the merge. You can still ask Claude something later." },
+      w: "Nothing changes now. You can still ask Claude something at any time.",
+      n: `${stays ? `The factory gives up the change${waits ? ", no longer follows the forum" : ""} and closes ${key
+        } again. ` : "The factory goes on with what follows the merge. "}You can still ask Claude something later.` },
     write: { choice: "d", take: (text) => {
       message = text;
     } } });
@@ -3228,23 +3266,42 @@ async function talkMerged({ term, record, config, change }, outside) {
       failed = false;
       continue;
     }
-    if (choice === "n") {
+    if (choice === "n" || choice === "w") {
       delete after.news;
-      if (data.talk) Object.assign(data.talk, { toApply: [], proposed: [], posts: [], issues: [] });
+      if (choice === "n") {
+        delete after.keptOpen;
+        delete after.proposedOn;
+        delete data.forum;
+      }
+      if (data.talk) Object.assign(data.talk, { toApply: [], proposed: [], posts: [], issues: [], reopen: false });
       delete data.talk?.unanswered;
       return end();
     }
     const on = { term, record, config, back: "back", view: "after" };
-    if (choice === "p" && await editPost(on, outside) === "later") return false;
+    if (choice === "p") {
+      if (await editPost(on, outside) === "later") return false;
+      await tellOfTopic({ term, record }, outside);
+      if (after.keptOpen) talk.reopen = false;
+    }
+    if (choice === "r") {
+      after.keptOpen = !after.released;
+      talk.reopen = false;
+      await openAgain({ term, record }, outside);
+    }
     if (choice === "i" && await createProposed(on, outside) === "later") return false;
     goOnDoing(talk);
     if (choice === "y") {
       Object.assign(talk, { toApply: [], proposed: [] });
+      // Another change can still be discussed there.
+      if (!waits) {
+        delete after.keptOpen;
+        delete data.forum;
+      }
       change(wanted);
       await openAgain({ term, record }, outside);
     }
     const { talk: { toApply: more, proposed: others, posts: unsent, issues: toCreate } } = data;
-    if ([more, others, unsent, toCreate, after.news].every((list) => !list?.length)) return end();
+    if (!data.talk.reopen && [more, others, unsent, toCreate, after.news].every((list) => !list?.length)) return end();
   }
 }
 
@@ -3263,7 +3320,8 @@ async function closeOut({ term, record, config }, outside) {
   const canFollow = Boolean(config.stages.follow);
   const add = (one) => followUps.push({ number: followUps.length + 1, state: "todo", ...one });
   /** The issue stays open until the change that the operator asked for is merged. */
-  const isSettled = () => !followUps.some((of) => of.wanted && isUnderWay(of));
+  const isSettled = () => !after.keptOpen && !data.forum?.change
+    && !followUps.some((of) => of.wanted && isUnderWay(of));
   const whereItIs = () => after.branches.map(({ name }) => name).join(" ");
   const isToClose = () => Boolean(whereItIs()) && after.asked !== whereItIs() && isSettled();
   /** One that changes the branch is under way: what CI says of it meanwhile is known. */
@@ -3307,6 +3365,7 @@ async function closeOut({ term, record, config }, outside) {
   data.publish.answered = asked.length;
   delete data.respond?.correcting;
   let listenedAt;
+  let lookedAt;
   let shown;
   const show = (text, topic = text) => {
     if (topic !== shown) term.step(text);
@@ -3314,6 +3373,7 @@ async function closeOut({ term, record, config }, outside) {
   };
   await keepLessons();
   for (;;) {
+    await tellOfTopic({ term, record }, outside);
     if (!(outside.now() - listenedAt < QUIET_MS)) {
       listenedAt = outside.now();
       // What cannot be read now is read the next time.
@@ -3323,7 +3383,11 @@ async function closeOut({ term, record, config }, outside) {
         await record.save();
       }
     }
-    if (after.words || after.talks) {
+    if (data.forum?.change && !(outside.now() - lookedAt < config.forum.everyMinutes * 60_000)) {
+      lookedAt = outside.now();
+      if (await lookAtHold(data, config.forum, outside)) await record.save();
+    }
+    if (after.words || after.talks || askAboutChange(data.forum, outside.now())) {
       if (!await talkMerged({ term, record, config, change }, outside)) return 3;
       shown = undefined;
     }
@@ -3434,7 +3498,8 @@ async function closeOut({ term, record, config }, outside) {
         shown = undefined;
       }
       for (const of of followUps.filter((one) => one.state === "todo" && isLost(one))) of.state = "dropped";
-      if (after.branches.every(final) && !followUps.some(isUnderWay)) {
+      if (after.branches.every(final) && !after.keptOpen && !data.forum?.change
+        && !followUps.some(isUnderWay)) {
         // A change that was given up leaves the issue open.
         if (isToClose()) continue;
         break;
@@ -3456,8 +3521,11 @@ async function closeOut({ term, record, config }, outside) {
     }
     const sent = followUps.filter(({ state }) => state === "sent");
     const waiting = after.branches.filter((one) => !final(one) && !isBusy(one)).map(({ name }) => name);
-    if (sent.length + waiting.length > 0) {
-      show(`After the merge: waiting for ${[...waiting.length > 0
+    const forum = data.forum?.change && `the forum, until ${day(data.forum.waits.until)}`;
+    if (after.keptOpen && !forum && sent.length + waiting.length === 0) {
+      show(`After the merge: ${data.key} is open again. Ask Claude for the change, or say that nothing more is to do`);
+    } else if (sent.length + waiting.length > 0 || forum) {
+      show(`After the merge: waiting for ${[...forum ? [forum] : [], ...waiting.length > 0
         ? [`the next build of ${waiting.join(" and ")} on ci.xwiki.org`] : [],
       ...sent.map((of) => `the pull request of ${nameOf(of)}`)].join(" and ")}…`);
     }

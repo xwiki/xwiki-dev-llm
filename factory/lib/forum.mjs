@@ -139,6 +139,9 @@ export async function postReply({ topic, to, body, pictures = {} }, { headers = 
   return `${FORUM}/t/${topic}/${posted.post_number ?? ""}`;
 }
 
+/** What a topic that a discussion prepares is: it proposes something to the developers. */
+export const NEW_TOPIC = { url: FORUM, category: "Development", tags: ["proposal"] };
+
 const TITLE = { id: "title", label: "Title", file: "proposal-title.txt", rows: 1 };
 const TAGS = { id: "tags", label: "Tags, separated by commas", file: "proposal-tags.txt", rows: 1 };
 const BODY = { id: "body", label: "Text, in Markdown", file: "proposal.md", rows: 26 };

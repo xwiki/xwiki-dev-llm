@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  followHold, holdFor, holdSays, goOnAsPlanned, isHeld, lookAtHold, objections, waitForAnswers, waitLonger,
-  watchForum,
+  askAboutChange, followHold, holdFor, holdSays, goOnAsPlanned, isHeld, lookAtHold, objections, readChange,
+  waitForAnswers, waitLonger, watchForum,
 } from "../../factory/lib/forum-wait.mjs";
 import { discussPrompt, problemWithProposed } from "../../factory/lib/discuss.mjs";
 import { NEEDS_NEW_CODE } from "../../factory/lib/feature.mjs";
@@ -4302,6 +4302,133 @@ for (const [what, byHand, end] of [["whose change is closed without a merge", fa
     assert.match(run.seen.questions.at(-1), /update the issue in JIRA/);
   });
 }
+
+const TOPIC = { on: "forum:new", title: "A new event", text: "WDYT?", until: "1970-01-02" };
+/** A run whose operator has the change of the merged fix proposed on the forum, where `topics` say who wrote. */
+const proposed = ({ talks = [], lately = [], answers = ["go"], ...more }) => {
+  const run = accepted({ pauses: ["t"], builds: { master: [{ state: "pending" }] },
+    lately: ["Propose it on the forum", ...lately], answers: ["a", ...answers],
+    talks: [talkedAbout({ posts: [TOPIC], doNow: true }), ...talks], ...more });
+  openedAgain(run, false);
+  run.outside.readLanding = async ({ merge }) => ({ files: [], without: [],
+    branches: [{ ...MASTER, commit: merge.commit }] });
+  return run;
+};
+
+test("a change of the merged fix is proposed on the forum, then made once nobody objects", async () => {
+  const run = proposed({ topics: [["op"], ["op", "ann"]], talks: [talkedAbout({ proposed: [MOVE] })], lately: ["y"],
+    asks: ["p"], follows: [{ outcome: "done" }], pulls: [MERGED(1), MERGED(2)] });
+  run.outside.judgeAnswers = async () => ({ clear: true, said: "Ann agrees." });
+  const comments = [];
+  const { correctIssue } = run.outside;
+  run.outside.correctIssue = async (key, changes) => {
+    comments.push(...changes.filter(({ field }) => field === "comment").map(({ to }) => to[0]));
+    return correctIssue(key, changes);
+  };
+  await run.go();
+  const { seen } = run;
+  assert.deepEqual(seen.posted.map(({ title, category, tags, body }) => [title, category, tags, body]),
+    [["A new event", "Development", ["proposal"], "WDYT?"]]);
+  assert.deepEqual(seen.corrected.slice(0, 2), ["reopen", "comment"]);
+  assert.match(comments[0], /proposed on the forum: https:\/\/forum\.xwiki\.org\/t\/a\/7\n/);
+  // The issue is not closed meanwhile, and Claude reads the topic on the day, not after "+1".
+  assert.equal(seen.talks.length, 2);
+  assert.match(seen.talks[1].prompt, /The time to object on the forum is over: read https[^]*list the change in/);
+  assert.ok(seen.waits.length > 200);
+  const { after, forum } = saved();
+  assert.deepEqual([after.followUps.map(({ kind, state }) => [kind, state]), after.keptOpen, forum],
+    [[["correction", "merged"]], undefined, undefined]);
+  assert.match(seen.questions.at(-1), /update the issue in JIRA/);
+});
+
+test("Claude reads an objection to the change at once, and the answer waits for the operator", async () => {
+  const answer = { on: "forum:7", title: "", text: "Good point.", until: "" };
+  const run = proposed({ topics: [["op", "ann"]], talks: [talkedAbout({ posts: [answer] })], lately: ["q"] });
+  assert.equal(await run.go(), 3);
+  assert.match(run.seen.talks[1].prompt, /"peopleCanObjectUntil": "1970-01-0[^]*Someone answered on the forum: read/);
+  assert.ok(run.seen.lately.includes("p"));
+  // The day still holds.
+  const { after, forum } = saved();
+  assert.deepEqual([after.keptOpen, forum.change, forum.waits.last], [true, true, 2]);
+});
+
+test("the operator can wait for more answers about the change, or give it up", async () => {
+  const run = proposed({ topics: [["op", "ann"]], talks: [talkedAbout()], lately: ["w"], pauses: ["t", undefined, "q"] });
+  assert.equal(await run.go(), 3);
+  assert.ok(run.seen.lately.includes("w"));
+  assert.deepEqual([saved().after.keptOpen, saved().forum.change], [true, true]);
+  // Nothing is written twice in the issue, also after a restart.
+  assert.deepEqual(run.seen.corrected, ["reopen", "comment"]);
+  const again = play({ pauses: ["t"], lately: ["n"], topics: [["op", "ann"]] });
+  openedAgain(again, true);
+  again.seen.lately = [];
+  await again.go();
+  assert.deepEqual([saved().after.keptOpen, saved().forum], [undefined, undefined]);
+  assert.ok(!again.seen.corrected.includes("comment"));
+  assert.match(again.seen.questions.at(-1), /update the issue in JIRA/);
+});
+
+test("another change of the merged fix does not end the wait for the forum", async () => {
+  const run = proposed({ topics: [["op", "ann"]], talks: [talkedAbout({ proposed: [MOVE] })], lately: ["y"],
+    asks: ["q"], follows: [{ outcome: "done" }] });
+  await run.go();
+  assert.deepEqual([saved().after.keptOpen, saved().forum.change], [true, true]);
+});
+
+test("a stop before the issue is opened again does not lose it, and a message that may not be there opens none",
+  async () => {
+    const run = proposed({ topics: [["op"]], pauses: ["t", "q"] });
+    await run.go();
+    const file = join(root, "runs", KEY, "run.json");
+    const change = (action) => {
+      const data = saved();
+      action(data);
+      writeFileSync(file, JSON.stringify(data));
+    };
+    const next = async (unsure) => {
+      change(({ after, forum }) => {
+        delete after.proposedOn;
+        delete after.keptOpen;
+        Object.assign(forum, { unsure });
+      });
+      const again = play({ pauses: ["q"], topics: [["op"]] });
+      openedAgain(again, false);
+      again.seen.lately = [];
+      await again.go();
+      return again.seen.corrected;
+    };
+    assert.deepEqual(await next(true), []);
+    assert.deepEqual(await next(false), ["reopen", "comment"]);
+  });
+
+test("the day that comes while Claude reads an answer is not forgotten", () => {
+  const forum = { ...holdFor({ id: 12, url: "u", number: 1, until: "2027-01-05", change: true }, 0),
+    answers: [{ number: 2, by: "ann" }] };
+  const before = Date.parse("2027-01-04T12:00:00");
+  assert.match(askAboutChange(forum, before), /^Someone answered/);
+  assert.equal(readChange(forum, before), forum);
+  assert.equal(askAboutChange(forum, before), undefined);
+  const after = Date.parse("2027-01-06");
+  assert.match(askAboutChange(forum, after), /^The time to object/);
+  assert.equal(readChange(forum, after), undefined);
+});
+
+test("the issue of a merged fix is opened again when the operator says so, and stays open", async () => {
+  const run = accepted({ pauses: ["t", undefined, "q"], lately: ["Open it again"],
+    builds: { master: [{ state: "pending" }, { state: "green", missing: [] }] },
+    talks: [talkedAbout({ reopen: true, doNow: true })] });
+  openedAgain(run, false);
+  assert.equal(await run.go(), 3);
+  assert.deepEqual(run.seen.corrected, ["reopen"]);
+  assert.equal(saved().after.keptOpen, true);
+  assert.ok(run.seen.said.some((text) => /is open again\. Ask Claude for the change/.test(text)));
+  const again = play({ pauses: ["t"], lately: ["n"] });
+  openedAgain(again, true);
+  again.seen.lately = [];
+  await again.go();
+  assert.equal(saved().after.keptOpen, undefined);
+  assert.match(again.seen.questions.at(-1), /update the issue in JIRA/);
+});
 
 test("a backport has both changes that were asked for at the same time", async () => {
   const run = accepted({ pauses: ["t", "t"], builds: { master: [{ state: "pending" }] },

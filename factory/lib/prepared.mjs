@@ -3,7 +3,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { partsOf, postText } from "./entry.mjs";
 import { holdFor } from "./forum-wait.mjs";
-import { hasOther, picturesIn, readTopic } from "./forum.mjs";
+import { NEW_TOPIC, hasOther, picturesIn, readTopic } from "./forum.mjs";
 import { askFields, changesToResolve, problemWithResolving } from "./issue-fields.mjs";
 import { earlierFiles } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
@@ -13,7 +13,8 @@ import { issueUrl, trackerOf, trackers } from "./trackers.mjs";
 
 export const POSTS = list(object({
   on: { type: "string",
-    pattern: "^(forum:[0-9]+|(jira|op):[A-Z][A-Z0-9]*-[0-9]+|comment:(comment|inline|review)-[0-9]+)$" },
+    pattern: "^(forum:([0-9]+|new)|(jira|op):[A-Z][A-Z0-9]*-[0-9]+|comment:(comment|inline|review)-[0-9]+)$" },
+  title: { type: "string", maxLength: 200, description: "The title of a new topic; empty for any other message." },
   text: { type: "string", maxLength: 6000 },
   until: { type: "string", pattern: "^(20[0-9]{2}-[01][0-9]-[0-3][0-9])?$" } }), 3);
 export const ALSO_FIXES = list({ type: "string", pattern: "^[A-Z][A-Z0-9]*-[0-9]+$" }, 5);
@@ -37,8 +38,12 @@ export async function readPlace(on, { topic: readOne = readTopic, issue: readIss
 /** The comment on the merged pull request that a message answers; undefined for a message that goes elsewhere. */
 const remarkOf = ({ after }, on) => after?.heard?.find(({ id }) => on === `comment:${id}`);
 
+const isNewTopic = ({ on }) => on === "forum:new";
+
 /** Where a message goes, as readPlace() says it, for the run of `data`. */
-const placeOf = async (on, data, outside) => {
+const placeOf = async (post, data, outside) => {
+  const { on } = post;
+  if (isNewTopic(post)) return { title: post.title, url: NEW_TOPIC.url };
   const remark = remarkOf(data, on);
   if (remark) return { title: `the comment by ${remark.author}`, url: remark.url };
   if (on.startsWith("comment:")) throw new Error("There is no such comment in the data.");
@@ -47,6 +52,11 @@ const placeOf = async (on, data, outside) => {
 
 /** Sends a message where it goes. Resolves to its address. */
 async function sendTo(post, data, outside) {
+  if (isNewTopic(post)) {
+    const { category, tags } = NEW_TOPIC;
+    return outside.postProposal({ title: oneLine(post.title), category, tags, body: post.text,
+      pictures: post.pictures });
+  }
   const comment = remarkOf(data, post.on);
   if (!comment) return outside.sendPost(post);
   const { publish, repository, after } = data;
@@ -122,6 +132,9 @@ export async function closeFirst({ term, record }, closeToo, outside) {
   }
 }
 
+/** The topic that the fix waits for. What let it be merged has nothing to say of a change of the merged fix. */
+const holdOf = ({ forum, after }) => after && !forum?.change ? undefined : forum;
+
 /** What is wrong with the day `until` of a message on `on`; undefined when nothing is. */
 const problemWithDay = ({ on, until }, forum) => !until ? undefined
   : !on.startsWith("forum:") || !/^\d{4}-\d\d-\d\d$/.test(until) || Number.isNaN(Date.parse(until))
@@ -132,19 +145,22 @@ const problemWithDay = ({ on, until }, forum) => !until ? undefined
 
 /** What is wrong with what a discussion about the issue `key` prepares; undefined when it can go out. */
 export async function problemWithPrepared({ posts = [], alsoFixes = [] }, data, outside) {
-  const { key, also = [], forum } = data;
+  const { key, also = [] } = data;
+  const forum = holdOf(data);
   if (new Set(posts.filter(({ until }) => until).map(({ on }) => on)).size > 1) {
     return "In `posts`, `until` can be given in one topic only.";
   }
-  for (const { on, text, until } of posts) {
+  for (const post of posts) {
+    const { on, text, until } = post;
     const wrong = problemWithDay({ on, until }, forum);
     if (wrong) return `In \`posts\`, \`until\` ${wrong}.`;
     if (!text.trim()) return "A text in `posts` is empty.";
+    if (isNewTopic(post) && !post.title?.trim()) return "In `posts`, a new topic needs a `title`.";
     if (hasOther(text)) return "In `posts`, write a picture as `![what it shows](<name.png>)`.";
     if (!on.startsWith("forum:") && picturesIn(text).length > 0) {
       return "In `posts`, only a message on the forum can have pictures.";
     }
-    const problem = await placeOf(on, data, outside).then(() => undefined, ({ message }) => message);
+    const problem = await placeOf(post, data, outside).then(() => undefined, ({ message }) => message);
     if (problem) return `Nothing can be posted on ${on}, in \`posts\`: ${oneLine(problem)}`;
   }
   for (const other of alsoFixes) {
@@ -165,7 +181,7 @@ export async function keepPrepared(talk, { posts = [], alsoFixes = [] }, data, o
     // It may be posted already, as its last try had no answer. Another one for the same place counts too, unless it is
     // known not to be out: a warning for nothing is better than the same message twice.
     ...before.some((one) => one.tried && one.on === post.on) && !isKept(post) && { tried: true },
-    ...await placeOf(post.on, data, outside).catch(() => ({ title: post.on })) })));
+    ...await placeOf(post, data, outside).catch(() => ({ title: post.on })) })));
   talk.also = await Promise.all(alsoFixes.filter((key) => !also.some((one) => one.key === key)).map(async (key) =>
     ({ key, title: (await outside.readIssue(key).catch(() => undefined))?.title ?? "" })));
 }
@@ -180,16 +196,16 @@ async function sendOne({ term, record }, post, outside) {
     term.say(`Not posted: the discussion has no such picture: ${lacking.join(", ")}.`);
     return false;
   }
-  const { topic } = post.on.startsWith("forum:") ? partsOf(post.on) : {};
+  const { topic } = post.on.startsWith("forum:") && !isNewTopic(post) ? partsOf(post.on) : {};
   const { forum } = record.data;
-  const wrong = problemWithDay(post, forum);
+  const wrong = problemWithDay(post, holdOf(record.data));
   if (wrong) {
     term.say(`Not posted on "${oneLine(post.title)}". Its day ${wrong}.`);
     return false;
   }
   term.step(`Discussion: posting on "${oneLine(post.title)}"…`);
   try {
-    const { posts } = await placeOf(post.on, record.data, outside);
+    const { posts } = await placeOf(post, record.data, outside);
     if (posts !== undefined && post.posts !== undefined && posts > post.posts) {
       post.posts = posts;
       await record.save();
@@ -198,7 +214,8 @@ async function sendOne({ term, record }, post, outside) {
     }
     // Kept before: the factory can stop before it gets the answer.
     post.tried = true;
-    const holds = topic && post.until && { id: topic, url: post.url, number: posts ?? 0, until: post.until };
+    const change = Boolean(record.data.after) || undefined;
+    const holds = topic && post.until && { id: topic, url: post.url, number: posts ?? 0, until: post.until, change };
     if (holds) record.data.forum = holdFor({ ...holds, unsure: true }, outside.now());
     await record.save();
     const url = await sendTo({ ...post,
@@ -206,9 +223,16 @@ async function sendOne({ term, record }, post, outside) {
     talk.posts = talk.posts.filter((one) => one !== post);
     // The operator's own message is not one that they have to read before the next one.
     for (const one of talk.posts) if (one.on === post.on && one.posts !== undefined) one.posts += 1;
-    talk.sent = [...talk.sent ?? [], { on: post.on, title: post.title, url }];
+    talk.sent = [...talk.sent ?? [], { on: post.on, title: post.title, url: url ?? post.url }];
     const number = Number(/\/(\d+)$/.exec(url ?? "")?.[1]);
     if (holds && number) record.data.forum = holdFor({ ...holds, url, number }, outside.now());
+    if (isNewTopic(post)) {
+      if (!url) term.say("The forum shows it once a moderator approves it. Then give Claude its address.");
+      else if (post.until) {
+        // Its first message is the operator's.
+        record.data.forum = holdFor({ id: number, url, number: 1, until: post.until, change }, outside.now());
+      }
+    }
     await record.save();
     return true;
   } catch (error) {
@@ -224,8 +248,9 @@ async function sendOne({ term, record }, post, outside) {
   }
 }
 
+const TITLE = { id: "title", label: "Title", file: "message-title.txt", rows: 1 };
 const TEXT = { id: "text", label: "Text, in Markdown", file: "message.md", rows: 16 };
-const DAY = { id: "until", label: "Not to merge before, as the text says: a day such as 2027-01-05, or nothing",
+const DAY = { id: "until", label: "People can object until, as the text says: a day such as 2027-01-05, or nothing",
   file: "message-day.txt" };
 
 /**
@@ -236,18 +261,23 @@ export async function editPost({ term, record, back = "back to the review", view
   const { talk, key } = record.data;
   const [post] = talk.posts;
   const onForum = post.on.startsWith("forum:");
+  const isNew = isNewTopic(post);
   const syntax = /^(?:jira|op):/.test(post.on) ? trackerOf(partsOf(post.on).key).syntax : "Markdown";
   await writeFile(record.path(TEXT.file), `${post.text.trim()}\n`);
+  if (isNew) await writeFile(record.path(TITLE.file), `${oneLine(post.title)}\n`);
   if (onForum) await writeFile(record.path(DAY.file), `${post.until ?? ""}\n`);
   const { choice } = await askTexts({ term, record, title: "post this message?", go: "post it", view,
-    back, drop: "do not post it", fields: [{ ...TEXT, label: `Text, in ${syntax}` },
-      ...onForum ? [DAY] : []],
-    what: `It goes on "${oneLine(post.title)}" (${post.url}), under your name, with a last line that says it was `
-      + `written with Claude.${post.tried
+    back, drop: "do not post it", fields: [...isNew ? [TITLE] : [],
+      { ...TEXT, label: `Text, in ${syntax}` }, ...onForum ? [DAY] : []],
+    what: `It ${isNew ? `starts a topic of ${NEW_TOPIC.category} on the forum, with the tag ${NEW_TOPIC.tags[0]}`
+      : `goes on "${oneLine(post.title)}" (${post.url})`}, under your name, with a last line that says it was `
+      + `written with Claude.${onForum && record.data.after ? ` With a day below, the factory then opens ${key} again if `
+        + "it is closed, comments the address there, and follows the answers." : ""}${post.tried
         ? " It may be there already, as the last try had no answer: look first." : ""}`,
     files: ({ text }) => picturesIn(text),
-    check: ({ text, until = "" }) => !text.trim() && "The message is empty."
-      || problemWithDay({ on: post.on, until: until.trim() }, record.data.forum)?.replace(/^/, "The day ")
+    check: ({ title, text, until = "" }) => !text.trim() && "The message is empty."
+      || isNew && !title.trim() && "A topic needs a title."
+      || problemWithDay({ on: post.on, until: until.trim() }, holdOf(record.data))?.replace(/^/, "The day ")
       || hasOther(text) && "A picture must be written as `![what it shows](<name.png>)`." || undefined });
   if (choice === "drop") {
     talk.posts = talk.posts.filter((one) => one !== post);
@@ -256,7 +286,10 @@ export async function editPost({ term, record, back = "back to the review", view
   }
   const text = (await readFile(record.path(TEXT.file), "utf8")).trim();
   const until = onForum ? (await readFile(record.path(DAY.file), "utf8")).trim() : "";
-  if (text !== post.text.trim() || until !== (post.until ?? "")) Object.assign(post, { text, until, edited: true });
+  const title = isNew ? oneLine(await readFile(record.path(TITLE.file), "utf8")) : post.title;
+  if (text !== post.text.trim() || until !== (post.until ?? "") || title !== post.title) {
+    Object.assign(post, { title, text, until, edited: true });
+  }
   await record.save();
   if (choice !== "go") return choice === "later" ? choice : undefined;
   if (await sendOne({ term, record }, post, outside)) term.say(`Your message is posted for ${key}.`);

@@ -1014,7 +1014,7 @@ await loadTrackers();
         talks && state.question.why && el("p", state.question.why), el("div", [], "ask"),
         ...news.length > 0 ? part("Written about the merged fix", ...news.flatMap(({ author, body, url }) =>
           [el("p", [el("b", `${author}: `), body]), link(url)])) : [],
-        ...discussion("after"),
+        ...state.forum?.change ? forum() : [], ...discussion("after"),
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
         ...followUps.length > 0 ? part("What it still needed", ...followUps.flatMap(onFollowUp)) : [],
         ...quiet.length > 0 ? part("Written there since, with nothing to do", list(quiet)) : [],

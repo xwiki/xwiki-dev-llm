@@ -11,11 +11,14 @@ import { DO_NOW } from "./told.mjs";
 import { REPLY, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
 
+const REOPEN = { type: "boolean", description: "Only for a merged fix whose issue is closed: true to open the issue "
+  + "again now, before a change of the fix is agreed, because the operator asks for it or you recommend it." };
+
 const TALK_ANSWER = {
   type: "object",
   properties: { reply: REPLY, toApply: { type: "array", items: brief, maxItems: 10 },
     proposed: { type: "array", items: brief, maxItems: 10 },
-    issues: { type: "array", items: ISSUE, maxItems: 5 }, posts: POSTS, alsoFixes: ALSO_FIXES,
+    issues: { type: "array", items: ISSUE, maxItems: 5 }, posts: POSTS, alsoFixes: ALSO_FIXES, reopen: REOPEN,
     doNow: DO_NOW },
   required: ["reply", "toApply", "proposed", "issues", "posts", "alsoFixes"],
   additionalProperties: false,
@@ -77,7 +80,8 @@ export async function discussPrompt({ message, comments, edits, since, merged, k
   }
   if (changed.length > 0) {
     parts.push(`The operator edited these messages. Keep their text and day in \`posts\`:\n\n${
-      JSON.stringify(changed.map(({ on, text, until }) => ({ on, text, until })), null, 2)}`);
+      JSON.stringify(changed.map(({ on, title, text, until }) =>
+        ({ on, title: on === "forum:new" ? title : "", text, until })), null, 2)}`);
   }
   if (comments) parts.push(`The operator's comments on lines of the fix, separated by =====:\n\n${comments}`);
   if (edits) parts.push(`What the operator tried in the code, which is not in your files:\n\n${edits}`);
