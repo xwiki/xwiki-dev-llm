@@ -117,7 +117,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   comments = [],
   editor = "idea", critiques = [], news = [], publishes = ["p"], conflict = "", pulls = [], explained = {},
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
-  talks = [], uncreated = [], closing = [], landings = [], builds = {}, closes = [], composed = [],
+  talks = [], uncreated = [], closing = [], landings = [], builds = {}, causes = [], closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
@@ -244,6 +244,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     checkBranch: async ({ branch, after, expected }) => {
       seen.looked.push([branch, after, expected.length]);
       return builds[branch]?.shift() ?? { state: "green", build: 7, url: "u", missing: [] };
+    },
+    causeOf: async ({ verdict, commits }) => {
+      seen.causes = [...seen.causes ?? [], [verdict.build, ...commits]];
+      return causes.shift() ?? { by: "unsure", why: "It fails for the first time." };
     },
     readReporter: async () => "Ann",
     whoKnows: async () => [{ login: "ann", why: "5 of the last 9 changes of A.java" }],
@@ -3605,10 +3609,50 @@ test("a backport made meanwhile is followed, and gets its fix version", async ()
 const RED_MASTER = { state: "red", build: 8, url: "https://ci.xwiki.org/job/a/8/", ours: ["a.B#delete"], failing: 1,
   tests: [{ test: "a.B#delete", message: "expected", before: false }], summary: "" };
 
+test("a red build that is not from the fix asks nothing: the next one is waited for", async () => {
+  const world = { builds: { master: [{ ...RED_MASTER, ours: [], failing: 0, tests: [], missing: ["a.B#delete"] },
+    { state: "pending" }] }, causes: [{ by: "other", why: "A translation broke Checkstyle." }] };
+  const { seen, go } = accepted(world);
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.questions.slice(1), []);
+  assert.deepEqual(seen.looked.map(([, after]) => after), [undefined, 8, 8]);
+  assert.deepEqual(seen.causes, [[8, "m1"]]);
+  const { after: { branches: [branch], lessons } } = saved();
+  assert.deepEqual([branch.other.why, lessons], ["A translation broke Checkstyle.", []]);
+  rmSync(join(root, "runs"), { recursive: true });
+  const since = accepted({ builds: { master: [RED_MASTER] },
+    causes: [{ by: "fix", corrected: true, why: "Ann did." }] });
+  assert.equal(await since.go(), 0);
+  assert.deepEqual([since.seen.questions.slice(1), saved().after.followUps ?? []], [[], []]);
+  rmSync(join(root, "runs"), { recursive: true });
+  // The tests of the fix passed there: no other build is waited for.
+  const passed = accepted({ builds: { master: [{ ...RED_MASTER, ours: [], missing: [] }] },
+    causes: [{ by: "other", why: "It flickers." }] });
+  assert.equal(await passed.go(), 0);
+  assert.deepEqual([passed.seen.looked.length, saved().after.branches[0].verdict.state], [1, "others"]);
+});
+
+test("a build that the fix made red is corrected at once, and the operator decides when it is red again", async () => {
+  const corrected = { ...MASTER, commit: "m2" };
+  const cause = { by: "fix", why: "The fix changed what B reads." };
+  const { seen, go } = accepted({ says: ["q"], asks: ["p"], causes: [cause, cause],
+    builds: { master: [RED_MASTER, { ...RED_MASTER, build: 9 }] }, follows: [{ outcome: "done" }],
+    landings: [MASTER, MASTER, MASTER, corrected].map((one) => ({ files: [], branches: [one] })),
+    pulls: [MERGED(1), MERGED(2)] });
+  assert.equal(await go(), 3);
+  assert.match(seen.follows[0].prompt, /"cause": "The fix changed what B reads\."/);
+  assert.equal(seen.follows.length, 1);
+  assert.ok(seen.told.some((text) => /red because of the fix/.test(text)));
+  assert.deepEqual(seen.questions.slice(1), [`${KEY}: send the correction of master?`,
+    `${KEY}: master is red after the merge, because of the fix. What now?`]);
+  assert.deepEqual(seen.causes, [[8, "m1"], [9, "m1", "m2"]]);
+});
+
 test("a red build after the merge is shown, and a later one can be waited for", async () => {
   const { seen, go } = accepted({ says: ["w"], builds: { master: [RED_MASTER] } });
   assert.equal(await go(), 0);
-  assert.deepEqual(seen.questions.slice(1), [`${KEY}: master is red after the merge. What now?`]);
+  assert.deepEqual(seen.questions.slice(1),
+    [`${KEY}: master is red after the merge, and it is not clear why. What now?`]);
   assert.deepEqual(seen.looked.map(([, after]) => after), [undefined, 8]);
   assert.deepEqual(saved().after.lessons.map(({ source }) => source), ["CI was red after the merge"]);
   rmSync(join(root, "runs"), { recursive: true });

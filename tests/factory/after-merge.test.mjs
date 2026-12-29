@@ -53,7 +53,7 @@ const RAN = new Set(["a.BTest#delete", "z.AllIT$NestedXIT#one"]);
 const failure = (id) => [id, { id, failed: new Set(["default"]), detail: "expected" }];
 
 /** Checks master, whose builds are `[number, result, timestamp]`, newest first; a build's commit is `c<number>`. */
-const check = (builds, { failed = [], ran = RAN, before = [], without = [], ...more } = {}) => checkBranch(
+const check = (builds, { failed = [], ran = RAN, before = [], without = [], breaks = [], ...more } = {}) => checkBranch(
   { repository: "xwiki-contrib/y", branch: "master", commit: "m1", since: 100, expected: EXPECTED, ...more }, {
     runner: async (program, [, path]) => {
       const status = without.some((number) => path.includes(`...c${number}?`)) ? "behind" : "ahead";
@@ -69,6 +69,7 @@ const check = (builds, { failed = [], ran = RAN, before = [], without = [], ...m
       outcomes: async () => ({ ran, failed: new Set(before) }),
       testResults: async () => new Map(failed.map(failure)),
       diagnose: async () => ({ kind: "build", stage: "Main", evidence: ["No space left"] }),
+      readBreaks: async () => breaks,
     },
   });
 
@@ -110,6 +111,15 @@ test("a red build says whether the fix's tests fail, and what failed before", as
   assert.match(describeBranch({ name: "m", verdict: other }), /The tests of the fix do not fail: q\.Other#x/);
   const broken = await check(builds);
   assert.match(describeBranch({ name: "m", verdict: broken }), /without a failing test\. build Main No space left/);
+  const { summary } = await check(builds, { breaks: ["[ERROR] a.properties:25: Not ISO-8859-1"] });
+  assert.equal(summary, "build\nMain\n[ERROR] a.properties:25: Not ISO-8859-1");
+  const why = "A translation broke it.";
+  const said = (verdict, more) => describeBranch({ name: "m", verdict: { build: 8, ...verdict }, ...more });
+  assert.match(said({ state: "red", cause: { by: "fix", why } }), /red, because of the fix\. A translation/);
+  assert.match(said({ state: "red", cause: { by: "unsure", why } }), /not clear whether the fix is the cause\. A tr/);
+  assert.match(said({ state: "others", cause: { by: "other", why } }), /pass in build 8\. It is red, but not because/);
+  assert.match(said({ state: "pending" }, { other: { build: 7, why, ours: true } }), /and it is corrected since\./);
+  assert.match(said({ state: "pending" }, { other: { build: 7, why } }), /build 7 is red, but not because of the fix/);
 });
 
 test("a parameterized test of the fix is found in a build, whatever the types of its parameters", async () => {

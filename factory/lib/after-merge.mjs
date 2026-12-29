@@ -1,9 +1,8 @@
 // After the merge: where the fix landed, how it does on CI there, what is left to fill in the issue, and what had to be
 // corrected on the way.
 import { diagnose } from "../../xwiki/skills/xwiki-ci-check/tools/lib/logs.mjs";
-import {
-  MAIN_FOLDER, buildRevision, buildSummaries, jobUrl, outcomes, testResults,
-} from "../../xwiki/scripts/jenkins.mjs";
+import { buildRevision, buildSummaries, jobUrl, outcomes, testResults } from "../../xwiki/scripts/jenkins.mjs";
+import { JENKINS_FOLDERS, readBreaks } from "./ci-facts.mjs";
 import { browserClassOf, inBrowser, withBrowserTests } from "./modules.mjs";
 import { inScript } from "./script-tests.mjs";
 import { latestBranches } from "./publish.mjs";
@@ -12,8 +11,6 @@ import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { asData, stageRules } from "./writing.mjs";
 
-/** The folder of ci.xwiki.org for the repositories of each GitHub organization. */
-export const JENKINS_FOLDERS = { xwiki: MAIN_FOLDER, "xwiki-contrib": "XWiki Contrib" };
 const MAX_TESTS = 20;
 /** Builds without a verdict on the code: a later one has it. */
 const NO_VERDICT = ["ABORTED", "NOT_BUILT"];
@@ -79,7 +76,7 @@ export const expectedTests = ({ reproduce, fix }) => [
 const isTest = (id, expected) => expected.includes("#") ? id.replace(/\{[^}]*\}$/, "") === expected
   : browserClassOf(id.split("#")[0]) === browserClassOf(expected);
 
-const jenkins = { buildSummaries, buildRevision, outcomes, testResults, diagnose };
+const jenkins = { buildSummaries, buildRevision, outcomes, testResults, diagnose, readBreaks };
 
 /** Whether `commit` is in the history of `other`. */
 async function contains(repository, commit, other, runner) {
@@ -91,7 +88,7 @@ async function contains(repository, commit, other, runner) {
 /**
  * How the first complete build of a branch that has the fix ended, leaving out those up to the number `after`.
  * `state` is "pending" without one, "green" or "red". `missing` are the expected tests that it did not run, and
- * `ours` those that failed.
+ * `ours` those that failed. Without a failing test, `summary` is what the build says of what broke it.
  */
 export async function checkBranch({ repository, branch, commit, since, expected, after = 0 },
   { reader = jenkins, runner = run } = {}) {
@@ -111,32 +108,44 @@ export async function checkBranch({ repository, branch, commit, since, expected,
   if (!found) return { state: "pending" };
   const url = `${job}/${found.number}`;
   const verdict = { build: found.number, url: `${url}/` };
-  if (found.result === "SUCCESS") {
-    const { ran } = await reader.outcomes(url);
-    const ids = [...ran];
-    return { ...verdict, state: "green", missing: expected.filter((test) => !ids.some((id) => isTest(id, test))) };
-  }
+  const ids = [...(await reader.outcomes(url)).ran];
+  const missing = expected.filter((test) => !ids.some((id) => isTest(id, test)));
+  if (found.result === "SUCCESS") return { ...verdict, state: "green", missing };
   const failed = [...(await reader.testResults(url)).values()].filter((test) => test.failed.size > 0);
   const before = await Promise.all(ended.filter(({ timestamp, totalCount }) => timestamp < since && totalCount !== null)
     .slice(0, 3).map(({ number }) => reader.outcomes(`${job}/${number}`)));
-  const cause = failed.length === 0 ? await reader.diagnose(url) : undefined;
-  return { ...verdict, state: "red",
+  const [cause, breaks] = failed.length > 0 ? []
+    : await Promise.all([reader.diagnose(url), reader.readBreaks(url)]);
+  return { ...verdict, state: "red", missing,
     ours: expected.filter((test) => failed.some(({ id }) => isTest(id, test))),
     failing: failed.length,
     tests: failed.slice(0, MAX_TESTS).map(({ id, detail }) => ({ test: id, message: plain(detail, 300),
       before: before.some((outcome) => outcome.failed.has(id)) })),
-    summary: cause ? plain([cause.kind, cause.stage, ...cause.evidence].filter(Boolean).join("\n"), 1500) : "" };
+    summary: cause ? plain([cause.kind, cause.stage, ...breaks.length > 0 ? breaks : cause.evidence]
+      .filter(Boolean).join("\n"), 5000) : "" };
 }
 
 /** What a branch's verdict means, in a sentence. */
-export function describeBranch({ name, verdict }) {
-  const { state, build, missing = [], ours = [], tests = [], failing, summary } = verdict ?? { state: "pending" };
+export function describeBranch({ name, verdict, other }) {
+  const { state, build, missing = [], ours = [], tests = [], failing, summary, cause } =
+    verdict ?? { state: "pending" };
   if (state === "reverted") return `${name}: the fix was taken out again.`;
   if (state === "none") return `${name}: no build had the fix within 48 hours of the merge.`;
-  if (state === "pending") return `${name}: waiting for a complete build that has the fix.`;
+  if (state === "pending") {
+    if (!other) return `${name}: waiting for a complete build that has the fix.`;
+    const whose = other.ours ? "because of the fix, and it is corrected since" : "but not because of the fix";
+    return `${name}: build ${other.build} is red, ${whose}. ${other.why} The factory waits for the next build.`;
+  }
+  if (state === "others") {
+    return `${name}: the tests of the fix pass in build ${build}. It is red, but not because of the fix. ${cause.why}`;
+  }
   if (state === "green") {
     return missing.length === 0 ? `${name}: build ${build} passes, and the tests of the fix ran.`
       : `${name}: build ${build} passes, but it did not run ${missing.join(", ")}.`;
+  }
+  if (cause) {
+    return `${name}: build ${build} is red, ${cause.by === "fix" ? "because of the fix"
+      : "and it is not clear whether the fix is the cause"}. ${cause.why}`;
   }
   if (ours.length > 0) return `${name}: build ${build} is red, and a test of the fix fails: ${ours.join(", ")}.`;
   if (failing === 0) return `${name}: build ${build} is red, without a failing test. ${oneLine(summary)}`.trim();
