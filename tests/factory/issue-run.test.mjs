@@ -3264,6 +3264,38 @@ test("a pull request that GitHub does not let read is told once, and read less o
   assert.deepEqual(seen.waits.map((ms) => ms / 60_000), [10, 10, 1, 1, 5, 1]);
 });
 
+const SILENCED = [...NEW_TEST, change("a/src/main/java/A.java", "M", { added: ['  @SuppressWarnings("java:S2259")'] })];
+
+test("a finding of the analyser that is wrong is silenced in the code, and the operator sees it", async () => {
+  const run = (silences) => accepted({ pulls: [{ checks: [{ ...JENKINS, name: "SonarCloud" }] }],
+    judged: [[decide("fix", { silences })]], reviews: ["a", "a"], publishes: ["p", "p"], patches: ["the fix", "better"],
+    fixes: [FIX, SILENCED, SILENCED], ...ONCE, answers: [] });
+  const { seen, outside, go } = run(["java:S2259"]);
+  const { readChanges } = outside;
+  outside.readChanges = async (...given) => `${given[2]}` === "better" ? SILENCED : readChanges(...given);
+  await go();
+  assert.equal(seen.pushed.length, 1);
+  assert.match(seen.prompts.at(-1), /"silences": \[\s*"java:S2259"/);
+  assert.ok(saved().look.some((why) => /silences the rule `java:S2259`/.test(why)));
+  rmSync(join(root, "runs"), { recursive: true });
+  const refused = run([]);
+  await refused.go();
+  assert.deepEqual(refused.seen.pushed ?? [], []);
+  assert.match(refused.seen.prompts.at(-1), /silences a check/);
+});
+
+test("the operator asks for a correction of a fix that is on its pull request", async () => {
+  const { seen, go } = accepted({ pulls: [{}, {}, { state: "merged" }], pauses: ["c", "c"], reviews: ["a", "a"],
+    publishes: ["p", "p"], patches: ["the fix", "better"], fixes: [FIX, SILENCED],
+    answers: [undefined, "Silence java:S2259 there."] });
+  assert.equal(await go(), 0);
+  // Without a word, nothing changes.
+  assert.equal(seen.pushed.length, 1);
+  assert.match(seen.prompts.at(-1), /Silence java:S2259 there\./);
+  assert.equal(seen.reviews.length, 2);
+  assert.match(seen.commits[1].message, /\* Corrects the parent/);
+});
+
 test("a red build caused by the fix goes back by itself, and its correction waits for the operator", async () => {
   const { seen, go } = accepted({ pulls: [{ checks: [JENKINS] }], judged: [[decide("fix")]], reviews: ["a", "a"],
     publishes: ["p", "p"], explained: { summary: "Checkstyle: line 3" }, patches: ["the fix", "better"],

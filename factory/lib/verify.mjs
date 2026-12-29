@@ -39,11 +39,20 @@ const WEAKER = [
   [() => true, /NOSONAR|CHECKSTYLE:OFF|@SuppressWarnings/, "silences a check"],
 ];
 
-/** Why a changed file makes a check weaker; undefined when it does not. */
-export function weakened({ path, status, added, removed }) {
+const RULE = /\b[a-z]+:S\d+\b/g;
+/** The rules of an analyser of the code that a text names, such as `java:S2259`. */
+export const rulesIn = (text) => [...new Set(text.match(RULE) ?? [])];
+/** The rules that a line silences, when it does nothing else; undefined for any other line. */
+export const silencedBy = (line) =>
+  /^\s*@SuppressWarnings\(\{?\s*"[a-z]+:S\d+"(\s*,\s*"[a-z]+:S\d+")*\s*\}?\)\s*$/.test(line) ? rulesIn(line)
+    : undefined;
+
+/** Why a changed file makes a check weaker; undefined when it does not. It may silence the rules in `silenced`. */
+export function weakened({ path, status, added, removed }, silenced = []) {
   if (isTest(path) && status === "D") return `A test was deleted: ${path}.`;
   for (const [concerns, pattern, what] of WEAKER) {
-    const line = concerns(path) && added.find((text) => pattern.test(text));
+    const line = concerns(path) && added.find((text) => pattern.test(text)
+      && !silencedBy(text)?.every((rule) => silenced.includes(rule)));
     if (line) return `${path} ${what}: ${line.trim()}`;
   }
   // One that is only in a comment does not run.
@@ -75,18 +84,19 @@ export function runsByItself(changes) {
   return path && `${path} cannot change in a fix.`;
 }
 
-/** What no change may do, whoever asked for it: touch what runs by itself, or weaken a check. */
-export const forbidden = (changes) => runsByItself(changes) ?? changes.map(weakened).find(Boolean);
+/** What no change may do, whoever asked for it: touch what runs by itself, or weaken a check but for `silenced`. */
+export const forbidden = (changes, silenced) => runsByItself(changes)
+  ?? changes.map((change) => weakened(change, silenced)).find(Boolean);
 
 /**
  * Why the files of a fix cannot be accepted; undefined when they can. `changes` comes from readChanges(), and
  * `proof` holds those of the Reproduce stage: its tests, and the page objects that they use, must come back whole,
  * since they prove the fix. Beside them, tests can be added, and older ones corrected. After a review (`reviewed`),
  * all can change. In both cases, the caller proves the bug again. A high-risk change (`high`) needs a functional test
- * even when it does not show in the UI.
+ * even when it does not show in the UI. `silenced` has the rules of an analyser that it may silence.
  */
 export function problemWithFix({ changes, proof, answer, reviewed = false, high = false, testsOnly = false,
-  feature = false }) {
+  feature = false, silenced }) {
   const now = new Map(changes.map((change) => [change.path, change]));
   const left = changes.find(({ added }) => added.some((line) => /\bREVIEW:/.test(line)));
   if (left) return `A REVIEW: comment is still in ${left.path}. Act on it, then remove it.`;
@@ -109,7 +119,7 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
     return "Nothing tests what is new: add tests that check what is `expected`.";
   }
   // The Reproduce stage already refused such a change in its own files.
-  const refused = forbidden(mine);
+  const refused = forbidden(mine, silenced);
   if (refused) return refused;
   for (const { path, status, grows } of mine) {
     if (isTest(path) && status === "M" && !grows && !answer.changedTests.some((test) => test.path === path)) {

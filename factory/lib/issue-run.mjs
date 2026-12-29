@@ -59,7 +59,7 @@ import {
 } from "./pull-request.mjs";
 import {
   RESPOND_ANSWER, askItems, askStrangers, askToRead, findNews, keepAnswers, needsNothing, overall, problemWithAnswer,
-  respondPrompt, toItems,
+  respondPrompt, silenceable, toItems,
 } from "./respond.mjs";
 import {
   askedBefore, hash, openCopy, openEditor, proofChanged, readEdits, reviewFix, sendBack, showDiff,
@@ -776,7 +776,7 @@ function fixChecks({ term, record, config, folder, url, name, reproduce, first, 
       : problemWithFiles({ tests: chosen }, changes.filter(({ path }) => isTest(path) || isFunctional(path))));
     if (notChosen) return { problem: notChosen };
     const problem = problemWithFix({ changes, proof: chosen ? [] : proven, answer, reviewed: Boolean(sent) || first,
-      high: hasPlan(data), testsOnly: onlyTests(data), feature: isFeature(data) })
+      high: hasPlan(data), testsOnly: onlyTests(data), feature: isFeature(data), silenced: silenceable(data) })
       ?? problemWithNewBrowserTests(changes, proofTests)
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
@@ -2146,6 +2146,7 @@ async function respond({ term, record, config }, outside) {
     await record.save();
     return "done";
   }
+  state.silences = [...state.silences ?? [], ...toFix.flatMap(({ silences = [] }) => silences)];
   for (const kind of new Set(toFix.map((item) => item.kind))) state.rounds[kind] = (state.rounds[kind] ?? 0) + 1;
   state.correcting = true;
   if (more) review.asked = [...review.asked ?? [], { comments: "", edits: "", more: `On the pull request: ${more}` }];
@@ -2520,7 +2521,19 @@ async function watch({ term, record, config }, outside) {
         ...asked ? { w: `do not wait for ${asked.login}: ${usual ? "merge it once its checks pass" : "I merge it"}` }
           : {},
         p: `ask someone ${asked ? "else " : ""}for a review, then merge it`,
-        q: "stop watching" });
+        c: "ask Claude for a correction", q: "stop watching" });
+    if (choice === "c") {
+      const more = await term.line("\nWhat should be corrected? You review it before it goes out. ", { cancel: true });
+      if (!more) continue;
+      data.review.asked = [...data.review.asked ?? [], { comments: "", edits: "", more }];
+      Object.assign(state, { correcting: true, replies: [] });
+      // It may say the contrary of what was decided before.
+      delete state.last;
+      await sendBack(record, await readFile(record.path("fix.patch")), { more }, { asNew: true });
+      data.review.operatorPatch = data.review.sentPatch;
+      await record.save();
+      return undefined;
+    }
     if (choice === "p" || choice === "w") {
       const login = choice === "p" && await chooseReviewer({ term, key: data.key, repository, open: true,
         changes: await outside.readChanges(record.path("checkout"), "HEAD", await readFile(record.path("fix.patch"))) },

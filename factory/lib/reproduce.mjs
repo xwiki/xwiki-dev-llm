@@ -53,7 +53,7 @@ export function problemWithFiles(answer, files) {
   }
   const deleted = files.filter(({ status }) => status === "D");
   if (deleted.length > 0) return `Delete no file: ${deleted.map(({ path }) => path).join(", ")}.`;
-  return files.map(weakened).find(Boolean);
+  return files.map((file) => weakened(file)).find(Boolean);
 }
 
 /** A failure message, with only what differs when it compares two long texts, such as two renderings of a page. */

@@ -9,6 +9,7 @@ import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
 import { notAsked } from "./try.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
+import { silencedBy } from "./verify.mjs";
 
 /** Whether the work can start without asking, from what the Triage says. */
 export const startsAlone = ({ oneDecision }, { work, tier, agreement, waitFor }) =>
@@ -76,6 +77,9 @@ export function whyLook({ oneDecision }, data, changes) {
     ...changes.filter(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows)
       .map((one) => [true, `It changes an existing test, \`${one.path.split("/").at(-1)}\`${
         keepsChecks(one) ? ", and keeps all its checks" : ""}.`]),
+    ...changes.flatMap(({ path, added }) => added.flatMap((line) => silencedBy(line) ?? [])
+      .map((rule) => [true, `It silences the rule \`${rule}\` of the code analysis in \`${
+        path.split("/").at(-1)}\`. The reason is in the comment above it.`])),
     [buildFiles(own).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
     [usesOf(data).some(({ tone }) => tone === "wrong"), "It breaks another feature."],
