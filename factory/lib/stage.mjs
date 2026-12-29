@@ -174,7 +174,9 @@ export async function stageSession(
     for (const text of session.workedAround ?? []) {
       data.workedAround = [...data.workedAround ?? [], { stage: id, text: oneLine(text, 500) }];
     }
-    if (session.status !== "done") failed(`The session ended early (${session.status}).`);
+    // One that ended well and says nothing is not one that Claude refused.
+    const how = session.status === "failed" && session.isError === false ? "no answer" : session.status;
+    if (session.status !== "done") failed(`The session ended early (${how}).`);
     await record.save();
     if (quiet && session.id && !isLast && /cap$/.test(session.status)) {
       isLast = true;
@@ -191,8 +193,6 @@ export async function stageSession(
     }
     if (session.status !== "done") {
       const closed = refusals.filter(({ kind }) => kind === "ask");
-      // One that ended well and says nothing is not one that Claude refused.
-      const how = session.status === "failed" && session.isError === false ? "no answer" : session.status;
       return { stopped: [`The session ended early (${how}).`, session.detail,
         closed.length > 0 && `These sites were refused to it: ${listed(closed)}.`].filter(Boolean).join(" ") };
     }
