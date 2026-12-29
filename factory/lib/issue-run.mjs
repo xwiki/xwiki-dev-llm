@@ -1464,7 +1464,9 @@ async function waitForTests({ term, key, branch }, outside) {
   if (verdict.state === "green" && verdict.missing.length > 0) {
     branch.unrun = { verdict, since: branch.unrun?.since ?? outside.now() };
     Object.assign(branch, { skipped: verdict.build, verdict: { state: "pending" } });
-  } else if (verdict.state !== "pending") delete branch.unrun;
+  } else if (verdict.state === "green") delete branch.unrun;
+  // The cause of a red one is not known yet.
+  if (verdict.state === "red") return;
   if (!branch.unrun || outside.now() - branch.unrun.since <= BUILD_WAIT_MS) return;
   branch.verdict = branch.unrun.verdict;
   delete branch.unrun;
@@ -2963,6 +2965,8 @@ async function closeOut({ term, record, config }, outside) {
         }
         const { cause } = branch;
         branch.verdict.cause = cause;
+        // The two days go on after a build that others broke.
+        if (cause.by !== "other") delete branch.unrun;
         await record.save();
         if (cause.by === "other" || (cause.by === "fix" && cause.corrected)) {
           const ours = cause.by === "fix";

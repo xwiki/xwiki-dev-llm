@@ -4085,6 +4085,14 @@ test("a green build that did not run the tests of the fix waits for one that doe
   const [{ verdict }] = saved().after.branches;
   assert.deepEqual([verdict.state, verdict.missing], ["green", ["a.B#delete"]]);
   assert.equal(never.seen.told.filter((text) => /no build of master ran the tests of the fix/.test(text)).length, 1);
+  // One that others broke does not start the two days again.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const broken = accepted({ builds: { master: [unrun, { ...RED_MASTER, ours: [], missing: ["a.B#delete"] },
+    { ...unrun, build: 12 }, { state: "pending" }, { ...unrun, build: 14 }] },
+  causes: [{ by: "other", why: "XWIKI-2 broke it." }] });
+  passing(broken.outside, "checkBranch", 20 * 3_600_000);
+  assert.equal(await broken.go(), 0);
+  assert.deepEqual([broken.seen.looked.length, saved().after.branches[0].verdict.build], [4, 12]);
   // A later build that is red has its say all the same.
   rmSync(join(root, "runs"), { recursive: true, force: true });
   const red = accepted({ builds: { master: [unrun, RED_MASTER] }, says: ["q"] });
