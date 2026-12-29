@@ -377,24 +377,28 @@ await loadTrackers();
   /** The places to look at, in the order to read them. Each leads to its line. */
   const guide = () => places().length > 0 && el("ol", places().map(({ number, path, why }) => {
     const item = el("li", [placeButton(why, number), el("small", path.split("/").at(-1))]);
-    item.value = number;
+    item.dataset.place = number;
     return item;
   }), "guide");
-  /** Leaves in the `list` only the places that are in the code: it may have changed since the reviewer read it. */
+  /**
+   * Leaves in the `list` only the places that are in the code, which may have changed since the reviewer read it, and
+   * counts them from 1.
+   */
   const keepFound = (list, code) => {
     if (!list) return;
-    const noteOf = ({ value }) => code.querySelector(`#${placeId(value)}`);
+    const noteOf = ({ dataset }) => code.querySelector(`#${placeId(dataset.place)}`);
     for (const item of [...list.children]) if (!noteOf(item)) item.remove();
-    for (const item of list.children) {
+    for (const [i, item] of [...list.children].entries()) {
+      noteOf(item).querySelector("b").textContent = i + 1;
       const next = item.nextElementSibling;
-      if (next) noteOf(item).append(placeButton("Next", next.value));
+      if (next) noteOf(item).append(placeButton("Next", next.dataset.place));
     }
   };
 
   function diff(name, list) {
     const box = el("div");
     const show = (patch) => {
-      box.replaceChildren(...filesOf(patch, isTest).map(changedFile));
+      box.replaceChildren(...filesOf(patch, isTest, places().map(({ path }) => path)).map(changedFile));
       if (!patch && name === "since.patch") {
         box.textContent = "It could not be compared with the pull request: read the whole change in your review.";
       }

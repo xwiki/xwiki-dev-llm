@@ -454,9 +454,9 @@ describe("the pages in a browser", { skip }, () => {
     await review;
 
     term.step("Fix: working");
-    // Alone in its part, the import would be folded. The last place is in no code any more.
+    // Alone in its part, the import would be folded. The second place is in no code any more.
     setPatch(patchOf(["+import a.internal.B;"], ["+two();"]));
-    record.data.reviewer = places("import a.internal.B;", "two();", "gone();");
+    record.data.reviewer = places("import a.internal.B;", "gone();", "two();");
     await record.save();
     term.ask("BLOG-1: review the fix", CHOICES, REVIEW);
     await until(() => document.querySelector("pre")?.textContent.includes("two();"));

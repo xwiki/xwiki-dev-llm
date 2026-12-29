@@ -360,7 +360,9 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
         ...asks.o ? { o: "have Claude prepare the issues" } : {},
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
-      { view: "decision", why: first ? undefined : advice?.text, main: first
+      { view: "decision", why: first ? undefined : advice?.decision === "ask"
+        ? `${advice.text} If the fix is right as it is, choose one of the answers. If not, say what you want.`
+        : advice?.text, main: first
         ?? { correct: "c", ask: "" }[advice?.decision] ?? (canMerge ? "m" : "a"), texts,
         proposal: { w: "Do all that Claude prepared?", p: "Post this message?", y: "Have Claude change the fix?",
           k: `Solve ${others} with this fix too?` }[first]

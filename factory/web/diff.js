@@ -210,8 +210,11 @@ export function outlineOf(lines, path) {
   return inOrder([...tests, ...around.filter(hasWords)]);
 }
 
-/** The files of a patch, those with the most code first and tests last. `module` is the folder that has `src`. */
-export function filesOf(patch, isTest) {
+/**
+ * The files of a patch: the paths of `first` in their order, then those with the most code, and tests last. `module` is
+ * the folder that has `src`.
+ */
+export function filesOf(patch, isTest, first = []) {
   const files = patch.split(/(?<=^|\n)(?=diff --git )/).filter(Boolean).map((text) => {
     const all = text.replace(/\n$/, "").split("\n");
     const start = all.findIndex((line) => line.startsWith("@@"));
@@ -225,5 +228,6 @@ export function filesOf(patch, isTest) {
       toRead: count("+") + count("-") - foldsOf(lines, path).reduce((sum, { from, to }) => sum + to - from, 0) };
   });
   const rank = ({ test, name }) => Number(test) * 2 + Number(name === "pom.xml");
-  return files.sort((one, other) => rank(one) - rank(other) || other.toRead - one.toRead);
+  const place = ({ path }) => first.includes(path) ? first.indexOf(path) : first.length;
+  return files.sort((one, other) => rank(one) - rank(other) || place(one) - place(other) || other.toRead - one.toRead);
 }
