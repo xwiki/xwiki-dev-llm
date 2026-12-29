@@ -118,6 +118,10 @@ export async function nextEasy(root) {
   const isTaken = async (key) => {
     const data = await readFile(join(root, "runs", key, "run.json"), "utf8").then(JSON.parse).catch(() => undefined);
     if (!data?.stages) return true;
+    // The next one would be refused too, as when the usage limit is reached.
+    if (Object.values(data.stages).some(({ stopped }) => /^The session ended early \(failed\)/.test(stopped))) {
+      return true;
+    }
     const isStuck = ({ stopped, result }) => stopped
       || !["done", "nothing"].includes(result?.answer?.outcome ?? "done");
     if (Object.values(data.stages).some(isStuck)) return false;

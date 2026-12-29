@@ -11,7 +11,7 @@ import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { DISK_GB } from "./setup.mjs";
-import { runsByItself, toLookAt, weakened } from "./verify.mjs";
+import { addedTests, newBrowserTests, problemWithUnnamed, runsByItself, toLookAt, weakened } from "./verify.mjs";
 
 export const CODE = object({ commit: upTo(4_000),
   functionalTests: list(object({ module: upTo(300), select: upTo(300) }), 20),
@@ -58,8 +58,23 @@ export async function ownChange({ checkout, onto, head, patch }, runner = run) {
     gone: (await files(from)).filter((path) => !kept.includes(path)) };
 }
 
-/** Puts the change that is still to be sent in the sandbox `name`. */
-export const sendKept = async (name, path, outside) => outside.sendPatch(name, await readFile(path(WHOLE)));
+/** What a session left in the files before it passed the checks. */
+const DRAFT = "draft.patch";
+
+/** Puts the change that is still to be sent, or the `draft` of one, in the sandbox `name`. */
+export const sendKept = async (name, { path, draft }, outside) =>
+  outside.sendPatch(name, await readFile(path(draft ? DRAFT : WHOLE)));
+
+/**
+ * Keeps the files of the sandbox `name` as a draft. Resolves to whether there is anything in it that the change `kept`
+ * does not have.
+ */
+export async function keepDraft(name, { path, checkout, onto, kept }, outside) {
+  const { patch, changes } = await outside.takePatch(name, onto, checkout);
+  if (kept && String(patch) === await readFile(path(WHOLE), "utf8")) return false;
+  await writeFile(path(DRAFT), patch);
+  return changes.length > 0;
+}
 
 /**
  * Takes the change that Claude made in the sandbox `name` to the pull request `pull`, and checks it as a fix is: the
@@ -80,7 +95,7 @@ export async function checkCode({ root, config, path, key, name, url, checkout, 
   }
   const ours = await outside.readChanges(checkout, from, own);
   const { functionalTests, guards } = code;
-  const problem = runsByItself(ours)
+  const problem = runsByItself(ours) ?? problemWithUnnamed(ours, functionalTests)
     ?? await outside.problemWithNames({ checkout, base: onto, functionalTests, changes });
   if (problem) return { problem };
   const found = { ...code, on: pull.id, onto, head: pull.head };
@@ -104,17 +119,21 @@ export async function checkCode({ root, config, path, key, name, url, checkout, 
     if (without.problem) return without;
     say("Building it, with its tests…");
     const result = await verifyChange({ ...context, logName: `follow-check-${round}.log`, proofTests: [],
-      functionalTests, modules: modulesOf(changes, poms(checkout, changes), isLarge(config, repository)) }, outside);
+      mayBeSilent: addedTests(ours, []).length === 0, functionalTests,
+      modules: modulesOf(changes, poms(checkout, changes), isLarge(config, repository)) }, outside);
     return { ...result, checks: [without.check, ...result.checks ?? []].filter(Boolean) };
   });
   if (checked.stop) throw new Error(checked.stop);
   if (checked.problem) return { problem: checked.problem };
   await writeFile(path(WHOLE), patch);
   await writeFile(path(OWN), own);
+  const inBrowser = newBrowserTests(ours);
   const weaker = ours.map((change) => weakened(change)).find(Boolean);
   return { code: { ...found, checks: [
     gone.length > 0 && `To look at: the pull request no longer changes ${gone.join(", ")}.`,
     weaker && `To look at, as it makes a check weaker: ${weaker}`,
+    inBrowser.length > 0 && "To look at, as they were not run without the change: the new tests of "
+      + `${inBrowser.join(", ")}.`,
     ...toLookAt(ours, ["legacy", "migration"]),
     ...guards.map(({ test, why }) => `${test} passes without the change: ${why}`),
     ...checked.checks].filter(Boolean) } };

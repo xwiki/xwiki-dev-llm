@@ -15,7 +15,7 @@ const NOW = Date.parse("2026-12-28T10:00:00Z");
 const CREDIT = "PS: This post was co-written with Claude Code.";
 const PULL = "gh:x/y#3";
 const TOPIC = "forum:12";
-const config = { work: { model: "m", budgetUsd: 5, minutes: 1 } };
+const config = { images: [], work: { model: "m", budgetUsd: 5, minutes: 1 } };
 const step = (id) => ({ id, kind: "pr", label: id, url: `https://x/${id}`, what: "answer", notes: [] });
 const ENTRY = { title: "A change", steps: [step(PULL), step(TOPIC)] };
 const pull = (more = {}) => ({ id: PULL, kind: "pull request", url: "https://x/3", head: "abc",
@@ -61,6 +61,7 @@ function world(answers, { entries = [pull(), topic()] } = {}) {
     runSession: async (_, asked) => {
       seen.asked.push(asked);
       const given = answers.shift();
+      if (given === "cap") return { id: "s", status: "cost cap", log: "", costUsd: seen.asked.length };
       if (given instanceof Error) return { status: "failed", detail: given.message, log: "", costUsd: 1 };
       return { id: "s", status: "done", costUsd: seen.asked.length, log: "log", answer: given };
     },
@@ -298,6 +299,50 @@ test("a change that a check refuses goes back to Claude, and one whose message a
     await send(outside);
     assert.deepEqual(outside.seen.pushed, [["fix", "c1", "abc", undefined]]);
   });
+
+test("a session that its cap stops goes on with its files", async () => {
+  const outside = withCode(world(["cap", answer(), answer([], { code: CODE })], { entries: [toPush(), topic()] }),
+    ["theirs half", "theirs all"]);
+  await say("Finish it");
+  assert.match((await goOn(outside)).stopped, /cost cap/);
+  await goOn(outside);
+  // An answer without the change keeps it too.
+  await say("Go on");
+  await goOn(outside);
+  const { seen } = outside;
+  assert.deepEqual(seen.asked.map(({ resume }) => resume), [undefined, "s", "s"]);
+  assert.deepEqual([seen.kept, seen.onto], [["theirs half", "theirs half"], ["stable", "b0", "b0"]]);
+  assert.match(seen.asked[1].prompt, /in the files as you left it: it was stopped/);
+  const [{ code, draft }] = await readWorks(root);
+  assert.deepEqual([code.commit, draft], ["X-1: T", undefined]);
+});
+
+test("a checked change that a stopped session left as it was is still a checked one", async () => {
+  const outside = withCode(world([answer([], { code: CODE }), "cap", answer()], { entries: [toPush(), topic()] }),
+    ["theirs all", "theirs all"]);
+  await say("Finish it");
+  await goOn(outside);
+  await say("Is it right?");
+  assert.match((await goOn(outside)).stopped, /cost cap/);
+  await goOn(outside);
+  assert.match(outside.seen.asked[2].prompt, /which is not sent yet, is in the files/);
+  const [{ code, draft }] = await readWorks(root);
+  assert.deepEqual([code.commit, draft], ["X-1: T", undefined]);
+});
+
+test("a browser test that Claude changes must be named, to run", async () => {
+  const outside = withCode(world([answer([], { code: CODE }), answer([], { code: { ...CODE,
+    functionalTests: [{ module: "a-test-docker", select: "BlogIT" }] } })], { entries: [toPush(), topic()] }),
+  ["theirs a", "theirs a"]);
+  Object.assign(outside, { knownImages: async () => [], browsersIn: async () => [], sendImages: async () => {},
+    giveDownloads: async () => {} });
+  outside.readChanges = async () => [{ status: "A", path: "a-test-docker/src/test/it/org/BlogIT.java", id: "2",
+    added: ["    @Test", "    void opens()"], removed: [] }];
+  await say("Finish it");
+  await goOn(outside);
+  assert.match(outside.seen.asked[1].prompt, /You changed .*BlogIT\.java: name it in functionalTests/);
+  assert.match((await readWorks(root))[0].code.checks[0], /not run without the change: .*BlogIT/);
+});
 
 test("nothing is sent over what someone else pushed, nor where the operator cannot push", async () => {
   const entries = [toPush(), topic()];

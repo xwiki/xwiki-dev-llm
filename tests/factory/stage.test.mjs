@@ -181,7 +181,8 @@ test("a session that ends early or gives no answer is kept in the record, whatev
     const record = await openRecord("BLOG-1", root);
     record.data.stages.fix = { attempts: 1, refusals: [] };
     let asked;
-    const sessions = [{ status: "done", answer: {}, workedAround: ["No `file`."] }, { status: "time cap" }];
+    const sessions = [{ status: "done", answer: {}, workedAround: ["No `file`."] },
+      { status: "failed", isError: false, detail: "no result" }];
     const { stopped } = await stageSession({
       term: { step() {} }, record, id: "fix", label: "Fix", name: "box", field: "fix",
       prompt: "Go", tools: [], schema: {},
@@ -193,10 +194,10 @@ test("a session that ends early or gives no answer is kept in the record, whatev
         return { costUsd: 1, log: "", ...sessions.shift() };
       } });
     assert.deepEqual(asked.required, ["workedAround"]);
-    assert.match(stopped, /ended early/);
+    assert.match(stopped, /ended early \(no answer\)\. no result/);
     const { data } = await openRecord("BLOG-1", root);
     assert.deepEqual(data.trouble, [{ stage: "fix", text: "The session gave no answer in fix." },
-      { stage: "fix", text: "The session ended early (time cap)." }]);
+      { stage: "fix", text: "The session ended early (no answer)." }]);
     assert.deepEqual(data.workedAround, [{ stage: "fix", text: "No `file`." }]);
   } finally {
     rmSync(root, { recursive: true, force: true });

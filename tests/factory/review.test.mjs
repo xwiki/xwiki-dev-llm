@@ -88,6 +88,8 @@ test("a test class that only gets more tests is told from one whose older tests 
   const three = method("three", "        a();");
   assert.equal(await grows(type(...one, "", ...three, "", ...two)), true);
   assert.equal(await grows(type("    private int b;", "", ...one, "", ...two, "", ...three)), true);
+  // What is above the class counts for its older tests.
+  assert.equal(await grows(`@ComponentList(A.class)\n${type(...one, "", ...two, "", ...three)}`), false);
   // Older tests that do more, that no longer run, or that are gone.
   assert.equal(await grows(type(...one, "", ...method("two", "        c();", "        d();"), "", ...three)), false);
   assert.equal(await grows(type("    @Disabled", ...one, "", ...two)), false);
