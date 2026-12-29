@@ -374,7 +374,8 @@ export async function openBoard(options = {}, outside = world) {
   const sites = createSites({ root, config, tell: options.tell ?? notify,
     changed: (key) => pages.changed(key) }, outside);
   await sites.clean();
-  const pages = await openPages({ ...options, start, care, waiting, works, specs, sites,
+  const { login } = outside;
+  const pages = await openPages({ ...options, start, care, waiting, works, specs, sites, login,
     ...intake && { propose: () => propose({ backlog: true }), ...easy && { fixEasy } },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       if (limits.correct) await closeEnded(root, outside);
@@ -390,6 +391,11 @@ export async function openBoard(options = {}, outside = world) {
     // The notes of a run that goes on would soon be old.
     past: async (key, over) => ({ earlier: await earlierRuns(root, key),
       notes: over ? await notesOf(root, key) : [] }) });
+  login?.follow((problem) => {
+    pages.changed();
+    if (problem) (options.tell ?? notify)("Claude does not answer on this machine: see the board");
+  });
+  login?.check();
   const careful = {};
   careful.all = new Promise((resolve) => {
     careful.goAll = resolve;

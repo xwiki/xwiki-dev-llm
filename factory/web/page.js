@@ -1392,7 +1392,9 @@ await loadTrackers();
       // The page of a single run stops with it.
       if (state.ended && !state.board) events.close();
     });
-    on("board", ({ runs, proposes, fixesEasy }) => {
+    on("board", ({ runs, proposes, fixesEasy, loginProblem }) => {
+      $("login").hidden = !loginProblem;
+      $("login-why").textContent = loginProblem ?? "";
       $("propose").hidden = !proposes;
       $("easy").hidden = !fixesEasy;
       show((past && "past") || (care && "care") || (waiting && "waiting") || (spec && "spec") || (work && "work")
@@ -1438,6 +1440,11 @@ await loadTrackers();
     if (problem) return;
     $("new").value = "";
     location.hash = key;
+  });
+  $("login-again").addEventListener("click", async ({ target }) => {
+    target.disabled = true;
+    await fetch("login", { method: "POST", body: "{}" }).catch(() => {});
+    target.disabled = false;
   });
   /** Has the factory look for issues, and says what it does with them. */
   async function look(button, name, body) {

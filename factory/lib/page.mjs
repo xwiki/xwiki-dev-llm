@@ -434,10 +434,11 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * corrects what one of these reviews found, or leaves it out, also as `corrected` already, and `learned()`
  * resolves to all they found. `waiting` is what waits for the operator everywhere: `read()` resolves to what was found,
  * and `update()` looks again. `sites` opens the two XWikis of a run, as createSites() makes it. `specs` makes the specs
- * of what has no issue yet: `read()` resolves to them. `log` prints in the terminal.
+ * of what has no issue yet: `read()` resolves to them. `login` tells whether Claude answers on this machine, as
+ * createLogin() does. `log` prints in the terminal.
  */
 export async function openPages({ single, start, propose, fixEasy, care, report, past, learn, correct, learned, waiting,
-  works, specs, sites, log = console.log, tell = notify, show = openBrowser } = {}) {
+  works, specs, sites, login, log = console.log, tell = notify, show = openBrowser } = {}) {
   const secret = randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
@@ -446,7 +447,7 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
   const send = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
   const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
-    proposes: Boolean(propose), fixesEasy: Boolean(fixEasy) });
+    proposes: Boolean(propose), fixesEasy: Boolean(fixEasy), loginProblem: login?.problem() });
   /** What else waits for the operator, who goes from one to the next. */
   const others = (key) => board().runs.filter((one) => one.needed && one.key !== key)
     .map(({ key: other, title, glance: of }) => ({ key: other, title,
@@ -479,6 +480,10 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
     if ((name === "propose" && propose) || (name === "easy" && fixEasy)) {
       const said = await (name === "easy" ? fixEasy(body) : propose());
       return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(said);
+    }
+    if (name === "login" && login) {
+      await login.again();
+      return response.writeHead(204, HEADERS).end();
     }
     if (name === "seen") {
       await runs.get(body.run)?.see();
