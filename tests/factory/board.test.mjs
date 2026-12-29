@@ -229,6 +229,13 @@ test("a refused issue can be started again", async () => {
   await board("BLOG-1 stopped");
 });
 
+test("a merged fix is at its last step, even when a correction was under way", () => {
+  const { column, status } = summary({ key: "BLOG-1", stages: { triage: TRIAGED }, outcome: { state: "accepted" },
+    review: { sent: {} }, publish: { url: "u", ended: "merged" }, after: {} },
+  { phase: { text: "Discussion" }, offer: undefined });
+  assert.deepEqual([column, status], ["after", "running"]);
+});
+
 const MERGED = { publish: { url: "https://github.com/x/y/pull/1", ended: "merged", commits: ["c"] }, seen: true,
   endedAt: new Date().toISOString(),
   stages: { reproduce: { result: { answer: { tests: [] } } }, fix: { result: { answer: { functionalTests: [] } } } },
