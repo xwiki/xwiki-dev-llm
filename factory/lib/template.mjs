@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { allowAccess, takeRefusals } from "./access.mjs";
 import { knownImages, missingImages, rememberImages } from "./images.mjs";
 import { checkIsolation } from "./isolation.mjs";
@@ -119,12 +120,22 @@ const CLEAN = `
   ${FORGET_BUILT}
   ${FORGET_ORIGINS}`;
 
-/** Has the sandbox `name` use the Java that its project is built with. */
-export async function chooseJava(name, runner = run) {
+/**
+ * Has the sandbox `name` use the Java that its project is built with. The answer is in a parent `pom.xml`, which Maven
+ * may have to download: it is asked `tries` times, `pause` ms apart, as a download can fail once.
+ */
+export async function chooseJava(name, runner = run, { tries = 3, pause = 10_000 } = {}) {
   const { code, stdout, stderr } = await execIn(name, 'exec bash -s -- "$1"',
     { args: [CHECKOUT], input: await read("java.sh"), timeout: 600_000 }, runner);
+  if (code === 0) return;
+  // Java says at each start which options it was given.
+  const said = stderr.replace(/^Picked up .*\n?/gm, "").trim();
+  if (tries > 1 && !said.includes("The sandbox has no Java")) {
+    await setTimeout(pause);
+    return chooseJava(name, runner, { tries: tries - 1, pause });
+  }
   // Maven says what it could not do in its output.
-  if (code !== 0) throw new Error(oneLine(stderr.trim() || stdout.toString().slice(-1000), 500));
+  throw new Error(oneLine(said || stdout.toString().slice(-1000), 500));
 }
 
 /** What a session is told of the builds, in `~/build.md`: whether the modules of the repository are built `alone`. */
