@@ -355,6 +355,8 @@ test("what was done is told from the record, the last first", () => {
   ["Another session reviewed it, with 1 remark.", "The change is written and passes its checks, after 1 correction.",
     "The bug is reproduced by a test.", "You let the factory take it.",
     "Claude read the issue and the code that it is about."]);
+  assert.deepEqual(texts({ stages: { show: { result: { answer: { outcome: "nothing" } } } },
+    outcome: { state: "accepted", by: "factory" } }), ["The factory took it by itself."]);
   const url = "https://github.com/x/y/pull/1";
   const respond = { corrected: [{ kind: "check", title: "Quality is red" },
     { kind: "comment", title: "Their words" }] };

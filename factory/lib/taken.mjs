@@ -153,20 +153,21 @@ export async function adopt(record, { fix, fixId }, outside) {
   const { data, path } = record;
   const { repository, number, url, branch, head, author } = data.taken;
   const now = await outside.readPullRequest({ repository, number });
-  if (now.state !== "open") return `The pull request is ${now.state}.`;
-  // The run can have stopped right after it sent its own.
+  // The run can have stopped right after it sent its own, which someone then merged.
+  const isIn = now.state !== "open" && now.head === data.publish?.commit && data.publish.of === fixId;
+  if (now.state !== "open" && !isIn) return "over";
   if (now.head !== head && now.head !== data.publish?.commit) {
     return "The pull request got other commits since the factory took it. Take the issue off the board, then take the "
       + "pull request again.";
   }
   const checkout = path("checkout");
   const { pull } = await outside.joinPull({ checkout, head, proof: Buffer.alloc(0) });
-  data.publish = { ...data.publish, url, branch, commits: [head] };
+  data.publish = { ...data.publish, url, branch, commits: isIn ? [head, now.head] : [head] };
   data.respond ??= { rounds: {}, handled: now.comments.filter(isAnswered(author, now.comments)).map(({ id }) => id) };
   const reviewers = reviewersOf(now, outside.now());
   if (reviewers.length > 0) data.asked ??= { ...reviewers[0], commit: head };
   data.taken.others = reviewers.map(({ login }) => login).filter((login) => login !== data.asked.login);
-  if ((await outside.comparePatches(checkout, "HEAD", pull, fix)).length === 0) {
+  if (isIn || (await outside.comparePatches(checkout, "HEAD", pull, fix)).length === 0) {
     const { fix: { result }, sum, reproduce } = data.stages;
     Object.assign(data.publish, { fix: fixId, sent: fixId,
       about: structuredClone({ fix: result, sum, reproduce: reproduce?.result }) });

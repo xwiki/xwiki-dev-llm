@@ -1,10 +1,10 @@
 // The issues that the factory proposes by itself: the new ones of JIRA, and some of the backlog when the operator asks.
 // It only gives them a Triage. Then the operator decides. Easy ones are fixed without asking, when the operator wants
 // so.
-import { readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { askAlone } from "./known-issues.mjs";
-import { undecided } from "./record.mjs";
+import { undecided, writeJson } from "./record.mjs";
 import { list, object, text } from "./schema.mjs";
 
 const JIRA = "https://jira.xwiki.org";
@@ -59,8 +59,7 @@ async function firstLook(root, now) {
     if (error.code !== "ENOENT") throw error;
   }
   const since = new Date(now).toISOString();
-  await writeFile(`${file}.new`, `${JSON.stringify({ since })}\n`);
-  await rename(`${file}.new`, file);
+  await writeJson(file, { since });
   return since;
 }
 
@@ -104,8 +103,7 @@ const easyFile = (root) => join(root, "easy.json");
  */
 export async function chooseEasy({ root, projects, count, types, limits }, { easiestIssues: read }) {
   const keys = await read({ projects, types, known: await knownIssues(root, projects), most: 2 * count, limits });
-  await writeFile(`${easyFile(root)}.new`, `${JSON.stringify({ projects, count, keys })}\n`);
-  await rename(`${easyFile(root)}.new`, easyFile(root));
+  await writeJson(easyFile(root), { projects, count, keys });
   return keys.length;
 }
 

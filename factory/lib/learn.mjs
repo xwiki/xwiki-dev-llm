@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { notesOf } from "./notes.mjs";
 import { pullRequestsOf } from "./policy.mjs";
-import { allRuns, finished, withLock } from "./record.mjs";
+import { allRuns, finished, withLock, writeJson } from "./record.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -271,7 +271,7 @@ export async function reviewRuns({ root, limits, own = false }, outside) {
     } finally {
       await rm(checkout, { recursive: true, force: true });
     }
-    await writeFile(join(folder, "review.json"), `${JSON.stringify(review, null, 2)}\n`);
+    await writeJson(join(folder, "review.json"), review);
     return review;
   });
 }
