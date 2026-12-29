@@ -2,6 +2,7 @@
 // for the forum or an issue, and other issues that the same fix solves.
 import { readFile, writeFile } from "node:fs/promises";
 import { partsOf, postText } from "./entry.mjs";
+import { holdFor } from "./forum-wait.mjs";
 import { hasOther, picturesIn, readTopic } from "./forum.mjs";
 import { earlierFiles } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
@@ -11,7 +12,8 @@ import { issueUrl, trackerOf, trackers } from "./trackers.mjs";
 
 export const POSTS = list(object({
   on: { type: "string", pattern: "^(forum:[0-9]+|(jira|op):[A-Z][A-Z0-9]*-[0-9]+)$" },
-  text: { type: "string", maxLength: 6000 } }), 3);
+  text: { type: "string", maxLength: 6000 },
+  until: { type: "string", pattern: "^(20[0-9]{2}-[01][0-9]-[0-3][0-9])?$" } }), 3);
 export const ALSO_FIXES = list({ type: "string", pattern: "^[A-Z][A-Z0-9]*-[0-9]+$" }, 5);
 
 /**
@@ -38,7 +40,10 @@ const isOpen = (issue) => issue && !issue.restricted && !issue.resolution
 
 /** What is wrong with what a discussion about the issue `key` prepares; undefined when it can go out. */
 export async function problemWithPrepared({ posts = [], alsoFixes = [] }, { key, also = [] }, outside) {
-  for (const { on, text } of posts) {
+  for (const { on, text, until } of posts) {
+    if (until && (!on.startsWith("forum:") || Number.isNaN(Date.parse(until)))) {
+      return "In `posts`, `until` is a day that a message on the forum gives, such as `2027-01-05`, or empty.";
+    }
     if (!text.trim()) return "A text in `posts` is empty.";
     if (hasOther(text)) return "In `posts`, write a picture as `![what it shows](<name.png>)`.";
     if (!on.startsWith("forum:") && picturesIn(text).length > 0) {
@@ -97,6 +102,11 @@ async function sendOne({ term, record }, post, outside) {
     // The operator's own message is not one that they have to read before the next one.
     for (const one of talk.posts) if (one.on === post.on && one.posts !== undefined) one.posts += 1;
     talk.sent = [...talk.sent ?? [], { on: post.on, title: post.title, url }];
+    const { topic } = partsOf(post.on);
+    const number = Number(/\/(\d+)$/.exec(url ?? "")?.[1]);
+    if (topic && post.until && number) {
+      record.data.forum = holdFor({ id: topic, url: post.url, number, until: post.until }, outside.now());
+    }
     await record.save();
     return true;
   } catch (error) {

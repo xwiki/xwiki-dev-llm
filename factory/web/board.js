@@ -71,7 +71,7 @@ export const byEffort = ({ glance: one }, { glance: other }) => {
 export function drawBoard(root, runs, el, see) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
   const card = (run, named) => {
-    const { key, title, status, text, costUsd, column, proposed, glance } = run;
+    const { key, title, status, text, costUsd, column, proposed, glance, held } = run;
     // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
@@ -82,6 +82,7 @@ export function drawBoard(root, runs, el, see) {
       toIssue(el("a", "", "key"), key), page,
       el("small", [where, named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
         "status"),
+      named && held && el("small", held, "held"),
       named && glance && el("small", effort(glance)),
       named && glance ? el("p", glance.effect, "effect") : status !== "queued" && el("small", capital(text)),
       named && glance?.view && changeOf(run),

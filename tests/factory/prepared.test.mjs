@@ -176,3 +176,27 @@ test("the other issues are closed after the one of the run, or told as left to d
   assert.match(failed.record.data.after.notes[0], /Close BLOG-2 .*could not \(JIRA answered 500\)/);
   assert.equal(failed.record.data.also[0].closed, undefined);
 });
+
+test("a message on the forum that gives people a day to object holds the merge until then", async (t) => {
+  const { run, world, saved } = await prepared(t, { posts: [{ ...TOPIC, until: "2027-01-05" }] },
+    { now: () => Date.parse("2026-12-29T10:00:00Z") });
+  assert.equal(await sendPrepared(run, world), true);
+  const { forum } = saved();
+  assert.deepEqual([forum.id, forum.read, forum.holds, forum.waits.until],
+    ["12", 4, true, "2027-01-05T00:00:00.000Z"]);
+  // Without a day, nothing waits.
+  const other = await prepared(t, { posts: [{ ...TOPIC, until: "" }] }, { now: () => 0 });
+  await sendPrepared(other.run, other.world);
+  assert.equal(other.saved().forum, undefined);
+});
+
+test("only a message on the forum can give a day, and a real one", async () => {
+  const outside = { readPlace: async () => ({}) };
+  const problem = (on, until) =>
+    problemWithPrepared({ posts: [{ on, text: "Hi", until }] }, { key: "BLOG-1" }, outside);
+  assert.equal(await problem("forum:12", "2027-01-05"), undefined);
+  assert.equal(await problem("jira:BLOG-2", ""), undefined);
+  for (const [on, until] of [["jira:BLOG-2", "2027-01-05"], ["forum:12", "2027-19-05"]]) {
+    assert.match(await problem(on, until), /`until` is a day/);
+  }
+});

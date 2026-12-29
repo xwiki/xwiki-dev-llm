@@ -5,7 +5,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promise
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "./access.mjs";
-import { ANSWERS, answerOf, askReview, chooseReviewer, whoKnows, whyNotAsk } from "./ask-reviewer.mjs";
+import { ANSWERS, answerOf, askReview, chooseReviewer, day, whoKnows, whyNotAsk } from "./ask-reviewer.mjs";
 import { commitOf } from "./care.mjs";
 import { addFact } from "./knowledge.mjs";
 import { CAUGHT, MISTAKE, asFix, onlyTests, onlyTestsPrompt, problemWithWork } from "./only-tests.mjs";
@@ -23,7 +23,8 @@ import { alreadyReported } from "./known-issues.mjs";
 import { partsOf, postReview, postText, readEntry } from "./entry.mjs";
 import { openBase, ownChange } from "./finish.mjs";
 import {
-  READ_ANSWERS, forumChoices, forumSays, isWaiting, lookAtForum, readByClaude, waitForAnswers, watchForum,
+  READ_ANSWERS, followHold, forumChoices, forumSays, isHeld, isWaiting, lookAtForum, lookAtHold, objections,
+  readByClaude, waitForAnswers, watchForum,
 } from "./forum-wait.mjs";
 import { canPost, offerProposal, postProposal, readTopic } from "./forum.mjs";
 import { FIX_SESSION, createProposed, discussPrompt, problemWithProposed } from "./discuss.mjs";
@@ -2280,13 +2281,15 @@ async function repair({ term, record, config }, outside) {
       const texts = data.look?.length === 0;
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
       await showFix(term, record, { ...data.stages.fix.result, answer: toldOf(data) });
+      if (await lookAtHold(data, outside)) await record.save();
+      const stopLooking = followHold(record, config.forum, outside);
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
         discuss: (said) => discuss({ term, record, config }, said, outside),
         create: () => createProposed({ term, record, config }, outside),
         prepared: { edit: () => editPost({ term, record }, outside), take: () => takeOthers({ term, record }, outside),
           all: () => sendPrepared({ term, record }, outside) },
         choose: () => chooseReviewer({ term, key: data.key, repository, changes, open: Boolean(data.publish?.url) },
-          outside) }, outside);
+          outside) }, outside).finally(stopLooking);
     }
     // A fix that the comments did not change has nothing to send but its replies.
     if (decision === "approved" && hash(await readFile(record.path("fix.patch"))) === data.publish?.sent) {
@@ -2376,6 +2379,26 @@ async function followReview({ term, record, config, repository, number, head, pu
   return text;
 }
 
+/**
+ * Has the operator say what the answers on the forum change, for a fix that waits for them. Resolves to whether they
+ * did.
+ */
+async function askObjections({ term, record, config }, outside) {
+  const { data } = record;
+  const { forum } = data;
+  const count = objections(forum).length;
+  term.say(`\n${forum.url}`);
+  const choice = await term.ask(`${data.key}: ${count} new answer${count === 1 ? "" : "s"} on the forum. `
+    + "Can the fix be merged?", { y: "yes, it can be merged", w: "no, wait for more answers", q: "decide later" },
+  { view: "respond", why: "Your message there gave people time to object, so read what they say first.",
+    what: { y: mayMerge(data) ? "The factory merges it once its checks pass." : "Nothing holds the merge any more.",
+      w: `The factory does not merge it, until someone else answers or ${config.forum.days} days have passed.` } });
+  if (choice === "y") delete forum.holds;
+  if (choice === "w") waitForAnswers(forum, config.forum.days, outside.now());
+  await record.save();
+  return choice === "y" || choice === "w";
+}
+
 /** Merges what the operator approved. Resolves to "merged", or to "again" or "later", as they want, when it fails. */
 async function merge({ term, record, repository, number, commit }, outside) {
   const { data } = record;
@@ -2426,7 +2449,12 @@ async function watch({ term, record, config }, outside) {
     if (tell) await term.tell(`${data.key}: ${tell}`);
   };
   let lateSince;
+  let lookedAt;
   for (;;) {
+    if (data.forum?.holds && !(outside.now() - lookedAt < config.forum.everyMinutes * 60_000)) {
+      lookedAt = outside.now();
+      if (await lookAtHold(data, outside)) await record.save();
+    }
     let pull;
     let wait = WATCH_MS;
     try {
@@ -2493,8 +2521,13 @@ async function watch({ term, record, config }, outside) {
       } else if (late) {
         await show("Watching the pull request: GitHub does not show its last commit yet…");
       } else {
+        if (objections(data.forum).length > 0) {
+          if (!await askObjections({ term, record, config }, outside)) return 3;
+          continue;
+        }
         const now = overall(checks);
-        const mine = mayMerge(data);
+        const held = isHeld(data.forum, outside.now());
+        const mine = mayMerge(data) && !held;
         const review = await followReview({ term, record, config, repository, number, head, pull }, outside);
         // A quick check can pass before the build has even started.
         if (mine && !review && now === "green" && checks.some(({ url }) => jenkinsBuild(url, base))
@@ -2506,8 +2539,10 @@ async function watch({ term, record, config }, outside) {
           continue;
         }
         if (["green", "red"].includes(now) && (!mine || review)) wait = QUIET_MS;
-        await show(review ? `Watching the pull request: ${review}. ${CHECKED[now]}` : (mine ? TO_MERGE : WATCHED)[now],
-          now === "green" && !mine && !review && "the checks of the pull request pass");
+        const wants = [held && `people can object on the forum until ${day(data.forum.waits.until)}`,
+          review].filter(Boolean).join(". ");
+        await show(wants ? `Watching the pull request: ${wants}. ${CHECKED[now]}` : (mine ? TO_MERGE : WATCHED)[now],
+          now === "green" && !mine && !wants && "the checks of the pull request pass");
       }
     }
     const { asked } = data;

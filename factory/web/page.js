@@ -415,9 +415,10 @@ await loadTrackers();
     return el("p", [node]);
   }
 
-  /** Where the proposal on the forum is: what comes first, as long as nobody decided. */
-  const forum = () => state.forum && !state.outcome ? [el("div", [el("b", state.forum.title), el("p", state.forum.text),
-    link(state.forum.url)], state.forum.waits ? "awaited" : "careful")] : [];
+  /** What the forum has to say: what comes first, as long as nobody decided, or the fix waits for it. */
+  const forum = () => state.forum && (state.forum.holds || !state.outcome) ? [el("div", [
+    el("b", state.forum.title), el("p", state.forum.text), link(state.forum.url),
+  ], state.forum.waits ? "awaited" : "careful")] : [];
 
   /** Gives `area` what the operator had written in it for this question, or `text`, and keeps what they write. */
   function keepDraft(area, id, text = "") {
@@ -927,7 +928,7 @@ await loadTrackers();
       const asSeen = state.shown?.views?.length > 0 && state.expected.length > 0
         && state.expected.every(({ mark, how }) => mark === "right" && how === "Seen in XWiki");
       return answer && [
-        heard(), asksToSend() ? el("h2", `The ${thing()} as it is now`)
+        ...forum(), heard(), asksToSend() ? el("h2", `The ${thing()} as it is now`)
           : el("h2", checking ? "Not for you yet: Claude checks what nobody checked"
           : once ? `Merge this ${thing()} once ${
             state.asked ? `${state.asked.login} approves it and ` : ""}its checks pass?` : `Is this ${thing()} right?`),
@@ -959,7 +960,7 @@ await loadTrackers();
     respond: () => {
       const asked = state.question?.view === "respond";
       return state.url && [
-        asked && el("h2", asks(state.question)), link(state.url), asked && el("div", [], "ask"),
+        ...forum(), asked && el("h2", asks(state.question)), link(state.url), asked && el("div", [], "ask"),
         ...state.pull && !asked ? [list(state.pull.checks.map((check) => `${check.name} ${CHECKS[check.state]}`))] : [],
         ...items(asked && state.question.choices.g),
       ];

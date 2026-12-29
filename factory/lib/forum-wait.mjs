@@ -1,4 +1,5 @@
-// An issue whose proposal is on the forum: it waits for the answers there, and comes back to the operator with them.
+// An issue whose proposal is on the forum: it waits for the answers there, and comes back to the operator with them. A
+// fix about which the operator wrote there waits too: it is not merged before the day that they gave people to object.
 import { day } from "./ask-reviewer.mjs";
 
 const DAY = 86_400_000;
@@ -134,3 +135,53 @@ export function forumChoices(forum, now, days) {
 export const READ_ANSWERS = "Read the answers to the proposal on the forum. Tell me who agrees, who does not and why, "
   + "what is asked of me, and whether the change can start now. Correct what you propose for this issue where they are "
   + "right. If someone waits for an answer, write it in your reply: I post it myself.";
+
+/** The operator wrote the message `number` in a topic, and gives people `until` a day, as 2027-01-05, to object. */
+export const holdFor = ({ id, url, number, until }, now) => ({ id: String(id), url, answers: [], read: number,
+  holds: true, waits: { last: number, from: new Date(now).toISOString(), until: `${until}T00:00:00.000Z` } });
+
+/** Keeps in `data.forum` who answered since the operator wrote there. Resolves to whether something changed. */
+export async function lookAtHold({ forum }, outside) {
+  if (!forum?.holds) return false;
+  const topic = await outside.readTopic(forum.id).catch(() => undefined);
+  if (!topic) return false;
+  const before = JSON.stringify(forum.answers);
+  // `waits.last` can be an answer of someone else by now.
+  const me = topic.posts.find(({ number }) => number === forum.read)?.author;
+  forum.answers = topic.posts.filter(({ number, author }) => number > forum.read && author !== me)
+    .map(({ number, name, author, at }) => ({ number, by: name || author, at }));
+  return JSON.stringify(forum.answers) !== before;
+}
+
+/** Looks there from time to time, until what it returns is called: the page then tells who answered. */
+export function followHold(record, { everyMinutes }, outside) {
+  if (!record.data.forum?.holds) return () => {};
+  const timer = setInterval(async () => {
+    // When it cannot be saved, the run finds it out as it goes on.
+    if (await lookAtHold(record.data, outside)) await record.save().catch(() => {});
+  }, everyMinutes * 60_000);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
+/** The answers that the operator must read before the fix is merged. */
+export const objections = (forum) => forum?.holds ? since(forum) : [];
+/** Whether the fix must not be merged now, because of the forum. */
+export const isHeld = (forum, now) => Boolean(forum?.holds) && (isWaiting(forum, now) || objections(forum).length > 0);
+
+/** What to tell the operator of a fix that waits for the forum, as forumSays() does. */
+export function holdSays(forum, now) {
+  if (!forum?.holds) return undefined;
+  const { url } = forum;
+  const news = objections(forum);
+  if (news.length > 0) {
+    return { holds: true, url, title: `${count(news, "new answer")} on the forum`,
+      text: `By ${people(news)}. Read ${news.length === 1 ? "it" : "them"} before this is merged.` };
+  }
+  if (isWaiting(forum, now)) {
+    return { holds: true, waits: true, url, title: `Waits for the forum until ${day(forum.waits.until)}`,
+      text: "Your message there gives people until then to object, and nobody has answered since. You can review the "
+        + "fix now, but do not merge it before. The factory does not either." };
+  }
+  return { holds: true, waits: true, url, title: "Nobody objected on the forum", text: "It can be merged." };
+}

@@ -111,6 +111,7 @@ ul.ended p { margin: 0; }
 .card.waiting { border: 2px solid var(--main); }
 .card.waiting .status { color: var(--main); }
 .card.stopped .status { color: var(--warn); }
+.card .held { color: var(--ink); font-weight: 600; }
 .card h3 { margin: 0; line-height: 1.35; }
 .card .takes { color: var(--ink); font-weight: 600; }
 /* The link to its page covers the whole box: what else can be clicked is above it. */

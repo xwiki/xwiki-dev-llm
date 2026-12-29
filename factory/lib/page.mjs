@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { day } from "./ask-reviewer.mjs";
 import { nameOf } from "./follow-up.mjs";
-import { forumSays } from "./forum-wait.mjs";
+import { forumSays, holdSays, isHeld } from "./forum-wait.mjs";
 import { picturesIn } from "./forum.mjs";
 import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
@@ -115,7 +115,7 @@ function glance(data) {
 
 /**
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
- * "done", "waiting" (for the operator), "forum" (for an answer there), "later" (they `put` it off),
+ * "done", "waiting" (for the operator), "forum" (for people there), "later" (they `put` it off),
  * "stopped", "queued", "watching" (its pull request,
  * or CI) or "running". `needed` is whether it goes no further without its operator, who did not choose that.
  */
@@ -143,13 +143,14 @@ export function summary(data, { question, ended, phase, offer, put }) {
     text = data.respond?.stopped ? "not watched" : "Open it to see why";
     if (put) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
-  else if (offer) status = "watching";
+  else if (offer) status = isHeld(data.forum, Date.now()) ? "forum" : "watching";
+  const held = status === "waiting" && isHeld(data.forum, Date.now()) ? holdSays(data.forum, Date.now()) : undefined;
   // Another question can be asked there: access to a site, or whether to post something.
   const ready = status === "waiting" && at?.id === "decision" && question.view === "decision" && !question.fields;
   return { key, title, costUsd, ...ready && { glance: glance(data) },
     operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
-    column: COLUMNS[at?.id] ?? "pull", status, text,
+    column: COLUMNS[at?.id] ?? "pull", status, text, held: held?.title,
     needed: status === "waiting" || (status === "stopped" && !data.respond?.stopped),
     reason, closed: outcome?.closed, unseen: isUnseen(data),
     endedAt: data.endedAt,
@@ -210,7 +211,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
       angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
-      expected: expectations(data(), shown(data())?.tried), triageTalk, forum: forumSays(data().forum, Date.now()),
+      expected: expectations(data(), shown(data())?.tried), triageTalk,
+      forum: holdSays(data().forum, Date.now()) ?? forumSays(data().forum, Date.now()),
       talk: talk && { ...talk, posts: talk.posts?.map((post) => ({ ...post, pictures: picturesIn(post.text) })) },
       heard: isHeard(data()),
       looked: isLookedAt(data()),
