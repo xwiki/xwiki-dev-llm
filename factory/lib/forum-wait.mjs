@@ -142,10 +142,12 @@ export const READ_ANSWERS = "Read the answers to the proposal on the forum. Tell
 
 /**
  * The operator wrote the message `number` in a topic: the fix can be merged from the day `until`, such as 2027-01-05.
+ * With `change`, it is about a change of the merged fix, which waits instead of the fix.
  * With `unsure`, their message may be after that one, or not be there: all that follows is then told as an answer.
  */
-export const holdFor = ({ id, url, number, until, unsure }, now) => ({ id: String(id), url, answers: [], read: number,
-  holds: true, ...unsure && { unsure }, waits: { last: number, from: new Date(now).toISOString(),
+export const holdFor = ({ id, url, number, until, unsure, change }, now) => ({ id: String(id), url,
+  answers: [], read: number, holds: true, ...unsure && { unsure }, ...change && { change },
+  waits: { last: number, from: new Date(now).toISOString(),
     until: new Date(`${until}T00:00:00`).toISOString() } });
 
 /** The operator read the answers, which do not change from when the fix can be merged. */
@@ -158,6 +160,27 @@ export function waitLonger(forum, days, now) {
   const { until } = forum.waits;
   waitForAnswers(forum, days, now);
   if (until > forum.waits.until) forum.waits.until = until;
+}
+
+/**
+ * What the topic about a change of the merged fix gives to do now: Claude is asked it, without a word of the operator.
+ * Undefined while nothing is to do.
+ */
+export function askAboutChange(forum, now) {
+  if (!forum?.change) return undefined;
+  const isOver = !isHeld(forum, now);
+  if (!isOver && objections(forum).length === 0) return undefined;
+  return `${isOver ? "The time to object on the forum is over" : "Someone answered on the forum"}: read ${forum.url}, `
+    + "where the change of the merged fix is proposed. Tell me who agrees, who does not and why, and what was decided. "
+    + (isOver ? "When nobody objects, list the change in `proposed`, as it was agreed. "
+      : "When someone waits for an answer, prepare it in `posts`. Say whether the day to wait for has to change. ")
+    + "When it is not settled, recommend what to do.";
+}
+
+/** Claude read the topic of askAboutChange(): resolves to what still waits there, if anything. */
+export function readChange(forum, now) {
+  forum.waits.last = lastOf(forum);
+  return isWaiting(forum, now) ? forum : undefined;
 }
 
 const JUDGED = object({ clear: { type: "boolean" }, said: upTo(500) });
@@ -244,19 +267,25 @@ export const isHeld = (forum, now) => Boolean(forum?.holds) && (isWaiting(forum,
 /** What to tell the operator of a fix that waits for the forum, as forumSays() does. */
 export function holdSays(forum, now) {
   if (!forum?.holds) return undefined;
-  const { url } = forum;
+  const { url, change } = forum;
   const news = objections(forum);
   if (news.length > 0) {
-    return { holds: true, url, title: `${count(news, "answer")} on the forum to read before the merge`,
+    return { holds: true, change, url,
+      title: `${count(news, "answer")} on the forum to read before the ${change ? "change" : "merge"}`,
       text: forum.judged?.said ?? `By ${people(news)}.` };
   }
   const read = forum.answers.length === 0 ? "Nobody has answered since."
     : `${count(forum.answers)} since, and nothing to do about it.${forum.judged?.clear ? ` ${forum.judged.said}` : ""}`;
+  if (isWaiting(forum, now) && change) {
+    return { holds: true, change, waits: true, url, title: `Waiting for the forum until ${day(forum.waits.until)}`,
+      text: `The change of the merged fix is proposed there. ${read} You have nothing to do: the factory looks at the `
+        + "topic by itself, and Claude tells you what to do when someone objects or asks something, or on that day." };
+  }
   if (isWaiting(forum, now)) {
-    return { holds: true, waits: true, url, title: `Not to merge before ${day(forum.waits.until)}`,
+    return { holds: true, change, waits: true, url, title: `Not to merge before ${day(forum.waits.until)}`,
       text: `You told the forum so, to let people object before that day. ${read} You can review the fix now. The `
         + "factory does not merge it before that day either." };
   }
-  return { holds: true, waits: true, url, title: "The time to object on the forum is over",
-    text: `${read} The fix can be merged.` };
+  return { holds: true, change, waits: true, url, title: "The time to object on the forum is over",
+    text: `${read} The ${change ? "change can be made" : "fix can be merged"}.` };
 }

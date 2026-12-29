@@ -6,17 +6,19 @@ export const DO_NOW = { type: "boolean", description: "True only when the operat
 
 /**
  * What the operator told Claude to do with what the discussion prepared, as a choice of the page: "i" creates the
- * issue, "p" posts the message, and each shows its text first. It is asked once: they can still say no.
+ * issue, "p" posts the message, and each shows its text first; "r" opens the issue again. It is asked
+ * once: they can still say no.
  */
 export function toldToDo(talk) {
   if (!talk?.doNow) return undefined;
-  const choice = (talk.issues?.length > 0 && "i") || (talk.posts?.length > 0 && "p") || undefined;
+  const choice = (talk.issues?.length > 0 && "i") || (talk.posts?.length > 0 && "p") || (talk.reopen && "r")
+    || undefined;
   // The next one follows only when this one is done.
   talk.doNow = choice && { left: leftIn(talk) };
   return choice;
 }
 
-const leftIn = ({ issues = [], posts = [] }) => issues.length + posts.length;
+const leftIn = ({ issues = [], posts = [], reopen }) => issues.length + posts.length + Number(Boolean(reopen));
 /** Stops there when the operator did not agree to the last one. */
 export function goOnDoing(talk) {
   if (talk.doNow && !(leftIn(talk) < talk.doNow.left)) delete talk.doNow;
