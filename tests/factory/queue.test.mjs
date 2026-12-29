@@ -48,6 +48,58 @@ test("one works at a time, in the order they came", async () => {
   assert.deepEqual(seen, ["a starts", "a ends", "b starts", "b ends", "c starts", "c ends"]);
 });
 
+test("others work while one waits for the operator, which then waits for its turn again", async () => {
+  const seen = [];
+  const [asks, other] = [work("asks", seen), work("other", seen)];
+  let answer;
+  const answered = new Promise((resolve) => {
+    answer = resolve;
+  });
+  const first = takeTurn(async (aside) => {
+    seen.push("asks");
+    const { result } = await aside(() => answered);
+    seen.push(result);
+    return asks.action();
+  }, { root, stage: "review", ...patient });
+  const second = takeTurn(other.action, { root, stage: "triage", ...patient });
+  await until(() => seen.includes("other starts"));
+  answer("go on");
+  await settle();
+  assert.deepEqual(seen, ["asks", "other starts"]);
+  other.end();
+  asks.end();
+  assert.deepEqual(await Promise.all([first, second]), [{ result: "asks" }, { result: "other" }]);
+  assert.deepEqual(seen.slice(2), ["other ends", "go on", "asks starts", "asks ends"]);
+});
+
+test("one that is stopped after its answer, before its turn comes again, lets the others work", async () => {
+  const seen = [];
+  const other = work("other", seen);
+  let waits = false;
+  const first = takeTurn((aside) => aside(async () => {
+    await until(() => seen.length > 0);
+    waits = true;
+  }), { root, stage: "review", wait: async () => waits });
+  const second = takeTurn(other.action, { root, stage: "triage", ...patient });
+  assert.deepEqual(await first, { result: { left: true } });
+  other.end();
+  await second;
+  assert.deepEqual(await takeTurn(() => "next", { root, ...patient }), { result: "next" });
+});
+
+test("after the last answer, the turn is not waited for", async () => {
+  const seen = [];
+  const other = work("other", seen);
+  const first = takeTurn((aside) => aside(async () => {
+    await until(() => seen.length > 0);
+    return "later";
+  }, (answer) => answer === "later"), { root, stage: "review", ...patient });
+  const second = takeTurn(other.action, { root, ...patient });
+  assert.deepEqual(await first, { result: { result: "later" } });
+  other.end();
+  await second;
+});
+
 test("a triage goes first, then what is nearest to its end", async () => {
   const seen = [];
   const a = work("reproduce", seen);

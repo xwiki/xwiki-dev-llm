@@ -3496,17 +3496,26 @@ async function waitForRoom({ term, key, label }, outside) {
 
 /**
  * Does the work of a stage when its turn comes, and there is room if it `builds`. The board names an issue while it
- * waits for its first one. It gives its turn back while there is no room: other stages need none.
+ * waits for its first one. It gives its turn back while there is no room, as other stages need none, and while it waits
+ * for an answer of the operator.
  */
 async function atWork(action, { term, record, label, turn, builds }, outside) {
   const { data } = record;
   let told = false;
-  const { result, left } = await takeTurn(async () => {
+  const { result, left } = await takeTurn(async (aside) => {
     if (builds && await outside.freeGigabytes() < DISK_GB) return { noRoom: true };
     term.working?.(true);
+    term.aside = async (ask, isLast) => {
+      term.working?.(false);
+      told = false;
+      const answered = await aside(ask, isLast);
+      if (!answered.left) term.working?.(true);
+      return answered;
+    };
     try {
       return await action();
     } finally {
+      delete term.aside;
       term.working?.(false);
     }
   }, { root: outside.root, stage: turn, wait: async (ready) => {
@@ -3528,7 +3537,10 @@ async function atWork(action, { term, record, label, turn, builds }, outside) {
     : { stopped: "You stopped it before there was room on the disk.", asked: true };
 }
 
-/** The same `term`, which keeps in the record who answered what, when, and how long the question waited for them. */
+/**
+ * The same `term`, which keeps in the record who answered what, when, and how long the question waited for them. A
+ * stage that asks something does not keep the others waiting.
+ */
 function keepingAnswers(term, record, { onAnswer }) {
   const { data } = record;
   /** A question that is asked again, by a factory started again for instance, waits since the first time. */
@@ -3547,19 +3559,28 @@ function keepingAnswers(term, record, { onAnswer }) {
     await record.save();
     return answer;
   };
-  return { ...term,
+  const kept = { ...term,
     ask: async (title, choices, ...rest) => {
       // Someone else is waited for: it does not count as time that the operator let it wait.
       if (rest[0]?.waits) delete data.waiting?.[title];
       else await asked(title);
-      const choice = await term.ask(title, choices, ...rest);
-      await keep(title, choices[choice], choice === "q");
-      return choice;
+      const ask = async () => {
+        const choice = await term.ask(title, choices, ...rest);
+        await keep(title, choices[choice], choice === "q");
+        return choice;
+      };
+      if (!kept.aside) return ask();
+      // With `ends`, the stage has nothing left to do once they answer "later".
+      const { ends } = rest[0] ?? {};
+      const { result, left } = await kept.aside(ask, (choice) => ends && choice === "q");
+      if (left && !ends) throw new Error("You stopped it before its turn came.");
+      return left ? "q" : result;
     },
     line: async (prompt, ...rest) => {
       await asked(prompt);
       return keep(prompt, await term.line(prompt, ...rest));
     } };
+  return kept;
 }
 
 /** The record of `key`; undefined when there is none or it is damaged, which must not keep it from being set aside. */

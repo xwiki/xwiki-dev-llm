@@ -42,14 +42,14 @@ function keep(key, data) {
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
 async function open({ learn, login, told = [], intake, easy, easiest, issues = [], searches = [], remarks,
-  released = [] } = {}) {
+  released = [], budgetUsd = 10 } = {}) {
   const outside = {
     now: Date.now, root, login, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ forum: { everyMinutes: 30, days: 7 },
       repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},
       ...remarks && { remarks: { everyMinutes: 60, days: 120 } },
-      run: { budgetUsd: 10, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
+      run: { budgetUsd, activeMinutes: 100 }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     findRepository: async (key) => {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
       return "x/application-blog";
@@ -234,6 +234,17 @@ test("a merged fix is at its last step, even when a correction was under way", (
     review: { sent: {} }, publish: { url: "u", ended: "merged" }, after: {} },
   { phase: { text: "Discussion" }, offer: undefined });
   assert.deepEqual([column, status], ["after", "running"]);
+});
+
+test("an issue whose stage waits for the operator does not keep the others from working", async () => {
+  await open({ budgetUsd: 0 });
+  await post("start", { key: "BLOG-1" });
+  await board("BLOG-1 waiting");
+  await post("start", { key: "BLOG-2" });
+  const { question } = await first("state", (state) => state.question, "BLOG-2");
+  assert.match(question.title, /BLOG-2: the run reached its cap/);
+  await post("answer", { run: "BLOG-2", id: question.id, choice: "q" });
+  await first("board", ({ runs }) => runs.map(({ status }) => status).sort().join() === "later,waiting");
 });
 
 const MERGED = { publish: { url: "https://github.com/x/y/pull/1", ended: "merged", commits: ["c"] }, seen: true,
