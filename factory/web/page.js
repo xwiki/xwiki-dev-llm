@@ -1307,7 +1307,7 @@ await loadTrackers();
         await showWaiting();
         if (!done?.ok) $("lost").textContent = "The factory could not do it. Try again.";
       };
-      drawWaiting($("waiting"), data, { el, update: () => ask("update", {}),
+      drawWaiting($("waiting"), data, { el, begin, update: () => ask("update", {}),
         put: async (id, back) => {
           const buttons = () => [...$("waiting").querySelectorAll(".card button")];
           const at = buttons().indexOf(document.activeElement);

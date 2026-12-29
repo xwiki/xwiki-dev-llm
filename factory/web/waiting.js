@@ -33,6 +33,8 @@ function fromUnit({ title, cls, waitingOnYou, theirs, age, steps }) {
   const ready = cls === "ready";
   const person = waitingOnYou || (theirs && first.kind === "pr");
   return { id: steps[0].id, title: title.replace(/^\[Misc\] /, ""), href: first.url, place: first.label, age,
+    // One with a pull request, or that is fixed already, is not to fix.
+    fixes: cls === "not-close" && steps.length === 1 && first.kind === "issue" ? first.id.split(":")[1] : undefined,
     group: (cls === "not-close" && "later") || (person && "person") || (ready && "quick") || "thought",
     ready, asked: waitingOnYou, size: Math.max(todo.length, 1), what: capital(first.what),
     opens: OPENS[first.kind] ?? (WRITES.test(first.what) ? "Answer" : "Read the topic"),
@@ -78,9 +80,11 @@ export function arrange({ units = [], runs = [], specs = [], aside = [] }) {
 
 /**
  * Draws the page in `root`. `runs` are the issues of the factory that wait, `update()` reads everything again, and
- * `put(id, back)` puts an entry aside until tomorrow, or `back`.
+ * `put(id, back)` puts an entry aside until tomorrow, or `back`. `begin(key)` makes the button that has the factory fix
+ * an issue, for those that are not `underWay`.
  */
-export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside, works }, { el, update, put }) {
+export function drawWaiting(root, { waiting, updating, refused, runs, specs, aside, works, underWay = [] },
+  { el, update, put, begin }) {
   const { fold, cards, link, button, group, counts } = boxesOf(root, el);
   const ranked = waiting?.ranked;
   const step = ({ label, url, what, notes }) =>
@@ -96,7 +100,7 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
     a.setAttribute("aria-label", `${says}: ${name}`);
     return a;
   };
-  const box = ({ id, title, href, place, age, what, takes, opens, here, steps = [] }, { start, back } = {}) => {
+  const box = ({ id, title, href, place, age, what, takes, opens, here, fixes, steps = [] }, { start, back } = {}) => {
     const name = title.replaceAll("`", "");
     const page = here ? el("a", opens) : link(opens, href);
     Object.assign(page, { href, className: start ? "page button main" : "page button" });
@@ -110,7 +114,8 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
       el("h3", name), what && el("p", what), takes && el("small", takes, "takes"),
       (steps.length > 1 || steps.some(({ notes }) => notes.length > 0))
         && fold(`why ${id}`, "Details", [el("ul", steps.map(step))]),
-      el("div", [page, workOn(id, steps, name), move].filter(Boolean), "actions")], start ? "card start" : "card");
+      el("div", [page, workOn(id, steps, name), fixes && !underWay.includes(fixes) && begin(fixes), move]
+        .filter(Boolean), "actions")], start ? "card start" : "card");
   };
   const now = arrange({ units: ranked?.units, runs, specs, aside });
   const missing = Object.entries({ ...ranked?.skipped, ...ranked?.errors })

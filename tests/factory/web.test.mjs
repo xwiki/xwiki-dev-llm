@@ -713,6 +713,29 @@ describe("the pages in a browser", { skip }, () => {
     await until(isPrivate);
   });
 
+  test("an issue without code goes on the board from what waits, unless it is there", async (t) => {
+    const issue = (key, more) => ({ title: `Waits ${key}`, cls: "not-close",
+      steps: [{ id: `jira:${key}`, kind: "issue", label: key, url: "https://x.org", what: "no code yet", notes: [] }],
+      ...more });
+    const units = [issue("BLOG-7"), issue("BLOG-1"), issue("BLOG-8", { cls: "ready" }), waits(PULL)];
+    let started;
+    const { there, click, run, until } = await open(t, { at: "waiting",
+      start: async (key) => {
+        started = key;
+      },
+      waiting: { read: async () => ({ aside: [], waiting: { at: STARTED, ranked: { routine: [], units } } }) } });
+    await there("#waiting .card");
+    const offered = () => [...document.querySelectorAll("#waiting .card")]
+      .filter((one) => one.textContent.includes("Have the factory fix it"))
+      .map((one) => one.querySelector("h3").textContent);
+    await until(() => document.querySelectorAll("#waiting .card").length === 4);
+    assert.deepEqual(await run(offered), ["Waits BLOG-7"]);
+    await run(() => document.querySelectorAll("#waiting details").forEach((one) => Object.assign(one, { open: true })));
+    await click("#waiting .card button", "Have the factory fix it");
+    await until(() => /The factory works on it: see the board/.test(document.querySelector("#waiting").textContent));
+    assert.equal(started, "BLOG-7");
+  });
+
   test("only the ticked comments are posted, with the words of the operator", async (t) => {
     const text = (more) => ({ on: PULL.id, to: "", path: "", line: 0, about: "", text: "T", security: false, ...more });
     const work = { ...waits(PULL), costUsd: 1, rounds: [{ said: "Review it", answer: { reply: "Two remarks", next: [],
