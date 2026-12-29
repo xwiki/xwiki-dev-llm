@@ -93,6 +93,15 @@ test("a project whose Java the sandbox does not have stops there, and says why",
     /^Error: The sandbox has no Java 8, which builds this project$/);
 });
 
+test("the Java of a project is asked again when Maven could not say it, then the failure is told", async () => {
+  const unknown = { code: 1, stdout: Buffer.from(""), stderr: "Picked up JAVA_TOOL_OPTIONS: -Dhttp.proxyPort=3128\n"
+    + "Which Java builds this project, for XWiki 18.10.3-SNAPSHOT, is not known\n" };
+  const asks = (...results) => async () => results.shift();
+  await chooseJava("factory-x", asks(unknown, { code: 0, stdout: Buffer.from(""), stderr: "" }), { pause: 0 });
+  await assert.rejects(chooseJava("factory-x", asks(unknown, unknown, unknown), { pause: 0 }),
+    /^Error: Which Java builds this project, for XWiki 18\.10\.3-SNAPSHOT, is not known$/);
+});
+
 test("a JIRA that does not answer says nothing of the repository", async () => {
   const down = async () => {
     throw new Error("JIRA answered 503");
