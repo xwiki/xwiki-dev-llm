@@ -2,7 +2,7 @@
 // texts by the rules of the plugin, from what the earlier stages said and the checks measured.
 import { readFile, writeFile } from "node:fs/promises";
 import { git } from "./sandbox.mjs";
-import { numberOf } from "./pull-request.mjs";
+import { isRefused, numberOf } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 import { oneLine, plain } from "./terminal.mjs";
 import { named } from "./maven.mjs";
@@ -438,8 +438,16 @@ async function sendReplies({ term, record, repository, texts }, outside) {
     const text = texts[`reply-${reply.number}`]?.trim();
     // Its own words must not come back as a new comment.
     if (text) {
-      respond.handled.push(await outside.sendReply({ repository, number, comment: reply.comment, text,
-        known: respond.handled }));
+      try {
+        respond.handled.push(await outside.sendReply({ repository, number, comment: reply.comment, text,
+          known: respond.handled }));
+      } catch (error) {
+        // Trying again would stop the run each time.
+        if (!isRefused(error)) throw error;
+        term.say(`GitHub refused the answer to ${reply.comment.author}, as the comment may be deleted: ${
+          oneLine(error.message)}\nIt was: ${text}`);
+        await term.tell(`${record.data.key}: the answer to ${reply.comment.author} could not be sent`);
+      }
     }
     respond.replies.shift();
     await record.save();

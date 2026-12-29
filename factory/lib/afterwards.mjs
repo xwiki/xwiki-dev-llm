@@ -1,6 +1,8 @@
 // What people say of a fix once it is merged, until it is released: on its pull request and in its issue.
 import { askAlone } from "./known-issues.mjs";
+import { unlessCut } from "./forum-wait.mjs";
 import { numberOf, readPullRequest } from "./pull-request.mjs";
+import { isHandled, keepHandled } from "./respond.mjs";
 import { object, upTo } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
 import { issueUrl, trackers } from "./trackers.mjs";
@@ -41,29 +43,31 @@ export async function readRemarks({ repository, number, key, since, me },
 export const judgeRemarks = (data, limits, ask = askAlone) => ask("remarks", data, JUDGED, limits);
 
 /**
- * What was said since the last time: `{ ids, news, said }`, where `news` are those that need the operator, all of them
- * when Claude cannot tell. Undefined without any.
+ * What was said since the last time: `{ found, news, said }`, where `news` are those that need the operator, all of
+ * them when Claude cannot tell. Undefined without any.
  */
-export async function lookForRemarks({ key, title, publish, respond, after, stages, repository }, limits, outside) {
-  const known = new Set([...respond?.handled ?? [], ...after.handled ?? []]);
+export async function lookForRemarks(data, limits, outside) {
+  const { key, title, publish, respond, asked, after, stages, repository } = data;
   const number = numberOf(publish.url);
   const me = await outside.trackerUser(key);
-  // "Ignore everyone who cannot commit" was said of the pull request.
-  const isMuted = ({ id, outsider }) => respond?.muted && outsider && !id.startsWith(IN_ISSUE);
+  // "Ignore everyone who cannot commit" was said of the pull request, and not of whom they asked for a review.
+  const isAsked = ({ author }) => author.toLowerCase() === asked?.login.toLowerCase();
+  const isMuted = (one) => respond?.muted && one.outsider && !one.id.startsWith(IN_ISSUE) && !isAsked(one);
   const found = (await outside.readRemarks({ repository, number, key, since: after.merge.at, me }))
-    .filter((one) => !known.has(one.id) && !isMuted(one));
+    .filter((one) => ![respond, after].some((state) => isHandled(one, state ?? {})) && !isMuted(one));
   if (found.length === 0) return undefined;
   const { change, effect } = stages.fix?.result?.answer ?? {};
   const judged = await outside.judgeRemarks({ issue: `${key} ${title}`, fix: { effect, change },
     comments: found.map(({ author, body, path, answers }) =>
       ({ author, path, answers: answers?.slice(-MOST_TEXT), text: body.slice(0, MOST_TEXT) })) }, limits)
     .catch(({ message }) => ({ clear: false, said: `Claude could not read it yet: ${oneLine(message, 300)}` }));
-  return { ids: found.map(({ id }) => id), news: judged.clear ? [] : found, said: oneLine(judged.said, 500) };
+  const { clear, said } = unlessCut(judged, found.some(({ body }) => body.length > MOST_TEXT));
+  return { found, news: clear ? [] : found, said };
 }
 
 /** Keeps in `after` what lookForRemarks() found. */
-export function keepRemarks(after, { ids, news, said }) {
-  after.handled = [...after.handled ?? [], ...ids];
+export function keepRemarks(after, { found, news, said }) {
+  keepHandled(after, found);
   if (news.length > 0) Object.assign(after, { news: [...after.news ?? [], ...news], said, talks: true });
   else after.quiet = [...after.quiet ?? [], said];
 }

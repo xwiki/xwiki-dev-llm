@@ -21,15 +21,17 @@ export const POSTS = list(object({
 export const ALSO_FIXES = list({ type: "string", pattern: "^[A-Z][A-Z0-9]*-[0-9]+$" }, 5);
 
 /**
- * Where a message goes, as anyone can read it: `{ title, url, posts }`, with how many messages a topic has. Fails when
- * nothing can be posted there.
+ * Where a message goes, as anyone can read it: `{ title, url, posts }`, with how many messages a topic has, or had at
+ * the time `before`. Fails when nothing can be posted there.
  */
-export async function readPlace(on, { topic: readOne = readTopic, issue: readIssue = trackers.readIssue } = {}) {
+export async function readPlace(on, { before, topic: readOne = readTopic,
+  issue: readIssue = trackers.readIssue } = {}) {
   const { topic, key } = partsOf(on);
   if (topic) {
     const { title, url, closed, posts, leftOut } = await readOne(topic);
     if (closed) throw new Error(`The topic "${title}" is closed.`);
-    return { title, url, posts: posts.length + leftOut };
+    const read = posts.filter(({ at }) => !before || Date.parse(at) <= before);
+    return { title, url, posts: read.length + leftOut };
   }
   const issue = await readIssue(key);
   if (!issue || issue.restricted) throw new Error(`${key} does not exist or is restricted.`);
@@ -42,13 +44,13 @@ const remarkOf = ({ after }, on) => after?.heard?.find(({ id }) => on === `comme
 const isNewTopic = ({ on }) => on === "forum:new";
 
 /** Where a message goes, as readPlace() says it, for the run of `data`. */
-const placeOf = async (post, data, outside) => {
+const placeOf = async (post, data, outside, before) => {
   const { on } = post;
   if (isNewTopic(post)) return { title: post.title, url: NEW_TOPIC.url };
   const remark = remarkOf(data, on);
   if (remark) return { title: `the comment by ${remark.author}`, url: remark.url };
   if (on.startsWith("comment:")) throw new Error("There is no such comment in the data.");
-  return outside.readPlace(on);
+  return outside.readPlace(on, { before });
 };
 
 /** Sends a message where it goes. Resolves to its address. */
@@ -173,8 +175,11 @@ export async function problemWithPrepared({ posts = [], alsoFixes = [] }, data, 
   return undefined;
 }
 
-/** Keeps what the answer of the session prepares, with where each message goes. */
-export async function keepPrepared(talk, { posts = [], alsoFixes = [] }, data, outside) {
+/**
+ * Keeps what the answer of the session prepares, with where each message goes. The session, which started at `since`,
+ * may not have read what came in a topic after that.
+ */
+export async function keepPrepared(talk, { posts = [], alsoFixes = [] }, data, outside, since) {
   const { also = [] } = data;
   const before = talk.posts ?? [];
   const isKept = ({ on, text }) => before.some((one) => !one.tried && one.on === on && one.text === text);
@@ -182,7 +187,7 @@ export async function keepPrepared(talk, { posts = [], alsoFixes = [] }, data, o
     // It may be posted already, as its last try had no answer. Another one for the same place counts too, unless it is
     // known not to be out: a warning for nothing is better than the same message twice.
     ...before.some((one) => one.tried && one.on === post.on) && !isKept(post) && { tried: true },
-    ...await placeOf(post, data, outside).catch(() => ({ title: post.on })) })));
+    ...await placeOf(post, data, outside, since).catch(() => ({ title: post.on })) })));
   talk.also = await Promise.all(alsoFixes.filter((key) => !also.some((one) => one.key === key)).map(async (key) =>
     ({ key, title: (await outside.readIssue(key).catch(() => undefined))?.title ?? "" })));
 }

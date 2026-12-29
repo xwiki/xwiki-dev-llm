@@ -187,6 +187,10 @@ const JUDGED = object({ clear: { type: "boolean" }, said: upTo(500) });
 /** How much of each post is read. */
 const MOST_TEXT = 4000;
 
+/** What a session `judged`, unless the end of a text was cut: it can then not say that nothing is to do. */
+export const unlessCut = ({ clear, said }, isCut) => ({ clear: clear && !isCut,
+  said: oneLine(isCut ? `One is too long to be read whole here, so read it yourself. ${said}` : said, 500) });
+
 /** Has a session without any tool say whether the answers in a topic change nothing, as `{ clear, said }`. */
 export const judgeAnswers = (topic, limits, ask = askAlone) => ask("forum", topic, JUDGED, limits);
 
@@ -198,11 +202,13 @@ async function judge({ forum, ...data }, posts, me, { read }, outside) {
   const { change, effect } = data.stages?.fix?.result?.answer ?? {};
   const isNew = new Set(news.map(({ number }) => number));
   try {
-    const { clear, said } = await outside.judgeAnswers({ issue: `${data.key} ${data.title}`, fix: { effect, change },
-      posts: posts.map(({ number, author, name, text = "" }) => ({ number, by: name || author,
+    const judged = await outside.judgeAnswers({ issue: `${data.key} ${data.title}`,
+      fix: { effect, change }, posts: posts.map(({ number, author, name, text = "" }) => ({ number, by: name || author,
         ...author === me && { operator: true }, ...isNew.has(number) && { judge: true },
         text: text.slice(0, MOST_TEXT) })) }, read);
-    forum.judged = { last, clear, said: oneLine(said, 500) };
+    const { clear, said } = unlessCut(judged,
+      posts.some(({ number, text = "" }) => isNew.has(number) && text.length > MOST_TEXT));
+    forum.judged = { last, clear, said };
     // Not after another answer that came meanwhile.
     if (clear) forum.waits.last = Math.max(forum.waits.last, last);
   } catch (error) {

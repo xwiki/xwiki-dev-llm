@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  explainCheck, jenkinsBuild, mergePullRequest, pushCommit, readChecks, readComments, readPullRequest, sendReply,
+  explainCheck, jenkinsBuild, isRefused, mergePullRequest, pushCommit, readChecks, readComments,
+  readPullRequest, sendReply,
 } from "../../factory/lib/pull-request.mjs";
 import {
-  findNews, itemsPrompt, keepAnswers, overall, problemWithAnswer, replyAbout, toItems,
+  findNews, itemsPrompt, keepAnswers, keepHandled, overall, problemWithAnswer, replyAbout, toItems,
 } from "../../factory/lib/respond.mjs";
 
 const JOB = "https://ci.xwiki.org/job/XWiki%20Contrib/job/application-replication";
@@ -91,9 +92,10 @@ test("a build is found from its check, with the job of the main branch, and only
 });
 
 const failing = (id) => [id, { id, failed: new Set(["default"]), detail: "expected:<1> but was:<0>", cause: null }];
-const reader = (tests, onMain) => ({
+const reader = (tests, onMain, result = "UNSTABLE") => ({
   testResults: async () => new Map(tests.map(failing)),
-  buildSummaries: async () => [{ number: 9, building: true, totalCount: 3 },
+  buildSummaries: async (url) => url !== `${JOB}/job/master` ? [{ number: 1, result }] : [
+    { number: 9, building: true, totalCount: 3 },
     { number: 8, result: "UNSTABLE", building: false, totalCount: 3 },
     { number: 7, result: "FAILURE", building: false, totalCount: null }],
   outcomes: async (url) => {
@@ -111,6 +113,28 @@ test("a red build is not the fix's when all its failures are on the main branch 
   const some = await explainCheck(RED, "master", reader(["a.B#c", "a.B#d"], ["a.B#c"]));
   assert.deepEqual([some.everywhere, some.tests.map(({ alsoFailsOnMain }) => alsoFailsOnMain)], [false, [true, false]]);
   assert.equal(toItems({ red: [{ ...RED, explained: some }], comments: [] })[0].decision, undefined);
+});
+
+test("a known failing test does not hide what else broke the build", async () => {
+  const both = await explainCheck(RED, "master", reader(["a.B#c"], ["a.B#c"], "FAILURE"));
+  assert.deepEqual([both.everywhere, both.summary], [false, "timeout\nBuild\nTimeout has been exceeded"]);
+  assert.equal(toItems({ red: [{ ...RED, explained: both }], comments: [] })[0].decision, undefined);
+});
+
+test("a comment that says something else since is new again", () => {
+  const state = {};
+  keepHandled(state, [{ id: "comment-1", body: "Nice" }, { id: "https://ci" }]);
+  const news = (body, of = state) => findNews({ checks: [], comments: [{ id: "comment-1", body }] }, of).comments;
+  assert.deepEqual([news("Nice"), news(" Nice\r\n")], [[], []]);
+  assert.deepEqual(news("Wait, do not merge"), [{ id: "comment-1", body: "Wait, do not merge", edited: true }]);
+  // What an older version of the factory kept, and the operator's own answers.
+  assert.deepEqual(news("Wait", { handled: ["comment-1"] }), []);
+});
+
+test("only what GitHub will never take is given up", () => {
+  const refused = (status) => isRefused(new Error(`gh api repos/x failed: ${status}`));
+  assert.deepEqual([refused("Not Found (HTTP 404)"), refused("Validation Failed (HTTP 422)"), refused("HTTP 502"),
+    refused("API rate limit exceeded (HTTP 403)")], [true, false, false, false]);
 });
 
 test("a build that broke before its tests says why, and proves nothing about the main branch", async () => {

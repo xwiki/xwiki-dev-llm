@@ -16,8 +16,8 @@ const CAUSE = object({ by: { type: "string", enum: ["fix", "other", "unsure"] },
 export async function causeOf({ repository, branch, commits, about, verdict, limits }, { ask = askAlone,
   facts = { branchBuilds, changesOf, commitsBetween } } = {}) {
   const { build, tests, failing, summary } = verdict;
-  // What failed already is not from the fix: no session has anything to add.
-  if (failing > 0 && failing === tests.length && tests.every(({ before }) => before)) {
+  // What failed already is not from the fix: no session has anything to add, unless something else broke too.
+  if (!summary && failing > 0 && failing === tests.length && tests.every(({ before }) => before)) {
     return { by: "other", why: "All that fails there failed before the merge too." };
   }
   try {

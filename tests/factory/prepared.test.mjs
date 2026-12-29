@@ -60,6 +60,18 @@ test("a message is not posted after what someone wrote since, until it is asked 
   assert.equal(seen.posted.length, 1);
 });
 
+test("what came in a topic while Claude wrote the message counts as not read", async (t) => {
+  const posts = ["2026-12-29T10:00:00Z", "2026-12-29T10:05:00Z"].map((at) => ({ at }));
+  const readIt = (on, more) => readPlace(on, { ...more, topic: async () => ({ title: "T", url: TOPIC.url, posts,
+    leftOut: 1 }) });
+  const { seen, run, world, talk, record } = await prepared(t, {}, { readPlace: readIt });
+  await keepPrepared(talk(), { posts: [{ on: TOPIC.on, text: "Hello" }] }, record.data, world,
+    Date.parse("2026-12-29T10:02:00Z"));
+  assert.equal(talk().posts[0].posts, 2);
+  assert.equal(await sendPrepared(run, world), false);
+  assert.match(seen.said[0], /someone wrote on \S+ since/);
+});
+
 test("a message that may be out is not posted again by the click on everything, and one refused can be", async (t) => {
   let error = new Error("No answer");
   const failing = { sendPost: async () => {

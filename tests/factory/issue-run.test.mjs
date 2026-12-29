@@ -793,6 +793,16 @@ test("what Claude judges is all that is not settled, again after each answer or 
   assert.deepEqual(given, [[1, 1, "limits"], [1, 1, "limits"], [2, 2, "limits"]]);
 });
 
+test("an answer too long to be read whole is the operator's to read, and says so", async () => {
+  const forum = holdFor({ id: 12, url: "u", number: 1, until: "2027-01-05" }, 0);
+  await lookAtHold({ forum, key: "BLOG-1", title: "A bug" }, {}, {
+    readTopic: async () => ({ posts: ["op", "ann"].map((author, i) => ({ number: i + 1, author,
+      text: "a".repeat(4001) })) }),
+    judgeAnswers: async () => ({ clear: true, said: "Ann agrees." }) });
+  assert.equal(objections(forum).length, 1);
+  assert.match(holdSays(forum, 0).text, /too long to be read whole here, so read it yourself\. Ann agrees\./);
+});
+
 test("what looks at the forum saves nothing once the run is over", async () => {
   let answer;
   let saves = 0;
@@ -5067,6 +5077,24 @@ test("the replies go out when the commit that they go with could not be sent the
   outside.pushCommit = pushCommit;
   assert.equal(await go(), 0);
   assert.deepEqual([seen.pushed.length, seen.replies], [1, [["review-1", "Renamed."]]]);
+});
+
+test("an answer to a comment that was deleted is given up, and the fix is merged", async () => {
+  const { seen, outside, go } = accepted({ pulls: [{ comments: [COMMENT] }, { state: "merged" }],
+    judged: [[decide("decline", { reply: "It is right as it is." })]], says: ["g", "p"] });
+  outside.sendReply = async () => {
+    throw new Error("gh api repos/x failed: Not Found (HTTP 404)");
+  };
+  await go();
+  assert.deepEqual(saved().respond.replies, []);
+  assert.equal(seen.told.filter((text) => /answer to \S+ could not be sent/.test(text)).length, 1);
+  assert.ok(seen.said.some((text) => /It was: It is right as it is\./.test(text)));
+});
+
+test("an issue that a person closed first counts as closed, so that the others of the fix are closed too", async () => {
+  const { go } = accepted({ closing: [CLOSED], pulls: [{ state: "merged" }] });
+  await go();
+  assert.equal(saved().after.closed, true);
 });
 
 test("a run stopped once it saw a backport asks the Close stage about its branch at the next start", async () => {

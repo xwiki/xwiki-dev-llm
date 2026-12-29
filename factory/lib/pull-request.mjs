@@ -119,8 +119,8 @@ export function jenkinsBuild(url, base) {
 const jenkins = { testResults, diagnose, buildSummaries, outcomes };
 
 /**
- * Why a check is red. `everywhere` is true when each test that fails also failed in one of the last builds of the main
- * branch: the pull request is then not the cause.
+ * Why a check is red. `everywhere` is true when only tests fail and each of them also failed in one of the last builds
+ * of the main branch: the pull request is then not the cause.
  */
 export async function explainCheck(check, base, reader = jenkins) {
   const builds = jenkinsBuild(check.url, base);
@@ -128,14 +128,18 @@ export async function explainCheck(check, base, reader = jenkins) {
   const [results, recent] = await Promise.all([reader.testResults(builds.build),
     reader.buildSummaries(builds.base, 5)]);
   const failed = [...results.values()].filter((test) => test.failed.size > 0);
+  // A build where only tests fail is unstable: in another one something else broke too, which no test tells.
+  const [, job, own] = /^(.*)\/(\d+)$/.exec(builds.build);
+  const broke = failed.length === 0 || (await reader.buildSummaries(job, 20))
+    .find(({ number }) => number === Number(own))?.result !== "UNSTABLE";
   const known = await Promise.all(recent.filter(({ building, totalCount }) => !building && totalCount !== null)
     .slice(0, 3).map(({ number }) => reader.outcomes(`${builds.base}/${number}`)));
   const tests = failed.map(({ id, detail, cause }) => ({ test: id, message: plain(detail, 500), cause: cause ?? "",
     alsoFailsOnMain: known.some((outcome) => outcome.failed.has(id)) }));
-  const cause = failed.length > 0 ? undefined : await reader.diagnose(builds.build);
+  const cause = broke ? await reader.diagnose(builds.build) : undefined;
   return {
     tests: tests.slice(0, MAX_TESTS), failing: tests.length,
-    everywhere: tests.length > 0 && tests.every(({ alsoFailsOnMain }) => alsoFailsOnMain),
+    everywhere: !broke && tests.every(({ alsoFailsOnMain }) => alsoFailsOnMain),
     summary: cause ? plain([cause.kind, cause.stage, ...cause.evidence].filter(Boolean).join("\n"), 3000) : "",
     mainBranch: recent.map(({ number, result }) => `${number}: ${result ?? "running"}`).join(", "),
   };
@@ -157,6 +161,9 @@ export async function pushCommit({ checkout, branch, commit, previous, earlier =
   await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${there}`, remote,
     `${commit}:refs/heads/${branch}`], { timeout: 300_000 }, runner);
 }
+
+/** Whether GitHub refused an answer for good: its comment was deleted, or nobody can write there any more. */
+export const isRefused = ({ message }) => /HTTP (403|404|410)/.test(message) && !/rate limit/i.test(message);
 
 /** Merges the pull request as one commit, only if its last commit is still `commit`, and deletes its branch. */
 export async function mergePullRequest({ repository, number, commit }, runner = run) {

@@ -1,4 +1,5 @@
 // The Respond stage: what came up on the pull request, what to do about it, and the operator's say.
+import { createHash } from "node:crypto";
 import { ISSUE } from "./issue-fields.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { oneLine } from "./terminal.mjs";
@@ -60,16 +61,32 @@ export function overall(checks) {
   return ["pending", "red"].find((state) => checks.some((check) => check.state === state)) ?? "green";
 }
 
+/** What a comment says, for isHandled(): the spaces do not count. */
+const wordsOf = ({ body }) => createHash("sha256").update(body.replace(/\s+/g, " ").trim()).digest("hex")
+  .slice(0, 16);
+
+/** Keeps in `state` that `items` were taken care of, with what each comment said then. */
+export function keepHandled(state, items) {
+  state.handled = [...state.handled ?? [], ...items.map(({ id }) => id)];
+  const said = items.filter(({ body }) => body !== undefined).map((item) => [item.id, wordsOf(item)]);
+  if (said.length > 0) state.asRead = { ...state.asRead, ...Object.fromEntries(said) };
+}
+
+/** Whether an item was taken care of already. A comment that says something else since was not. */
+export const isHandled = (item, { handled = [], asRead = {} } = {}) => handled.includes(item.id)
+  && (item.body === undefined || asRead[item.id] === undefined || asRead[item.id] === wordsOf(item));
+
 /**
  * What is new on the pull request since the last time. A red check counts once all are finished, so that one round
  * takes care of them together.
  */
-export function findNews({ checks, comments }, { handled = [] } = {}) {
-  const isNew = (id) => !handled.includes(id);
+export function findNews({ checks, comments }, state) {
+  const isNew = (item) => !isHandled(item, state);
   const finished = overall(checks) === "red";
   return {
-    red: finished ? checks.filter(({ state, url, name }) => state === "red" && isNew(url ?? name)) : [],
-    comments: comments.filter(({ id }) => isNew(id)),
+    red: finished ? checks.filter(({ state, url, name }) => state === "red" && isNew({ id: url ?? name })) : [],
+    comments: comments.filter(isNew).map((comment) => ({ ...comment,
+      ...state?.handled?.includes(comment.id) && { edited: true } })),
   };
 }
 
