@@ -122,7 +122,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
-  changed = "what changed" } = {}) {
+  changed = "what changed", tokens } = {}) {
   const seen = { prompts: [], allowed: [], always: [], questions: [], said: [], removed: 0, prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
     critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
@@ -418,7 +418,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         refusals = next.refusals ?? [];
         clock += next.ms ?? 0;
         if (next.cut) return { id: "s2", status: next.cut, costUsd: next.costUsd, log: "" };
-        return { id: "s1", status: "done", costUsd: 1.2, log: "", answer: { talk: { issues: [], ...next } } };
+        return { id: "s1", tokens, status: "done", costUsd: 1.2, log: "",
+          answer: { talk: { issues: [], ...next } } };
       }
       if (name.endsWith("-review")) {
         seen.critiques.push(options);
@@ -487,7 +488,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       clock += next.ms ?? 60_000;
       // A check completes the answer.
       const answer = structuredClone(next.answer);
-      return { id: "s1", status: "done", costUsd: 1, log: "", ...next,
+      return { id: "s1", tokens, status: "done", costUsd: 1, log: "", ...next,
         answer: name.endsWith("-fix") ? { fix: answer } : answer };
     },
   };
@@ -1564,6 +1565,18 @@ test("the pictures are kept when a correction only changes tests", async () => {
   assert.equal(seen.critiques.length, 2);
   assert.deepEqual(seen.sites, ["the fix"]);
   assert.ok(saved().stages.show.result);
+});
+
+test("the pictures and what was tried are kept when a correction only changes a comment", async () => {
+  const comment = "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1 +1,2 @@\n+// Why.\n a\n";
+  const sites = async (changed) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen } = await looked(["the fix", "the fix and why"], [{}, {}], { tries: [{}, {}],
+      reviews: ["s", "Say why", "q"], changed });
+    return [seen.sites, seen.tries.length];
+  };
+  assert.deepEqual(await sites(comment), [["the fix"], 1]);
+  assert.deepEqual(await sites(comment.replace("// Why.", "b();")), [["the fix", "the fix and why"], 2]);
 });
 
 test("pictures that failed are tried again even when only tests changed", async () => {
@@ -2969,6 +2982,23 @@ test("what was agreed is not lost when the operator approves", async () => {
   assert.match(seen.prompts[3], /- Rename it/);
 });
 
+test("a long session that waited is not gone on with: a new one reads what was kept", async () => {
+  const talk = async (longSession) => {
+    rmSync(join(root, "runs"), { recursive: true, force: true });
+    const { seen, go } = accepted({ reviews: ["d", "Why?", "s", "Rename it", "a"], fixes: [FIX, FIX],
+      talks: [{ reply: "Because", toApply: [], ms: 2 * 3_600_000 }], tokens: 200_000, config: { longSession } });
+    assert.equal(await go(), 0);
+    return [seen.talks[0].resume, seen.options[3].resume, seen.prompts[3]];
+  };
+  const [first, second, prompt] = await talk({ tokens: 100_000, minutes: -1 });
+  assert.deepEqual([first, second], [undefined, undefined]);
+  assert.match(prompt, /"discussed": \[[^]*Why\?[^]*Because/);
+  // One that is short, or that Claude still has at hand, goes on.
+  for (const limits of [{ tokens: 300_000, minutes: -1 }, { tokens: 100_000, minutes: 600 }, undefined]) {
+    assert.ok((await talk(limits)).slice(0, 2).every(Boolean));
+  }
+});
+
 test("a discussion that fails keeps the fix and the message, and then starts afresh", async () => {
   const down = () => new Error("no sandbox");
   const { seen, go } = accepted({ reviews: ["d", "One?", "d", "Two?", "d", "Three?", "d", "Four?", "y", "a"],
@@ -3274,6 +3304,67 @@ const JENKINS = { name: "jenkins", state: "red", url: "https://ci.xwiki.org/job/
 const COMMENT = { id: "comment-7", author: "ann", body: "Rename it" };
 const decide = (decision, more = {}) => ({ number: 1, decision, why: "Because", evidence: "", reply: "", ...more });
 const FIRST = "commit of BLOG-272: A bug";
+
+test("a real defect that a check finds in older code is solved first, in its own pull request", async () => {
+  const older = { ...PROPOSED, project: "" };
+  const red = { checks: [JENKINS] };
+  const begun = [];
+  let solved = false;
+  const judged = [[decide("separate", { issues: [{ ...older, affects: ["9.9"] }] })],
+    [decide("separate", { issues: [older] })]];
+  const { seen, outside, go } = accepted({ pulls: [red, red, red, { state: "merged" }], judged, says: ["c"],
+    reviews: ["a", "p", "a"], publishes: ["p", "p"], patches: ["the fix", "the fix there"], verdicts: [RED, RED] });
+  const { readIssue } = outside;
+  outside.readIssue = async (key) => key === "BLOG-300" ? { key, resolution: solved ? "Fixed" : undefined }
+    : readIssue(key);
+  outside.begin = async (key) => void begun.push(key);
+  const { readPullRequest } = outside;
+  let looks = 0;
+  outside.readPullRequest = async (asked) => {
+    looks += 1;
+    solved = looks > 2;
+    return readPullRequest(asked);
+  };
+  assert.equal(await go(), 0);
+  // An issue that the tracker would refuse goes back to the session.
+  assert.equal(seen.judged.length, 2);
+  assert.match(seen.judged[1], /9\.9/);
+  assert.deepEqual([begun, seen.created.length, seen.created[0][1].title], [["BLOG-300"], 1, older.title]);
+  assert.ok(seen.said.some((text) => /it waits until BLOG-300 is solved: "Skip empty months"/.test(text)));
+  // Then the fix goes on the main branch, and is checked again.
+  assert.equal(seen.prompts.length, 4);
+  assert.match(seen.prompts[3], /The main branch changed since\. Your files/);
+  assert.doesNotMatch(seen.prompts[3], /The fix conflicts with/);
+  assert.deepEqual([saved().first, saved().talk.issues], [undefined, []]);
+});
+
+test("the pull request does not wait for an issue that was not created, nor when its operator says so", async () => {
+  const judged = () => [[decide("separate", { issues: [{ ...PROPOSED, project: "" }] })]];
+  const red = { checks: [JENKINS] };
+  const later = accepted({ pulls: [red], judged: judged(), says: ["c"],
+    reviews: ["a", editTitle("q")] });
+  assert.equal(await later.go(), 3);
+  assert.deepEqual([later.seen.created, saved().first, saved().talk.issues], [[], undefined, []]);
+  assert.equal(saved().respond.items.length, 1);
+  // The text that they changed is kept for the next time, and is not that of another issue.
+  assert.equal(saved().respond.items[0].issues[0].title, "Skip the empty months");
+  assert.equal(saved().talk.edited, undefined);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const stopped = accepted({ pulls: [red, red, red], judged: judged(), says: ["c"], reviews: ["a", "p"],
+    pauses: ["o", "q"] });
+  assert.equal(await stopped.go(), 3);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const refused = accepted({ pulls: [red, red, red], judged: judged(), says: ["c"], reviews: ["a", "p"],
+    pauses: ["q"] });
+  const { readIssue } = refused.outside;
+  refused.outside.readIssue = async (key) => key === "BLOG-300" ? { key, resolution: "Won't Fix" } : readIssue(key);
+  assert.equal(await refused.go(), 3);
+  assert.ok(refused.seen.told.some((text) => /BLOG-300 is closed as "Won't Fix"/.test(text)));
+  assert.deepEqual([saved().first, saved().respond.items, refused.seen.prompts.length], [undefined, undefined, 3]);
+  // Nothing starts it here.
+  assert.ok(stopped.seen.said.some((text) => /waits for BLOG-300, which you still have to start/.test(text)));
+  assert.equal(saved().first, undefined);
+});
 
 test("the pull request is watched until it is merged, and green is told once", async () => {
   const green = { checks: [{ name: "jenkins", state: "green" }] };
@@ -4082,6 +4173,34 @@ test("an issue that someone reopened is not closed again without asking", async 
   assert.equal(await go(), 3);
   assert.equal(seen.corrected.filter((field) => field === "resolution").length, 1);
   assert.deepEqual(seen.questions, [`${KEY}: update the issue in JIRA?`]);
+});
+
+test("a green build that did not run the tests of the fix waits for one that does, for two days", async () => {
+  const unrun = { state: "green", build: 8, url: "u", missing: ["a.B#delete"] };
+  const ran = accepted({ builds: { master: [unrun, { state: "pending" }, { ...unrun, build: 10, missing: [] }] } });
+  assert.equal(await ran.go(), 0);
+  assert.deepEqual(ran.seen.looked.map(([, after]) => after), [undefined, 8, 8]);
+  assert.equal(saved().after.branches[0].verdict.build, 10);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const never = accepted({ builds: { master: [unrun, ...Array(9).fill({ state: "pending" })] } });
+  passing(never.outside, "checkBranch", 30 * 3_600_000);
+  assert.equal(await never.go(), 0);
+  const [{ verdict }] = saved().after.branches;
+  assert.deepEqual([verdict.state, verdict.missing], ["green", ["a.B#delete"]]);
+  assert.equal(never.seen.told.filter((text) => /no build of master ran the tests of the fix/.test(text)).length, 1);
+  // One that others broke does not start the two days again.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const broken = accepted({ builds: { master: [unrun, { ...RED_MASTER, ours: [], missing: ["a.B#delete"] },
+    { ...unrun, build: 12 }, { state: "pending" }, { ...unrun, build: 14 }] },
+  causes: [{ by: "other", why: "XWIKI-2 broke it." }] });
+  passing(broken.outside, "checkBranch", 20 * 3_600_000);
+  assert.equal(await broken.go(), 0);
+  assert.deepEqual([broken.seen.looked.length, saved().after.branches[0].verdict.build], [4, 12]);
+  // A later build that is red has its say all the same.
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const red = accepted({ builds: { master: [unrun, RED_MASTER] }, says: ["q"] });
+  await red.go();
+  assert.equal(saved().after.branches[0].unrun, undefined);
 });
 
 test("a build that the operator waits for holds the backports, and they are told when none comes", async () => {

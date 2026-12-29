@@ -1,18 +1,14 @@
 // The operator's discussion of a fix with the session that wrote it, before they decide.
 import { readFile, writeFile } from "node:fs/promises";
 import { FIX_ANSWER } from "./fix.mjs";
-import { NEW_ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
+import { ISSUE, problemWithNewIssues } from "./issue-fields.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
 import { ALSO_FIXES, POSTS } from "./prepared.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
 import { oneLine } from "./terminal.mjs";
-import { object } from "./schema.mjs";
 import { REPLY, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
-
-/** Its `project` is empty for the one of the issue of the run. */
-const ISSUE = object({ project: { type: "string", pattern: "^[A-Z]{0,20}$" }, ...NEW_ISSUE.properties });
 
 const TALK_ANSWER = {
   type: "object",
@@ -108,9 +104,9 @@ const DESCRIPTION = { id: "description", label: "Description", file: "new-issue-
 
 /**
  * Creates the first issue that the discussion proposes, and links it to the one of the run, once the operator agrees
- * to its text. Resolves to "later" when they decide later.
+ * to its text. Resolves to "later" when they decide later. `back` says where not creating it leads.
  */
-export async function createProposed({ term, record, config }, outside) {
+export async function createProposed({ term, record, config, back = "back to the review" }, outside) {
   const { data } = record;
   const { talk, key } = data;
   const [issue] = talk.issues;
@@ -125,7 +121,7 @@ export async function createProposed({ term, record, config }, outside) {
   await writeFile(record.path(TITLE.file), `${oneLine(issue.title)}\n`);
   await writeFile(record.path(DESCRIPTION.file), `${issue.description.trim()}\n`);
   const { choice } = await askTexts({ term, record, title: `create this issue in ${tracker.name}?`, go: "create it",
-    view: "decision", back: "back to the review",
+    view: "decision", back,
     fields: [TITLE, { ...DESCRIPTION, label: `Description, in ${tracker.syntax}` }],
     what: `It creates this ${issue.type} in ${project}, under your name, and links it to ${key}. Affects version: ${
       issue.affects.join(", ") || "none"}. Component: ${issue.components.join(", ") || "none"}. ${reported}`,
