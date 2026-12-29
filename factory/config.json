@@ -1,5 +1,8 @@
 {
   "repositories": {
+    "XWIKI": "xwiki/xwiki-platform",
+    "XCOMMONS": "xwiki/xwiki-commons",
+    "XRENDERING": "xwiki/xwiki-rendering",
     "BLOG": "xwiki-contrib/application-blog",
     "JIRA": "xwiki-contrib/jira",
     "FAQ": "xwiki-contrib/application-faq",

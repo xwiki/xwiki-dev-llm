@@ -21,6 +21,27 @@ const world = (more) => ({ pom: async () => JIRA_ID, branch: async () => "main",
   buildSummaries: async () => [{ building: true }, { building: false, result: "SUCCESS" }], ...more });
 const check = (more) => checkReady("xwiki-contrib/application-faq", LIMITS, world(more));
 
+test("many repositories that could be the one of a project are read a few at a time", async () => {
+  const names = Array.from({ length: 23 }, (_, i) => `xwiki-contrib/r${i}`);
+  let [now, most] = [0, 0];
+  const runner = async (command, args) => {
+    now += 1;
+    most = Math.max(most, now);
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    now -= 1;
+    const [path] = args.filter((one) => /^(repos|search)\//.test(one));
+    const answer = path.startsWith("search")
+      ? { items: names.map((name) => ({ path: "pom.xml", repository: { full_name: name, private: false } })) }
+      : path.endsWith("pom.xml")
+        ? { content: Buffer.from(path.includes("/r21/") ? JIRA_ID : "<a/>").toString("base64") } : { archived: false };
+    return { code: 0, stdout: JSON.stringify(answer), stderr: "" };
+  };
+  assert.deepEqual(await searchRepositories("FAQ", runner), ["xwiki-contrib/r21"]);
+  assert.ok(most <= 5, `${most} at once`);
+});
+
 test("the project of the issues is read in the pom.xml, as each extension writes it", async () => {
   assert.deepEqual(await projectIn(JIRA_ID), { key: "FAQ" });
   const one = (value) => `<xwiki.issueManagement.url>${value}</xwiki.issueManagement.url>`;

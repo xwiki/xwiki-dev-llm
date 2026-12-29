@@ -9,6 +9,7 @@ import { trackerOf } from "./trackers.mjs";
 
 const OWNERS = ["xwiki", "xwiki-contrib"];
 const DAY_MS = 24 * 3_600_000;
+const AT_ONCE = 5;
 
 /** The project of the issues that a pom.xml gives: `{ key }` in XWiki's JIRA or OpenProject, `{ url }` elsewhere. */
 export async function projectIn(pom, find = keyOfProject) {
@@ -42,11 +43,15 @@ export async function searchRepositories(project, runner = run, find = undefined
   // The operator can also see private ones, such as those of the fixes of vulnerabilities.
   const names = items.filter(({ path, repository }) => path === "pom.xml" && !repository.private)
     .map(({ repository }) => repository.full_name);
-  // The word can be anywhere in the file.
-  const fits = await Promise.all(names.map(async (name) => {
-    const { key } = await projectIn(await readPom(name, runner), find);
-    return key === project && !(await gh([`repos/${name}`], {}, runner)).archived;
-  }));
+  // The word can be anywhere in the file, so there can be a hundred to read. A few at a time: GitHub can refuse
+  // every request for a while after too many at once.
+  const fits = [];
+  while (fits.length < names.length) {
+    fits.push(...await Promise.all(names.slice(fits.length, fits.length + AT_ONCE).map(async (name) => {
+      const { key } = await projectIn(await readPom(name, runner), find);
+      return key === project && !(await gh([`repos/${name}`], {}, runner)).archived;
+    })));
+  }
   return names.filter((_, i) => fits[i]);
 }
 
