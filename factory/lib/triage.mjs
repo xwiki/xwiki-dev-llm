@@ -6,6 +6,7 @@ import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
+import { DO_NOW } from "./told.mjs";
 import { BACKGROUND, CREDIT, PICTURE, REPLY, asData, brief, stageRules } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";
@@ -15,7 +16,7 @@ const FIELDS = ["summary", "description", "issuetype", "status", "resolution", "
 
 const yesNo = { type: "boolean" };
 
-export const TRIAGE_ANSWER = object({
+const ANSWER = object({
   outcome: { type: "string", enum: ["done", "blocked"] },
   work: { type: "string", enum: ["bug", "test", "feature"] },
   // What the operator reads first. The other texts are the evidence, shown on demand.
@@ -44,6 +45,8 @@ export const TRIAGE_ANSWER = object({
   reply: REPLY,
   needsAccess: NEEDS_ACCESS,
 });
+/** With what only a discussion can say. */
+export const TRIAGE_ANSWER = { ...ANSWER, properties: { ...ANSWER.properties, doNow: DO_NOW } };
 
 /** The name of who reported the issue; undefined when it cannot be read. */
 export async function readReporter(key, get = fetch) {

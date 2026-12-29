@@ -508,6 +508,18 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal(await texts(".chips > .good > summary").then((all) => all.length), 1);
   });
 
+  test("what the discussion of an issue has to close has its button under the answer too", async (t) => {
+    const { term, record, there, texts } = await open(t);
+    record.data.stages = { triage: record.data.stages.triage };
+    record.data.stages.triage.result.answer.agreement = { recommended: false, why: "" };
+    record.data.triageTalk = { said: [{ by: "operator", text: "Close it" }, { by: "claude", text: "It is ready." }] };
+    await record.save();
+    term.ask("BLOG-1: may the factory take this issue?", { a: "accept", c: "close BLOG-9 as Duplicate",
+      t: "discuss" }, { view: "triage", write: { choice: "t", take: () => {} } });
+    await there(".turn ~ .actions.here button");
+    assert.deepEqual(await texts(".actions.here button"), ["Close BLOG-9 as Duplicate"]);
+  });
+
   test("what is to be settled before the work starts comes first", async (t) => {
     const { term, record, there, texts } = await open(t);
     record.data.stages = { triage: record.data.stages.triage };

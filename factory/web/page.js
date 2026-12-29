@@ -819,7 +819,7 @@ await loadTrackers();
       // The top of the page shows it already.
       ...step !== "triage" ? step === "decision" && asksToSend() || from === said.length ? [] : prepared() : [
         ...toApply.length > 0 ? [el("p", "Agreed, and not in the fix yet:"), list(toApply)] : [],
-        ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : []],
+        ...proposed.length > 0 ? [el("p", "Claude proposes:"), list(proposed)] : [], answerHere("c"), answerHere("o")],
       ...sent.length > 0 ? [el("p", "Posted:"), ...sent.map(({ url }) => link(url))] : [],
       ...created.length > 0 ? [el("p", "Created:"), ...created.map(({ key, title }) => {
         const node = el("a", key);

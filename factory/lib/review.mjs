@@ -15,6 +15,7 @@ import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { checkThem, isLookedAt, issuesFor, olderProblems, toldOf } from "./sum.mjs";
 import { plain } from "./terminal.mjs";
+import { goOnDoing, toldToDo } from "./told.mjs";
 
 /** The most that counts as reading when the viewer is left open. */
 const MAX_VIEW_MS = 15 * 60_000;
@@ -327,7 +328,7 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
     // What Claude is asked by a button alone.
     const asks = { ...left.length > 0 ? { n: checkThem(left) } : {},
       ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {} };
-    const choice = await term.ask(`${data.key}: review the fix`,
+    const choice = toldToDo(data.talk) ?? await term.ask(`${data.key}: review the fix`,
       { ...several ? { w: "do all of this" } : {},
         ...texts ? { m: `merge it once ${data.asked ? `${data.asked.login} approves it and ` : ""}its checks pass` } : {},
         v: "see the full code and comment",
@@ -378,8 +379,10 @@ export async function reviewFix({ term, record, texts, discuss, create, prepared
       }
     } else if (choice === "i") {
       if (await create() === "later") return "later";
+      goOnDoing(data.talk);
     } else if (choice === "p") {
       if (await prepared.edit() === "later") return "later";
+      goOnDoing(data.talk);
     } else if (choice === "k") {
       await prepared.take();
     } else if (choice === "w" && (!await prepared.all() || !code)) {

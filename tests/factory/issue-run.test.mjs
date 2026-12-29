@@ -1786,6 +1786,16 @@ test("another issue that the discussion finds to be a duplicate is closed once t
   assert.deepEqual(saved().stages.triage.result.answer.closeToo, []);
 });
 
+test("what the operator says to close is shown to them at once, and asked once", async () => {
+  const closeToo = [{ ...DUPLICATE.closing, key: "BLOG-9", assignee: "vmassol", documentation: "", releaseNotes: "" }];
+  const { seen, go } = play({ me: "vmassol", sessions: [{ answer: { ...DONE, waitFor: "A duplicate?" } },
+    { answer: { ...DONE, reply: "Yes.", closeToo, doNow: true } }], answers: ["t", "Close BLOG-9", "q", "q"] });
+  assert.equal(await go(), 3);
+  assert.deepEqual(seen.questions.slice(-2), ["BLOG-9: close the issue in JIRA?",
+    "BLOG-272: may the factory take this issue?"]);
+  assert.deepEqual(seen.corrected, []);
+});
+
 test("another issue can be closed with this one, and only once it was discussed", async () => {
   const closeToo = [{ ...DUPLICATE.closing, key: "BLOG-10" }];
   const { seen, go } = play({ me: "vmassol",
@@ -2987,6 +2997,16 @@ test("an issue that comes out of the discussion is created as the operator edite
   assert.doesNotMatch(JSON.stringify(saved()) + seen.talks[1].prompt, /BLOG-41/);
 });
 
+test("each issue that the operator says to create is shown at once, until they say no", async () => {
+  const { seen, go } = accepted({ talks: [{ reply: "Here", toApply: [], doNow: true,
+    issues: [PROPOSED, { ...PROPOSED, title: "Another" }, { ...PROPOSED, title: "A third one" }] }],
+  reviews: ["d", "Create them", "p", "b", "a"] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(seen.reviews.map((title) => title.replace("BLOG-272: ", "")), ["review the fix",
+    "create this issue in JIRA?", "create this issue in JIRA?", "review the fix"]);
+  assert.equal(seen.created.length, 1);
+});
+
 test("only the issue that the operator edited is given back as theirs", async () => {
   const { seen, go } = accepted({ reviews: ["d", "Prepare them", "i", editTitle("b"), "d", "And now?", "a"],
     talks: [{ reply: "Here", toApply: [], issues: [PROPOSED, { ...PROPOSED, title: "Fix the week" }] },
@@ -3227,6 +3247,15 @@ test("a recommended proposal is prepared in the discussion with one click", asyn
 
 const PREPARED = { ...DONE, reply: "Here it is.", agreement: { recommended: true, why: "It adds an API.", link: "" },
   proposal: { title: "An API", category: "Development", tags: ["proposal"], body: "Hi\n\n![A](<Design A.png>)" } };
+
+test("the proposal that the operator says to post is shown to them at once", async () => {
+  const { seen, go } = play({ me: "vmassol", sessions: [{ answer: DONE },
+    { answer: { ...PREPARED, proposal: { ...PREPARED.proposal, body: "Hi" }, doNow: true } }],
+  answers: ["t", "Post the proposal", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.questions.at(-1), /post this proposal on the forum\?/);
+  assert.equal(seen.posted.length, 0);
+});
 
 test("a prepared proposal is posted once, when the operator says so, with the pictures of the discussion", async () => {
   const made = { "Design A.png": Buffer.from("png") };
@@ -4219,6 +4248,14 @@ test("what the operator asks after the merge is answered, and changed in a secon
   assert.deepEqual([after.followUps.map(({ kind, state }) => [kind, state]), after.merge.commit, talk.proposed],
     [[["correction", "merged"]], "m2", []]);
   assert.equal(after.talks, undefined);
+});
+
+test("after the merge, the issue that the operator says to create is shown at once", async () => {
+  const { seen, go } = accepted({ builds: { master: [{ state: "pending" }] }, pauses: ["t"],
+    lately: ["Create the issue"], talks: [talkedAbout({ issues: [PROPOSED], doNow: true })], reviews: ["a", "p"] });
+  assert.equal(await go(), 0);
+  assert.equal(seen.created.length, 1);
+  assert.ok(!seen.questions.some((title) => /from Claude's answer/.test(title)));
 });
 
 test("a backport waits for the change that the operator asked for, and has it", async () => {
