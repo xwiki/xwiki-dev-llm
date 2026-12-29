@@ -1,10 +1,12 @@
 // Whose turn it is to work. A run takes one for each stage, whose sandbox needs most of the machine, and gives it back
-// at the end of the stage: waiting for a review or for a pull request needs nothing.
+// at the end of the stage: waiting for a review or for a pull request needs nothing. The stages that only read have
+// small sandboxes and a line of their own: one of them works beside one that builds.
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withLock } from "./record.mjs";
 
-const line = [];
+/** Those that wait in each line, after the one that works, and the wait of callFirst(). */
+const LINES = { builds: { all: [], lock: "lock" }, reads: { all: [], lock: "reads.lock" } };
 /**
  * Whose turn comes first. Triage is short, and the operator may be waiting for its question. Then the nearer to its end
  * an issue is, the sooner it is done: otherwise each one waits behind all those that were started after it.
@@ -23,15 +25,14 @@ const rankOf = (stage) => (ORDER.includes(stage) ? ORDER.indexOf(stage) : ORDER.
 
 /** How long a free turn waits for the issue that just gave it back, and that asks for its next stage right away. */
 const GAP_MS = 1_000;
-let gap;
-const callFirst = () => {
-  clearTimeout(gap);
-  gap = undefined;
-  line[0]?.call?.();
+const callFirst = (line) => {
+  clearTimeout(line.gap);
+  line.gap = undefined;
+  line.all[0]?.call?.();
 };
 
-/** Holds the lock of the machine until the function that this resolves to is called. */
-const holdLock = (root) => new Promise((resolve, reject) => {
+/** Holds the lock `name` of the machine until the function that this resolves to is called. */
+const holdLock = (root, name) => new Promise((resolve, reject) => {
   let free;
   const until = new Promise((done) => {
     free = done;
@@ -42,32 +43,34 @@ const holdLock = (root) => new Promise((resolve, reject) => {
       await over;
     });
     return until;
-  }, root);
+  }, root, name);
   over.catch(reject);
 });
 
 /** Waits for the turn. Resolves to what gives it back, or to undefined as soon as `wait` resolves to true. */
-async function haveTurn({ root, stage, wait }) {
+async function haveTurn({ root, stage, reads, wait }) {
+  const line = reads ? LINES.reads : LINES.builds;
+  const { all, lock } = line;
   const me = { rank: rankOf(stage) };
-  const later = line.findIndex(({ works, rank }) => !works && rank > me.rank);
-  line.splice(later < 0 ? line.length : later, 0, me);
+  const later = all.findIndex(({ works, rank }) => !works && rank > me.rank);
+  all.splice(later < 0 ? all.length : later, 0, me);
   // It is the one waited for, or one that goes before all that wait.
-  if (line[0] === me) callFirst();
+  if (all[0] === me) callFirst(line);
   const leave = () => {
-    line.splice(line.indexOf(me), 1);
-    if (me.works && line.length > 0) gap = setTimeout(callFirst, GAP_MS);
-    else if (!gap) callFirst();
+    all.splice(all.indexOf(me), 1);
+    if (me.works && all.length > 0) line.gap = setTimeout(callFirst, GAP_MS, line);
+    else if (!line.gap) callFirst(line);
   };
   try {
     for (;;) {
       const ready = new Promise((resolve) => {
         me.call = resolve;
       });
-      const first = line[0] === me && !gap;
+      const first = all[0] === me && !line.gap;
       if (first) {
         me.works = true;
         try {
-          const free = await holdLock(root);
+          const free = await holdLock(root, lock);
           return async () => {
             await free();
             leave();
@@ -89,9 +92,10 @@ async function haveTurn({ root, stage, wait }) {
 
 /**
  * Runs `action`, the work of `stage`, when its turn comes: by `ORDER`, then first come, first served, in this process.
- * It works alone on the machine. While it is not its turn, `wait(ready)` is called again and again: `ready` resolves
- * when the turn may have come, and is undefined when another process works, which cannot tell. Resolves to
- * `{ result }`, or to `{ left: true }` as soon as `wait` resolves to true.
+ * It works alone on the machine, or beside one that builds when it only `reads`. While it is not its turn,
+ * `wait(ready)` is called again and again: `ready` resolves when the turn may have come, and is undefined when another
+ * process works, which cannot tell. Resolves to `{ result }`, or to `{ left: true }` as soon as `wait` resolves to
+ * true.
  * `action` gets `aside(ask)`, for a question to the operator, who can be away for hours: the others work meanwhile, and
  * it resolves to what `ask` does once the turn is there again. After a result that `isLast`, nothing is left to do that
  * needs the turn.

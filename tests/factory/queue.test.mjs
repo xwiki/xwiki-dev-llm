@@ -109,6 +109,22 @@ test("an issue goes on with its next stage before one that is further from its e
   assert.deepEqual(seen.slice(1), ["a fixes ends", "a is reviewed", "b reproduces"]);
 });
 
+test("one that only reads works beside one that builds, and not beside another that reads", async () => {
+  const seen = [];
+  const [builds, reads] = [work("builds", seen), work("reads", seen)];
+  const all = [takeTurn(builds.action, { root, stage: "fix", ...patient }),
+    takeTurn(reads.action, { root, stage: "triage", reads: true, ...patient }),
+    takeTurn(() => seen.push("publishes"), { root, stage: "publish", reads: true, ...patient })];
+  await until(() => seen.length > 1);
+  await settle();
+  assert.deepEqual([...seen].sort(), ["builds starts", "reads starts"]);
+  reads.end();
+  await until(() => seen.length > 3);
+  assert.deepEqual(seen.slice(2), ["reads ends", "publishes"]);
+  builds.end();
+  await Promise.all(all);
+});
+
 test("a fix that was sent back goes before the first fix of another issue", () => {
   assert.equal(turnOf("fix", {}), "fix");
   assert.equal(turnOf("fix", { reviewer: { findings: [], rounds: 1 } }), "review");
