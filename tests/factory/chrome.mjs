@@ -63,6 +63,7 @@ export function openChrome() {
       for (const end = Date.now() + 10_000; Date.now() < end; await sleep(10)) if (await run(act, ...values)) return;
       throw new Error(`Never so: ${act} ${values}\nThe page:\n${await run(() => document.body.innerText)}`);
     };
+    await until(() => location.href !== "about:blank" && document.readyState !== "loading");
     return { run, until, type: (words) => tell("Input.insertText", { text: words }),
       close: () => send("Target.closeTarget", { targetId }) };
   };

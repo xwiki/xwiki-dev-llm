@@ -12,6 +12,7 @@ export const SUM_ANSWER = object({
   watchOut: list(line, 3), notChecked: list(line, 3),
   checkable: { type: "boolean" },
   corrected: list(object({ said: line, why: line }), 6),
+  advice: object({ decision: { type: "string", enum: ["merge", "correct", "ask"] }, why: upTo(400) }),
 });
 
 /** What is wrong without the fix of a run too, which another issue can correct. */
@@ -46,8 +47,19 @@ export function sumFacts(data, { issue, checks }) {
 export const sumPrompt = async (facts) => `${await stageRules("sum")}\n${asData(facts)}`;
 
 /** What is wrong with the answer, for its session to correct; undefined when it can be used. */
-export const problemWithSum = ({ effect, change }) =>
-  effect.trim() && change.trim() ? undefined : "`effect` and `change` cannot be empty.";
+export const problemWithSum = ({ effect, change, advice }) =>
+  effect.trim() && change.trim() && advice.why.trim() ? undefined
+    : "`effect`, `change` and the `why` of `advice` cannot be empty.";
+
+/** What the last reader would do in the operator's place, as the page says it; undefined when it did not say. */
+export const adviceOf = ({ stages: { sum } }) => {
+  const { failed, answer } = sum?.result ?? {};
+  // One that failed left the text of an earlier fix.
+  if (failed || !answer?.advice) return undefined;
+  const { decision, why } = answer.advice;
+  return { decision, why, text: `${{ merge: "Claude would merge it. ", correct: "Claude would correct it first. ",
+    ask: "" }[decision]}${why}` };
+};
 
 /**
  * Whether Claude looked, for the operator, at what nobody had checked of the fix as it is now, and no session can check

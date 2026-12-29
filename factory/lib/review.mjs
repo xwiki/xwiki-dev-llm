@@ -13,7 +13,7 @@ import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
-import { checkThem, isLookedAt, issuesFor, olderProblems, toldOf } from "./sum.mjs";
+import { adviceOf, checkThem, isLookedAt, issuesFor, olderProblems, toldOf } from "./sum.mjs";
 import { plain } from "./terminal.mjs";
 import { goOnDoing, toldToDo } from "./told.mjs";
 
@@ -187,6 +187,7 @@ export async function sendBack(record, patch, sent, { asNew = false } = {}) {
   // It is about this fix, not about the next one. What the operator agreed to waits until they send it.
   if (talk) talk.proposed = [];
   if (asNew) {
+    delete review.advised;
     if (reviewer) reviewer.rounds = 0;
     delete stages.uses?.rounds;
     // What its author answered about it still holds when only the tests change.
@@ -307,6 +308,7 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
     review.asked = [...review.asked ?? [], sent];
     review.operatorPatch = `review-${review.round}.patch`;
     review.comments = "";
+    decided("correct");
     await sendBack(record, patch, { ...sent, open: openFindings(data.reviewer?.findings) }, { asNew: true });
     return true;
   };
@@ -316,6 +318,14 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
     for (const text of Object.values(texts)) term.block(text);
   }
   const { show, try: tried } = data.stages;
+  const advice = adviceOf(data);
+  /** Keeps what the operator decided beside what they were advised. */
+  const decided = (did) => {
+    const { round } = review;
+    // They can come back to it from the texts.
+    if (advice) data.advice = [...(data.advice ?? []).filter((one) => one.round !== round),
+      { said: advice.decision, did, round }];
+  };
   for (;;) {
     let message;
     const { proposed = [], toApply = [], posts = [], also = [] } = data.talk ?? {};
@@ -336,6 +346,7 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
       ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {} };
     const choice = toldToDo(data.talk) ?? await term.ask(`${data.key}: review the fix`,
       { ...several ? { w: "do all of this" } : {},
+        ...advice?.decision === "correct" ? { c: "have it corrected" } : {},
         ...canMerge ? { m: `merge it once ${approved}its checks pass` } : {},
         v: "see the full code and comment",
         e: "open it in your editor", a: texts ? `${goesOut}, and leave the merge to me` : "approve",
@@ -349,11 +360,15 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
         ...asks.o ? { o: "have Claude prepare the issues" } : {},
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
-      { view: "decision", main: first ?? (canMerge ? "m" : "a"), texts,
+      { view: "decision", why: first ? undefined : advice?.text, main: first
+        ?? { correct: "c", ask: "" }[advice?.decision] ?? (canMerge ? "m" : "a"), texts,
         proposal: { w: "Do all that Claude prepared?", p: "Post this message?", y: "Have Claude change the fix?",
-          k: `Solve ${others} with this fix too?` }[first] ?? (!texts ? "Approve this fix?"
+          k: `Solve ${others} with this fix too?` }[first]
+          ?? { correct: "Have it corrected first?", ask: "What do you decide?" }[advice?.decision]
+          ?? (!texts ? "Approve this fix?"
             : `${capital(goesOut)}${canMerge ? `, then merge it once ${approved}its checks pass` : ""}?`),
-        what: { w: [posts.length > 0 && "The messages above go out under your name.",
+        what: { c: "Claude corrects what it says above, then you review it again.",
+          w: [posts.length > 0 && "The messages above go out under your name.",
           also.length > 0 && `You get ${others} too, closed after the merge.`,
           code && "Claude then changes the fix, and you review it again."].filter(Boolean).join(" "),
           p: "You can change its text before it goes out under your name.",
@@ -408,6 +423,9 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
       }
       const { agreed, ...more } = await wishes();
       if (await send({ ...more, agreed: [...agreed, ...proposed], any: true }, { asking: false })) return "sent";
+    } else if (choice === "c") {
+      const { agreed, ...more } = await wishes();
+      if (await send({ ...more, agreed: [...agreed, advice.why], any: true }, { asking: false })) return "sent";
     } else if (choice === "s") {
       const wanted = await wishes();
       // The page already shows the comments, and says that they are sent.
@@ -436,6 +454,7 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
         }
         review.approved = { at: new Date(outside.now()).toISOString(), fix: hash(fix),
           ...texts ? choice === "a" ? { send: true } : { merge: true } : {} };
+        decided("merge");
         await record.save();
         return "approved";
       }
@@ -450,11 +469,11 @@ function showLines(term, text) {
 
 /**
  * What the Fix session is told about a review. The operator's words are instructions; `findings` come from the
- * reviewer, `seen` from the sessions that used the fix in XWiki, `last` from checkLeft(), `broken` from the functional
- * tests of other features, and `open` are the findings that the operator has read.
+ * reviewer, `seen` from the sessions that used the fix in XWiki, `last` from checkLeft(), `advised` from the summary,
+ * `broken` from the functional tests of other features, and `open` are the findings that the operator has read.
  * `before` is what the operator asked in earlier reviews, and `items` what came up on the pull request.
  */
-export function reviewPrompt({ comments, edits, more, findings = [], seen = [], last = [], broken = [],
+export function reviewPrompt({ comments, edits, more, findings = [], seen = [], last = [], advised = [], broken = [],
   open = [], before = [], items = [] }) {
   const parts = [];
   if (before.length > 0) {
@@ -470,6 +489,11 @@ export function reviewPrompt({ comments, edits, more, findings = [], seen = [], 
   if (last.length > 0) {
     parts.push("What nobody had checked was then checked in a running XWiki, and the fix is wrong there. Correct it "
       + `as follows, or in a better way that you find:\n\n${last.map((one) => `- ${one}`).join("\n")}`);
+  }
+  if (advised.length > 0) {
+    parts.push("A last reader compared the fix with the issue, the code and all that was found, before the operator "
+      + "sees it. This must be corrected first, as follows or in a better way that you find. Say so in `replies` when "
+      + `it is wrong:\n\n${advised.map((one) => `- ${one}`).join("\n")}`);
   }
   if (broken.length > 0) {
     parts.push("Functional tests of other features pass without the fix, and fail with it. Take care of each, and "
