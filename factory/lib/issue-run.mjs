@@ -109,6 +109,7 @@ import {
 } from "./template.mjs";
 import { ownLogin } from "./own-login.mjs";
 import { oneLine } from "./terminal.mjs";
+import { goOnDoing, toldToDo } from "./told.mjs";
 import {
   RESOLUTIONS, CLOSE_ANSWER, ON_TRIAGE, askFields, changesToResolve,
   fieldsToClose, fieldsToCorrect, problemWithClosing, problemWithResolving,
@@ -1054,6 +1055,7 @@ async function discuss({ term, record, config: given },
   talk.toApply = result.answer.toApply;
   talk.proposed = result.answer.proposed;
   talk.issues = result.answer.issues;
+  talk.doNow = by === "operator" && result.answer.doNow;
   delete talk.edited;
   await keepPrepared(talk, result.answer, data, outside);
   for (const one of [...talk.created ?? [], ...talk.sent ?? [], ...data.also ?? []]) one.told = true;
@@ -1172,6 +1174,11 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
   const forum = agreement.link || proposalHeld ? {} : (proposal?.title && { o: "post the proposal" })
     || (agreement.recommended ? { p: "prepare the proposal" } : {});
   const { closeToo = [] } = answer;
+  if (answer.doNow) {
+    delete answer.doNow;
+    await record.save();
+    if (closeToo.length > 0) await closeFirst({ term, record }, closeToo, outside);
+  }
   for (;;) {
     const [other] = closeToo;
     if (await lookAtForum(record.data, limits, outside)) await record.save();
@@ -3194,7 +3201,7 @@ async function talkMerged({ term, record, config, change }, outside) {
     const title = first === "l" ? "someone wrote about the merged fix. What now?"
       : first === "d" ? "what do you want to ask about the merged fix?" : "what follows from Claude's answer?";
     let message;
-    const choice = await term.ask(`${key}: ${title}`, {
+    const choice = toldToDo(talk) ?? await term.ask(`${key}: ${title}`, {
       ...wanted.length > 0 ? { y: proposed.length > 0 ? "do what Claude proposes" : "change what we agreed" } : {},
       ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
       ...issues.length > 0 ? { i: CREATE_ISSUE } : {},
@@ -3229,6 +3236,7 @@ async function talkMerged({ term, record, config, change }, outside) {
     const on = { term, record, config, back: "back", view: "after" };
     if (choice === "p" && await editPost(on, outside) === "later") return false;
     if (choice === "i" && await createProposed(on, outside) === "later") return false;
+    goOnDoing(talk);
     if (choice === "y") {
       Object.assign(talk, { toApply: [], proposed: [] });
       change(wanted);

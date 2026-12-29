@@ -7,6 +7,7 @@ import { ALSO_FIXES, POSTS } from "./prepared.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
 import { oneLine } from "./terminal.mjs";
+import { DO_NOW } from "./told.mjs";
 import { REPLY, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";
 
@@ -14,7 +15,8 @@ const TALK_ANSWER = {
   type: "object",
   properties: { reply: REPLY, toApply: { type: "array", items: brief, maxItems: 10 },
     proposed: { type: "array", items: brief, maxItems: 10 },
-    issues: { type: "array", items: ISSUE, maxItems: 5 }, posts: POSTS, alsoFixes: ALSO_FIXES },
+    issues: { type: "array", items: ISSUE, maxItems: 5 }, posts: POSTS, alsoFixes: ALSO_FIXES,
+    doNow: DO_NOW },
   required: ["reply", "toApply", "proposed", "issues", "posts", "alsoFixes"],
   additionalProperties: false,
 };
