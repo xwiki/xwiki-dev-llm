@@ -253,7 +253,7 @@ test("a comment or a silenced warning in Java changes nothing in what runs", asy
     writeFileSync(join(repository, path), content);
     git(repository, "add", "-A");
     const patch = git(repository, "diff", "--cached", "HEAD");
-    return changesOnlyWords(await comparePatches(repository, "HEAD", undefined, patch));
+    return changesOnlyWords(await comparePatches(repository, "HEAD", undefined, patch, { whole: true }));
   };
   const inside = (line) => before.replace("    int", `${line}\n    int`);
   for (const line of ["    // Why.", "", '    @SuppressWarnings("java:S1")', '    @SuppressWarnings({ "a", "b" })',
@@ -261,6 +261,9 @@ test("a comment or a silenced warning in Java changes nothing in what runs", asy
   for (const line of ["    int b; // Why.", "    * 2", '    @SuppressWarnings("a") int b;', "    @Deprecated",
     "    /* a */ int b; /* c */"]) assert.equal(await change("A.java", inside(line)), false, line);
   assert.equal(await change("A.java", before.replace("1", "2")), false);
+  const text = `${before}String b = """\n${"line\n".repeat(9)}`;
+  assert.equal(await change("A.java", `${text}// Shown\n""";\n`, `${text}""";\n`), false);
+  assert.equal(await change("A.java", inside("    // \\u000a b();")), false);
   assert.equal(await change("A.xml", inside("// Shown to users")), false);
   assert.equal(await change("A.java", "// New\n", null), false);
 });

@@ -1679,8 +1679,8 @@ const SHOWN = "shown.patch";
 async function keepIfSame({ record: { data, path }, of, patch }, outside) {
   const { show: { result: seen } = {}, try: { result: tried } = {} } = data.stages;
   if (!seen || seen.failed || seen.of === of || tried?.failed || !existsSync(path(SHOWN))) return;
-  const since = await outside.comparePatches(path("checkout"), "HEAD", await readFile(path(SHOWN)), patch)
-    .catch(() => "");
+  const since = await outside.comparePatches(path("checkout"), "HEAD", await readFile(path(SHOWN)), patch,
+    { whole: true }).catch(() => "");
   if (!since || !changesOnlyWords(since)) return;
   seen.of = of;
   if (tried) tried.of = of;
