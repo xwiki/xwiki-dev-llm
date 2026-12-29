@@ -48,6 +48,20 @@ export const comparePatches = (checkout, base, before, after, runner = run) =>
     return (await git(checkout, ["diff-tree", ...options, ...trees], {}, runner)).toString();
   }, runner);
 
+/** A line of Java that changes nothing in what runs. One that starts with a star can also be a multiplication. */
+const SILENT = /^\s*(\/\/.*|\/\*((?!\*\/).)*\*\/|@SuppressWarnings\((?:"[^"]*"|\{[^}]*\})\))?\s*$/;
+
+/** Whether what comparePatches() gave only changes comments and silenced warnings, in Java files that stay. */
+export function changesOnlyWords(difference) {
+  const files = difference.split(/^diff --git /m).slice(1);
+  return files.length > 0 && files.every((file) => {
+    const [head, ...parts] = file.split(/^@@ .*$/m);
+    return /^\+\+\+ .*\.java$/m.test(head) && !/^(new|deleted|old) /m.test(head) && parts.length > 0
+      && parts.every((part) => part.split("\n").filter((line) => /^[+-]/.test(line))
+        .every((line) => SILENT.test(line.slice(1))));
+  });
+}
+
 /** The part of `patch` that concerns `paths`. */
 export const limitPatch = (checkout, base, patch, paths, runner = run) =>
   withIndex(checkout, async (index) => {

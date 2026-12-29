@@ -221,7 +221,7 @@ export async function stageSession(
       await record.save();
       if (checked?.stop) return { stopped: checked.stop, vulnerability: checked.vulnerability };
       if (!checked?.problem) {
-        await keep?.({ id: session.id, costUsd: spentUsd });
+        await keep?.({ id: session.id, costUsd: spentUsd, tokens: session.tokens });
         return { answer, checked, ...isLast ? { cut: true } : {} };
       }
       if (attempt >= (limits.attempts ?? 1)) {
