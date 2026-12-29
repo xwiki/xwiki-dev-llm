@@ -3389,6 +3389,15 @@ test("a pull request that is right as it is needs builds, and no session to writ
   assert.ok(seen.sent.includes("check: their fix and the test"));
 });
 
+test("a pull request that only passes on the main branch as it is now stays there", async () => {
+  const { seen } = await takenOver({ sessions: [{ answer: withPull(PULL_SAYS) }], joins: [[], []], marked: [],
+    config: { ...ONCE.config, large: { "xwiki-contrib/application-blog": {} } }, verdicts: [RED, RED], reviews: ["q"],
+    verified: [{ problem: "Does not build", checks: [], log: "" }], pulls: [{}] });
+  assert.deepEqual([seen.prompts.length, seen.moved], [1, ["m2"]]);
+  // Otherwise the next correction goes back to the older one.
+  assert.equal(saved().onMain, undefined);
+});
+
 test("what the checks find in a pull request that is taken over goes to a session", async () => {
   const { code, seen } = await takenOver({ sessions: [{ answer: withPull(PULL_SAYS) }, { answer: FIXED }],
     joins: [[], []], verified: [{ problem: "ATest fails", checks: [], log: "" }], pulls: [{}, { head: "next of h9" },

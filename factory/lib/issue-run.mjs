@@ -885,7 +885,11 @@ async function fix({ term, record, config }, outside) {
       const answer = asAuthor(triaged);
       const checked = await counted(record, outside, () => check(answer, { base: taken.onto, round: "pull",
         take: async () => ({ patch: start, changes: await outside.readChanges(folder, taken.onto, start) }) }));
-      if (!checked.problem) return checked.stop ? { stopped: checked.stop, ...checked } : { answer, checked };
+      if (checked.stop) return { stopped: checked.stop, ...checked };
+      if (!checked.problem) {
+        delete data.onMain;
+        return { answer, checked };
+      }
       failed = checked.problem;
     }
   }
