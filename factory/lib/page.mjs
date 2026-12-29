@@ -117,7 +117,9 @@ function glance(data) {
  * What the board shows of a run, and all that others than its operator may see: no path, no log, no code. `status` is
  * "done", "waiting" (for the operator), "forum" (for an answer there), "later" (they `put` it off),
  * "stopped", "queued", "watching" (its pull request,
- * or CI) or "running". `needed` is whether it goes no further without its operator, who did not choose that.
+ * or CI) or "running". `halted` says why it stopped in the middle of its work, and `goOn` is the answer that lets it go
+ * on, `{ id, text }`, when nothing is to read first. `needed` is whether it goes no further without its operator, who
+ * did not choose that.
  */
 export function summary(data, { question, ended, phase, offer, put }) {
   const { key, title, costUsd, outcome, publish, operator, proposed } = data;
@@ -144,12 +146,15 @@ export function summary(data, { question, ended, phase, offer, put }) {
     if (put) [status, text] = ["later", "Open it to go on"];
   } else if (phase.queued) status = "queued";
   else if (offer) status = "watching";
+  const halted = question?.halted
+    ?? (status === "stopped" && !data.respond?.stopped ? "Open it to see why." : undefined);
+  const goOn = question?.halted && question.choices.g ? { id: question.id, text: question.choices.g } : undefined;
   // Another question can be asked there: access to a site, or whether to post something.
   const ready = status === "waiting" && at?.id === "decision" && question.view === "decision" && !question.fields;
   return { key, title, costUsd, ...ready && { glance: glance(data) },
     operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
-    column: COLUMNS[at?.id] ?? "pull", status, text,
+    column: COLUMNS[at?.id] ?? "pull", status, text, halted, goOn,
     needed: status === "waiting" || (status === "stopped" && !data.respond?.stopped),
     reason, closed: outcome?.closed, unseen: isUnseen(data),
     endedAt: data.endedAt,
@@ -389,12 +394,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
        * are a click away, `places` those that go somewhere else in the page, by the name of the place, `texts` what the
        * operator can edit in `fields`: `apply` gets it as they left it, before the answer. `about` is the number of
        * the change after the merge that it decides on. `write.choice` is the answer that comes with a message, which `write.take` gets.
+       * `halted` says why the work stopped in the middle, when it only goes on with an answer.
        * `waits` says who else the run waits for: the operator has nothing to do, and is not told.
        * Once `ready` resolves, there is no need to ask any more, and no answer.
        */
       ask: (title, choices, { view, main, aside, places, texts, fields, files, apply, write, ready, about, why,
-        what, waits } = {}) =>
-        wait(title, { choices, why, what, waits, view, main, aside, places, texts, fields, files, about,
+        what, waits, halted } = {}) =>
+        wait(title, { choices, why, what, waits, halted, view, main, aside, places, texts, fields, files, about,
           write: write?.choice },
           { apply, take: write?.take, ready }),
       tell,
