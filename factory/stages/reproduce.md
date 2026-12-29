@@ -11,6 +11,8 @@ What must hold:
 - Only files under `src/test/` change, the JavaScript tests beside the code of their package, the page objects of the functional tests, and a `pom.xml` when a test needs a dependency. Extend an existing test class when one fits. Delete nothing, and leave alone an existing test that expects today's wrong result: name it in `laterChanges`.
 - It is a unit or page test, unless these rules end with how to run a test with a browser. For a bug in JavaScript that its package tests with Vitest, it is a Vitest test. Where an existing class runs data files, such as the `.test` files of the rendering macros and syntaxes, it is a new data file, with no Java.
 
+When the issue has `takenOver`, the operator has an open pull request for it, which the factory finishes: get it with `git fetch origin pull/<number>/head`. Your files do not have its change. When one of its tests shows the bug, take that test as it is, or correct what does not hold in it. When none does, write yours in the class that it adds or extends, if there is one.
+
 Load the `xwiki-test-guidelines` and `xwiki-build` skills first. Source `~/env.sh` before running Maven, and build as `~/build.md` says. Run your test and see it fail before you answer. The factory then runs it again elsewhere, with the module's other tests and Checkstyle, and tells you if something does not hold. Do not commit.
 
 You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If the bug no longer happens or no test can show it, even after its steps in a real XWiki, which `bash ~/start-xwiki.sh <version> [port]` starts in any version, set `outcome` to `not reproducible`, and undo your changes.

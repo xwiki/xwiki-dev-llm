@@ -281,9 +281,12 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   const fix = await readFile(record.path("fix.patch"));
   const previous = publish.commits?.at(-1);
   const replies = replyFields(data);
-  const pictures = previous ? [] : picturesOf(shown(data)?.views ?? []);
+  // A pull request that the factory took over has commits before the first one of the run.
+  const isFirst = !publish.sent;
+  const pictures = isFirst ? picturesOf(shown(data)?.views ?? []) : [];
   const what = previous
-    ? `It adds a commit to ${publish.url}${replies.length > 0 ? ", and sends the replies" : ""}, under your name.`
+    ? `It adds a commit to ${publish.url}${replies.length > 0 ? ", and sends the replies" : ""}, under your name.${
+      pictures.length > 0 ? " The screenshots go to the issue." : ""}`
     : `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.${
       pictures.length > 0 ? " The screenshots go there and to the issue." : ""}${tracker.linksPullRequests ? ""
       : ` Its address is added to the issue, as a comment, since ${tracker.name} does not show it by itself.`}`;
@@ -318,7 +321,7 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   if (problem && !previous) return "conflict";
   // A pull request that is open gets it all the same, with its replies: the conflict is solved next.
   if (problem) term.say(`\n${problem} The commit goes out, and the factory solves the conflict next.`);
-  if (previous) await outside.pushCommit({ checkout, branch: key, commit: publish.commit, previous,
+  if (previous) await outside.pushCommit({ checkout, branch: publish.branch ?? key, commit: publish.commit, previous,
     // Those that the pull request never had, as far as the run knows.
     earlier: (publish.earlier ?? []).filter((one) => !publish.commits.includes(one)) });
   else {
@@ -342,7 +345,7 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   const { fix: { result }, sum, reproduce } = record.data.stages;
   publish.about = structuredClone({ fix: result, sum, reproduce: reproduce?.result });
   // Kept with the address of the pull request: a run stopped here does the rest when it starts again.
-  if (!previous) publish.left = { pictures: [...pictures], link: !tracker.linksPullRequests };
+  if (isFirst) publish.left = { pictures: [...pictures], link: !previous && !tracker.linksPullRequests };
   await record.save();
   await finishPublishing({ term, record }, outside);
   await sendReplies({ term, record, repository, texts }, outside);

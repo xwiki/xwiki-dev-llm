@@ -473,7 +473,7 @@ export async function openPages({ single, start, propose, fixEasy, care, report,
   const post = async (name, request, response) => {
     const body = await readBody(request);
     if (name === "start" && start) {
-      const problem = await start(String(body.key ?? "").trim().toUpperCase());
+      const problem = await start(String(body.key ?? "").trim().toUpperCase(), body.pull && String(body.pull));
       return response.writeHead(problem ? 400 : 204, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" })
         .end(problem);
     }

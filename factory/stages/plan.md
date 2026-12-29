@@ -10,6 +10,8 @@ What must hold:
 - It names the tests that would catch each thing that can go wrong, and the existing tests that expect today's wrong result: the next session may correct those.
 - `tier` names every kind of risk of the change, those of `risk` included. `protection` is what protects XWiki made looser, such as rights, escaping, the cleaning of HTML or the form token: say then in `risk` what an attacker could try, and in `tests` what shows that it fails. `security` is a vulnerability, `repositories` a change needed in more than one repository, `refactoring` one that is needed first: the factory takes none of these.
 
+When the issue has `takenOver`, the operator has an open pull request for it, which the factory finishes: get it with `git fetch origin pull/<number>/head`. Plan what it still needs, and keep its way of doing it unless that is wrong: say then why.
+
 When `work` of the triage is `feature`, the issue asks for something new, high risk or not: there is no Reproduce test. The plan then says what to build and where, down to the names that others will see: pages, classes, macros, parameters, translation keys. It makes each line of `expected` true, reuses what XWiki and the extension have already, and adds nothing that nobody asked for. `picture` shows what users get, and `alternatives` the other designs.
 
 When `previous` is there, it is your earlier plan. Do what the operator asks of it. The last lines of `risk.why` can say what the session that followed it ran into.

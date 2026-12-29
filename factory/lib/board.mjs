@@ -181,20 +181,31 @@ export async function openBoard(options = {}, outside = world) {
       stop(page, error);
     }
   };
-  const start = async (key) => {
+  /** Starts on the issue `asked`, or on that of the open pull request `pull`. Resolves to what prevents it. */
+  const start = async (asked, pull) => {
+    let key = asked;
+    let taken;
     try {
+      if (pull) {
+        taken = await outside.readTaken(pull);
+        ({ key } = taken);
+        if ((await keptRuns(root)).includes(key) && !finished((await openRecord(key, root)).data)) {
+          return `${key} is on the board already.`;
+        }
+      }
       checkKey(key);
     } catch (error) {
       return error.message;
     }
     try {
-      await outside.findRepository(key, config, root);
+      const repository = await outside.findRepository(key, config, root);
+      if (taken && repository !== taken.repository) return `The factory fixes ${key} in ${repository}.`;
     } catch (error) {
       return error.message;
     }
-    const problem = await tooMany(key, maxUnderWay, root);
+    const problem = await tooMany(key, maxUnderWay, root, { restart: Boolean(taken) });
     if (problem) return problem;
-    go(key);
+    go(key, taken && { taken, restart: true });
     return undefined;
   };
 
