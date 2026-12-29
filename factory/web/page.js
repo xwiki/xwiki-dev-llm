@@ -394,6 +394,9 @@ await loadTrackers();
     const box = el("div");
     const show = (patch) => {
       box.replaceChildren(...filesOf(patch, isTest).map(changedFile));
+      if (!patch && name === "since.patch") {
+        box.textContent = "It could not be compared with the pull request: read the whole change in your review.";
+      }
     };
     const file = name.includes("?") ? name : `${name}?run=${encodeURIComponent(state.key)}`;
     // What was read before is there at once: the page keeps its place.
@@ -452,13 +455,19 @@ await loadTrackers();
   const items = (sending) => (state.items ?? []).flatMap(({ number, title, url, decision, why, evidence, reply,
     needsYou, body, sent }) => [
     el("h3", `${number}. ${title}`), url && link(url),
-    el("p", decision ? `${DECISIONS[decision]}. ${why ?? ""}` : "Not judged yet."),
+    el("p", decision ? `${decision === "fix" && state.corrects ? "Corrected, not sent yet" : DECISIONS[decision]}. ${
+      why ?? ""}` : "Not judged yet."),
     needsYou && el("p", [el("b", "Yours to decide: "), needsYou]),
     sent && el("p", [el("b", "Sent under your name, without asking you: "), sent]),
     // The answer depends on it.
     sending && reply && decision !== "fix" && el("p", [el("b", "Proposed reply: "), reply]),
     more("The whole comment", body), more("Evidence", evidence),
     (!sending || decision === "fix") && more("Proposed reply", reply)]);
+
+  /** What was corrected in answer to the pull request, and is not sent. */
+  const corrected = () => [state.corrects.titles.length > 0 && list(state.corrects.titles),
+    el("p", [el("b", "What was done: "), state.corrects.done.join(" ")]), el("p", [el("b", "Everything that changed since, what you asked for included:")]),
+  diff("since.patch")];
 
   /** What the reviewer found, a line each. */
   function findings() {
@@ -968,7 +977,9 @@ await loadTrackers();
           : el("h2", checking ? "Not for you yet: Claude checks what nobody checked"
           : once ? `Merge this ${thing()} once ${
             state.asked ? `${state.asked.login} approves it and ` : ""}its checks pass?` : `Is this ${thing()} right?`),
-        el("p", answer.effect, "lead"), !asSeen && expected(),
+        el("p", answer.effect, "lead"), state.corrects && el("div", [el("b",
+          "Corrected since what is on the pull request, which gets it once you agree"), ...corrected()], "known"),
+        !asSeen && expected(),
         ...state.look?.length > 0 ? [el("div", [el("b", "Why it needs your full review"), list(state.look)], "careful")]
           : [],
         ...withPictures ? pictures().slice(1) : [picture(answer.picture)], ...cases(),
@@ -997,7 +1008,11 @@ await loadTrackers();
       const asked = state.question?.view === "respond";
       return state.url && [
         ...forum(), asked && el("h2", asks(state.question)), link(state.url), asked && el("div", [], "ask"),
-        ...state.pull && !asked ? [list(state.pull.checks.map((check) => `${check.name} ${CHECKS[check.state]}`))] : [],
+        ...state.corrects ? part("Corrected here, and not on the pull request yet",
+          state.ended && el("p", "Go on, above, sends what follows to the pull request once it is approved."),
+          ...corrected()) : [],
+        ...state.pull && !asked ? [state.corrects && el("p", "The checks of what is on the pull request now:"),
+          list(state.pull.checks.map((check) => `${check.name} ${CHECKS[check.state]}`))] : [],
         ...items(asked && state.question.choices.g),
       ];
     },
@@ -1208,7 +1223,7 @@ await loadTrackers();
       after, talk, triageTalk, forum: topic, uses, told, mistakes: made } = state;
     const asked = shown === now && [question?.id, state.notes];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      corrected, after, talk, triageTalk, topic, uses, told, made]);
+      state.corrects, corrected, after, talk, triageTalk, topic, uses, told, made]);
     // They open while the operator reads or writes: only their own part is drawn again.
     if (key === drawn) return drawSites();
     drawn = key;

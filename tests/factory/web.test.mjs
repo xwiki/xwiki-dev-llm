@@ -1,6 +1,7 @@
 // The pages as the operator has them, in a real browser: what they write stays, and what they decide on is right.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { openPages } from "../../factory/lib/page.mjs";
@@ -865,6 +866,49 @@ describe("the pages in a browser", { skip }, () => {
     await click("#aside summary", "");
     await click("#aside button", "Bring back");
     await until(() => /One\n/.test(document.querySelector(".card.start")?.innerText));
+  });
+
+  test("a correction that is not on the pull request yet is told in the review, and where it stopped", async (t) => {
+    const respond = { pull: { checks: [{ name: "Analyze", state: "red" }] }, done: ["Removed the two words."],
+      last: [{ number: 1, title: "Analyze is red", decision: "fix", why: "SonarQube reports an issue." }] };
+    const publish = { url: "https://x/1", sent: "old", fix: "old", ended: "" };
+    const { term, record, pages, there, until, texts } = await open(t, { data: { respond, publish } });
+    term.ask("BLOG-1: approve?", CHOICES, REVIEW);
+    await there("#view .known");
+    await until(() => /could not be compared/.test(document.querySelector("#view")?.innerText));
+    assert.match((await texts("#view"))[0], /Corrected since what is on[^]*Analyze is red[^]*Removed the two words/);
+    const git = (...args) => execFileSync("git", ["-C", record.path("checkout"), "-c", "user.name=a",
+      "-c", "user.email=a@b", ...args], { stdio: "pipe" });
+    mkdirSync(record.path("checkout"));
+    git("init", "-q");
+    writeFileSync(join(record.path("checkout"), "A.java"), "one\n");
+    git("add", ".");
+    git("commit", "-qm", "a");
+    for (const [name, text] of [["sent", "void a() throws Exception"], ["fix", "void a()"]]) {
+      writeFileSync(record.path(`${name}.patch`),
+        `diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1 +1,2 @@\n one\n+${text}\n`);
+    }
+    record.data.review.approved = { fix: "new" };
+    pages.open("BLOG-1").end("stopped");
+    await until(() => /Corrected here, and not on[^]*throws Exception/
+      .test(document.querySelector("#view")?.textContent));
+    assert.match((await texts("#view"))[0],
+      /what is on the pull request now[^]*is red[^]*Corrected, not sent yet\. Sonar/);
+    // Asked by the operator, without any comment; then given up, as the pull request was merged without it.
+    const { last } = record.data.respond;
+    delete record.data.respond.last;
+    await record.save();
+    await until(() => !/Corrected, not sent yet/.test(document.querySelector("#view")?.innerText));
+    assert.match((await texts("#view"))[0], /Corrected here, and not on/);
+    record.data.publish.ended = "merged";
+    await record.save();
+    await until(() => !/Corrected here/.test(document.querySelector("#view")?.innerText));
+    Object.assign(record.data, { respond: { ...record.data.respond, last } });
+    record.data.publish.ended = "";
+    Object.assign(record.data.publish, { sent: "new", fix: "new" });
+    await record.save();
+    await until(() => /Correct the fix\. Sonar/.test(document.querySelector("#view")?.innerText));
+    assert.doesNotMatch((await texts("#view"))[0], /not on the pull request yet|not sent yet/);
   });
 
   test("a finding is in the box of what becomes of it, with what the operator can do", async (t) => {
