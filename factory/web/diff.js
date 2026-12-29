@@ -211,8 +211,8 @@ export function outlineOf(lines, path) {
 }
 
 /**
- * The files of a patch: the paths of `first` in their order, then those with the most code, and tests last. `module` is
- * the folder that has `src`.
+ * The files of a patch: the code before the `pom.xml` files, and tests last. Among each, the paths of `first` come in
+ * their order, then those with the most to read. `module` is the folder that has `src`.
  */
 export function filesOf(patch, isTest, first = []) {
   const files = patch.split(/(?<=^|\n)(?=diff --git )/).filter(Boolean).map((text) => {

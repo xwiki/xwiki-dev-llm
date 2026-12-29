@@ -960,6 +960,14 @@ describe("the pages in a browser", { skip }, () => {
       writeFileSync(record.path(`${name}.patch`),
         `diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1 +1,2 @@\n one\n+${text}\n`);
     }
+    // The places to look at are in the whole fix, below, and only there.
+    record.data.reviewer = { findings: [], places: ["gone();", "void a()"].map((code) => ({ path: "A.java", code,
+      why: code })) };
+    await record.save();
+    term.ask("BLOG-1: approve?", CHOICES, REVIEW);
+    await until(() => document.querySelectorAll("#view pre").length === 2 && document.querySelector(".place"));
+    await until(() => document.querySelectorAll(".guide li").length === 1);
+    assert.deepEqual(await texts(".place"), ["1void a()"]);
     record.data.review.approved = { fix: "new" };
     pages.open("BLOG-1").end("stopped");
     await until(() => /Corrected here, and not on[^]*throws Exception/

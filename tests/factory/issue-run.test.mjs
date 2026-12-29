@@ -528,7 +528,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/What should be different/.test(prompt)) return lines.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
-    ask: async (title, choices, { view, write, waits, ready } = {}) => {
+    ask: async (title, choices, { view, write, waits, ready, why } = {}) => {
       // The page has a place for the message only in the content of a step.
       assert.ok(!write || view, `${title} has no view`);
       if (/would not change the fix|correct the fix\?|should Claude read|look again|send the replies/.test(title)) {
@@ -558,6 +558,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       }
       if (/review the fix|not in the fix|is not done|outside a sandbox|create this issue/.test(title)) {
         seen.reviews.push(title);
+        seen.why = why;
         seen.choices = Object.keys(choices);
         const next = reviews.shift();
         return typeof next === "function" ? next() : next;
@@ -1454,8 +1455,11 @@ test("what the last reader would correct is corrected before the operator sees t
 
 test("what the operator decides is kept beside what they were advised", async () => {
   // They come back to it from the texts, then approve again.
-  await accepted({ sums: [{ advice: { decision: "ask", why: "Is the name agreed?" } }], reviews: ["a", "a"],
-    publishes: ["b", "q"] }).go();
+  const { go, seen } = accepted({ sums: [{ advice: { decision: "ask", why: "Is the name agreed?" } }],
+    reviews: ["a", "a"], publishes: ["b", "q"] });
+  await go();
+  // No button says yes to the question itself.
+  assert.match(seen.why, /^Is the name agreed\? If the fix is right as it is, choose one of the answers/);
   assert.deepEqual(saved().advice, [{ said: "ask", did: "merge", round: 1 }]);
 });
 
