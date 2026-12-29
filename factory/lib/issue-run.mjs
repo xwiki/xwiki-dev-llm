@@ -398,7 +398,7 @@ async function triage({ term, record, config }, outside) {
   const name = `factory-${data.key.toLowerCase()}-triage`;
   const project = await outside.readProject(data.key.split("-")[0]);
   const prompt = await triagePrompt(withTaken(data, issue), project, pullRequests.map(({ url }) => url), me);
-  return inSandbox(name, { record, config, folder, url }, () =>
+  return inSandbox(name, { record, config, folder, url, small: true }, () =>
     askTriageSession({ term, record, config, name, issue, project, me, prompt }, outside), outside);
 }
 
@@ -1304,7 +1304,7 @@ async function showFix(term, record, { answer, checked }) {
   }
 }
 
-/** The stages that build nothing. */
+/** The stages that build nothing: their sandbox is small, and one works beside another that builds. */
 const READERS = ["triage", "sum", "publish", "close"];
 
 /** Has the stage run to its end? Resolves to false when it stopped or waits for the operator. */
@@ -1992,7 +1992,7 @@ async function compose({ term, record, config }, outside) {
     tried: shown(data)?.tried?.checks, ...await mistakeOf(record) });
   term.step(`${key}  ${oneLine(title)}\nPublish: preparing the sandbox…`);
   const name = `factory-${key.toLowerCase()}-publish`;
-  return inSandbox(name, { record, config, folder, url: source }, async () => {
+  return inSandbox(name, { record, config, folder, url: source, small: true }, async () => {
     await outside.sendPatch(name, patch);
     const result = await stageSession({
       term, record, config, id: "publish", label: "Publish", name, prompt, schema: PUBLISH_ANSWER, tools: READ_TOOLS,
@@ -2816,7 +2816,7 @@ async function closing({ term, record, config }, outside) {
     changedFiles: after.files, fix: { change, effect, oldestAffectedRelease: affects }, risk: riskOf(data).what });
   term.step(`${data.key}  ${oneLine(data.title)}\nClose: preparing the sandbox…`);
   const name = `factory-${data.key.toLowerCase()}-close`;
-  return inSandbox(name, { record, config, folder, url }, () => stageSession({
+  return inSandbox(name, { record, config, folder, url, small: true }, () => stageSession({
     term, record, config, id: "close", label: "Close", name, prompt, schema: CLOSE_ANSWER, tools: READ_TOOLS,
     check: (answer) => {
       const problem = problemWithClosing(answer, { ...issue, me }, after);
@@ -3628,7 +3628,7 @@ async function atWork(action, { term, record, label, turn, builds }, outside) {
       delete term.aside;
       term.working?.(false);
     }
-  }, { root: outside.root, stage: turn, wait: async (ready) => {
+  }, { root: outside.root, stage: turn, reads: !builds, wait: async (ready) => {
     if (!told) {
       told = true;
       term.step(`${label}: waiting for its turn, after another issue…`, { queued: true });
