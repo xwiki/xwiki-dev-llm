@@ -94,7 +94,8 @@ async function haveTurn({ root, stage, reads, wait }) {
  * Runs `action`, the work of `stage`, when its turn comes: by `ORDER`, then first come, first served, in this process.
  * It works alone on the machine, or beside one that builds when it only `reads`. While it is not its turn,
  * `wait(ready)` is called again and again: `ready` resolves when the turn may have come, and is undefined when another
- * process works, which cannot tell. Resolves to `{ result }`, or to `{ left: true }` as soon as `wait` resolves to true.
+ * process works, which cannot tell. Resolves to `{ result }`, or to `{ left: true }` as soon as `wait` resolves to
+ * true.
  * `action` gets `aside(ask)`, for a question to the operator, who can be away for hours: the others work meanwhile, and
  * it resolves to what `ask` does once the turn is there again. After a result that `isLast`, nothing is left to do that
  * needs the turn.
