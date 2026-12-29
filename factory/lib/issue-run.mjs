@@ -122,7 +122,8 @@ import {
 import {
   addedTests, browserTestsBeside, checkNewTests, checkUses, forbidden, functionalContent, newBrowserTests, olderClasses,
   problemWithFix,
-  problemWithNames, problemWithNewBrowserTests, buildDependents, redWithout, raisedRisk, releasedContent, runsByItself,
+  problemWithNames, problemWithNewBrowserTests, problemWithUnnamed, buildDependents, redWithout, raisedRisk,
+  releasedContent, runsByItself,
   checkWithout, isFileOf, renderingTests, scriptsWithout, testFiles, toLookAt, verify, weakened,
 } from "./verify.mjs";
 import {
@@ -237,7 +238,10 @@ export async function prepare(name, { folder, url, plugin = true, web = plugin, 
     }
     const head = await sendCommits(name, folder, url);
     await refreshSnapshots(name);
-    await chooseJava(name);
+    // A session that reads needs no Java, which is not known for all projects.
+    await chooseJava(name).catch((error) => {
+      if (!small) throw error;
+    });
     await giveNode(name, CHECKOUT, join(factoryRoot(), "downloads"));
     return head;
   } catch (error) {
@@ -3007,7 +3011,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
     const modules = [...new Set([...modulesOf(changes, poms(folder, changes), alone),
       ...proofTests.filter((test) => !inBrowser(test)).map(({ module }) => module)])];
     return verifyChange({ term, record, config, folder, url, patch, changes, logName: `follow-check-${round}.log`,
-      modules: modules.length > 1 ? modules.filter((one) => one !== ".") : modules, proofTests,
+      modules: modules.length > 1 ? modules.filter((one) => one !== ".") : modules, proofTests, mayBeSilent: revert,
       functionalTests: withBrowserTests(answer.functionalTests, proofTests) }, outside);
   };
   if (revert && picked.files.length === 0 && !of.asked) {
@@ -3040,6 +3044,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
         const problem = (changes.length === 0 && "You changed nothing.")
           || (marked && `A conflict is still marked in ${marked}. Solve it, then remove its markers.`)
           || runsByItself(changes) || (of.kind === "correction" && forbidden(changes))
+          || (!revert && problemWithUnnamed(changes, withBrowserTests(functionalTests, reproduced.tests)))
           || problemWithFollow(answer, { ...of, key })
           || (!revert && problemWithTexts(answer, { key, title, model }))
           || await outside.problemWithNames({ checkout: folder, base, functionalTests, changes });

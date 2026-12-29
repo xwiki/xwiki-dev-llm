@@ -185,10 +185,11 @@ export const withReviews = (root, action) => withLock(action, root, join("review
  * again, `limits.rounds` times in all, when `problemWith(answer, { name, base })` says why, from the sandbox `name`
  * made at the commit `base`. Its cost is added to `costs.costUsd`. `resumed`, the `{ id, costUsd }` that
  * `after(name, session)` got at the end of another one, goes on with it, once `before` put it back in the sandbox.
+ * `unfinished(name, session)` gets the one that its caps, or its last round, end before its work is right.
  */
 export async function askSession(
   { costs, folder, copies, hide, checkout, url, limits, tools = TOOLS, file, prompt, schema, problemWith,
-    name = "factory-learn", small = true, web = true, before, after, resumed }, outside) {
+    name = "factory-learn", small = true, web = true, before, after, unfinished, resumed }, outside) {
   const base = await outside.prepare(name, { folder: checkout, url, small, web, hide });
   try {
     if (copies) await outside.sendRuns(name, copies);
@@ -205,6 +206,7 @@ export async function askSession(
       counted = costUsd;
       await writeFile(join(folder, `${file}-${round}.jsonl`), session.log);
       if (session.status !== "done") {
+        if (session.id && /cap$/.test(session.status)) await unfinished?.(name, { id: session.id, costUsd });
         throw new Error(`The session ended early (${session.status}). ${session.detail ?? ""}`.trim());
       }
       const problem = await problemWith?.(session.answer, { name, base });
@@ -212,7 +214,10 @@ export async function askSession(
         await after?.(name, { id: session.id, costUsd });
         return { answer: session.answer, log: session.log };
       }
-      if (round === (limits.rounds ?? 2)) throw new Error(problem);
+      if (round === (limits.rounds ?? 2)) {
+        await unfinished?.(name, { id: session.id, costUsd });
+        throw new Error(problem);
+      }
       resume = session.id;
       words = problem;
     }

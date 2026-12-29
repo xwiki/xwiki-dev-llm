@@ -77,6 +77,9 @@ test("another easy issue takes the place of one that cannot go on by itself", as
     keep("BLOG-1", stuck);
     assert.deepEqual(await nextEasy(root), ["BLOG-3"], JSON.stringify(stuck));
   }
+  // Claude refuses every session: the next issue would stop too.
+  keep("BLOG-1", { stages: { triage: { stopped: "The session ended early (failed). You've hit your limit" } } });
+  assert.deepEqual(await nextEasy(root), []);
   const show = { result: { answer: { outcome: "nothing" } } };
   const went = { stages: { triage, show }, outcome: { state: "accepted" } };
   keep("BLOG-1", went);

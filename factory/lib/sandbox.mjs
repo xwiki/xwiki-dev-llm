@@ -139,10 +139,13 @@ function methodsIn(lines) {
     return [lines.slice(above + 1, lines.indexOf("    }", open) + 1).join("\n")];
   });
 }
-/** A new member of a class that also counts for its older ones: what runs around them, a constructor or an override. */
+/**
+ * What is new in a class and also counts for its older members: what runs around them, a constructor, an override, or
+ * an annotation of the class.
+ */
 const FOR_THE_CLASS = new RegExp([/@(?:(?:Before|After)(?:Each|All|Class)?|(?:Class)?Rule|Override)\b/,
   /(?:(?:public|protected|private) )?[A-Z]\w*\(/, /static(?: \{)?$/]
-  .map(({ source }) => `^\\+ {4}${source}`).join("|"));
+  .map(({ source }) => `^\\+ {4}${source}`).concat("^\\+@").join("|"));
 
 /**
  * Whether a diff with the whole file only adds to it: nothing is removed, each older method is there as it was, and no

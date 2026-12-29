@@ -251,7 +251,8 @@ async function buildFor(repository, { root, say, checkout, images, large, renews
     for (let out = []; ;) {
       const { uncovered, ...built } = await logged(
         ["-Plegacy,quality", "-fae", ...large ? only(large.modules, true) : []], "surefire");
-      problem = problemWithBuild(built, []);
+      // An extension that only has wiki pages can have no unit test.
+      problem = problemWithBuild(built, [], true);
       const red = failuresOf(built.reports).filter((test) => !out.includes(test));
       if (red.length === 0 && uncovered.length > 0) {
         lacking.push(...uncovered.map(({ module }) => module));

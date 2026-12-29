@@ -39,6 +39,7 @@ test("every way to weaken a check is refused", () => {
     [[change(java, { status: "D" })], /A test was deleted/],
     [[change(java, { added: ['    @Disabled("later")'] })], /turns a test off/],
     [[change(java, { added: ["    assumeTrue(false);"] })], /turns a test off/],
+    [[change(java, { added: ["@EnabledOnOs(OS.AIX)"] })], /turns a test off/],
     [[change(java, { removed: ["    @Test"] })], /fewer tests/],
     [[change(java, { removed: ["    @Test"], added: ["    // @Test"] })], /fewer tests/],
     [[change("ui/pom.xml", { added: ["  <include>**/OneTest.java</include>"] })], /chooses which tests run/],
@@ -315,6 +316,10 @@ test("the JavaScript packages of others are built first, and a module of them ne
     "The JavaScript packages do not build:\nsrc/a.ts(3,4): error TS2307: Cannot find module 'b'.");
   const other = await playScripts({ scripts: { packages: [], only: false } }, [0]);
   assert.equal(other.problem, "No test ran.");
+  // The revert of a fix has nothing to prove.
+  const quiet = await playScripts({ scripts: { packages: [], only: false }, mayBeSilent: true }, [0]);
+  assert.deepEqual([quiet.problem, quiet.checks[0]],
+    [undefined, "To look at: the build and its quality checks pass, but no unit test ran."]);
   // The bug shows in a browser, and nothing says that the module has other tests.
   const shown = await playScripts({ scripts: { packages: [], only: false },
     proofTests: [{ module: "x-test/x-test-docker", class: "a.AllIT$NestedXIT", method: "x" }] }, [0]);

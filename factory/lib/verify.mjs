@@ -26,7 +26,7 @@ const ratioOf = (lines) => lines.map((line) => /<xwiki\.jacoco\.instructionRatio
 
 // Each of these makes a check weaker or silent.
 const WEAKER = [
-  [isTest, /@Disabled|@Ignore\b|\bassum(e|ing)\w*\(/, "turns a test off"],
+  [isTest, /@Disabled|@Enabled\w+|@Ignore\b|\bassum(e|ing)\w*\(/, "turns a test off"],
   // Not after a dot: `editor.fit()` is a call of the code under test.
   [isScriptTest,
     /(?<![\w$.])((it|test|describe|suite)(\.\w+)*\.(skip|skipIf|runIf|todo|fails|fixme)\b|(xit|xtest|xdescribe)\()/,
@@ -128,18 +128,23 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   }
   const wrong = problemWithSelected(answer.functionalTests);
   if (wrong) return wrong;
-  const selected = (path) => {
-    const name = path.split("/").at(-1).replace(".java", "");
-    return answer.functionalTests.some(({ select }) => select.includes(name));
-  };
-  const missing = mine.find(({ path }) => /IT\.java$/.test(path) && !/AllIT\.java$/.test(path) && !selected(path));
-  if (missing) return `You changed ${missing.path}: name it in functionalTests.`;
+  const missing = problemWithUnnamed(mine, answer.functionalTests);
+  if (missing) return missing;
   const shows = mine.some(({ path }) => isUi(path));
   if (answer.functionalTests.length === 0 && !answer.noFunctionalTest && (high || shows)) {
     return `The change ${shows ? "shows in the UI" : "is high risk"}: name in functionalTests the test that covers it, `
       + "or say in noFunctionalTest why there is none.";
   }
   return undefined;
+}
+
+/** The browser test that `changes` touch and that would not run, as `functionalTests` does not name it. */
+export function problemWithUnnamed(changes, functionalTests) {
+  const isNamed = (path) => functionalTests.some(({ select }) =>
+    select.includes(path.split("/").at(-1).replace(".java", "")));
+  const missing = changes.find(({ path, status }) => status !== "D" && /IT\.java$/.test(path)
+    && !/AllIT\.java$/.test(path) && !isNamed(path));
+  return missing && `You changed ${missing.path}: name it in functionalTests.`;
 }
 
 /** Why Maven cannot be given these functional tests; undefined when it can. */
@@ -656,10 +661,12 @@ const describeUsers = ({ first, more }) => `${first.length === 1 ? "the module t
  * comes from scriptModules(): its packages are built first. When JavaScript tests fail that are not `knownRed`, to fail
  * without the change too, `redScripts` are their names. The functional tests of `knownRed` are left out, as are the
  * quality checks of their modules; `redCheck` is the one that stopped the build of these modules. Without
- * `modules`, only functional tests changed, and the unit tests have nothing to say.
+ * `modules`, only functional tests changed, and the unit tests have nothing to say. With `mayBeSilent`, a build without
+ * any unit test is accepted, and told.
  */
 export async function verify(name, { modules, proofTests, functionalTests, say, alone = false,
-  testModules = [], dependents = { first: [], more: 0 }, scripts, knownRed = [] }, runner = run) {
+  testModules = [], dependents = { first: [], more: 0 }, scripts, knownRed = [],
+  mayBeSilent = false }, runner = run) {
   const checks = [];
   const notRun = [];
   const unsure = [];
@@ -698,7 +705,7 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   const scriptProof = proofTests.filter(inScript);
   // A module whose bug shows in a browser can have no unit test.
   const problem = problemWithBuild(unit, unitProof,
-    scripts?.only || modules.length === 0 || proofTests.some(inBrowser));
+    scripts?.only || modules.length === 0 || mayBeSilent || proofTests.some(inBrowser));
   if (problem) return { problem, log, checks, notRun };
   if (scriptProof.length > 0) {
     say("Verify: the JavaScript test of the bug…");
@@ -711,8 +718,12 @@ export async function verify(name, { modules, proofTests, functionalTests, say, 
   const ran = scripts?.only ? `the ${redScripts.length > 0 ? "other " : ""}JavaScript tests`
     : `${unit.reports.length} unit tests`;
   const isNew = unitProof.length + scriptProof.length > 0;
-  if (modules.length > 0) checks.push(`Build, quality checks and ${ran} pass${isNew ? ", the new ones included" : ""}${
-    users && !alone ? `, with those of ${users}` : ""}.`);
+  if (modules.length > 0 && unit.reports.length === 0 && !scripts?.only) {
+    checks.push("To look at: the build and its quality checks pass, but no unit test ran.");
+  } else if (modules.length > 0) {
+    checks.push(`Build, quality checks and ${ran} pass${isNew ? ", the new ones included" : ""}${
+      users && !alone ? `, with those of ${users}` : ""}.`);
+  }
   // The first line is not a test.
   const { stdout: left } = await execIn(name, 'tail -n +2 "$HOME/left-out" 2>/dev/null || true', {}, runner);
   const unrun = left.toString().split("\n").filter(Boolean)

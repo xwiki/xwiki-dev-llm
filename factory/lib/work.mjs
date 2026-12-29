@@ -2,7 +2,7 @@
 // session reads what it says and the code, and writes the texts. Each one is posted only when the operator says so.
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CODE, OWN, checkCode, keptCode, sendCode, sendKept, toFinish } from "./finish.mjs";
+import { CODE, OWN, checkCode, keepDraft, keptCode, sendCode, sendKept, toFinish } from "./finish.mjs";
 import { goOn } from "./goes-on.mjs";
 import { FACTORY } from "./learn.mjs";
 import { modelName } from "./publish.mjs";
@@ -123,10 +123,13 @@ const asRead = ({ lines, ...entry }) => ({ ...entry, ...lines && {
   })) } });
 
 /** What the session is told of the code it has; undefined when there is nothing to say. */
-function codeText({ code }, { from, kept, pull }) {
+function codeText({ code }, { from, kept, draft, pull }) {
   if (from) {
     return "The code in the current directory is that of the private pull request. "
       + `\`git diff ${from} HEAD\` shows its change.\n`;
+  }
+  if (draft) {
+    return `Your change of ${pull.id} is in the files as you left it: it was stopped before it passed the checks.\n`;
   }
   if (kept) return `Your change of ${pull.id}, which is not sent yet, is in the files as you left it.\n`;
   if (!code || !pull) return undefined;
@@ -134,10 +137,10 @@ function codeText({ code }, { from, kept, pull }) {
     : `${code.on} has other commits since your change, which was not sent and is no longer in the files.\n`;
 }
 
-async function promptOf(work, { entries, changed, resumed, me, from, texts, kept, pull }) {
+async function promptOf(work, { entries, changed, resumed, me, from, texts, kept, draft, pull }) {
   const { title, steps, rounds } = work;
   const now = entries.map(asRead);
-  const code = codeText(work, { from, kept, pull });
+  const code = codeText(work, { from, kept, draft, pull });
   const said = `\nWhat the operator says, in their own words:\n\n${rounds.at(-1).said}`;
   if (resumed) {
     return [code, changed && `It is no longer as you read it. This is how it is now:\n\n${asData(now)}`,
@@ -179,12 +182,13 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
     if (work.private && !secret) throw new Error("It is no longer private: end this conversation, then start again.");
     const pull = work.private ? undefined : toFinish(entries);
     const kept = keptCode(work, pull);
+    const draft = keptCode({ code: work.draft }, pull);
     const repository = pull ? outside.partsOf(pull.id).repository : secret ? undefined
       : await repositoryOf(steps, { root, config }, outside);
     const { url, from } = secret
       ? await outside.checkoutPrivate({ ...outside.partsOf(secret.id), base: secret.base }, checkout)
       : { url: await outside.checkout(repository, checkout) };
-    const onto = pull && await outside.openBase({ checkout, base: pull.base, onto: kept?.onto });
+    const onto = pull && await outside.openBase({ checkout, base: pull.base, onto: (draft ?? kept)?.onto });
     const me = await outside.operator();
     let checks = 0;
     let code;
@@ -202,16 +206,23 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
       web: !secret, tools: secret ? TOOLS.filter((tool) => tool !== "WebSearch") : TOOLS,
       name: `factory-work-${slugOf(id)}`,
       schema: WORK_ANSWER, limits: config.work,
-      before: kept && ((name) => sendKept(name, path, outside)),
+      before: (draft ?? kept) && ((name) => sendKept(name, { path, draft }, outside)),
+      unfinished: pull && (async (name) => {
+        const isThere = await keepDraft(name, { path, checkout, onto }, outside);
+        work.draft = isThere ? { on: pull.id, onto, head: pull.head } : undefined;
+      }),
       promptOf: (resumed) => promptOf(work, { entries, changed, resumed, me, from, texts: theirsOf(work), kept,
-        pull }),
+        draft, pull }),
       problemWith: async (found, { name }) => problemWithTexts(found, entries)
         ?? await problemWithCode(found.code, name) }, outside);
     await writeFile(path("entries.json"), now);
     // Those who read a private pull request know of the vulnerability.
     if (secret) for (const text of answer.texts) text.security = false;
     Object.assign(rounds.at(-1), { answer });
-    if (code) work.code = { ...code, model: modelName(log) };
+    if (code) {
+      work.code = { ...code, model: modelName(log) };
+      delete work.draft;
+    }
     // It can no longer be sent: the pull request has other commits, or is closed.
     else if (!kept && !work.code?.sent) delete work.code;
   } catch (error) {
