@@ -11,11 +11,15 @@ test("the tests are known by their path, in Java and in JavaScript", () => {
     `${NODE}/Grid.spec.tsx`, `${NODE}/components/__tests__/mocks.js`]) {
     assert.deepEqual(kinds(path), [true, false, false], path);
   }
-  assert.deepEqual(kinds("a-test/a-test-pageobjects/src/main/java/a/Page.java"), [false, true, false]);
+  const shared = "core/xwiki-platform-test/xwiki-platform-test-ui/src/main/java/org/xwiki/test";
+  for (const path of ["a-test/a-test-pageobjects/src/main/java/a/Page.java", `${shared}/ui/po/ViewPage.java`]) {
+    assert.deepEqual(kinds(path), [false, true, false], path);
+  }
   for (const path of ["ui/src/main/java/a/Test.java", `${NODE}/latest.ts`, `${NODE}/test.ts`, "ui/pom.xml",
     "ui/src/main/resources/Test.xml",
     "tool/xwiki-commons-tool-test/xwiki-commons-tool-test-component/src/main/java/A.java",
-    "xwiki-rendering-test/src/main/java/A.java", "core/xwiki-commons-filter-test/src/main/java/A.java"]) {
+    "xwiki-rendering-test/src/main/java/A.java", "core/xwiki-commons-filter-test/src/main/java/A.java",
+    `${shared}/ui/TestUtils.java`]) {
     assert.deepEqual(kinds(path), [false, false, true], path);
   }
   assert.equal(releasedContent([{ path: `${NODE}/a.test.ts`, status: "M", id: "1" }]), "[]");

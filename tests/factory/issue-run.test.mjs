@@ -122,7 +122,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
   unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
-  changed = "what changed", tokens, joins = [] } = {}) {
+  changed = "what changed", tokens, joins = [], reads = {} } = {}) {
   const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
     prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -203,11 +203,11 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     takePatch: async (name) => name.endsWith("-follow") ? { patch: "followed", changes: follow.shift() ?? FIX.slice(1) }
       : name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
-    readChanges: async (folder, base, patch) => patch.length === 0 ? [] :
+    readChanges: async (folder, base, patch) => patch.length === 0 ? [] : reads[`${patch}`] ??
       [...NEW_TEST, change(`${patch}` === "a build script" ? "a/src/node/build.txt" : "a/src/main/java/A.java", "M",
         { id: code(`${patch}`) })],
     sendPatch: async (name, patch) => {
-      assert.match(name, /^factory-blog-272-(check|plan|fix|discuss|review|sum|publish|respond|follow)$/);
+      assert.match(name, /^factory-blog-272-(check|reproduce|plan|fix|discuss|review|sum|publish|respond|follow)$/);
       seen.sent.push(`${name.split("-").at(-1)}: ${patch}`);
     },
     makeCommit: async ({ message, parent }) => {
@@ -302,6 +302,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return "the new test";
     },
     comparePatches: async () => changed,
+    makeMistake: async (folder, mistake) => {
+      seen.mistakes = [...seen.mistakes ?? [], mistake];
+      return mistake.from ? Buffer.from("the mistake") : undefined;
+    },
     joinPull: async (options) => {
       seen.joined.push(options);
       return { onto: "m1", pull: Buffer.from("their fix"), start: Buffer.from("their fix and the test"),
@@ -1937,15 +1941,15 @@ test("an assigned issue is taken once the operator says it is theirs, which is r
 });
 
 test("the script refuses what this version does not take, whatever the session concludes", async () => {
-  for (const [change, reason, noBrowser = true] of [
+  for (const [change, reason] of [
     [{ tier: { level: "high", kinds: ["migration", "security"], why: "XSS" } }, /cannot do it: it is about a security/],
     [{ tier: { level: "high", kinds: ["repositories"], why: "" } }, /more than one repository/],
     [{ failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /no functional test/],
-    [{ work: "test", failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /not yet/, false],
+    [{ work: "test", failingCheck: { possible: true, how: "browser", needsUiTest: true } }, /no functional test/],
     [{ failingCheck: { possible: false, how: "none", needsUiTest: false } }, /No check/],
     [{ stillApplies: { answer: false, evidence: "fixed" } }, /no longer applies/],
   ]) {
-    const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }], noBrowser });
+    const { seen, go } = play({ sessions: [{ answer: { ...DONE, ...change } }], noBrowser: true });
     assert.equal(await go({ restart: true }), 0);
     assert.match(saved().outcome.reason, reason);
     assert.deepEqual(seen.questions, []);
@@ -3347,7 +3351,7 @@ const decide = (decision, more = {}) => ({ number: 1, decision, why: "Because", 
 const FIRST = "commit of BLOG-272: A bug";
 
 const TAKEN = { repository: "xwiki-contrib/application-blog", number: 9, author: "op", head: "h9", branch: "my-fix",
-  url: "https://github.com/xwiki-contrib/application-blog/pull/9", body: "Mine" };
+  code: true, url: "https://github.com/xwiki-contrib/application-blog/pull/9", body: "Mine" };
 const PULL_SAYS = { change: "Keeps the parent", effect: "Subcategories stay", approach: "", proof: REPRODUCED.tests,
   functionalTests: [], noFunctionalTest: "Nothing shows", missing: "" };
 /** What the Triage says of an issue, and of the pull request that is taken over: something is `missing` by default. */
@@ -3357,7 +3361,7 @@ const takenOver = async (given) => {
   const { seen, go } = once({ sessions: [{ answer: withPull() }, { answer: REPRODUCED }, { answer: FIXED }],
     pullRequests: [TAKEN.url], ...given,
     pulls: given.pulls.map((pull) => ({ head: "h9", checks: [BUILT], ...pull })) });
-  return { code: await go({ taken: TAKEN, restart: true }), seen };
+  return { code: await go({ taken: { ...TAKEN, ...given.taken }, restart: true }), seen };
 };
 
 test("the fix starts from a pull request that is taken over, and what the factory adds is a commit on it", async () => {
@@ -3376,6 +3380,58 @@ test("the fix starts from a pull request that is taken over, and what the factor
   assert.equal(seen.merged[0].number, 9);
   // Its operator answered the first one, and nobody the last one.
   assert.deepEqual(saved().respond.handled, ["comment-1", "comment-2"]);
+});
+
+test("a pull request with a missing test only needs builds, with the mistake that the Triage names", async () => {
+  const mistake = { path: "a/src/main/java/A.java", from: "a", to: "b", why: "Users would lose it" };
+  const answer = { ...FOR_TESTS, pull: { ...PULL_SAYS, mistake } };
+  const reads = { "their fix": NEW_TEST, "the mistake": [WITH_MISTAKE.at(-1)] };
+  const given = () => ({ sessions: [{ answer }], taken: { code: false }, joins: [[], []], changed: "", verdicts: [RED],
+    pulls: [{}, {}, { state: "merged" }], reads });
+  const { code, seen } = await takenOver(given());
+  assert.equal(code, 0);
+  assert.deepEqual([seen.prompts.length, seen.mistakes, seen.checked, seen.verified.length], [1, [mistake], 1, 1]);
+  assert.deepEqual([seen.pushed.length, seen.merged.length], [0, 1]);
+  const { reproduce, fix } = saved().stages;
+  assert.deepEqual([reproduce.result.answer.why, fix.result.answer.change], [mistake.why, PULL_SAYS.change]);
+  assert.match(fix.result.checked.checks[0], /With a deliberate mistake/);
+  // What does not hold goes to a session, which goes on from the tests of the pull request.
+  const again = await takenOver({ ...given(), sessions: [{ answer }, { answer: REPRODUCED }], files: WITH_MISTAKE,
+    changed: "what the session corrected", pulls: [{}, { head: "next of h9" }, { state: "merged" }],
+    verdicts: [{ problem: "a.B#delete does not fail.", log: "" }, RED] });
+  assert.equal(again.seen.prompts.length, 2);
+  assert.match(again.seen.prompts[1],
+    /You are the Test stage[^]*"failed": "With your mistake in the code: a\.B#delete/);
+  assert.ok(again.seen.sent.some((one) => one === "reproduce: their fix"));
+  assert.deepEqual([again.code, again.seen.pushed.length], [0, 1]);
+  // A mistake that cannot be made, or in a page object, is not tried: the session is told, and makes its own.
+  for (const [more, reason] of [[{ mistake: { ...mistake, from: "" } }, /"failed": "The mistake of the Triage cannot/],
+    [{ in: NEW_IT[1] }, /"failed": "The mistake of the Triage does not fit\. Leave/]]) {
+    const { seen: unfit } = await takenOver({ ...given(), files: WITH_MISTAKE, reviews: ["q"], pulls: [{}],
+      reads: { ...reads, ...more.in && { "the mistake": [more.in] } },
+      sessions: [{ answer: { ...answer, pull: { ...answer.pull, mistake: more.mistake ?? mistake } } },
+        { answer: REPRODUCED }] });
+    assert.match(unfit.prompts[1], reason);
+    assert.equal(unfit.checked, 1);
+  }
+  const other = await takenOver({ ...given(), taken: { code: true }, pulls: [] });
+  assert.match(saved().outcome.reason, /also changes other code/);
+  assert.equal(other.seen.prompts.length, 1);
+});
+
+test("an issue that asks for a test with a browser gets one, which runs with the mistake built", async () => {
+  const more = { answers: ["a"], files: [...NEW_IT, WITH_MISTAKE.at(-1)],
+    verdicts: [{ ...RED, problem: "Other tests fail too", older: [{ module: DOCKER, select: "XIT",
+      tests: ["a.IT#old"] }] }],
+    config: { ...ONCE.config, large: { "xwiki-contrib/application-blog": {} } } };
+  const { seen, go } = play({ ...more, sessions: [{ answer: { ...FOR_TESTS,
+    failingCheck: { possible: true, how: "browser", needsUiTest: true } } }, { answer: IN_BROWSER }] });
+  seen.sent.length = 0;
+  await go();
+  assert.match(seen.prompts[1], /You are the Test stage[^]*The test of this bug needs a browser/);
+  assert.deepEqual(seen.reds[0].mistake.packages, ["node"]);
+  assert.equal(seen.verified[0].functionalTests.length, 1);
+  assert.match(saved().stages.fix.result.checked.checks[0], /each new test fails, twice\. Older .*: a\.IT#old\. /);
 });
 
 test("a pull request that is right as it is needs builds, and no session to write a test or the fix", async () => {

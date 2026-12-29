@@ -17,15 +17,24 @@ import { brief } from "./writing.mjs";
 /** What the Triage says of the pull request too: with it, only builds are needed when nothing is to be corrected. */
 export const TAKEN_ANSWER = object({ ...TRIAGE_ANSWER.properties, pull: object({
   change: brief, effect: brief, approach: text, proof: PROOF_TESTS, functionalTests: list(object({ module: text,
-    select: text })), noFunctionalTest: text, missing: brief }) });
+    select: text })), noFunctionalTest: text, missing: brief,
+  mistake: object({ path: text, from: text, to: text, why: text }) }) });
 
-/** Why a pull request that only has tests is not taken: the factory proves another way that such tests are right. */
-export const ONLY_TESTS = "It only has tests: the factory cannot take over such a pull request yet.";
+/**
+ * Why the factory cannot finish a pull request whose issue asks for `work`: an issue that only asks for tests has
+ * nothing else to change, and any other needs more. Undefined when it can. `code` is whether it changes more than
+ * tests, which a record without it did.
+ */
+export function problemWithTaken(work, { code = true }) {
+  if (work === "test") return code ? "The issue only asks for tests, and the pull request also changes other code: the "
+    + "factory cannot prove both." : undefined;
+  return code ? undefined : "The pull request only has tests, and the issue asks for more than tests.";
+}
 
 /**
  * The pull request `id`, such as `gh:x/y#1`, that the operator wants on the board: `{ key, repository, number, url,
- * branch, head, author, body }`, where `key` is the issue that its title starts with. Fails with why the factory cannot
- * take it.
+ * branch, head, author, code, body }`, where `key` is the issue that its title starts with, and `code` whether it
+ * changes more than tests. Fails with why the factory cannot take it.
  */
 export async function readTaken(id, runner = run) {
   const { repository, number } = partsOf(id);
@@ -48,9 +57,8 @@ export async function readTaken(id, runner = run) {
   if (problem) throw new Error(problem[1]);
   const files = (await gh([`repos/${repository}/pulls/${number}/files?per_page=100`, "--paginate", "--slurp"], {},
     runner)).flat();
-  if (!files.some(({ filename }) => isReleased(filename) && !isPom(filename))) throw new Error(ONLY_TESTS);
   return { key, repository, number, url, branch: head.ref, head: head.sha, author: me.login,
-    body: body ?? "" };
+    code: files.some(({ filename }) => isReleased(filename) && !isPom(filename)), body: body ?? "" };
 }
 
 /** Keeps in a new run that it takes over the pull request `taken`. Its text is what a reader of the fix is shown. */
@@ -99,6 +107,11 @@ export async function startFromPull({ path, data }, proof, outside) {
 export const provenBy = ({ pull: { proof }, problem }, red) => ({ checked: red, answer: {
   ...NOTHING_TO_REPRODUCE.result.answer, tests: proof, scenario: "The tests of the pull request do it.",
   result: problem } });
+
+/** What the Reproduce stage gives without a session, when the tests of the pull request catch the mistake. */
+export const caughtIn = ({ pull: { proof, change, effect, mistake }, watchOut }, checked) => ({ checked, answer: {
+  ...NOTHING_TO_REPRODUCE.result.answer, tests: proof, scenario: change, result: effect, why: mistake.why,
+  watchOut } });
 
 /** What the author of a fix would say of the pull request, from the answer of the Triage. */
 export const asAuthor = ({ pull: { change, effect, approach, functionalTests, noFunctionalTest }, background, picture,

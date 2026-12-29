@@ -22,8 +22,8 @@ const SMALL = { lines: 30, points: 2 };
 const FOLLOWS = /^close once its pull request/;
 // What is written in the topic, rather than only read there.
 const WRITES = /^(?:answer|tell|post|ping)\b/i;
-// What the factory can take over: it needs an issue, and more than tests.
-const TAKEN = /^([A-Z][A-Z0-9]*-\d+): (?!Add automated tests? )/;
+// What the factory can take over: it needs an issue.
+const TAKEN = /^([A-Z][A-Z0-9]*-\d+): /;
 const OPENS = { pr: "Open the pull request", issue: "Open the issue" };
 /** What the button that opens the work with Claude says, by how far it is. */
 const WORKS = { working: "Claude is at work", answered: "Claude answered", stopped: "Claude stopped" };

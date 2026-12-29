@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ONLY_TESTS, joinPull, readTaken } from "../../factory/lib/taken.mjs";
+import { joinPull, problemWithTaken, readTaken } from "../../factory/lib/taken.mjs";
 
 const REPO = { full_name: "x/y", private: false, default_branch: "master" };
 const PULL = { title: "BLOG-1: A bug", body: null, html_url: "https://github.com/x/y/pull/3", state: "open",
@@ -17,7 +17,8 @@ const read = (pull, files = FILES) => readTaken("gh:x/y#3", async (command, [, p
 
 test("a pull request of the operator is taken with its issue", async () => {
   assert.deepEqual(await read({}), { key: "BLOG-1", repository: "x/y", number: 3, url: PULL.html_url,
-    branch: "my-fix", head: "h", author: "op", body: "" });
+    branch: "my-fix", head: "h", author: "op", code: true, body: "" });
+  assert.equal((await read({}, ["pom.xml", FILES[1], "a/a-test/a-test-pageobjects/src/main/java/P.java"])).code, false);
 });
 
 test("what the factory cannot finish is not taken", async () => {
@@ -28,7 +29,11 @@ test("what the factory cannot finish is not taken", async () => {
     [{ head: { ...PULL.head, repo: { full_name: "op/y" } } }, /fork/], [{ head: { ...PULL.head, repo: null } }, /fork/],
     [{ base: { ref: "stable-1.x", repo: REPO } }, /into stable-1\.x/], [{ title: "[Misc] A bug" }, /key of an issue/],
   ]) await assert.rejects(read(pull), why);
-  await assert.rejects(read({}, ["pom.xml", FILES[1]]), { message: ONLY_TESTS });
+  assert.deepEqual(["test", "bug"].map((work, i) => problemWithTaken(work, { code: i === 1 })), [undefined, undefined]);
+  // A run that was started before this was kept.
+  assert.equal(problemWithTaken("bug", {}), undefined);
+  assert.match(problemWithTaken("test", { code: true }), /also changes other code/);
+  assert.match(problemWithTaken("bug", { code: false }), /asks for more than tests/);
   await assert.rejects(readTaken("jira:BLOG-1"), /not a pull request/);
 });
 

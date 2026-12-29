@@ -129,10 +129,6 @@ export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, clos
     return "Only a test with a browser can show it, and this repository has no functional test that starts XWiki with "
       + `\`@UITest\`, which the factory could run: ${failingCheck.how}`;
   }
-  if (failingCheck.needsUiTest && work === "test") {
-    return "It asks for a test with a browser. The factory writes one to prove a bug, but not yet for an issue that "
-      + `only asks for tests: ${failingCheck.how}`;
-  }
   return undefined;
 }
 

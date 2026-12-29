@@ -9,7 +9,8 @@ import { buildScripts, inScript, runScriptTests, tailOf } from "./script-tests.m
 import { run } from "./sbx.mjs";
 import { NEEDS_ACCESS, object, text } from "./schema.mjs";
 import {
-  functionalTestArgs, obstacleIn, problemWithBuild, problemWithGreen, redCheck, testModulesArgs, weakened,
+  buildForTests, functionalTestArgs, obstacleIn, problemWithBuild, problemWithGreen, redCheck, testModulesArgs,
+  weakened,
 } from "./verify.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
@@ -78,20 +79,20 @@ export function shorten(message) {
  * Judges a build of the unfixed code with the new tests, whose test failures do not stop Maven. Resolves to
  * `{ failures }` when every named test fails on an assertion and nothing else fails, or to `{ problem }`. The tests of
  * `others`, whole classes when they have no method, may fail too: they are judged elsewhere. When only other tests
- * are wrong, these are in `unexpected`.
+ * are wrong, these are in `unexpected`. `mayStop` lets a test stop on an error instead of an assertion.
  */
-export function judgeRed(tests, { code, reports, output }, others = []) {
+export function judgeRed(tests, { code, reports, output }, others = [], mayStop = false) {
   const errors = output.split("\n").filter((line) => line.startsWith("[ERROR]")).slice(0, 30).join("\n");
   const failures = [];
   for (const test of tests) {
     const results = reports.filter((result) => isOf(test, result));
     if (results.length === 0) return { problem: `${named(test)} did not run.\n${errors}`.trim() };
     const error = results.find(({ state }) => state === "error");
-    if (error) {
+    if (error && !mayStop) {
       return { problem: `${named(test)} stops on an error, not on an assertion that shows the bug: `
         + `${error.type}: ${error.message}` };
     }
-    const failed = results.find(({ state }) => state === "failed");
+    const failed = results.find(({ state }) => state === "failed") ?? error;
     if (!failed) {
       const [{ state }] = results;
       return { problem: `${named(test)} does not fail on today's code: it ${state}.`, passed: state === "passed" };
@@ -112,8 +113,8 @@ export function judgeRed(tests, { code, reports, output }, others = []) {
  * Judges two runs of a class of browser tests, where another test than those of the bug can fail once by chance. When
  * only `older` ones are wrong, twice, their names come with the `failures`.
  */
-function judgeTwice(tests, runs, others) {
-  const verdicts = runs.map((result) => judgeRed(tests, result, others));
+function judgeTwice(tests, runs, others, mayStop) {
+  const verdicts = runs.map((result) => judgeRed(tests, result, others, mayStop));
   const wrong = verdicts.find(({ problem, unexpected }) => problem && !unexpected);
   if (wrong) return wrong;
   const [first, second] = verdicts.map(({ unexpected = [] }) => unexpected);
@@ -124,15 +125,25 @@ function judgeTwice(tests, runs, others) {
 /**
  * Runs twice, on the unfixed code, the classes of the `tests` that need a browser. They run whole, as such a test can
  * need what an earlier one of its class did. Of the tests `added` beside them, one that passes must be in `guards`.
- * Resolves to what checkRed() does.
+ * With a `mistake`, its modules are built first, and a test may stop on an error: a page that is broken often has not
+ * what the test waits for, and the test passes without the mistake. Resolves to what checkRed() does.
  */
-async function checkRedInBrowser(name, tests, { others, added, guards, alone, testModules, knownRed, say }, runner) {
+async function checkRedInBrowser(name, tests,
+  { others, added, guards, alone, testModules, knownRed, mistake, say }, runner) {
   let log = "";
   const build = async (args) => {
     const result = await maven(name, CHECKOUT, args, "failsafe", runner);
     log += `\n===== mvn ${args.join(" ")} =====\n\n${result.output}`;
     return result;
   };
+  if (alone && mistake) {
+    say("building the mistake…");
+    try {
+      log += await buildForTests(name, { ...mistake, build }, runner);
+    } catch ({ message }) {
+      return { problem: message, log };
+    }
+  }
   if (testModules.length > 0) {
     const built = await build(testModulesArgs(testModules, alone, knownRed));
     if (built.code !== 0) {
@@ -146,19 +157,19 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
     const own = tests.filter((test) => test.module === module && test.class.split(".").at(-1) === select);
     const runs = [];
     for (const time of ["", ", a second time"]) {
-      say(`Functional test ${select} without the fix${time}…`);
+      say(`Functional test ${select} ${mistake ? "with the mistake" : "without the fix"}${time}…`);
       const args = functionalTestArgs({ module, select }, { alone });
       const result = await withDownloads({ name, say, build: () => build(args) }, runner);
       const obstacle = obstacleIn(result);
       if (obstacle) return { stop: `The test of the bug needs a browser and could not run here: ${obstacle}`, log };
       // Maven stops on a red test, which is what is wanted: without any result, something else is wrong.
       runs.push({ ...result, code: result.reports.length > 0 ? 0 : result.code });
-      const { problem, unexpected, passed } = judgeRed(own, runs.at(-1), others);
+      const { problem, unexpected, passed } = judgeRed(own, runs.at(-1), others, Boolean(mistake));
       if (problem && !unexpected) {
         return { problem: runs.length > 1 ? `On a second run: ${problem}` : problem, passed, log };
       }
     }
-    const verdict = judgeTwice(own, runs, others);
+    const verdict = judgeTwice(own, runs, others, Boolean(mistake));
     if (verdict.problem) return { ...verdict, log };
     failures.push(...verdict.failures);
     if (verdict.older.length > 0) older.push({ module, select, tests: verdict.older });
@@ -177,10 +188,11 @@ async function checkRedInBrowser(name, tests, { others, added, guards, alone, te
  * and `testModules` the changed modules that they are in. `packages` are built before the JavaScript tests run.
  * The browser tests of `knownRed` fail without the new tests too. When all that is wrong is that `older` ones fail,
  * only a run without the new tests tells whether these are the cause: the `failures` then come with the `problem`.
- * `redCheck` is the quality check that stopped the build of `testModules`.
+ * `redCheck` is the quality check that stopped the build of `testModules`. `mistake` has the `modules` and `packages`
+ * to build when a deliberate mistake stands for the bug.
  */
 export async function checkRed(name, tests, { others = [], beside = { added: [], corrected: [] }, guards = [],
-  alone = false, testModules = [], packages = [], knownRed = [], say = () => {} } = {}, runner = run) {
+  alone = false, testModules = [], packages = [], knownRed = [], mistake, say = () => {} } = {}, runner = run) {
   const [browser, scripts] = [tests.filter(inBrowser), tests.filter(inScript)];
   const unit = tests.filter((test) => !inBrowser(test) && !inScript(test));
   let first = unit.length > 0 ? await checkRedAlone(name, unit, { others, alone }, runner) : { failures: [], log: "" };
@@ -191,7 +203,7 @@ export async function checkRed(name, tests, { others = [], beside = { added: [],
   if (first.problem || browser.length === 0) return first;
   const known = knownRed.map((test) => ({ class: test.split("#")[0], method: test.slice(test.indexOf("#") + 1) }));
   const second = await checkRedInBrowser(name, browser, { others: [...beside.added, ...beside.corrected, ...known],
-    added: beside.added, guards, alone, testModules, knownRed, say }, runner);
+    added: beside.added, guards, alone, testModules, knownRed, mistake, say }, runner);
   const log = `${first.log}\n${second.log}`;
   return { ...second, log, ...second.failures && { failures: [...first.failures, ...second.failures] } };
 }

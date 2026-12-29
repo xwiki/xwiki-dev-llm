@@ -576,6 +576,20 @@ async function runFunctional(name, test, { alone, knownRed, proof = [], build, s
 }
 
 /**
+ * Builds in the sandbox the `modules` and the JavaScript `packages` before them, without any check nor test, so that
+ * the XWiki of the functional tests has them. `build(args, reports)` runs Maven. Resolves to the log of the packages.
+ */
+export async function buildForTests(name, { modules, packages, build }, runner) {
+  const first = packages.length > 0 ? await buildPackages(name, CHECKOUT, only(packages, true), runner)
+    : { code: 0, output: "" };
+  if (first.code !== 0) throw new Error(`The JavaScript packages do not build:\n${errorsOf(first.output)}`);
+  const built = await build(["-Plegacy,docker,integration-tests", ...only(modules, true), "-nsu", "-DskipTests",
+    ...UNCHECKED], "failsafe");
+  if (built.code !== 0) throw new Error(`The change does not build there:\n${errorsOf(built.output)}`);
+  return first.output;
+}
+
+/**
  * Runs in the sandbox `name`, which has the change and was never used, the functional `tests` of other features. The
  * changed `modules`, those of functional tests and the JavaScript `packages` are built before, without any check: they
  * passed them already. Resolves to `{ log, tests }`, each of these with its `state`: "passed", "notRun", or "red" as
@@ -592,14 +606,7 @@ export async function checkUses(name, { modules, testModules, packages, tests, a
   // Each test builds what it needs in a small repository.
   if (alone) {
     say("building the change…");
-    if (packages.length > 0) {
-      const first = await buildPackages(name, CHECKOUT, only(packages, true), runner);
-      log += first.output;
-      if (first.code !== 0) throw new Error(`The JavaScript packages do not build:\n${errorsOf(first.output)}`);
-    }
-    const built = await build(["-Plegacy,docker,integration-tests", ...only([...modules, ...testModules], true),
-      "-nsu", "-DskipTests", ...UNCHECKED], "failsafe");
-    if (built.code !== 0) throw new Error(`The change does not build there:\n${errorsOf(built.output)}`);
+    log += await buildForTests(name, { modules: [...modules, ...testModules], packages, build }, runner);
   }
   const done = [];
   for (const test of tests) {

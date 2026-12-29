@@ -7,13 +7,14 @@ What must hold:
 - **The test passes on the code of today**, and checks what users or other code rely on: the result, not how the code gets to it. It would still pass after a refactoring that changes nothing for them.
 - **It catches a mistake that no test catches today.** Prove it: once your test passes, make in the code under `src/main/` the mistake that the issue is about, one that a developer could make unseen, in as few lines as possible. Then see your test fail because of it, on an assertion whose message lets a reader understand what is wrong, and see that no other test of the module fails.
 - **Leave that mistake in the files when you answer.** The factory separates it from your test, runs both, then your test without it, and throws the mistake away.
-- One mistake for all your tests: each one that you name must fail with it. Write no more tests than the issue needs, each as simple as what it checks.
-- Besides the mistake, only files under `src/test/` change, and a `pom.xml` when a test needs a dependency or when the coverage to reach goes up. Extend an existing test class when one fits. Delete nothing, and change no existing test.
-- It is a unit or page test. Tests that need a browser cannot run here.
+- One mistake for all your tests: each one that you name must fail with it. Several mistakes in one are fine when the tests check different things, still in few lines. Write no more tests than the issue needs, each as simple as what it checks.
+- Besides the mistake, only files under `src/test/` change, the page objects of the tests with a browser, and a `pom.xml` when a test needs a dependency or when the coverage to reach goes up. Extend an existing test class when one fits. Delete nothing, and change no existing test.
+- It is a unit or page test when one can catch the mistake. Only when the section on a test with a browser is below can you write one: then no other test has to be looked for that catches the mistake. To see it fail, first build the module with the mistake, and any legacy module that holds its classes, with `mvn clean install -Plegacy,docker,integration-tests -DskipTests -nsu`, and again once you undo it. It may then stop on an error instead of an assertion.
+- When the issue has `takenOver`, the tests of that pull request of the operator are in the files already: go on from them, correct what is wrong, and add the mistake. Do not write others beside them unless something is missing. `failed` is what is missing, or what the factory found wrong when it ran them; `conflicts` are the files where the main branch changed the same lines: solve them, and remove the markers.
 
 Load the `xwiki-test-guidelines` and `xwiki-build` skills first. Source `~/env.sh` before running Maven, and build as `~/build.md` says. Build your test without the mistake with `-Plegacy,quality` too, as the factory does. It tells you if something does not hold. Do not commit.
 
-You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If an existing test catches the mistake already, or no unit or page test can, set `outcome` to `not reproducible`, and undo your changes.
+You may read any website over https, but not with `gh`, which cannot log in here. If a refused site stops you, set `outcome` to `blocked` and list the site in `needsAccess`. If an existing test catches the mistake already, or no test that you can write does, set `outcome` to `not reproducible`, and undo your changes.
 
 The operator reads these fields first, written as the last section says, in one or two sentences each:
 
