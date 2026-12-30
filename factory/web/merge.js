@@ -7,13 +7,14 @@ export const awaited = ({ own, author }) => own ? "its reviewers" : author ?? "i
 
 /** What the card says of a pull request where the operator has nothing left to send, as `[words, needed]`. */
 export function followed(watch) {
-  const { news, waits, canMerge, declined, silent, accepted, checks, conflict } = watch;
+  const { news, waits, canMerge, authorMerges, declined, silent, accepted, checks, conflict } = watch;
   if (news) return waits ? [`New there: ${news}`, true] : ["New there: Claude reads it soon", false];
-  if (canMerge && !declined) return ["Ready to merge", true];
-  if (silent) return [`No answer for ${silent} days`, true];
+  if (canMerge && !declined && !authorMerges) return ["Ready to merge", true];
+  if (silent) return [canMerge ? `Not merged for ${silent} days` : `No answer for ${silent} days`, true];
   const wrong = list([checks === "red" && "checks fail", conflict && "conflicts",
     checks === "running" && "checks run"]);
-  return [`${accepted ? "Approved, waits for the merge" : `Waiting for ${awaited(watch)}`}${wrong && ` (${wrong})`}`,
+  return [`${accepted ? `Approved, waiting for ${authorMerges ? watch.author : "someone"} to merge it`
+    : `Waiting for ${awaited(watch)}`}${wrong && ` (${wrong})`}`,
     false];
 }
 
@@ -23,7 +24,8 @@ export function followed(watch) {
  */
 export function mergeStep({ id, watch, settled }, { el, row, button, field, out, ask, say }) {
   const step = { id: "merge", name: "Until it is merged" };
-  const { state, url, author, own, news, waits, canMerge, whyNot, since, silent, declined, commit, at } = watch;
+  const { state, url, author, own, news, waits, canMerge, authorMerges, whyNot, since, silent, declined, commit,
+    at } = watch;
   const name = id.split("/")[1];
   if (state !== "open") {
     const how = state === "merged" ? "Merged" : "Closed without a merge";
@@ -41,14 +43,19 @@ export function mergeStep({ id, watch, settled }, { el, row, button, field, out,
   if (canMerge) {
     const [titleLabel, title] = field("merge title", "Its title", commit.title, 1);
     const [bodyLabel, body] = field("merge body", "What it says, if anything more", commit.body, 5);
-    return { ...step, state: declined || !settled ? "todo" : "waiting", says: "Ready to merge", top: [
+    const isTheirs = authorMerges && !silent;
+    return { ...step, state: declined || !settled || isTheirs ? "todo" : "waiting",
+      says: isTheirs ? `Waiting for ${author}` : "Ready to merge", top: [
       el("h2", `Merge ${name}?`), changed,
+      isTheirs && el("p", `${author} can merge it, so nothing waits for you here. You can do it yourself all the `
+        + "same."),
+      silent && el("p", `Nobody merged it for ${silent} days.`),
       since && el("p", ["Commits came after your approval. Claude read them, and says that nothing in them matters: ",
         out("see what they change", since), "."]),
       el("p", "It becomes one commit with this message. Who wrote its commits is added below it."),
       titleLabel, title, bodyLabel, body,
       row(button(`Merge ${name}`, () => ask("work-merge", { id, title: title.value, body: body.value }), true), again,
-        !declined && keep()), looked] };
+        !declined && !isTheirs && keep()), looked] };
   }
   const waiting = `Waiting for ${awaited(watch)}`;
   return { ...step, state: silent && settled ? "waiting" : "todo",

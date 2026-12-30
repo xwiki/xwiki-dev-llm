@@ -1319,12 +1319,13 @@ describe("the pages in a browser", { skip }, () => {
       ...more });
     const work = { ...waits(PULL), costUsd: 1, rounds: [{ said: "Accept it", answer: { reply: "Ready", next: [],
       approve: true, texts: [text(), text({ description: true, text: "New" })] } }] };
-    let got;
+    let sent;
+    const got = new Promise((resolve) => {
+      sent = resolve;
+    });
     const { there, texts, click, write, until } = await open(t, { at: `work/${encodeURIComponent(PULL.id)}`,
       works: { list: async () => [], read: async (id) => ({ id, work, approve: { on: PULL.id } }),
-        post: async (body) => {
-          got = body;
-        }, patch: async (_, number) =>
+        post: async (body) => sent(body), patch: async (_, number) =>
           `diff --git a/D.md b/D.md\n--- a/D.md\n+++ b/D.md\n@@ -1 +1 @@\n-Old\n+New ${number}\n` } });
     const shown = "#work main:not([hidden])";
     await there(`${shown} #work-words`);
@@ -1336,8 +1337,8 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => /New 2/.test(document.querySelector("#work main:not([hidden])").innerText));
     await write("#work textarea[rows='12']", "Mine");
     await click(`${shown} button`, "Change the description, post the text and approve");
-    await until(() => true);
-    assert.deepEqual([got.approve, got.texts], [true, [{ number: 1, text: "Good" }, { number: 2, text: "Mine" }]]);
+    const body = await got;
+    assert.deepEqual([body.approve, body.texts], [true, [{ number: 1, text: "Good" }, { number: 2, text: "Mine" }]]);
   });
 
   test("the proposal of an idea is written, changed and posted from its page, then followed", async (t) => {

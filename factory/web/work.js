@@ -255,7 +255,8 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     // To read is all that is left: the card stays orange until the operator says that they did.
     const toLeave = watch?.state === "open" && !settled && button(left > 0 || (answered.approve && canApprove)
       ? "Send nothing, and keep following it" : "Nothing to do: keep following it", () => ask("work-wait", { id }));
-    const toMerge = settled && watch?.canMerge && button("Merge it…", () => show("merge"), true);
+    const toMerge = settled && watch?.canMerge && button("Merge it…", () => show("merge"),
+      !watch.authorMerges || Boolean(watch.silent));
     const acts = (toRead || canApprove || toLeave || toMerge) && row(toRead, toMerge, approval(), toLeave);
     return { ...step,
       ...left > 0 || went.length > 0 ? { state: "done", says: "Claude answered" }
