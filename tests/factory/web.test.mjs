@@ -1144,6 +1144,32 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => !document.querySelector("#work-words"));
   });
 
+  test("the proposal of an idea is written, changed and posted from its page, then followed", async (t) => {
+    const one = { ...spec, about: undefined, thinking: false, waits: true, rounds: [{ files: [], left: [], answer: {
+      title: "A digest", understood: "", decided: [], later: [], outOfScope: [], questions: [], spec: "Every day",
+      issues: [{ key: "", type: "Bug", title: "Send it", description: "D", after: [], security: false }] } }] };
+    const seen = [];
+    const { there, click, write, run, until } = await open(t, { at: `spec/${encodeURIComponent(STARTED)}`,
+      specs: { read: async () => ({ tokens: {}, canPost: true, specs: [one] }), draft: async (body) => {
+        seen.push(body);
+        one.proposal = { title: "A digest", category: "", tags: ["proposal"], body: "WDYT?" };
+        one.drafts = 1;
+      }, post: async (body) => {
+        seen.push(body);
+        one.forum = { url: "https://forum.xwiki.org/t/a/7", answers: 0, until: "2027-01-06T10:00:00Z" };
+      } } });
+    await there("#spec .steps button");
+    await click("#spec .steps button", "Forum");
+    await click("#spec button", "Write the proposal");
+    await until(() => /The proposal for the forum/.test(document.querySelector("#spec h2").innerText));
+    await write(`[id="${STARTED} proposal 1 title"]`, "Mine");
+    await click("#spec button", "Post it on the forum");
+    await until(() => /Waiting for the forum/.test(document.querySelector("#spec h2").innerText));
+    assert.deepEqual(seen[1].proposal, { title: "Mine", tags: ["proposal"], body: "WDYT?" });
+    const says = () => [...document.querySelectorAll("#spec .steps small")].map((one) => one.textContent);
+    assert.deepEqual(await run(says), ["Done", "Waiting for the forum", "When you are ready"]);
+  });
+
   test("what a topic agreed is turned into issues from its page", async (t) => {
     const id = "forum:7";
     const work = { id, title: "Digest", costUsd: 1, steps: [{ id, kind: "topic", label: "7", url: "https://x/7",

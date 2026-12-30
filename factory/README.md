@@ -224,6 +224,8 @@ For something that has no issue yet, write it in **Start something new** on the 
 2. Your answers bring the next questions, until nothing is left to decide. *What we agreed* keeps what is decided and why, what comes later and what was left out.
 3. It then writes the spec, which you can download, and the issues that make it, in the order to do them. Correct their texts, create them one by one or all at once, under your name, each linked to those it needs, and start one in the factory at once. An issue that you start keeps what you agreed as its first step, *Before the issue*, also when you start it later by its key, and the sessions that work on it follow it. You can also ask for something else: it asks again, or writes the spec anew.
 
+The step **Forum** is there when you want the agreement of the others first. Claude writes the proposal, beside its questions, and you change it and post it under your name. The factory then looks at the topic by itself: an hour after the last answer, Claude reads what people said and comes back to you with what is left to decide. Without any answer, the card comes back to you after `days` of `forum` in `config.json`.
+
 **Turn it into issues**, on the page of a forum topic that you work on, starts the same way from what was agreed there and from what you and Claude said of it. The card of the topic becomes that of the idea.
 
 It is the way of working of the `grilling`, `wayfinder` and `to-tickets` skills, without having to install them. An issue whose text may tell of a vulnerability is only shown to you. `spec` in `config.json` holds the model and the limits of each round, and the files are in `specs/`, beside the runs.
@@ -327,6 +329,7 @@ It needs `sbx` installed and logged in, with network access denied by default (`
 | `lib/goes-on.mjs` | One session that goes on each time the operator answers |
 | `lib/care.mjs`, `stages/care*.md`, `web/care.js` | Looking for problems in a repository |
 | `lib/spec.mjs`, `stages/spec.md`, `stages/where.md`, `web/spec.js` | The specs of what has no issue yet: the rounds of questions, the spec and its issues |
+| `lib/idea-forum.mjs` | The proposal of an idea on the forum, and its answers |
 | `web/frame.js` | The steps at the left and the tabs of a step, for the page of an issue and that of an idea |
 | `stages/learn-code.md` | The review of the factory's own code |
 | `lib/knowledge.mjs`, `stages/learn-knowledge.md` | A missing rule, proposed for the knowledge base |

@@ -7,3 +7,7 @@ export const object = (properties) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 /** The sites that a stage could not reach, and why it needs each. */
 export const NEEDS_ACCESS = list(object({ site: text, why: text }));
+
+/** What a session writes for the operator to post on the forum; its title is empty when there is none. */
+export const PROPOSAL = object({ title: text, category: { type: "string", enum: ["Development", "Cristal", ""] },
+  tags: list(text), body: text });

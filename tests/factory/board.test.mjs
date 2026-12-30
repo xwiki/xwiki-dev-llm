@@ -47,6 +47,7 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
   released = [], budgetUsd = 10, limits, more, restart } = {}) {
   const outside = {
     now: Date.now, root, login, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
+    canPost: () => true,
     readConfig: async () => ({ forum: { everyMinutes: 30, days: 7 },
       repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},

@@ -82,6 +82,10 @@ function fromRun({ key, title, text, status, glance, column, halted }) {
     opens: (glance && "Review the fix") || (status === "waiting" ? "Answer" : "See why it stopped") };
 }
 
+/** Whether an idea waits for the answers of the forum, and for nothing from its operator. */
+export const waitsForForum = ({ rounds, forum }) => Boolean(forum?.until)
+  && rounds.at(-1)?.answer.questions.length === 0;
+
 function fromSpec({ key, repository, idea, rounds, started }) {
   const { title, questions } = rounds.at(-1).answer;
   return { id: `spec ${started}`, title: title || idea.slice(0, 80), href: `#spec/${encodeURIComponent(started)}`,
@@ -198,8 +202,8 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
   const ranked = waiting?.ranked;
   const step = stepMaker(el, link);
   const box = boxMaker(parts, { works, underWay }, { el, put, begin });
-  const now = arrange({ units: ranked?.units, runs, specs: specs?.filter(({ waits }) => waits), aside, over, started,
-    works, ideas: specs });
+  const now = arrange({ units: ranked?.units, runs, aside, over, started, works, ideas: specs,
+    specs: specs?.filter((spec) => spec.waits && !waitsForForum(spec)) });
   const missing = Object.entries({ ...ranked?.skipped, ...ranked?.errors })
     .map(([name, why]) => `${NAMES[name] ?? name}: ${why}`);
   const renew = button("Update now", update);

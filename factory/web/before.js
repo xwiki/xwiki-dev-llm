@@ -1,6 +1,6 @@
 // The cards of the board for what is no run of an issue: a conversation with Claude, a spec, a search for problems.
 import { plural } from "./boxes.js";
-import { leftIn, progressOf, workOf } from "./waiting.js";
+import { leftIn, progressOf, waitsForForum, workOf } from "./waiting.js";
 import { workPage } from "./work.js";
 
 const KEYED = /^[A-Z][A-Z0-9]*-\d+: /;
@@ -36,7 +36,7 @@ function fromWork(work, waiting) {
   return unit && { ...sent, status: "waiting", needed: true, says: unit.steps.find((step) => step.id === id).what };
 }
 
-function fromSpec({ started, idea, rounds, thinking, stopped, waits, unlinked = [] }) {
+function fromSpec({ started, idea, rounds, thinking, stopped, waits, unlinked = [], proposal, forum }) {
   const { title, questions = [], issues = [] } = rounds.at(-1)?.answer ?? {};
   const card = { page: `#spec/${encodeURIComponent(started)}`, kind: "Idea", column: "idea", since: Date.parse(started),
     title: plain(title || idea.split("\n")[0].slice(0, 80)) };
@@ -48,6 +48,10 @@ function fromSpec({ started, idea, rounds, thinking, stopped, waits, unlinked = 
     return unlinked.length > 0
       ? { ...card, status: "waiting", needed: true, says: `Add ${plural(unlinked.length, "link")} between its issues` }
       : { ...card, status: "watching", says: `${plural(issues.length, "issue")} created` };
+  }
+  if (waitsForForum({ rounds, forum })) return { ...card, status: "forum", says: "Waiting for the forum" };
+  if (questions.length === 0 && proposal && !forum) {
+    return { ...card, status: "waiting", needed: true, says: "Read the proposal" };
   }
   return { ...card, status: "waiting", needed: true,
     says: questions.length > 0 ? `Answer ${plural(questions.length, "question")}` : "Read the spec" };

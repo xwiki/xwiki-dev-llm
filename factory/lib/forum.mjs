@@ -46,7 +46,8 @@ export const withAddresses = (body, uploaded) =>
   });
 
 /** `body` with the line that credits Claude: it is added before the operator reads the text. */
-const credited = (body) => body.includes(CREDIT) ? body.trim() : `${body.trim()}\n\n${CREDIT}`;
+/** The text of a topic, with the line that says it was written with Claude. */
+export const credited = (body) => body.includes(CREDIT) ? body.trim() : `${body.trim()}\n\n${CREDIT}`;
 
 async function ask(path, options, { headers, request }) {
   let response;
@@ -158,6 +159,15 @@ export async function postReply({ topic, to, body, pictures = {} }, { headers = 
 /** What a topic that a discussion prepares is: it proposes something to the developers. */
 export const NEW_TOPIC = { url: FORUM, category: "Development", tags: ["proposal"] };
 
+/** What is wrong with a topic to post, `files` being the pictures that it can show, by name; undefined when nothing. */
+export function problemWithTopic({ title, tags, body }, files) {
+  const lacking = picturesIn(body).filter((name) => !Object.hasOwn(files, name));
+  return !title.trim() && "A topic needs a title."
+    || !tags.includes("proposal") && "Its tags must have `proposal`."
+    || hasOther(body) && "A picture must be written as `![what it shows](<name.png>)`."
+    || lacking.length > 0 && `The discussion has no such picture: ${lacking.join(", ")}.` || undefined;
+}
+
 const TITLE = { id: "title", label: "Title", file: "proposal-title.txt", rows: 1 };
 const TAGS = { id: "tags", label: "Tags, separated by commas", file: "proposal-tags.txt", rows: 1 };
 const BODY = { id: "body", label: "Text, in Markdown", file: "proposal.md", rows: 26 };
@@ -180,17 +190,13 @@ export async function offerProposal({ term, record }, outside) {
   await writeFile(record.path(TAGS.file), `${proposal.tags.join(", ")}\n`);
   await writeFile(record.path(BODY.file), `${credited(proposal.body)}\n`);
   const files = await earlierFiles(record, "triage", data.triageTalk?.said ?? []);
-  const lacking = (body) => picturesIn(body).filter((name) => !Object.hasOwn(files, name));
   const { choice, texts } = await askTexts({ term, record, title: "post this proposal on the forum?", go: "post it",
     view: "triage", back: "back to the Triage", fields: [TITLE, TAGS, BODY],
     what: `It posts this topic on forum.xwiki.org under your name, in the category ${proposal.category}. Its `
       + "pictures are shown below, and take the place of their names in the text."
       + (data.proposalTried ? " It may be on the forum already, as the last try had no answer: look there first." : ""),
     files: ({ body }) => picturesIn(body),
-    check: ({ title, tags, body }) => !title.trim() && "A topic needs a title."
-      || !tagsIn(tags).includes("proposal") && "Its tags must have `proposal`."
-      || hasOther(body) && "A picture must be written as `![what it shows](<name.png>)`."
-      || lacking(body).length > 0 && `The discussion has no such picture: ${lacking(body).join(", ")}.` || undefined });
+    check: ({ title, tags, body }) => problemWithTopic({ title, tags: tagsIn(tags), body }, files) });
   const [title, tags, body] = [TITLE, TAGS, BODY].map(({ id }) => texts?.[id]);
   answer.proposal = texts ? { ...proposal, title: oneLine(title), tags: tagsIn(tags), body: body.trim() }
     : { ...proposal, title: oneLine(await readFile(record.path(TITLE.file), "utf8")),

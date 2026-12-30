@@ -18,6 +18,7 @@ import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { createRestart } from "./restart.mjs";
 import { notify } from "./text.mjs";
+import { askForProposal, dropProposal, lookAtIdea, postIdea, waitForForum } from "./idea-forum.mjs";
 import {
   answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, readSpecs, specFile, thinkSpec,
 } from "./spec.mjs";
@@ -450,13 +451,32 @@ export async function openBoard(options = {}, outside = world) {
       return key;
     }),
     close: asked((body) => closeSpec(root, body)),
+    draft: asked(async (body) => {
+      await askForProposal(root, body);
+      think(body.started);
+    }),
+    drop: asked((body) => dropProposal(root, body)),
+    post: asked((body) => postIdea(root, body, config.forum, outside)),
+    wait: asked(({ started, more }) => waitForForum(root, { started }, more ? config.forum.days : 0, outside)),
     file: (of) => specFile(root, of),
     read: async () => {
       const all = await readSpecs(root);
-      return { problem: specProblem, tokens: missing(all),
+      return { problem: specProblem, tokens: missing(all), canPost: outside.canPost(),
         specs: all.map(({ session, ...spec }) =>
           ({ ...spec, thinking: thinking.has(spec.started), waits: !isClaudes(spec) })) };
     } };
+
+  /** Looks for answers to the ideas that are on the forum. */
+  const lookAtForum = async () => {
+    if (restart.asked()) return;
+    for (const { started, forum } of await readSpecs(root)) {
+      if (!forum?.until) continue;
+      // A forum that does not answer is asked again the next time.
+      const found = await lookAtIdea(root, started, outside).catch(() => undefined);
+      if (found === "think") think(started);
+      if (found) pages.changed();
+    }
+  };
 
   // What Claude works on among what waits for the operator, and what is wrong with what was last asked, by its id.
   const working = new Set();
@@ -630,6 +650,10 @@ export async function openBoard(options = {}, outside = world) {
   if (config.remarks) {
     listen();
     timers.push(setInterval(listen, config.remarks.everyMinutes * 60_000));
+  }
+  if (config.spec && config.forum) {
+    lookAtForum();
+    timers.push(setInterval(lookAtForum, config.forum.everyMinutes * 60_000));
   }
   if (intake) {
     propose();
