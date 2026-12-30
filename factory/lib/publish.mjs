@@ -406,6 +406,22 @@ export async function askReplies({ term, record, repository, agreed = false }, o
   return "sent";
 }
 
+/**
+ * Answers `comment` with `text`. Resolves to the id of the reply, or to undefined when GitHub refused it for good:
+ * trying again would stop the run each time.
+ */
+export async function answerComment({ term, key, repository, number, comment, text, known }, outside) {
+  try {
+    return await outside.sendReply({ repository, number, comment, text, known });
+  } catch (error) {
+    if (!isRefused(error)) throw error;
+    term.say(`GitHub refused the answer to ${comment.author}, as the comment may be deleted: ${
+      oneLine(error.message)}\nIt was: ${text}`);
+    await term.tell(`${key}: the answer to ${comment.author} could not be sent`);
+    return undefined;
+  }
+}
+
 /** Sends what is left of the replies, and forgets each one as soon as it is out. */
 async function sendReplies({ term, record, repository, texts }, outside) {
   const { respond, publish } = record.data;
@@ -417,16 +433,9 @@ async function sendReplies({ term, record, repository, texts }, outside) {
     const text = texts[`reply-${reply.number}`]?.trim();
     // Its own words must not come back as a new comment.
     if (text) {
-      try {
-        respond.handled.push(await outside.sendReply({ repository, number, comment: reply.comment, text,
-          known: respond.handled }));
-      } catch (error) {
-        // Trying again would stop the run each time.
-        if (!isRefused(error)) throw error;
-        term.say(`GitHub refused the answer to ${reply.comment.author}, as the comment may be deleted: ${
-          oneLine(error.message)}\nIt was: ${text}`);
-        await term.tell(`${record.data.key}: the answer to ${reply.comment.author} could not be sent`);
-      }
+      const id = await answerComment({ term, key: record.data.key, repository, number, comment: reply.comment, text,
+        known: respond.handled }, outside);
+      if (id) respond.handled.push(id);
     }
     respond.replies.shift();
     await record.save();

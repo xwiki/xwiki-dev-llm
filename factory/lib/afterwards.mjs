@@ -42,12 +42,22 @@ export async function readRemarks({ repository, number, key, since, me },
 /** Has a session without any tool say whether the `comments` on a merged fix leave nothing to do or to answer. */
 export const judgeRemarks = (data, limits, ask = askAlone) => ask("remarks", data, JUDGED, limits);
 
+/** Whether what `found` say leaves nothing to do, as `{ clear, said }`. It is not clear when Claude cannot tell. */
+export async function judgeNews({ key, title, stages }, found, limits, outside) {
+  const { change, effect } = stages.fix?.result?.answer ?? {};
+  const judged = await outside.judgeRemarks({ issue: `${key} ${title}`, fix: { effect, change },
+    comments: found.map(({ author, body, path, answers }) =>
+      ({ author, path, answers: answers?.slice(-MOST_TEXT), text: body.slice(0, MOST_TEXT) })) }, limits)
+    .catch(({ message }) => ({ clear: false, said: `Claude could not read it yet: ${oneLine(message, 300)}` }));
+  return unlessCut(judged, found.some(({ body }) => body.length > MOST_TEXT));
+}
+
 /**
  * What was said since the last time: `{ found, news, said }`, where `news` are those that need the operator, all of
  * them when Claude cannot tell. Undefined without any.
  */
 export async function lookForRemarks(data, limits, outside) {
-  const { key, title, publish, respond, asked, after, stages, repository } = data;
+  const { key, publish, respond, asked, after, repository } = data;
   const number = numberOf(publish.url);
   const me = await outside.trackerUser(key);
   // "Ignore everyone who cannot commit" was said of the pull request, and not of whom they asked for a review.
@@ -56,12 +66,7 @@ export async function lookForRemarks(data, limits, outside) {
   const found = (await outside.readRemarks({ repository, number, key, since: after.merge.at, me }))
     .filter((one) => ![respond, after].some((state) => isHandled(one, state ?? {})) && !isMuted(one));
   if (found.length === 0) return undefined;
-  const { change, effect } = stages.fix?.result?.answer ?? {};
-  const judged = await outside.judgeRemarks({ issue: `${key} ${title}`, fix: { effect, change },
-    comments: found.map(({ author, body, path, answers }) =>
-      ({ author, path, answers: answers?.slice(-MOST_TEXT), text: body.slice(0, MOST_TEXT) })) }, limits)
-    .catch(({ message }) => ({ clear: false, said: `Claude could not read it yet: ${oneLine(message, 300)}` }));
-  const { clear, said } = unlessCut(judged, found.some(({ body }) => body.length > MOST_TEXT));
+  const { clear, said } = await judgeNews(data, found, limits, outside);
   return { found, news: clear ? [] : found, said };
 }
 

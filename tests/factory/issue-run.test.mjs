@@ -131,7 +131,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   judged = [], says = [], pauses = [], patches = [], down = [], conflicts = [], unwritten = [], token = true,
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, causes = [], closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
-  shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
+  shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], followed = [], picked = [], asks = [],
+  follow = [], lines = [],
   unposted = false, noBrowser = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
   changed = "what changed", tokens, joins = [], reads = {}, remarks = [], clear = [], lately = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
@@ -213,7 +214,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     isOpen: async () => true,
     openPullRequests: async () => pullRequests.map((url) => ({ url, elsewhere: mentions.includes(url) })),
     checkout: async () => "https://github.com/xwiki-contrib/application-blog.git",
-    takePatch: async (name) => name.endsWith("-follow") ? { patch: "followed", changes: follow.shift() ?? FIX.slice(1) }
+    takePatch: async (name) => name.endsWith("-follow")
+      ? { patch: followed.shift() ?? "followed", changes: follow.shift() ?? FIX.slice(1) }
       : name.endsWith("-fix")
       ? { patch: patches.shift() ?? "the fix", changes: fixes.shift() ?? FIX } : { patch: "the patch", changes: files },
     readChanges: async (folder, base, patch) => patch.length === 0 ? [] : reads[`${patch}`] ??
@@ -471,9 +473,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         seen.follows.push(options);
         return { id: "f", status: "done", costUsd: 0, log: "", answer: { outcome: "done", problem: "",
           change: "Adapted", effect: "Fixed there too", watchOut: [], functionalTests: [], body: CREDIT,
-          needsAccess: [], commit: [`${KEY}: A bug`, "(cherry picked from commit m1)",
+          needsAccess: [], replies: [], commit: [`${KEY}: A bug`, "(cherry picked from commit m1)",
             "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n"),
-          ...follows.shift() } };
+          ...structuredClone(follows.shift()) } };
       }
       if (name.endsWith("-sum")) {
         seen.sums = [...seen.sums ?? [], options.prompt];
@@ -4268,6 +4270,83 @@ test("a backport starts once CI is green, and is merged as the operator decided"
   assert.ok(seen.looked.some(([name]) => name === "stable-1.x"));
 });
 
+/** A backport whose pull request gets `comments`, and what Claude answers. */
+const commentedOn = ({ comments = [COMMENT], replies, answer, asks = [], sent = false, ...more }) => accepted({
+  follows: [{}, { replies, ...answer }], followed: ["followed", "followed, and corrected"], asks: ["m", ...asks],
+  landings: [{ files: [], without: ["stable-1.x"], branches: [MASTER] }],
+  closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+  pulls: [MERGED(1), { head: "follows", comments, ...GREEN_PULL },
+    { head: sent ? "next of follows" : "follows", comments, ...GREEN_PULL }, { state: "merged" }],
+  changed: "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1 +1 @@\n-old();\n+better();\n",
+  config: { oneDecision: { codeLines: 40, correctionLines: 15 } }, ...more });
+const RENAMED = { number: 1, reply: "Renamed.", needsYou: "" };
+const aboutBackport = (seen) => seen.questions.filter((title) => /backport to stable-1/.test(title)).slice(1);
+
+test("an easy comment on the pull request of a backport is taken care of alone, which is then merged", async () => {
+  const { seen, go } = commentedOn({ replies: [RENAMED], sent: true });
+  assert.equal(await go(), 0);
+  assert.match(seen.follows[1].prompt, /"comments": \[[^]*Rename it/);
+  assert.deepEqual(aboutBackport(seen), []);
+  assert.deepEqual(seen.pushed.at(-1), { branch: "backport/stable-1.x/BLOG-272", commit: "next of follows",
+    previous: "follows" });
+  assert.deepEqual(seen.replies, [["comment-7", "Renamed."]]);
+  assert.ok(seen.told.some((text) => /Claude corrects the backport to stable-1\.x, as nothing about it/.test(text)));
+  assert.deepEqual([seen.merged.length, seen.follows.length], [1, 2]);
+  assert.equal(saved().after.followUps[0].remarks, undefined);
+});
+
+test("a comment there that only thanks needs no session, and does not hold the merge", async () => {
+  const { seen, go } = commentedOn({ clear: [true],
+    pulls: [MERGED(1), { head: "follows", comments: [COMMENT], ...GREEN_PULL }, { state: "merged" }] });
+  assert.equal(await go(), 0);
+  assert.deepEqual([seen.follows.length, seen.merged.length, seen.replies], [1, 1, []]);
+  assert.deepEqual(saved().after.quiet, ["1 said."]);
+});
+
+test("the operator reads first an answer that needs them, and can keep the comments for themselves", async () => {
+  const replies = [{ ...RENAMED, needsYou: "Is the old name public?" }];
+  const { seen, go } = commentedOn({ replies, asks: ["x"] });
+  assert.equal(await go(), 0);
+  assert.deepEqual(aboutBackport(seen), [`${KEY}: send the correction and the replies on the backport to stable-1.x?`]);
+  assert.deepEqual([seen.replies, seen.pushed], [[], []]);
+  assert.equal(readFileSync(join(root, "runs", KEY, "follow-1.patch"), "utf8"), "followed");
+  // They answer there first.
+  assert.equal(seen.merged.length, 0);
+
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const later = commentedOn({ replies, asks: ["q"] });
+  assert.equal(await later.go(), 3);
+  assert.equal(saved().after.followUps[0].state, "ready");
+  const next = commentedOn({ pulls: [{ head: "next of follows", ...GREEN_PULL }, { state: "merged" }] });
+  assert.equal(await next.go(), 0);
+  assert.deepEqual([next.seen.replies.length, next.seen.merged.length, next.seen.follows.length], [1, 1, 0]);
+});
+
+test("Claude reads what someone who is not a committer wrote there only once the operator agrees", async () => {
+  const comments = [{ ...COMMENT, outsider: "ann" }];
+  const { seen, go } = commentedOn({ comments, says: ["q"] });
+  assert.equal(await go(), 3);
+  assert.deepEqual([seen.follows.length, seen.merged.length], [1, 0]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const agreed = commentedOn({ comments, says: ["r"], replies: [RENAMED], asks: ["p"], sent: true });
+  await agreed.go();
+  assert.equal(aboutBackport(agreed.seen).length, 1);
+  assert.deepEqual([agreed.seen.replies.length, agreed.seen.merged.length], [1, 0]);
+});
+
+test("an answer about a backport that changes nothing is not built again, and each comment gets one", async () => {
+  const { seen, go } = commentedOn({ followed: [], follows: [{}, { replies: [] },
+    { replies: [{ ...RENAMED, reply: "It is the name of master." }] }] });
+  assert.equal(await go(), 0);
+  assert.match(seen.follows[2].prompt, /must have one entry for each of `comments`: 1\. It has: none/);
+  assert.deepEqual([seen.pushed, seen.replies], [[], [["comment-7", "It is the name of master."]]]);
+  const all = seen.verified.length;
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  const corrected = commentedOn({ replies: [RENAMED], sent: true });
+  await corrected.go();
+  assert.equal(corrected.seen.verified.length, all + 1);
+});
+
 test("a backport that the pull request named goes out by itself when it is the change that was merged", async () => {
   const BACKPORT = `Fixes it.\n\n* Backport on branches:\n  * stable-1.x\n\n${CREDIT}`;
   const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
@@ -4399,15 +4478,12 @@ test("a revert is not the operator's to finish when GitHub fails to say that it 
 
 test("a revert needs no session, and the operator is told to open the issue again", async () => {
   const { seen, go } = accepted({ says: ["v"], asks: ["m"], builds: { master: redAgain() }, picked: [{}],
-    pulls: [MERGED(1), { head: "follows", comments: [COMMENT], ...GREEN_PULL },
-      MERGED(2)] });
+    pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, MERGED(2)] });
   assert.equal(await go(), 0);
   assert.deepEqual([seen.follows.length, seen.picks], [0, [[true, "m1"]]]);
   assert.match(seen.published.at(-1).body, /master is red since its merge/);
   assert.ok(seen.said.some((text) => /pull\/2: It is not assigned to you/.test(text)));
-  // A comment came first.
-  assert.equal(seen.merged.length, 0);
-  assert.ok(seen.told.some((text) => /the revert on master is yours to finish, as someone commented/.test(text)));
+  assert.equal(seen.merged.length, 1);
   const { after } = saved();
   assert.equal(after.branches[0].verdict.state, "reverted");
   assert.ok(after.notes.some((note) => /open BLOG-272 again/.test(note)));

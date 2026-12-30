@@ -41,7 +41,7 @@ const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/j
   "page.css": ["page.css", "text/css"],
   // The page and the factory must agree on what a test is.
   "paths.mjs": ["../lib/paths.mjs", "text/javascript"] };
-const PATCHES = /^(?:fix|reproduce|mistake|follow-\d+)\.patch$/;
+const PATCHES = /^(?:fix|reproduce|mistake|follow-\d+(?:-since)?)\.patch$/;
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "

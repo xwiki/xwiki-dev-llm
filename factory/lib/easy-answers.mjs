@@ -33,23 +33,31 @@ export const filesOf = (patch) => patch.split(/^diff --git /m).slice(1).map((par
 
 const withoutNumbers = (text) => text.replace(/\d+/g, "");
 
+/** What in `patch`, a correction, asks for a person to read it. */
+export function whyReadPatch({ oneDecision }, patch) {
+  const files = filesOf(patch);
+  const lines = files.filter(({ path }) => isReleased(path))
+    .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
+  return [
+    ...lines > (oneDecision?.correctionLines ?? 0)
+      ? [`The correction changes ${lines} lines of code outside the tests.`] : [],
+    ...files.some(({ binary }) => binary) ? ["The correction changes a file that is not text."] : [],
+    ...files.some((file) => !isReleased(file.path) && !keepsChecks(file))
+      ? ["The correction changes or removes what a test checks."] : [],
+  ];
+}
+
 /**
  * Why the operator must see a correction before it goes out; empty when nothing asks for it. `patch` is what it changes
  * in the fix that they agreed to, `look` why the whole fix is not a usual one now, and `agreed` is agreedTo(), with the
  * `round` of the review that the correction started. `advice` is what the last reader would do.
  */
-export function whyAsk({ oneDecision }, data, { patch, look, agreed, advice }) {
+export function whyAsk(config, data, { patch, look, agreed, advice }) {
   if (patch.trim() === "") return ["A comment asks for a correction, and Claude changed nothing."];
-  const files = filesOf(patch);
-  const lines = files.filter(({ path }) => isReleased(path))
-    .reduce((sum, { path, added, removed }) => sum + codeIn(path, [...added, ...removed]), 0);
   const known = agreed.look.map(withoutNumbers);
   return [
     ...look.filter((why) => !known.includes(withoutNumbers(why))),
-    ...lines > oneDecision.correctionLines ? [`The correction changes ${lines} lines of code outside the tests.`] : [],
-    ...files.some(({ binary }) => binary) ? ["The correction changes a file that is not text."] : [],
-    ...files.some((file) => !isReleased(file.path) && !keepsChecks(file))
-      ? ["The correction changes or removes what a test checks."] : [],
+    ...whyReadPatch(config, patch),
     ...advice && advice.decision !== "merge"
       ? [`Claude, who read the correction last, would not merge it yet. ${advice.why}`] : [],
     ...warnings(data) > agreed.warnings ? ["The summary of the correction warns of something new."] : [],
