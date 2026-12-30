@@ -25,4 +25,6 @@ When it is too big for fifteen issues, write the first part that is useful by it
 
 If they then ask for something else, ask new questions or write the spec again, whole. An issue that is created already stays in `issues`, with its `key` and as it is; when it is no longer wanted, say so in the spec. `key` is empty for every other one.
 
+`proposal` is for the forum, only when they ask for it, and otherwise empty, with no tag. Write it by the rules of the knowledge base and of the `xwiki-forum` skill, with the tag `proposal`: what is wanted and for whom, what is decided, the options where the others can choose, then the question. Show a picture of `~/files` as `![what it shows](<name.png>)`. The factory adds that it was written with Claude: do not say it.
+
 In every answer, `title` names the topic in a few words, `understood` says in two or three sentences what you now understand that they want, and `decided` has all that is decided so far, the oldest first. The section below says how to write: they read your questions without having read the code.

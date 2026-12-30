@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cardsOf } from "../../factory/web/before.js";
-import { arrange } from "../../factory/web/waiting.js";
+import { arrange, waitsForForum } from "../../factory/web/waiting.js";
 
 const AT = "2026-12-30T10:00:00Z";
 const LATER = "2026-12-31T06:00:00Z";
@@ -62,6 +62,19 @@ test("a spec whose issues all exist waits for nobody", () => {
   const [unlinked] = cardsOf({ specs: [{ started: AT, idea: "I", waits: true, unlinked: ["B-1 depends on B-2"],
     rounds: [{ answer: { title: "T", questions: [], issues: [{ key: "B-1" }] } }] }] });
   assert.deepEqual([unlinked.says, unlinked.needed], ["Add 1 link between its issues", true]);
+});
+
+test("an idea on the forum waits for its operator only when they have something to do", () => {
+  const card = (more, questions = []) => cardsOf({ specs: [{ started: AT, idea: "I", waits: true,
+    rounds: [{ answer: { title: "T", questions, issues: [{ key: "" }] } }], ...more }] })[0];
+  const proposal = { title: "P" };
+  assert.equal(card({ proposal }).says, "Read the proposal");
+  const waits = card({ proposal, forum: { until: AT } });
+  assert.deepEqual([waits.status, waits.needed], ["forum", undefined]);
+  assert.equal(card({ proposal, forum: { until: AT } }, [{}]).says, "Answer 1 question");
+  assert.deepEqual([[], [{}]].map((questions) => waitsForForum({ forum: { until: AT },
+    rounds: [{ answer: { questions } }] })), [true, false]);
+  assert.equal(card({ proposal, forum: {} }).says, "Read the spec");
 });
 
 test("a spec and a search for problems are cards too", () => {

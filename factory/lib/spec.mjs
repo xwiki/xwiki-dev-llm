@@ -4,11 +4,12 @@
 import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { NEW_ISSUE, NO_PROJECT, problemWithNewIssues } from "./issue-fields.mjs";
+import { problemWithTopic } from "./forum.mjs";
 import { goOn } from "./goes-on.mjs";
 import { FACTORY, askSession } from "./learn.mjs";
 import { HOW_TO_SHOW, earlierFiles, folderOf, keepFiles, served } from "./made.mjs";
 import { checkKey, withLock, writeJson } from "./record.mjs";
-import { list, object, upTo } from "./schema.mjs";
+import { PROPOSAL, list, object, upTo } from "./schema.mjs";
 import { WRITE_TOOLS } from "./session.mjs";
 import { oneLine } from "./text.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
@@ -30,6 +31,8 @@ export const SPEC_ANSWER = object({
   // `key` is that of an issue that was created from an earlier version of the spec.
   issues: list(object({ ...NEW_ISSUE.properties, key: upTo(40), security: { type: "boolean" },
     after: { type: "array", items: { type: "integer" } } }), 15),
+  // Only when the operator asks for it.
+  proposal: PROPOSAL,
 });
 
 /** Where to work, for a spec that names no repository: the one that fits best first. */
@@ -57,8 +60,10 @@ async function readSpec(root, at) {
     throw new Error("There is no such spec");
   }));
 }
+export { recordOf, save as saveSpec };
+
 /** Runs `action` with a spec, then keeps what it changed. Only one does at a time: another one fails with BUSY. */
-const withSpec = (root, at, action) => withLock(async () => {
+export const withSpec = (root, at, action) => withLock(async () => {
   const spec = await readSpec(root, at);
   try {
     return await action(spec);
@@ -67,8 +72,11 @@ const withSpec = (root, at, action) => withLock(async () => {
   }
 }, root, join("specs", `${nameOf(at)}.lock`));
 
-/** Whether Claude has to work on it: at the start, and when the last round got its answers. */
-export const isClaudes = ({ rounds }) => rounds.length === 0 || Boolean(rounds.at(-1).replies);
+/**
+ * Whether Claude has to work on it: at the start, when the last round got its answers, and for what was `asked` beside
+ * its questions.
+ */
+export const isClaudes = ({ rounds, asked }) => rounds.length === 0 || Boolean(rounds.at(-1).replies ?? asked);
 
 /** The specs of this machine, closed or not; one that cannot be read is left out. */
 async function everySpec(root) {
@@ -142,7 +150,7 @@ export async function agreedBefore(root, key) {
   const { idea, about, rounds, costUsd } = found;
   const { decided, outOfScope } = rounds.findLast(({ answer }) => answer.spec).answer;
   return { idea, ...about && { about: { title: about.title, url: about.url } }, decided, outOfScope,
-    answers: rounds.filter(({ replies }) => replies).map(saidOf), costUsd };
+    answers: rounds.filter(({ replies }) => replies && !replies.fromForum).map(saidOf), costUsd };
 }
 
 /**
@@ -152,6 +160,8 @@ export async function agreedBefore(root, key) {
 async function promptOf(spec, { project, issues, topic, resumed }) {
   const { key, repository, idea, rounds } = spec;
   const last = rounds.at(-1);
+  const alone = "In this answer, `questions`, `spec` and `issues` are empty: those that they have stay as they are.";
+  if (resumed && spec.asked) return `The operator asks:\n\n${spec.asked}\n\n${alone}`;
   if (resumed) {
     const posts = topic?.posts.filter(({ number }) => number > spec.about.read) ?? [];
     return [`The operator answers, in their own words:\n\n${saidOf(last)}`,
@@ -167,7 +177,8 @@ async function promptOf(spec, { project, issues, topic, resumed }) {
     asData({ repository, project: key ? { key, ...project } : undefined, openIssues: issues,
       ...topic && { startedFrom: { ...topic, said: spec.about.said } }, ...before && { before } }),
     `\nWhat the operator wants, in their own words:\n\n${idea}`,
-    last ? `\n\nThey were asked questions before, and answered the last ones so:\n\n${saidOf(last)}` : ""].join("");
+    last?.replies ? `\n\nThey were asked questions before, and answered the last ones so:\n\n${saidOf(last)}` : "",
+    spec.asked ? `\n\nThey now ask:\n\n${spec.asked}\n\n${alone}` : ""].join("");
 }
 
 /**
@@ -242,11 +253,21 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
       before: (name) => outside.sendFiles(name, earlier),
       problemWith: async (found, { name }) => {
         shown = await outside.takeFiles(name, earlier);
+        if (spec.asked) return problemWithTopic(found.proposal, { ...earlier, ...shown.files });
         return problemWithSpec(found, { project, files: Object.keys({ ...earlier, ...shown.files }),
           created: spec.created });
       },
     }, outside);
-    rounds.push({ answer, files: await keepFiles(record, "spec", rounds.length, shown.files), left: shown.left });
+    if (spec.asked) {
+      // The questions, or the spec, stay as the operator left them.
+      const last = rounds.at(-1);
+      const files = Object.fromEntries(last.files.filter((name) => earlier[name]).map((name) => [name, earlier[name]]));
+      last.files = await keepFiles(record, "spec", rounds.length - 1, { ...files, ...shown.files });
+      Object.assign(spec, { proposal: answer.proposal, drafts: (spec.drafts ?? 0) + 1 });
+      delete spec.asked;
+    } else {
+      rounds.push({ answer, files: await keepFiles(record, "spec", rounds.length, shown.files), left: shown.left });
+    }
     if (topic) spec.about.read = topic.posts.at(-1).number;
   } catch (error) {
     spec.stopped = oneLine(error.message);
@@ -262,7 +283,7 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
  */
 export const answerSpec = (root, { started: at, choices = [], note }) => withSpec(root, at, (spec) => {
   const last = spec.rounds.at(-1);
-  if (!last || last.replies) throw new Error("There is nothing to answer now.");
+  if (!last || isClaudes(spec)) throw new Error("There is nothing to answer now.");
   const kept = last.answer.questions.map((_, i) => ({
     option: Number.isInteger(choices[i]?.option) ? choices[i].option : undefined,
     text: String(choices[i]?.text ?? "").trim() }));

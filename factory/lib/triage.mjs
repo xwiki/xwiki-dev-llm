@@ -5,7 +5,7 @@ import { EXPECTED } from "./expected.mjs";
 import { TIER, isHigh, notTaken } from "./plan.mjs";
 import { run } from "./sbx.mjs";
 import { HOW_TO_REPLY } from "./made.mjs";
-import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
+import { NEEDS_ACCESS, PROPOSAL, object, text } from "./schema.mjs";
 import { DO_NOW } from "./told.mjs";
 import { BACKGROUND, CREDIT, PICTURE, REPLY, asData, brief, stageRules } from "./writing.mjs";
 
@@ -33,9 +33,7 @@ const ANSWER = object({
   watchOut: { type: "array", items: brief, maxItems: 3 },
   stillApplies: object({ answer: yesNo, evidence: text }),
   agreement: object({ recommended: yesNo, why: brief, link: text }),
-  // The topic that the operator can post on the forum; its title is empty when there is none.
-  proposal: object({ title: text, category: { type: "string", enum: ["Development", "Cristal", ""] },
-    tags: list(text), body: text }),
+  proposal: PROPOSAL,
   failingCheck: object({ possible: yesNo, how: text, needsUiTest: yesNo }),
   tier: TIER,
   issueFields: ISSUE_FIELDS,

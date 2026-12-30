@@ -54,7 +54,8 @@ const HEADERS = {
 const CARE = { "care-start": "start", "care-file": "file", "care-drop": "drop" };
 /** And of the specs. */
 const SPECS = { "spec-start": "start", "spec-answer": "answer", "spec-again": "again", "spec-create": "create",
-  "spec-close": "close" };
+  "spec-close": "close", "spec-draft": "draft", "spec-drop": "drop",
+  "spec-post": "post", "spec-wait": "wait" };
 /** And of the work with Claude on what waits for them. */
 const WORKS = { "work-say": "say", "work-again": "again", "work-post": "post", "work-send": "send",
   "work-end": "end" };

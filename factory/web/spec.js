@@ -26,7 +26,7 @@ const written = new Map();
  * Draws the page of `spec` in `root`. `render(markdown)` makes the nodes of a text, `figures(files, addressOf)` those
  * of files, and `ask(name, body)` sends what the operator wants.
  */
-export function drawSpec(root, { problem, tokens, spec }, { el, render, figures, ask }) {
+export function drawSpec(root, { problem, tokens, canPost, spec }, { el, render, figures, ask }) {
   for (const { id, open } of root.querySelectorAll("details")) seen.set(id, open);
   for (const { id, checked } of root.querySelectorAll("input[type=radio]")) picked.set(id, checked);
   for (const { id, value } of root.querySelectorAll("textarea, input:not([type=radio])")) written.set(id, value);
@@ -180,11 +180,65 @@ export function drawSpec(root, { problem, tokens, spec }, { el, render, figures,
     return [...agreed.length > 0 ? [{ name: `What we agreed (${decided.length})`, content: agreed }] : [],
       { name: `Discussion (${said.length + 1})`, content: [el("h3", "What you asked"), el("p", idea),
         about && el("p", ["It comes from ", out(about.title, about.url), "."]),
-        ...said.flatMap(({ answer, replies }, round) => [el("h3", `Your answers, round ${round + 1}`),
+        ...said.flatMap(({ answer, replies }, round) => replies.fromForum
+          ? [el("h3", "People answered on the forum"), el("p", "Claude read what they said, then went on.")]
+          : [el("h3", `Your answers, round ${
+            said.slice(0, round + 1).filter((one) => !one.replies.fromForum).length}`),
           el("ul", [...answer.questions.map((question, i) =>
             el("li", [el("b", `${question.title.replace(/[?:]?$/, (end) => end || ":")} `),
               chosen(question, replies.choices[i])])),
           ...replies.note ? [el("li", replies.note)] : []])])] }];
+  }
+
+  /** The proposal on the forum, which the operator can do without: what Claude wrote, then what became of it. */
+  function forumStep() {
+    const { started, about, proposal, drafts, forum, proposalTried } = spec;
+    const step = { id: "forum", name: "Forum" };
+    const top = (title, ...more) => [el("h2", title), ...more.filter(Boolean)];
+    if (forum) {
+      const answers = forum.answers === 0 ? "Nobody has answered yet." : `${plural(forum.answers, "answer")} so far.`;
+      const at = forum.url ? el("p", [out("Open the topic", forum.url), `. ${answers}`])
+        : el("p", "A moderator must approve your topic before people can see it. The factory looks for it by itself.");
+      const day = new Date(forum.until).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+      return forum.until ? { ...step, state: "forum", top: top("Waiting for the forum", at,
+        el("p", `Nothing for you to do. Claude reads the answers by itself, then asks you what they leave to decide. `
+          + `Without any, this card comes back to you on ${day}.`),
+        row(button("Go on without waiting", () => ask("spec-wait", { started })))) }
+        : { ...step, state: "done", says: "Posted", top: top("On the forum", at,
+          row(button("Wait for more answers", () => ask("spec-wait", { started, more: true })))) };
+    }
+    if (about) {
+      return { ...step, state: "done", says: "It comes from there", top: top("On the forum",
+        el("p", [out(about.title, about.url), ". Claude reads its new answers each time that it goes on."])) };
+    }
+    if (!proposal) {
+      return { ...step, state: "todo", says: "Only if you want it", top: top("Ask the developers first",
+        el("p", "Claude writes a proposal from what you agreed. You read it and change it, then post it under your "
+          + "name. The factory then follows the answers. Your questions stay as they are."),
+        row(button("Write the proposal", () => ask("spec-draft", { started }), true))) };
+    }
+    const id = `${started} proposal ${drafts}`;
+    const fields = [field("input", `${id} title`, "Title", { value: proposal.title }),
+      field("input", `${id} tags`, "Tags, separated by commas", { value: proposal.tags.join(", ") }),
+      field("textarea", `${id} body`, "Text, in Markdown", { value: proposal.body, rows: 18 })];
+    const read = () => {
+      const [title, tags, body] = fields.map(([, { value }]) => value);
+      return { title, tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean), body };
+    };
+    const shown = spec.rounds.flatMap(({ files }) => files).filter((name) => proposal.body.includes(name));
+    const [wordsLabel, words] = field("textarea", `${id} words`, "What Claude has to change", { rows: 3 });
+    return { ...step, state: "waiting", says: "Read the proposal",
+      top: top("The proposal for the forum", el("p", `It goes in the category ${
+        proposal.category || "Development"}, under your name, with a line that says it was written with Claude.`),
+      proposalTried && el("p", "The last try had no answer: it may be posted already. Look there first.", "careful"),
+      !canPost && el("p", "The factory cannot post it, as the forum credentials of docs/setup.md are not set where you "
+        + "started it.", "careful")),
+      parts: [{ name: "The text", content: [...fields.flat(), el("div", figures([...new Set(shown)],
+        lastOf(started, spec.rounds)), "drawings"),
+      row(canPost && button("Post it on the forum", () => ask("spec-post", { started, proposal: read() }), true),
+        button("Do without it", () => ask("spec-drop", { started })))] },
+      { name: "Ask for a change", content: [wordsLabel, words, row(button("Send", () => words.value.trim()
+        && ask("spec-draft", { started, words: words.value, proposal: read() }), true))] }] };
   }
 
   /** Where the idea is, and what each of its steps shows: `top`, then its `parts` as tabs. */
@@ -198,8 +252,9 @@ export function drawSpec(root, { problem, tokens, spec }, { el, render, figures,
     if (thinking) {
       const starts = repository || key ? "It reads the code and looks for what to ask you."
         : "It finds the repository that your idea belongs to, then reads its code.";
+      const doing = spec.asked ? "It writes the proposal for the forum." : "It goes on with the answers.";
       return [{ ...discussion, state: "running", says: "Claude works", top: top("Claude works",
-        el("p", `${last ? "It goes on with your answers." : starts} It takes some minutes, and you get a notification.`,
+        el("p", `${last ? doing : starts} It takes some minutes, and you get a notification.`,
           "lead")) }, issues];
     }
     if (!waits) {
@@ -211,11 +266,15 @@ export function drawSpec(root, { problem, tokens, spec }, { el, render, figures,
       return [{ ...discussion, state: "waiting",
         top: top(`${plural(last.questions.length, "question")} before the plan is complete`, understood,
           stopped && el("p", stopped)),
-        parts: [{ name: "Questions", content: questions(spec) }, ...discussion.parts] }, issues];
+        parts: [{ name: "Questions", content: questions(spec) }, ...discussion.parts] }, forumStep(), issues];
     }
     const isCreated = last.issues.length > 0 && last.issues.every((one) => one.key);
-    return [{ ...discussion, state: "done", top: top("How you got there") },
-      { ...issues, state: isCreated ? "done" : "waiting", says: isCreated ? "Created" : undefined,
+    const onForum = forumStep();
+    const isLater = ["forum", "waiting"].includes(onForum.state);
+    const isNow = isLater ? ["todo", "When you are ready"] : ["waiting"];
+    const [state, says] = isCreated ? ["done", "Created"] : isNow;
+    return [{ ...discussion, state: "done", top: top("How you got there") }, onForum,
+      { ...issues, state, says,
         top: top(isCreated ? `${plural(last.issues.length, "issue")} created` : "The plan is complete", understood),
         parts: plan() }];
   }
@@ -231,7 +290,7 @@ export function drawSpec(root, { problem, tokens, spec }, { el, render, figures,
   const { step = now, open = {} } = chose[id] ?? {};
   const nav = el("nav", stepsAs(steps, { shown: step, el, open: (to) => {
     chose[id] = { step: to, open };
-    drawSpec(root, { problem, tokens, spec }, { el, render, figures, ask });
+    drawSpec(root, { problem, tokens, canPost, spec }, { el, render, figures, ask });
   } }), "steps");
   nav.setAttribute("aria-label", "Steps of the idea");
   const ways = el("div", [!spec.thinking && button("Take it off the board", () =>
