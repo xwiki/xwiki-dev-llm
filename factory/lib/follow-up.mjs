@@ -18,6 +18,7 @@ export const FOLLOW_ANSWER = object({
   body: text,
   needsAccess: NEEDS_ACCESS,
   guards: list(object({ test: text, why: text })),
+  replies: list(object({ number: { type: "integer" }, reply: text, needsYou: text })),
 });
 
 const NAME = ["-c", "user.name=XWiki software factory", "-c", "user.email=factory@localhost"];
@@ -88,6 +89,8 @@ export const sameFiles = (some, others) => {
   return a.join("\n") === b.join("\n");
 };
 
+/** What of the `checks` is not simply right. */
+export const doubtsOf = (checks) => checks.filter((one) => DOUBT.test(one));
 const DOUBT = /^To look at|\bfails?\b|could not|not checked|second try/i;
 /**
  * Whether a backport that is ready goes out without asking: the operator agreed to it in `text`, that of the pull
@@ -99,7 +102,7 @@ export function isAgreed(of, { text, talk }) {
   const named = listed.split("\n").map((line) => line.replace(/^\s*\*/, "").replaceAll("`", "").trim());
   return kind === "backport" && named.includes(branch) && Boolean(asMerged) && !again && !asked?.length
     && commits.length === 1 && answer.watchOut.length === 0 && checks.length > 0
-    && !checks.some((one) => DOUBT.test(one)) && !talk?.said.some(({ merged }) => merged);
+    && doubtsOf(checks).length === 0 && !talk?.said.some(({ merged }) => merged);
 }
 
 const CREDIT = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
@@ -139,6 +142,23 @@ export function problemWithFollow({ commit }, { kind, key, commits }) {
     revert: (one) => `This reverts commit ${one}` }[kind];
   const missing = needed && commits.map(needed).find((line) => !commit.includes(line));
   return missing && `The commit message must have the line "${missing}".`;
+}
+
+/** Asks what to do with the answer to the comments on its pull request, that a person reads because of `why`. */
+export function askAnswer({ term, key, of, why }) {
+  const { number, corrected, answer: { replies } } = of;
+  const what = [corrected && "the correction", replies.some(({ reply }) => reply.trim()) && "the replies"]
+    .filter(Boolean).join(" and ");
+  return term.ask(what ? `${key}: send ${what} on ${nameOf(of)}?`
+    : `${key}: Claude would do nothing about the comments on ${nameOf(of)}. Is that right?`, {
+    ...what ? { m: "send, then merge it once its checks pass", p: "send, and leave the merge to me" }
+      : { m: "yes, merge it once its checks pass", p: "yes, and leave the merge to me" },
+    s: "say what to change", x: "leave its comments to me", q: "decide later" },
+  { view: "after", about: number, why: why.join(" "), what: {
+    m: "It goes out under your name, and the factory merges the pull request when it is green.",
+    p: "It goes out under your name, and the pull request stays open until you merge it.",
+    s: "Claude prepares it again with what you say. Nothing goes out before you agree.",
+    x: "Nothing goes out, and the factory does not merge it. You answer there, and merge it yourself." } });
 }
 
 /** Asks what to do with one that is ready. `take` gets the message to Claude, if any. Resolves to the choice. */

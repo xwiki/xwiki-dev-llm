@@ -6,7 +6,7 @@ import { day } from "../ask-reviewer.mjs";
 import { stillMarked } from "../conflict.mjs";
 import { createProposed } from "../discuss.mjs";
 import {
-  FOLLOW_ANSWER, askFollow, followPrompt, headOf, isAgreed, isOpen as isUnderWay, nameOf, problemWithFollow,
+  FOLLOW_ANSWER, askAnswer, askFollow, followPrompt, headOf, isAgreed, isOpen as isUnderWay, nameOf, problemWithFollow,
   revertTexts, sameFiles, titleOf, withTestsRun,
 } from "../follow-up.mjs";
 import { askAboutChange, isWaiting, lookAtHold, readChange } from "../forum-wait.mjs";
@@ -31,6 +31,9 @@ import { forbidden, problemWithUnnamed, runsByItself, toLookAt, weakened } from 
 import { CREDIT } from "../writing.mjs";
 import { QUIET_MS, authorLog, finishStage, inSandbox, isUnsent, waitForTests } from "./common.mjs";
 import { discuss } from "./discuss.mjs";
+import {
+  endComments, hearComments, keepSince, problemWithReplies, sendAnswer, toAnswer, whyRead,
+} from "./follow-comments.mjs";
 
 /** The Close stage: a session that applies the rules of the knowledge base to facts read by a script. */
 async function closing({ term, record, config }, outside) {
@@ -203,10 +206,13 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   const { key, title } = data;
   const url = `https://github.com/${data.repository}.git`;
   const folder = record.path(`follow-${of.number}`);
-  term.step(`${key}  ${oneLine(title)}\nFollow: preparing ${nameOf(of)}…`);
+  /** Whether it was made already, and someone asks for something about it. */
+  const isChanged = of.asked?.length > 0 || Boolean(of.remarks);
+  term.step(`${key}  ${oneLine(title)}\nFollow: preparing ${of.remarks ? "an answer to the comments on " : ""}${
+    nameOf(of)}…`);
   await outside.openBranch({ clone: record.path("checkout"), folder, branch: of.branch,
-    // What the operator asks to change applies to the commit it was made on.
-    keep: of.asked?.length > 0 });
+    // What someone asks to change applies to the commit it was made on.
+    keep: isChanged });
   const revert = of.kind === "revert";
   const picked = of.kind === "correction" ? { patch: Buffer.alloc(0), files: [], said: "" }
     : await outside.pickCommits({ checkout: folder, commits: of.commits, revert });
@@ -215,7 +221,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   }
   const { fix: { result: { answer: fixed } }, reproduce: { result: { answer: reproduced } } } = data.stages;
   const file = record.path(`follow-${of.number}.patch`);
-  const start = of.asked?.length > 0 ? await readFile(file) : picked.patch;
+  const start = isChanged ? await readFile(file) : picked.patch;
   const alone = isLarge(config, data.repository);
   const check = async ({ patch, changes, answer, round }) => {
     const proofTests = revert ? [] : reproduced.tests;
@@ -225,7 +231,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
       modules: modules.length > 1 ? modules.filter((one) => one !== ".") : modules, proofTests, mayBeSilent: revert,
       functionalTests: withBrowserTests(answer.functionalTests, proofTests) }, outside);
   };
-  if (revert && picked.files.length === 0 && !of.asked) {
+  if (revert && picked.files.length === 0 && !isChanged) {
     // git did it alone: no session has anything to add.
     const answer = revertTexts({ key, title, branch: of.branch, undone: undoneOn(data, of.branch), commits: of.commits,
       build: of.ci?.url });
@@ -239,6 +245,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   const { change, effect, approach } = fixed;
   const prompt = await followPrompt({ kind: of.kind, branch: of.branch, key, title, writtenBy: model,
     commits: of.commits, conflicts: picked.files, gitSays: picked.said, asked: of.asked, why: of.why,
+    comments: toAnswer(of),
     fix: { change, effect, approach, functionalTests: fixed.functionalTests, tests: reproduced.tests },
     ci: of.ci, wanted: of.wanted, pullRequest: revert ? undoneOn(data, of.branch) : data.publish.url });
   const name = `factory-${key.toLowerCase()}-follow`;
@@ -249,7 +256,14 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
       check: async (answer, round) => {
         if (answer.outcome === "cannot") return { stop: `It could not be done: ${answer.problem}` };
         const { patch, changes } = await outside.takePatch(name, base, folder);
+        const unanswered = problemWithReplies(answer, of);
+        if (unanswered) return { problem: unanswered };
         await writeFile(file, patch);
+        if (of.remarks) {
+          await keepSince({ record, of }, outside);
+          // It was checked before it went out.
+          if (!of.corrected) return { checks: of.kept.checks };
+        }
         of.asMerged = of.kind === "backport" && picked.files.length === 0
           && sameFiles(changes, await outside.readChanges(folder, "HEAD", picked.patch));
         const marked = stillMarked(changes);
@@ -315,11 +329,13 @@ async function followUp({ term, record, config, repository, of }, outside) {
         run: (context) => prepareFollowUp({ ...context, of }, outside) }, outside);
       if (!ready) {
         const choice = await term.ask(`${data.key}: ${nameOf(of)} is not ready. What now?`,
-          { t: "try again", x: "drop it", q: "decide later" }, { view: "after",
-            what: { t: "The factory prepares it again from the beginning.",
-              x: "It is not made. You can still make it yourself." } });
+          { t: "try again", x: of.remarks ? "leave its comments to me" : "drop it", q: "decide later" },
+          { view: "after", what: { t: "The factory prepares it again from the beginning.",
+            x: of.remarks ? "Its pull request stays as it is. You answer there, and merge it yourself."
+              : "It is not made. You can still make it yourself." } });
         if (choice === "t") continue;
         if (choice !== "x") return false;
+        if (of.remarks) return leaveComments({ record, of });
         of.state = "dropped";
         await record.save();
         return true;
@@ -328,6 +344,22 @@ async function followUp({ term, record, config, repository, of }, outside) {
       Object.assign(of, { answer, checks: checked.checks, state: "ready" });
       delete data.stages.follow.result;
       await record.save();
+    }
+    if (of.state === "ready" && of.remarks) {
+      const why = await whyRead({ record, config, of });
+      const choice = why.length > 0 ? await askAnswer({ term, key: data.key, of, why }) : of.merge ? "m" : "p";
+      if (choice === undefined || choice === "q") return false;
+      if (choice === "x") return leaveComments({ record, of });
+      if (choice === "s") {
+        const more = await term.line("\nWhat should be different? ", { cancel: true });
+        if (more) Object.assign(of, { asked: [...of.asked ?? [], more], state: "todo" });
+      } else Object.assign(of, { merge: choice === "m", state: "sending" });
+      await record.save();
+      if (of.state !== "sending") continue;
+      if (why.length === 0 && (of.corrected || of.answer.replies.some(({ reply }) => reply.trim()))) {
+        await term.tell(`${data.key}: Claude ${of.corrected ? "corrects" : "answers a comment on"} ${nameOf(of)
+          }, as nothing about it needs you: ${of.url}`);
+      }
     }
     if (of.state === "ready") {
       of.answer.body = withTestsRun(of.answer.body, of.checks);
@@ -358,7 +390,9 @@ async function followUp({ term, record, config, repository, of }, outside) {
         continue;
       }
     }
-    if (of.state === "sending") await sendFollowUp({ term, record, repository, of }, outside);
+    if (of.state === "sending") {
+      await (of.remarks ? sendAnswer : sendFollowUp)({ term, record, repository, of }, outside);
+    }
     return true;
   }
 }
@@ -378,8 +412,20 @@ const whatRemains = ({ remains }) => `${remains ? `Still to do about the merged 
   : "Claude's last answer, in the discussion below, ends with steps that nobody has prepared yet."
   } No backport goes out before that is settled.`;
 
-/** Looks at its pull request: merges it when it may, and tells once when it needs the operator. */
-async function watchFollowUp({ term, record, repository, of }, outside) {
+const COMMENTED = "someone commented on it";
+const LEFT = "its comments wait for you";
+/** The operator answers there, and merges it. Resolves to true: nothing else is to do about it. */
+async function leaveComments({ record, of }) {
+  Object.assign(of, { needs: LEFT, merge: false });
+  await endComments({ record, of });
+  return true;
+}
+
+/**
+ * Looks at its pull request: merges it when it may, has Claude answer what people write there, and tells once when it
+ * needs the operator. Resolves to false when they decide later.
+ */
+async function watchFollowUp({ term, record, config, repository, of }, outside) {
   const { data } = record;
   const { after } = data;
   const number = numberOf(of.url);
@@ -406,8 +452,13 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
   } else if (state !== "open") of.state = "closed";
   else {
     const now = overall(checks);
+    // An older version left the comments to the operator.
+    if (of.needs === COMMENTED) delete of.needs;
+    if (head === of.commit && of.needs !== LEFT) {
+      if (!await hearComments({ term, record, config, repository, of, comments }, outside)) return false;
+      if (of.remarks) return true;
+    }
     const why = (head !== of.commit && "someone changed its branch")
-      || (comments.length > 0 && "someone commented on it")
       || (conflict && "it conflicts with its branch") || (now === "red" && "a check is red");
     if (why && of.needs !== why) {
       Object.assign(of, { needs: why, merge: false });
@@ -427,6 +478,7 @@ async function watchFollowUp({ term, record, repository, of }, outside) {
     }
   }
   await record.save();
+  return true;
 }
 
 /** What Claude reads there only once the operator agrees: anyone can write on a pull request. */
@@ -630,12 +682,12 @@ export async function closeOut({ term, record, config }, outside) {
   /** One that changes the branch is under way: what CI says of it meanwhile is known. */
   const isBusy = ({ name }) => followUps.some((of) => of.branch === name && of.kind !== "backport" && isUnderWay(of));
   /** A backport waits until the fix is known to do well where it is, and has all that the operator wants in it. */
-  const mayStart = ({ kind }) => kind !== "backport"
+  const mayStart = ({ kind, url }) => kind !== "backport" || Boolean(url)
     || (isSettled() && ["green", "others", "none"].includes(after.branches[0]?.verdict?.state));
   /** One that comes again waits for the one before on its branch. */
   const isNext = (of) => !of.again || !followUps.some((other) => other !== of && other.kind === "backport"
     && other.branch === of.branch && other.number < of.number && isUnderWay(other));
-  const isLost = ({ kind }) => kind === "backport" && Boolean(after.branches[0]?.verdict?.left
+  const isLost = ({ kind, url }) => kind === "backport" && !url && Boolean(after.branches[0]?.verdict?.left
     || after.branches[0]?.verdict?.state === "reverted");
   const change = (wanted) => {
     const { base, commit } = after.merge;
@@ -716,7 +768,7 @@ export async function closeOut({ term, record, config }, outside) {
       await record.save();
       if (isNew) continue;
       for (const of of followUps.filter(({ state }) => state === "sent")) {
-        await watchFollowUp({ term, record, repository, of }, outside);
+        if (!await watchFollowUp({ term, record, config, repository, of }, outside)) return 3;
       }
       // The commit to look for on its branch is another one now.
       if (followUps.some(({ state, read }) => state === "merged" && !read)) {
@@ -817,7 +869,7 @@ export async function closeOut({ term, record, config }, outside) {
     // What stops one stops the run, as for any stage.
     const next = followUps.find((of) => ["todo", "ready", "sending"].includes(of.state) && mayStart(of) && isNext(of));
     if (next) {
-      if (next.kind === "backport" && next.state === "todo" && !next.again) {
+      if (next.kind === "backport" && next.state === "todo" && !next.again && !next.url) {
         next.commits = commitsOn(after, after.branches[0]);
       }
       // The commit of the first one, for a revert of both.

@@ -782,6 +782,23 @@ describe("the pages in a browser", { skip }, () => {
       ["Send the backport?", "The backport to stable-1.x", "Merge it"]);
   });
 
+  test("the answer to a comment on the pull request of a backport is shown under that comment", async (t) => {
+    const url = "https://github.com/x/y/pull/2";
+    const { term, there, texts } = await open(t, { data: { review: { approved: { fix: "1" } },
+      publish: { url: "https://github.com/x/y/pull/1", fix: "1", sent: "1", ended: "merged" },
+      after: { merge: {}, branches: [], followUps: [{ number: 1, kind: "backport", branch: "stable-1.x",
+        state: "ready", why: "", url, checks: [], corrected: false,
+        remarks: [{ number: 1, author: "ann", body: "Why this name?", url: `${url}#c1` }],
+        answer: { ...ANSWER, watchOut: [], replies: [{ number: 1, reply: "It is that of master.",
+          needsYou: "" }] } }] } } });
+    term.ask("BLOG-1: send the replies?", { m: "Send" }, { view: "after", about: 1 });
+    await there("#view h2");
+    assert.equal((await texts("#view h2"))[0], "Written on the backport to stable-1.x");
+    const shown = (await texts("#view p")).join("\n");
+    assert.match(shown, /ann: Why this name\?[^]*The reply: It is that of master\.[^]*The code does not change\./);
+    assert.match(shown, /someone wrote on its pull request, and Claude answers/);
+  });
+
   test("while the merged fix is followed, the page says what is left for the operator", async (t) => {
     const { term, texts, there, run } = await open(t, { data: { review: { approved: { fix: "1" } },
       publish: { url: "https://github.com/x/y/pull/1", fix: "1", sent: "1", ended: "merged" },

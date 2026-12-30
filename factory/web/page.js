@@ -1075,8 +1075,21 @@ await loadTrackers();
     },
   };
 
+  /** What people wrote on the pull request of one, with the answer, for the operator to decide. */
+  const onComments = ({ number, name, answer, remarks, corrected, checks }) => [
+    el("h2", `Written on ${name}`),
+    ...remarks.flatMap(({ number: at, author, body, url }) => {
+      const { reply = "" } = answer.replies.find((one) => one.number === at) ?? {};
+      return [el("p", [el("strong", `${author}: `), ...inCode([[body]])]), link(url),
+        el("p", reply ? [el("strong", "The reply: "), ...inCode([[reply]])] : "No reply.")];
+    }),
+    ...corrected ? [...explain("What it changes", answer.change), ...watchOut(answer.watchOut),
+      ...part("What was checked", list(checks)), tab("Code", diff(`follow-${number}-since.patch`)),
+      tab("Commit message", el("p", answer.commit))] : [el("p", "The code does not change."),
+      ...watchOut(answer.watchOut)]];
   /** What is ready to go out after the merge, for the operator to decide. */
-  const deciding = ({ number, name, why, answer, checks }) => [
+  const deciding = ({ number, name, why, answer, checks, ...of }) => of.remarks
+    ? onComments({ number, name, answer, checks, ...of }) : [
     el("h2", capital(name)), why && el("p", why),
     ...explain("What it changes", answer.change), ...explain("What users get", answer.effect),
     ...watchOut(answer.watchOut), ...part("What was checked", list(checks)),
@@ -1087,7 +1100,8 @@ await loadTrackers();
     sent: "its pull request is open", merged: "merged", closed: "closed without a merge", dropped: "dropped" };
   // A backport waits for the builds of the branch that has the fix.
   const onFollowUp = ({ name, kind, state: at, url, needs }) => [
-    el("p", `${capital(name)}: ${at === "todo" && kind === "backport"
+    el("p", `${capital(name)}: ${url && ["todo", "ready", "sending"].includes(at)
+      ? "someone wrote on its pull request, and Claude answers" : at === "todo" && kind === "backport"
       ? `the factory prepares it once the fix does well on ${state.after.merge.base}` : FOLLOWED[at]}${
       at === "sent" && needs ? `, and is yours to finish: ${needs}` : ""}.`),
     url && link(url)];
