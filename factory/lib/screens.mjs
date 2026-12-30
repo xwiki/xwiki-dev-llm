@@ -3,9 +3,6 @@ import { writeFile } from "node:fs/promises";
 import { oneLine, plain } from "./text.mjs";
 import { pictureLines } from "./writing.mjs";
 
-export const spent = ({ costUsd, activeMs }) =>
-  `$${costUsd.toFixed(2)}, ${Math.max(1, Math.round(activeMs / 60_000))} min`;
-
 /** Writes the file `name` of the run. A field without a text is left out. */
 export async function writePage(record, name, { fields, picture, watchOut, details }) {
   const { key, title } = record.data;

@@ -1665,7 +1665,7 @@ test("what the operator sends back can be corrected as often again", async () =>
   assert.deepEqual(saved().look, []);
 });
 
-test("comments sent back from the page need nothing more, and what the terminal asks stays there", async () => {
+test("comments sent back from the page need nothing more", async () => {
   const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"],
     reviews: ["v", "s", "q"], comments: ["A.java:L1\nWhy?"], patches: ["the fix", "the corrected fix"] });
   assert.equal(saved().review.asked[0].comments, "A.java:L1\nWhy?");

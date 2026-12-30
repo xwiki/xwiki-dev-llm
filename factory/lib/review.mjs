@@ -118,7 +118,7 @@ export function readComments(output, notes = []) {
  */
 export async function showDiff(folder, { fresh, findings = [], say, root = factoryRoot(), options = [], program }) {
   const viewer = program ?? await installViewer(root, say, run);
-  // The viewer does not start with a line that cannot exist. Such a finding is shown in the terminal only.
+  // The viewer does not start with a line that cannot exist. The page of the run shows such a finding.
   const notes = findings.filter(({ path, line }) => path && line >= 1).map(note);
   // Ctrl+C reaches the viewer too, which then prints the comments: the run must outlive it to read them.
   const ignore = () => {};
