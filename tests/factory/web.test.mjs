@@ -197,14 +197,16 @@ describe("the pages in a browser", { skip }, () => {
   });
 
   test("an issue that comes from an idea shows first what was agreed before it existed", async (t) => {
-    const before = { idea: "Preview as a user", decided: [{ what: "Only for `admins`", why: "It shows all" }],
+    const about = { title: "Rights", url: "https://forum.xwiki.org/t/7" };
+    const before = { idea: "Preview as a user", about, decided: [{ what: "Only for `admins`", why: "It shows all" }],
       outOfScope: ["Guests"], answers: ["- For whom?: Admins"], costUsd: 1.2 };
     const { click, texts, there } = await open(t, { data: { before } });
     await there("#steps button");
     assert.match((await texts("#steps button"))[0], /Before the issue/);
     await click("#steps button", "Before the issue");
     await there("#view summary");
-    assert.match((await texts("#view")).join(), /Only for admins\s+It shows all[^]*Left out\s+Guests[^]*\$1\.20 spent/);
+    assert.match((await texts("#view")).join(),
+      /Only for admins\s+It shows all[^]*Left out\s+Guests[^]*xwiki\.org\/t\/7[^]*\$1\.20 spent/);
   });
 
   test("a conversation with Claude is a card of the board, which opens it", async (t) => {
@@ -1140,6 +1142,26 @@ describe("the pages in a browser", { skip }, () => {
     const said = await asked;
     assert.deepEqual([said.words, said.texts.length, said.texts[0].text], ["Shorter", 4, "Mine"]);
     await until(() => !document.querySelector("#work-words"));
+  });
+
+  test("what a topic agreed is turned into issues from its page", async (t) => {
+    const id = "forum:7";
+    const work = { id, title: "Digest", costUsd: 1, steps: [{ id, kind: "topic", label: "7", url: "https://x/7",
+      what: "answer", notes: [] }], rounds: [{ said: "Who agrees?", answer: { reply: "Ann", next: [], texts: [] } }] };
+    const about = { id, title: "Digest", url: "https://x/7", said: [] };
+    const asked = [];
+    const { there, click, write, until, run } = await open(t, { at: `work/${encodeURIComponent(id)}`,
+      works: { list: async () => [], read: async () => ({ id, work }) },
+      specs: { read: async () => ({ tokens: {}, specs: [{ ...spec, about }] }), start: async (body) => {
+        asked.push(body);
+        return STARTED;
+      } } });
+    await there("#work-words");
+    await write("#work-words", "Only the weekly one");
+    await click("#work button", "Turn it into issues");
+    await until(() => /It comes from Digest/.test(document.querySelector("#spec:not([hidden])")?.innerText));
+    assert.deepEqual(asked, [{ about: id, idea: "Only the weekly one" }]);
+    assert.equal(await run(() => document.querySelector("#spec main a").href), "https://x/7");
   });
 
   test("the first thing to do is put aside, and the next one takes its place", async (t) => {

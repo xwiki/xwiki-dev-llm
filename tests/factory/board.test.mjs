@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { openBoard } from "../../factory/lib/board.mjs";
+import { partsOf } from "../../factory/lib/entry.mjs";
 import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { live } from "../../factory/lib/live.mjs";
 import { createLogin } from "../../factory/lib/own-login.mjs";
@@ -453,6 +454,34 @@ test("what the operator asks about what waits is told apart: at work, in the que
   while (reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(await states(), [["stopped", undefined, undefined], ["working", 1000, undefined],
     ["queued", undefined, 1]]);
+});
+
+test("a topic that becomes an idea has one card, and what is private never does", async () => {
+  const at = "2026-12-30T10:00:00Z";
+  const work = (id, more) => {
+    const folder = join(root, "waiting", "work", `on-${id.replace(":", "-")}`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "work.json"), JSON.stringify({ id, title: "Digest", at, costUsd: 1,
+      steps: [{ id, kind: "topic", label: "a", url: "https://x/7" }],
+      rounds: [{ said: "Who agrees?", answer: { reply: "Ann", texts: [], next: [] } }], ...more }));
+  };
+  await open({ limits: { waiting: {}, work: {}, spec: {} }, more: { now: () => Date.parse(at),
+    partsOf, checkout: () => new Promise(() => {}), listRepositories: async () => [] } });
+  work("forum:7");
+  work("forum:8", { private: true });
+  const read = async () => (await fetch(`${pages.url}waiting`)).json();
+  for (const [id, problem] of [["forum:8", /It is private/], ["gh:x/y#1", /Only a topic/]]) {
+    assert.equal(await (await post("spec-start", { about: id })).text(), "");
+    const refused = await (await fetch(`${pages.url}specs`)).json();
+    assert.match(refused.problem, problem);
+    assert.deepEqual(refused.specs, []);
+  }
+  assert.notEqual(await (await post("spec-start", { about: "forum:7", idea: "" })).text(), "");
+  const { specs: [{ idea, about }], works } = await read();
+  assert.equal(idea, 'Turn into issues what was agreed in "Digest".');
+  assert.deepEqual(about, { id: "forum:7", title: "Digest", url: "https://x/7",
+    said: [{ operator: "Who agrees?", claude: "Ann" }] });
+  assert.deepEqual(works.map(({ id }) => id), ["forum:8"]);
 });
 
 test("a restart waits for the step at work, and what was in the queue goes on after it", async (t) => {

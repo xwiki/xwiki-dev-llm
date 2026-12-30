@@ -146,6 +146,7 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
     return Object.assign(node, { id: `turn ${i}`, className: "turn", open: asBefore ?? isLast });
   });
   const posted = rounds.slice(0, -1).flatMap(({ answer }) => answer?.texts ?? []).filter((text) => text.posted);
+  const secret = work?.private || shown.steps.some(({ id: one }) => SECRET.test(one));
   const starts = startsOf(shown).map(([name, words], i) => button(name, () => say(words), i === 0));
   // An issue that has a pull request is fixed there.
   const keys = shown.steps.some(({ kind }) => kind === "pr") ? []
@@ -155,10 +156,11 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
   // It stays until the factory has it.
   if (words.value.trim() && words.value.trim() === rounds.at(-1)?.said) words.value = "";
   const send = button("Send", () => words.value.trim() && say(words.value));
+  const toIssues = !secret && shown.steps.some((step) => step.id === id && step.kind === "topic")
+    && button("Turn it into issues", () => ask("spec-start", { about: id, idea: words.value }));
   const alert = problem && el("p", problem);
   if (alert) alert.setAttribute("role", "alert");
   const first = rounds.length === 0;
-  const secret = work?.private || shown.steps.some(({ id: one }) => SECRET.test(one));
   return redraw(root, [
     el("h2", shown.title.replaceAll("`", "")),
     el("ul", shown.steps.map(({ label, url, what, notes }) => el("li", [out(label, url), ": ",
@@ -176,8 +178,10 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
     over && row(button("Go on", () => ask("work-again", { id }), true)),
     ...answered && work.code ? change() : [],
     ...answered ? texts() : [],
-    first && row(...starts, ...keys.map(begin)),
+    first && row(...starts, toIssues, ...keys.map(begin)),
     answered?.next.length > 0 && row(...answered.next.map((text) => button(text, () => say(text)))),
+    answered && toIssues && row(toIssues, el("small", "Claude asks you what is still open, then writes the "
+      + "issues. This conversation goes with it, and nothing is created before you say so.")),
     ...first || answered ? [wordsLabel, words, row(send)] : [],
     work && row(el("small", `${plural(rounds.length, "question")}, $${work.costUsd.toFixed(2)} spent`),
       !thinking && button(secret ? "End this conversation" : "Take it off the board", () => ask("work-end", { id }))),

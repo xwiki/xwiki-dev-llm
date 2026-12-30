@@ -909,11 +909,12 @@ await loadTrackers();
 
   const VIEWS = {
     before: () => {
-      const { idea, decided, outOfScope, answers, costUsd } = state.before;
+      const { idea, about, decided, outOfScope, answers, costUsd } = state.before;
       const texts = (text) => markdown(text).map(render);
       return [el("h2", "What you agreed before the issue existed"),
         el("ul", decided.map(({ what, why }) => el("li", [...texts(what), el("small", why)])), "agreed"),
         outOfScope.length > 0 && el("div", [el("h3", "Left out"), list(outOfScope)]),
+        about && el("div", [el("h3", "It comes from"), link(about.url)]),
         folded("What you asked", el("p", idea)),
         ...answers.map((said, i) => folded(`Your answers, round ${i + 1}`, ...texts(said))),
         el("p", `$${costUsd.toFixed(2)} spent before the issue.`)];
@@ -1555,6 +1556,12 @@ await loadTrackers();
     return read(at, `work?of=${encodeURIComponent(id)}`, (data) => {
       const ask = async (name, body) => {
         const done = await send(name, body);
+        if (name === "spec-start" && done?.ok) {
+          // Without a name, that page says why it did not start.
+          const idea = await done.text();
+          location.hash = idea ? `spec/${encodeURIComponent(idea)}` : "spec";
+          return;
+        }
         await showWork();
         if (!done?.ok) $("lost").textContent = "The factory did not get it. Try again.";
       };

@@ -60,6 +60,7 @@ export function drawSpec(root, { problem, tokens, spec }, { el, render, figures,
       rel: "noreferrer" });
     return a;
   };
+  const out = (name, href) => Object.assign(el("a", name), { href, target: "_blank", rel: "noreferrer" });
   const list = (texts) => el("ul", texts.map((text) => el("li", render(text))));
   const addressOf = (of, at) => (name) => `spec-file?${new URLSearchParams({ of, at, name })}`;
 
@@ -168,7 +169,7 @@ export function drawSpec(root, { problem, tokens, spec }, { el, render, figures,
 
   /** What is settled so far, and what was said to get there. */
   function settled() {
-    const { idea, rounds } = spec;
+    const { idea, about, rounds } = spec;
     const { decided, later, outOfScope } = rounds.at(-1)?.answer ?? { decided: [], later: [], outOfScope: [] };
     const said = rounds.filter(({ replies }) => replies);
     const agreed = [
@@ -178,6 +179,7 @@ export function drawSpec(root, { problem, tokens, spec }, { el, render, figures,
       ...outOfScope.length > 0 ? [el("h3", "Left out"), list(outOfScope)] : []].filter(Boolean);
     return [...agreed.length > 0 ? [{ name: `What we agreed (${decided.length})`, content: agreed }] : [],
       { name: `Discussion (${said.length + 1})`, content: [el("h3", "What you asked"), el("p", idea),
+        about && el("p", ["It comes from ", out(about.title, about.url), "."]),
         ...said.flatMap(({ answer, replies }, round) => [el("h3", `Your answers, round ${round + 1}`),
           el("ul", [...answer.questions.map((question, i) =>
             el("li", [el("b", `${question.title.replace(/[?:]?$/, (end) => end || ":")} `),
