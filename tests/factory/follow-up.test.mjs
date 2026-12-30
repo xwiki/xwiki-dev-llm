@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
-  headOf, openBranch, pickCommits, problemWithFollow, revertTexts, titleOf,
+  headOf, openBranch, pickCommits, problemWithFollow, revertTexts, titleOf, withTestsRun,
 } from "../../factory/lib/follow-up.mjs";
 import { applyPatch } from "../../factory/lib/sandbox.mjs";
 
@@ -96,4 +96,21 @@ test("git and the factory find from its texts what a commit is about", () => {
   assert.match(problemWithFollow({ commit: good }, revert), /must start with `Revert "BLOG-1: `/);
   assert.equal(titleOf(revert, texts.commit), 'Revert "BLOG-1: Bug"');
   assert.equal(headOf(revert, "BLOG-1"), "BLOG-1-revert-2");
+});
+
+test("the text of the pull request has the functional tests that the factory ran after it was written", () => {
+  const text = (...lines) => ["# Changes", "It works.", "# Executed Tests", ...lines, "# Expected merging strategy"]
+    .join("\n\n");
+  const checks = ["Build, quality checks and 3 unit tests pass.", "Functional test AllIT$NestedAIT passes (2 tests).",
+    "Functional test AllIT$NestedBIT: 4 tests pass. These fail without the change too: c.",
+    "Functional test AllIT$NestedCIT could not run here: no disk."];
+  const ran = "Functional tests, on this branch:\n\n* `AllIT$NestedAIT` passes (2 tests).\n"
+    + "* `AllIT$NestedBIT`: 4 tests pass. These fail without the change too: c.";
+  const corrected = withTestsRun(text("The build passes. The functional tests were not run locally."), checks);
+  assert.equal(corrected, text(ran, "The build passes."));
+  const apart = text("The build passes.", "The functional tests were not run locally.");
+  assert.equal(withTestsRun(apart, checks), corrected);
+  assert.equal(withTestsRun(corrected, checks), corrected);
+  const none = text("The functional tests were not run locally.");
+  assert.equal(withTestsRun(none, [checks[0], checks[3]]), none);
 });

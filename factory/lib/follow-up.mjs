@@ -93,6 +93,22 @@ export const revertTexts = ({ key, title, branch, undone, commits, build }) => (
   body: `Reverts ${undone}: ${branch} is red since its merge${build ? ` (${build})` : ""}.\n\n${CREDIT}\n`,
 });
 
+const RAN = /^Functional test (\S+?)(:| passes)( .*)$/;
+const NOT_RUN = /(?:^[*-] | )?\b(?:The )?functional tests? (?:was|were|has|have) not (?:been )?run\b.*?\.(?=\s|$)/gim;
+
+/**
+ * `body` with the functional tests that the factory ran, from its `checks`: the session wrote it before they ran. The
+ * same when it has them already.
+ */
+export function withTestsRun(body, checks) {
+  const ran = checks.map((one) => RAN.exec(one)).filter((found) => found && !/could not run/.test(found[3]))
+    .map(([, select, verb, rest]) => `* \`${select}\`${verb}${rest}`);
+  const [heading] = /^#+ Executed Tests *$/m.exec(body) ?? [];
+  if (ran.length === 0 || !heading || body.includes(ran[0])) return body;
+  return body.replace(NOT_RUN, "").replace(/\n{3,}/g, "\n\n")
+    .replace(heading, () => `${heading}\n\nFunctional tests, on this branch:\n\n${ran.join("\n")}`);
+}
+
 /** What is wrong with the commit message: git and the factory find what a commit is about from these words. */
 export function problemWithFollow({ commit }, { kind, key, commits }) {
   const [first] = commit.split("\n");
