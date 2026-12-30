@@ -21,7 +21,7 @@ import {
   PREPARE_PROPOSAL, TRIAGE_ANSWER, proposalAdvice, refusalFromAnswer, refusalFromFacts, triageDetails, triagePrompt,
   triageTalkPrompt,
 } from "../triage.mjs";
-import { finishStage, giveBack, inSandbox, withFiles, withTaken } from "./common.mjs";
+import { finishStage, giveBack, inSandbox, withFiles, withOperators } from "./common.mjs";
 
 /**
  * Who the operator is in the tracker, as `me`: known, or asked when `issue` is assigned to someone and nothing else
@@ -76,7 +76,7 @@ async function triage({ term, record, config }, outside) {
   const url = await outside.checkout(repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
   const project = await outside.readProject(data.key.split("-")[0]);
-  const prompt = await triagePrompt(withTaken(data, issue), project, pullRequests.map(({ url }) => url), me);
+  const prompt = await triagePrompt(withOperators(data, issue), project, pullRequests.map(({ url }) => url), me);
   return inSandbox(name, { record, config, folder, url, small: true }, () =>
     askTriageSession({ term, record, config, name, issue, project, me, prompt }, outside), outside);
 }
@@ -150,7 +150,7 @@ async function discussTriage({ term, record, config }, message, outside) {
     const prompt = triageTalkPrompt({ message, posted: data.proposalUrl,
       edited: data.proposalEdited && data.stages.triage.result.answer.proposal,
       ...from ? { issue: now === before ? undefined : issue }
-      : { rules: await triagePrompt(withTaken(data, issue), project, [], me), said,
+      : { rules: await triagePrompt(withOperators(data, issue), project, [], me), said,
         known: data.stages.triage.result.answer } });
     const folder = record.path("checkout");
     const url = await outside.checkout(data.repository, folder);

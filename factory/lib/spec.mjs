@@ -70,11 +70,15 @@ const withSpec = (root, at, action) => withLock(async () => {
 /** Whether Claude has to work on it: at the start, and when the last round got its answers. */
 export const isClaudes = ({ rounds }) => rounds.length === 0 || Boolean(rounds.at(-1).replies);
 
+/** The specs of this machine, closed or not; one that cannot be read is left out. */
+async function everySpec(root) {
+  const names = (await readdir(join(root, "specs")).catch(() => [])).filter((name) => started.test(name));
+  return (await Promise.all(names.map((name) => readSpec(root, name).catch(() => undefined)))).filter(Boolean);
+}
+
 /** The specs of this machine that the operator did not close, the last one first. */
 export async function readSpecs(root) {
-  const names = (await readdir(join(root, "specs")).catch(() => [])).filter((name) => started.test(name));
-  const all = await Promise.all(names.map((name) => readSpec(root, name).catch(() => undefined)));
-  return all.filter((spec) => spec && !spec.closed)
+  return (await everySpec(root)).filter(({ closed }) => !closed)
     .sort((one, other) => Date.parse(other.started) - Date.parse(one.started));
 }
 
@@ -125,6 +129,18 @@ function saidOf({ answer: { questions }, replies: { choices, note } }) {
     return `- ${title}: ${said || "(no answer)"}`;
   });
   return [...lines, note && `${lines.length > 0 ? "\n" : ""}${note}`].filter(Boolean).join("\n");
+}
+
+/**
+ * What the operator agreed with Claude before the issue `key` existed; undefined when none of their specs created it.
+ * `answers` has what they said to each question, by round.
+ */
+export async function agreedBefore(root, key) {
+  const found = (await everySpec(root)).find(({ created }) => created.some((one) => one.key === key));
+  if (!found) return undefined;
+  const { idea, rounds, costUsd } = found;
+  const { decided, outOfScope } = rounds.findLast(({ answer }) => answer.spec).answer;
+  return { idea, decided, outOfScope, answers: rounds.filter(({ replies }) => replies).map(saidOf), costUsd };
 }
 
 /** What the session is told: all of it the first time, or when it could not be kept, then only what is new. */
@@ -289,6 +305,12 @@ export const createFromSpec = (root, { started: at, issues }, outside) => withSp
   if (unlinked.length > 0) spec.unlinked = [...spec.unlinked ?? [], ...unlinked];
   return keys;
 });
+
+/** Whether nothing is left to do with a spec: every issue exists, and there is no missing link to tell of. */
+export const isFinished = async (root, at) => {
+  const { rounds, unlinked = [] } = await readSpec(root, at);
+  return unlinked.length === 0 && rounds.at(-1).answer.issues.every(({ key }) => key);
+};
 
 /** Takes a spec off the page. Its folder stays. */
 export const closeSpec = (root, { started: at }) => withSpec(root, at, (spec) => {

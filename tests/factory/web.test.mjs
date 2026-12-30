@@ -195,6 +195,17 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => /Of the forum/.test(document.querySelector("#work:not([hidden]) h2")?.innerText));
   });
 
+  test("an issue that comes from an idea shows first what was agreed before it existed", async (t) => {
+    const before = { idea: "Preview as a user", decided: [{ what: "Only for `admins`", why: "It shows all" }],
+      outOfScope: ["Guests"], answers: ["- For whom?: Admins"], costUsd: 1.2 };
+    const { click, texts, there } = await open(t, { data: { before } });
+    await there("#steps button");
+    assert.match((await texts("#steps button"))[0], /Before the issue/);
+    await click("#steps button", "Before the issue");
+    await there("#view summary");
+    assert.match((await texts("#view")).join(), /Only for admins\s+It shows all[^]*Left out\s+Guests[^]*\$1\.20 spent/);
+  });
+
   test("a conversation with Claude is a card of the board, which opens it", async (t) => {
     const work = { id: "forum:3", title: "Icons", kind: "topic", label: "forum 3", url: "https://f/3", at: STARTED,
       state: "answered", post: 1, posted: 0 };

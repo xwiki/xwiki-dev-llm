@@ -12,7 +12,7 @@ import { stageSession } from "../stage.mjs";
 import { oneLine } from "../text.mjs";
 import { brokenUses, idOf, problemWithUses, settleOwn, testsOfUses } from "../uses.mjs";
 import { functionalContent } from "../verify.mjs";
-import { approvedPlan, finishStage, inSandbox, mistakeOf } from "./common.mjs";
+import { approvedPlan, finishStage, inSandbox, mistakeOf, withOperators } from "./common.mjs";
 
 /** The Review stage: a session that did not write the fix, and is not told why it is as it is. */
 async function critique({ term, record, config }, outside) {
@@ -24,7 +24,8 @@ async function critique({ term, record, config }, outside) {
   const reviewer = data.reviewer ??= { findings: [], rounds: 0 };
   const before = reviewer.last && await readFile(record.path(reviewer.last));
   const prompt = await reviewerPrompt({
-    issue: JSON.parse(await readFile(record.path("issue.json"), "utf8")),
+    // Not that it was a pull request of the operator: it says nothing of the fix.
+    issue: withOperators({ before: data.before }, JSON.parse(await readFile(record.path("issue.json"), "utf8"))),
     evidence: {
       testsOfTheBug: proof.answer.tests, failuresBeforeTheFix: proof.checked.failures, checks: checked.checks,
       ...await mistakeOf(record),

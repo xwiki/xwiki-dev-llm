@@ -36,13 +36,18 @@ function fromWork(work, waiting) {
   return unit && { ...sent, status: "waiting", needed: true, says: unit.steps.find((step) => step.id === id).what };
 }
 
-function fromSpec({ started, idea, rounds, thinking, stopped, waits }) {
-  const { title, questions = [] } = rounds.at(-1)?.answer ?? {};
+function fromSpec({ started, idea, rounds, thinking, stopped, waits, unlinked = [] }) {
+  const { title, questions = [], issues = [] } = rounds.at(-1)?.answer ?? {};
   const card = { page: `#spec/${encodeURIComponent(started)}`, kind: "Idea", column: "idea", since: Date.parse(started),
     title: plain(title || idea.split("\n")[0].slice(0, 80)) };
   if (thinking) return { ...card, status: "running", says: "Claude works" };
   if (stopped || !waits) {
     return { ...card, status: "stopped", needed: true, halted: "Open it to see why.", says: "Stopped: needs you" };
+  }
+  if (issues.length > 0 && issues.every(({ key }) => key)) {
+    return unlinked.length > 0
+      ? { ...card, status: "waiting", needed: true, says: `Add ${plural(unlinked.length, "link")} between its issues` }
+      : { ...card, status: "watching", says: `${plural(issues.length, "issue")} created` };
   }
   return { ...card, status: "waiting", needed: true,
     says: questions.length > 0 ? `Answer ${plural(questions.length, "question")}` : "Read the spec" };

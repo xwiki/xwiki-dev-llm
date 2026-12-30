@@ -49,11 +49,15 @@ export async function withFiles({ record, name, of, said }, answer, outside) {
   }
 }
 
-/** The issue as a stage gets it, with the pull request that the operator has for it, if they gave it to the factory. */
-export const withTaken = ({ taken }, issue) => taken ? { ...issue, takenOver: taken.url } : issue;
+/**
+ * The issue as a stage gets it, with what the operator has for it: their pull request, if they gave it to the factory,
+ * and what they agreed with Claude before the issue existed.
+ */
+export const withOperators = ({ taken, before }, issue) => ({ ...issue, ...taken && { takenOver: taken.url },
+  ...before && { agreedBefore: { decided: before.decided, outOfScope: before.outOfScope } } });
 
 export const keptIssue = async ({ data, path }) =>
-  withTaken(data, JSON.parse(await readFile(path("issue.json"), "utf8")));
+  withOperators(data, JSON.parse(await readFile(path("issue.json"), "utf8")));
 
 /** Takes back the last message of the operator, which got no answer: the page gives it to them, to send it again. */
 export const giveBack = (talk, why) => {

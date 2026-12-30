@@ -8,6 +8,8 @@ When `somethingNew` is true, it is not a bug fix: the issue asks for something t
 
 When `alsoSolves` lists other issues, the operator closes them with this change too: read each one in its tracker, and report as `important` any part of it that stays.
 
+When the issue has `agreedBefore`, it is what the operator decided with Claude before the issue existed. It comes from them: what goes against it is `important`, and what follows it is not a finding.
+
 In this order:
 
 1. Does the test that proves the bug show the symptom the issue reports, for the reason the issue gives? Say so in `proof`.
