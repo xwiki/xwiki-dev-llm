@@ -3048,12 +3048,13 @@ const DRAFT = {
   products: [{ name: "org.xwiki.contrib.blog:application-blog-ui", vulnerable: ">= 9.0, < 9.15", fixed: "9.15" }] };
 
 /** A run on a confidential issue, or on one where a vulnerability was `found`, up to its private fork. */
-function privately({ found = [], refused = [], ...more }) {
+function privately({ found = [], refused = [], admin = true, ...more }) {
   const done = play({ confidential: true, composed: [DRAFT], ...more,
     sessions: [{ answer: { ...DONE, tier: SECURITY.tier } }, { answer: REPRODUCED },
       { answer: { ...PLANNED, tier: SECURITY.tier } }, { answer: SECURITY }, { answer: SECURITY }] });
   const seen = Object.assign(done.seen, { advisories: [], linked: [] });
-  Object.assign(done.outside, { readPolicy: async () => "The policy", findAdvisory: async () => found.shift(),
+  Object.assign(done.outside, { isAdmin: async () => admin, readPolicy: async () => "The policy",
+    findAdvisory: async () => found.shift(),
     createAdvisory: async (advisory) => {
       if (refused.length > 0) throw new Error(refused.shift());
       seen.advisories.push(advisory);
@@ -3088,6 +3089,13 @@ test("an approved private fix goes to the private fork of its advisory, and so d
   assert.match(seen.composed[0], /The policy/);
   assert.doesNotMatch(seen.composed[1], /The policy/);
   assert.deepEqual([saved().publish.advisory.fork, seen.merged.length, seen.corrected.length], [FORK, 0, 0]);
+});
+
+test("who does not administer the repository is asked before a session writes the advisory", async () => {
+  const { seen, go } = privately({ admin: false, reviews: ["a"], answers: ["a", "a", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.questions.at(-1), /can you create a security advisory in xwiki-contrib\/application-blog/);
+  assert.equal(seen.composed.length, 0);
 });
 
 test("the advisory that is there is used, and a telling commit message goes back to its author", async () => {

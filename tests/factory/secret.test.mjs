@@ -27,8 +27,10 @@ test("a private run can use nothing that publishes", async () => {
   const sent = [];
   const fork = "xwiki/jira-ghsa-aaaa-bbbb-cccc";
   const send = async (what) => sent.push(what);
-  const open = asSecret({ key: KEY, secret: {} }, { sendPullRequest: send, pushCommit: send });
-  for (const remote of [undefined, "origin", "https://github.com/xwiki/jira.git"]) {
+  const open = asSecret({ key: KEY, repository: "xwiki/jira", secret: {} },
+    { sendPullRequest: send, pushCommit: send });
+  for (const remote of [undefined, "origin", "https://github.com/xwiki/jira.git",
+    "https://github.com/someone/jira-ghsa-aaaa-bbbb-cccc.git", `https://evil.org/${fork}.git`]) {
     await assert.rejects(open.sendPullRequest({ repository: fork, remote }), /is private/);
     await assert.rejects(open.pushCommit({ remote }), /is private/);
   }

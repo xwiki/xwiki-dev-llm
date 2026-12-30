@@ -107,6 +107,10 @@ export async function whyNoSecurity(repository, runner = run) {
     : `It needs the plugin \`xwiki-security\` of ${SECURITY_REPOSITORY}, which is not installed here.`;
 }
 
+/** Whether the operator administers `repository`: others can create its advisories only as its security managers. */
+export const isAdmin = async (repository, runner = run) =>
+  Boolean((await gh([`repos/${repository}`], {}, runner)).permissions?.admin);
+
 const parts = ({ ghsa_id: id, html_url: url, private_fork: fork }) => ({ id, url, fork: fork?.full_name });
 
 /** The advisory that names one of the issues `keys` and is not published nor closed; undefined when there is none. */
@@ -141,7 +145,9 @@ export async function openFork({ repository, id, base }, runner = run,
   const path = `repos/${repository}/security-advisories/${id}`;
   const fork = parts(await gh([path], {}, runner)).fork
     ?? (await gh([`${path}/forks`, "--method", "POST"], {}, runner)).full_name;
-  if (!isPrivateFork(fork)) throw new Error(`GitHub gave ${fork} as the private fork, which does not look like one`);
+  if (!isPrivateFork(fork, repository)) {
+    throw new Error(`GitHub gave ${fork} as the private fork, which does not look like one`);
+  }
   const until = now() + FORK_MS;
   for (;;) {
     try {

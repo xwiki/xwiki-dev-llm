@@ -128,6 +128,17 @@ export async function publishPrivately({ term, record, config }, outside) {
     term.step("Publish: looking for a security advisory about it…");
     const advisory = await outside.findAdvisory({ repository, keys: [key, own].filter(Boolean) });
     if (advisory) data.publish = { ...data.publish, advisory };
+    // Known before a session writes the advisory.
+    else if (data.publish?.fix !== hash(fix) && !await outside.isAdmin(repository)) {
+      const choice = await term.ask(`${key}: can you create a security advisory in ${repository}?`,
+        { y: "yes, go on", b: "back to the review", q: "decide later" },
+        { view: "publish", why: `GitHub lets only its administrators and security managers do it, and you do not `
+          + `administer it. Otherwise, ask one of them to create a draft advisory that names ${own ?? key}: the `
+          + "factory then uses it.",
+        what: { y: "You are one of its security managers. Claude writes the advisory, which you read before it is "
+          + "created." } });
+      if (choice !== "y") return choice === "b" ? "back" : "later";
+    }
   }
   if (!await writeTexts({ term, record, config }, hash(fix), outside)) return "later";
   const { publish } = data;

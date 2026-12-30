@@ -4,7 +4,7 @@ The facts are between the two marker lines at the end: the issues, what the stag
 
 **The commit** becomes public with the merge, long before the vulnerability does:
 
-- `commit` starts with `commitStartsWith`, then says what the code does now, in neutral words. When `isPublic` is true, the title of the issue follows, as it is: everyone can read it already.
+- The first line of `commit` is `commitStartsWith`, then what the code does now, in neutral words. When `isPublic` is true, it is `commitStartsWith` alone, which has the title that everyone can read already.
 - Its body has the change as `*` bullets, and nothing of who could do what before, nor of a check that was missing. Someone who reads it with the diff must see an ordinary change.
 - It ends with the AI attribution `Co-Authored-By: <writtenBy> <noreply@anthropic.com>`.
 - When `pullRequest` has an address, the fix is there already: `commitDoes` says what this commit adds.

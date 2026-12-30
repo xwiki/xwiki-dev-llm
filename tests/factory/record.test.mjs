@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { archiveRecord, openRecord, withLock } from "../../factory/lib/record.mjs";
+import { archiveRecord, openRecord, withLock, writeJson } from "../../factory/lib/record.mjs";
 
 let root;
 beforeEach(() => {
@@ -65,4 +65,12 @@ test("two parts of the factory can save a run at the same time", async () => {
     return record.save();
   }));
   assert.equal((await openRecord("BLOG-9", root)).data.count, 19);
+});
+
+test("two writes of the same file do not take the new file of each other, and the last one stays", async () => {
+  const file = join(root, "a.json");
+  await assert.rejects(writeJson(join(root, "none", "a.json"), {}), /ENOENT/);
+  await Promise.all(Array.from({ length: 20 }, (_, i) => writeJson(file, { i })));
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { i: 19 });
+  assert.deepEqual(readdirSync(root).filter((name) => name.endsWith(".new")), []);
 });
