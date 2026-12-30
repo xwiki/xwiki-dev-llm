@@ -1,5 +1,5 @@
 // Work on patches with an index of its own, so that neither the files nor the index of a checkout change.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "./sandbox.mjs";
@@ -32,6 +32,24 @@ export async function withIndex(checkout, action, runner = run) {
     });
   } finally {
     await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+/** The patch that goes from the text `before` to `after`, which it calls `name`. */
+export async function diffTexts(before, after, name, runner = run) {
+  const folder = await mkdtemp(join(tmpdir(), "factory-texts-"));
+  try {
+    for (const [side, text] of [["a", before], ["b", after]]) {
+      await mkdir(join(folder, side));
+      await writeFile(join(folder, side, name), `${text.replaceAll("\r\n", "\n").trim()}\n`);
+    }
+    // It ends with 1 when they differ.
+    const { code, stdout, stderr } = await runner("git", ["diff", "--no-index", "--no-prefix", "--no-ext-diff",
+      "--no-textconv", "--no-color", `a/${name}`, `b/${name}`], { cwd: folder });
+    if (code > 1) throw new Error(`git could not compare the texts: ${stderr.toString().trim()}`);
+    return stdout.toString();
+  } finally {
+    await rm(folder, { recursive: true, force: true });
   }
 }
 

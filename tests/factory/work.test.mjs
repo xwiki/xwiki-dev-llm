@@ -3,11 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { approvePull, linesOf, nameEntry, partsOf, postReview, postText, readEntry } from "../../factory/lib/entry.mjs";
+import {
+  approvePull, describePull, linesOf, nameEntry, partsOf, postReview, postText, readEntry,
+} from "../../factory/lib/entry.mjs";
 import { postReply, readTopic } from "../../factory/lib/forum.mjs";
 import {
-  approveFromWork, endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, problemWithTexts, readOwn,
-  readWorks, sayInWork, sendFromWork, toApprove,
+  approveFromWork, endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, problemWithTexts,
+  readDescribed, readOwn, readWorks, sayInWork, sendFromWork, toApprove,
 } from "../../factory/lib/work.mjs";
 import { publicOf } from "../../factory/lib/run/world.mjs";
 import { startsOf } from "../../factory/web/work.js";
@@ -24,7 +26,7 @@ const pull = (more = {}) => ({ id: PULL, kind: "pull request", url: "https://x/3
 const topic = (more = {}) => ({ id: TOPIC, kind: "topic", url: "https://f/12", posts: [{ number: 2 }], ...more });
 const text = (more = {}) => ({ on: PULL, to: "", path: "", line: 0, about: "", text: "T", security: false, ...more });
 const NO_CODE = { commit: "", functionalTests: [], guards: [] };
-const answer = (texts = [], more = {}) => ({ reply: "R", texts, next: [], code: NO_CODE, ...more });
+const answer = (texts = [], more = {}) => ({ reply: "R", texts, next: [], approve: false, code: NO_CODE, ...more });
 
 let root;
 beforeEach(() => {
@@ -200,8 +202,10 @@ test("only what the operator posts goes out, with their words, and never twice",
 
 test("what an answer leaves to the operator is counted, without what they cannot post from here", () => {
   const rounds = [{ answer: { texts: [text(), text({ posted: "https://x/1" }), text({ security: true })] } }];
-  assert.deepEqual(leftOf({ rounds, code: {} }), { post: 1, posted: 1, send: true, sent: false });
-  assert.deepEqual(leftOf({ rounds, code: { sent: "https://x/c" } }), { post: 1, posted: 1, send: false, sent: true });
+  assert.deepEqual(leftOf({ rounds, code: {} }), { post: 1, posted: 1, send: true, sent: false,
+    approve: false, approved: false });
+  assert.deepEqual(leftOf({ rounds, code: { sent: "https://x/c" } }), { post: 1, posted: 1, send: false, sent: true,
+    approve: false, approved: false });
 });
 
 test("what the operator changed in a text goes with their next question", async () => {
@@ -545,6 +549,20 @@ test("the operator can push to the repository, to a fork open to its committers,
   assert.equal(await canPush(undefined, { mine: ["x/y"], open: true }), false);
 });
 
+test("the operator can change the description of any pull request of their repository, and of their own", async () => {
+  const canEdit = async (author, push) => (await readEntry(PULL, { runner: async (_, args) => {
+    const found = args[1] === "user" ? { login: "ann" }
+      : args[1] === "repos/x/y" ? { private: false, permissions: { push } }
+        : args[1] === "repos/ann/y" ? { permissions: { push: true } }
+          : /pulls\/3$/.test(args[1]) ? { state: "open", user: { login: author }, base: { ref: "master" },
+            head: { sha: "abc", ref: "fix", repo: { full_name: "ann/y" } } } : /commits/.test(args[1]) ? {} : [];
+    return { code: 0, stderr: "", stdout: Buffer.from(JSON.stringify(found)) };
+  } })).canEdit;
+  // To push to the branch, as to that of bob here, is not enough.
+  assert.deepEqual([await canEdit("bob", true), await canEdit("ann", false), await canEdit("bob", false)],
+    [true, true, false]);
+});
+
 test("the private fork of an advisory is read into the clone of its public repository", () => {
   assert.deepEqual(["x/y-ghsa-ab12-cd34-ef56", "x/y-ghsa-notes", "x/y"].map(publicOf),
     ["x/y", "x/y-ghsa-notes", "x/y"]);
@@ -642,7 +660,8 @@ test("the operator approves the pull request of someone else, as Claude read it 
   const theirs = (more) => pull({ state: "open", author: "bob", ...more });
   const outside = world([answer(), answer()], { entries: [theirs(), topic()] });
   const approvals = [];
-  Object.assign(outside, { readAccount: async () => "ann", approvePull: async ({ head }) => {
+  Object.assign(outside, { readAccount: async () => "ann", approvePull: async ({ head }, texts) => {
+    assert.deepEqual(texts, []);
     approvals.push(head);
     return `https://x/3#${head}`;
   } });
@@ -671,6 +690,7 @@ test("the operator approves the pull request of someone else, as Claude read it 
   await say("Look again");
   await goOn(outside);
   assert.deepEqual(await offered(), { on: PULL });
+  assert.equal(leftOf((await readWorks(root))[0]).approved, false);
   // What the operator sent is theirs, whoever read it.
   const file = join(root, "waiting", "work", "on-gh-x-y-3", "work.json");
   const work = JSON.parse(readFileSync(file, "utf8"));
@@ -697,8 +717,94 @@ test("an approval is for the commit that was read, and says nothing else", async
     sent = [args[1], JSON.parse(input)];
     return { code: 0, stderr: "", stdout: Buffer.from(JSON.stringify({ html_url: "https://x/9" })) };
   };
-  assert.equal(await approvePull(pull(), runner), "https://x/9");
+  assert.equal(await approvePull(pull(), [], runner), "https://x/9");
   assert.deepEqual(sent, ["repos/x/y/pulls/3/reviews", { commit_id: "abc", event: "APPROVE" }]);
+  await approvePull(pull(), [{ text: "Good " }, { text: "Thanks" }], runner);
+  assert.equal(sent[1].body, `Good\n\nThanks\n\n${CREDIT}`);
+});
+
+test("one click changes the description, then approves with the comment, or does nothing at all", async () => {
+  const theirs = (more) => pull({ state: "open", author: "bob", body: "Old\r\nline", canEdit: true, ...more });
+  const given = answer([text({ text: "Good" }), text({ text: "New\nline", description: true }),
+    text({ to: "inline-4" })], { approve: true });
+  const outside = world([given, structuredClone(given)], { entries: [theirs(), topic()] });
+  const { posted } = outside.seen;
+  Object.assign(outside, { readAccount: async () => "ann", approvePull: async ({ head }, texts) => {
+    posted.push(["approve", head, ...texts.map((one) => one.text)]);
+    return "https://x/a";
+  }, describePull: async ({ body }, words) => {
+    posted.push(["describe", body, words]);
+    return "https://x/3";
+  } });
+  const all = [{ number: 1, text: "Good" }, { number: 2, text: "Mine" }, { number: 3, text: "So" }];
+  const send = () => postFromWork(root, { id: PULL, texts: all, approve: true }, outside);
+  await say("Approve it, say why, and correct the description");
+  await goOn(outside);
+  assert.deepEqual(leftOf((await readWorks(root))[0]), { post: 3, posted: 0, send: false, sent: false, approve: true,
+    approved: false });
+  assert.match(await readDescribed(root, PULL, 2), /-Old\n\+New\n line/);
+  assert.equal(await readDescribed(root, PULL, 1), "");
+  const read = outside.readEntry;
+  outside.readEntry = async () => theirs({ head: "def" });
+  await assert.rejects(send(), /other commits/);
+  assert.deepEqual(posted, []);
+  outside.readEntry = read;
+  await send();
+  await send();
+  assert.deepEqual(posted, [["describe", "Old\r\nline", "Mine"], ["approve", "abc", "Good"],
+    [PULL, "inline-4", "So"]]);
+  assert.deepEqual(leftOf((await readWorks(root))[0]), { post: 0, posted: 3, send: false, sent: false, approve: false,
+    approved: true });
+});
+
+test("comments on lines are for the commit that Claude read, whatever the operator sent since", async () => {
+  const outside = world([answer([text({ path: "A.java", line: 1 })], { approve: true })],
+    { entries: [pull({ state: "open", author: "bob" }), topic()] });
+  Object.assign(outside, { readAccount: async () => "ann", approvePull: async (entry, texts) => {
+    outside.seen.posted.push(["approve", texts.length]);
+    return "https://x/a";
+  } });
+  await say("Review it");
+  await goOn(outside);
+  await postFromWork(root, { id: PULL, texts: [{ number: 1, text: "T" }], approve: true }, outside);
+  assert.deepEqual(outside.seen.posted, [["review", "T"], ["approve", 0]]);
+});
+
+test("the approval that Claude prepares is only for what the operator can approve", async () => {
+  const outside = world([answer([], { approve: true })],
+    { entries: [pull({ state: "open", author: "ann" }), topic()] });
+  outside.readAccount = async () => "ann";
+  await say("Approve it");
+  await goOn(outside);
+  assert.equal((await readWorks(root))[0].rounds[0].answer.approve, false);
+});
+
+test("a description is not written over what someone else changed", async () => {
+  const seen = [];
+  let now = "Old\r\nline\r\n";
+  const runner = async (_, args, { input } = {}) => {
+    if (input) seen.push([args.slice(1, 4), JSON.parse(input)]);
+    return { code: 0, stderr: "", stdout: Buffer.from(JSON.stringify({ body: now })) };
+  };
+  const entry = pull({ body: "Old\nline" });
+  assert.equal(await describePull(entry, "New ", runner), "https://x/3");
+  assert.deepEqual(seen, [[["repos/x/y/pulls/3", "--method", "PATCH"], { body: "New" }]]);
+  now = "Other";
+  await assert.rejects(describePull(entry, "New", runner),
+    ({ refused, message }) => refused && /Someone/.test(message));
+  assert.equal(seen.length, 1);
+});
+
+test("a new description is for a pull request that the operator can change, and says something else", () => {
+  const wrong = (more, entry) => problemWithTexts(answer([text({ description: true, text: "New", ...more })]),
+    [pull({ canEdit: true, body: "Old\r\nline", ...entry }), topic()]);
+  assert.equal(wrong(), undefined);
+  assert.match(wrong({}, { canEdit: false }), /cannot change/);
+  assert.match(wrong({ on: TOPIC }), /cannot change/);
+  assert.match(wrong({ to: "inline-4" }), /neither/);
+  assert.match(wrong({ text: "Old\nline" }), /already/);
+  const two = [text({ description: true, text: "A" }), text({ description: true, text: "B" })];
+  assert.match(problemWithTexts(answer(two), [pull({ canEdit: true, body: "" })]), /one description/);
 });
 
 test("a click starts what fits: a review is for the work of someone else", () => {

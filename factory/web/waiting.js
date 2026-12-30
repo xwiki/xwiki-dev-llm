@@ -35,9 +35,11 @@ export const isBusy = ({ works = [] }) => works.some(({ state }) => BUSY.include
 export const workOf = (works, steps = []) => works?.find((one) => steps.some(({ id }) => id === one.id));
 
 /** What the last answer of Claude leaves to its operator, and what was done with it, in words. */
-export const leftIn = ({ post, posted, send, sent }) => ({
-  left: [send && "a change to send", post > 0 && `${plural(post, "text")} to post`].filter(Boolean),
-  done: [sent && "change sent", posted > 0 && `${plural(posted, "text")} posted`].filter(Boolean) });
+export const leftIn = ({ post, posted, send, sent, approve, approved }) => ({
+  left: [send && "a change to send", post > 0 && `${plural(post, "text")} to post`,
+    approve && "your approval to give"].filter(Boolean),
+  done: [sent && "change sent", posted > 0 && `${plural(posted, "text")} posted`,
+    approved && "approved"].filter(Boolean) });
 
 /** How far the work with Claude is, as `[words, look]`: `look` is for what needs the operator, as on the board. */
 export function progressOf({ state, since, doing, ahead, ...work }) {

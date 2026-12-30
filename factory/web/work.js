@@ -38,8 +38,9 @@ export const aboutWork = ({ title, steps: [{ label, url } = {}] }, work) => ({ l
 const chose = {};
 
 /** Where a text goes, in a few words. */
-function placeOf({ on, to, path, line }) {
+function placeOf({ on, to, path, line, description }) {
   const name = on.slice(on.indexOf(":") + 1);
+  if (description) return `The description of ${name.split("/")[1]}`;
   if (path) return `${path.split("/").at(-1)}, line ${line} of ${name.split("/")[1]}`;
   if (on.startsWith("forum:")) return to ? `Answer to the post ${to} of topic ${name}` : `Answer in the topic ${name}`;
   if (on.startsWith("gh:")) return to ? `Answer to a comment on ${name.split("/")[1]}`
@@ -81,6 +82,8 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     Object.assign(a, { href: url, target: "_blank", rel: "noreferrer" });
     return a;
   };
+  /** Each gives one text as it is now, or false for one that is not ticked. */
+  let reads = [];
   // The texts as they are now in the fields, by their number.
   const fields = new Map();
   const say = (words) => ask("work-say", { id, words,
@@ -101,19 +104,26 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
   function card(text, inReview) {
     const place = placeOf(text);
     if (text.posted) {
-      return { node: el("div", [el("p", ["✓ ", out("Posted", text.posted), ` · ${place}`], "status"),
+      const done = out(text.description ? "Changed" : "Posted", text.posted);
+      return { node: el("div", [el("p", ["✓ ", done, ` · ${place}`], "status"),
         ...render(text.text)], "text") };
     }
     const name = `text ${rounds.length} ${text.number}`;
-    const [label, node] = area(name, place, text.text);
+    const [label, node] = area(name, place, text.text, text.description ? 12 : undefined);
     fields.set(text.number, node);
     const read = () => ({ number: text.number, text: node.value });
     const parts = [text.about && el("p", text.about, "why"), label, node,
       text.tried && el("p", "The last try had no answer: it may be posted already. Look there first.")];
     const box = (...more) => el("div", [...parts, ...more].filter(Boolean), "text");
     if (text.security) return { node: box(el("p", "It may tell of a vulnerability: the factory does not post it.")) };
+    if (text.description) {
+      return { read, node: el("div", [text.about && el("p", text.about, "why"), el("h3", "What changes"),
+        diff(`work.patch?of=${encodeURIComponent(id)}&text=${text.number}`), el("h3", "All of it, to change it"),
+        ...parts.slice(1), row(button("Change the description", () => ask("work-post", { id, texts: [read()] }),
+          !together))].filter(Boolean), "text") };
+    }
     if (!inReview) {
-      return { node: box(row(button("Post it", () => ask("work-post", { id, texts: [read()] }), true))) };
+      return { read, node: box(row(button("Post it", () => ask("work-post", { id, texts: [read()] }), !together))) };
     }
     const tick = el("input", "");
     Object.assign(tick, { type: "checkbox", id: `${name} in`, checked: ticks.get(`${name} in`) ?? true });
@@ -128,20 +138,23 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
    */
   function texts() {
     const all = answered.texts.map((text, i) => ({ ...text, number: i + 1 }));
-    const pull = all.find(({ on, to }) => on.startsWith("gh:") && !to)?.on;
-    const isNew = ({ on, to }) => on === pull && !to;
+    const pull = all.find(({ on, to, description }) => on.startsWith("gh:") && !to && !description)?.on;
+    const isNew = ({ on, to, description }) => on === pull && !to && !description;
     const review = all.filter(isNew).map((text) => card(text, true));
     const unread = review.filter(({ read }) => read);
-    const others = all.filter((text) => !isNew(text)).map((text) => card(text));
+    const descriptions = all.filter(({ description }) => description).map((text) => card(text));
+    const others = all.filter((text) => !isNew(text) && !text.description).map((text) => card(text));
+    reads = [...review, ...others, ...descriptions].map(({ read }) => read).filter(Boolean);
     const how = () => left > 0 && el("p", "It goes out under your name, with a line that says it was written with "
-      + "Claude. It approves nothing.", "why");
+      + "Claude.", "why");
     return [
       review.length > 0 && { name: `Comments (${review.length})`, content: [
         el("p", `On ${pull.slice("gh:".length)}, as one review.`), ...review.map(({ node }) => node),
         unread.length > 0 && row(button("Post what is ticked", () => {
           const chosen = unread.map(({ read }) => read()).filter(Boolean);
           return chosen.length > 0 && ask("work-post", { id, texts: chosen });
-        }, true)), how()] },
+        }, !together)), how()] },
+      descriptions.length > 0 && { name: "The description", content: descriptions.map(({ node }) => node) },
       others.length > 0 && { name: `Answers (${others.length})`, content: [...others.map(({ node }) => node), how()] },
     ];
   }
@@ -165,13 +178,30 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
   const keys = shown.steps.some(({ kind }) => kind === "pr") ? []
     : shown.steps.filter(({ kind }) => kind === "issue").map((step) => step.id.split(":")[1]);
   const pullName = approve?.on.split("/")[1];
-  /** What the operator did with the pull request, whatever Claude's answer still says. */
-  const did = work && [work.code?.sent && ["The change is sent", work.code.sent],
-    approve?.url && [`You approved ${pullName}`, approve.url]].filter(Boolean)
-    .map(([label, url]) => el("p", ["✓ ", out(label, url)], "status"));
+  const withText = (answered?.texts ?? []).some(({ posted: at }) => at && at === approve?.url);
+  /** What went out since the answer, which still says that it is to send. */
+  const went = work ? [work.code?.sent && ["The change is sent", work.code.sent],
+    ...(answered?.texts ?? []).filter(({ posted: at }) => at && at !== approve?.url)
+      .map(({ description, posted: at }) => [description ? "The description is changed" : "The text is posted", at]),
+    approve?.url && [`You approved ${pullName}${withText ? ", with your comment" : ""}`, approve.url]].filter(Boolean)
+    .filter(([, url], i, all) => all.findIndex((one) => one[1] === url) === i) : [];
+  const done = (some) => some.map(([label, url]) => el("p", ["✓ ", out(label, url)], "status"));
+  const approved = () => approve?.url && done(went.slice(-1))[0];
   const canApprove = approve && !approve.url;
+  const unsent = answered?.texts.filter(({ posted, security }) => !posted && !security) ?? [];
+  const isSending = Boolean(work?.code && !work.code.sent);
+  /** All that one click does, when Claude prepared more than one thing; what it says of the code is not there yet. */
+  const deeds = isSending ? [] : [unsent.some(({ description }) => description) && "change the description",
+    unsent.some(({ description }) => !description) && (unsent.filter(({ description }) => !description).length === 1
+      ? "post the text" : "post the texts"),
+    answered?.approve && canApprove && "approve"].filter(Boolean);
+  const together = deeds.length > 1 && deeds.join(", ").replace(/, ([^,]*)$/, " and $1").replace(/^./, (one) =>
+    one.toUpperCase());
+  const atOnce = () => together && button(together, () => ask("work-post", { id,
+    texts: reads.map((read) => read()).filter(Boolean), approve: deeds.includes("approve") }), true);
   /** Approves the pull request of someone else: the `main` thing to do once nothing is left to send. */
-  const approval = () => canApprove && button(`Approve ${pullName}`, () => ask("work-approve", { id }), left === 0);
+  const approval = () => canApprove && !(together && deeds.includes("approve"))
+    && button(`Approve ${pullName}`, () => ask("work-approve", { id }), left === 0);
   const aboutApproval = () => canApprove && el("p", "Approving says on GitHub, under your name, that you accept "
     + "the pull request. It does not merge it, and is refused when someone pushed commits that Claude "
       + "did not read.", "why");
@@ -216,14 +246,14 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     const canMerge = canApprove && startsOf({ ...shown, theirs: true }).find(([name]) => name === CAN_MERGE);
     const asks = [canMerge, ...answered.next.map((text) => [text, text]), finish].filter(Boolean);
     const next = asks.length > 0 && row(...asks.map(([name, wanted]) => button(name, () => say(wanted))));
-    const isSending = work.code && !work.code.sent;
     const toRead = left > 0 && button(left > 1 ? `Read the ${left} that go out`
       : isSending ? "Read the change to send" : "Read the text to post", () => show("out"), true);
     const acts = (toRead || canApprove) && row(toRead, approval());
     return { ...step,
-      ...left > 0 ? { state: "done", says: "Claude answered" } : { state: "waiting", says: "Read the answer" },
+      ...left > 0 || went.length > 0 ? { state: "done", says: "Claude answered" }
+        : { state: "waiting", says: "Read the answer" },
       // Above the answer, which can be long and was written before.
-      top: [el("h2", "What Claude answered"), ...did, acts, aboutApproval()],
+      top: [el("h2", "What Claude answered"), ...done(went), acts, aboutApproval()],
       parts: [{ name: "The answer", content: [el("p", rounds.at(-1).said, "mine"),
         el("div", render(answered.reply), "said"), next && el("h3", "What next?"), next, ...speak,
         toIssues && row(toIssues, el("small", "Claude asks you what is still open, then writes the issues. This "
@@ -240,22 +270,23 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     // What is left to do comes first.
     const parts = [!isSent && changed, ...answered ? texts() : [], isSent && changed, was];
     if (left > 0) {
-      const early = work.code && !isSent
+      const early = isSending
         && answered.texts.some(({ on, posted: at }) => on === work.code.on && !at);
       return { ...step, state: "waiting", says: `${left} to read`, top: [
         el("h2", left === 1 ? "Read it, then send it" : `Read these ${left}, then send them`),
         early && el("p", "Send the change first: what follows may say that it is there."),
-        row(button("Ask Claude for something else", () => show("discussion")), approval()), aboutApproval()], parts };
+        row(atOnce(), button("Ask Claude for something else", () => show("discussion")),
+          approval()), aboutApproval()], parts };
     }
     if (!parts.some(Boolean)) {
       return { ...step, state: "todo", says: "Nothing yet", top: [el("h2", "Nothing goes out yet"),
         el("p", "What Claude writes for others comes here. You read it and change it before you send it."),
-        approve?.url && did.at(-1), canApprove && row(approval()), aboutApproval()] };
+        approved(), canApprove && row(approval()), aboutApproval()] };
     }
     const isYours = answered?.texts.some(({ security, posted: at }) => security && !at);
     return { ...step, state: "done", says: isYours ? "For you alone" : "Sent",
       top: [el("h2", isYours ? "The factory does not send all of it" : "What went out"),
-        approve?.url && did.at(-1), canApprove && row(approval()), aboutApproval()], parts };
+        approved(), canApprove && row(approval()), aboutApproval()], parts };
   }
 
   const at = `${id} ${rounds.length} ${Boolean(answered)}`;

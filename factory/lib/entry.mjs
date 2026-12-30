@@ -82,9 +82,12 @@ async function readPull({ repository, number }, runner) {
   // Its author can let those who commit to the repository push to a fork, which is otherwise only for its owner.
   const canPush = !secret && Boolean(from) && (from === repository || about.maintainer_can_modify ? mayPush(home)
     : mayPush(await gh([`repos/${from}`], {}, runner)));
+  // Who commits to the repository can change the text of any of its pull requests, and an author that of their own.
+  const canEdit = !secret && (mayPush(home) || user?.login === await readAccount(runner));
   const checks = now.checks.map(({ name, state, detail }) => ({ name, state, ...state === "red" && { detail } }));
   return { ...secret && { private: true }, url, title, author: user?.login, body: body ?? "", draft,
-    state: now.state, base: now.base, branch: about.head.ref, from, canPush, head: now.head,
+    state: now.state, base: now.base, branch: about.head.ref, from, canPush, canEdit,
+    head: now.head,
     conflict: now.conflict, requested: now.requested,
     reviews: now.reviews, checks,
     comments: now.comments.map(({ code, answers, outsider, ...comment }) => comment),
@@ -146,11 +149,37 @@ export async function postReview(entry, texts, runner = run) {
   return url;
 }
 
-/** Approves the pull request `entry` as it is at its last commit, for the operator who decided it. */
-export async function approvePull({ id, head }, runner = run) {
+/**
+ * Approves the pull request `entry` as it is at its last commit, for the operator who decided it, with `texts` about
+ * all of it when there are any.
+ */
+export async function approvePull({ id, head }, texts = [], runner = run) {
   const { repository, number } = partsOf(id);
   const { html_url: url } = await gh([`repos/${repository}/pulls/${number}/reviews`, "--method", "POST", "--input",
-    "-"], { input: JSON.stringify({ commit_id: head, event: "APPROVE" }) }, runner);
+    "-"], { input: JSON.stringify({ commit_id: head, event: "APPROVE",
+    ...texts.length > 0 && { body: signed(texts.map(({ text }) => text.trim()).join("\n\n")) } }) }, runner)
+    .catch((error) => {
+      throw refused(error);
+    });
+  return url;
+}
+
+/** A text as it is, whatever ends its lines: GitHub keeps what the browser of its author sent. */
+export const plainText = (text) => text.replaceAll("\r\n", "\n").trim();
+
+/** Makes `text` the description of the pull request `entry`, unless someone changed it since `entry` was read. */
+export async function describePull({ id, body, url }, text, runner = run) {
+  const { repository, number } = partsOf(id);
+  const path = `repos/${repository}/pulls/${number}`;
+  const now = await gh([path], {}, runner);
+  if (plainText(now.body ?? "") !== plainText(body)) {
+    throw Object.assign(new Error("Someone changed the description since Claude read it: ask it to write it again."),
+      { refused: true });
+  }
+  await gh([path, "--method", "PATCH", "--input", "-"], { input: JSON.stringify({ body: text.trim() }) }, runner)
+    .catch((error) => {
+      throw refused(error);
+    });
   return url;
 }
 
