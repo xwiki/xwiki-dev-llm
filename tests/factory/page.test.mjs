@@ -382,7 +382,7 @@ test("what was done is told from the record, the last first", () => {
       "The backport to stable-1.x: its pull request is open.",
       "Merged into master.", "Corrected on the pull request: what a comment asked.",
       "Corrected on the pull request: Quality is red.", "ann is asked to review it.",
-      "The pull request is open."]);
+      "The pull request was opened."]);
   assert.equal(didOf({ stages: {}, respond }, ["Quality is red"])[1].text,
     "Corrected here, not on the pull request yet: Quality is red.");
 });

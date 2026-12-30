@@ -712,7 +712,10 @@ await loadTrackers();
     ?.replace(/[`*#]/g, "").trim() || "open it to see what it shows.";
   /** Whether the text has this name of a file, and not only as a part of a longer one. */
   const names = (text, name) => new RegExp(`(?<![\\w.-])${name.replace(/[.-]/g, "\\$&")}(?![\\w-])`).test(text);
-  /** What was said since `from`, each message of the operator with its answer under it. Only the last one is open. */
+  /**
+   * What was said since `from`, each message of the operator with its answer under it. Only the last one is open, while
+   * something is asked or on its way, or once the run ended. While the factory only waits for others, it is closed.
+   */
   function turns(step, said, from) {
     /** Each file is shown under the first part of the answer that names it, and those that none names at its end. */
     const answer = (one, at) => {
@@ -724,6 +727,7 @@ await loadTrackers();
       });
       return el("div", [...blocks, ...made(step, at, { ...one, files })], "said claude");
     };
+    const toRead = Boolean(state.question && !state.question.waits) || state.ended || answering(step);
     const starts = said.flatMap(({ by }, at) => by === "claude" || at < from ? [] : [at]);
     const upTo = (start, end) => said.slice(start, end).map((one, i) => answer(one, start + i));
     const all = [...upTo(from, starts[0]), ...starts.map((at, i) => {
@@ -733,7 +737,7 @@ await loadTrackers();
       const summary = el("summary", [el("strong", who), el("p", said[at].text.trim(), "mine"),
         answers.length > 0 && el("span", `Claude: ${firstLine(said[at + 1].text)}`, "start")]);
       const node = el("details", [summary, ...answers], "turn");
-      node.open = opened[id] ?? i === starts.length - 1;
+      node.open = opened[id] ?? (toRead && i === starts.length - 1);
       summary.addEventListener("click", () => {
         opened[id] = !node.open;
       });
@@ -1067,7 +1071,8 @@ await loadTrackers();
         ...part("On ci.xwiki.org", ...branches.flatMap(onBranch)),
         ...followUps.length > 0 ? part("What it still needed", ...followUps.flatMap(onFollowUp)) : [],
         ...quiet.length > 0 ? part("Written there since, with nothing to do", list(quiet)) : [],
-        ...left.length > 0 ? part("Left for you in the issue", list(left)) : [],
+        // The top says it when nothing is asked there.
+        ...state.question && left.length > 0 ? part(LEFT, list(left)) : [],
         ...talks ? [] : discussion("after"),
         updated.length > 0 && el("details",
           [el("summary", `What the factory already did in the issue (${updated.length})`), list(updated)]),
@@ -1077,6 +1082,7 @@ await loadTrackers();
     },
   };
 
+  const LEFT = "Left for you in the issue";
   /** What is ready to go out after the merge, for the operator to decide. */
   const deciding = ({ number, name, why, answer, checks }) => [
     el("h2", capital(name)), why && el("p", why),
@@ -1084,10 +1090,13 @@ await loadTrackers();
     ...watchOut(answer.watchOut), ...part("What was checked", list(checks)),
     more("Commit message", answer.commit), more("Text of the pull request", answer.body),
     ...part("The change", diff(`follow-${number}.patch`))];
-  const FOLLOWED = { todo: "to prepare", ready: "waits for you", sending: "being sent",
+  const FOLLOWED = { todo: "the factory prepares it next", ready: "waits for you", sending: "being sent",
     sent: "its pull request is open", merged: "merged", closed: "closed without a merge", dropped: "dropped" };
-  const onFollowUp = ({ name, state: at, url, needs }) => [
-    el("p", `${capital(name)}: ${FOLLOWED[at]}${at === "sent" && needs ? `, and is yours to finish: ${needs}` : ""}.`),
+  // A backport waits for the builds of the branch that has the fix.
+  const onFollowUp = ({ name, kind, state: at, url, needs }) => [
+    el("p", `${capital(name)}: ${at === "todo" && kind === "backport"
+      ? `the factory prepares it once the fix does well on ${state.after.merge.base}` : FOLLOWED[at]}${
+      at === "sent" && needs ? `, and is yours to finish: ${needs}` : ""}.`),
     url && link(url)];
 
   /** A branch that has the fix: how CI does there. */
@@ -1181,7 +1190,9 @@ await loadTrackers();
       }
       for (const node of view.querySelectorAll(".actions.here")) put(node, [node.dataset.choice]);
     }
-    let title = "Nothing for you to do";
+    const left = question ? [] : state.after?.notes ?? [];
+    let title = left.length > 0 ? `Nothing urgent: ${count(left.length, "thing")} left for you`
+      : "Nothing for you to do";
     let why = question?.waits ?? (offer ? capital(phase.text.replace(/^[^:]*: /, "")) : undefined);
     let message;
     if (question && !question.waits) {
@@ -1223,7 +1234,8 @@ await loadTrackers();
         "The factory stops working on it, and gives the issue back. What is on GitHub stays.", true)].filter(Boolean);
     drawTurn($("turn"), { ways, el, turn: turnOf(state), title, why, message, press, what,
       content: [notes(), ...question && ["decision", "after"].includes(question.view) ? [heard()] : [],
-        said && el("p", said, "said-on-code"), toNext].filter(Boolean),
+        said && el("p", said, "said-on-code"),
+        left.length > 0 && el("div", [el("b", LEFT), list(left)], "left"), toNext].filter(Boolean),
       asks: Boolean(main) || Boolean(question && !question.waits),
       choices: sorted(all, { main, write: said ? undefined : write, elsewhere, asked: Boolean(question) }) });
   }
@@ -1295,7 +1307,8 @@ await loadTrackers();
     drawSteps(shown);
     // The top says already what is waited for.
     $("live").hidden = !running || Boolean(state.offer);
-    $("log").hidden = !running;
+    isFed = running;
+    drawFeed();
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
       after, talk, triageTalk, forum: topic, uses, told, mistakes: made } = state;
@@ -1318,10 +1331,14 @@ await loadTrackers();
     if (!running && view.children.length === 0) view.append(el("p", "Nothing yet."));
   }
 
+  /** Whether the step that is shown is the one at work. */
+  let isFed = false;
   const isModule = (text) => /^Builds /.test(text);
   function drawFeed() {
     // Of the modules that a build goes through, the last one says where it is.
     const lines = feed.filter(({ text }, i) => !isModule(text) || !isModule(feed[i + 1]?.text));
+    // The top says what it waits for.
+    $("log").hidden = !isFed || lines.length < (state?.offer ? 2 : 1);
     $("feed").replaceChildren(...lines.slice(-12).reverse().map(({ kind, text, detail, at }) => {
       const said = el("span", text);
       // The command itself, under the pointer.

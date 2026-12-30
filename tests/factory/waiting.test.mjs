@@ -126,8 +126,12 @@ test("each entry is in one group, and what someone waits for comes first", () =>
   assert.deepEqual(names(found),
     ["answer", "person: review", "quick: mine", "thought: opinion step", "later: later"]);
   // With the one to start with.
-  assert.deepEqual(found.counts, { person: 2, quick: 1, thought: 2, later: 1 });
+  assert.deepEqual(found.counts, { stopped: 0, person: 2, quick: 1, thought: 2, later: 1 });
   assert.deepEqual(names(arrange({})), [undefined]);
+  // An issue that stopped comes before all of them, as on the board.
+  const stopped = { key: "A-1", title: "stopped", status: "waiting", text: "x", column: "fix", halted: "Why." };
+  assert.deepEqual(names(arrange({ units: [unit("answer", "close", { waitingOnYou: true })], runs: [stopped] })),
+    ["stopped", "person: answer"]);
 });
 
 test("in a group, the factory comes first, then the fewest steps, then the most recent", () => {

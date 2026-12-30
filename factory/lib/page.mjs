@@ -13,6 +13,7 @@ import { picturesIn } from "./forum.mjs";
 import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
 import { comparePatches } from "./patches.mjs";
+import { toRead } from "./one-decision.mjs";
 import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime, finished } from "./record.mjs";
 import { isFeature } from "./feature.mjs";
@@ -125,7 +126,7 @@ function glance(data) {
   const { views: [view] = [], tried } = shown(data) ?? {};
   const marks = expectations(data, tried).map(({ mark }) => mark);
   return { effect: oneLine(toldOf(data).effect), marks, lines: data.lines,
-    points: data.look?.length ?? 0,
+    points: toRead(data.look)?.length ?? 0,
     view: view && { ...view, of: data.stages.show.result.of } };
 }
 
@@ -235,7 +236,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
       after, operatorMs = 0, answers = [], look, talk, triageTalk, asked } = data();
     return {
-      key, title, costUsd, activeMs, operatorMs, answers: answers.length, look, notes, asked,
+      key, title, costUsd, activeMs, operatorMs, answers: answers.length, look: toRead(look), notes, asked,
       steps: steps(data(), doing(), question?.view),
       question, phase, ended, unseen: isUnseen(data()), outcome,
       refusal: outcome?.state === "refused" ? outcome.reason
