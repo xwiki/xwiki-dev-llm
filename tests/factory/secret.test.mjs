@@ -17,12 +17,28 @@ test("a private run can use nothing that publishes", async () => {
   // What a name like these does without anyone else reading it: in the sandbox, on this machine or in the tracker,
   // where asSecret() has its own rules.
   const inside = ["sendPatch", "sendImages", "sendPictures", "sendFiles", "sendRuns", "mergeIntoMain", "createVersion",
-    "createIssue", "attachToIssue", "correctIssue", "addFact", "writeRules"];
+    "createIssue", "attachToIssue", "correctIssue", "addFact", "writeRules", "createAdvisory"];
   const named = Object.keys(world).filter((name) =>
     /^(send|push|post|merge|approve|describe|ask|create|attach|correct|publish|write|comment|add)[A-Z]/.test(name));
   assert.deepEqual(named.filter((name) => !inside.includes(name)).sort(), [...PUBLISHES].sort());
   const outside = asSecret({ key: KEY, secret: { restricted: true } }, world);
   for (const name of PUBLISHES) await assert.rejects(outside[name]({}), /This run is private/);
+  // Only what says that it goes to the private fork of an advisory goes out.
+  const sent = [];
+  const fork = "xwiki/jira-ghsa-aaaa-bbbb-cccc";
+  const send = async (what) => sent.push(what);
+  const open = asSecret({ key: KEY, repository: "xwiki/jira", secret: {} },
+    { sendPullRequest: send, pushCommit: send });
+  for (const remote of [undefined, "origin", "https://github.com/xwiki/jira.git",
+    "https://github.com/someone/jira-ghsa-aaaa-bbbb-cccc.git", `https://evil.org/${fork}.git`]) {
+    await assert.rejects(open.sendPullRequest({ repository: fork, remote }), /is private/);
+    await assert.rejects(open.pushCommit({ remote }), /is private/);
+  }
+  const remote = `https://github.com/${fork}.git`;
+  await assert.rejects(open.sendPullRequest({ repository: "xwiki/jira", remote }), /is private/);
+  await open.sendPullRequest({ repository: fork, remote });
+  await open.pushCommit({ remote });
+  assert.equal(sent.length, 2);
 });
 
 test("a private run writes to its own issue only when that one is confidential", async () => {

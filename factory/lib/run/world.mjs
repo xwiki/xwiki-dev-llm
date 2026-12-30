@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { addAccess, allowAccess, takeRefusals } from "../access.mjs";
+import { createAdvisory, findAdvisory, isAdmin, openFork, readPolicy, whyNoSecurity } from "../advisory.mjs";
 import { checkBranch, readLanding } from "../after-merge.mjs";
 import { judgeRemarks, readRemarks } from "../afterwards.mjs";
 import { askReview, whoKnows, whyNotAsk } from "../ask-reviewer.mjs";
@@ -209,7 +210,7 @@ export const world = {
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   judgeAnswers, readRemarks, judgeRemarks,
   loadTrackers: () => loadTrackers(factoryRoot()),
-  securityPlugin: () => securityPlugin(),
+  whyNoSecurity: (repository) => whyNoSecurity(repository),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, removeSandboxes, takePatch,
   readChanges, sendPatch,
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,
@@ -224,6 +225,7 @@ export const world = {
   unpublished, mergeIntoMain: inClone(mergeIntoMain), moveOnto: inClone(moveOnto), moveToMain: inClone(moveToMain),
   whoKnows, whyNotAsk, askReview,
   sendPullRequest, readPullRequest, mergePullRequest, explainCheck, pushCommit: inClone(pushCommit), sendReply,
+  readPolicy: () => readPolicy(), findAdvisory, createAdvisory, openFork, isAdmin,
   operator,
   startSites, giveRecorder, keepBuilt, openSites, takePictures, sendPictures, hideCode, sendFiles, takeFiles,
   trackerUser, keepTrackerUser,

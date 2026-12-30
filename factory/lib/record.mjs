@@ -7,10 +7,19 @@ import { dirname, join } from "node:path";
 import { workRoot } from "../../xwiki/scripts/state-dir.mjs";
 
 /** Writes `data` in `file` at once: a stop in the middle leaves the file as it was. */
-export async function writeJson(file, data) {
-  await writeFile(`${file}.new`, `${JSON.stringify(data, null, 2)}\n`);
-  await rename(`${file}.new`, file);
+export function writeJson(file, data) {
+  const text = `${JSON.stringify(data, null, 2)}\n`;
+  const written = (writing.get(file) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    await writeFile(`${file}.new`, text);
+    await rename(`${file}.new`, file);
+  });
+  writing.set(file, written);
+  return written.finally(() => {
+    if (writing.get(file) === written) writing.delete(file);
+  });
 }
+// The last write of each file: two at once would take the new file of each other.
+const writing = new Map();
 
 const KEY = /^[A-Z][A-Z0-9]*-[1-9]\d*$/;
 
@@ -40,19 +49,12 @@ export async function openRecord(key, root = factoryRoot()) {
   const data = text === undefined
     ? { key, started: new Date().toISOString(), costUsd: 0, activeMs: 0, allowed: [], refused: [], stages: {} }
     : JSON.parse(text);
-  let last = Promise.resolve();
   return {
     folder,
     data,
     path: (...names) => join(folder, ...names),
     /** One at a time: what looks at the forum from time to time saves too, whatever the run does. */
-    save() {
-      const next = last.catch(() => {}).then(async () => {
-        await writeJson(file, data);
-      });
-      last = next;
-      return next;
-    },
+    save: () => writeJson(file, data),
   };
 }
 

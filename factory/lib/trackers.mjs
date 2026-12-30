@@ -5,7 +5,7 @@ import { openTitles, titlesAbout } from "./care.mjs";
 import { openIssues } from "./intake.mjs";
 import { readLikely } from "./known-issues.mjs";
 import {
-  attachToIssue, correctIssue, createIssue, createVersion, readClosing, readProject, wasReopened, whoAmI,
+  attachToIssue, correctIssue, createIssue, createVersion, linkAdvisory, readClosing, readProject, wasReopened, whoAmI,
 } from "./issue-fields.mjs";
 import * as openProject from "./openproject.mjs";
 import { asOperator, readIssue, readReporter } from "./triage.mjs";
@@ -14,7 +14,8 @@ import { stageRules } from "./writing.mjs";
 const JIRA = { name: "JIRA", token: "JIRA_API_TOKEN", userFile: "jira-user", syntax: "JIRA's syntax",
   linksPullRequests: true, hasConfidential: true,
   versions: (project) => `https://jira.xwiki.org/projects/${project}`, readIssue, readProject, readClosing,
-  openIssues, openTitles, titlesAbout, createIssue, createVersion, attachToIssue, correctIssue, whoAmI, wasReopened,
+  openIssues, openTitles, titlesAbout, createIssue, createVersion, linkAdvisory, attachToIssue, correctIssue, whoAmI,
+  wasReopened,
   readLikely, readReporter };
 const OPENPROJECT = { name: "OpenProject", token: "OPENPROJECT_API_TOKEN", userFile: "openproject-user",
   syntax: "Markdown", versions: () => "https://op.xwiki.org/projects", ...openProject };
@@ -64,7 +65,8 @@ const readPrivately = (key) => trackerOf(key) === JIRA ? readIssue(key, asOperat
 /** What the factory does in the tracker of an issue. */
 export const trackers = {
   ...Object.fromEntries(["readIssue", "readProject", "readClosing", "createIssue", "createVersion", "attachToIssue",
-    "correctIssue", "openTitles", "titlesAbout", "wasReopened", "readReporter"].map((name) => [name, inTracker(name)])),
+    "linkAdvisory", "correctIssue", "openTitles", "titlesAbout", "wasReopened", "readReporter"]
+    .map((name) => [name, inTracker(name)])),
   /** Reads an issue as the operator, who can read the confidential ones. */
   readPrivately,
   /** Whether only some people can read the issue. OpenProject has none of these. */

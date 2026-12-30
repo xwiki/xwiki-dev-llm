@@ -352,8 +352,8 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
         ...canMerge ? { m: merged } : {},
         v: "see the full code and comment",
         e: "open it in your editor",
-        // The factory cannot send a private fix yet.
-        ...secret ? {} : { a: !texts ? "approve" : canMerge ? "leave the merge to me" : `${agreed}, I merge it`,
+        ...secret ? { a: data.publish?.url ? "send what changed to its private fork" : "send it to a private fork" }
+          : { a: !texts ? "approve" : canMerge ? "leave the merge to me" : `${agreed}, I merge it`,
           r: `ask someone ${data.asked ? "else " : ""}to review it too` },
         s: "send back",
         d: "discuss", ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
@@ -367,16 +367,16 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
       { view: "decision", why: first ? undefined : secret
-        ? `${advice?.text ?? ""} It is private, and the factory cannot send it: its change is in ${
-          record.path("fix.patch")}.`.trim() : advice?.decision === "ask"
+        ? [advice?.text, unreported && "It has no confidential issue yet: with one, the advisory can name it."]
+          .filter(Boolean).join(" ") : advice?.decision === "ask"
         ? `${advice.text} If the fix is right as it is, choose one of the answers. If not, say what you want.`
         : advice?.text, main: first
-        ?? { correct: "c", ask: "" }[advice?.decision] ?? (secret ? unreported ? "x" : "" : canMerge ? "m" : "a"),
+        ?? { correct: "c", ask: "" }[advice?.decision] ?? (unreported ? "x" : !secret && canMerge ? "m" : "a"),
         texts: asItWas ? undefined : texts,
         proposal: { w: "Do all that Claude prepared?", p: "Post this message?", y: "Have Claude change the fix?",
           k: `Solve ${others} with this fix too?` }[first]
           ?? { correct: "Have it corrected first?", ask: "What do you decide?" }[advice?.decision]
-          ?? (secret ? "Is this fix right?" : !texts ? "Approve this fix?"
+          ?? (secret ? "Is this fix right? It then goes to a private fork." : !texts ? "Approve this fix?"
             : `${capital(agreed)}?`),
         what: { c: "Claude corrects what it says above, then you review it again.",
           w: [posts.length > 0 && "The messages above go out under your name.",
@@ -388,7 +388,9 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
           x: "Claude writes who can do what, on which versions, and its score. You read it before it is created.",
           m: `${asItWas ? "The factory changed nothing in it." : "It goes out now, with the texts shown here."
           } Nothing more to do unless a check or someone objects.`,
-          a: texts ? `${asItWas ? "The factory changed nothing in it." : "It goes out now, with the texts shown here."
+          a: secret ? "Claude writes the security advisory, and a commit message that does not tell of it. You read "
+            + "both before anything goes to GitHub."
+            : texts ? `${asItWas ? "The factory changed nothing in it." : "It goes out now, with the texts shown here."
           } You merge it when you want, here or on GitHub.`
             : "Claude then writes the texts of the pull request, which you check before they go out.",
           r: "You choose who. GitHub tells them, and it is merged once they approve it and its checks pass.",

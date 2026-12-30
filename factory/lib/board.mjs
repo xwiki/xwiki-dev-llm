@@ -246,6 +246,15 @@ export async function openBoard(options = {}, outside = world) {
     if (choice === "w") return go(page.key, { message: await page.term.line("What do you want to ask Claude?") });
     if (choice === "n" || choice === "p") {
       const record = await openRecord(page.key, root);
+      const refused = choice === "p" && await outside.whyNoSecurity(record.data.repository)
+        .catch(({ message }) => message);
+      if (refused) {
+        // The page then says why, and offers what is left.
+        record.data.noSecurity = refused;
+        await record.save();
+        page.term.follow(record);
+        return offerMore(page);
+      }
       if (choice === "p") goPrivately(record.data, { at: outside.now() });
       else record.data.openly = { at: new Date(outside.now()).toISOString() };
       await record.save();

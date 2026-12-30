@@ -19,6 +19,7 @@ import { closeOut } from "./run/after.mjs";
 import { reviewAlone, usesAlone } from "./run/check.mjs";
 import { finishStage, giveBack, isPublished } from "./run/common.mjs";
 import { discuss } from "./run/discuss.mjs";
+import { publishPrivately, waitPrivately } from "./run/private.mjs";
 import { checkLeft, correctFirst, publish, sumUp, writeFixPage, writeUp } from "./run/publish.mjs";
 import { endedMeanwhile, respond, sendsAlone, sendToMain, tellSent, watch } from "./run/pull.mjs";
 import { dropBuilt, showAlone } from "./run/show.mjs";
@@ -120,7 +121,8 @@ async function repair({ term, record, config }, outside) {
     }
     if (decision === "approved") {
       if (await endedMeanwhile({ term, record }, outside)) return undefined;
-      decision = await publish({ term, record, config }, outside);
+      const send = isSecret(data) ? publishPrivately : publish;
+      decision = await send({ term, record, config }, outside);
       if (decision === "conflict") {
         await term.tell(`${data.key}: the main branch changed, and the fix conflicts with it. The factory solves it, `
           + "then shows it to you again");
@@ -246,7 +248,10 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       await record.save();
     }
     given.follow?.(record);
-    if (!message) delete data.halted;
+    if (!message) {
+      delete data.halted;
+      delete data.noSecurity;
+    }
     let isAgreed = !restarted;
     const agree = () => {
       isAgreed = true;
@@ -259,10 +264,8 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       await record.save();
       term.say(`The factory stopped before Claude answered. Your message was: ${text}`);
     }
-    if (data.secret && !message && !await outer.securityPlugin()) {
-      throw new Error("A vulnerability needs the plugin `xwiki-security`, which is not installed here. It is in the "
-        + "private repository xwiki/xwiki-dev-security-llm, for those who can read the confidential issues.");
-    }
+    const refused = data.secret && await outer.whyNoSecurity(repository);
+    if (refused) throw new Error(refused);
     const known = hasNoIssue(data) ? asIssue(data, outer) : outer;
     const outside = { ...isSecret(data) ? asSecret(data, known) : known, works: agree, isAgreed: () => isAgreed };
     const context = { term, record, config };
@@ -287,7 +290,7 @@ export async function runIssue(key, given, { restart = false, restarted, propose
         if (code !== undefined) return code;
         // What comes up from now on is what the operator lets it watch for.
         agree();
-        const end = await watch(context, outside);
+        const end = await (isSecret(data) ? waitPrivately : watch)(context, outside);
         if (end !== undefined) return end;
       }
     };

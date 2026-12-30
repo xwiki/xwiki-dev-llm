@@ -134,7 +134,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], followed = [], picked = [], asks = [],
   follow = [], lines = [],
-  unposted = false, confidential = false, security = "/plugin", noBrowser = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
+  unposted = false, confidential = false, security, noBrowser = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
   changed = "what changed", whole = "", tokens, joins = [], reads = {}, remarks = [], clear = [], lately = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
     prepared: 0, options: [],
@@ -170,6 +170,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         ...used.length > 0 && { uses: { most: 4, rounds: 2 } },
         ...tries && { try: { model: "m", budgetUsd: 2, minutes: 20, attempts: 2 } },
         respond: { model: "m", budgetUsd: 4, minutes: 40, attempts: 2, rounds: { check: 2, comment: 3, read: 5 } },
+        advisory: { model: "m", budgetUsd: 4, minutes: 30, attempts: 2 },
         publish: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 },
         close: { model: "m", budgetUsd: 1, minutes: 15, attempts: 2 } },
       images: ["firefox"],
@@ -177,7 +178,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       ...config,
     }),
     allowAlways: async (entry) => seen.always.push(entry.site),
-    isConfidential: async () => confidential, securityPlugin: async () => security,
+    isConfidential: async () => confidential, whyNoSecurity: async () => security,
     readPrivately: async () => ofIssue(),
     readIssue: async () => confidential ? undefined : ofIssue(),
     readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
@@ -3018,7 +3019,7 @@ test("a confidential issue is worked on without the web up to the review, and no
   assert.ok(seen.closed.length > 3 && seen.closed.every(Boolean));
   assert.match(seen.prompts[0], /^This work is about a vulnerability that is not public/);
   assert.ok(seen.options.every(({ tools }) => !tools.includes("WebSearch")));
-  assert.ok(seen.choices.includes("s") && !["a", "m", "r", "x"].some((id) => seen.choices.includes(id)));
+  assert.deepEqual(["a", "s", "m", "r", "x"].filter((id) => seen.choices.includes(id)), ["a", "s"]);
 });
 
 test("a vulnerability found on the way goes on privately, and its confidential issue is created on a click", async () => {
@@ -3039,9 +3040,76 @@ test("a vulnerability found on the way goes on privately, and its confidential i
   assert.ok(seen.said.some((text) => /It is confidential/.test(text)));
 });
 
-test("a vulnerability is not worked on without the security plugin", async () => {
-  const { seen, go } = play({ confidential: true, security: "" });
-  await assert.rejects(go(), /needs the plugin `xwiki-security`/);
+const FORK = "xwiki-contrib/application-blog-ghsa-aaaa-bbbb-cccc";
+const ADVISORY = { id: "GHSA-aaaa-bbbb-cccc", url: "https://github.com/xwiki-contrib/application-blog/security/1" };
+const DRAFT = {
+  commit: `${KEY}: Check the reference\n\n* Read it once\n\nCo-Authored-By: Claude <noreply@anthropic.com>`,
+  title: "Blog: a guest can read it", description: "### Impact\n\nSome.", cvss: "CVSS:4.0/AV:N/AC:L", cwe: "CWE-862",
+  products: [{ name: "org.xwiki.contrib.blog:application-blog-ui", vulnerable: ">= 9.0, < 9.15", fixed: "9.15" }] };
+
+/** A run on a confidential issue, or on one where a vulnerability was `found`, up to its private fork. */
+function privately({ found = [], refused = [], admin = true, ...more }) {
+  const done = play({ confidential: true, composed: [DRAFT], ...more,
+    sessions: [{ answer: { ...DONE, tier: SECURITY.tier } }, { answer: REPRODUCED },
+      { answer: { ...PLANNED, tier: SECURITY.tier } }, { answer: SECURITY }, { answer: SECURITY }] });
+  const seen = Object.assign(done.seen, { advisories: [], linked: [] });
+  Object.assign(done.outside, { isAdmin: async () => admin, readPolicy: async () => "The policy",
+    findAdvisory: async () => found.shift(),
+    createAdvisory: async (advisory) => {
+      if (refused.length > 0) throw new Error(refused.shift());
+      seen.advisories.push(advisory);
+      return { ...ADVISORY };
+    },
+    openFork: async ({ id, base }) => {
+      assert.deepEqual([id, base], [ADVISORY.id, "master"]);
+      return FORK;
+    },
+    linkAdvisory: async (...link) => seen.linked.push(link) });
+  return done;
+}
+
+test("an approved private fix goes to the private fork of its advisory, and so do its corrections", async () => {
+  const { seen, go } = privately({ reviews: ["a", "a"], refused: ["HTTP 422"],
+    composed: [DRAFT, { commit: DRAFT.commit }],
+    asks: ["p", "p", "p"],
+    patches: ["the fix", "better"],
+    answers: ["a", "a", "c", "The other way in too", "q"] });
+  assert.equal(await go(), 3);
+  const { title, description, cvss, cwe, products } = DRAFT;
+  assert.deepEqual(seen.advisories, [{ repository: "xwiki-contrib/application-blog", title: `${title}\n`,
+    description: `${description}\n`, cvss, cwe, products }]);
+  assert.ok(seen.said.some((text) => /was not created. HTTP 422/.test(text)));
+  const remote = `https://github.com/${FORK}.git`;
+  const [{ body, ...sent }] = seen.published;
+  assert.deepEqual([sent.repository, sent.remote, sent.title], [FORK, remote, `${KEY}: Check the reference`]);
+  assert.match(body, new RegExp(`Advisory: ${ADVISORY.url}[^]*Issue: ${KEY}[^]*Read it once`));
+  assert.deepEqual(seen.pushed.map((push) => [push.remote, push.branch, push.previous]),
+    [[remote, KEY, saved().publish.commits[0]]]);
+  assert.deepEqual(seen.linked, [[KEY, ADVISORY.url]]);
+  assert.match(seen.composed[0], /The policy/);
+  assert.doesNotMatch(seen.composed[1], /The policy/);
+  assert.deepEqual([saved().publish.advisory.fork, seen.merged.length, seen.corrected.length], [FORK, 0, 0]);
+});
+
+test("who does not administer the repository is asked before a session writes the advisory", async () => {
+  const { seen, go } = privately({ admin: false, reviews: ["a"], answers: ["a", "a", "q"] });
+  assert.equal(await go(), 3);
+  assert.match(seen.questions.at(-1), /can you create a security advisory in xwiki-contrib\/application-blog/);
+  assert.equal(seen.composed.length, 0);
+});
+
+test("the advisory that is there is used, and a telling commit message goes back to its author", async () => {
+  const { seen, go } = privately({ found: [{ ...ADVISORY }], reviews: ["a"], answers: ["a", "a", "q"], asks: ["p"],
+    composed: [{ commit: DRAFT.commit.replace("Read it once", "Close the XSS") }, { commit: DRAFT.commit }] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.advisories.length, 0);
+  assert.match(seen.composed[1], /says "XSS"/);
+  assert.equal(seen.published.length, 1);
+});
+
+test("a vulnerability is only worked on by who may", async () => {
+  const { seen, go } = play({ confidential: true, security: "Only a committer can." });
+  await assert.rejects(go(), /Only a committer can/);
   assert.equal(seen.prepared, 0);
   assert.equal(saved().secret.restricted, true);
 });
