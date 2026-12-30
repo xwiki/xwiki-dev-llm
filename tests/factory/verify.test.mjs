@@ -217,7 +217,10 @@ test("a red functional test is tried twice, and the second result is told apart"
   // It is only the fault of a change that touches none of it when it passes without the change.
   assert.match(judgeFunctional(bad.red, [[]]).problem, /^Functional test AllIT\$NestedBlogCategoriesIT, twice/);
   assert.match(judgeFunctional(bad.red, [["a.IT#t: other"]]).checks[0],
-    /0 tests pass\. These fail without .*: a\.IT#t\.$/);
+    /0 tests pass\. These fail without .*: IT#t\.$/);
+  const known = ["org.xwiki.AllIT$NestedLinkIT#edit(TestUtils): Timeout"];
+  assert.match(judgeFunctional([{ select: "AllIT$NestedLinkIT", tests: known, passed: 1 }], [known]).checks[0],
+    /1 tests pass\. These fail without the change too: edit\.$/);
   // When XWiki does not start without the change, for whatever reason, there is nothing to compare with.
   const unsure = judgeFunctional(bad.red, [["a.IT#: Timeout"]]);
   assert.deepEqual([unsure.problem, unsure.notRun], [undefined, ["AllIT$NestedBlogCategoriesIT"]]);

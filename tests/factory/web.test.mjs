@@ -533,6 +533,8 @@ describe("the pages in a browser", { skip }, () => {
       ["✓ Built and tested", "✓ Nothing else broken: 2 other uses looked at, 1 by its functional test"]);
     assert.deepEqual(await shown([tested, use("History", "notChecked")], "passed"),
       ["Nothing else broken: 2 other uses looked at, 1 by its functional test, 1 not checked"]);
+    assert.deepEqual(await shown([tested, read], "before"),
+      ["✓ Nothing else broken: 2 other uses looked at, 1 with a functional test that fails without the fix too"]);
     assert.deepEqual(await shown([tested, read], "broken"), ["It breaks: Comments"]);
     assert.equal(await texts(".chips > .good > summary").then((all) => all.length), 1);
   });
