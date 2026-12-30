@@ -30,13 +30,22 @@ test("a template that serves no more goes, and no other image of Docker Sandboxe
   const DAY = 86_400_000;
   const image = (name, days) => ({ repository: `docker.io/library/${name.split(":")[0]}`, tag: name.split(":")[1],
     created_at: new Date(Date.now() - days * DAY).toISOString() });
+  const root = mkdtempSync(join(tmpdir(), "factory-template-test-"));
+  // Its last renewal failed: it is the only one of its repository.
+  mkdirSync(join(root, "renewals"));
+  writeFileSync(join(root, "renewals", "xwiki-factory-blog-3"), "No build\n");
   const removed = [];
   const runner = async (_, args) => {
     if (args.includes("rm")) removed.push(args.at(-1));
     return { code: 0, stderr: "", stdout: Buffer.from(JSON.stringify([image("xwiki-factory:blog-1", 29),
-      image("xwiki-factory:blog-2", 27), image(await templateName(), 90), image("mine:1", 90)])) };
+      image("xwiki-factory:blog-2", 27), image("xwiki-factory:blog-3", 40), image(await templateName(), 90),
+      image("mine:1", 90)])) };
   };
-  assert.deepEqual(await dropTemplates(runner), ["xwiki-factory:blog-1"]);
+  try {
+    assert.deepEqual(await dropTemplates(root, runner), ["xwiki-factory:blog-1"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
   assert.deepEqual(removed, ["xwiki-factory:blog-1"]);
 });
 

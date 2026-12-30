@@ -197,7 +197,7 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 export const world = {
   now: Date.now, root: factoryRoot(), login: ownLogin, countNewer: () => countNewer(),
   freeGigabytes, bringCode: (record, outside) => bringCode(record, outside), dropCode: (folder) => dropCode(folder),
-  dropTemplates: () => dropTemplates(),
+  dropTemplates: (root) => dropTemplates(root),
   readConfig, allowAlways, ...trackers,
   openPullRequests, prepare,
   checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),

@@ -651,7 +651,7 @@ export async function openBoard(options = {}, outside = world) {
     changed: (key) => pages.changed(key) }, outside);
   await sites.clean();
   await tidyRuns(root, outside.dropCode);
-  outside.dropTemplates().catch(() => {});
+  outside.dropTemplates(root).catch(() => {});
   const { login } = outside;
   const pages = await openPages({ addressFile: join(root, "address.json"), ...options, start, leave, care, waiting,
     works, specs, sites, login,

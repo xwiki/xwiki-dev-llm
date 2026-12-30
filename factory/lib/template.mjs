@@ -2,6 +2,7 @@
 // repository adds what its build downloads, and the XWiki that its functional tests run on. No Claude session ever runs
 // in them.
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -52,13 +53,24 @@ async function findTemplate(name, runner) {
   const templates = JSON.parse(await sbx(["template", "ls", "--json"], {}, runner)) ?? [];
   return templates.find(({ repository, tag }) => `${repository.replace(/^docker\.io\/library\//, "")}:${tag}` === name);
 }
-/** Removes the templates that serve no more, as they are too old or of another version of the factory. */
-export async function dropTemplates(runner) {
+
+/**
+ * Removes the templates that nothing renewed for twice their time: no run used them. One that could not be made again
+ * stays, as it still serves. Resolves to their names.
+ */
+export function dropTemplates(root, runner) {
+  // One that is needed now waits for the end of this, instead of failing on the lock.
+  const next = last.catch(() => {}).then(() => withLock(() => dropOld(root, runner), root, "template.lock"));
+  last = next;
+  return next;
+}
+
+async function dropOld(root, runner) {
   const templates = JSON.parse(await sbx(["template", "ls", "--json"], {}, runner)) ?? [];
   const common = await templateName();
   const names = templates.filter(({ created_at: date }) => daysSince(date) > 2 * MOST_DAYS)
     .map(({ repository, tag }) => `${repository.replace(/^docker\.io\/library\//, "")}:${tag}`)
-    .filter((name) => name.startsWith("xwiki-factory:") && name !== common);
+    .filter((name) => name.startsWith("xwiki-factory:") && name !== common && !existsSync(failureOf(name, root)));
   for (const name of names) await sbx(["template", "rm", name], {}, runner);
   return names;
 }
