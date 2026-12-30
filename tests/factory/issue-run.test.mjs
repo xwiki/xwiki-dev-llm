@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -1827,6 +1827,22 @@ const SOLVED = { ...DONE, stillApplies: { answer: false, evidence: "A.java:63 re
   closing: { resolution: "Solved By", why: "Already fixed by BLOG-9, in 2.0.", versions: ["2.0"], assignee: "vmassol",
     documentation: "N/A", releaseNotes: "N/A", comment: "Fixed by BLOG-9, in 2.0." } };
 const RESOLVED = ["link", "fix", "assignee", "documentation", "releaseNotes", "comment", "resolution"];
+
+test("what was agreed before the issue existed is kept with it, and told to the sessions", async () => {
+  const started = "2026-12-30T10-00-00-000Z";
+  const decided = [{ what: "Only administrators can do it", why: "It shows what others see" }];
+  mkdirSync(join(root, "specs", started), { recursive: true });
+  writeFileSync(join(root, "specs", started, "spec.json"), JSON.stringify({ started, idea: "Preview as a user",
+    costUsd: 2, closed: true, created: [{ key: KEY, title: "T" }],
+    rounds: [{ answer: { decided, outOfScope: ["Guests"], questions: [], spec: "S" } }] }));
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: FIXED }] });
+  await go({ restart: true });
+  assert.equal(saved().before.idea, "Preview as a user");
+  const [triage, , fix] = seen.prompts;
+  for (const prompt of [triage, fix, seen.critiques[0].prompt]) {
+    assert.match(prompt, /"agreedBefore": \{\s+"decided": [^]*"what": "Only admin/);
+  }
+});
 
 test("an issue with nothing left to fix is closed in JIRA only as the operator chooses", async () => {
   for (const [answers, says, corrected, closed] of [

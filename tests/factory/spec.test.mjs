@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { openPages } from "../../factory/lib/page.mjs";
 import {
-  answerSpec, closeSpec, createFromSpec, isClaudes, newSpec, problemWithSpec, readSpecs, specFile, thinkSpec,
+  agreedBefore, answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, problemWithSpec, readSpecs,
+  specFile, thinkSpec,
 } from "../../factory/lib/spec.mjs";
 import { chosen, withRecommended } from "../../factory/web/spec.js";
 
@@ -211,12 +212,30 @@ test("issues are created once, with the texts of the operator and a link to thos
   assert.deepEqual(outside.seen.links, []);
   await createFromSpec(root, { started, issues: [{ number: 4 }, { number: 1 }, { number: 2 }] }, outside);
   assert.deepEqual(outside.seen.created, ["Two better", "One", "Four"]);
+  assert.equal(await isFinished(root, started), false, "one is left to create");
   assert.deepEqual(outside.seen.links,
     ["BLOG-51 depends on BLOG-52", "BLOG-53 depends on BLOG-52", "BLOG-53 depends on BLOG-51"]);
   await assert.rejects(createFromSpec(root, { started, issues: [{ number: 3 }] }, outside), /restricted issue/);
   await assert.rejects(createFromSpec(root, { started, issues: [{ number: 9 }] }, outside), /no such issue/);
   await assert.rejects(createFromSpec(root, { started, issues: [{ number: 1 }] }, world([], { token: false })),
     /is not set/);
+});
+
+test("the issue that a spec created keeps what was agreed, once the spec is closed too", async () => {
+  const outside = world([asks(question("How often?", option("Daily"), option("Weekly"))), written(issue("One"))]);
+  const { started, think } = await begin(outside);
+  await think();
+  await answerSpec(root, { started, choices: [{ option: 1, text: "On Monday" }], note: "Keep it small" });
+  await think();
+  assert.equal(await agreedBefore(root, "BLOG-51"), undefined);
+  const [key] = await createFromSpec(root, { started, issues: [{ number: 1 }] }, outside);
+  assert.equal(await isFinished(root, started), true);
+  await closeSpec(root, { started });
+  const { idea, decided, answers } = await agreedBefore(root, key);
+  const kept = JSON.parse(readFileSync(join(root, "specs", started.replace(/[:.]/g, "-"), "spec.json"), "utf8"));
+  assert.equal(idea, kept.idea);
+  assert.deepEqual(decided, kept.rounds.at(-1).answer.decided);
+  assert.deepEqual(answers, ["- How often?: Weekly. On Monday\n\nKeep it small"]);
 });
 
 test("a spec that is written again keeps the issues that are created, wherever they are in it", async () => {
@@ -255,6 +274,8 @@ test("an issue that was created stays so when its link fails", async () => {
   const [{ created, unlinked }] = await readSpecs(root);
   assert.deepEqual(created.map(({ key }) => key), ["BLOG-51", "BLOG-52"]);
   assert.match(unlinked[0], /BLOG-52 depends on BLOG-51.*JIRA is off/);
+  // Its card has to stay, for the operator to add the link.
+  assert.equal(await isFinished(root, started), false);
 });
 
 test("only the files of a spec are given to the browser, and a closed one is no longer shown", async () => {

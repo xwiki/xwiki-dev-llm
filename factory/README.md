@@ -222,7 +222,7 @@ For something that has no issue yet, write it in **Start something new** on the 
 
 1. A Claude session, beside the issues under way, reads the code, the knowledge base, the documentation and the forum, then asks you what only you can decide. Each question has two to four options, the one that it recommends first, with what each brings and costs, and a mockup when users would see it. Choose, or answer in your own words. One button takes what it recommends where you chose nothing.
 2. Your answers bring the next questions, until nothing is left to decide. The page keeps what is decided and why, what comes later and what was left out.
-3. It then writes the spec, which you can download, and the issues that make it, in the order to do them. Correct their texts, create them one by one or all at once, under your name, each linked to those it needs, and start one in the factory at once. You can also ask for something else: it asks again, or writes the spec anew.
+3. It then writes the spec, which you can download, and the issues that make it, in the order to do them. Correct their texts, create them one by one or all at once, under your name, each linked to those it needs, and start one in the factory at once. An issue that you start keeps what you agreed as its first step, *Before the issue*, also when you start it later by its key, and the sessions that work on it follow it. You can also ask for something else: it asks again, or writes the spec anew.
 
 It is the way of working of the `grilling`, `wayfinder` and `to-tickets` skills, without having to install them. An issue whose text may tell of a vulnerability is only shown to you. `spec` in `config.json` holds the model and the limits of each round, and the files are in `specs/`, beside the runs.
 

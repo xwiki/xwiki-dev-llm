@@ -24,6 +24,7 @@ import { dropBuilt, showAlone } from "./run/show.mjs";
 import { assign, decide } from "./run/triage.mjs";
 import { world } from "./run/world.mjs";
 import { agreeOnPlan, fix, prove } from "./run/write.mjs";
+import { agreedBefore } from "./spec.mjs";
 import { toldOf } from "./sum.mjs";
 import { takeOver } from "./taken.mjs";
 import { oneLine } from "./text.mjs";
@@ -214,6 +215,7 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       await record.save();
     }
     if (taken) await takeOver(record, taken);
+    data.before ??= await agreedBefore(outer.root, key);
     data.repository = repository;
     data.operator ??= await outer.operator();
     // Kept now: what the factory proposes must not count as what the operator started.

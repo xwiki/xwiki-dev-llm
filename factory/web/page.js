@@ -21,7 +21,8 @@ await loadTrackers();
 
 {
   const $ = (id) => document.getElementById(id);
-  const NAMES = { triage: "Triage", reproduce: "Reproduce", plan: "Plan", fix: "Fix and checks",
+  const NAMES = { before: "Before the issue", triage: "Triage", reproduce: "Reproduce", plan: "Plan",
+    fix: "Fix and checks",
     review: "Second opinion", uses: "Other uses", show: "In XWiki", sum: "Summary",
     decision: "Your review", publish: "Publish",
     respond: "Pull request",
@@ -909,6 +910,16 @@ await loadTrackers();
     ...state.corrected ? [] : inJira(state.results.triage?.fields)];
 
   const VIEWS = {
+    before: () => {
+      const { idea, decided, outOfScope, answers, costUsd } = state.before;
+      const texts = (text) => markdown(text).map(render);
+      return [el("h2", "What you agreed before the issue existed"),
+        el("ul", decided.map(({ what, why }) => el("li", [...texts(what), el("small", why)])), "agreed"),
+        outOfScope.length > 0 && el("div", [el("h3", "Left out"), list(outOfScope)]),
+        folded("What you asked", el("p", idea)),
+        ...answers.map((said, i) => folded(`Your answers, round ${i + 1}`, ...texts(said))),
+        el("p", `$${costUsd.toFixed(2)} spent before the issue.`)];
+    },
     triage: ({ answer, refusal, fields: jira } = {}) => {
       if (!answer) return refusal && [el("h2", "The factory does not take it"), el("p", refusal)];
       const refused = Boolean(state.refusal);
@@ -1468,8 +1479,10 @@ await loadTrackers();
     const only = decodeURIComponent(at.slice("#spec/".length));
     read(at, "specs", (data) => {
       const ask = async (name, body) => {
-        await send(name, body);
+        const said = await (await send(name, body))?.text();
         if (name === "spec-close") location.hash = "";
+        // The issue that the factory now works on.
+        else if (name === "spec-create" && said) location.hash = said;
         else showSpecs();
       };
       drawSpecs($("spec"), { ...data, specs: data.specs.filter(({ started }) => !only || started === only) },

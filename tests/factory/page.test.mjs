@@ -246,6 +246,7 @@ test("the steps follow the record", () => {
   const proven = { triage: { result: {} }, reproduce: { result: { answer: { outcome: "done" } } } };
   const fixed = { ...proven, fix: { result: {} }, review: { result: {} } };
   assert.equal(at({}), "running todo todo todo todo todo todo todo");
+  assert.equal(at({ before: {} }), "done running todo todo todo todo todo todo todo");
   assert.equal(at({ stages: { triage: { result: {} } } }, "waiting"), "waiting todo todo todo todo todo todo todo");
   assert.equal(at({ stages: { triage: { result: {} } }, outcome: { state: "refused" } }, "ended"),
     "refused todo todo todo todo todo todo todo");

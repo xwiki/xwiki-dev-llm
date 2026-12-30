@@ -19,7 +19,7 @@ import { earlierRuns, report } from "./report.mjs";
 import { createRestart } from "./restart.mjs";
 import { notify } from "./text.mjs";
 import {
-  answerSpec, closeSpec, createFromSpec, isClaudes, newSpec, readSpecs, specFile, thinkSpec,
+  answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, readSpecs, specFile, thinkSpec,
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
@@ -438,7 +438,12 @@ export async function openBoard(options = {}, outside = world) {
     }),
     create: asked(async ({ fix, ...body }) => {
       const [key] = await createFromSpec(root, body, outside);
-      if (fix) specProblem = await start(key);
+      if (!fix) return undefined;
+      specProblem = await start(key);
+      if (specProblem) return undefined;
+      // Each of its issues has what was agreed: nothing is left to do with it.
+      if (await isFinished(root, body.started)) await closeSpec(root, body);
+      return key;
     }),
     close: asked((body) => closeSpec(root, body)),
     file: (of) => specFile(root, of),

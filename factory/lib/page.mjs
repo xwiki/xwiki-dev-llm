@@ -68,8 +68,9 @@ const MAX_ATTENTION_MS = 30_000;
  * about the step `asked` keeps the run there, even when the rest of that step is done.
  */
 export function steps(data, doing, asked) {
-  const { stages, outcome, review, publish, plan, after } = data;
+  const { stages, outcome, review, publish, plan, after, before } = data;
   const done = {
+    ...before ? { before: true } : {},
     triage: Boolean(stages.triage?.result) && outcome?.state === "accepted",
     ...isFeature(data) ? {} : { reproduce: stages.reproduce?.result?.answer?.outcome === "done" },
     ...hasPlan(data) ? { plan: Boolean(plan?.approved) } : {},
@@ -247,7 +248,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],
       angles: anglesOf(shown(data())?.tried), mistakes: reviewer?.mistakes ?? [],
       uses: usesOf(data()), notRun: notRunOf(data()), told: stages.fix?.result && toldOf(data()),
-      expected: expectations(data(), shown(data())?.tried), triageTalk,
+      expected: expectations(data(), shown(data())?.tried), triageTalk, before: data().before,
       forum: holdSays(data().forum, Date.now()) ?? forumSays(data().forum, Date.now()),
       talk: talk && { ...talk, posts: talk.posts?.map((post) => ({ ...post, pictures: picturesIn(post.text) })) },
       heard: isHeard(data()),

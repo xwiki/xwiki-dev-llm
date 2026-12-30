@@ -47,6 +47,16 @@ test("what is private is no card, and stays in the list of what waits", () => {
   assert.equal(arrange({ units, works }).counts.quick, 1);
 });
 
+test("a spec whose issues all exist waits for nobody", () => {
+  const card = (...keys) => cardsOf({ specs: [{ started: AT, idea: "I", waits: true,
+    rounds: [{ answer: { title: "T", questions: [], issues: keys.map((key) => ({ key })) } }] }] })[0];
+  assert.deepEqual([card("B-1", "").says, card("B-1", "").needed], ["Read the spec", true]);
+  assert.deepEqual([card("B-1", "B-2").says, card("B-1", "B-2").needed], ["2 issues created", undefined]);
+  const [unlinked] = cardsOf({ specs: [{ started: AT, idea: "I", waits: true, unlinked: ["B-1 depends on B-2"],
+    rounds: [{ answer: { title: "T", questions: [], issues: [{ key: "B-1" }] } }] }] });
+  assert.deepEqual([unlinked.says, unlinked.needed], ["Add 1 link between its issues", true]);
+});
+
 test("a spec and a search for problems are cards too", () => {
   const spec = (more) => ({ started: AT, idea: "Preview\nmore", rounds: [], ...more });
   const asks = { waits: true, rounds: [{ answer: { title: "Preview a page", questions: [{}, {}] } }] };
