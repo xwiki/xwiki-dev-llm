@@ -239,10 +239,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
   };
   const state = () => {
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
-      after, operatorMs = 0, answers = [], look, talk, triageTalk, asked } = data();
+      after, operatorMs = 0, answers = [], look, spared, talk, triageTalk, asked } = data();
     return {
       key, title, place: placeOf(data()), source: sourceOf(data()), isNew: Boolean(data().small),
-      costUsd, activeMs, operatorMs, answers: answers.length, look: toRead(look), notes, asked,
+      costUsd, activeMs, operatorMs, answers: answers.length, look: toRead(look), spared, notes, asked,
       steps: steps(data(), doing(), question?.view),
       question, phase, ended, unseen: isUnseen(data()), outcome,
       refusal: outcome?.state === "refused" ? outcome.reason
@@ -496,6 +496,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * operator types, and resolves to what is wrong with one; `leave(key, { drop })` stops a run, and takes it off
  * the board with `drop`; `propose()` has the factory look for issues to take, and
  * resolves to what it found; `fixEasy({ projects, count })` has it fix the easiest ones, and resolves to the same;
+ * `usual(id, out)` has a reason ask for a full review or not, and resolves to why it cannot,
  * `report()` resolves to the past issues with their
  * numbers, and `past(key, over)` to `{ earlier, notes }`: the runs on an issue that were set aside, and what failed
  * in the last one when it is `over`. `care` looks for problems in an extension: `read()` resolves to what it found, and
@@ -507,8 +508,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * of what has no issue yet: `read()` resolves to them. `login` tells whether Claude answers on this machine, as
  * createLogin() does. `addressFile` keeps the address for the next time. `log` prints in the terminal.
  */
-export async function openPages({ single, start, leave, propose, fixEasy, care, report, past, learn, correct, learned,
-  waiting, works, specs, sites, login, restart, addressFile, log = console.log, tell = notify,
+export async function openPages({ single, start, leave, propose, fixEasy, care, report, usual, past, learn, correct,
+  learned, waiting, works, specs, sites, login, restart, addressFile, log = console.log, tell = notify,
   show = openBrowser } = {}) {
   // The same after a restart: the pages that are open then find the factory again.
   const kept = addressFile ? await readFile(addressFile, "utf8").then(JSON.parse).catch(() => ({})) : {};
@@ -599,6 +600,10 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
       // It takes minutes otherwise, and tells its end itself.
       if (drop) await end;
       return response.writeHead(204, HEADERS).end();
+    }
+    if (name === "usual" && usual) {
+      const problem = await usual(String(body.id), body.out === true);
+      return response.writeHead(problem ? 400 : 204, HEADERS).end(problem);
     }
     if (name === "update" && waiting) {
       // It takes minutes too: the page asks how far it is.
