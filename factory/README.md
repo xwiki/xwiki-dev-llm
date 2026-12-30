@@ -224,6 +224,8 @@ For something that has no issue yet, write it in **Start something new** on the 
 2. Your answers bring the next questions, until nothing is left to decide. *What we agreed* keeps what is decided and why, what comes later and what was left out.
 3. It then writes the spec, which you can download, and the issues that make it, in the order to do them. Correct their texts, create them one by one or all at once, under your name, each linked to those it needs, and start one in the factory at once. An issue that you start keeps what you agreed as its first step, *Before the issue*, also when you start it later by its key, and the sessions that work on it follow it. You can also ask for something else: it asks again, or writes the spec anew.
 
+**Turn it into issues**, on the page of a forum topic that you work on, starts the same way from what was agreed there and from what you and Claude said of it. The card of the topic becomes that of the idea.
+
 It is the way of working of the `grilling`, `wayfinder` and `to-tickets` skills, without having to install them. An issue whose text may tell of a vulnerability is only shown to you. `spec` in `config.json` holds the model and the limits of each round, and the files are in `specs/`, beside the runs.
 
 ## Look for problems

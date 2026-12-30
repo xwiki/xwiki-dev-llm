@@ -238,6 +238,25 @@ test("the issue that a spec created keeps what was agreed, once the spec is clos
   assert.deepEqual(answers, ["- How often?: Weekly. On Monday\n\nKeep it small"]);
 });
 
+test("an idea that comes from a topic starts from what was said there, then gets what is new", async () => {
+  const outside = world([asks(TWO), written(issue("One"))], { made: [{ "daily.png": Buffer.from("P") }] });
+  const posts = [{ number: 1, author: "ann", text: "A digest?" }];
+  outside.readEntry = async (id) => ({ id, kind: "topic", title: "Digest", posts: [...posts] });
+  const about = { id: "forum:7", title: "Digest", url: "https://forum/7",
+    said: [{ operator: "Who agrees?", claude: "Ann and Bob" }] };
+  const started = await newSpec({ root, config, where: "BLOG", idea: "Do it", about }, outside);
+  const think = () => thinkSpec({ root, config, started }, outside);
+  await think();
+  assert.match(outside.seen.asked[0].prompt, /"startedFrom": [^]*A digest\?[^]*Ann and Bob/);
+  posts.push({ number: 2, author: "bob", text: "Weekly is enough" });
+  await answerSpec(root, { started, choices: [{ option: 0 }] });
+  await think();
+  assert.match(outside.seen.asked[1].prompt, /Others wrote in the topic since:[^]*Weekly is enough/);
+  assert.doesNotMatch(outside.seen.asked[1].prompt, /A digest\?/);
+  const [key] = await createFromSpec(root, { started, issues: [{ number: 1 }] }, outside);
+  assert.deepEqual((await agreedBefore(root, key)).about, { title: "Digest", url: "https://forum/7" });
+});
+
 test("a spec that is written again keeps the issues that are created, wherever they are in it", async () => {
   const outside = world([written(issue("One"), issue("Two"), issue("Three", { after: [1] })), asks(TWO),
     written(issue("New"), issue("One", { key: "BLOG-51" }), issue("Four", { after: [1, 2] }))],

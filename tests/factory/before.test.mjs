@@ -47,6 +47,13 @@ test("what is private is no card, and stays in the list of what waits", () => {
   assert.equal(arrange({ units, works }).counts.quick, 1);
 });
 
+test("a topic that became an idea is not in the list of what is not started", () => {
+  const units = [{ title: "T", cls: "ready", steps: [{ id: "forum:7", kind: "topic", what: "answer", label: "b",
+    url: "https://x/7", notes: [] }] }];
+  assert.equal(arrange({ units }).first.title, "T");
+  assert.equal(arrange({ units, ideas: [{ started: AT }, { about: { id: "forum:7" } }] }).first, undefined);
+});
+
 test("a spec whose issues all exist waits for nobody", () => {
   const card = (...keys) => cardsOf({ specs: [{ started: AT, idea: "I", waits: true,
     rounds: [{ answer: { title: "T", questions: [], issues: keys.map((key) => ({ key })) } }] }] })[0];

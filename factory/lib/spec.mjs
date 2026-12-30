@@ -84,14 +84,15 @@ export async function readSpecs(root) {
 
 /**
  * Keeps a new spec about `idea`, for the repository that `where` names, as findTarget() reads it, or for the one that
- * Claude finds when it is empty. Resolves to when it started, its name.
+ * Claude finds when it is empty. `about` is the topic that it comes from, if any: `{ id, title, url, said }`, with what
+ * the operator and Claude `said` of it. Resolves to when it started, its name.
  */
-export async function newSpec({ root, config, where, idea }, outside) {
+export async function newSpec({ root, config, where, idea, about }, outside) {
   const what = String(idea ?? "").trim();
   if (!what) throw new Error("Say first what you want.");
   const target = String(where ?? "").trim() ? await outside.findTarget(where, { config, root }) : {};
-  const spec = { started: new Date(outside.now()).toISOString(), ...target, idea: what, costUsd: 0,
-    rounds: [], created: [] };
+  const spec = { started: new Date(outside.now()).toISOString(), ...target, idea: what, ...about && { about },
+    costUsd: 0, rounds: [], created: [] };
   await mkdir(folderFor(root, spec.started), { recursive: true });
   await save(root, spec);
   return spec.started;
@@ -138,17 +139,23 @@ function saidOf({ answer: { questions }, replies: { choices, note } }) {
 export async function agreedBefore(root, key) {
   const found = (await everySpec(root)).find(({ created }) => created.some((one) => one.key === key));
   if (!found) return undefined;
-  const { idea, rounds, costUsd } = found;
+  const { idea, about, rounds, costUsd } = found;
   const { decided, outOfScope } = rounds.findLast(({ answer }) => answer.spec).answer;
-  return { idea, decided, outOfScope, answers: rounds.filter(({ replies }) => replies).map(saidOf), costUsd };
+  return { idea, ...about && { about: { title: about.title, url: about.url } }, decided, outOfScope,
+    answers: rounds.filter(({ replies }) => replies).map(saidOf), costUsd };
 }
 
-/** What the session is told: all of it the first time, or when it could not be kept, then only what is new. */
-async function promptOf(spec, { project, issues, resumed }) {
+/**
+ * What the session is told: all of it the first time, or when it could not be kept, then only what is new. `topic` is
+ * what the spec comes from, as it is now.
+ */
+async function promptOf(spec, { project, issues, topic, resumed }) {
   const { key, repository, idea, rounds } = spec;
   const last = rounds.at(-1);
   if (resumed) {
+    const posts = topic?.posts.filter(({ number }) => number > spec.about.read) ?? [];
     return [`The operator answers, in their own words:\n\n${saidOf(last)}`,
+      posts.length > 0 && `Others wrote in the topic since:\n${asData({ posts })}`,
       spec.created.length > 0 && `These issues are created: ${listOf(spec.created)}.`]
       .filter(Boolean).join("\n\n");
   }
@@ -157,7 +164,8 @@ async function promptOf(spec, { project, issues, resumed }) {
   const before = last && { decided: last.answer.decided, later: last.answer.later, outOfScope: last.answer.outOfScope,
     spec: text, issues: cut, created: spec.created };
   return [await trackerRules(key), await stageRules("spec"), "\n", HOW_TO_SHOW, "\n\n",
-    asData({ repository, project: key ? { key, ...project } : undefined, openIssues: issues, ...before && { before } }),
+    asData({ repository, project: key ? { key, ...project } : undefined, openIssues: issues,
+      ...topic && { startedFrom: { ...topic, said: spec.about.said } }, ...before && { before } }),
     `\nWhat the operator wants, in their own words:\n\n${idea}`,
     last ? `\n\nThey were asked questions before, and answered the last ones so:\n\n${saidOf(last)}` : ""].join("");
 }
@@ -221,8 +229,8 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
       Object.assign(spec, found);
     }
     const { key, repository } = spec;
-    const [project, issues] = await Promise.all([key ? outside.readProject(key) : NO_PROJECT,
-      key ? outside.openTitles(key) : []]);
+    const [project, issues, topic] = await Promise.all([key ? outside.readProject(key) : NO_PROJECT,
+      key ? outside.openTitles(key) : [], spec.about && outside.readEntry(spec.about.id)]);
     const earlier = await earlierFiles(record, "spec", rounds);
     let shown;
     const url = await outside.checkout(repository, checkout);
@@ -230,7 +238,7 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
     const { answer } = await goOn(spec, {
       path: record.path, file: `round-${rounds.length + 1}`, checkout, url, hide: [], tools: WRITE_TOOLS,
       name: `factory-spec-${nameOf(at).toLowerCase()}`, schema: SPEC_ANSWER, limits: config.spec,
-      promptOf: (resumed) => promptOf(spec, { project, issues, resumed }),
+      promptOf: (resumed) => promptOf(spec, { project, issues, topic, resumed }),
       before: (name) => outside.sendFiles(name, earlier),
       problemWith: async (found, { name }) => {
         shown = await outside.takeFiles(name, earlier);
@@ -239,6 +247,7 @@ export const thinkSpec = ({ root, config, started: at }, outside) => withSpec(ro
       },
     }, outside);
     rounds.push({ answer, files: await keepFiles(record, "spec", rounds.length, shown.files), left: shown.left });
+    if (topic) spec.about.read = topic.posts.at(-1).number;
   } catch (error) {
     spec.stopped = oneLine(error.message);
   } finally {

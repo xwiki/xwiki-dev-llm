@@ -98,13 +98,15 @@ function fromSpec({ key, repository, idea, rounds, started }) {
  * who wrote and waits for an answer, what is ready, what has the fewest steps, and the most recent: what waited for
  * months can wait one more day. An issue whose fix is not started is last: it adds work, and finishes nothing. What
  * Claude is at work on keeps its place, but is not what to start with. The board has the issues that are `started`,
- * and the addresses that are `over`: they are left out.
+ * and the addresses that are `over`: they are left out, as is what an idea of `ideas` comes from.
  */
-export function arrange({ units = [], runs = [], specs = [], aside = [], over = [], started = [], works }) {
+export function arrange({ units = [], runs = [], specs = [], aside = [], over = [], started = [], works,
+  ideas = specs }) {
   // The other steps of an entry can still wait, but not one that only follows those.
   const left = (unit) => {
-    // Its conversation is a card.
+    // Its conversation, or the idea that it became, is a card.
     if (workOf(works?.filter(({ secret }) => !secret), unit.steps)) return [];
+    if (ideas.some(({ about }) => unit.steps.some(({ id }) => id === about?.id))) return [];
     const steps = unit.steps.filter(({ id, url }) => !over.includes(url) && !started.includes(id.split(":")[1]));
     return steps.length === unit.steps.length || steps.some(({ what }) => !FOLLOWS.test(what))
       ? [fromUnit({ ...unit, steps })] : [];
@@ -175,8 +177,8 @@ const stepMaker = (el, link) => ({ label, url, what, notes }) =>
     .join(". ")]);
 
 /** What the board says of the rest: how much waits and is not started. `data` is what drawWaiting() gets. */
-export function elsewhere({ waiting, aside, over, started, works }, el) {
-  const { counts } = arrange({ units: waiting?.ranked?.units, aside, over, started, works });
+export function elsewhere({ waiting, aside, over, started, works, specs }, el) {
+  const { counts } = arrange({ units: waiting?.ranked?.units, aside, over, started, works, ideas: specs });
   const left = ORDER.filter((id) => counts[id] > 0).map((id) => `${GROUPS[id][0].toLowerCase()} (${counts[id]})`);
   if (left.length === 0) return undefined;
   const link = el("a", left.join(", "));
@@ -197,7 +199,7 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
   const step = stepMaker(el, link);
   const box = boxMaker(parts, { works, underWay }, { el, put, begin });
   const now = arrange({ units: ranked?.units, runs, specs: specs?.filter(({ waits }) => waits), aside, over, started,
-    works });
+    works, ideas: specs });
   const missing = Object.entries({ ...ranked?.skipped, ...ranked?.errors })
     .map(([name, why]) => `${NAMES[name] ?? name}: ${why}`);
   const renew = button("Update now", update);

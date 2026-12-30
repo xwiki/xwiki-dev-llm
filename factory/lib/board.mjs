@@ -424,8 +424,12 @@ export async function openBoard(options = {}, outside = world) {
     }
   };
   const specs = config.spec && {
-    start: asked(async ({ where, idea }) => {
-      const started = await newSpec({ root, config, where, idea }, outside);
+    start: asked(async ({ where, idea, about: id }) => {
+      const about = id && await topicOf(id);
+      const what = String(idea ?? "").trim() || (about && `Turn into issues what was agreed in "${about.title}".`);
+      const started = await newSpec({ root, config, where, about, idea: what }, outside);
+      // Its card is now that of the idea.
+      if (about?.said.length > 0) await endWork(root, { id });
       think(started);
       return started;
     }),
@@ -494,6 +498,17 @@ export async function openBoard(options = {}, outside = world) {
   const named = new Map();
   const entryOf = async (id) => (await readWaiting(root))?.ranked?.units
     .find(({ steps }) => steps.some((step) => step.id === id)) ?? named.get(id);
+  /** The topic `id` as an idea starts from it, with what the operator and Claude said of it. */
+  const topicOf = async (id) => {
+    if (outside.partsOf(id).topic === undefined) throw new Error("Only a topic of the forum becomes an idea.");
+    if (working.has(id)) throw new Error("Claude is at work on it: wait for its end.");
+    const work = (await readWorks(root)).find((one) => one.id === id);
+    const known = work ?? await entryOf(id) ?? await outside.nameEntry(id);
+    // An issue is public.
+    if (isSecret(known)) throw new Error("It is private: the factory makes no issue of it.");
+    return { id, title: known.title, url: known.steps.find((step) => step.id === id).url,
+      said: (work?.rounds ?? []).map(({ said, answer }) => ({ operator: said, claude: answer?.reply })) };
+  };
   const works = config.waiting && config.work && {
     say: inWork(async ({ id, words, texts }) => {
       await sayInWork(root, { id, words, texts, entry: await entryOf(id) }, outside.now());
