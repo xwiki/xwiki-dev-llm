@@ -193,7 +193,7 @@ describe("the pages in a browser", { skip }, () => {
     await there("#board:not([hidden]) #new");
     await write("#new", "https://forum.xwiki.org/t/a/12");
     await click("#start .main", "Start");
-    await until(() => /Of the forum/.test(document.querySelector("#work:not([hidden]) h2")?.innerText));
+    await until(() => /Of the forum/.test(document.querySelector("#title")?.innerText));
   });
 
   test("an issue that comes from an idea shows first what was agreed before it existed", async (t) => {
@@ -220,7 +220,7 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(await texts(".stages section:first-child :is(h3, .card)"),
       ["Before an issue (1)", "Forum topic\nforum 3\nIcons\n1 text to post"]);
     await click(".card.waiting .page", "Icons");
-    await until(() => /Icons/.test(document.querySelector("#work:not([hidden]) h2")?.innerText));
+    await until(() => /Icons/.test(document.querySelector("#title")?.innerText));
   });
 
   test("on the board, what waits comes first in its column, and what is for later is folded", async (t) => {
@@ -1136,6 +1136,9 @@ describe("the pages in a browser", { skip }, () => {
     await click("#work button", "Post what is ticked");
     assert.deepEqual((await posted).texts, [{ number: 1, text: "Mine" }]);
     // A question takes what they changed with it.
+    assert.deepEqual(await texts("#key, #work .steps small"), ["y#1", "Done", "3 to read"]);
+    assert.equal(await run(() => document.querySelector("#key").target), "_blank");
+    await click("#work .steps button", "Discussion");
     await write("#work-words", "Shorter");
     const asked = next();
     await click("#work button", "Send");

@@ -1,6 +1,7 @@
 // The page where the operator works with Claude on one thing that waits for them: what they say, what it answers, and
 // the texts that they can post.
 import { JUDGED, plural } from "./boxes.js";
+import { stepsAs, tabsOf } from "./frame.js";
 import { redraw } from "./redraw.js";
 
 /** The private fork of a security advisory. Another private repository is known once Claude read it. */
@@ -23,6 +24,14 @@ export function startsOf({ steps, theirs }) {
 /** The address of the page that works on `id`. */
 export const workPage = (id) => `#work/${encodeURIComponent(id)}`;
 
+/** What the top of the page says of a conversation. */
+export const aboutWork = ({ title, steps: [{ label, url } = {}] }, work) => ({ label, url,
+  title: title.replaceAll("`", ""),
+  spent: work ? `${plural(work.rounds.length, "question")}, $${work.costUsd.toFixed(2)} spent` : "" });
+
+/** The step that the operator looks at and the parts open there, by conversation: a new answer starts anew. */
+const chose = {};
+
 /** Where a text goes, in a few words. */
 function placeOf({ on, to, path, line }) {
   const name = on.slice(on.indexOf(":") + 1);
@@ -36,7 +45,8 @@ function placeOf({ on, to, path, line }) {
  * Draws the page in `root`. `ask(name, body)` sends what the operator wants, `begin(key)` makes the button that has the
  * factory fix an issue, `render(markdown)` the nodes of a text, and `diff(file)` those of a patch.
  */
-export function drawWork(root, { id, entry, work, thinking, doing, problem }, { el, render, ask, begin, diff }) {
+export function drawWork(root, data, { el, render, ask, begin, diff }) {
+  const { id, entry, work, thinking, doing, problem } = data;
   // Drawn again while Claude works: what the operator opened, chose or wrote stays.
   const nodes = (selector) => [...root.querySelectorAll(selector)];
   const written = new Map(nodes("textarea").map((node) => [node.id, node.value]));
@@ -70,11 +80,16 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
   const say = (words) => ask("work-say", { id, words,
     texts: [...fields].map(([number, node]) => ({ number, text: node.value })) });
   const shown = entry ?? work;
-  if (!shown) return redraw(root, [el("p", problem ?? "This does not wait for you any more.")]);
+  if (!shown) {
+    return redraw(root, [el("div", "", "side"),
+      el("main", [el("p", problem ?? "This does not wait for you any more.")])]);
+  }
 
   const rounds = work?.rounds ?? [];
   const answered = rounds.at(-1)?.answer;
-  const over = !answered && work && !thinking;
+  /** How many things the operator can send. */
+  const left = !answered ? 0 : answered.texts.filter(({ posted, security }) => !posted && !security).length
+    + (work.code && !work.code.sent ? 1 : 0);
 
   /** A text to post, with the words of the operator: `read` gives it when the factory can post it. */
   function card(text, inReview) {
@@ -101,26 +116,26 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
     return { node: box(include), read: () => tick.checked && read() };
   }
 
-  /** The texts of the last answer: those on a pull request go out together, as one review, and each other one alone. */
+  /**
+   * The texts of the last answer, as parts of the page: those on a pull request go out together, as one review, and
+   * each other one alone.
+   */
   function texts() {
     const all = answered.texts.map((text, i) => ({ ...text, number: i + 1 }));
     const isNew = ({ on, to }) => on.startsWith("gh:") && !to;
     const review = all.filter(isNew).map((text) => card(text, true));
-    const left = review.filter(({ read }) => read);
+    const unread = review.filter(({ read }) => read);
     const others = all.filter((text) => !isNew(text)).map((text) => card(text));
-    const early = work.code && !work.code.sent && all.some(({ on, posted }) => on === work.code.on && !posted);
+    const how = () => left > 0 && el("p", "It goes out under your name, with a line that says it was written with "
+      + "Claude. It approves nothing.", "why");
     return [
-      early && el("p", "Send the change first: what follows may say that it is there."),
-      review.length > 0 && el("h2", `Comments on ${all.find(isNew).on.slice("gh:".length)}`),
-      ...review.map(({ node }) => node),
-      left.length > 0 && row(button("Post what is ticked", () => {
-        const chosen = left.map(({ read }) => read()).filter(Boolean);
-        return chosen.length > 0 && ask("work-post", { id, texts: chosen });
-      }, true)),
-      others.length > 0 && el("h2", others.length === 1 ? "Your answer" : "Your answers"),
-      ...others.map(({ node }) => node),
-      all.some(({ posted, security }) => !posted && !security) && el("p", "It goes out under your name, with a line "
-        + "that says it was written with Claude. It approves nothing.", "why"),
+      review.length > 0 && { name: `Comments (${review.length})`, content: [
+        el("p", `On ${all.find(isNew).on.slice("gh:".length)}, as one review.`), ...review.map(({ node }) => node),
+        unread.length > 0 && row(button("Post what is ticked", () => {
+          const chosen = unread.map(({ read }) => read()).filter(Boolean);
+          return chosen.length > 0 && ask("work-post", { id, texts: chosen });
+        }, true)), how()] },
+      others.length > 0 && { name: `Answers (${others.length})`, content: [...others.map(({ node }) => node), how()] },
     ];
   }
 
@@ -129,7 +144,7 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
     const { code } = work;
     const name = code.on.slice("gh:".length);
     if (code.sent) return [el("p", ["✓ ", out("Sent", code.sent), ` to ${name}`], "status")];
-    return [el("h2", `The change of ${name}`), el("pre", code.commit),
+    return [el("p", `The commit to add to ${name}:`), el("pre", code.commit),
       code.checks.length > 0 && el("ul", code.checks.map((text) => el("li", text))),
       diff(`work.patch?of=${encodeURIComponent(id)}`),
       el("p", "It passed the checks of the factory. It goes out as one commit, under your name, on the branch of the "
@@ -137,17 +152,8 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
       row(button("Send this change", () => ask("work-send", { id }), true))];
   }
 
-  const turns = rounds.map(({ said, answer }, i) => {
-    const node = el("details", [el("summary", said, "mine"), answer && el("div", render(answer.reply), "said")]
-      .filter(Boolean));
-    const isLast = i === rounds.length - 1;
-    // A new question folds what was said before.
-    const asBefore = opened.size === rounds.length ? opened.get(`turn ${i}`) : undefined;
-    return Object.assign(node, { id: `turn ${i}`, className: "turn", open: asBefore ?? isLast });
-  });
   const posted = rounds.slice(0, -1).flatMap(({ answer }) => answer?.texts ?? []).filter((text) => text.posted);
   const secret = work?.private || shown.steps.some(({ id: one }) => SECRET.test(one));
-  const starts = startsOf(shown).map(([name, words], i) => button(name, () => say(words), i === 0));
   // An issue that has a pull request is fixed there.
   const keys = shown.steps.some(({ kind }) => kind === "pr") ? []
     : shown.steps.filter(({ kind }) => kind === "issue").map((step) => step.id.split(":")[1]);
@@ -155,35 +161,96 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
     : "Go on: ask, correct, or say what to change");
   // It stays until the factory has it.
   if (words.value.trim() && words.value.trim() === rounds.at(-1)?.said) words.value = "";
-  const send = button("Send", () => words.value.trim() && say(words.value));
+  const speak = [wordsLabel, words, row(button("Send", () => words.value.trim() && say(words.value)))];
   const toIssues = !secret && shown.steps.some((step) => step.id === id && step.kind === "topic")
     && button("Turn it into issues", () => ask("spec-start", { about: id, idea: words.value }));
-  const alert = problem && el("p", problem);
+
+  /** The discussion: what to do first, or where Claude is, then its answer and what was said before. */
+  function discussion() {
+    const step = { id: "discussion", name: "Discussion" };
+    const about = { name: "What it is about", content: [el("ul", shown.steps.map(({ label, url, what, notes }) =>
+      el("li", [out(label, url), ": ", [what, ...notes.filter((note) => !JUDGED.test(note))].filter(Boolean)
+        .map((one) => one.replace(/\.$/, "")).join(". ")])))] };
+    const turn = ({ said, answer }, i) => {
+      const node = el("details", [el("summary", said, "mine"), answer && el("div", render(answer.reply), "said")]
+        .filter(Boolean));
+      return Object.assign(node, { id: `turn ${i}`, className: "turn", open: opened.get(`turn ${i}`) ?? false });
+    };
+    const earlier = answered ? rounds.slice(0, -1) : rounds;
+    const before = earlier.length > 0 && { name: `Before (${earlier.length})`, content: earlier.map(turn) };
+    if (rounds.length === 0) {
+      const starts = startsOf(shown).map(([name, wanted], i) => button(name, () => say(wanted), i === 0));
+      return { ...step, state: "waiting", says: "Say what you want", top: [el("h2", "What should Claude do?"),
+        el("p", "Claude reads all of it and the code, then answers here. Nothing goes out before you post it."),
+        row(...starts, toIssues, ...keys.map(begin)), ...speak], parts: [about] };
+    }
+    if (thinking) {
+      return { ...step, state: "running", says: "Claude works", top: [el("h2", "Claude works"),
+        el("p", doing ?? "It takes some minutes, and you get a notification.", "lead")], parts: [before, about] };
+    }
+    if (!answered) {
+      return { ...step, state: "ended", says: "Stopped", top: [el("h2", "It stopped"),
+        el("p", work.stopped || "The factory was closed while Claude worked on it."),
+        row(button("Go on", () => ask("work-again", { id }), true))], parts: [before, about] };
+    }
+    const next = answered.next.length > 0 && row(...answered.next.map((text) => button(text, () => say(text))));
+    return { ...step, ...left > 0 ? { state: "done" } : { state: "waiting", says: "Read the answer" },
+      top: [el("h2", "What Claude answered")],
+      parts: [{ name: "The answer", content: [el("p", rounds.at(-1).said, "mine"),
+        el("div", render(answered.reply), "said"), next, ...speak,
+        toIssues && row(toIssues, el("small", "Claude asks you what is still open, then writes the issues. This "
+          + "conversation goes with it, and nothing is created before you say so."))] }, before, about] };
+  }
+
+  /** What Claude prepared for others to read, until the operator sends it. */
+  function goesOut() {
+    const step = { id: "out", name: "What goes out" };
+    const was = posted.length > 0 && { name: `Posted before (${posted.length})`,
+      content: [el("ul", posted.map((text) => el("li", [out(placeOf(text), text.posted)])))] };
+    const parts = [answered && work.code && { name: "The change", content: change() },
+      ...answered ? texts() : [], was];
+    if (left > 0) {
+      const early = work.code && !work.code.sent
+        && answered.texts.some(({ on, posted: at }) => on === work.code.on && !at);
+      return { ...step, state: "waiting", says: `${left} to read`, top: [
+        el("h2", left === 1 ? "Read it, then send it" : `Read these ${left}, then send them`),
+        early && el("p", "Send the change first: what follows may say that it is there.")], parts };
+    }
+    if (!parts.some(Boolean)) {
+      return { ...step, state: "todo", says: "Nothing yet", top: [el("h2", "Nothing goes out yet"),
+        el("p", "What Claude writes for others comes here. You read it and change it before you send it.")] };
+    }
+    const isYours = answered?.texts.some(({ security, posted: at }) => security && !at);
+    return { ...step, state: "done", says: isYours ? "For you alone" : "Sent",
+      top: [el("h2", isYours ? "The factory does not send all of it" : "What went out")], parts };
+  }
+
+  const steps = [discussion(), goesOut()];
+  const now = left > 0 ? "out" : "discussion";
+  const at = `${id} ${rounds.length} ${now} ${Boolean(answered)}`;
+  const { step: current = now, open = {} } = chose[at] ?? {};
+  const nav = el("nav", stepsAs(steps, { shown: current, el, open: (to) => {
+    chose[at] = { step: to, open };
+    drawWork(root, data, { el, render, ask, begin, diff });
+  } }), "steps");
+  nav.setAttribute("aria-label", "Steps of the conversation");
+  const ways = el("div", [work && !thinking && button(secret ? "End this conversation" : "Take it off the board", () =>
+    ask("work-end", { id }))].filter(Boolean), "ways");
+  const alert = problem && el("p", problem, "careful");
   if (alert) alert.setAttribute("role", "alert");
-  const first = rounds.length === 0;
-  return redraw(root, [
-    el("h2", shown.title.replaceAll("`", "")),
-    el("ul", shown.steps.map(({ label, url, what, notes }) => el("li", [out(label, url), ": ",
-      [what, ...notes.filter((note) => !JUDGED.test(note))].filter(Boolean).map((one) => one.replace(/\.$/, ""))
-        .join(". ")]))),
-    alert,
-    first && el("p", "Claude reads all of it and the code, then answers here. Nothing goes out before you post it."),
-    secret && el("p", "This is private: Claude works without the web, and its texts can only be posted "
-      + "on what is private. Your Claude account must have training turned off.", "why"),
-    ...turns,
-    posted.length > 0 && el("p", ["Posted before: ", ...posted.flatMap((text, i) =>
-      [i > 0 ? ", " : "", out(placeOf(text), text.posted)])]),
-    thinking && el("p", doing ?? "Claude is at work. It takes some minutes, and you get a notification.", "lead"),
-    over && el("p", work.stopped ? `It stopped: ${work.stopped}` : "The factory was closed while Claude worked on it."),
-    over && row(button("Go on", () => ask("work-again", { id }), true)),
-    ...answered && work.code ? change() : [],
-    ...answered ? texts() : [],
-    first && row(...starts, toIssues, ...keys.map(begin)),
-    answered?.next.length > 0 && row(...answered.next.map((text) => button(text, () => say(text)))),
-    answered && toIssues && row(toIssues, el("small", "Claude asks you what is still open, then writes the "
-      + "issues. This conversation goes with it, and nothing is created before you say so.")),
-    ...first || answered ? [wordsLabel, words, row(send)] : [],
-    work && row(el("small", `${plural(rounds.length, "question")}, $${work.costUsd.toFixed(2)} spent`),
-      !thinking && button(secret ? "End this conversation" : "Take it off the board", () => ask("work-end", { id }))),
-  ]);
+  // Both are in the page: what the operator changed in one goes with what they say in the other.
+  const mains = steps.map(({ id: name, top, parts = [] }) => {
+    const all = parts.filter(Boolean).map((one) => ({ ...one, content: one.content.filter(Boolean) }));
+    const tabs = all.length > 0 && tabsOf(all, { el, opened: (part) => {
+      open[name] = part;
+      chose[at] = { step: name, open };
+    } });
+    if (tabs) tabs.show(open[name]);
+    const main = el("main", [name === current && alert, ...top, secret && el("p", "This is private: Claude works "
+      + "without the web, and its texts can only be posted on what is private. Your Claude account must have training "
+      + "turned off.", "why"), ...tabs ? tabs.nodes : []].filter(Boolean));
+    main.hidden = name !== current;
+    return main;
+  });
+  return redraw(root, [el("div", [el("div", [nav, ways])], "side"), ...mains]);
 }

@@ -16,7 +16,7 @@ import { loadTrackers } from "./trackers.js";
 import { drawLearned } from "./learned.js";
 import { drawTurn, sorted, turnOf } from "./turn.js";
 import { drawWaiting, elsewhere, isBusy } from "./waiting.js";
-import { drawWork, workPage } from "./work.js";
+import { aboutWork, drawWork, workPage } from "./work.js";
 
 await loadTrackers();
 
@@ -1453,6 +1453,13 @@ await loadTrackers();
 
   /** What the top of the page says of the idea in view, as `{ title, spent }`. */
   let idea;
+  /** Makes the top of the page lead to what the conversation is about, in another tab, and to nothing without one. */
+  function placeIdea() {
+    const { label, url } = idea ?? {};
+    Object.assign($("key"), { textContent: label ?? "", target: "_blank", rel: "noreferrer" });
+    if (url) $("key").href = url;
+    else $("key").removeAttribute("href");
+  }
   /** An idea and its spec, read again while Claude works on it. */
   function showSpecs() {
     clearTimeout(reading);
@@ -1567,6 +1574,11 @@ await loadTrackers();
       };
       isSecretWork = Boolean(data.secret);
       if (isSecretWork) Object.assign($("back"), { href: "#waiting", textContent: "← Waiting for you" });
+      const about = data.entry ?? data.work;
+      idea = about && aboutWork(about, data.work);
+      $("title").textContent = idea?.title ?? "Work with Claude";
+      placeIdea();
+      $("spent").textContent = idea?.spent ?? "";
       drawWork($("work"), data, { el, ask, begin, diff,
         render: (text) => markdown(text).map(render) });
       if (data.thinking) reading = setTimeout(showWork, 5000);
@@ -1661,10 +1673,10 @@ await loadTrackers();
       $("back").hidden = !past && !care && !waiting && !spec && !work;
       const isListed = work && isSecretWork;
       goesBack(isListed ? "#waiting" : "#", isListed ? "← Waiting for you" : "← The board");
-      $("key").textContent = "";
+      placeIdea();
       $("title").textContent = (past && "Past issues") || (care && "Look for problems")
         || (waiting && "Waiting for you") || (spec && (idea?.title ?? "Before an issue"))
-        || (work && "Work with Claude") || "XWiki software factory";
+        || (work && (idea?.title ?? "Work with Claude")) || "XWiki software factory";
       $("spent").textContent = idea?.spent ?? "";
       const count = runs.filter(({ needed }) => needed).length;
       document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
