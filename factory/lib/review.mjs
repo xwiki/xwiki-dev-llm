@@ -341,8 +341,9 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
         ...advice?.decision === "correct" ? { c: "have it corrected" } : {},
         ...canMerge ? { m: `merge it once ${approved}its checks pass` } : {},
         v: "see the full code and comment",
-        e: "open it in your editor", a: texts ? `${goesOut}, and leave the merge to me` : "approve",
-        r: `ask someone ${data.asked ? "else " : ""}to review it too, then merge it`, s: "send back",
+        e: "open it in your editor",
+        a: !texts ? "approve" : canMerge ? "leave the merge to me" : `${goesOut}, I merge it`,
+        r: `ask someone ${data.asked ? "else " : ""}to review it too`, s: "send back",
         d: "discuss", ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
         ...also.length > 0 ? { k: `solve ${others} with this fix too` } : {},
         ...proposed.length > 0 ? { y: several ? "only change the fix" : "do what Claude proposes" }
@@ -369,7 +370,7 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
           k: "It is assigned to you when nobody has it, linked to this one, and closed after the merge.",
           y: "Claude changes the fix as it says above, then you review it again.",
           m: "It goes out now, with the texts shown here. Nothing more to do unless a check or someone objects.",
-          a: texts ? "It goes out now, with the texts shown here. You do the merge when you want, here or on GitHub."
+          a: texts ? "It goes out now, with the texts shown here. You merge it when you want, here or on GitHub."
             : "Claude then writes the texts of the pull request, which you check before they go out.",
           r: "You choose who. GitHub tells them, and it is merged once they approve it and its checks pass.",
           s: "Claude corrects the fix with your comments, then you review it again.",

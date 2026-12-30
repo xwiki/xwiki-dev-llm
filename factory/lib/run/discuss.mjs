@@ -60,10 +60,10 @@ export async function discuss({ term, record, config: given },
         term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: FIX_SESSION, field: "talk",
         tools: WRITE_TOOLS, from, keep: keepSession({ record, name, wrote: Boolean(from?.wrote) }, outside),
         quiet: true,
-        check: async ({ issues, ...prepared }) => {
+        check: async ({ issues, remains, ...prepared }) => {
           const late = merged?.releasedIn && prepared.toApply.length + prepared.proposed.length > 0
             && `The fix is released in ${merged.releasedIn}: \`toApply\` and \`proposed\` must be empty.`;
-          const problem = late
+          const problem = late || (merged && !remains && "Say in `remains` what is still to do about the merged fix.")
             || (await problemWithProposed(issues, { key: data.key, own: project, read: outside.readProject })
             ?? await problemWithPrepared(prepared, record.data, outside));
           return problem && { problem: `${problem} Give your whole answer again, in \`talk\`.` };
@@ -96,6 +96,7 @@ export async function discuss({ term, record, config: given },
   talk.proposed = result.answer.proposed;
   talk.issues = result.answer.issues;
   talk.reopen = isMerged && Boolean(result.answer.reopen);
+  talk.remains = isMerged ? result.answer.remains : [];
   talk.doNow = by === "operator" && result.answer.doNow;
   delete talk.edited;
   await keepPrepared(talk, result.answer, data, outside, startedAt);

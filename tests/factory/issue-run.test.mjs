@@ -116,6 +116,13 @@ const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"),
 /** A file of the run, such as the one that keeps what the operator reads of the fix. */
 const kept = (name = "fix.md") => readFileSync(join(root, "runs", KEY, name), "utf8");
 
+/** The choice that an answer is: a letter, or a message to Claude. */
+function chosenOf(next, write) {
+  if (!next || next.length === 1) return next;
+  write.take(next);
+  return "d";
+}
+
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], mentions = [], me, assignFails, config = {},
   files = NEW_TEST, fixes = [], verdicts = [RED], verified = [], unnamed = [], reviews = ["a"], edits = "",
@@ -436,7 +443,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         clock += next.ms ?? 0;
         if (next.cut) return { id: "s2", status: next.cut, costUsd: next.costUsd, log: "" };
         return { id: "s1", tokens, status: "done", costUsd: 1.2, log: "",
-          answer: { talk: { issues: [], ...next } } };
+          answer: { talk: { issues: [], remains: [], ...next } } };
       }
       if (name.endsWith("-review")) {
         seen.critiques.push(options);
@@ -546,14 +553,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/about the merged fix|from Claude's answer/.test(title)) {
         seen.questions.push(title);
         seen.lately = Object.keys(choices);
-        const next = lately.shift();
-        if (!next || next.length === 1) return next;
-        write.take(next);
-        return "d";
+        seen.whys = [...seen.whys ?? [], why];
+        return chosenOf(lately.shift(), write);
       }
       if (/: send the |is not ready/.test(title)) {
         seen.questions.push(title);
-        return asks.shift();
+        return chosenOf(asks.shift(), write);
       }
       if (title.endsWith("who should review it?")) return people.shift();
       if (title.endsWith("publish the fix?") || title.endsWith("with these replies?")) {
@@ -4438,6 +4443,42 @@ test("a backport waits for the change that the operator asked for, and has it", 
   assert.deepEqual(saved().after.followUps.map(({ kind, state }) => [kind, state]),
     [["correction", "merged"], ["backport", "ready"]]);
   assert.deepEqual(seen.picks, [[false, "m1", "m2"]]);
+});
+
+/** A merged fix whose backport is ready, once the operator had `talks` about it, and answered `lately` then `asks`. */
+const backported = (more) => accepted({ builds: { master: [{ state: "pending" }] }, pauses: ["t"],
+  follows: [{ commit: [`${KEY}: A bug`, "(cherry picked from commit m1)",
+    "Co-Authored-By: Claude <noreply@anthropic.com>"].join("\n\n") }],
+  closes: [{ backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+  landings: [{ files: [], without: ["stable-1.x"], branches: [MASTER] }], pulls: [MERGED(1), MERGED(2)], ...more });
+const ASKS_BACKPORT = /send the backport to stable-1\.x/;
+
+test("no backport is proposed while something remains from the discussion, which Claude goes on with", async () => {
+  const { seen, go } = backported({ lately: ["Propose it on the forum", "g", "n"], asks: ["q"],
+    talks: ["Propose the event on the forum.", "Wait a week."].map((one) => talkedAbout({ remains: [one] })) });
+  await go();
+  assert.equal(seen.talks.length, 2);
+  assert.match(seen.talks[1].prompt, /Go on with what we agreed about the merged fix/);
+  const titles = seen.questions;
+  const [first, second] = titles.flatMap((title, i) => (/from Claude's answer/.test(title) ? [i] : []));
+  assert.ok(first < second);
+  assert.ok(titles.findIndex((title) => ASKS_BACKPORT.test(title)) > second, titles.join("\n"));
+  assert.ok(seen.whys.some((why) => /It remains to do: Propose the event on the forum\./.test(why)));
+  assert.deepEqual(saved().talk.remains, []);
+});
+
+test("an answer about the merged fix that does not say what remains is sent back", async () => {
+  const { seen, go } = backported({ lately: ["And this?"], asks: ["q"],
+    talks: [talkedAbout({ remains: undefined }), talkedAbout()] });
+  await go();
+  assert.match(seen.talks[1].prompt, /Say in `remains` what is still to do/);
+});
+
+test("the operator can ask about the merged fix when a backport is ready, which then waits", async () => {
+  const { seen, go } = backported({ lately: ["n", "n"], asks: ["Is it right there?", "q"], talks: [talkedAbout()] });
+  await go();
+  assert.equal(seen.talks.length, 1, seen.questions.join("\n"));
+  assert.equal(seen.questions.filter((title) => ASKS_BACKPORT.test(title)).length, 2);
 });
 
 /** An issue that is open once the factory, or the operator, opened it again. */
