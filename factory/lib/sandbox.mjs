@@ -166,6 +166,42 @@ const FOR_THE_FILE = new RegExp([/\b(?:describe|it|test)\.(?:\w+\.)*only\b/, /\b
   /\b(?:vi|jest)\.(?:mock|doMock|hoisted|useFakeTimers|setSystemTime|stubGlobal|stubEnv)\(/]
   .map(({ source }) => source).join("|"));
 
+const COMMENT = /^\s*(\/\/|\/\*\*|\*)/;
+/** What can keep an older check from running, or from failing the test, when it is added above or around it. */
+const CAN_SKIP = /\b(?:return|break|continue)\s*;|\b(?:if|while|for)\s*\(|\b(?:try|else)\b|\/\*(?!\*)|\bthrow\b/;
+/** What ends a statement, or opens a block of code. An object that opens does not count: a line in it is a value. */
+const STATEMENT_ENDS = /[;}]$|^\s*\{$|(?:\)|=>|->|\bfunction)\s*\{$/;
+const AROUND_TESTS = /\b(?:before|after)(?:Each|All)\(/;
+
+/**
+ * Whether a diff with the whole file only adds statements, also in older tests: each older line of code is there and
+ * runs as before, but for what is set up above it. A line that is added in the middle of a statement changes it, such
+ * as one more value in what a check expects.
+ */
+function onlyAddsStatements(lines) {
+  const codeOf = (line) => line.slice(1).trimEnd();
+  const isCode = (line) => codeOf(line) !== "" && !COMMENT.test(codeOf(line));
+  if (lines.some((line) => line.startsWith("-") && isCode(line) && !/^-import .*;$/.test(line))) return false;
+  const now = lines.filter((line) => /^[ +]/.test(line) && isCode(line));
+  let inText = false;
+  let inImport = false;
+  for (const [i, line] of now.entries()) {
+    const code = codeOf(line);
+    const isNew = line.startsWith("+");
+    if (/^import\b/.test(code)) inImport = true;
+    if (isNew && !inImport) {
+      if (inText || FOR_THE_CLASS.test(line) || FOR_THE_FILE.test(code) || AROUND_TESTS.test(code)
+        || CAN_SKIP.test(code)) return false;
+      const starts = now[i - 1]?.startsWith(" ") && !STATEMENT_ENDS.test(codeOf(now[i - 1]));
+      const ends = now[i + 1]?.startsWith(" ") && !STATEMENT_ENDS.test(code);
+      if (starts || ends) return false;
+    }
+    if (inImport && code.endsWith(";")) inImport = false;
+    if ((code.match(/`|"""/g) ?? []).length % 2 > 0) inText = !inText;
+  }
+  return true;
+}
+
 /** The start of a function that the tests of a file share. */
 const SHARED_FUNCTION = /^(?:async )?function (\w+)(?:\(|[(<][^;]*\{)$/;
 /** The start of a TypeScript type, which is gone when the tests run. */
@@ -213,7 +249,7 @@ function onlyAddsScriptTests(lines) {
  * Refuses a patch that adds, changes or removes a symbolic link or a submodule. A link can point at any file of this
  * machine, and whatever later reads the checkout here would follow it.
  * `grows` tells that a Java test class, a page object or a file of JavaScript tests only got more methods or tests: no
- * older one changed.
+ * older one changed. `adds` tells that it got more statements, in older ones too, and that every older check is there.
  */
 export async function readChanges(checkout, base, patch, runner = run) {
   if (patch.length === 0) return [];
@@ -233,21 +269,22 @@ export async function readChanges(checkout, base, patch, runner = run) {
     if (files.length === 0 || files.length * 2 !== raw.split("\0").length - 1 || texts.length !== files.length) {
       throw new Error("The files of the patch could not be read");
     }
-    const grows = async ({ path, status }) => {
+    const added = async ({ path, status }) => {
       const java = path.endsWith(".java") && (isTest(path) || isFunctional(path));
-      const adds = java ? onlyAdds : isScriptTest(path) && onlyAddsScriptTests;
-      if (status !== "M" || !adds) return false;
+      const grows = java ? onlyAdds : isScriptTest(path) && onlyAddsScriptTests;
+      if (status !== "M" || !grows) return {};
       const whole = await git(checkout, ["diff-index", "--cached", "--no-renames", "--patch", "--unified=1000000",
         "--no-ext-diff", "--no-textconv", "--no-color", base, "--", `:(top,literal)${path}`], { env }, runner);
-      return adds(whole.toString().split(/^@@ .*\n/m).slice(1).join("").split("\n"));
+      const lines = whole.toString().split(/^@@ .*\n/m).slice(1).join("").split("\n");
+      return { ...grows(lines) && { grows: true }, ...onlyAddsStatements(lines) && { adds: true } };
     };
-    const growing = await Promise.all(files.map(grows));
+    const more = await Promise.all(files.map(added));
     return files.map(({ modes, id, status, path }, i) => {
       if (modes.includes("120000")) throw new Error("The patch touches a symbolic link");
       if (modes.includes("160000")) throw new Error("The patch touches a submodule");
       const hunks = texts[i].slice(texts[i].search(/^@@ /m) >>> 0).split("\n");
       const lines = (sign) => hunks.filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
-      return { status, path, id, added: lines("+"), removed: lines("-"), ...growing[i] && { grows: true } };
+      return { status, path, id, added: lines("+"), removed: lines("-"), ...more[i] };
     });
   } finally {
     await rm(folder, { recursive: true, force: true });

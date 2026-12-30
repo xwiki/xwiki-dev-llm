@@ -84,7 +84,7 @@ export function whyLook({ oneDecision }, data, changes) {
     [isRisky(data), "It is a high-risk change."],
     [isFeature(data), "It is something new."],
     [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
-    ...changes.filter(({ path, status, grows }) => !isReleased(path) && status === "M" && !grows)
+    ...changes.filter(({ path, status, grows, adds }) => !isReleased(path) && status === "M" && !grows && !adds)
       .map((one) => [true, `It changes an existing test, \`${one.path.split("/").at(-1)}\`${
         keepsChecks(one) ? ", and keeps all its checks" : ""}.`]),
     ...changes.flatMap(({ path, added }) => added.flatMap((line) => silencedBy(line) ?? [])

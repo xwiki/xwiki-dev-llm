@@ -169,6 +169,53 @@ test("JavaScript tests that are only added are told from a change that can reach
   assert.equal(await grows(typed().replace("  a: 1,", "  a: 1,\n  b: 2,")), false);
 });
 
+test("a test that only gets more statements is told from one whose older checks can change", async () => {
+  const adds = async (path, before, after) => {
+    const write = (lines) => writeFileSync(join(checkout, path), `${lines.join("\n")}\n`);
+    mkdirSync(join(checkout, dirname(path)), { recursive: true });
+    write(before);
+    git(checkout, "add", path);
+    git(checkout, "commit", "-qm", "older", "--allow-empty");
+    write(after);
+    const patch = git(checkout, "diff", "--", path);
+    git(checkout, "checkout", "-q", "--", path);
+    return (await readChanges(checkout, "HEAD", patch))[0].adds ?? false;
+  };
+  const java = ["import a.B;", "", "class ATest", "{", "    @Test", "    void one()", "    {", "        a = b();",
+    "        // Why.", "        assertEquals(List.of(", '            "x"),', "            a);", "    }", "}"];
+  // Adds `lines` under the line `after` of `older`.
+  const under = (older, after, ...lines) => older.toSpliced(older.indexOf(after) + 1, 0, ...lines);
+  const inJava = (after, ...lines) => adds("a/src/test/java/ATest.java", java, under(java, after, ...lines));
+  assert.equal(await inJava("            a);", "        assertEquals(2, c);"), true);
+  assert.equal(await inJava("    {", "        when(this.c.d()).thenReturn(2);"), true);
+  assert.equal(await inJava("import a.B;", "import a.C;"), true);
+  assert.equal(await inJava("    }", "", "    @Test", "    void two()", "    {", "        c();", "    }"), true);
+  assert.equal(await inJava("        // Why.", "        // More."), true);
+  assert.equal(await inJava("        assertEquals(List.of(", '            "w",'), false);
+  for (const line of ["        return;", "        if (c)", "        /*", "        try {", "    @BeforeEach",
+    "        assertThrows(A.class, () ->"]) {
+    assert.equal(await inJava("        a = b();", line), false, line);
+  }
+  const moved = java.with(7, "        a = c();");
+  assert.equal(await adds("a/src/test/java/ATest.java", java, moved), false);
+  assert.equal(await adds("a/src/test/java/ATest.java", java, java.with(8, "        // Because.")), true);
+
+  const script = ["import {", "  a,", '} from "a";', "", 'test("one", () => {', "  const b = a(`", "    x;", "  `);",
+    "  expect(b).toEqual({", "    c: 1,", "  });", "});"];
+  const inScript = (after, ...lines) => adds("a/src/one.test.ts", script, under(script, after, ...lines));
+  assert.equal(await inScript("  });", "  expect(b).not.toContain(2);"), true);
+  assert.equal(await inScript('test("one", () => {', "  a.d = false;"), true);
+  assert.equal(await inScript("  a,", "  d,"), true);
+  assert.equal(await inScript("});", "", 'test.each([4])("two", (d) => {', "  expect(a(d)).toBe(d);", "});"), true);
+  assert.equal(await inScript("  expect(b).toEqual({", "    d: 2,"), false);
+  assert.equal(await inScript("    c: 1,", "    d: 2,"), false);
+  assert.equal(await inScript("    x;", "    y;"), false);
+  assert.equal(await inScript('} from "a";', "beforeEach(() => a());"), false);
+  assert.equal(await inScript('} from "a";', 'vi.mock("a");'), false);
+  // Only code: one more line of what a page or a file holds can be what is expected.
+  assert.equal(await adds("a/src/test/resources/a.test", ["a"], ["a", "b;"]), false);
+});
+
 test("the next fix replaces the copy in place, and work that was not sent is kept", async () => {
   await open();
   writeFileSync(join(folder, "Page.xml"), "sent\n");

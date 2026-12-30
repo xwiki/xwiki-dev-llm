@@ -99,7 +99,7 @@ test("a fix needs a full review for its size, its risk, the build or the people 
   assert.match(wrapped.join(), /`\w+\.java`\.$/);
   assert.match(why([{ ...older, removed: ["import a.B;", "    // Why"], added: [] }]).join(), /keeps all its checks/);
   assert.match(moved(["  assertEquals(2, a);", "a = 1;"]), /`\w+\.java`\.$/);
-  assert.deepEqual(why([{ ...older, grows: true }, { ...older, status: "A" }]), []);
+  assert.deepEqual(why([{ ...older, grows: true }, { ...older, adds: true }, { ...older, status: "A" }]), []);
   assert.match(why([], { raised: [{ kinds: ["api"], why: "New method" }] }).join(), /high-risk/);
   const { stages, ...more } = data();
   const notRun = { ...stages, fix: { result: { ...stages.fix.result, checked: { notRun: ["AIT"] } } } };
