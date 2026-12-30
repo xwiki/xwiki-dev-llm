@@ -1222,8 +1222,8 @@ describe("the pages in a browser", { skip }, () => {
         } } });
     // The answer comes first, with all that can be asked next.
     await there("#work main:not([hidden]) #work-words");
-    assert.deepEqual((await texts("#work main:not([hidden]) button")).slice(2),
-      ["Read the 3 that go out", "Finish its code", "Send"]);
+    assert.deepEqual(await texts("#work main:not([hidden]) button"),
+      ["Read the 3 that go out", "The answer", "What it is about", "Finish its code", "Send"]);
     await click("#work button", "Read the 3 that go out");
     const [first, , secret, answer] = await texts("#work .text");
     assert.match(first, /A\.java, line 3/);
@@ -1244,6 +1244,35 @@ describe("the pages in a browser", { skip }, () => {
     const said = await asked;
     assert.deepEqual([said.words, said.texts.length, said.texts[0].text], ["Shorter", 4, "Mine"]);
     await until(() => !document.querySelector("#work-words"));
+  });
+
+  test("what is left comes before what was sent, then the pull request is approved from its page", async (t) => {
+    const text = { on: PULL.id, to: "inline-4", path: "", line: 0, about: "", text: "Corrected", security: false };
+    const work = { ...waits(PULL), costUsd: 1, code: { on: PULL.id, commit: "C", checks: [], sent: "https://x/c" },
+      rounds: [{ said: "Correct it", answer: { reply: "Ready to send", next: [], texts: [text] } }] };
+    const approve = { on: PULL.id };
+    const asked = [];
+    const { there, texts, click, run, until } = await open(t, { at: `work/${encodeURIComponent(PULL.id)}`,
+      works: { list: async () => [], read: async (id) => ({ id, work, approve }), post: async () => {
+        text.posted = "https://x/t";
+      }, approve: async (body) => {
+        asked.push(body.id);
+        approve.url = "https://x/a";
+      } } });
+    const shown = "#work main:not([hidden])";
+    await there(`${shown} #work-words`);
+    assert.deepEqual(await texts(`${shown} .status`), ["✓ The change is sent"]);
+    assert.deepEqual(await texts(`${shown} button`), ["Read the text to post", "Approve y#1", "The answer",
+      "What it is about", "Is it good to be merged?", "Send"]);
+    await click("#work button", "Read the text to post");
+    assert.deepEqual(await texts(`${shown} .tabs button`), ["Answers (1)", "The change"]);
+    assert.equal(await run(() => document.querySelector("#work main:not([hidden]) textarea").value), "Corrected");
+    await click(`${shown} button`, "Post it");
+    await until(() => /What went out/.test(document.querySelector("#work main:not([hidden])").innerText));
+    await click(`${shown} button`, "Approve y#1");
+    await until(() => /You approved y#1/.test(document.querySelector("#work main:not([hidden])").innerText));
+    assert.deepEqual(asked, [PULL.id]);
+    assert.ok(!(await texts("#work button")).includes("Approve y#1"));
   });
 
   test("the proposal of an idea is written, changed and posted from its page, then followed", async (t) => {

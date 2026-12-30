@@ -28,7 +28,8 @@ import { leaveOut, leftOut, reviewsBy, takeBack } from "./usual.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 import { cardsOf } from "../web/before.js";
 import {
-  endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
+  approveFromWork, endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, readOwn, readWorks, sayInWork,
+  sendFromWork, toApprove,
 } from "./work.mjs";
 
 const SOON = "The factory is about to restart: ask again after that.";
@@ -562,6 +563,9 @@ export async function openBoard(options = {}, outside = world) {
     return { id, title: known.title, url: known.steps.find((step) => step.id === id).url,
       said: (work?.rounds ?? []).map(({ said, answer }) => ({ operator: said, claude: answer?.reply })) };
   };
+  let account;
+  /** Asked once: it does not change. */
+  const readAccount = async () => (account ??= await outside.readAccount());
   const works = config.waiting && config.work && {
     say: inWork(async ({ id, words, texts }) => {
       await sayInWork(root, { id, words, texts, entry: await entryOf(id) }, outside.now());
@@ -570,6 +574,7 @@ export async function openBoard(options = {}, outside = world) {
     again: inWork(async ({ id }) => workOn(id)),
     post: inWork((body) => postFromWork(root, body, outside)),
     send: inWork((body) => sendFromWork(root, body, outside)),
+    approve: inWork((body) => approveFromWork(root, body, outside)),
     patch: (id) => readOwn(root, id),
     end: inWork((body) => endWork(root, body)),
     list: async () => (await readWorks(root)).map((work) => {
@@ -592,7 +597,9 @@ export async function openBoard(options = {}, outside = world) {
           (error) => workProblems.set(id, error.message));
         entry = named.get(id);
       }
-      return { id, entry, work: found, secret: isSecret(found ?? { steps: [], ...entry }),
+      // Without GitHub, the page only lacks this.
+      const approve = found && await toApprove(root, found, readAccount).catch(() => undefined);
+      return { id, entry, work: found, approve, secret: isSecret(found ?? { steps: [], ...entry }),
         thinking: working.has(id), doing: workSteps.get(id),
         problem: workProblems.get(id) };
     } };

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { linesOf, nameEntry, partsOf, postReview, postText, readEntry } from "../../factory/lib/entry.mjs";
+import { approvePull, linesOf, nameEntry, partsOf, postReview, postText, readEntry } from "../../factory/lib/entry.mjs";
 import { postReply, readTopic } from "../../factory/lib/forum.mjs";
 import {
-  endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, problemWithTexts, readOwn, readWorks, sayInWork,
-  sendFromWork,
+  approveFromWork, endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, problemWithTexts, readOwn,
+  readWorks, sayInWork, sendFromWork, toApprove,
 } from "../../factory/lib/work.mjs";
 import { publicOf } from "../../factory/lib/run/world.mjs";
 import { startsOf } from "../../factory/web/work.js";
@@ -638,10 +638,74 @@ test("GitHub that refuses a comment did not post it, and one that breaks may hav
   }
 });
 
+test("the operator approves the pull request of someone else, as Claude read it or as they changed it", async () => {
+  const theirs = (more) => pull({ state: "open", author: "bob", ...more });
+  const outside = world([answer(), answer()], { entries: [theirs(), topic()] });
+  const approvals = [];
+  Object.assign(outside, { readAccount: async () => "ann", approvePull: async ({ head }) => {
+    approvals.push(head);
+    return `https://x/3#${head}`;
+  } });
+  const approve = () => approveFromWork(root, { id: PULL }, outside);
+  const [read, others] = [outside.readEntry, (entry) => {
+    outside.readEntry = async (id) => id === PULL ? entry : read(id);
+  }];
+  const offered = async (account = "ann") => toApprove(root, (await readWorks(root))[0], async () => account);
+  await say("Review it");
+  await assert.rejects(approve(), /did not answer yet/);
+  await goOn(outside);
+  assert.deepEqual([await offered(), await offered("bob")], [{ on: PULL }, undefined]);
+  others(theirs({ head: "def" }));
+  await assert.rejects(approve(), /other commits than Claude read/);
+  others(theirs({ state: "merged" }));
+  await assert.rejects(approve(), /is merged/);
+  others(theirs({ draft: true }));
+  await assert.rejects(approve(), /is a draft/);
+  assert.deepEqual(approvals, []);
+  others(theirs());
+  await approve();
+  await approve();
+  assert.deepEqual([approvals, await offered()], [["abc"], { on: PULL, url: "https://x/3#abc" }]);
+  // Claude read other commits since: they are not approved.
+  others(theirs({ head: "def" }));
+  await say("Look again");
+  await goOn(outside);
+  assert.deepEqual(await offered(), { on: PULL });
+  // What the operator sent is theirs, whoever read it.
+  const file = join(root, "waiting", "work", "on-gh-x-y-3", "work.json");
+  const work = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...work, code: { on: PULL, sent: "https://x/3/commits/fed" } }));
+  others(theirs({ head: "fed" }));
+  await approve();
+  assert.deepEqual([approvals, (await offered()).url], [["abc", "fed"], "https://x/3#fed"]);
+});
+
+test("neither a private pull request nor a draft is offered to approve", async () => {
+  for (const more of [{ private: true }, { draft: true }, { state: "closed" }]) {
+    const entry = pull({ state: "open", author: "bob", ...more });
+    const id = `gh:x/y#${Object.keys(more)[0].length}`;
+    const folder = join(root, "waiting", "work", `on-${id.replace(/[^\w.-]+/g, "-")}`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "entries.json"), JSON.stringify([{ ...entry, id }]));
+    assert.equal(await toApprove(root, { id, steps: [step(id)] }, async () => "ann"), undefined);
+  }
+});
+
+test("an approval is for the commit that was read, and says nothing else", async () => {
+  let sent;
+  const runner = async (_, args, { input }) => {
+    sent = [args[1], JSON.parse(input)];
+    return { code: 0, stderr: "", stdout: Buffer.from(JSON.stringify({ html_url: "https://x/9" })) };
+  };
+  assert.equal(await approvePull(pull(), runner), "https://x/9");
+  assert.deepEqual(sent, ["repos/x/y/pulls/3/reviews", { commit_id: "abc", event: "APPROVE" }]);
+});
+
 test("a click starts what fits: a review is for the work of someone else", () => {
   const names = (theirs, ...kinds) =>
     startsOf({ theirs, steps: kinds.map((kind) => ({ kind, id: "gh:x/y#1" })) }).map(([name]) => name);
-  assert.deepEqual(names(true, "pr"), ["Review it", "Finish its code", "What is left to do?"]);
+  assert.deepEqual(names(true, "pr"), ["Review it", "Is it good to be merged?", "Finish its code",
+    "What is left to do?"]);
   assert.deepEqual(names(false, "pr", "pr"), ["Draft my answers", "Finish its code", "What is left to do?"]);
   // The code of a private one cannot change here.
   assert.deepEqual(startsOf({ steps: [{ kind: "pr", id: "gh:x/y-ghsa-ab12-cd34-ef56#1" }] }).map(([name]) => name),

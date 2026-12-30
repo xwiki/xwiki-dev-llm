@@ -336,6 +336,41 @@ export const sendFromWork = (root, { id }, outside) => withWork(root, id, async 
   }
 });
 
+const readEntries = (root, id) => readFile(pathIn(root, id)("entries.json"), "utf8").then(JSON.parse, () => []);
+/** The commits of `pull` that the operator can know of: the last one that Claude read, and what they sent. */
+const readOf = ({ code }, pull) => [pull.head, code?.on === pull.id && code.sent?.split("/").at(-1)].filter(Boolean);
+
+/**
+ * The pull request of someone else that the operator can approve, as `{ on, url }`: with a `url` once they did, until
+ * Claude reads other commits. Undefined when there is none. `account` resolves to their name on GitHub.
+ */
+export async function toApprove(root, work, account) {
+  const entries = await readEntries(root, work.id);
+  const pull = entries.find(({ id, kind, state, draft, private: secret }) => kind === "pull request"
+    && state === "open" && !draft && !secret && work.steps.some((step) => step.id === id && !step.added));
+  if (!pull || pull.author === await account()) return undefined;
+  const { approved } = work;
+  return { on: pull.id, ...approved && readOf(work, pull).includes(approved.head) && { url: approved.url } };
+}
+
+/** Approves the pull request of `id` on GitHub, once the operator says so, and only as they could read it. */
+export const approveFromWork = (root, { id }, outside) => withWork(root, id, async (work) => {
+  if (isClaudesTurn(work)) throw new Error("Claude did not answer yet.");
+  const { on, url } = await toApprove(root, work, outside.readAccount) ?? {};
+  if (!on) throw new Error("There is no pull request to approve.");
+  if (url) return;
+  const read = (await readEntries(root, id)).find((entry) => entry.id === on);
+  const pull = await outside.readEntry(on);
+  if (pull.state !== "open" || pull.draft) {
+    throw new Error(`Not approved: the pull request is ${pull.draft ? "a draft" : pull.state}.`);
+  }
+  if (!readOf(work, read).includes(pull.head)) {
+    throw new Error("Not approved: the pull request has other commits than Claude read. Ask it what they change.");
+  }
+  work.approved = { url: await outside.approvePull(pull), head: pull.head };
+  work.at = new Date(outside.now()).toISOString();
+});
+
 /** Ends the work on `id`: the next time starts anew. */
 export const endWork = (root, { id }) => withWork(root, id, (work) => {
   work.ended = true;
