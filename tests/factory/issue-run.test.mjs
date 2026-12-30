@@ -4253,6 +4253,33 @@ test("a backport starts once CI is green, and is merged as the operator decided"
   assert.ok(seen.looked.some(([name]) => name === "stable-1.x"));
 });
 
+test("a backport that the pull request named goes out by itself when it is the change that was merged", async () => {
+  const BACKPORT = `Fixes it.\n\n* Backport on branches:\n  * stable-1.x\n\n${CREDIT}`;
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const world = () => ({ follows: [{}], reads: { picked: FIX.slice(1) }, closes: [{ backports: [
+    { branch: "stable-1.x", why: "An LTS" }] }], landings: [landing], builds: { master: [{ state: "green" }] },
+  pulls: [MERGED(1), { head: "follows", ...GREEN_PULL }, { state: "merged" }] });
+  const named = (run) => {
+    const { pickCommits } = run.outside;
+    // The text that the operator sent.
+    run.outside.pickCommits = async (what) => {
+      writeFileSync(join(root, "runs", KEY, "pull-request.md"), BACKPORT);
+      return pickCommits(what);
+    };
+    return run;
+  };
+  const { seen, go } = named(accepted(world()));
+  assert.equal(await go(), 0);
+  assert.ok(!seen.questions.some((title) => /send the backport/.test(title)));
+  assert.ok(seen.told.some((text) => /backport to stable-1\.x goes out, as you agreed/.test(text)));
+  assert.deepEqual([seen.published.at(-1).base, seen.merged.at(-1).number], ["stable-1.x", 2]);
+  rmSync(join(root, "runs"), { recursive: true });
+  // The session had to change something.
+  const adapted = named(accepted({ ...world(), reads: {}, asks: ["q"] }));
+  assert.equal(await adapted.go(), 3);
+  assert.ok(adapted.seen.questions.includes(`${KEY}: send the backport to stable-1.x?`));
+});
+
 test("the factory corrects a red build when asked, then looks for the correction there", async () => {
   const corrected = { ...MASTER, commit: "m2" };
   const { seen, go } = accepted({ says: ["c"], asks: ["p"], builds: { master: redAgain() },

@@ -6,8 +6,8 @@ import { day } from "../ask-reviewer.mjs";
 import { stillMarked } from "../conflict.mjs";
 import { createProposed } from "../discuss.mjs";
 import {
-  FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, problemWithFollow, revertTexts,
-  titleOf, withTestsRun,
+  FOLLOW_ANSWER, askFollow, followPrompt, headOf, isAgreed, isOpen as isUnderWay, nameOf, problemWithFollow,
+  revertTexts, sameFiles, titleOf, withTestsRun,
 } from "../follow-up.mjs";
 import { askAboutChange, isWaiting, lookAtHold, readChange } from "../forum-wait.mjs";
 import { CLOSE_ANSWER, askFields, fieldsToClose, problemWithClosing } from "../issue-fields.mjs";
@@ -259,6 +259,8 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
         if (answer.outcome === "cannot") return { stop: `It could not be done: ${answer.problem}` };
         const { patch, changes } = await outside.takePatch(name, base, folder);
         await writeFile(file, patch);
+        of.asMerged = of.kind === "backport" && picked.files.length === 0
+          && sameFiles(changes, await outside.readChanges(folder, "HEAD", picked.patch));
         const marked = stillMarked(changes);
         const { functionalTests } = answer;
         const problem = (changes.length === 0 && "You changed nothing.")
@@ -339,7 +341,14 @@ async function followUp({ term, record, config, repository, of }, outside) {
     if (of.state === "ready") {
       of.answer.body = withTestsRun(of.answer.body, of.checks);
       await record.save();
-      const choice = await askFollow({ term, key: data.key, of, patch: record.path(`follow-${of.number}.patch`) });
+      const agreed = isAgreed(of, { talk: data.talk,
+        text: await readFile(record.path("pull-request.md"), "utf8").catch(() => undefined) });
+      if (agreed) {
+        await term.tell(`${data.key}: ${nameOf(of)} goes out, as you agreed in the pull request. It is merged once `
+          + "its checks pass");
+      }
+      const choice = agreed ? "m"
+        : await askFollow({ term, key: data.key, of, patch: record.path(`follow-${of.number}.patch`) });
       if (choice === undefined || choice === "q") return false;
       if (choice === "s") {
         const more = await term.line("\nWhat should be different? ", { cancel: true });
