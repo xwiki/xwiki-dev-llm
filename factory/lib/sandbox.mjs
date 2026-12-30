@@ -166,6 +166,78 @@ const FOR_THE_FILE = new RegExp([/\b(?:describe|it|test)\.(?:\w+\.)*only\b/, /\b
   /\b(?:vi|jest)\.(?:mock|doMock|hoisted|useFakeTimers|setSystemTime|stubGlobal|stubEnv)\(/]
   .map(({ source }) => source).join("|"));
 
+const COMMENT = /^\s*(\/\/|\/\*\*|\*)/;
+/** What can keep the older checks under it from running, or from failing the test. */
+const CAN_SKIP = /\b(?:return|break|continue|throw|if|while|for|try|else|switch)\b/;
+/** What ends a statement, or opens a block of code. An object that opens does not count: a line in it is a value. */
+const STATEMENT_ENDS = /[;}]$|^\s*\{$|(?:\)|=>|->|\bfunction)\s*\{$/;
+/** Opens a function, or a method of a Java class. */
+const OPENS_FUNCTION = /(?:=>|->)\s*\{$|\bfunction\b.*\{$|^ {4}\{$/;
+const ONLY_CLOSES = /^[\s)\]}]+[;,]?$/;
+const AROUND_TESTS = /\b(?:before|after)(?:Each|All)\(/;
+const TEXTS = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`/g;
+const count = (line, pattern) => (line.match(pattern) ?? []).length;
+
+/**
+ * Whether the lines `run`, added together between the older lines `before` and `next`, are whole statements that hold
+ * nothing of the older code: what they open, they close.
+ */
+function addsStatements(run, before, next) {
+  if (!STATEMENT_ENDS.test(before ?? ";") || (next && !STATEMENT_ENDS.test(run.at(-1)))) return false;
+  const opened = [];
+  let closesOlder = 0;
+  for (const line of run) {
+    if (FOR_THE_CLASS.test(`+${line}`) || FOR_THE_FILE.test(line) || AROUND_TESTS.test(line)) return false;
+    const code = line.replace(TEXTS, "");
+    if (/\/\*/.test(code) || (CAN_SKIP.test(code) && !opened.includes(true))) return false;
+    for (const [sign] of code.matchAll(/[(){}[\]]/g)) {
+      if ("({[".includes(sign)) opened.push(sign === "{" && OPENS_FUNCTION.test(code));
+      else if (opened.length > 0) opened.pop();
+      else closesOlder += 1;
+    }
+  }
+  // git can show a new test as the end of the older one, then the new one without its end.
+  return opened.length === closesOlder && (closesOlder === 0 || ONLY_CLOSES.test(next ?? ""));
+}
+
+/**
+ * Whether a diff with the whole file only adds statements, also in older tests: each older line of code is there and
+ * runs as before, but for what is set up above it. A line that is added in the middle of a statement changes it, such
+ * as one more value in what a check expects.
+ */
+function onlyAddsStatements(lines) {
+  const codeOf = (line) => line.slice(1).trimEnd();
+  const isCode = (line) => codeOf(line) !== "" && !COMMENT.test(codeOf(line));
+  if (lines.some((line) => line.startsWith("-")
+    && (/\/\*|\*\//.test(line) || (isCode(line) && !/^-import .*;$/.test(line))))) return false;
+  let before;
+  let run = [];
+  // A comment that is added holds nothing of the older code either.
+  let comments = 0;
+  let inText = false;
+  let inImport = false;
+  const endsWell = (next) => comments === 0 && (run.length === 0 || addsStatements(run, before, next));
+  for (const line of lines.filter((one) => /^[ +]/.test(one))) {
+    const code = codeOf(line);
+    const isNew = line.startsWith("+");
+    if (isNew) comments += count(code, /\/\*/g) - count(code, /\*\//g);
+    else if (comments !== 0) return false;
+    if (!isCode(line)) continue;
+    if (/^import\b/.test(code)) inImport = true;
+    if (isNew && !inImport) {
+      if (inText) return false;
+      run.push(code);
+    } else if (!isNew) {
+      if (!endsWell(code)) return false;
+      run = [];
+      before = inImport && !code.endsWith(";") ? undefined : code;
+    }
+    if (inImport && code.endsWith(";")) inImport = false;
+    if (count(code, /`|"""/g) % 2 > 0) inText = !inText;
+  }
+  return endsWell();
+}
+
 /** The start of a function that the tests of a file share. */
 const SHARED_FUNCTION = /^(?:async )?function (\w+)(?:\(|[(<][^;]*\{)$/;
 /** The start of a TypeScript type, which is gone when the tests run. */
@@ -213,7 +285,8 @@ function onlyAddsScriptTests(lines) {
  * Refuses a patch that adds, changes or removes a symbolic link or a submodule. A link can point at any file of this
  * machine, and whatever later reads the checkout here would follow it.
  * `grows` tells that a Java test class, a page object or a file of JavaScript tests only got more methods or tests: no
- * older one changed.
+ * older one changed. `adds` tells that a file of tests got more statements, in older ones too, and
+ * that every older check is there and runs.
  */
 export async function readChanges(checkout, base, patch, runner = run) {
   if (patch.length === 0) return [];
@@ -233,21 +306,22 @@ export async function readChanges(checkout, base, patch, runner = run) {
     if (files.length === 0 || files.length * 2 !== raw.split("\0").length - 1 || texts.length !== files.length) {
       throw new Error("The files of the patch could not be read");
     }
-    const grows = async ({ path, status }) => {
+    const added = async ({ path, status }) => {
       const java = path.endsWith(".java") && (isTest(path) || isFunctional(path));
-      const adds = java ? onlyAdds : isScriptTest(path) && onlyAddsScriptTests;
-      if (status !== "M" || !adds) return false;
+      const grows = java ? onlyAdds : isScriptTest(path) && onlyAddsScriptTests;
+      if (status !== "M" || !grows) return {};
       const whole = await git(checkout, ["diff-index", "--cached", "--no-renames", "--patch", "--unified=1000000",
         "--no-ext-diff", "--no-textconv", "--no-color", base, "--", `:(top,literal)${path}`], { env }, runner);
-      return adds(whole.toString().split(/^@@ .*\n/m).slice(1).join("").split("\n"));
+      const lines = whole.toString().split(/^@@ .*\n/m).slice(1).join("").split("\n");
+      return { ...grows(lines) && { grows: true }, ...isTest(path) && onlyAddsStatements(lines) && { adds: true } };
     };
-    const growing = await Promise.all(files.map(grows));
+    const more = await Promise.all(files.map(added));
     return files.map(({ modes, id, status, path }, i) => {
       if (modes.includes("120000")) throw new Error("The patch touches a symbolic link");
       if (modes.includes("160000")) throw new Error("The patch touches a submodule");
       const hunks = texts[i].slice(texts[i].search(/^@@ /m) >>> 0).split("\n");
       const lines = (sign) => hunks.filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
-      return { status, path, id, added: lines("+"), removed: lines("-"), ...growing[i] && { grows: true } };
+      return { status, path, id, added: lines("+"), removed: lines("-"), ...more[i] };
     });
   } finally {
     await rm(folder, { recursive: true, force: true });
