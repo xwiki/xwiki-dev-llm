@@ -128,14 +128,17 @@ export async function finishStage({ term, record, config, id, label, run: stage 
   const result = await atWork(async () => {
     state.attempts += 1;
     delete state.stopped;
+    delete state.isVulnerability;
     await record.save();
     if (!READERS.includes(id)) await outside.readyTemplate(data.repository, { say: (text) => term.step(text) });
     return stage({ term, record, config }, outside);
   }, { term, record, label, turn: turnOf(id, data), builds: !READERS.includes(id) }, outside);
   // What a stage says once its sandbox is taken away is no result, even for those that go on without one.
   term.goesOn?.();
-  if (result.stopped) state.stopped = result.stopped;
-  else state.result = result;
+  if (result.stopped) {
+    state.stopped = result.stopped;
+    if (result.vulnerability) state.isVulnerability = true;
+  } else state.result = result;
   await record.save();
   if (result.stopped && id === "fix" && mustPlan(data)) term.step(`Fix: ${result.stopped}`);
   else if (result.stopped) {

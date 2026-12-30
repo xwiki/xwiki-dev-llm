@@ -2885,6 +2885,7 @@ test("a fix that turns out to be about a security problem stops", async () => {
   assert.deepEqual(seen.searched, ["BLOG", "It hides an XSS."]);
   assert.ok(seen.said.includes("BLOG-41 (restricted) says it"));
   assert.doesNotMatch(JSON.stringify(saved()), /BLOG-41/);
+  assert.equal(saved().stages.fix.isVulnerability, true);
   assert.equal(seen.verified.length, 0);
 });
 
