@@ -107,7 +107,8 @@ describe("the pages in a browser", { skip }, () => {
       { view: "triage", main: "", waits: "Waiting for the forum" });
     await page.there(`.awaited a[href="${url}"]`);
     assert.match((await page.texts(".awaited"))[0], /^Waiting for the forum\s+Nobody has answered yet\./);
-    assert.deepEqual(await page.texts("#turn h2, #answers .main"), ["Waiting for the forum"]);
+    assert.deepEqual(await page.texts("#turn :is(h2, .lead), #answers .main"),
+      ["Waiting for the forum", "Nothing for you to do."]);
     await page.run(() => {
       location.hash = "";
     });

@@ -930,7 +930,8 @@ await loadTrackers();
         !refused && (state.risk.why.length > 0 || answer.work === "feature")
           && el("p", "Before any code is written, you will see a plan and approve it."),
         // The question lists them already.
-        ...(refused || state.outcome) && state.question ? [] : [tab("In the issue", ...inJira(jira))],
+        ...(refused || state.outcome) && state.question ? []
+          : [tab("To correct in the issue", ...inJira(jira).slice(1))],
         tab("Details", more("Why it happens", answer.cause), more("Who is affected", answer.affected),
           more(`Why it ${answer.stillApplies.answer ? "still" : "no longer"} applies`, answer.stillApplies.evidence),
           more("Proposal on the forum", !answer.agreement.recommended && answer.agreement.why),
@@ -1177,7 +1178,9 @@ await loadTrackers();
       for (const node of view.querySelectorAll(".actions.here")) put(node, [node.dataset.choice]);
     }
     let title = turnOf(state);
-    let why = question?.waits ?? (offer ? capital(phase.text.replace(/^[^:]*: /, "")) : undefined);
+    // The title says it already when nobody answered.
+    let why = question?.waits === title ? "Nothing for you to do."
+      : question?.waits ?? (offer ? capital(phase.text.replace(/^[^:]*: /, "")) : undefined);
     let words;
     if (question && !question.waits) {
       title = said ? "Send it back with your comments?" : question.proposal ?? asks(question);
@@ -1273,7 +1276,7 @@ await loadTrackers();
     const { said, unanswered, issues } = talkOf(shown);
     // What Claude just answered is read first, unless the question is about something else.
     const isNew = talk && shown === current() && (answering(shown) || unanswered
-      || (state.question && !state.question.about && (issues?.length > 0
+      || (state.question && !state.question.about && !state.question.waits && (issues?.length > 0
         || (shown === "triage" ? said?.at(-1).by === "claude" : state.heard || prepared().length > 0))));
     const id = `${state.key} ${shown} ${state.question?.id}`;
     const panels = all.map(({ content: nodes }) => el("section", nodes, "panel"));
