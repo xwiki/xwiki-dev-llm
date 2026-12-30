@@ -27,11 +27,13 @@ import { toldOf } from "../sum.mjs";
 import { oneLine } from "../text.mjs";
 import { goOnDoing, toldToDo } from "../told.mjs";
 import { hasNoIssue, headline, startOf } from "../no-issue.mjs";
+import { TELLS_NOTHING, isSecret, secretKey } from "../secret.mjs";
 import { trackerOf } from "../trackers.mjs";
 import { forbidden, problemWithUnnamed, runsByItself, toLookAt, weakened } from "../verify.mjs";
 import { CREDIT } from "../writing.mjs";
 import { QUIET_MS, authorLog, finishStage, inSandbox, isUnsent, waitForTests } from "./common.mjs";
 import { discuss } from "./discuss.mjs";
+import { leftOf, whyTelling } from "./private.mjs";
 import {
   endComments, hearComments, keepSince, problemWithReplies, sendAnswer, toAnswer, whyRead,
 } from "./follow-comments.mjs";
@@ -143,7 +145,9 @@ async function closeIssue({ term, record, config }, outside) {
   let problem;
   for (;;) {
     const found = await outside.readClosing(data.key);
-    const { changes, notes } = fieldsToClose(found, { landing: after, ...answer });
+    const { changes: all, notes } = fieldsToClose(found, { landing: after, ...answer });
+    const changes = data.secret && !data.secret.restricted ? all.filter(({ field }) => TELLS_NOTHING.includes(field))
+      : all;
     // A person can have closed it before the factory.
     const isClosed = found.now.resolution.length > 0;
     if (changes.length === 0) {
@@ -245,7 +249,9 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   }
   const model = modelName(await authorLog(record));
   const { change, effect, approach } = fixed;
-  const prompt = await followPrompt({ kind: of.kind, branch: of.branch, key, title, writtenBy: model,
+  const secret = isSecret(data);
+  const prompt = await followPrompt({ kind: of.kind, branch: of.branch, key, writtenBy: model,
+    title: secret ? first.slice(startOf(data).length) : title,
     ...hasNoIssue(data) && { noIssue: true, commitStartsWith: first },
     commits: of.commits, conflicts: picked.files, gitSays: picked.said, asked: of.asked, why: of.why,
     comments: toAnswer(of),
@@ -276,7 +282,8 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
           || runsByItself(changes) || (of.kind === "correction" && forbidden(changes))
           || (!revert && problemWithUnnamed(changes, withBrowserTests(functionalTests, reproduced.tests)))
           || problemWithFollow(answer, { ...of, start: startOf(data) })
-          || (!revert && problemWithTexts(answer, { first, model }))
+          || (!revert && problemWithTexts(answer, { first, model, url: secret }))
+          || (secret && whyTelling(answer.commit, data))
           || await outside.problemWithNames({ checkout: folder, base, functionalTests, changes });
         if (problem) return { problem };
         // The new tests of a backport did this for the fix, and the deliberate mistake is not in what was merged.
@@ -301,15 +308,47 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   }, outside);
 }
 
-/** Opens its pull request, under the operator's name. */
+/** Keeps in the record that `of` is `merged`: its commit is what counts on its branch from now on. */
+function keepMerged({ data, of }, merged) {
+  const { after } = data;
+  of.state = "merged";
+  if (of.kind === "correction") {
+    // Another correction can have been merged since this one started.
+    const last = of.branch === after.merge.base ? after.merge.commit
+      : after.branches.find(({ name }) => name === of.branch)?.commit;
+    after.corrected = { ...after.corrected, [of.branch]: [...new Set([...of.commits,
+      ...commitsOn(after, { name: of.branch, commit: last })])].filter((one) => one && one !== merged.commit) };
+    // What came before the correction still counts from the first merge.
+    if (of.branch === after.merge.base) after.merge = { ...merged, at: after.merge.at, correctedAt: merged.at };
+  } else if (of.kind === "backport" && of.again) {
+    after.corrected = { ...after.corrected, [of.branch]: [...after.corrected?.[of.branch] ?? [], of.before]
+      .filter(Boolean) };
+  } else if (of.kind === "revert") {
+    after.branches.find(({ name }) => name === of.branch).verdict = { state: "reverted" };
+    after.notes = [...after.notes ?? [], `The fix was taken out of ${of.branch}: open ${data.key} again, and `
+      + "correct its fix version."];
+  }
+}
+
+/** Opens its pull request, under the operator's name. That of a private fix is a commit on its branch instead. */
 async function sendFollowUp({ term, record, repository, of }, outside) {
-  const { key } = record.data;
+  const { data } = record;
+  const { key } = data;
   const checkout = record.path(`follow-${of.number}`);
   const patch = await readFile(record.path(`follow-${of.number}.patch`));
   term.step(`Follow: sending ${nameOf(of)}…`);
   if (!of.commit) {
     of.commit = await outside.makeCommit({ checkout, fix: patch, message: of.answer.commit });
     await record.save();
+  }
+  if (isSecret(data)) {
+    const landed = await outside.land({ checkout, branch: of.branch, commit: of.commit, message: of.answer.commit });
+    if (landed.conflict) {
+      // It is prepared again, on the branch as it is now.
+      of.state = "todo";
+      delete of.commit;
+    } else keepMerged({ data, of }, landed);
+    return record.save();
   }
   const bodyFile = record.path(`follow-${of.number}.md`);
   await writeFile(bodyFile, of.answer.body);
@@ -365,16 +404,16 @@ async function followUp({ term, record, config, repository, of }, outside) {
       }
     }
     if (of.state === "ready") {
-      of.answer.body = withTestsRun(of.answer.body, of.checks);
+      of.answer.body = isSecret(data) ? "" : withTestsRun(of.answer.body, of.checks);
       await record.save();
-      const agreed = isAgreed(of, { talk: data.talk,
+      const agreed = !isSecret(data) && isAgreed(of, { talk: data.talk,
         text: await readFile(record.path("pull-request.md"), "utf8").catch(() => undefined) });
       if (agreed) {
         await term.tell(`${data.key}: ${nameOf(of)} goes out, as you agreed in the pull request. It is merged once `
           + "its checks pass");
       }
       let message;
-      const choice = agreed ? "m" : await askFollow({ term, key: data.key, of, take: (text) => {
+      const choice = agreed ? "m" : await askFollow({ term, key: data.key, of, direct: isSecret(data), take: (text) => {
         message = text;
       } });
       if (choice === undefined || choice === "q") return false;
@@ -430,29 +469,11 @@ async function leaveComments({ record, of }) {
  */
 async function watchFollowUp({ term, record, config, repository, of }, outside) {
   const { data } = record;
-  const { after } = data;
   const number = numberOf(of.url);
   const { state, head, checks, comments, base, conflict, merge: merged } =
     await outside.readPullRequest({ repository, number });
-  if (state === "merged") {
-    of.state = "merged";
-    if (of.kind === "correction") {
-      // Another correction can have been merged since this one started.
-      const last = of.branch === after.merge.base ? after.merge.commit
-        : after.branches.find(({ name }) => name === of.branch)?.commit;
-      after.corrected = { ...after.corrected, [of.branch]: [...new Set([...of.commits,
-        ...commitsOn(after, { name: of.branch, commit: last })])].filter((one) => one && one !== merged.commit) };
-      // What came before the correction still counts from the first merge.
-      if (of.branch === after.merge.base) after.merge = { ...merged, at: after.merge.at, correctedAt: merged.at };
-    } else if (of.kind === "backport" && of.again) {
-      after.corrected = { ...after.corrected, [of.branch]: [...after.corrected?.[of.branch] ?? [], of.before]
-        .filter(Boolean) };
-    } else if (of.kind === "revert") {
-      after.branches.find(({ name }) => name === of.branch).verdict = { state: "reverted" };
-      after.notes = [...after.notes ?? [], `The fix was taken out of ${of.branch}: open ${data.key} again, and `
-        + "correct its fix version."];
-    }
-  } else if (state !== "open") of.state = "closed";
+  if (state === "merged") keepMerged({ data, of }, merged);
+  else if (state !== "open") of.state = "closed";
   else {
     const now = overall(checks);
     // An older version left the comments to the operator.
@@ -672,7 +693,8 @@ export async function closeOut({ term, record, config }, outside) {
   const { data } = record;
   const { after } = data;
   const repository = data.repository;
-  const number = numberOf(data.publish.url);
+  // The pull request of a private fix is in another repository, which is deleted.
+  const number = isSecret(data) ? undefined : numberOf(data.publish.url);
   const expected = expectedTests(data.stages);
   const final = ({ verdict }) => ["green", "others", "none", "reverted"].includes(verdict?.state) || verdict?.left;
   const followUps = after.followUps ??= [];
@@ -903,6 +925,7 @@ export async function closeOut({ term, record, config }, outside) {
       return 3;
     }
   }
+  if (isSecret(data)) after.notes = [...after.notes ?? [], ...leftOf(data, secretKey(data))];
   after.done = new Date(outside.now()).toISOString();
   await keepLessons();
   await term.tell(`${data.key}: the fix is merged, and followed to its end`);

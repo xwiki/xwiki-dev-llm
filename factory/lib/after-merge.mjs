@@ -25,16 +25,17 @@ export function versionOf(pom) {
 }
 
 /**
- * Where a merged pull request is now: the files it changed, and the branches that have it, each with its commit, the
- * version of its pom.xml, the issues fixed there since the last release, `unreleased`, and `at`, when it got there. A
- * backport is recognized by its title, which begins with `start`. `without` are the latest maintenance branches
- * that do not have it.
+ * Where a merged pull request, or a commit without a `number`, is now: the files it changed, and the branches that
+ * have it, each with its commit, the version of its pom.xml, the issues fixed there since the last release,
+ * `unreleased`, and `at`, when it got there. A backport is recognized by its title, which begins with `start`.
+ * `without` are the latest maintenance branches that do not have it.
  */
 export async function readLanding({ repository, number, start, merge }, runner = run) {
   const get = (path, ...more) => gh([`repos/${repository}/${path}`, ...more], {}, runner);
   const all = async (path) => (await get(`${path}${path.includes("?") ? "&" : "?"}per_page=100`, "--paginate",
     "--slurp")).flat();
-  const [files, branches] = await Promise.all([all(`pulls/${number}/files`), all("branches")]);
+  const [files, branches] = await Promise.all([number ? all(`pulls/${number}/files`)
+    : get(`commits/${merge.commit}`).then((commit) => commit.files), all("branches")]);
   const others = branches.map(({ name }) => name)
     .filter((name) => name !== merge.base && /^(?:master|main|stable-.+)$/.test(name));
   const backports = await Promise.all(others.map(async (name) => {

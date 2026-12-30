@@ -3048,11 +3048,11 @@ const DRAFT = {
   products: [{ name: "org.xwiki.contrib.blog:application-blog-ui", vulnerable: ">= 9.0, < 9.15", fixed: "9.15" }] };
 
 /** A run on a confidential issue, or on one where a vulnerability was `found`, up to its private fork. */
-function privately({ found = [], refused = [], admin = true, ...more }) {
+function privately({ found = [], refused = [], admin = true, lands = [], ...more }) {
   const done = play({ confidential: true, composed: [DRAFT], ...more,
     sessions: [{ answer: { ...DONE, tier: SECURITY.tier } }, { answer: REPRODUCED },
       { answer: { ...PLANNED, tier: SECURITY.tier } }, { answer: SECURITY }, { answer: SECURITY }] });
-  const seen = Object.assign(done.seen, { advisories: [], linked: [] });
+  const seen = Object.assign(done.seen, { advisories: [], linked: [], landed: [] });
   Object.assign(done.outside, { isAdmin: async () => admin, readPolicy: async () => "The policy",
     findAdvisory: async () => found.shift(),
     createAdvisory: async (advisory) => {
@@ -3064,7 +3064,13 @@ function privately({ found = [], refused = [], admin = true, ...more }) {
       assert.deepEqual([id, base], [ADVISORY.id, "master"]);
       return FORK;
     },
-    linkAdvisory: async (...link) => seen.linked.push(link) });
+    linkAdvisory: async (...link) => seen.linked.push(link),
+    land: async (what) => {
+      seen.landed.push(what);
+      const next = lands.shift();
+      if (next instanceof Error) throw next;
+      return next ?? { commit: what.branch === "master" ? "m1" : "s1", base: what.branch, at: "2026-12-30T20:00:00Z" };
+    } });
   return done;
 }
 
@@ -3105,6 +3111,52 @@ test("the advisory that is there is used, and a telling commit message goes back
   assert.equal(seen.advisories.length, 0);
   assert.match(seen.composed[1], /says "XSS"/);
   assert.equal(seen.published.length, 1);
+});
+
+const MESSAGE = `${DRAFT.commit}\n`;
+
+test("a private fix is merged with the message that the operator read, and followed to its end privately", async () => {
+  const backport = `${KEY}: Check the reference\n\n(cherry picked from commit m1)\n\n${
+    DRAFT.commit.split("\n").at(-1)}`;
+  const landing = { files: [], without: ["stable-1.x"], branches: [MASTER] };
+  const stable = { name: "stable-1.x", commit: "s1", version: "1.9.0", unreleased: [] };
+  const { seen, outside, go } = privately({ reviews: ["a"], lands: [new Error("GitHub is down")],
+    answers: ["a", "a", "m", "b", "m", "p", "p"], asks: ["p", "p"],
+    closing: [OPEN], says: ["a", "a"],
+    closes: [{ ...TO_FILL, backports: [{ branch: "stable-1.x", why: "An LTS" }] }],
+    follows: [{ commit: backport.replace("Check the reference", "Check the XSS"), body: "" },
+      { commit: backport, body: "" }],
+    landings: [landing, landing, landing, { files: [], without: [], branches: [MASTER, stable] }] });
+  const numbers = [];
+  const { readLanding } = outside;
+  outside.readLanding = async (what) => {
+    numbers.push(what.number);
+    return readLanding(what);
+  };
+  assert.equal(await go(), 0);
+  const [failed, merged, onStable, ...more] = seen.landed;
+  assert.deepEqual([failed, merged], Array(2).fill({ checkout: merged.checkout, branch: "master",
+    commit: saved().publish.commits[0], message: MESSAGE,
+    from: { remote: `https://github.com/${FORK}.git`, branch: KEY } }));
+  assert.ok(seen.said.some((text) => /It was not merged. GitHub is down/.test(text)));
+  assert.deepEqual([onStable.branch, onStable.message, onStable.from, more], ["stable-1.x", backport, undefined, []]);
+  // Its pull request is in another repository.
+  assert.deepEqual([...new Set(numbers)], [undefined]);
+  assert.match(seen.follows[0].prompt, /"title": "Check the reference"/);
+  assert.doesNotMatch(seen.follows[0].prompt, /"title": "A bug"/);
+  assert.deepEqual([seen.published.length, seen.merged.length, seen.replies.length], [1, 0, 0]);
+  assert.ok(seen.corrected.includes("resolution"));
+  assert.match(saved().after.notes.join("\n"), /Delete the private fork[^]*Security Advisory Application/);
+  assert.equal(saved().after.followUps[0].state, "merged");
+});
+
+test("a private fix that conflicts with the main branch is corrected, and reviewed again", async () => {
+  const { seen, go } = privately({ reviews: ["a", undefined], answers: ["a", "a", "m", "p"], asks: ["p"],
+    lands: [{ conflict: true }], verdicts: [RED, RED, RED] });
+  assert.equal(await go(), 3);
+  assert.equal(seen.reviews.length, 2);
+  assert.equal(saved().after, undefined);
+  assert.ok(seen.told.some((text) => /conflicts with it. The factory solves it/.test(text)));
 });
 
 test("a vulnerability is only worked on by who may", async () => {

@@ -1,5 +1,6 @@
 // The way out of a private run, once its fix is approved: an advisory on GitHub, and the pull request in its fork.
 import { readFile, writeFile } from "node:fs/promises";
+import { conflictItem } from "../conflict.mjs";
 import {
   ADVISORY_ANSWER, advisoryPrompt, problemWithAdvisory, problemWithNeutral, productLines, productsOf, tellingWord,
 } from "../advisory.mjs";
@@ -13,8 +14,10 @@ import { toldOf } from "../sum.mjs";
 import { oneLine } from "../text.mjs";
 import { CREDIT } from "../writing.mjs";
 import { authorLog, finishStage, inSandbox } from "./common.mjs";
+import { sendToMain } from "./pull.mjs";
 
 const COMMIT = { id: "commit", label: "Commit message, public after the merge", file: "commit-message.txt", rows: 7 };
+const MERGE = { ...COMMIT, label: "Commit message, which everyone can read", file: "merge-message.txt" };
 const ADVISORY = [
   { id: "title", label: "Title of the advisory", file: "advisory-title.txt", rows: 2 },
   { id: "description", label: "Text of the advisory, public once it is published", file: "advisory.md", rows: 26 },
@@ -34,6 +37,14 @@ const advisoryOf = ({ title, description, score, products }) => {
 
 const problemWithCommit = (commit, data) => problemWithNeutral(commit, opens(data))
   ?? wouldNotify(commit.split("\n").slice(1).join("\n"));
+
+/** Why the message that a session wrote would tell of the vulnerability; undefined when it does not. */
+export function whyTelling(commit, { title, secret: { restricted } }) {
+  const word = tellingWord(commit, !restricted);
+  if (word) return `The commit message says "${word}", and becomes public with the merge.`;
+  return restricted && commit.toLowerCase().includes(oneLine(title).toLowerCase())
+    ? "The commit message has the title of the confidential issue, and becomes public with the merge." : undefined;
+}
 
 /** The session that writes the message of the commit, and the advisory when there is none yet. */
 async function write({ term, record, config }, outside) {
@@ -61,9 +72,7 @@ async function write({ term, record, config }, outside) {
       config: { ...config, stages: { ...stages, publish: stages.advisory } }, schema: ADVISORY_ANSWER,
       tools: READ_TOOLS, check: (texts) => {
         const trailer = `Co-Authored-By: ${model} <noreply@anthropic.com>`;
-        const word = tellingWord(texts.commit, !data.secret.restricted);
-        const problem = problemWithCommit(texts.commit, data)
-          ?? (word ? `The commit message says "${word}", and becomes public with the merge.` : undefined)
+        const problem = problemWithCommit(texts.commit, data) ?? whyTelling(texts.commit, data)
           ?? (texts.commit.includes(trailer) ? undefined : `The commit message must end with "${trailer}".`)
           ?? (publish?.advisory ? undefined : problemWithAdvisory(texts));
         return problem && { problem };
@@ -94,7 +103,7 @@ function bodyOf({ stages, publish }, own, message) {
   return [`Advisory: ${publish.advisory.url}`, own && `Issue: ${own}`, lines.join("\n").trim(),
     "GitHub runs no check in a private fork. The factory ran these before you reviewed the fix:",
     stages.fix.result.checked.checks.map((check) => `* ${check}`).join("\n"),
-    "It must not be merged from GitHub, whose message would tell of the vulnerability.",
+    "It must not be merged from GitHub, whose message would tell of the vulnerability: the factory does it.",
     "🤖 Generated with [Claude Code](https://claude.com/claude-code)", CREDIT].filter(Boolean).join("\n\n");
 }
 
@@ -191,7 +200,7 @@ export async function publishPrivately({ term, record, config }, outside) {
       await writeFile(bodyFile, `${bodyOf(data, own, texts.commit)}\n`);
       const { url } = await outside.sendPullRequest({ checkout, repository: fork, remote, commit: publish.commit,
         branch: key, base, earlier: publish.earlier, title: texts.commit.split("\n")[0], bodyFile });
-      publish.url = url;
+      Object.assign(publish, { url, message: texts.commit });
     }
     await keepSent(record);
     await record.save();
@@ -200,29 +209,92 @@ export async function publishPrivately({ term, record, config }, outside) {
   }
 }
 
+/** What is left to a person once a private fix is merged: GitHub and XWiki have no address for the factory to do it. */
+export const leftOf = ({ key, secret, publish: { advisory: { url }, ...publish } }, own) => [
+  `Delete the private fork, with "Delete temporary private fork" on ${url}. Its pull request ${publish.url} goes too.`,
+  `Complete the advisory once the fix is released, then import it in the Security Advisory Application: ${url}`,
+  "Publish the advisory, and open the issue to everyone, only at the date that the security policy gives.",
+  own && !secret.restricted && own !== key
+    && `Set the fix version of ${own} and close it. It stays confidential until then.`,
+].filter(Boolean);
+
 /**
- * Waits for the operator once the fix is in the private fork. Resolves to the exit code, or to undefined when it goes
- * back to be corrected.
+ * Merges the private fix on the public main branch, once the operator read what its commit says. Resolves to "merged",
+ * "later", "back", or "conflict".
+ */
+async function merge({ term, record }, outside) {
+  const { data } = record;
+  const { publish } = data;
+  const checkout = record.path("checkout");
+  const commit = publish.commits.at(-1);
+  publish.message ??= await readFile(record.path(COMMIT.file), "utf8");
+  const { base } = await outside.checkBase({ checkout, commit });
+  // A message that they edited before is kept.
+  await writeFile(record.path(MERGE.file), publish.message, { flag: "wx" }).catch((error) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  for (;;) {
+    const { choice, texts } = await askTexts({ term, record, title: `merge the fix into ${base}?`, view: "respond",
+      what: `The factory puts it on ${base} of ${data.repository} as one commit, under your name. Everyone can then `
+        + `read its code and this message${publish.commits.length > 1 ? ", which is that of the first commit" : ""}. `
+        + `No CI has built it: the factory follows the next build of ${base}.`,
+      go: `merge it into ${base}`, back: "back", fields: [MERGE], check: ({ commit: given }) =>
+        problemWithCommit(given, data) });
+    if (choice !== "go") return choice;
+    term.step(`Merging the fix into ${base}…`);
+    try {
+      const landed = await outside.land({ checkout, branch: base, commit, message: texts.commit,
+        from: { remote: `https://github.com/${publish.advisory.fork}.git`, branch: data.key } });
+      if (landed.conflict) return "conflict";
+      publish.message = texts.commit;
+      publish.ended = "merged";
+      data.after = { merge: landed, branches: [], failures: [] };
+      await record.save();
+      return "merged";
+    } catch (error) {
+      term.say(`\nIt was not merged. ${oneLine(error.message)}`);
+    }
+  }
+}
+
+/**
+ * Waits for the operator once the fix is in the private fork. Resolves to the exit code, or to undefined when it is
+ * merged, or goes back to be corrected.
  */
 export async function waitPrivately({ term, record }, outside) {
   const { data } = record;
   await linkIt({ term, record }, outside);
-  let more;
-  const choice = await term.ask(`${data.key}: its pull request is in the private fork`,
-    { c: "ask Claude for a correction", q: "decide later" },
-    { view: "respond", why: `Read it on ${data.publish.url}. The security team can read it there too. The factory `
-      + "cannot merge it yet: do it by hand, as the security policy says, and never from GitHub.",
-    main: "", proposal: "What do you decide?",
-    what: { c: "Claude corrects the fix, then you review it again before it is sent there." },
-    write: { choice: "c", take: (text) => {
-      more = text;
-    } } });
-  if (choice !== "c") return 3;
-  more ??= await term.line("\nWhat should be corrected? You review it before it goes out. ", { cancel: true });
-  if (!more) return 3;
-  data.review.asked = [...data.review.asked ?? [], { comments: "", edits: "", more }];
-  await sendBack(record, await readFile(record.path("fix.patch")), { more }, { asNew: true });
-  data.review.operatorPatch = data.review.sentPatch;
-  await record.save();
-  return undefined;
+  for (;;) {
+    let more;
+    const choice = await term.ask(`${data.key}: its pull request is in the private fork`,
+      { m: "merge it", c: "ask Claude for a correction", q: "decide later" },
+      { view: "respond", why: "The security team can read it there too. Do not merge it from GitHub, whose message "
+        + "would tell of the vulnerability.",
+      main: "m", proposal: "Merge the private fix?",
+      what: { m: "You read the message of its public commit first. The factory then follows the build, closes the "
+        + "issue and prepares the backports.",
+      c: "Claude corrects the fix, then you review it again before it is sent there." },
+      write: { choice: "c", take: (text) => {
+        more = text;
+      } } });
+    if (choice === "m") {
+      const done = await merge({ term, record }, outside);
+      if (done === "back") continue;
+      if (done === "conflict") {
+        await term.tell(`${data.key}: the main branch changed, and the fix conflicts with it. The factory solves it, `
+          + "then shows it to you again");
+        await sendToMain({ term, record, items: [{ number: 1, ...conflictItem({ base: "the main branch" }) }] },
+          outside);
+      }
+      return done === "later" ? 3 : undefined;
+    }
+    if (choice !== "c") return 3;
+    more ??= await term.line("\nWhat should be corrected? You review it before it goes out. ", { cancel: true });
+    if (!more) return 3;
+    data.review.asked = [...data.review.asked ?? [], { comments: "", edits: "", more }];
+    await sendBack(record, await readFile(record.path("fix.patch")), { more }, { asNew: true });
+    data.review.operatorPatch = data.review.sentPatch;
+    await record.save();
+    return undefined;
+  }
 }
