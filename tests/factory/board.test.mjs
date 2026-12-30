@@ -72,6 +72,7 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
     sendRuns: async () => {},
     prepare: async () => "base",
     takeRefusals: async () => [],
+    dropCode: async () => {}, dropTemplates: async () => {},
     removeSandbox: async () => {}, removeSandboxes: async () => {},
     runSession: () => new Promise((resolve, reject) => {
       sessions.push(() => reject(new Error("The session broke in /Users/me")));

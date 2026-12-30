@@ -148,6 +148,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   let commit = "c1";
   const outside = {
     root,
+    dropCode: async () => ({ head: "b1" }), bringCode: async () => {},
     now: () => clock, freeGigabytes: async () => room.shift() ?? 100,
     readConfig: async () => ({ askedReview: { days: 3 }, forum: { everyMinutes: 0.0001, days: 7 },
       repositories: { BLOG: "xwiki-contrib/application-blog" },

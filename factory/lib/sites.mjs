@@ -38,6 +38,7 @@ export function createSites({ root, config, changed, tell }, outside) {
     const patch = await readFile(record.path("fix.patch"));
     let over;
     const { left } = await takeTurn(async () => {
+      if (record.data.code) await outside.bringCode(record, outside);
       const url = await outside.checkout(record.data.repository, folder);
       const open = new Promise((resolve) => {
         over = inSandbox(NAME, { record, config, folder, url }, async () => {

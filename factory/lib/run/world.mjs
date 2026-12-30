@@ -51,8 +51,9 @@ import { freeGigabytes } from "../setup.mjs";
 import { giveRecorder, keepBuilt, openSites, sendPictures, startSites, takePictures } from "../show.mjs";
 import { refreshSnapshots, unpublished } from "../snapshots.mjs";
 import { joinPull, readTaken } from "../taken.mjs";
-import { chooseJava, ensureTemplate, giveXWiki, hasTemplate, sayHowToBuild, templateName } from "../template.mjs";
+import { chooseJava, ensureTemplate, dropTemplates, giveXWiki, hasTemplate, sayHowToBuild, templateName } from "../template.mjs";
 import { loadTrackers, trackerOf, trackers } from "../trackers.mjs";
+import { bringCode, dropCode } from "../tidy.mjs";
 import { openPullRequests } from "../triage.mjs";
 import { hideCode } from "../try.mjs";
 import {
@@ -195,7 +196,9 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
   now: Date.now, root: factoryRoot(), login: ownLogin, countNewer: () => countNewer(),
-  freeGigabytes, readConfig, allowAlways, ...trackers,
+  freeGigabytes, bringCode: (record, outside) => bringCode(record, outside), dropCode: (folder) => dropCode(folder),
+  dropTemplates: () => dropTemplates(),
+  readConfig, allowAlways, ...trackers,
   openPullRequests, prepare,
   checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),
   ownChange: inClone(ownChange), joinPull: inClone(joinPull), makeMistake: inClone(makeMistake), readTaken,

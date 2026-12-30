@@ -52,6 +52,17 @@ async function findTemplate(name, runner) {
   const templates = JSON.parse(await sbx(["template", "ls", "--json"], {}, runner)) ?? [];
   return templates.find(({ repository, tag }) => `${repository.replace(/^docker\.io\/library\//, "")}:${tag}` === name);
 }
+/** Removes the templates that serve no more, as they are too old or of another version of the factory. */
+export async function dropTemplates(runner) {
+  const templates = JSON.parse(await sbx(["template", "ls", "--json"], {}, runner)) ?? [];
+  const common = await templateName();
+  const names = templates.filter(({ created_at: date }) => daysSince(date) > 2 * MOST_DAYS)
+    .map(({ repository, tag }) => `${repository.replace(/^docker\.io\/library\//, "")}:${tag}`)
+    .filter((name) => name.startsWith("xwiki-factory:") && name !== common);
+  for (const name of names) await sbx(["template", "rm", name], {}, runner);
+  return names;
+}
+
 export const hasTemplate = async (name, runner) => Boolean(await findTemplate(name, runner));
 
 /** How many days the template of a repository serves: each test downloads more and more of what its branch now uses. */
