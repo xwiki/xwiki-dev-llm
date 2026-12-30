@@ -149,6 +149,9 @@ takes `security_external_report` (set at creation or triage), with the reporter'
 description for the advisory credit. A report duplicating an existing issue files nothing new: add
 the label there, with a comment giving the report's date, channel and any requested disclosure date.
 
+`security_triaged` says that a security team member accepted the result of the issue's triage. A
+complete score and labels don't say it: an issue is often filed with them before anyone triaged it.
+
 ## Who can read a confidential issue
 
 The issue's **Reporter** can read it without being in the `security` group, and so can the committers
