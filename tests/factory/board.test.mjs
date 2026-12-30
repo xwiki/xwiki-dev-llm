@@ -379,34 +379,39 @@ function keepWork(id, more) {
     rounds: [{ said: "Who agrees?", answer: { reply: "Ann", texts: [], next: [] } }], ...more }));
 }
 
-test("no new issue is suggested while something on the board waits for the operator", async () => {
-  const spec = (forum) => {
-    const at = join(root, "specs", "2026-12-30T10-00-00Z");
-    mkdirSync(at, { recursive: true });
-    writeFileSync(join(at, "spec.json"), JSON.stringify({ started: "2026-12-30T10:00:00Z",
-      idea: "An idea", rounds: [{ answer: { questions: [], issues: [] } }], forum }));
-  };
-  const sent = [{ said: "Reply", answer: { reply: "Done", next: [], texts: [{ number: 1, posted: true }] } }];
-  const cases = {
-    "an issue": [() => keep("BLOG-1", { stages: { triage: TRIAGED } }), false],
-    "an answer to read": [() => keepWork("forum:7"), false],
-    "a private one, which has no card": [() => keepWork("forum:7", { private: true }), true],
-    "an answer that was sent": [() => keepWork("forum:7", { rounds: sent }), true],
-    "a spec to read": [() => spec(), false],
-    "a spec that waits for the forum": [() => spec({ until: "2027-01-30T10:00:00Z", answers: [] }), true],
-  };
-  for (const [name, [prepare, looks]] of Object.entries(cases)) {
-    for (const one of ["runs", "waiting", "specs"]) rmSync(join(root, one), { recursive: true, force: true });
+const SENT = [{ said: "Reply", answer: { reply: "Done", next: [], texts: [{ number: 1, posted: true }] } }];
+function keepSpec({ issues = [], ...more } = {}) {
+  const at = join(root, "specs", "2026-12-30T10-00-00Z");
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, "spec.json"), JSON.stringify({ started: "2026-12-30T10:00:00Z", idea: "An idea",
+    rounds: [{ answer: { questions: [], issues } }], ...more }));
+}
+for (const [name, looks, prepare] of [
+  ["an issue waits", false, () => keep("BLOG-1", { stages: { triage: TRIAGED } })],
+  ["an answer of Claude is to read", false, () => keepWork("forum:7")],
+  ["a private one is, which has no card", true, () => keepWork("forum:7", { private: true })],
+  ["an answer was sent", true, () => keepWork("forum:7", { rounds: SENT })],
+  ["a spec is to read", false, () => keepSpec()],
+  ["a spec waits for the forum", true, () => keepSpec({ forum: { until: "2099-01-30T10:00:00Z", answers: [] } })],
+  ["the issues of a spec are all created", true, () => keepSpec({ issues: [{ key: "BLOG-9" }] })],
+  ["what was answered waits again", false, () => {
+    keepWork("forum:7", { rounds: SENT });
+    writeFileSync(join(root, "waiting", "waiting.json"), JSON.stringify({ at: "2099-01-30T10:00:00Z",
+      ranked: { collectedAt: "2099-01-30T10:00:00Z",
+        units: [{ title: "Digest", steps: [{ id: "forum:7", what: "Ann asks" }] }] } }));
+  }],
+]) {
+  test(`new issues are ${looks ? "" : "not "}looked for when ${name}`, async () => {
     prepare();
     const searches = [];
     await open({ intake: INTAKE, searches, limits: { waiting: {}, work: {}, spec: {} } });
-    // A search by hand comes after the one at the start, and is always done.
+    // One by hand comes after the one at the start, and is always done.
     let said;
     do said = await (await post("propose", {})).text(); while (/looking already/.test(said));
-    assert.deepEqual(searches.map(({ since }) => Boolean(since)), looks ? [true, false] : [false], name);
-    await pages.close();
-  }
-});
+    assert.deepEqual(searches.map(({ since }) => Boolean(since)), looks ? [true, false] : [false]);
+    await first("board", ({ runs }) => runs.every(({ status }) => status === "waiting"));
+  });
+}
 
 test("the operator can have some of the backlog looked at", async () => {
   keep("BLOG-1", { proposed: "new", stages: { triage: TRIAGED } });

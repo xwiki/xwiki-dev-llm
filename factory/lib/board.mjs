@@ -25,6 +25,7 @@ import {
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
+import { cardsOf } from "../web/before.js";
 import {
   endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
 } from "./work.mjs";
@@ -312,12 +313,9 @@ export async function openBoard(options = {}, outside = world) {
 
   /** Whether a card of the board waits for the operator, or will once Claude is done: new issues come after it. */
   const hasCards = async () => {
-    const isLeft = ({ secret, state, send, post, sent, posted }) => !secret
-      && (state !== "answered" || send || post > 0 || !(sent || posted > 0));
-    return pages.all().some(({ needed, status }) => needed || ["running", "queued"].includes(status))
-      || (await care?.list() ?? []).length > 0 || (await works?.list() ?? []).some(isLeft)
-      || (await readSpecs(root)).some(({ rounds, forum }) =>
-        !forum?.until || rounds.at(-1)?.answer?.questions.length !== 0);
+    const others = cardsOf({ works: await works?.list(), specs: (await specs?.read())?.specs,
+      searches: await care?.list(), waiting: await readWaiting(root) });
+    return [...pages.all(), ...others].some(({ needed, status }) => needed || ["running", "queued"].includes(status));
   };
 
   let looking = false;
