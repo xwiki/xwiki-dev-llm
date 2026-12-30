@@ -34,17 +34,17 @@ const BUSY = ["working", "queued"];
 export const isBusy = ({ works = [] }) => works.some(({ state }) => BUSY.includes(state));
 const workOf = (works, steps = []) => works?.find((one) => steps.some(({ id }) => id === one.id));
 
-/** How far the work with Claude is, as `[words, look]`: the look is that of a card of the board in the same case. */
+/** How far the work with Claude is, as `[words, look]`: `look` is for what needs the operator, as on the board. */
 export function progressOf({ state, since, doing, ahead, post, posted, send, sent }) {
   if (state === "working") {
     return [`Claude works${doing ? `: ${doing}` : `, since ${new Date(since).toLocaleTimeString("en-GB",
-      { timeStyle: "short" })}`}`, "running"];
+      { timeStyle: "short" })}`}`];
   }
-  if (state === "queued") return [`In the queue: ${ahead > 0 ? `${ahead} before it` : "next"}`, "queued"];
+  if (state === "queued") return [`In the queue: ${ahead > 0 ? `${ahead} before it` : "next"}`];
   if (state === "stopped") return ["Claude stopped", "stopped"];
   const left = [send && "a change to send", post > 0 && `${plural(post, "text")} to post`].filter(Boolean);
   const done = [sent && "change sent", posted > 0 && `${plural(posted, "text")} posted`].filter(Boolean);
-  return left.length === 0 && done.length > 0 ? [`Done: ${done.join(", ")}`, "done"]
+  return left.length === 0 && done.length > 0 ? [`Done: ${done.join(", ")}`]
     : [`Waiting for you: ${left.join(" and ") || "Claude answered"}`, "waiting"];
 }
 

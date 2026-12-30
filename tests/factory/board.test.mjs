@@ -414,8 +414,14 @@ test("what the operator asks about what waits is told apart: at work, in the que
   writeFileSync(join(root, "waiting", "waiting.json"), JSON.stringify({ at: new Date().toISOString(), ranked: {
     units: ids.map((id) => ({ title: id, steps: [{ id }] })) } }));
   const reads = [];
-  await open({ limits: { waiting: {}, work: {} }, more: { now: () => 1000,
+  let endSpec;
+  await open({ limits: { waiting: {}, work: {}, spec: {} }, more: { now: () => 1000,
+    listRepositories: async () => [], findTarget: async (repository) => ({ repository }),
+    checkout: () => new Promise((resolve, reject) => {
+      endSpec = reject;
+    }),
     readEntry: () => new Promise((resolve, reject) => reads.push(reject)) } });
+  await post("spec-start", { where: "x/application-blog", idea: "An idea" });
   for (const id of ids) await post("work-say", { id, words: "Review it" });
   const states = async () => {
     const { works } = await (await fetch(`${pages.url}waiting`)).json();
@@ -424,6 +430,11 @@ test("what the operator asks about what waits is told apart: at work, in the que
       return [state, since, ahead];
     });
   };
+  // A spec has its place in the same line.
+  while (!endSpec) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(await states(), [["queued", undefined, 1], ["queued", undefined, 2], ["queued", undefined, 3]]);
+  endSpec(new Error("No network"));
+  while (reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(await states(), [["working", 1000, undefined], ["queued", undefined, 1], ["queued", undefined, 2]]);
   reads.shift()(new Error("No network"));
   while (reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));

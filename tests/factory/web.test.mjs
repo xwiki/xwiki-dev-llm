@@ -907,7 +907,7 @@ describe("the pages in a browser", { skip }, () => {
       { id: "gh:x/y#2", title: "T", state: "working", doing: "Building" }];
     await until(() => /Waiting for you: a change to send and 1 text to post/.test(document.querySelector("#waiting")
       .innerText));
-    assert.ok((await texts("#waiting .card.running .status")).includes("Claude works: Building"));
+    assert.ok((await texts("#waiting .card .status")).includes("Claude works: Building"));
     assert.equal(await run(() => document.activeElement.id), "open gh:x/y#2");
   });
 
