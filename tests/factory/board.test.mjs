@@ -237,6 +237,17 @@ test("a pull request that the operator stopped watching is left alone when the b
   assert.deepEqual(Object.keys(offer.choices), ["g"]);
 });
 
+test("a run that stopped on a vulnerability goes on only when the operator says so", async () => {
+  const fix = { attempts: 5, stopped: "A guest can read it", isVulnerability: true };
+  keep("BLOG-1", { stages: { triage: TRIAGED, fix }, outcome: { state: "accepted" } });
+  await open();
+  const { offer, ended } = await first("state", (state) => state.offer, "BLOG-1");
+  assert.equal(ended.text, "It stopped here.");
+  assert.equal(saved("BLOG-1").stages.fix.stopped, "A guest can read it");
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "g" });
+  await board("BLOG-1 running");
+});
+
 test("a refused issue can be started again", async () => {
   keep("BLOG-1", { outcome: { state: "refused" }, stages: { triage: { result: { refusal: "It is assigned." } } } });
   await open();

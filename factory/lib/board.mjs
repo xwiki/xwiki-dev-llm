@@ -584,6 +584,10 @@ export async function openBoard(options = {}, outside = world) {
       } else if (record.data.respond?.stopped) {
         page.end("You stopped watching the pull request.");
         offerMore(page);
+      } else if (Object.values(record.data.stages).some(({ result, isVulnerability }) => isVulnerability && !result)) {
+        // The same session would say the same again: it goes on only when the operator says so.
+        page.end("It stopped here.");
+        offerMore(page);
       } else go(key, { restarted: true });
     } catch (error) {
       // One that cannot be read does not hide the others.
