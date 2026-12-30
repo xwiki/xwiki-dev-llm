@@ -102,6 +102,9 @@ export async function readEntry(id, { runner = run, topic = readTopic, issue = t
   return { id, kind: "issue", url: issueUrl(key), ...found };
 }
 
+/** The name of the operator on GitHub. */
+export const readAccount = async (runner = run) => (await gh(["user"], {}, runner)).login;
+
 const KINDS = { "pull request": "pr", topic: "topic", issue: "issue" };
 /** The entry as a step of what waits for the operator, where `what` says what there is to do. */
 export const stepOf = ({ id, kind, url }, what) => ({ id, kind: KINDS[kind], url, what, notes: [],
@@ -114,7 +117,7 @@ export const stepOf = ({ id, kind, url }, what) => ({ id, kind: KINDS[kind], url
 export async function nameEntry(id, sources = {}) {
   const entry = await readEntry(id, sources);
   const { kind, title, author, private: known } = entry;
-  const theirs = kind === "pull request" && author !== (await gh(["user"], {}, sources.runner ?? run)).login;
+  const theirs = kind === "pull request" && author !== await readAccount(sources.runner);
   return { title, ...known && { private: true }, theirs, steps: [stepOf(entry, "you started on it")] };
 }
 
@@ -124,7 +127,7 @@ const refused = (error) => Object.assign(error, { refused: error.refused ?? /\(H
 
 /**
  * Posts, under the name of the operator, a review of the pull request `entry`: the texts with a `path` on their lines,
- * and the others above them. It decides nothing: only a person approves. Resolves to its address.
+ * and the others above them. It decides nothing: see approvePull(). Resolves to its address.
  */
 export async function postReview(entry, texts, runner = run) {
   const { repository, number } = partsOf(entry.id);
@@ -140,6 +143,14 @@ export async function postReview(entry, texts, runner = run) {
     ? await post(`issues/${number}/comments`, { body: signed(general) })
     : await post(`pulls/${number}/reviews`, { commit_id: entry.head, event: "COMMENT",
       body: signed(general), comments });
+  return url;
+}
+
+/** Approves the pull request `entry` as it is at its last commit, for the operator who decided it. */
+export async function approvePull({ id, head }, runner = run) {
+  const { repository, number } = partsOf(id);
+  const { html_url: url } = await gh([`repos/${repository}/pulls/${number}/reviews`, "--method", "POST", "--input",
+    "-"], { input: JSON.stringify({ commit_id: head, event: "APPROVE" }) }, runner);
   return url;
 }
 

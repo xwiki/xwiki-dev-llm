@@ -59,7 +59,7 @@ const SPECS = { "spec-start": "start", "spec-answer": "answer", "spec-again": "a
   "spec-post": "post", "spec-wait": "wait" };
 /** And of the work with Claude on what waits for them. */
 const WORKS = { "work-say": "say", "work-again": "again", "work-post": "post", "work-send": "send",
-  "work-end": "end" };
+  "work-approve": "approve", "work-end": "end" };
 const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 /** The browser says it more often than that. */

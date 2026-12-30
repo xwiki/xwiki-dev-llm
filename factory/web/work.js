@@ -8,12 +8,15 @@ import { redraw } from "./redraw.js";
 const SECRET = /-ghsa-/;
 
 const FINISH = "Finish its code";
+const CAN_MERGE = "Is it good to be merged?";
 /** What one click asks, as `[name, words]`, for what waits: its kinds, and whether it is the work of someone else. */
 export function startsOf({ steps, theirs }) {
   const [pull, topic, issue] = ["pr", "topic", "issue"].map((one) =>
     steps.some(({ kind, added }) => kind === one && !added));
   return [
     pull && theirs && ["Review it", "Review this pull request, and write the comments to post."],
+    pull && theirs && [CAN_MERGE, "Is this pull request good to be merged? Start with yes or no. If it is no, or only "
+      + "once something is done, say what. Leave out what was settled here already."],
     (topic || (pull && !theirs)) && ["Draft my answers", "Draft my answers to what waits for one."],
     pull && !steps.some(({ id }) => SECRET.test(id)) && [FINISH,
       "Do what is left to do in the code of this pull request, and draft the answers to its reviewers."],
@@ -49,7 +52,7 @@ function placeOf({ on, to, path, line }) {
  * factory fix an issue, `render(markdown)` the nodes of a text, and `diff(file)` those of a patch.
  */
 export function drawWork(root, data, { el, render, ask, begin, diff }) {
-  const { id, entry, work, thinking, doing, problem } = data;
+  const { id, entry, work, approve, thinking, doing, problem } = data;
   // Drawn again while Claude works: what the operator opened, chose or wrote stays.
   const nodes = (selector) => [...root.querySelectorAll(selector)];
   const written = new Map(nodes("textarea").map((node) => [node.id, node.value]));
@@ -161,6 +164,17 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
   // An issue that has a pull request is fixed there.
   const keys = shown.steps.some(({ kind }) => kind === "pr") ? []
     : shown.steps.filter(({ kind }) => kind === "issue").map((step) => step.id.split(":")[1]);
+  const pullName = approve?.on.split("/")[1];
+  /** What the operator did with the pull request, whatever Claude's answer still says. */
+  const did = work && [work.code?.sent && ["The change is sent", work.code.sent],
+    approve?.url && [`You approved ${pullName}`, approve.url]].filter(Boolean)
+    .map(([label, url]) => el("p", ["✓ ", out(label, url)], "status"));
+  const canApprove = approve && !approve.url;
+  /** Approves the pull request of someone else: the `main` thing to do once nothing is left to send. */
+  const approval = () => canApprove && button(`Approve ${pullName}`, () => ask("work-approve", { id }), left === 0);
+  const aboutApproval = () => canApprove && el("p", "Approving says on GitHub, under your name, that you accept "
+    + "the pull request. It does not merge it, and is refused when someone pushed commits that Claude "
+      + "did not read.", "why");
   const [wordsLabel, words] = area("work-words", rounds.length === 0 ? "Or say what you want"
     : "Or say anything else: a question, a correction, an answer to write, a change of the code");
   // It stays until the factory has it.
@@ -199,15 +213,19 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     }
     // Doing the change oneself is always a way, even after a review.
     const finish = !work.code && startsOf(shown).find(([name]) => name === FINISH);
-    const asks = [...answered.next.map((text) => [text, text]), ...finish ? [finish] : []];
+    const canMerge = canApprove && startsOf({ ...shown, theirs: true }).find(([name]) => name === CAN_MERGE);
+    const asks = [canMerge, ...answered.next.map((text) => [text, text]), finish].filter(Boolean);
     const next = asks.length > 0 && row(...asks.map(([name, wanted]) => button(name, () => say(wanted))));
-    const toRead = left > 0 && row(button(left === 1 ? "Read what goes out" : `Read the ${left} that go out`,
-      () => show("out"), true));
+    const isSending = work.code && !work.code.sent;
+    const toRead = left > 0 && button(left > 1 ? `Read the ${left} that go out`
+      : isSending ? "Read the change to send" : "Read the text to post", () => show("out"), true);
+    const acts = (toRead || canApprove) && row(toRead, approval());
     return { ...step,
       ...left > 0 ? { state: "done", says: "Claude answered" } : { state: "waiting", says: "Read the answer" },
-      top: [el("h2", "What Claude answered")],
+      // Above the answer, which can be long and was written before.
+      top: [el("h2", "What Claude answered"), ...did, acts, aboutApproval()],
       parts: [{ name: "The answer", content: [el("p", rounds.at(-1).said, "mine"),
-        el("div", render(answered.reply), "said"), toRead, next && el("h3", "What next?"), next, ...speak,
+        el("div", render(answered.reply), "said"), next && el("h3", "What next?"), next, ...speak,
         toIssues && row(toIssues, el("small", "Claude asks you what is still open, then writes the issues. This "
           + "conversation goes with it, and nothing is created before you say so."))] }, before, about] };
   }
@@ -217,23 +235,27 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     const step = { id: "out", name: "What goes out" };
     const was = posted.length > 0 && { name: `Posted before (${posted.length})`,
       content: [el("ul", posted.map((text) => el("li", [out(placeOf(text), text.posted)])))] };
-    const parts = [answered && work.code && { name: "The change", content: change() },
-      ...answered ? texts() : [], was];
+    const changed = answered && work.code && { name: "The change", content: change() };
+    const isSent = Boolean(work?.code?.sent);
+    // What is left to do comes first.
+    const parts = [!isSent && changed, ...answered ? texts() : [], isSent && changed, was];
     if (left > 0) {
-      const early = work.code && !work.code.sent
+      const early = work.code && !isSent
         && answered.texts.some(({ on, posted: at }) => on === work.code.on && !at);
       return { ...step, state: "waiting", says: `${left} to read`, top: [
         el("h2", left === 1 ? "Read it, then send it" : `Read these ${left}, then send them`),
         early && el("p", "Send the change first: what follows may say that it is there."),
-        row(button("Ask Claude for something else", () => show("discussion")))], parts };
+        row(button("Ask Claude for something else", () => show("discussion")), approval()), aboutApproval()], parts };
     }
     if (!parts.some(Boolean)) {
       return { ...step, state: "todo", says: "Nothing yet", top: [el("h2", "Nothing goes out yet"),
-        el("p", "What Claude writes for others comes here. You read it and change it before you send it.")] };
+        el("p", "What Claude writes for others comes here. You read it and change it before you send it."),
+        approve?.url && did.at(-1), canApprove && row(approval()), aboutApproval()] };
     }
     const isYours = answered?.texts.some(({ security, posted: at }) => security && !at);
     return { ...step, state: "done", says: isYours ? "For you alone" : "Sent",
-      top: [el("h2", isYours ? "The factory does not send all of it" : "What went out")], parts };
+      top: [el("h2", isYours ? "The factory does not send all of it" : "What went out"),
+        approve?.url && did.at(-1), canApprove && row(approval()), aboutApproval()], parts };
   }
 
   const at = `${id} ${rounds.length} ${Boolean(answered)}`;
@@ -258,9 +280,9 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
       chose[at] = { step: name, open };
     } });
     if (tabs) tabs.show(open[name]);
-    const main = el("main", [name === current && alert, ...top, secret && el("p", "This is private: Claude works "
-      + "without the web, and its texts can only be posted on what is private. Your Claude account must have training "
-      + "turned off.", "why"), ...tabs ? tabs.nodes : []].filter(Boolean));
+    const main = el("main", [name === current && alert, ...top.filter(Boolean), secret && el("p",
+      "This is private: Claude works without the web, and its texts can only be posted on what is private. Your Claude "
+        + "account must have training turned off.", "why"), ...tabs ? tabs.nodes : []].filter(Boolean));
     main.hidden = name !== current;
     return main;
   });
