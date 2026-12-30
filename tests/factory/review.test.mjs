@@ -196,6 +196,25 @@ test("a test that only gets more statements is told from one whose older checks 
     "        assertThrows(A.class, () ->"]) {
     assert.equal(await inJava("        a = b();", line), false, line);
   }
+  // Older checks that no longer run, or that are now expected to fail.
+  const around = (older, first, last, open, close) => under(under(older, first, open), last, close);
+  const aroundJava = (open, close) => adds("a/src/test/java/ATest.java", java,
+    around(java, "        a = b();", "            a);", open, close));
+  for (const [open, close] of [["        /**", "         */"], ["        {", "        }"],
+    ["        assertThrows(AssertionError.class, () -> {", "        });"],
+    ["        Runnable unused = () -> {", "        };"], ["        }", "        void unused() {"]]) {
+    assert.equal(await aroundJava(open, close), false, open);
+  }
+  const helper = ["", "    private int c(int d)", "    {", "        if (d > 1) {", "            return 1;", "        }",
+    "        return d;", "    }"];
+  assert.equal(await inJava("    }", ...helper), true);
+  assert.equal(await inJava("        a = b();", "        if (d) {", "            return;", "        }"), false);
+  assert.equal(await inJava("        a = b();", "        d(() -> {", "            return 1;", "        });"), true);
+  const comment = ["class ATest", "{", "    /* Off:", "    b();", "     */", "    int a;", "}"];
+  assert.equal(await adds("a/src/test/java/ATest.java", comment, comment.toSpliced(4, 1)), false);
+  // A method of a page object that does more changes every test that calls it.
+  assert.equal(await adds("a-test/a-test-pageobjects/src/main/java/APage.java", java,
+    under(java, "        a = b();", "        c();")), false);
   const moved = java.with(7, "        a = c();");
   assert.equal(await adds("a/src/test/java/ATest.java", java, moved), false);
   assert.equal(await adds("a/src/test/java/ATest.java", java, java.with(8, "        // Because.")), true);
@@ -212,6 +231,11 @@ test("a test that only gets more statements is told from one whose older checks 
   assert.equal(await inScript("    x;", "    y;"), false);
   assert.equal(await inScript('} from "a";', "beforeEach(() => a());"), false);
   assert.equal(await inScript('} from "a";', 'vi.mock("a");'), false);
+  for (const [open, close] of [["  function unused() {", "  }"], ["  expect(() => {", "  }).toThrow();"]]) {
+    assert.equal(await adds("a/src/one.test.ts", script, around(script, "  `);", "  });", open, close)), false, open);
+  }
+  for (const line of ["  return a;", "  return;"]) assert.equal(await inScript("  `);", line), false, line);
+  assert.equal(await inScript('} from "a";', "", "function c(d) {", "  return a(d);", "}"), true);
   // Only code: one more line of what a page or a file holds can be what is expected.
   assert.equal(await adds("a/src/test/resources/a.test", ["a"], ["a", "b;"]), false);
 });

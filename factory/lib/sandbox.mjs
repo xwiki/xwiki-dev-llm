@@ -167,11 +167,38 @@ const FOR_THE_FILE = new RegExp([/\b(?:describe|it|test)\.(?:\w+\.)*only\b/, /\b
   .map(({ source }) => source).join("|"));
 
 const COMMENT = /^\s*(\/\/|\/\*\*|\*)/;
-/** What can keep an older check from running, or from failing the test, when it is added above or around it. */
-const CAN_SKIP = /\b(?:return|break|continue)\s*;|\b(?:if|while|for)\s*\(|\b(?:try|else)\b|\/\*(?!\*)|\bthrow\b/;
+/** What can keep the older checks under it from running, or from failing the test. */
+const CAN_SKIP = /\b(?:return|break|continue|throw|if|while|for|try|else|switch)\b/;
 /** What ends a statement, or opens a block of code. An object that opens does not count: a line in it is a value. */
 const STATEMENT_ENDS = /[;}]$|^\s*\{$|(?:\)|=>|->|\bfunction)\s*\{$/;
+/** Opens a function, or a method of a Java class. */
+const OPENS_FUNCTION = /(?:=>|->)\s*\{$|\bfunction\b.*\{$|^ {4}\{$/;
+const ONLY_CLOSES = /^[\s)\]}]+[;,]?$/;
 const AROUND_TESTS = /\b(?:before|after)(?:Each|All)\(/;
+const TEXTS = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`/g;
+const count = (line, pattern) => (line.match(pattern) ?? []).length;
+
+/**
+ * Whether the lines `run`, added together between the older lines `before` and `next`, are whole statements that hold
+ * nothing of the older code: what they open, they close.
+ */
+function addsStatements(run, before, next) {
+  if (!STATEMENT_ENDS.test(before ?? ";") || (next && !STATEMENT_ENDS.test(run.at(-1)))) return false;
+  const opened = [];
+  let closesOlder = 0;
+  for (const line of run) {
+    if (FOR_THE_CLASS.test(`+${line}`) || FOR_THE_FILE.test(line) || AROUND_TESTS.test(line)) return false;
+    const code = line.replace(TEXTS, "");
+    if (/\/\*/.test(code) || (CAN_SKIP.test(code) && !opened.includes(true))) return false;
+    for (const [sign] of code.matchAll(/[(){}[\]]/g)) {
+      if ("({[".includes(sign)) opened.push(sign === "{" && OPENS_FUNCTION.test(code));
+      else if (opened.length > 0) opened.pop();
+      else closesOlder += 1;
+    }
+  }
+  // git can show a new test as the end of the older one, then the new one without its end.
+  return opened.length === closesOlder && (closesOlder === 0 || ONLY_CLOSES.test(next ?? ""));
+}
 
 /**
  * Whether a diff with the whole file only adds statements, also in older tests: each older line of code is there and
@@ -181,25 +208,34 @@ const AROUND_TESTS = /\b(?:before|after)(?:Each|All)\(/;
 function onlyAddsStatements(lines) {
   const codeOf = (line) => line.slice(1).trimEnd();
   const isCode = (line) => codeOf(line) !== "" && !COMMENT.test(codeOf(line));
-  if (lines.some((line) => line.startsWith("-") && isCode(line) && !/^-import .*;$/.test(line))) return false;
-  const now = lines.filter((line) => /^[ +]/.test(line) && isCode(line));
+  if (lines.some((line) => line.startsWith("-")
+    && (/\/\*|\*\//.test(line) || (isCode(line) && !/^-import .*;$/.test(line))))) return false;
+  let before;
+  let run = [];
+  // A comment that is added holds nothing of the older code either.
+  let comments = 0;
   let inText = false;
   let inImport = false;
-  for (const [i, line] of now.entries()) {
+  const endsWell = (next) => comments === 0 && (run.length === 0 || addsStatements(run, before, next));
+  for (const line of lines.filter((one) => /^[ +]/.test(one))) {
     const code = codeOf(line);
     const isNew = line.startsWith("+");
+    if (isNew) comments += count(code, /\/\*/g) - count(code, /\*\//g);
+    else if (comments !== 0) return false;
+    if (!isCode(line)) continue;
     if (/^import\b/.test(code)) inImport = true;
     if (isNew && !inImport) {
-      if (inText || FOR_THE_CLASS.test(line) || FOR_THE_FILE.test(code) || AROUND_TESTS.test(code)
-        || CAN_SKIP.test(code)) return false;
-      const starts = now[i - 1]?.startsWith(" ") && !STATEMENT_ENDS.test(codeOf(now[i - 1]));
-      const ends = now[i + 1]?.startsWith(" ") && !STATEMENT_ENDS.test(code);
-      if (starts || ends) return false;
+      if (inText) return false;
+      run.push(code);
+    } else if (!isNew) {
+      if (!endsWell(code)) return false;
+      run = [];
+      before = inImport && !code.endsWith(";") ? undefined : code;
     }
     if (inImport && code.endsWith(";")) inImport = false;
-    if ((code.match(/`|"""/g) ?? []).length % 2 > 0) inText = !inText;
+    if (count(code, /`|"""/g) % 2 > 0) inText = !inText;
   }
-  return true;
+  return endsWell();
 }
 
 /** The start of a function that the tests of a file share. */
@@ -249,7 +285,8 @@ function onlyAddsScriptTests(lines) {
  * Refuses a patch that adds, changes or removes a symbolic link or a submodule. A link can point at any file of this
  * machine, and whatever later reads the checkout here would follow it.
  * `grows` tells that a Java test class, a page object or a file of JavaScript tests only got more methods or tests: no
- * older one changed. `adds` tells that it got more statements, in older ones too, and that every older check is there.
+ * older one changed. `adds` tells that a file of tests got more statements, in older ones too, and
+ * that every older check is there and runs.
  */
 export async function readChanges(checkout, base, patch, runner = run) {
   if (patch.length === 0) return [];
@@ -276,7 +313,7 @@ export async function readChanges(checkout, base, patch, runner = run) {
       const whole = await git(checkout, ["diff-index", "--cached", "--no-renames", "--patch", "--unified=1000000",
         "--no-ext-diff", "--no-textconv", "--no-color", base, "--", `:(top,literal)${path}`], { env }, runner);
       const lines = whole.toString().split(/^@@ .*\n/m).slice(1).join("").split("\n");
-      return { ...grows(lines) && { grows: true }, ...onlyAddsStatements(lines) && { adds: true } };
+      return { ...grows(lines) && { grows: true }, ...isTest(path) && onlyAddsStatements(lines) && { adds: true } };
     };
     const more = await Promise.all(files.map(added));
     return files.map(({ modes, id, status, path }, i) => {
