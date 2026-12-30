@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { openPages } from "../../factory/lib/page.mjs";
 import {
-  agreedBefore, answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, problemWithSpec, readSpecs,
-  specFile, thinkSpec,
+  agreedBefore, answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, pastSpecs, problemWithSpec,
+  readSpecs, reopenSpec, specFile, thinkSpec,
 } from "../../factory/lib/spec.mjs";
 import { chosen } from "../../factory/web/spec.js";
 
@@ -231,6 +231,7 @@ test("the issue that a spec created keeps what was agreed, once the spec is clos
   const [key] = await createFromSpec(root, { started, issues: [{ number: 1 }] }, outside);
   assert.equal(await isFinished(root, started), true);
   await closeSpec(root, { started });
+  assert.deepEqual((await pastSpecs(root)).map(({ done, created }) => [done, created]), [[true, [key]]]);
   const { idea, decided, answers } = await agreedBefore(root, key);
   const kept = JSON.parse(readFileSync(join(root, "specs", started.replace(/[:.]/g, "-"), "spec.json"), "utf8"));
   assert.equal(idea, kept.idea);
@@ -309,9 +310,14 @@ test("only the files of a spec are given to the browser, and a closed one is no 
   await answerSpec(root, { started, note: "Go" });
   await think();
   assert.equal((await specFile(root, { of: started })).content.toString(), "# The digest");
-  await closeSpec(root, { started });
+  await closeSpec(root, { started, reason: "Nobody\nneeds it" }, () => Date.parse("2026-12-30T10:00:00Z"));
   assert.deepEqual(await readSpecs(root), []);
+  const [past] = await pastSpecs(root);
+  assert.deepEqual([past.started, past.reason, past.at, past.created, past.done],
+    [started, "Nobody needs it", "2026-12-30T10:00:00.000Z", [], false]);
   assert.match(readFileSync(join(root, "specs", "2026-12-27T10-00-00-000Z", "spec.json"), "utf8"), /digest/);
+  await reopenSpec(root, { started });
+  assert.deepEqual([await pastSpecs(root), (await readSpecs(root)).map(({ reason }) => reason)], [[], [undefined]]);
 });
 
 test("the page starts a spec, shows its questions with their files, and sends the answers", async () => {

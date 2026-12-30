@@ -336,16 +336,34 @@ export const createFromSpec = (root, { started: at, issues }, outside) => withSp
   return keys;
 });
 
+const allExist = ({ rounds }) => {
+  const { issues = [] } = rounds.at(-1)?.answer ?? {};
+  return issues.length > 0 && issues.every(({ key }) => key);
+};
 /** Whether nothing is left to do with a spec: every issue exists, and there is no missing link to tell of. */
 export const isFinished = async (root, at) => {
-  const { rounds, unlinked = [] } = await readSpec(root, at);
-  return unlinked.length === 0 && rounds.at(-1).answer.issues.every(({ key }) => key);
+  const spec = await readSpec(root, at);
+  return (spec.unlinked ?? []).length === 0 && allExist(spec);
 };
 
-/** Takes a spec off the page. Its folder stays. */
-export const closeSpec = (root, { started: at }) => withSpec(root, at, (spec) => {
-  spec.closed = true;
+/** Takes a spec off the board, with what the operator says of why, if anything. */
+export const closeSpec = (root, { started: at, reason }, now = Date.now) => withSpec(root, at, (spec) => {
+  Object.assign(spec, { closed: true, closedAt: new Date(now()).toISOString(), reason: oneLine(reason ?? "", 300) });
 });
+
+/** Puts a spec back on the board, as it was. */
+export const reopenSpec = (root, { started: at }) => withSpec(root, at, (spec) => {
+  for (const name of ["closed", "closedAt", "reason"]) delete spec[name];
+});
+
+/** The specs that are off the board, the last one first, with what came of them: those `done` became issues. */
+export const pastSpecs = async (root) => (await everySpec(root)).filter(({ closed }) => closed)
+  .map(({ started: at, idea, rounds, reason, created, costUsd, closedAt }) => ({ started: at, reason, costUsd,
+    done: allExist({ rounds }),
+    title: rounds.at(-1)?.answer.title || oneLine(idea, 80), created: created.map(({ key }) => key),
+    // An older version did not say when.
+    at: closedAt ?? at }))
+  .sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
 
 /** What the browser gets for the file `name` of the round `at` of a spec, or for its text without a round. */
 export async function specFile(root, { of, at, name }) {

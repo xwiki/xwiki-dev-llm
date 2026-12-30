@@ -230,6 +230,24 @@ function drawTable(root, issues, { filter, search }, el) {
     el("tbody", kept.map(row))])], "picture"));
 }
 
+/** Draws the `ideas` that are off the board: `back(started)` puts one that is not `done` on it again. */
+export function drawIdeas(root, ideas, { el, back }) {
+  const line = ({ started, title, reason, created, costUsd, at, done }) => {
+    const again = el("button", "Put it back on the board");
+    again.type = "button";
+    again.addEventListener("click", () => {
+      again.disabled = true;
+      return back(started);
+    });
+    const made = created.flatMap((key, i) => [i === 0 ? " It became " : ", ", toIssue(el("a"), key)]);
+    return el("li", [el("p", [el("b", title), reason && `: ${reason.replace(/\.$/, "")}`, ".", ...made,
+      made.length > 0 && "."].filter(Boolean)),
+    el("small", `${new Date(at).toLocaleDateString()}, ${dollars(costUsd)}`), !done && again].filter(Boolean));
+  };
+  root.replaceChildren(...ideas.length === 0 ? [] : [el("h2", `Ideas off the board (${ideas.length})`),
+    el("ul", ideas.map(line))]);
+}
+
 /** Draws the page of the past issues, in `totals` and `table`, by what `filter` and `search` hold. */
 export function drawPast({ totals, table, filter, search }, data, el) {
   drawTotals(totals, data.totals, el);

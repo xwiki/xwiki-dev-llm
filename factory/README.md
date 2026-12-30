@@ -228,6 +228,8 @@ The step **Forum** is there when you want the agreement of the others first. Cla
 
 **Turn it into issues**, on the page of a forum topic that you work on, starts the same way from what was agreed there and from what you and Claude said of it. The card of the topic becomes that of the idea.
 
+An idea that you give up leaves the board with *Take it off the board*, where you can say why. *Past issues* keeps it, with your reason, and can put it back. It also lists the ideas that are finished, with the issues that they became.
+
 It is the way of working of the `grilling`, `wayfinder` and `to-tickets` skills, without having to install them. An issue whose text may tell of a vulnerability is only shown to you. `spec` in `config.json` holds the model and the limits of each round, and the files are in `specs/`, beside the runs.
 
 ## Look for problems
