@@ -2,30 +2,13 @@
 
 A command-line tool that takes an XWiki extension's JIRA issue to a reviewed pull request, with a human deciding at fixed points.
 
-> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken two issues to a merged pull request so far, both in extensions. It takes the issues of any repository of `xwiki` or `xwiki-contrib` whose issues are in JIRA or on op.xwiki.org. It has run only on a Mac with Apple silicon. It also has the tools and the images for an Intel or AMD processor, which nobody has tried yet: `node factory/factory.mjs template`, then `check`, are the first things to run there. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
+> **Experimental, and a work in progress.** Commands, configuration and saved runs can change at any time. It has taken a few issues to a merged pull request so far, in XWiki Platform and in extensions. It takes the issues of any repository of `xwiki` or `xwiki-contrib` whose issues are in JIRA or on op.xwiki.org. It has run only on a Mac with Apple silicon. It also has the tools and the images for an Intel or AMD processor, which nobody has tried yet: `node factory/factory.mjs template`, then `check`, are the first things to run there. It works under your name and spends your Claude credits, up to $25 a run by default. It is not shipped with the plugin.
 
-## A day with it
+**New to it? Start with the [guide](GUIDE.md)**: what you need, the setup, your first issue and a day with it. This page is the reference.
 
-1. **Once:** `node factory/factory.mjs setup` says what is missing on your machine, step by step.
-2. **In the evening:** run `node factory/factory.mjs`. On the board that opens, open *Start something new*, say how many bugs you want fixed and of which projects, and click *Fix them*. Or type the keys of the issues you want. Leave your computer on.
-3. **In the morning:** the cards that wait for you are orange, and the board names the quickest. Open that one. The page answers, in this order: what users get, with pictures, what to know before you merge, what nobody checked, what proves it (green is all right, orange is for you to decide), what happens if it turns out wrong, and the code.
-4. **Not sure?** *Try it yourself* opens XWiki without the fix and with it. Ask any question with *Discuss*: the session that wrote the fix answers, and what it proposes becomes the main button.
-5. **Decide:** *Merge it once its checks pass* does all the rest: the pull request, the merge, the issue in JIRA. *Send back* has it corrected with your comments. *Ask someone to review it too* waits for the approval of a person that you choose before that merge. The page then leads to the next fix.
-6. **Something else is wrong there?** *Have Claude prepare the issues* writes them. You read and create them, then *Have the factory fix it*, beside each one, starts on it.
-
-A usual fix takes less than five minutes of your time. A bigger one, or a new feature, asks for you earlier, on its plan. [One decision for a usual fix](#one-decision-for-a-usual-fix) says which is which.
+## What it does by itself
 
 **Nothing is published without your click**, with three exceptions: an issue it works on is assigned to you in JIRA when nobody has it; once your pull request is open, it [answers easy comments by itself](#after-publishing); and once it is merged, a [backport that you already agreed to in it](#after-the-merge) goes out. The factory merges only a fix that you told it to merge. It works in this order: Triage reads the issue, Reproduce writes a test that fails because of the bug, Fix corrects it, Verify builds and tests it, other sessions review it and try it in a running XWiki, and Publish sends it. Respond then watches the pull request, and once it is merged the factory follows CI on each branch that has the fix.
-
-## Set up your machine
-
-```
-node factory/factory.mjs setup
-```
-
-It looks at what the factory needs here, and says how to get what is missing, from the top: Docker Sandboxes, its settings and its closed network, Claude's login for the sandboxes, `gh`, Docker and the template. **It changes nothing itself**, as those settings also apply to the other sandboxes of your machine. Run it again after each step.
-
-You need a Docker account, even though everything runs on your machine, and about 20 GB of disk. A stage that builds or tests also waits until 15 GB are free, so that it does not fill your disk. Refuse to import secrets when `sbx` offers it. Then check once that a sandbox is really closed: see [Check the isolation](#check-the-isolation).
 
 ## Run an issue
 
@@ -88,7 +71,7 @@ Your time is what limits how many issues get fixed, so a usual fix asks for it o
 
 **What asks for your full review can follow your results.** *Past issues* counts, for three of these reasons, the merged fixes that you reviewed because of it, and which of them you had changed or went wrong after the merge: a fix of up to twice `codeLines`, an older test that changes and keeps all its checks, and something that changes and that nobody asked for. Once ten in a row changed nothing, *Stop asking for it* makes such a fix a usual one. The factory never decides that by itself, and asks again after the first fix that shows it was needed. The other reasons always ask, as they say that something is wrong, was not checked or makes a check weaker.
 
-The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) wants a human to review and merge what an automated agent proposes. This button is your decision to merge one commit that you have reviewed, carried out later under your account, so read what the page shows before you click. The policy does not say whether such a delayed merge is enough: if you doubt it, use *Open the pull request, and leave the merge to me*.
+The project's [AI Policy](https://dev.xwiki.org/xwiki/bin/view/Community/AIPolicy) wants a human to review and merge what an automated agent proposes. This button is your decision to merge one commit that you have reviewed, carried out later under your account, so read what the page shows before you click. The policy does not say whether such a delayed merge is enough: if you doubt it, use *Leave the merge to me*.
 
 The page and the board also count your time and your answers on each issue. The time is what you spend on a page that asks you something, and in the diff viewer, but not on GitHub or in your editor. It shows whether the factory really saves you work.
 
