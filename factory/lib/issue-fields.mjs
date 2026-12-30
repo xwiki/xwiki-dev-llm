@@ -205,6 +205,19 @@ export async function createIssue(project, { type, title, description, affects, 
   return (await response.json()).key;
 }
 
+/** Puts the address of the security advisory of an issue on it, as the owner of `token`, unless it is there. */
+export async function linkAdvisory(key, url, { token = process.env.JIRA_API_TOKEN, request = fetch } = {}) {
+  const call = async (method, body) => {
+    const response = await request(`${JIRA}/rest/api/2/issue/${key}/remotelink`, { method, body: JSON.stringify(body),
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) throw new Error(`JIRA answered ${response.status}. ${oneLine(await response.text())}`.trim());
+    return response.json();
+  };
+  if ((await call("GET")).some(({ object }) => object.url === url)) return;
+  await call("POST", { object: { url, title: "Security Advisory" } });
+}
+
 /** Attaches the PNG picture `content` to an issue, as the owner of `token`. */
 export async function attachToIssue(key, name, content,
   { token = process.env.JIRA_API_TOKEN, request = fetch } = {}) {

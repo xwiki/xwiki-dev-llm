@@ -21,11 +21,13 @@ let root;
 let pages;
 let streams;
 let sessions;
+let noSecurity;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "factory-board-"));
   streams = [];
   sessions = [];
+  noSecurity = undefined;
   pages = undefined;
 });
 afterEach(async () => {
@@ -54,7 +56,7 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
       ...remarks && { remarks: { everyMinutes: 60, days: 120 } },
       ...limits, run: { budgetUsd }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 },
         discuss: { model: "m", budgetUsd: 1, minutes: 1 } } }),
-    isConfidential: async () => false, securityPlugin: async () => "/plugin",
+    isConfidential: async () => false, whyNoSecurity: async () => noSecurity,
     findRepository: async (key) => {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
       return "x/application-blog";
@@ -314,6 +316,18 @@ test("a vulnerability goes on privately once the operator says so, and its card 
   await board("BLOG-1 running");
   assert.equal(saved("BLOG-1").secret.restricted, false);
   assert.deepEqual(await titles(), ["🔒 Private work"]);
+});
+
+test("who may not work on a vulnerability is told, and has the other ways out", async () => {
+  const fix = { attempts: 5, stopped: "A guest can read it", isVulnerability: true };
+  keep("BLOG-1", { title: "A bug", stages: { triage: TRIAGED, fix }, outcome: { state: "accepted" } });
+  noSecurity = "Only a committer can.";
+  await open();
+  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "p" });
+  const { offer: left } = await first("state", (state) => state.offer && state.offer.id !== offer.id, "BLOG-1");
+  assert.match(JSON.stringify(left), /Only a committer can\. So it cannot go on privately/);
+  assert.equal(saved("BLOG-1").secret, undefined);
 });
 
 test("a refused issue can be started again", async () => {

@@ -16,8 +16,9 @@ export const mayBeSecurity = ({ secret, openly }) => Boolean(secret || openly);
 export const titleOf = (data) => isSecret(data) ? "🔒 Private work" : data.title;
 
 /** Why the run cannot go on privately; undefined when it can. */
-export function notPrivately({ taken, small, publish }) {
+export function notPrivately({ taken, small, publish, noSecurity }) {
   if (publish?.url || taken) return "Its pull request is public already.";
+  if (noSecurity) return noSecurity;
   return small ? "It has no issue to make confidential." : undefined;
 }
 
@@ -36,15 +37,28 @@ export const PREPARE_SECRET_ISSUE = "Prepare in `issues` the confidential issue 
   + "CVSS vector and score, as the knowledge base and the skills of the `xwiki-security` plugin say. Say in your reply "
   + "what was seen in a running XWiki, and what was only read in the code.";
 
+/** Whether `target`, a repository or its address, is the temporary private fork of a security advisory. */
+export const isPrivateFork = (target) => /-ghsa(-[a-z\d]{4}){3}(\.git)?$/.test(target ?? "");
+
+/** The key of the confidential issue of the vulnerability; undefined when there is none. */
+export const secretKey = ({ key, secret, talk }) => secret?.restricted ? key : talk?.created?.[0]?.key;
+
 const refused = (what) => async () => {
   throw new Error(`This run is private: ${what}`);
 };
 
 /** The same `outside`, which lets nothing out of the run on a vulnerability. */
-export function asSecret({ key: own, secret }, outside) {
+export function asSecret(data, outside) {
+  const { key: own, secret } = data;
   const inSecret = (key) => key === own && Boolean(secret?.restricted);
   const nothing = refused("the factory publishes nothing.");
   return { ...outside, ...Object.fromEntries(PUBLISHES.map((name) => [name, nothing])),
+    // What goes to the private fork of an advisory stays private: each says all of where it goes.
+    sendPullRequest: async (what = {}) => isPrivateFork(what.repository) && isPrivateFork(what.remote)
+      ? outside.sendPullRequest(what) : nothing(),
+    pushCommit: async (what = {}) => isPrivateFork(what.remote) ? outside.pushCommit(what) : nothing(),
+    linkAdvisory: async (key, url) => key === secretKey(data) ? outside.linkAdvisory(key, url)
+      : refused(`${key} is public, and nothing is written there.`)(),
     /** No site can be opened to its sessions. */
     isPrivate: true,
     prepare: (name, options) => outside.prepare(name, { ...options, web: false, security: options.plugin !== false }),

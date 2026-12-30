@@ -143,16 +143,16 @@ export async function checkBase({ checkout, commit }, runner = run) {
  * request's `url`, with the `problem` when some of them could not be uploaded, and why it is `unassigned` if so.
  */
 export async function sendPullRequest({ checkout, repository, commit, branch, base, title, bodyFile, earlier = [],
-  pictures = [] },
+  pictures = [], remote = "origin" },
   runner = run) {
-  const remote = (await git(checkout, ["ls-remote", "origin", `refs/heads/${branch}`], {}, runner)).toString();
-  const there = remote.split(/\s/)[0];
+  const heads = (await git(checkout, ["ls-remote", remote, `refs/heads/${branch}`], {}, runner)).toString();
+  const there = heads.split(/\s/)[0];
   if (there && there !== commit && !earlier.includes(there)) {
     throw new Error(`The branch ${branch} already exists in ${repository}: delete it if it is from an earlier run`);
   }
   if (there !== commit) {
     // The lease refuses the push if someone created or changed the branch meanwhile.
-    await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${there}`, "origin",
+    await git(checkout, ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${there}`, remote,
       `${commit}:refs/heads/${branch}`], { timeout: 300_000 }, runner);
   }
   const gh = async (...args) => {
@@ -295,21 +295,14 @@ export async function askPublish({ term, record, repository, agreed = false, ref
     return "later";
   }
   term.step("Publish: sending the commit…");
-  // Kept before it is sent, so that a run stopped in between finds the same commit.
-  if (publish.message !== texts.commit || publish.of !== publish.fix) {
-    if (publish.commit) publish.earlier = [...publish.earlier ?? [], publish.commit];
-    publish.commit = await outside.makeCommit({ checkout, fix, message: texts.commit, parent: previous });
-    publish.message = texts.commit;
-    publish.of = publish.fix;
-    await record.save();
-  }
+  await keepCommit({ record, checkout, fix, message: texts.commit }, outside);
   const { base, problem } = await outside.checkBase({ checkout, commit: publish.commit });
   if (problem && !previous) return "conflict";
   // A pull request that is open gets it all the same, with its replies: the conflict is solved next.
   if (problem) term.say(`\n${problem} The commit goes out, and the factory solves the conflict next.`);
   if (previous) await outside.pushCommit({ checkout, branch: publish.branch ?? key, commit: publish.commit, previous,
     // Those that the pull request never had, as far as the run knows.
-    earlier: (publish.earlier ?? []).filter((one) => !publish.commits.includes(one)) });
+    earlier: notSent(publish) });
   else {
     const { url, problem: failed, unassigned } = await outside.sendPullRequest({
       checkout, repository, commit: publish.commit, branch: key, base, earlier: publish.earlier,
@@ -325,19 +318,38 @@ export async function askPublish({ term, record, repository, agreed = false, ref
       term.say(`\n${publish.notUploaded}`);
     }
   }
-  publish.commits = [...publish.commits ?? [], publish.commit];
-  publish.sent = publish.fix;
-  // A correction that is given up leaves another one in fix.patch.
-  await writeFile(record.path("sent.patch"), await readFile(record.path("fix.patch")));
-  // What follows the merge is about this one, whatever becomes of its corrections.
-  const { fix: { result }, sum, reproduce } = record.data.stages;
-  publish.about = structuredClone({ fix: result, sum, reproduce: reproduce?.result });
+  await keepSent(record);
   // Kept with the address of the pull request: a run stopped here does the rest when it starts again.
   if (isFirst) publish.left = { pictures: [...pictures], link: !previous && !tracker.linksPullRequests };
   await record.save();
   await finishPublishing({ term, record }, outside);
   await sendReplies({ term, record, repository, texts }, outside);
   return "sent";
+}
+
+/** Makes the commit of the fix, kept before it is sent, so that a run stopped in between finds the same one. */
+export async function keepCommit({ record, checkout, fix, message }, outside) {
+  const { publish } = record.data;
+  if (publish.message === message && publish.of === publish.fix) return;
+  if (publish.commit) publish.earlier = [...publish.earlier ?? [], publish.commit];
+  publish.commit = await outside.makeCommit({ checkout, fix, message, parent: publish.commits?.at(-1) });
+  publish.message = message;
+  publish.of = publish.fix;
+  await record.save();
+}
+
+/** The commits that the pull request never had, as far as the run knows. */
+export const notSent = ({ earlier = [], commits }) => earlier.filter((one) => !commits.includes(one));
+
+/** Keeps what the pull request has now. The caller saves the record. */
+export async function keepSent(record) {
+  const { data: { publish, stages: { fix: { result }, sum, reproduce } } } = record;
+  publish.commits = [...publish.commits ?? [], publish.commit];
+  publish.sent = publish.fix;
+  // A correction that is given up leaves another one in fix.patch.
+  await writeFile(record.path("sent.patch"), await readFile(record.path("fix.patch")));
+  // What follows the merge is about this one, whatever becomes of its corrections.
+  publish.about = structuredClone({ fix: result, sum, reproduce: reproduce?.result });
 }
 
 /** Does what is left to do on the issue once the pull request is open. */

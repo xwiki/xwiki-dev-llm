@@ -118,12 +118,16 @@ While Claude works, **Stop here** ends the stage at once: what earlier stages di
 
 **When an issue stopped,** by you or because a stage could not go on, its page says why, and you can ask Claude about it there, or say what to do instead: the stage reads that when you click *Go on*. A stage that finds that its fix is about a vulnerability also stops, as a public pull request would reveal it. You then choose: **Go on privately**, or **Go on in public** when you judge that it is no vulnerability, or that anyone may know of it.
 
+**Only a committer who can read the private repository `xwiki/xwiki-dev-security-llm` can have the factory work on a vulnerability.** The factory asks GitHub each time such a run starts: whether you can push to the repository to fix, and whether you can read that one. Anyone else is told to report it to security@xwiki.org.
+
 **A vulnerability is worked on privately:** a confidential issue whose key you give, which is read with your `JIRA_API_TOKEN`, or a run that you had go on privately. It has the same steps, and always a plan, with these differences:
 
-- Its sessions have no web, and use the skills of the private plugin `xwiki-security`, which must be installed where you start the factory (repository `xwiki/xwiki-dev-security-llm`, for those who can read the confidential issues).
-- Nothing of it goes out: no pull request, comment, forum post nor reviewer, and nothing on its issue when that one is public, but for who has it. When you review the fix, a button has Claude prepare the confidential issue of a vulnerability that has none. You read it, then create it.
+- Its sessions have no web, and use the skills of the private plugin `xwiki-security`, which must be installed where you start the factory.
+- Nothing of it is public: no pull request, comment, forum post nor reviewer, and nothing on its issue when that one is public, but for who has it. When you review the fix, a button has Claude prepare the confidential issue of a vulnerability that has none. You read it, then create it.
 - The board and the past issues only show its key and "Private work", and no lesson is drawn from it.
-- It ends with your review for now: the factory does not send a private fix yet, and tells you where its change is.
+- When you approve the fix, **Send it to a private fork** has Claude write a draft security advisory, and a commit message that does not tell of the vulnerability. You read and edit both. On your click, the factory then creates the advisory on GitHub with its private fork, lets the security team read it, opens the pull request in that fork, and puts the address of the advisory on the confidential issue. An advisory that is already there is used. GitHub needs an administrator of the repository, or a security manager, for that.
+- GitHub runs no check in a private fork: those of the factory, before your review, are the only ones.
+- It ends there for now: you can ask for a correction, which goes to the same pull request, but the merge is yours, by hand, as the security policy of XWiki says.
 
 The **Discussion** tab (**Discuss**) lets you talk about the fix before you decide: ask why it is done that way, or suggest something else. The session that wrote the fix answers, with all it knows, in as many messages as you want. It changes nothing meanwhile. The page lists what you agreed on, and **Apply what we agreed** sends the fix back with that. When Claude recommends a change, you need not answer "yes": the button is then **Do what Claude proposes**, with what you agreed on before.
 
