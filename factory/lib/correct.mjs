@@ -36,7 +36,7 @@ const CLOSED =
 /** The same, in the lines of a file that has much else. */
 const OPENS = new RegExp("\\b(createSandbox|allowAccess|allowAlways|allowedAccess|checkIsolation|hidePullRequest"
   + "|prepare|pullRequestsO[fn])\\b|\\b(web|plugin)\\s*[:=]|\\bhide\\s*[:=,)}]");
-const HAS_SUCH_LINES = /^factory\/lib\/(correct|issue-run|learn|proof|replay|stage)\.mjs$/;
+const HAS_SUCH_LINES = /^factory\/lib\/(correct|issue-run|learn|proof|replay|run\/[\w-]+|stage)\.mjs$/;
 /** The program, whose files can all judge the work of the sessions or act on it, but for those that only show it. */
 const PROGRAM = /^factory\/lib\//;
 const ONLY_SHOWS = /^factory\/lib\/(live|notes|report|screens)\.mjs$/;

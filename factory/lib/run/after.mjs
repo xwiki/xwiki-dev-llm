@@ -1,0 +1,825 @@
+// A run after its merge: the issue in the tracker, the builds of each branch, the backports, and what people say.
+import { readFile, writeFile } from "node:fs/promises";
+import { BUILD_WAIT_MS, closePrompt, describeBranch, expectedTests, lessonsOf, lessonsPage } from "../after-merge.mjs";
+import { READ_REMARKS, keepRemarks, lookForRemarks, releasedIn } from "../afterwards.mjs";
+import { day } from "../ask-reviewer.mjs";
+import { stillMarked } from "../conflict.mjs";
+import { createProposed } from "../discuss.mjs";
+import {
+  FOLLOW_ANSWER, askFollow, followPrompt, headOf, isOpen as isUnderWay, nameOf, problemWithFollow, revertTexts,
+  titleOf,
+} from "../follow-up.mjs";
+import { askAboutChange, isWaiting, lookAtHold, readChange } from "../forum-wait.mjs";
+import { CLOSE_ANSWER, askFields, fieldsToClose, problemWithClosing } from "../issue-fields.mjs";
+import { inBrowser, isLarge, modulesOf, withBrowserTests } from "../modules.mjs";
+import { maySend } from "../one-decision.mjs";
+import { onlyTests } from "../only-tests.mjs";
+import { riskOf } from "../plan.mjs";
+import { closeOthers, editPost } from "../prepared.mjs";
+import { poms, proveNewTests, verifyChange } from "../proof.mjs";
+import { modelName, problemWithTexts } from "../publish.mjs";
+import { jenkinsBuild, numberOf } from "../pull-request.mjs";
+import { overall, silenceable } from "../respond.mjs";
+import { CREATE_ISSUE, askedBefore } from "../review.mjs";
+import { READ_TOOLS, WRITE_TOOLS } from "../session.mjs";
+import { stageSession } from "../stage.mjs";
+import { toldOf } from "../sum.mjs";
+import { oneLine } from "../terminal.mjs";
+import { goOnDoing, toldToDo } from "../told.mjs";
+import { trackerOf } from "../trackers.mjs";
+import { forbidden, problemWithUnnamed, runsByItself, toLookAt, weakened } from "../verify.mjs";
+import { CREDIT } from "../writing.mjs";
+import { QUIET_MS, authorLog, finishStage, inSandbox, isUnsent, waitForTests } from "./common.mjs";
+import { discuss } from "./discuss.mjs";
+
+/** The Close stage: a session that applies the rules of the knowledge base to facts read by a script. */
+async function closing({ term, record, config }, outside) {
+  const { data } = record;
+  const { after } = data;
+  const folder = record.path("checkout");
+  const url = await outside.checkout(data.repository, folder);
+  const others = after.branches.flatMap(({ unreleased }) => unreleased);
+  const { others: types, ...issue } = await outside.readClosing(data.key, others);
+  const me = await outside.trackerUser(data.key);
+  const { change, effect, affects } = toldOf(data);
+  const prompt = await closePrompt({ key: data.key, title: data.title, issue: issue.now, operator: me,
+    project: { versions: issue.versions.slice(-30), released: issue.released.slice(-30), components: issue.components },
+    branches: after.branches.map(({ name, version, unreleased }) => ({ name,
+      pomVersion: version && `${version}-SNAPSHOT`,
+      unreleased: unreleased.map((key) => ({ key, ...types[key] })) })),
+    withoutTheFix: after.without ?? [],
+    pullRequestSaid: await readFile(record.path("pull-request.md"), "utf8").catch(() => undefined),
+    changedFiles: after.files, fix: { change, effect, oldestAffectedRelease: affects }, risk: riskOf(data).what });
+  term.step(`${data.key}  ${oneLine(data.title)}\nClose: preparing the sandbox…`);
+  const name = `factory-${data.key.toLowerCase()}-close`;
+  return inSandbox(name, { record, config, folder, url, small: true }, () => stageSession({
+    term, record, config, id: "close", label: "Close", name, prompt, schema: CLOSE_ANSWER, tools: READ_TOOLS,
+    check: (answer) => {
+      const problem = problemWithClosing(answer, { ...issue, me }, after);
+      return problem && { problem };
+    },
+  }, outside), outside);
+}
+
+/**
+ * Settles the release that the fix goes in on `branch`, from what the Close stage `proposed`: asks when there is a
+ * choice, or when the tracker does not have it. Resolves to its name there, to null when the issue stays open without
+ * it, or to undefined when the operator decides later.
+ */
+async function askVersion({ term, data, branch, proposed }, outside) {
+  const [project] = data.key.split("-");
+  const { name: tracker } = trackerOf(project);
+  const { version, other, why } = proposed;
+  let problem;
+  for (;;) {
+    const issue = await outside.readClosing(data.key);
+    const known = (one) => issue.versions.includes(one);
+    // The operator set it already.
+    const chosen = [version, other].find((one) => one && issue.now.fix.includes(one));
+    if (chosen) return chosen;
+    if (known(version) && !other) return version;
+    term.title(`The next release of ${branch.name}`);
+    term.block(version ? `${version} is proposed. ${why}` : `It could not be found. ${why}`);
+    if (problem) term.block(`It was not created: ${problem}`);
+    problem = undefined;
+    const canCreate = outside.canCorrect(data.key);
+    const offered = [["b", version], ["o", other]].filter(([, one]) => one && (known(one) || canCreate));
+    if (!version || !canCreate) {
+      term.block(`Create the version, then check again: ${trackerOf(project).versions(project)}`);
+    }
+    const answer = await term.ask(`${data.key}: in which version will this fix be released?`, {
+      ...Object.fromEntries(offered.map(([letter, one]) =>
+        [letter, known(one) ? one : `${one}, and create it in ${tracker}`])),
+      x: "another one", a: "check again", n: "go on without it, and leave the issue open", q: "decide later",
+    }, { view: "after", why: "The issue is closed with the version that brings the fix to users. There is a choice, or "
+      + `${tracker} does not have it yet.`,
+    what: { x: "You type its name.", a: `Do this once you changed the versions in ${tracker}.`,
+      n: "You then set the version and close the issue yourself." } });
+    if (answer === "n") return null;
+    if (answer === undefined || answer === "q") return undefined;
+    if (answer === "a") continue;
+    if (answer === "x") {
+      const typed = await term.line(`\nIts name, as it is in ${tracker}: `, { cancel: true });
+      if (typed && known(typed)) return typed;
+      if (typed) problem = `${tracker} has no version ${typed}`;
+      continue;
+    }
+    const picked = answer === "b" ? version : other;
+    if (known(picked)) return picked;
+    try {
+      term.step(`After the merge: creating the version ${picked} in ${tracker}…`);
+      await outside.createVersion(project, picked);
+      return picked;
+    } catch (error) {
+      problem = oneLine(error.message);
+    }
+  }
+}
+
+/**
+ * Fills in the issue what is known once the fix is merged, and closes it, as the operator decides. Resolves to false
+ * when they decide later, or when the session could not say what to do.
+ */
+async function closeIssue({ term, record, config }, outside) {
+  const { data } = record;
+  const { after } = data;
+  if (!await finishStage({ term, record, config, id: "close", label: "Close", run: closing }, outside)) return false;
+  const { answer } = data.stages.close.result;
+  const followUps = after.followUps ??= [];
+  for (const { branch, why } of config.stages.follow ? answer.backports ?? [] : []) {
+    if (followUps.some((of) => of.kind === "backport" && of.branch === branch)) continue;
+    followUps.push({ number: followUps.length + 1, kind: "backport", state: "todo", branch, why });
+  }
+  for (const branch of after.branches.filter(({ release }) => release === undefined)) {
+    branch.release = await askVersion({ term, data, branch,
+      proposed: answer.branches.find(({ name }) => name === branch.name) }, outside);
+    if (branch.release === undefined) return false;
+    await record.save();
+  }
+  let problem;
+  for (;;) {
+    const found = await outside.readClosing(data.key);
+    const { changes, notes } = fieldsToClose(found, { landing: after, ...answer });
+    // A person can have closed it before the factory.
+    const isClosed = found.now.resolution.length > 0;
+    if (changes.length === 0) {
+      after.notes = notes;
+      after.closed ||= isClosed;
+      return true;
+    }
+    // The operator agreed to it with the fix, as long as it replaces nothing that a person wrote.
+    const agreed = maySend(data) && !after.others && !problem && outside.canCorrect(data.key)
+      // Someone reopened it since.
+      && !(after.closed && changes.some(({ field }) => field === "resolution"))
+      && changes.every(({ field, from }) => field === "fix" || from.length === 0);
+    const chosen = agreed ? changes : await askFields({ term, key: data.key, changes, notes,
+      canWrite: outside.canCorrect(data.key), problem, reason: "merged",
+      tracker: trackerOf(data.key) });
+    if (!chosen) return false;
+    try {
+      if (chosen.length > 0) {
+        term.step(`After the merge: updating the issue in ${trackerOf(data.key).name}…`);
+        await outside.correctIssue(data.key, chosen);
+      }
+      after.updated = [...after.updated ?? [], ...chosen.map(({ text }) => text)];
+      after.closed ||= isClosed || chosen.some(({ field }) => field === "resolution");
+      after.notes = [...notes, ...changes.filter((change) => !chosen.includes(change))
+        .map(({ text }) => `Not done by the factory: ${text}`)];
+      return true;
+    } catch (error) {
+      problem = oneLine(error.message);
+    }
+  }
+}
+
+/** Shows a red build, and resolves to what to do about it; undefined when the operator decides later. */
+async function askRed({ term, key, branch, canFollow }) {
+  // The operator's page shows it from the record.
+  if (!term.page) {
+    term.say();
+    term.title(describeBranch(branch));
+    term.say(branch.verdict.url);
+    for (const { test, message, before } of branch.verdict.tests) {
+      term.item(`${test}${before ? " (it already failed before the merge)" : ""}: ${message}`);
+    }
+  }
+  const ours = branch.verdict.cause.by === "fix";
+  const choice = await term.ask(`${key}: ${branch.name} is red after the merge${
+    ours ? ", because of the fix" : ", and it is not clear why"}. What now?`,
+    { ...canFollow ? { c: "let the factory correct it", v: "prepare the revert" } : {}, w: "wait for a later build",
+      e: "leave it to me", q: "decide later" }, { view: "after", main: ours && canFollow ? "c" : "w",
+      what: { c: "Claude prepares a second fix. You read it before it goes out.",
+        v: "The factory prepares a pull request that takes the fix back. You read it before it goes out.",
+        w: "Nothing is done now, as a test can fail by chance. The factory looks at the next build.",
+        e: "The factory does nothing more about this red build." } });
+  return { w: "wait", e: "leave", c: "correction", v: "revert" }[choice];
+}
+
+/** The commits of the fix on a branch, the oldest first: that of its pull request or backport, then its corrections. */
+const commitsOn = (after, { name, commit }) => [...new Set([...after.corrected?.[name] ?? [], commit])];
+
+/** How a revert names what it takes out of `branch`: the pull request that brought the fix there. */
+function undoneOn({ publish, after }, branch) {
+  if (branch === after.merge.base) return publish.url;
+  const own = after.followUps.findLast((one) => one.kind === "backport" && one.branch === branch && one.url);
+  // Someone else can have made the backport.
+  return own?.url ?? `the backport of ${publish.url}`;
+}
+
+/** Prepares one: its change, on the tip of its branch, checked in a clean sandbox. */
+async function prepareFollowUp({ term, record, config, of }, outside) {
+  const { data } = record;
+  const { key, title } = data;
+  const url = `https://github.com/${data.repository}.git`;
+  const folder = record.path(`follow-${of.number}`);
+  term.step(`${key}  ${oneLine(title)}\nFollow: preparing ${nameOf(of)}…`);
+  await outside.openBranch({ clone: record.path("checkout"), folder, branch: of.branch,
+    // What the operator asks to change applies to the commit it was made on.
+    keep: of.asked?.length > 0 });
+  const revert = of.kind === "revert";
+  const picked = of.kind === "correction" ? { patch: Buffer.alloc(0), files: [], said: "" }
+    : await outside.pickCommits({ checkout: folder, commits: of.commits, revert });
+  if (of.kind !== "correction" && picked.patch.length === 0) {
+    return { stopped: `There is nothing to do on ${of.branch}: its files are already like that.` };
+  }
+  const { fix: { result: { answer: fixed } }, reproduce: { result: { answer: reproduced } } } = data.stages;
+  const file = record.path(`follow-${of.number}.patch`);
+  const start = of.asked?.length > 0 ? await readFile(file) : picked.patch;
+  const alone = isLarge(config, data.repository);
+  const check = async ({ patch, changes, answer, round }) => {
+    const proofTests = revert ? [] : reproduced.tests;
+    const modules = [...new Set([...modulesOf(changes, poms(folder, changes), alone),
+      ...proofTests.filter((test) => !inBrowser(test)).map(({ module }) => module)])];
+    return verifyChange({ term, record, config, folder, url, patch, changes, logName: `follow-check-${round}.log`,
+      modules: modules.length > 1 ? modules.filter((one) => one !== ".") : modules, proofTests, mayBeSilent: revert,
+      functionalTests: withBrowserTests(answer.functionalTests, proofTests) }, outside);
+  };
+  if (revert && picked.files.length === 0 && !of.asked) {
+    // git did it alone: no session has anything to add.
+    const answer = revertTexts({ key, title, branch: of.branch, undone: undoneOn(data, of.branch), commits: of.commits,
+      build: of.ci?.url });
+    const changes = await outside.readChanges(folder, "HEAD", picked.patch);
+    const checked = await check({ patch: picked.patch, changes, answer, round: `${data.stages.follow.attempts}-1` });
+    if (checked.problem) return { stopped: `The branch does not build without the fix. ${checked.problem}` };
+    await writeFile(file, picked.patch);
+    return { answer, checked };
+  }
+  const model = modelName(await authorLog(record));
+  const { change, effect, approach } = fixed;
+  const prompt = await followPrompt({ kind: of.kind, branch: of.branch, key, title, writtenBy: model,
+    commits: of.commits, conflicts: picked.files, gitSays: picked.said, asked: of.asked, why: of.why,
+    fix: { change, effect, approach, functionalTests: fixed.functionalTests, tests: reproduced.tests },
+    ci: of.ci, wanted: of.wanted, pullRequest: revert ? undoneOn(data, of.branch) : data.publish.url });
+  const name = `factory-${key.toLowerCase()}-follow`;
+  return inSandbox(name, { record, config, folder, url }, async (base) => {
+    if (start.length > 0) await outside.sendPatch(name, start);
+    return stageSession({
+      term, record, config, id: "follow", label: "Follow", name, prompt, schema: FOLLOW_ANSWER, tools: WRITE_TOOLS,
+      check: async (answer, round) => {
+        if (answer.outcome === "cannot") return { stop: `It could not be done: ${answer.problem}` };
+        const { patch, changes } = await outside.takePatch(name, base, folder);
+        await writeFile(file, patch);
+        const marked = stillMarked(changes);
+        const { functionalTests } = answer;
+        const problem = (changes.length === 0 && "You changed nothing.")
+          || (marked && `A conflict is still marked in ${marked}. Solve it, then remove its markers.`)
+          || runsByItself(changes) || (of.kind === "correction" && forbidden(changes))
+          || (!revert && problemWithUnnamed(changes, withBrowserTests(functionalTests, reproduced.tests)))
+          || problemWithFollow(answer, { ...of, key })
+          || (!revert && problemWithTexts(answer, { key, title, model }))
+          || await outside.problemWithNames({ checkout: folder, base, functionalTests, changes });
+        if (problem) return { problem };
+        // The new tests of a backport did this for the fix, and the deliberate mistake is not in what was merged.
+        const without = of.kind !== "correction" || onlyTests(data) ? {}
+          : await proveNewTests({ term, record, config, folder, url, base, patch, changes, round, proven: [],
+            guards: answer.guards, what: "the correction" }, outside);
+        if (without.problem) return without;
+        const checked = await check({ patch, changes, answer, round });
+        if (of.kind === "correction") {
+          const kept = without.check ? answer.guards ?? [] : [];
+          return { ...checked, checks: [...toLookAt(changes, data.plan?.approved?.kinds), without.check,
+            ...kept.map(({ test, why }) => `${test} passes without it: ${why}`),
+            ...checked.checks].filter(Boolean) };
+        }
+        // An older branch can need it, for example in what Revapi accepts: the operator judges.
+        const agreed = silenceable(data);
+        const weaker = of.kind === "backport" && changes.map((one) => weakened(one, agreed)).find(Boolean);
+        return weaker ? { ...checked, checks: [`To look at, as it makes a check weaker: ${weaker}`, ...checked.checks] }
+          : checked;
+      },
+    }, outside);
+  }, outside);
+}
+
+/** Opens its pull request, under the operator's name. */
+async function sendFollowUp({ term, record, repository, of }, outside) {
+  const { key } = record.data;
+  const checkout = record.path(`follow-${of.number}`);
+  const patch = await readFile(record.path(`follow-${of.number}.patch`));
+  term.step(`Follow: sending ${nameOf(of)}…`);
+  if (!of.commit) {
+    of.commit = await outside.makeCommit({ checkout, fix: patch, message: of.answer.commit });
+    await record.save();
+  }
+  const bodyFile = record.path(`follow-${of.number}.md`);
+  await writeFile(bodyFile, of.answer.body);
+  const { url, unassigned } = await outside.sendPullRequest({ checkout, repository, commit: of.commit,
+    branch: headOf(of, key), base: of.branch, title: titleOf(of, of.answer.commit), bodyFile });
+  if (unassigned) term.say(`\n${url}: ${unassigned}`);
+  Object.assign(of, { url, state: "sent" });
+  await record.save();
+}
+
+/**
+ * Takes `of` to its pull request: prepares it, then asks. Resolves to false when the operator decides later, or when it
+ * could not be prepared.
+ */
+async function followUp({ term, record, config, repository, of }, outside) {
+  const { data } = record;
+  for (;;) {
+    if (of.state === "todo") {
+      const ready = await finishStage({ term, record, config, id: "follow", label: "Follow",
+        run: (context) => prepareFollowUp({ ...context, of }, outside) }, outside);
+      if (!ready) {
+        const choice = await term.ask(`${data.key}: ${nameOf(of)} is not ready. What now?`,
+          { t: "try again", x: "drop it", q: "decide later" }, { view: "after",
+            what: { t: "The factory prepares it again from the beginning.",
+              x: "It is not made. You can still make it yourself." } });
+        if (choice === "t") continue;
+        if (choice !== "x") return false;
+        of.state = "dropped";
+        await record.save();
+        return true;
+      }
+      const { answer, checked } = data.stages.follow.result;
+      Object.assign(of, { answer, checks: checked.checks, state: "ready" });
+      delete data.stages.follow.result;
+      await record.save();
+    }
+    if (of.state === "ready") {
+      const choice = await askFollow({ term, key: data.key, of, patch: record.path(`follow-${of.number}.patch`) });
+      if (choice === undefined || choice === "q") return false;
+      if (choice === "s") {
+        const more = await term.line("\nWhat should be different? ", { cancel: true });
+        if (more) Object.assign(of, { asked: [...of.asked ?? [], more], state: "todo" });
+      } else if (choice === "x") of.state = "dropped";
+      else Object.assign(of, { merge: choice === "m", state: "sending" });
+      await record.save();
+      if (of.state !== "sending") {
+        if (of.state === "dropped") return true;
+        continue;
+      }
+    }
+    if (of.state === "sending") await sendFollowUp({ term, record, repository, of }, outside);
+    return true;
+  }
+}
+
+/** Looks at its pull request: merges it when it may, and tells once when it needs the operator. */
+async function watchFollowUp({ term, record, repository, of }, outside) {
+  const { data } = record;
+  const { after } = data;
+  const number = numberOf(of.url);
+  const { state, head, checks, comments, base, conflict, merge: merged } =
+    await outside.readPullRequest({ repository, number });
+  if (state === "merged") {
+    of.state = "merged";
+    if (of.kind === "correction") {
+      // Another correction can have been merged since this one started.
+      const last = of.branch === after.merge.base ? after.merge.commit
+        : after.branches.find(({ name }) => name === of.branch)?.commit;
+      after.corrected = { ...after.corrected, [of.branch]: [...new Set([...of.commits,
+        ...commitsOn(after, { name: of.branch, commit: last })])].filter((one) => one && one !== merged.commit) };
+      // What came before the correction still counts from the first merge.
+      if (of.branch === after.merge.base) after.merge = { ...merged, at: after.merge.at, correctedAt: merged.at };
+    } else if (of.kind === "backport" && of.again) {
+      after.corrected = { ...after.corrected, [of.branch]: [...after.corrected?.[of.branch] ?? [], of.before]
+        .filter(Boolean) };
+    } else if (of.kind === "revert") {
+      after.branches.find(({ name }) => name === of.branch).verdict = { state: "reverted" };
+      after.notes = [...after.notes ?? [], `The fix was taken out of ${of.branch}: open ${data.key} again, and `
+        + "correct its fix version."];
+    }
+  } else if (state !== "open") of.state = "closed";
+  else {
+    const now = overall(checks);
+    const why = (head !== of.commit && "someone changed its branch")
+      || (comments.length > 0 && "someone commented on it")
+      || (conflict && "it conflicts with its branch") || (now === "red" && "a check is red");
+    if (why && of.needs !== why) {
+      Object.assign(of, { needs: why, merge: false });
+      await term.tell(`${data.key}: ${nameOf(of)} is yours to finish, as ${why}: ${of.url}`);
+    }
+    if (of.merge && now === "green" && checks.some(({ url }) => jenkinsBuild(url, base))) {
+      try {
+        await outside.mergePullRequest({ repository, number, commit: head });
+      } catch (error) {
+        // The merge itself can have worked.
+        const now = await outside.readPullRequest({ repository, number }).catch(() => undefined);
+        if (now?.state !== "merged") {
+          Object.assign(of, { needs: `it could not be merged: ${oneLine(error.message)}`, merge: false });
+          await term.tell(`${data.key}: ${nameOf(of)} is yours to finish: ${of.url}`);
+        }
+      }
+    }
+  }
+  await record.save();
+}
+
+/** What Claude reads there only once the operator agrees: anyone can write on a pull request. */
+const isStrange = ({ outsider, allowed }) => Boolean(outsider) && !allowed;
+
+/**
+ * Opens the issue again, as a change of its fix is on its way, with a `comment` when there is something to say. It is
+ * closed again once that is merged or given up.
+ */
+async function openAgain({ term, record, comment }, outside) {
+  const { key, after } = record.data;
+  const { name, token } = trackerOf(key);
+  // The operator can have opened it, or do it later: it has to be closed again all the same, with what is true then.
+  after.closed = false;
+  delete after.asked;
+  delete record.data.stages.close?.result;
+  try {
+    const isClosed = !after.released && Boolean((await outside.readIssue(key))?.resolution);
+    const changes = [...isClosed ? [{ field: "reopen", text: "Open the issue again." }] : [],
+      ...comment ? [{ field: "comment", to: [`${comment}\n\n${CREDIT}`], text: "New comment.", notify: true }] : []];
+    if (changes.length > 0) {
+      if (!outside.canCorrect(key)) throw new Error(`${token} is not set where you started it.`);
+      await outside.correctIssue(key, changes);
+    }
+    if (isClosed) after.openedAgain = new Date(outside.now()).toISOString();
+  } catch ({ message }) {
+    term.say(`${key} was not changed: ${oneLine(message)} Open it again in ${name} yourself${
+      comment ? `, with this comment: ${comment}` : ""}.`);
+  }
+  await record.save();
+}
+
+/**
+ * Once a change of the merged fix is proposed on the forum, opens the issue again with the address of the topic: once
+ * for each topic, also after a stop in the middle. Not while the message may not be there.
+ */
+async function tellOfTopic({ term, record }, outside) {
+  const { after, forum } = record.data;
+  if (!forum?.change || forum.unsure || after.proposedOn === forum.id) return;
+  after.keptOpen = !after.released;
+  await openAgain({ term, record, comment: `A change of this fix is proposed on the forum: ${forum.url}` }, outside);
+  after.proposedOn = forum.id;
+  await record.save();
+}
+
+/**
+ * Has Claude answer what the operator asks about the merged fix, and what others wrote about it, then asks what to do
+ * with what it prepared. `change` gets what the operator wants to change in the fix. Resolves to false when they decide
+ * later.
+ */
+async function talkMerged({ term, record, config, change }, outside) {
+  const { data } = record;
+  const { after, key } = data;
+  let failed = false;
+  const end = async () => {
+    delete after.talks;
+    await record.save();
+    return true;
+  };
+  for (;;) {
+    after.released ??= await releasedIn(key, outside).catch(() => undefined);
+    const { words, news = [] } = after;
+    // The day can come while Claude reads.
+    const now = outside.now();
+    const topic = askAboutChange(data.forum, now);
+    const known = news.filter((one) => !isStrange(one));
+    if (words || ((known.length > 0 || topic) && !failed)) {
+      delete after.words;
+      after.talks = true;
+      // An answer to one of them is prepared by its id.
+      after.heard = [...(after.heard ?? []).filter(({ id }) => !known.some((one) => one.id === id)), ...known];
+      const answered = await discuss({ term, record, config }, { message: words
+        ?? [known.length > 0 && READ_REMARKS, topic].filter(Boolean).join("\n\n"),
+      by: words ? "operator" : "factory", merged: { branch: after.merge.base, pullRequest: data.publish.url,
+        releasedIn: after.released, issueIsOpenAgain: Boolean(after.keptOpen), topic: data.forum?.change
+          && { url: data.forum.url, canBeMadeFrom: day(data.forum.waits.until) },
+        comments: known } }, outside);
+      failed = !["answered", "cut"].includes(answered);
+      if (!failed) after.news = news.filter(isStrange);
+      if (!failed && topic && !words) data.forum = readChange(data.forum, now);
+      await record.save();
+      continue;
+    }
+    // What was prepared before the merge is not about the merged fix.
+    const talk = data.talk?.said.at(-1)?.merged ? data.talk : {};
+    const { toApply = [], proposed = [], posts = [], issues = [] } = talk;
+    const wanted = after.released ? [] : [...toApply, ...proposed];
+    const waits = data.forum?.change && isWaiting(data.forum, now);
+    const stays = waits || after.keptOpen;
+    const reopen = talk.reopen && !after.released && !after.keptOpen;
+    const first = (wanted.length > 0 && "y") || (posts.length > 0 && "p") || (issues.length > 0 && "i")
+      || (reopen && "r") || ((news.length > 0 || topic) && "l") || (stays && "w") || (talk.said ? "n" : "d");
+    const title = first === "l" ? `${news.length > 0 ? "someone wrote about the merged fix"
+      : "the forum is to be read about the merged fix"}. What now?`
+      : first === "d" ? "what do you want to ask about the merged fix?" : "what follows from Claude's answer?";
+    let message;
+    const choice = toldToDo(talk) ?? await term.ask(`${key}: ${title}`, {
+      ...wanted.length > 0 ? { y: proposed.length > 0 ? "do what Claude proposes" : "change what we agreed" } : {},
+      ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
+      ...issues.length > 0 ? { i: CREATE_ISSUE } : {},
+      ...reopen ? { r: `open ${key} again` } : {},
+      ...stays ? { w: waits ? "wait for the forum" : `leave ${key} open` } : {},
+      ...news.length > 0 || topic ? { l: "have Claude look into it" } : {},
+      d: "ask Claude", n: "nothing more to do", q: "decide later" },
+    { proposal: { y: "Have the factory make this change?", p: "Post this message?", i: "Create this issue?",
+        r: `Open ${key} again?`, l: "Have Claude look into it?", n: "Is there nothing more to do?",
+        w: waits ? "Keep waiting for the forum?" : `Leave ${key} open?` }[first],
+      view: "after", main: first, why: news.length > 0 ? after.said : undefined, what: {
+      y: `Claude makes the change in a new pull request for ${key}, which you read before it goes out. `
+        + "The issue is open again until it is merged.",
+      p: "You can change its text before it goes out under your name.",
+      r: "It stays open until a change of the fix is merged, or until you say that there is nothing more to do.",
+      l: "Claude reads it with the code of the fix, then tells you whether it is right and what to do.",
+      d: "You ask or suggest something. Nothing changes before you agree.",
+      w: "Nothing changes now. You can still ask Claude something at any time.",
+      n: `${stays ? `The factory gives up the change${waits ? ", no longer follows the forum" : ""} and closes ${key
+        } again. ` : "The factory goes on with what follows the merge. "}You can still ask Claude something later.` },
+    write: { choice: "d", take: (text) => {
+      message = text;
+    } } });
+    if (choice === undefined || choice === "q") return false;
+    if (choice === "d") {
+      after.words = message ?? await term.line("\nWhat do you want to ask or suggest? ", { cancel: true });
+      continue;
+    }
+    if (choice === "l") {
+      for (const one of news) one.allowed = true;
+      failed = false;
+      continue;
+    }
+    if (choice === "n" || choice === "w") {
+      delete after.news;
+      if (choice === "n") {
+        delete after.keptOpen;
+        delete after.proposedOn;
+        delete data.forum;
+      }
+      if (data.talk) Object.assign(data.talk, { toApply: [], proposed: [], posts: [], issues: [], reopen: false });
+      delete data.talk?.unanswered;
+      return end();
+    }
+    const on = { term, record, config, back: "back", view: "after" };
+    if (choice === "p") {
+      if (await editPost(on, outside) === "later") return false;
+      await tellOfTopic({ term, record }, outside);
+      if (after.keptOpen) talk.reopen = false;
+    }
+    if (choice === "r") {
+      after.keptOpen = !after.released;
+      talk.reopen = false;
+      await openAgain({ term, record }, outside);
+    }
+    if (choice === "i" && await createProposed(on, outside) === "later") return false;
+    goOnDoing(talk);
+    if (choice === "y") {
+      Object.assign(talk, { toApply: [], proposed: [] });
+      // Another change can still be discussed there.
+      if (!waits) {
+        delete after.keptOpen;
+        delete data.forum;
+      }
+      change(wanted);
+      await openAgain({ term, record }, outside);
+    }
+    const { talk: { toApply: more, proposed: others, posts: unsent, issues: toCreate } } = data;
+    if (!data.talk.reopen && [more, others, unsent, toCreate, after.news].every((list) => !list?.length)) return end();
+  }
+}
+
+/**
+ * What is left once the pull request is merged: the issue, and CI on each branch that has the fix. A backport
+ * made meanwhile is followed too. Resolves to the exit code.
+ */
+export async function closeOut({ term, record, config }, outside) {
+  const { data } = record;
+  const { after } = data;
+  const repository = data.repository;
+  const number = numberOf(data.publish.url);
+  const expected = expectedTests(data.stages);
+  const final = ({ verdict }) => ["green", "others", "none", "reverted"].includes(verdict?.state) || verdict?.left;
+  const followUps = after.followUps ??= [];
+  const canFollow = Boolean(config.stages.follow);
+  const add = (one) => followUps.push({ number: followUps.length + 1, state: "todo", ...one });
+  /** The issue stays open until the change that the operator asked for is merged. */
+  const isSettled = () => !after.keptOpen && !data.forum?.change
+    && !followUps.some((of) => of.wanted && isUnderWay(of));
+  const whereItIs = () => after.branches.map(({ name }) => name).join(" ");
+  const isToClose = () => Boolean(whereItIs()) && after.asked !== whereItIs() && isSettled();
+  /** One that changes the branch is under way: what CI says of it meanwhile is known. */
+  const isBusy = ({ name }) => followUps.some((of) => of.branch === name && of.kind !== "backport" && isUnderWay(of));
+  /** A backport waits until the fix is known to do well where it is, and has all that the operator wants in it. */
+  const mayStart = ({ kind }) => kind !== "backport"
+    || (isSettled() && ["green", "others", "none"].includes(after.branches[0]?.verdict?.state));
+  /** One that comes again waits for the one before on its branch. */
+  const isNext = (of) => !of.again || !followUps.some((other) => other !== of && other.kind === "backport"
+    && other.branch === of.branch && other.number < of.number && isUnderWay(other));
+  const isLost = ({ kind }) => kind === "backport" && Boolean(after.branches[0]?.verdict?.left
+    || after.branches[0]?.verdict?.state === "reverted");
+  const change = (wanted) => {
+    const { base, commit } = after.merge;
+    add({ kind: "correction", wanted, branch: base, commits: commitsOn(after, { name: base, commit }) });
+  };
+  /** A branch that has the fix without the change that was just merged needs it too. */
+  const bringTo = (of) => {
+    const names = [...after.branches, ...followUps.filter(({ kind, state }) => kind === "backport"
+      && !["todo", "dropped", "closed"].includes(state)).map(({ branch }) => ({ name: branch }))]
+      .map(({ name }) => name).filter((name) => name !== of.branch);
+    for (const branch of new Set(names)) {
+      add({ kind: "backport", again: true, branch, commits: [after.merge.commit],
+        why: `This branch has the fix, and not ${nameOf(of)}.` });
+    }
+  };
+  const keepLessons = async () => {
+    after.lessons = lessonsOf(data);
+    await writeFile(record.path("lessons.md"), lessonsPage(data.key, after.lessons));
+    await record.save();
+  };
+  delete data.respond?.stopped;
+  // What the operator asked just before the merge, and that no correction can bring any more. An older version of the
+  // factory did not say from where.
+  const asked = askedBefore(data.review);
+  const { sent } = data.review ?? {};
+  const unsaid = data.respond?.correcting && sent?.more && !sent.items ? 1 : 0;
+  const from = data.publish.answered ?? (isUnsent(data) ? 0 : asked.length - unsaid);
+  const words = asked.slice(from).filter(Boolean).join("\n\n");
+  if (words) after.words = words;
+  data.publish.answered = asked.length;
+  delete data.respond?.correcting;
+  let listenedAt;
+  let lookedAt;
+  let shown;
+  const show = (text, topic = text) => {
+    if (topic !== shown) term.step(text);
+    shown = topic;
+  };
+  await keepLessons();
+  for (;;) {
+    await tellOfTopic({ term, record }, outside);
+    if (!(outside.now() - listenedAt < QUIET_MS)) {
+      listenedAt = outside.now();
+      // What cannot be read now is read the next time.
+      const found = await lookForRemarks(data, config.forum.read, outside).catch(() => undefined);
+      if (found) {
+        keepRemarks(after, found);
+        await record.save();
+      }
+    }
+    if (data.forum?.change && !(outside.now() - lookedAt < config.forum.everyMinutes * 60_000)) {
+      lookedAt = outside.now();
+      if (await lookAtHold(data, config.forum, outside)) await record.save();
+    }
+    if (after.words || after.talks || askAboutChange(data.forum, outside.now())) {
+      if (!await talkMerged({ term, record, config, change }, outside)) return 3;
+      shown = undefined;
+    }
+    // What stops the Close stage stops the run: trying it again costs a session.
+    const where = whereItIs();
+    if (isToClose()) {
+      if (!await closeIssue({ term, record, config }, outside)) return 3;
+      await closeOthers({ term, record }, outside);
+      after.asked = where;
+      await record.save();
+      shown = undefined;
+    }
+    try {
+      const landing = await outside.readLanding({ repository, number, key: data.key, merge: after.merge });
+      Object.assign(after, { files: landing.files, without: landing.without });
+      after.branches = landing.branches.map((branch) => {
+        const known = after.branches.find(({ name, commit }) => name === branch.name && commit === branch.commit);
+        return { ...known, ...branch };
+      });
+      const isNew = isSettled() && after.asked !== whereItIs();
+      // The facts are others than those of an earlier answer, which must not be there at the next start.
+      if (isNew) delete data.stages.close?.result;
+      await record.save();
+      if (isNew) continue;
+      for (const of of followUps.filter(({ state }) => state === "sent")) {
+        await watchFollowUp({ term, record, repository, of }, outside);
+      }
+      // The commit to look for on its branch is another one now.
+      if (followUps.some(({ state, read }) => state === "merged" && !read)) {
+        for (const of of followUps.filter(({ state, read }) => state === "merged" && !read)) {
+          of.read = true;
+          if (of.wanted) bringTo(of);
+        }
+        continue;
+      }
+      for (const branch of after.branches.filter((one) => !final(one) && !isBusy(one))) {
+        const since = Date.parse(branch.at ?? after.merge.at);
+        branch.verdict = await outside.checkBranch({ repository, branch: branch.name, commit: branch.commit, since,
+          expected, after: branch.skipped });
+        await waitForTests({ term, key: data.key, branch }, outside);
+        const isLate = !branch.unrun && outside.now() - (branch.waitsFrom ?? since) > BUILD_WAIT_MS;
+        if (branch.verdict.state === "pending" && isLate) {
+          // After a red build that had the fix, only the operator can say that no other one is worth waiting for.
+          if (branch.skipped) {
+            branch.waitsFrom = outside.now();
+            await term.tell(`${data.key}: still no other build of ${branch.name} on ci.xwiki.org after 48 hours`);
+          } else branch.verdict.state = "none";
+        }
+        await record.save();
+        if (branch.verdict.state !== "red") continue;
+        const { build, url } = branch.verdict;
+        delete branch.other;
+        // One question that was left for later is not a reason to look for the cause again.
+        if (branch.cause?.build !== build || branch.cause.failed) {
+          show(`After the merge: finding what makes ${branch.name} red on ci.xwiki.org…`);
+          const { change, effect } = data.stages.fix.result.answer;
+          branch.cause = { build, ...await outside.causeOf({ repository, branch: branch.name,
+            commits: commitsOn(after, branch), about: { issue: `${data.key} ${data.title}`, change, effect },
+            verdict: branch.verdict, limits: config.cause }) };
+        }
+        const { cause } = branch;
+        branch.verdict.cause = cause;
+        // The two days go on after a build that others broke.
+        if (cause.by !== "other") delete branch.unrun;
+        await record.save();
+        if (cause.by === "other" || (cause.by === "fix" && cause.corrected)) {
+          const ours = cause.by === "fix";
+          // Once the tests of the fix passed there, no other build has anything to add.
+          const { failing, missing, ours: failed } = branch.verdict;
+          if (!ours && failing > 0 && missing.length + failed.length === 0) {
+            branch.verdict.state = "others";
+          } else {
+            Object.assign(branch, { other: { build, url, why: cause.why, ours }, skipped: build,
+              waitsFrom: outside.now() });
+            branch.verdict = { state: "pending" };
+          }
+          await record.save();
+          shown = undefined;
+          continue;
+        }
+        // A test can fail by chance: the next build tells, and the operator is asked if it is red again.
+        const again = cause.by !== "fix" && !branch.unclear;
+        if (again) branch.unclear = true;
+        else if (branch.failed !== build) {
+          branch.failed = build;
+          if (cause.by === "fix" || branch.verdict.ours.length > 0) {
+            after.failures.push({ url, text: describeBranch(branch) });
+          }
+          await keepLessons();
+        }
+        // Once for each branch: when its correction did not make it green, the operator decides.
+        const alone = cause.by === "fix" && canFollow
+          && !followUps.some((of) => of.kind === "correction" && !of.wanted && of.branch === branch.name);
+        if (alone) {
+          await term.tell(`${data.key}: ${branch.name} is red because of the fix. The factory prepares a correction, `
+            + "which you read before it goes out");
+        }
+        const choice = alone ? "correction" : again ? "wait"
+          : await askRed({ term, key: data.key, branch, canFollow });
+        if (choice === undefined) return 3;
+        if (choice === "leave") branch.verdict.left = true;
+        else {
+          const { tests, summary } = branch.verdict;
+          if (choice !== "wait") {
+            add({ kind: choice, branch: branch.name, commits: commitsOn(after, branch), ci: { url, tests, summary,
+              cause: cause.why } });
+          }
+          Object.assign(branch, { skipped: build, waitsFrom: outside.now() });
+          branch.verdict = { state: "pending" };
+        }
+        await record.save();
+        shown = undefined;
+      }
+      for (const of of followUps.filter((one) => one.state === "todo" && isLost(one))) of.state = "dropped";
+      if (after.branches.every(final) && !after.keptOpen && !data.forum?.change
+        && !followUps.some(isUnderWay)) {
+        // A change that was given up leaves the issue open.
+        if (isToClose()) continue;
+        break;
+      }
+    } catch (error) {
+      show(`After the merge: it could not be read, trying again… (${oneLine(error.message)})`, "unread");
+    }
+    // What stops one stops the run, as for any stage.
+    const next = followUps.find((of) => ["todo", "ready", "sending"].includes(of.state) && mayStart(of) && isNext(of));
+    if (next) {
+      if (next.kind === "backport" && next.state === "todo" && !next.again) {
+        next.commits = commitsOn(after, after.branches[0]);
+      }
+      // The commit of the first one, for a revert of both.
+      if (next.again) next.before ??= after.branches.find(({ name }) => name === next.branch)?.commit;
+      if (!await followUp({ term, record, config, repository, of: next }, outside)) return 3;
+      shown = undefined;
+      continue;
+    }
+    const sent = followUps.filter(({ state }) => state === "sent");
+    const waiting = after.branches.filter((one) => !final(one) && !isBusy(one)).map(({ name }) => name);
+    const forum = data.forum?.change && `the forum, until ${day(data.forum.waits.until)}`;
+    if (after.keptOpen && !forum && sent.length + waiting.length === 0) {
+      show(`After the merge: ${data.key} is open again. Ask Claude for the change, or say that nothing more is to do`);
+    } else if (sent.length + waiting.length > 0 || forum) {
+      show(`After the merge: waiting for ${[...forum ? [forum] : [], ...waiting.length > 0
+        ? [`the next build of ${waiting.join(" and ")} on ci.xwiki.org`] : [],
+      ...sent.map((of) => `the pull request of ${nameOf(of)}`)].join(" and ")}…`);
+    }
+    const choice = await term.pause(QUIET_MS,
+      { r: "check now", t: "ask Claude about the merged fix", q: "stop watching" }, undefined, { write: "t" });
+    if (choice === "t") after.talks = true;
+    if (choice === "r") listenedAt = undefined;
+    if (choice === "q") {
+      data.respond = { ...data.respond, stopped: true };
+      await record.save();
+      return 3;
+    }
+  }
+  after.done = new Date(outside.now()).toISOString();
+  await keepLessons();
+  if (!term.page) {
+    term.say();
+    term.title(`${data.key}  The fix is merged, and followed to its end.`);
+    for (const branch of after.branches) term.item(describeBranch(branch));
+    for (const note of after.notes ?? []) term.item(note);
+    if (after.lessons.length > 0) term.say(`\n  What had to be corrected on the way: ${record.path("lessons.md")}`);
+  }
+  await term.tell(`${data.key}: the fix is merged, and followed to its end`);
+  return 0;
+}

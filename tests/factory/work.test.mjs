@@ -8,7 +8,7 @@ import { postReply, readTopic } from "../../factory/lib/forum.mjs";
 import {
   endWork, goOnWithWork, isClaudesTurn, postFromWork, problemWithTexts, readOwn, readWorks, sayInWork, sendFromWork,
 } from "../../factory/lib/work.mjs";
-import { publicOf } from "../../factory/lib/issue-run.mjs";
+import { publicOf } from "../../factory/lib/run/world.mjs";
 import { startsOf } from "../../factory/web/work.js";
 
 const NOW = Date.parse("2026-12-28T10:00:00Z");

@@ -3,7 +3,8 @@
 import { parseArgs } from "node:util";
 import { openBoard } from "./lib/board.mjs";
 import { checkIsolation } from "./lib/isolation.mjs";
-import { readConfig, readyTemplate, runIssue } from "./lib/issue-run.mjs";
+import { runIssue } from "./lib/issue-run.mjs";
+import { readConfig, readyTemplate } from "./lib/run/world.mjs";
 import { checkReady, describeReady } from "./lib/ready.mjs";
 import { checkKey, factoryRoot } from "./lib/record.mjs";
 import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
