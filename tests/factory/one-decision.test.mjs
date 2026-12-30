@@ -44,6 +44,17 @@ test("a rule that a fix silences is told first", () => {
   assert.deepEqual(silences('  @SuppressWarnings("javabugs:S2259")'), ["It silences the rule `javabugs:S2259` of the "
     + "code analysis in `A.java`. The reason is in the comment above it."]);
   assert.deepEqual(silences("  return true;"), []);
+  // It is what the operator wrote their own pull request for.
+  const own = data({ taken: { noIssue: true, silences: ["java:S1"] } });
+  assert.doesNotMatch(whyLook(config, own, [{ path: "a/src/main/A.java", added: ['@SuppressWarnings("java:S1")'],
+    removed: [] }]).join(), /silences/);
+  // A comment in the class of a migration is no migration, and one in a test changes no check.
+  assert.deepEqual(whyLook(config, data({ raised: [{ kinds: ["migration"], why: "" }] }), [{ status: "M",
+    path: "a/src/test/ATest.java", added: ["     * Why."], removed: ["     * Wy"] }], true), []);
+  // A text that names the rule can ask to correct what it finds.
+  const named = data({ small: { title: "[Misc] Fix java:S1", body: "" } });
+  assert.match(whyLook(config, named, [{ path: "a/src/main/A.java", added: ['@SuppressWarnings("java:S1")'],
+    removed: [] }]).join(), /silences the rule `java:S1`/);
 });
 
 test("a fix needs a full review for its size, its risk, the build or the people it answers", () => {

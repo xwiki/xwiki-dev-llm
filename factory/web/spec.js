@@ -119,18 +119,24 @@ export function drawSpec(root, { problem, tokens, canPost, spec }, { el, render,
   }
 
   /** An issue of the spec: `read` gives its texts when the factory can create it. */
-  function issue({ key, started }, at, { key: created, type, title, description, after, security }, i) {
+  function issue({ key, started }, at, { key: created, type, title, description, after, security, misc }, i) {
     const number = i + 1;
     const id = `${started} ${at} issue ${number}`;
     const needs = after.length > 0 ? `, after ${after.join(" and ")}` : "";
-    if (created) return { node: el("p", [`${number}. `, link(created), ` ${title}${needs}`]) };
-    const [titleLabel, name] = field("input", `${id} title`, `The title of this ${type}`, { value: title });
-    const [textLabel, text] = field("textarea", `${id} text`, `Its description, in ${syntaxOf(key)}`,
-      { value: description, rows: 12 });
+    if (created) {
+      const where = misc ? Object.assign(el("a", "Under way"), { href: `#${created}` }) : link(created);
+      return { node: el("p", [`${number}. `, where, ` ${title}${needs}`]) };
+    }
+    const [titleLabel, name] = field("input", `${id} title`, `The title of this ${misc ? "change" : type}`,
+      { value: title });
+    const [textLabel, text] = field("textarea", `${id} text`, `Its description, in ${
+      misc ? "Markdown" : syntaxOf(key)}`, { value: description, rows: 12 });
     const read = () => ({ number, title: name.value, description: text.value });
-    const can = key && !tokens[key] && !security;
+    const can = !misc && key && !tokens[key] && !security;
     const create = (more) => ask("spec-create", { started, issues: [read()], ...more });
     return { read: can && read, node: fold(id, `${number}. ${title}${needs}`, [titleLabel, name, textLabel, text,
+      misc && !security && el("p", "It is too small for an issue: its pull request starts with [Misc].", "why"),
+      misc && !security && row(button("Start without an issue", () => create({ misc: true }), true)),
       security && el("p", "It may tell of a vulnerability: create it yourself, as a restricted issue."),
       can && row(button("Create it and start", () => create({ fix: true }), true),
         button("Only create it", () => create()))]) };
@@ -146,6 +152,7 @@ export function drawSpec(root, { problem, tokens, canPost, spec }, { el, render,
     const named = [...new Set(rounds.flatMap((round) => round.files))]
       .filter((name) => files.includes(name) || words.includes(name));
     const issues = answer.issues.map((one, i) => issue(spec, at, one, i));
+    const isTracked = answer.issues.some(({ misc }) => !misc);
     const left = issues.filter(({ read }) => read);
     const file = el("a", "Download it");
     Object.assign(file, { href: `spec-file?${new URLSearchParams({ of: started, name: "spec.md" })}`,
@@ -154,9 +161,9 @@ export function drawSpec(root, { problem, tokens, canPost, spec }, { el, render,
     return [
       { name: `Issues (${issues.length})`, content: [...issues.map(({ node }) => node),
         ...unlinked.map((text) => el("p", text)),
-        tokens[key] && issues.length > 0 && el("p", `The factory cannot create them, as ${tokens[key]} is not set `
+        tokens[key] && isTracked && el("p", `The factory cannot create them, as ${tokens[key]} is not set `
           + "where you started it."),
-        !key && issues.length > 0 && el("p", `${repository} has no project in XWiki's trackers: create them where its `
+        !key && isTracked && el("p", `${repository} has no project in XWiki's trackers: create them where its `
           + "issues are."),
         left.length > 1 && row(button(`Create ${left.length === issues.length ? "all of them" : "the others"}`, () =>
           ask("spec-create", { started, issues: left.map(({ read }) => read()) }), true))] },

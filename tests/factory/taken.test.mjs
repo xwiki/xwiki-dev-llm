@@ -21,13 +21,20 @@ test("a pull request of the operator is taken with its issue", async () => {
   assert.equal((await read({}, ["pom.xml", FILES[1], "a/a-test/a-test-pageobjects/src/main/java/P.java"])).code, false);
 });
 
+test("one without an issue is taken with its title, and what its files are does not matter", async () => {
+  const { key, title, noIssue } = await read({ title: "[Misc] Simplify" });
+  assert.deepEqual([key, title, noIssue], ["MISC-3", "[Misc] Simplify", true]);
+  assert.equal(problemWithTaken("feature", { code: false, noIssue }), undefined);
+});
+
 test("what the factory cannot finish is not taken", async () => {
   const base = (more) => ({ base: { ref: "master", repo: { ...REPO, ...more } } });
   for (const [pull, why] of [
     [base({ private: true }), /private/], [base({ private: undefined }), /private/],
     [{ state: "closed" }, /not open/], [{ draft: true }, /draft/], [{ user: { login: "ann" } }, /of ann/],
     [{ head: { ...PULL.head, repo: { full_name: "op/y" } } }, /fork/], [{ head: { ...PULL.head, repo: null } }, /fork/],
-    [{ base: { ref: "stable-1.x", repo: REPO } }, /into stable-1\.x/], [{ title: "[Misc] A bug" }, /key of an issue/],
+    [{ base: { ref: "stable-1.x", repo: REPO } }, /into stable-1\.x/], [{ title: "A bug" }, /key of an issue/],
+    [{ title: "BLOG-1, 2: Two bugs" }, /key of an issue/],
   ]) await assert.rejects(read(pull), why);
   assert.deepEqual(["test", "bug"].map((work, i) => problemWithTaken(work, { code: i === 1 })), [undefined, undefined]);
   // A run that was started before this was kept.

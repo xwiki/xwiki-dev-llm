@@ -27,10 +27,10 @@ export function versionOf(pom) {
 /**
  * Where a merged pull request is now: the files it changed, and the branches that have it, each with its commit, the
  * version of its pom.xml, the issues fixed there since the last release, `unreleased`, and `at`, when it got there. A
- * backport is recognized by its title, which starts with the issue's key. `without` are the latest maintenance branches
+ * backport is recognized by its title, which begins with `start`. `without` are the latest maintenance branches
  * that do not have it.
  */
-export async function readLanding({ repository, number, key, merge }, runner = run) {
+export async function readLanding({ repository, number, start, merge }, runner = run) {
   const get = (path, ...more) => gh([`repos/${repository}/${path}`, ...more], {}, runner);
   const all = async (path) => (await get(`${path}${path.includes("?") ? "&" : "?"}per_page=100`, "--paginate",
     "--slurp")).flat();
@@ -42,7 +42,7 @@ export async function readLanding({ repository, number, key, merge }, runner = r
     // The newest is first: a build has the whole fix once it has that one.
     // A backport's pull request is named after its branch, and GitHub can give that name to the commit.
     const found = since.find(({ commit: { message } }) =>
-      message.replace(`[${name}] `, "").startsWith(`${key}: `));
+      message.replace(`[${name}] `, "").startsWith(start));
     return { name, commit: found?.sha, at: found?.commit.committer?.date };
   }));
   const landed = [{ name: merge.base, commit: merge.commit, at: merge.correctedAt ?? merge.at },

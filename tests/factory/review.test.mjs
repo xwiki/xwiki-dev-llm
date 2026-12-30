@@ -330,10 +330,13 @@ test("a comment or a silenced warning in Java changes nothing in what runs", asy
   };
   const inside = (line) => before.replace("    int", `${line}\n    int`);
   for (const line of ["    // Why.", "", '    @SuppressWarnings("java:S1")', '    @SuppressWarnings({ "a", "b" })',
-    "    /** The value. */"]) assert.equal(await change("A.java", inside(line)), true, line);
+    "    /** The value. */", "    /**\n     * The value.\n     */",
+    '    @SuppressWarnings(value = "a")']) assert.equal(await change("A.java", inside(line)), true, line);
   for (const line of ["    int b; // Why.", "    * 2", '    @SuppressWarnings("a") int b;', "    @Deprecated",
+    '    String b = "// Shown";', '    String b = "@SuppressWarnings(1)";', "    /**\n     */ * 2",
     "    /* a */ int b; /* c */"]) assert.equal(await change("A.java", inside(line)), false, line);
   assert.equal(await change("A.java", before.replace("1", "2")), false);
+  assert.equal(await change("A.java", before.replace("1", '"a  b"'), before.replace("1", '"a b"')), false);
   const text = `${before}String b = """\n${"line\n".repeat(9)}`;
   assert.equal(await change("A.java", `${text}// Shown\n""";\n`, `${text}""";\n`), false);
   assert.equal(await change("A.java", inside("    // \\u000a b();")), false);

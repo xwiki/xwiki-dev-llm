@@ -115,11 +115,15 @@ export function refusalFromFacts(issue, pullRequests, operator) {
 
 /**
  * Why the factory does not take the issue, from the session's answer; undefined when it can. `noBrowser` is true when
- * its repository has no functional test that the factory can run.
+ * its repository has no functional test that the factory can run, and `noIssue` when the change is there already,
+ * without an issue: no test has to fail because of it.
  */
-export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, closing }, noBrowser = false) {
+export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, closing }, noBrowser = false,
+  noIssue = false) {
   if (closing?.resolution) return closing.why.trim() || `It can be closed as ${closing.resolution}.`;
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
+  if (noIssue) return isHigh(tier) && notTaken(tier.kinds, true) ? `${notTaken(tier.kinds, true)} ${tier.why}`
+    : undefined;
   if (!failingCheck.possible && work === "feature") {
     return "Something is to be decided or cut first, for example by writing it as an idea in *Start something "
       + `new*: ${failingCheck.how}`;

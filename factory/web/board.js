@@ -23,11 +23,14 @@ const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 const ENDS = { merged: "Merged", closed: "Pull request closed", refused: "Not taken",
   "not taken": "Not taken", "set aside": "Taken off the board" };
 
-/** Makes `node` lead to the issue in its tracker, in another tab. */
-export function toIssue(node, key) {
-  node.textContent = key;
-  const { name, issues } = trackerOf(key);
-  node.href = `${issues}${encodeURIComponent(key)}`;
+/**
+ * Makes `node` lead to the issue in its tracker, in another tab. A run without an issue has its pull request instead,
+ * with its `place` and its `url`.
+ */
+export function toIssue(node, key, { place, url } = {}) {
+  node.textContent = place ?? key;
+  const { name, issues } = place ? { name: "GitHub" } : trackerOf(key);
+  node.href = place ? url : `${issues}${encodeURIComponent(key)}`;
   node.target = "_blank";
   node.rel = "noreferrer";
   node.title = `Open it in ${name}`;
@@ -91,7 +94,7 @@ export function drawBoard(root, runs, el, { see, answer, others = [], elsewhere 
     const to = link && el("a", link.label, "key");
     if (to) Object.assign(to, { href: link.url, target: "_blank", rel: "noreferrer" });
     return el("div", [
-      kind ? el("small", kind) : toIssue(el("a", "", "key"), key), to, page,
+      kind ? el("small", kind) : toIssue(el("a", "", "key"), key, run), to, page,
       el("small", says ?? shortly(run), "status"),
       ...needed ? [proposed && el("small", "Suggested by the factory"), held && el("small", held, "held"),
         halted && el("small", halted), glance && el("small", effort(glance)),
@@ -105,8 +108,8 @@ export function drawBoard(root, runs, el, { see, answer, others = [], elsewhere 
   const needed = going.filter((run) => run.needed);
   // How long the others take is not known.
   const [quick] = needed.filter(({ glance, halted }) => glance && !halted).sort(byEffort);
-  const quickest = ({ key }) => {
-    const link = el("a", key);
+  const quickest = ({ key, place }) => {
+    const link = el("a", place ?? key);
     link.href = `#${key}`;
     return el("p", ["Quickest: ", link]);
   };
@@ -121,7 +124,7 @@ export function drawBoard(root, runs, el, { see, answer, others = [], elsewhere 
       ...mine.filter((run) => !later.includes(run)).map(card), later.length > 0 && fold]);
   };
   /** An issue that ended and that the operator did not look at: with why, as nothing else tells them. */
-  const ended = ({ key, title, text, reason, closed }) => {
+  const ended = ({ key, title, text, reason, closed, place, url }) => {
     const page = el("a", title ?? "Its title was not read");
     page.href = `#${key}`;
     page.title = reason ?? "";
@@ -129,8 +132,8 @@ export function drawBoard(root, runs, el, { see, answer, others = [], elsewhere 
     dismiss.setAttribute("aria-label", `Dismiss ${key}`);
     dismiss.addEventListener("click", () => see(key));
     const how = [ENDS[text] ?? capital(text), closed && `issue closed as ${closed}`].filter(Boolean).join(", ");
-    return el("li", [el("p", [el("b", how), " ", toIssue(el("a"), key), " ", page, reason && ` ${reason}`]
-      .filter(Boolean)), dismiss]);
+    return el("li", [el("p", [el("b", how), " ", toIssue(el("a"), key, { place, url }), " ", page,
+      reason && ` ${reason}`].filter(Boolean)), dismiss]);
   };
   const seeAll = () => {
     const button = el("button", "Dismiss all");
@@ -200,7 +203,7 @@ function drawTable(root, issues, { filter, search }, el) {
     words.every((word) => `${key} ${title ?? ""} ${reason ?? ""}`.toLowerCase().includes(word)));
   const row = (line) => {
     const { key, title, url, state, reason, aside, operatorMs, answers, costUsd, endedAt } = line;
-    const issue = [toIssue(el("a"), key), " "];
+    const issue = [toIssue(el("a"), key, line), " "];
     if (aside) issue.push(title ?? "");
     else {
       const page = el("a", title ?? "Its title was not read");
@@ -239,7 +242,10 @@ export function drawIdeas(root, ideas, { el, back }) {
       again.disabled = true;
       return back(started);
     });
-    const made = created.flatMap((key, i) => [i === 0 ? " It became " : ", ", toIssue(el("a"), key)]);
+    // One without an issue is only known here.
+    const leadTo = (key) => key.startsWith("MISC-")
+      ? Object.assign(el("a", "a change without an issue"), { href: `#${key}` }) : toIssue(el("a"), key);
+    const made = created.flatMap((key, i) => [i === 0 ? " It became " : ", ", leadTo(key)]);
     return el("li", [el("p", [el("b", title), reason && `: ${reason.replace(/\.$/, "")}`, ".", ...made,
       made.length > 0 && "."].filter(Boolean)),
     el("small", `${new Date(at).toLocaleDateString()}, ${dollars(costUsd)}`), !done && again].filter(Boolean));

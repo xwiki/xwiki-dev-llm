@@ -47,6 +47,19 @@ export const silencedBy = (line) =>
   /^\s*@SuppressWarnings\(\{?\s*"[a-z]+:S\d+"(\s*,\s*"[a-z]+:S\d+")*\s*\}?\)\s*$/.test(line) ? rulesIn(line)
     : undefined;
 
+/** The rules that the added lines of a patch silence. */
+export const silencedIn = (patch) => patch.toString().split("\n").filter((line) => line.startsWith("+"))
+  .flatMap((line) => silencedBy(line.slice(1)) ?? []);
+
+/** The rules that the operator silences in their own pull request without an issue. */
+export const silencedByOperator = ({ taken }) => (taken?.noIssue && taken.silences) || [];
+/**
+ * The rules that a change without an issue may silence. A text that names one can also ask to correct what it finds:
+ * the operator is then told that it was silenced.
+ */
+export const ownRules = (data) => [...silencedByOperator(data),
+  ...data.small ? rulesIn([data.small.title, data.small.body].join("\n")) : []];
+
 /** Why a changed file makes a check weaker; undefined when it does not. It may silence the rules in `silenced`. */
 export function weakened({ path, status, added, removed }, silenced = []) {
   if (isTest(path) && status === "D") return `A test was deleted: ${path}.`;
@@ -93,10 +106,11 @@ export const forbidden = (changes, silenced) => runsByItself(changes)
  * `proof` holds those of the Reproduce stage: its tests, and the page objects that they use, must come back whole,
  * since they prove the fix. Beside them, tests can be added, and older ones corrected. After a review (`reviewed`),
  * all can change. In both cases, the caller proves the bug again. A high-risk change (`high`) needs a functional test
- * even when it does not show in the UI. `silenced` has the rules of an analyser that it may silence.
+ * even when it does not show in the UI. `silenced` has the rules of an analyser that it may silence. A small change
+ * without an issue (`noIssue`) can be to anything, and need no test: the operator is told so.
  */
 export function problemWithFix({ changes, proof, answer, reviewed = false, high = false, testsOnly = false,
-  feature = false, silenced }) {
+  feature = false, silenced, noIssue = false }) {
   const now = new Map(changes.map((change) => [change.path, change]));
   const left = changes.find(({ added }) => added.some((line) => /\bREVIEW:/.test(line)));
   if (left) return `A REVIEW: comment is still in ${left.path}. Act on it, then remove it.`;
@@ -113,8 +127,8 @@ export function problemWithFix({ changes, proof, answer, reviewed = false, high 
   const mine = changes.filter(({ path, id }) => !proof.some((file) => file.path === path && file.id === id));
   const code = mine.find(({ path }) => isReleased(path) && !isPom(path));
   if (testsOnly && code) return `The issue only asks for tests: undo what you changed in ${code.path}.`;
-  if (!testsOnly && !code) return "Nothing but tests changed.";
-  if (feature && addedTests(changes, []).length + newBrowserTests(changes).length === 0
+  if (!testsOnly && !code && !noIssue) return "Nothing but tests changed.";
+  if (feature && !noIssue && addedTests(changes, []).length + newBrowserTests(changes).length === 0
     && renderingTests(changes, []).length === 0) {
     return "Nothing tests what is new: add tests that check what is `expected`.";
   }
@@ -325,10 +339,11 @@ export function problemWithGreen(green, guards, what = "the fix") {
  * Runs the new tests in the sandbox `name`, on the unfixed code, where a test of the fix must fail. One that passes
  * says nothing about the fix, so the session must have said in `guards` what it is for. Resolves to
  * `{ log, check }`, plus `problem` when one was not explained. `what` names the change that is not there, and
- * `packages` are the JavaScript ones to build first.
+ * `packages` are the JavaScript ones to build first. With `mayPass`, none has to be explained. `red` is how many
+ * failed.
  */
-export async function checkNewTests(name, { tests, modules, guards, alone, packages = [], what = "the fix" },
-  runner = run) {
+export async function checkNewTests(name, { tests, modules, guards, alone, packages = [], what = "the fix",
+  mayPass = false }, runner = run) {
   const [scripts, java] = [tests.filter(inScript), tests.filter((test) => !inScript(test))];
   const classes = [...new Set(java.map((test) => test.class))];
   const builds = [];
@@ -359,14 +374,14 @@ export async function checkNewTests(name, { tests, modules, guards, alone, packa
   const unknown = silent.length === 0 ? "" : ` These have no result without ${what}, as the build or their file `
     + `failed there, so nothing shows that they test it: ${silent.join(", ")}.`;
   const green = ran.filter(({ results }) => !results.some(failed)).map(({ test }) => test);
-  const problem = problemWithGreen(green, guards, what);
+  const problem = mayPass ? undefined : problemWithGreen(green, guards, what);
   if (problem) return { log, problem };
   const red = ran.length - green.length;
   if (red === 0) {
     return { log, check: `The other new tests keep what already works, so they pass without ${what} too (${
       ran.length}).${unknown}` };
   }
-  return { log, check: (green.length > 0
+  return { log, red, check: (green.length > 0
     ? `Of the ${ran.length} other new tests, those that show ${what} fail without it (${
       red}), and those that protect what already works pass (${green.length}).`
     : `Without ${what}, the other new tests fail too, as they must (${red}).`) + unknown };

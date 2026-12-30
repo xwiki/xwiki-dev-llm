@@ -25,7 +25,7 @@ const FOLLOWS = /^close once its pull request/;
 // What is written in the topic, rather than only read there.
 const WRITES = /^(?:answer|tell|post|ping)\b/i;
 // What the factory can take over: it needs an issue.
-const TAKEN = /^([A-Z][A-Z0-9]*-\d+): /;
+const TAKEN = /^(?:([A-Z][A-Z0-9]*-\d+): |\[Misc\] )/;
 const OPENS = { pr: "Open the pull request", issue: "Open the issue" };
 /** What the button that opens the work with Claude says, by how far it is. */
 const WORKS = { working: "Follow it", queued: "Follow it", answered: "Read the answer", stopped: "See why it stopped" };
@@ -162,7 +162,8 @@ function boxMaker({ fold, link, button }, { works, underWay = [] }, { el, put, b
     move.id = `move ${id}`;
     move.setAttribute("aria-label", `${back ? "Bring back" : "Not today"}: ${name}`);
     const old = age === 0 ? "opened today" : age > 0 && `opened ${plural(age, "day")} ago`;
-    const key = pull ? TAKEN.exec(title)[1] : fixes;
+    // One without an issue is known by its number, as in no-issue.mjs.
+    const key = pull ? TAKEN.exec(title)?.[1] ?? `MISC-${pull.split("#")[1]}` : fixes;
     return el("div", [
       start && el("p", start, "status"),
       progress && el("p", progress, "status"),

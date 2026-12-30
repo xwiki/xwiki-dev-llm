@@ -84,7 +84,7 @@ test("a fix is taken out with its correction, and what came after it stays", asy
 });
 
 test("git and the factory find from its texts what a commit is about", () => {
-  const backport = { kind: "backport", branch: "stable-1.x", number: 1, key: "BLOG-1", commits: ["c1"] };
+  const backport = { kind: "backport", branch: "stable-1.x", number: 1, start: "BLOG-1: ", commits: ["c1"] };
   const good = "BLOG-1: Bug\n\n(cherry picked from commit c1)\n";
   assert.equal(problemWithFollow({ commit: good }, backport), undefined);
   assert.match(problemWithFollow({ commit: "BLOG-1: Bug" }, backport), /cherry picked from commit c1/);
@@ -92,7 +92,7 @@ test("git and the factory find from its texts what a commit is about", () => {
   assert.equal(headOf(backport, "BLOG-1"), "backport/stable-1.x/BLOG-1");
   assert.equal(headOf({ ...backport, number: 3, again: true }, "BLOG-1"), "backport/stable-1.x/BLOG-1-3");
   const revert = { ...backport, kind: "revert", branch: "master", number: 2 };
-  const texts = revertTexts({ ...revert, title: "Bug", undone: "https://github.com/x/y/pull/3" });
+  const texts = revertTexts({ ...revert, first: "BLOG-1: Bug", undone: "https://github.com/x/y/pull/3" });
   assert.equal(problemWithFollow(texts, revert), undefined);
   assert.match(problemWithFollow({ commit: good }, revert), /must start with `Revert "BLOG-1: `/);
   assert.equal(titleOf(revert, texts.commit), 'Revert "BLOG-1: Bug"');

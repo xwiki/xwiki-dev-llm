@@ -13,6 +13,7 @@ import { editPost, sendPrepared, takeOthers } from "./prepared.mjs";
 import { askReplies, readReplies, readTexts, writeReplies } from "./publish.mjs";
 import { archiveRecord, checkKey, finished, openRecord, tooMany, withLock } from "./record.mjs";
 import { keepAnswers } from "./respond.mjs";
+import { isSilent } from "./patches.mjs";
 import { hash, reviewFix } from "./review.mjs";
 import { closeOut } from "./run/after.mjs";
 import { reviewAlone, usesAlone } from "./run/check.mjs";
@@ -26,7 +27,8 @@ import { world } from "./run/world.mjs";
 import { agreeOnPlan, fix, prove } from "./run/write.mjs";
 import { agreedBefore } from "./spec.mjs";
 import { toldOf } from "./sum.mjs";
-import { takeOver } from "./taken.mjs";
+import { asIssue, hasNoIssue } from "./no-issue.mjs";
+import { isAsItWas, takeOver } from "./taken.mjs";
 import { oneLine } from "./text.mjs";
 
 /**
@@ -76,21 +78,24 @@ async function repair({ term, record, config }, outside) {
     }
     let decision = "approved";
     if (!data.review?.approved) {
-      const changes = await outside.readChanges(record.path("checkout"), "HEAD",
-        await readFile(record.path("fix.patch")));
+      const fix = await readFile(record.path("fix.patch"));
+      const changes = await outside.readChanges(record.path("checkout"), "HEAD", fix);
+      const asItWas = isAsItWas(data, hash(fix));
       data.lines = codeSize(changes);
       if (config.oneDecision) {
-        if (await sendsAlone({ term, record, config }, whyLook(config, data, changes), outside)) continue;
+        const silent = await isSilent(record.path("checkout"), fix, outside.comparePatches);
+        const look = () => whyLook(config, data, changes, silent);
+        if (await sendsAlone({ term, record, config }, look(), outside)) continue;
         const { asks } = data.respond ?? {};
-        const more = asks?.fix === hash(await readFile(record.path("fix.patch"))) ? asks.why : [];
-        data.look = [...new Set([...whyLook(config, data, changes), ...more])];
+        const more = asks?.fix === hash(fix) ? asks.why : [];
+        data.look = [...new Set([...look(), ...more])];
       }
       await record.save();
       const texts = Boolean(config.oneDecision);
-      if (texts && !await writeUp({ term, record, config }, outside)) return 3;
+      if (texts && !asItWas && !await writeUp({ term, record, config }, outside)) return 3;
       await writeFixPage(record, { ...data.stages.fix.result, answer: toldOf(data) });
       const stopLooking = followHold(record, config.forum, outside, (why) => term.tell(`${data.key}: ${why}`));
-      decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
+      decision = await reviewFix({ term, record, asItWas, texts: texts && (asItWas || await readTexts(record)),
         usual: data.look?.length === 0,
         discuss: (said) => discuss({ term, record, config }, said, outside),
         create: () => createProposed({ term, record, config }, outside),
@@ -190,18 +195,21 @@ export async function setAside(key, say, outside = world) {
  * the exit code: 0 when the issue is refused or its pull request closed, 3 when the run stopped or waits for the
  * operator.
  */
-export async function runIssue(key, given, { restart = false, restarted, proposed, taken: asked } = {},
+export async function runIssue(key, given, { restart = false, restarted, proposed, taken: asked, small: agreed } = {},
   outer = world) {
   checkKey(key);
   const end = await withLock(async () => {
     const config = await outer.readConfig();
     await outer.loadTrackers();
-    const repository = await outer.findRepository(key, config, outer.root);
+    const kept = (await readable(key, outer.root))?.data ?? {};
+    const small = agreed ?? kept.small;
+    const own = small ?? asked ?? kept.taken;
+    const repository = small || own?.noIssue ? own.repository : await outer.findRepository(key, config, outer.root);
     // What the factory proposes counts once the operator accepts it.
     const problem = proposed ? undefined : await tooMany(key, config.maxUnderWay, outer.root, { restart });
     if (problem) throw new Error(problem);
     // The new run answers for the issue that the previous one took.
-    const { assigned, taken: before } = restart ? (await readable(key, outer.root))?.data ?? {} : {};
+    const { assigned, taken: before } = restart ? kept : {};
     // It may have other commits since.
     const taken = asked ?? (before && await outer.readTaken(`gh:${before.repository}#${before.number}`)
       .catch(({ message }) => {
@@ -215,6 +223,7 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       await record.save();
     }
     if (taken) await takeOver(record, taken);
+    if (small) data.small = small;
     data.before ??= await agreedBefore(outer.root, key);
     data.repository = repository;
     data.operator ??= await outer.operator();
@@ -225,9 +234,9 @@ export async function runIssue(key, given, { restart = false, restarted, propose
     }
     given.follow?.(record);
     delete data.halted;
-    let agreed = !restarted;
+    let isAgreed = !restarted;
     const agree = () => {
-      agreed = true;
+      isAgreed = true;
     };
     const term = keepingAnswers(given, record, { onAnswer: agree });
     for (const talk of [data.triageTalk, data.talk]) {
@@ -237,7 +246,7 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       await record.save();
       term.say(`The factory stopped before Claude answered. Your message was: ${text}`);
     }
-    const outside = { ...outer, works: agree, isAgreed: () => agreed };
+    const outside = { ...hasNoIssue(data) ? asIssue(data, outer) : outer, works: agree, isAgreed: () => isAgreed };
     const context = { term, record, config };
     // A run published before the factory watched its pull request.
     if (data.publish?.url && !data.publish.commits) {

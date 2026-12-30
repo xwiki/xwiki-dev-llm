@@ -28,6 +28,10 @@ await loadTrackers();
     decision: "Your review", publish: "Publish",
     respond: "Pull request",
     after: "After the merge" };
+  /** What a step is called. A pull request without an issue is not judged as an issue is, nor fixed. */
+  const nameOf = (id) => (state.place && !state.isNew && { triage: "Taken over", fix: "Checks" }[id]) || NAMES[id];
+  /** Where what the change must do is written. */
+  const source = () => state.isNew ? "request" : state.place ? "pull request" : "issue";
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "No change to the fix",
     separate: "Real, but for another issue", none: "Nothing to do", ignore: "Left alone" };
@@ -131,7 +135,7 @@ await loadTrackers();
     if (caused) result = "something is wrong because of the fix";
     else if (bad.length > 0 && !isOld) result = `${bad.length} wrong`;
     // The operator decides whether those are right.
-    else if (unasked > 0) result = `${unasked} changed though the issue does not ask for it`;
+    else if (unasked > 0) result = `${unasked} changed though the ${source()} does not ask for it`;
     else if (isOld) result = "nothing wrong because of the fix";
     const mark = caused || unasked > 0 || (bad.length > 0 && !isOld) ? "" : "✓ ";
     const because = (wanted, says) => test.wrong.filter(({ cause }) => cause === wanted)
@@ -188,7 +192,7 @@ await loadTrackers();
       return cell;
     });
     const row = (one) => {
-      const title = el("th", [el("p", one.what), isOther(one) && el("small", "Not asked for in the issue")]);
+      const title = el("th", [el("p", one.what), isOther(one) && el("small", `Not asked for in the ${source()}`)]);
       title.scope = "row";
       const texts = changedWords(one.before, one.after) ?? [one.before, one.after].map((text) => [[text, false]]);
       return el("tr", [title, ...texts.map((parts, i) => el("td", inCode(parts), i === 0 ? "del" : "add"))],
@@ -295,7 +299,7 @@ await loadTrackers();
   function expected() {
     const MARKS = { right: "✓", wrong: "✕", unknown: "?" };
     return state.expected.length > 0 && el("ul", state.expected.map(({ what, mark, how, why }) => {
-      const line = el("summary", [el("b", MARKS[mark], mark), el("span", what), el("small", how)]);
+      const line = el("summary", [el("b", MARKS[mark], mark), el("span", inCode([[what]])), el("small", how)]);
       return el("li", [why ? el("details", [line, el("p", why)]) : el("div", [line])]);
     }), "expected");
   }
@@ -654,7 +658,7 @@ await loadTrackers();
     return Boolean(last) && !state.question && last.by !== "claude";
   };
   const TALKS = {
-    triage: ["Discussion", "Ask anything about the issue, or say what is wrong here"],
+    triage: ["Discussion", "Ask anything, or say what is wrong here"],
     decision: ["Discussion", "Ask anything, or say all that you want, such as: post it, take that "
       + "issue too, then change the code"],
     respond: ["", "What should be corrected? You review it before it goes out"],
@@ -897,14 +901,17 @@ await loadTrackers();
   /** What the factory does by itself once the operator agrees. */
   const next = ({ commit, body }) => [
     ...part("What the factory then does", list([
-      `It opens the pull request under your name, with the texts below${state.shown?.views.length > 0
-        ? ", and adds the screenshots to it and to the issue" : ""}.`,
+      `It ${state.url || (state.source && !state.isNew) ? "sends what changed to the pull request"
+        : "opens the pull request"} under your name, with the texts below${state.shown?.views.length > 0
+        ? `, and adds the screenshots to it${state.place ? "" : " and to the issue"}` : ""}.`,
       state.asked ? `${state.asked.login} is asked for a review, and gets a notification. It merges it once they `
         + "approved its last commit, ci.xwiki.org has built it and every check passes."
-        : "It merges it once ci.xwiki.org has built it and every check passes. A red check, a comment or a change by "
-          + "someone else cancels that.",
-      "It fills in the fix version, the tests and the documentation fields of the issue, then closes it. It asks you "
-        + "when there is a choice."]), more("Commit message", commit), more("Text of the pull request", body)),
+        : state.look?.length === 0 ? "It merges it once ci.xwiki.org has built it and every check passes. A red check, "
+          + "a comment or a change by someone else cancels that."
+          : "It watches the checks and the comments. You merge it when you want, here or on GitHub.",
+      !state.place && "It fills in the fix version, the tests and the documentation fields of the issue, then closes "
+        + "it. It asks you when there is a choice."].filter(Boolean)),
+    more("Commit message", commit), more("Text of the pull request", body)),
     ...state.corrected ? [] : inJira(state.results.triage?.fields)];
 
   const VIEWS = {
@@ -925,21 +932,24 @@ await loadTrackers();
       const closed = answer.closing?.resolution;
       return [
         el("h2", refused ? (closed && "Nothing to fix") || "Not taken"
+          : state.place ? `What the ${state.isNew ? "change" : "pull request"} does, ${answer.tier.level} risk`
           : `Worth ${answer.work === "feature" ? "doing" : "fixing"}, ${answer.tier.level} risk`),
         ...forum(),
         refused && el("p", state.refusal),
         !refused && answer.waitFor && el("div", [el("b", "To settle before it starts"), el("p", answer.waitFor)],
           "careful"),
         answer.background && folded("What to know first", ...explain("", answer.background).slice(1)),
-        ...explain({ test: "What no test checks", feature: "What is missing" }[answer.work] ?? "The bug",
+        ...explain((state.place && "Why this change")
+          || ({ test: "What no test checks", feature: "What is missing" }[answer.work] ?? "The bug"),
           answer.problem),
         picture(answer.picture),
-        ...explain((refused && "What to do") || `The planned ${thing()}`, answer.fix),
+        ...explain((refused && "What to do") || (state.place && !state.isNew ? "What it does, and what it still needs"
+          : `The planned ${thing()}`), answer.fix),
         ...watchOut(answer.watchOut),
         ...answer.expected?.length > 0 ? part("What must be true once it is done", list(answer.expected)) : [],
         ...answer.agreement.recommended ? part("A proposal on the forum is recommended first",
           el("p", answer.agreement.why), answer.agreement.link && link(answer.agreement.link)) : [],
-        !refused && (state.risk.why.length > 0 || answer.work === "feature")
+        !refused && !state.place && (state.risk.why.length > 0 || answer.work === "feature")
           && el("p", "Before any code is written, you will see a plan and approve it."),
         // The question lists them already.
         ...(refused || state.outcome) && state.question ? []
@@ -1253,7 +1263,8 @@ await loadTrackers();
       canLeave && isAtWork && leaveBy("Stop here", "What was done is kept, and you can go on later.", false),
       canLeave && !state.after && (!ended || offer?.choices?.g)
         && leaveBy("Take it off the board",
-          "The factory stops working on it, and gives the issue back. What is on GitHub stays.", true)]
+          `The factory stops working on it${state.place ? "" : ", and gives the issue back"}. What is on GitHub stays.`,
+          true)]
       .filter(Boolean));
   }
 
@@ -1274,7 +1285,7 @@ await loadTrackers();
   const current = () => (state.steps.find(({ state: at }) => !["done", "todo"].includes(at)) ?? state.steps.at(-1)).id;
 
   function drawSteps(shown) {
-    $("steps").replaceChildren(...stepsAs(state.steps.map((one) => ({ ...one, name: NAMES[one.id] })), { shown, el,
+    $("steps").replaceChildren(...stepsAs(state.steps.map((one) => ({ ...one, name: nameOf(one.id) })), { shown, el,
       open: (id) => {
         chosen = id === current() ? undefined : id;
         draw();
@@ -1290,7 +1301,8 @@ await loadTrackers();
     const above = content.filter((one) => one && !one.content);
     openTab = undefined;
     if (tabs.length === 0) return view.replaceChildren(...above);
-    const first = above.length > 0 ? [{ name: FIRST[shown] ?? "What it is", content: above }] : [];
+    const first = above.length > 0 ? [{
+      name: shown === "triage" ? `The ${source()}` : FIRST[shown] ?? "What it is", content: above }] : [];
     const all = [...first, ...tabs];
     if (all.length === 1) return view.replaceChildren(...all[0].content);
     const [talk] = TALKS[shown] ?? [];
@@ -1308,20 +1320,20 @@ await loadTrackers();
     return openTab(opens[id] ?? (isNew ? talk : all[0].name));
   }
   const SENT = "What goes out";
-  const FIRST = { triage: "The issue", plan: "The plan", decision: "What changes", after: "What it changes" };
+  const FIRST = { plan: "The plan", decision: "What changes", after: "What it changes" };
 
   function draw() {
     const now = current();
     const shown = chosen ?? now;
     const running = shown === now && state.steps.some(({ state: at }) => at === "running");
-    toIssue($("key"), state.key);
+    toIssue($("key"), state.key, { place: state.place, url: state.url ?? state.source });
     $("title").textContent = state.title ?? "XWiki software factory";
     $("spent").textContent = `$${state.costUsd.toFixed(2)} spent, ${Math.round(state.activeMs / 60_000)} min of work, ${
       mine(state)}`;
     let mark = "…";
     if (state.question) mark = "● Your turn:";
     else if (state.ended) mark = "■";
-    document.title = `${mark} ${state.key}`;
+    document.title = `${mark} ${state.place ?? state.key}`;
     drawSteps(shown);
     // The top says already what is waited for.
     $("live").hidden = !running || Boolean(state.offer);

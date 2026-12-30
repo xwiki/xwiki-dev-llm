@@ -242,7 +242,7 @@ export async function proveCaught({ term, record, config, folder, url, proof, mi
  * `what` names it when it is not the fix of the issue, whose deliberate mistake, if any, then has no part in this.
  */
 export async function proveNewTests({ term, record, config, folder, url, base, patch, changes, round, proven,
-  guards = [], what }, outside) {
+  guards = [], what, mayPass }, outside) {
   const tests = addedTests(changes, proven);
   const files = testFiles(changes);
   // A correction of tests alone is all there without it.
@@ -256,6 +256,6 @@ export async function proveNewTests({ term, record, config, folder, url, base, p
   const modules = modulesOf(inModules, poms(folder, changes), alone);
   return inCleanSandbox({ record, folder, url, patch: newTests,
     logName: `${what ? "follow" : "fix"}-without-${round}.log`, unfixed: !what },
-    async (clean) => outside.checkNewTests(clean, { tests, modules, guards, alone, what,
+    async (clean) => outside.checkNewTests(clean, { tests, modules, guards, alone, what, mayPass,
       packages: await packagesOf({ folder, tests, modules, alone }, outside) }), outside);
 }

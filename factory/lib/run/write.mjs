@@ -5,6 +5,7 @@ import { NEEDS_NEW_CODE, NOTHING_TO_REPRODUCE, isFeature } from "../feature.mjs"
 import { correctPrompt, fixPrompt } from "../fix.mjs";
 import { inBrowser, isLarge, modulesOf, withBrowserTests } from "../modules.mjs";
 import { asFix, caughtBy, onlyTests, onlyTestsPrompt, problemWithMistake, splitMistake } from "../only-tests.mjs";
+import { isSilent } from "../patches.mjs";
 import { isFunctional, isPom, isTest } from "../paths.mjs";
 import {
   PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
@@ -18,12 +19,13 @@ import { READ_TOOLS, WRITE_TOOLS } from "../session.mjs";
 import { allPicturesOf, shown } from "../show.mjs";
 import { unpublishedText } from "../snapshots.mjs";
 import { stageSession } from "../stage.mjs";
+import { hasNoIssue } from "../no-issue.mjs";
 import { asAuthor, caughtIn, provenBy, startFromPull } from "../taken.mjs";
 import { oneLine } from "../text.mjs";
 import { picturesTried } from "../try.mjs";
 import {
   addedTests, browserTestsBeside, functionalContent, newBrowserTests, olderClasses, problemWithFix,
-  problemWithNewBrowserTests, raisedRisk, isFileOf, renderingTests, testFiles,
+  problemWithNewBrowserTests, raisedRisk, isFileOf, renderingTests, ownRules, testFiles,
 } from "../verify.mjs";
 import {
   SESSION, approvedPlan, finishStage, fixSession, inSandbox, keepSession, keptIssue, mistakeOf, withFiles,
@@ -328,22 +330,29 @@ export async function fix({ term, record, config }, outside) {
       reopenPlan(data, risk);
       return { stop: `It needs a plan that you approve. ${risk.why}` };
     };
-    if (answer.outcome === "cannot" && !allowed && (onlyTests(data) || !isHigh(answer.tier))) {
+    if (answer.outcome === "cannot" && !allowed
+      && (onlyTests(data) || hasNoIssue(data) || !isHigh(answer.tier))) {
       return { stop: `It could not be fixed: ${answer.problem}` };
     }
     const { patch, changes } = await take();
     await writeFile(record.path("fix.patch"), patch);
+    // XWiki would run the same program with it.
+    const silent = await isSilent(folder, patch, outside.comparePatches, base);
     // There is no code to plan: problemWithFix() refuses any other change.
-    const raised = onlyTests(data) ? undefined : raisedRisk({ changes, answer, allowed });
+    const raised = onlyTests(data) || silent ? undefined : raisedRisk({ changes, answer, allowed });
     if (raised) {
-      const cannot = notTaken(raised.kinds);
-      if (!cannot) return replan(raised);
+      const cannot = notTaken(raised.kinds, hasNoIssue(data));
+      if (!cannot && !hasNoIssue(data)) return replan(raised);
       if (raised.kinds.includes("security") && !confirmed) {
         // It ends the run: the session may have named what a mistake in its change could do.
         confirmed = true;
         return { ask: IS_VULNERABILITY };
       }
-      return { stop: `${cannot} ${raised.why}`, vulnerability: raised.kinds.includes("security") && raised.why };
+      if (cannot) {
+        return { stop: `${cannot} ${raised.why}`, vulnerability: raised.kinds.includes("security") && raised.why };
+      }
+      // The operator reads it with the change: there is no plan to approve.
+      if (!data.raised?.some(({ why }) => why === raised.why)) data.raised = [...data.raised ?? [], raised];
     }
     if (answer.outcome === "cannot") {
       return replan({ kinds: [], why: `The approved plan did not work: ${answer.problem}` });
@@ -364,7 +373,9 @@ export async function fix({ term, record, config }, outside) {
       : problemWithFiles({ tests: chosen }, changes.filter(({ path }) => isTest(path) || isFunctional(path))));
     if (notChosen) return { problem: notChosen };
     const problem = problemWithFix({ changes, proof: chosen ? [] : proven, answer, reviewed: Boolean(sent),
-      high: hasPlan(data), testsOnly: onlyTests(data), feature: isFeature(data), silenced: silenceable(data) })
+      high: hasPlan(data), testsOnly: onlyTests(data), feature: isFeature(data), noIssue: hasNoIssue(data),
+      // The operator chose what their own change silences, which can be all that it is for.
+      silenced: [...silenceable(data), ...ownRules(data)] })
       ?? problemWithNewBrowserTests(changes, proofTests)
       ?? await outside.problemWithNames({ checkout: folder, base, functionalTests: answer.functionalTests, changes });
     if (problem) return { problem };
@@ -373,18 +384,19 @@ export async function fix({ term, record, config }, outside) {
       if (wrong) return wrong;
     }
     const without = await proveNewTests({ term, record, config, folder, url, base, patch, changes, round,
-      proven: reproduced.tests, guards: answer.guards }, outside);
+      proven: reproduced.tests, guards: answer.guards, mayPass: hasNoIssue(data) }, outside);
     if (without.problem) return without;
+    const inXWiki = silent ? [] : answer.functionalTests;
     // Those that passed on the same code, but for the unit tests, have nothing new to say.
-    const contentOn = (commit) => hash(JSON.stringify([commit, answer.functionalTests, functionalContent(changes)]));
+    const contentOn = (commit) => hash(JSON.stringify([commit, inXWiki, functionalContent(changes)]));
     let of = contentOn(base);
     const known = data.functional?.of === of;
     const verify = (what, logName, functionalTests) => verifyChange({ term, record, config, folder, url, patch: what,
       changes, logName, modules: modulesOf(changes, poms(folder, changes), alone), proofTests: reproduced.tests,
       functionalTests }, outside);
-    let result = await verify(patch, `fix-check-${round}.log`, known ? [] : answer.functionalTests);
+    let result = await verify(patch, `fix-check-${round}.log`, known ? [] : inXWiki);
     const newer = result.problem && alone && await checkOnMain({ base, patch, changes, round, guards: answer.guards,
-      verify: (what) => verify(what, `fix-check-${round}-main.log`, answer.functionalTests) });
+      verify: (what) => verify(what, `fix-check-${round}-main.log`, inXWiki) });
     if (newer) {
       ({ result } = newer);
       of = contentOn(newer.onto);
@@ -402,10 +414,11 @@ export async function fix({ term, record, config }, outside) {
     const shows = isFeature(data) && without.unbuilt ? NEEDS_NEW_CODE : without.check;
     const caught = onlyTests(data)
       && caughtBy(reproduced.tests, data.stages.reproduce.result.checked.caughtToo);
-    return { ...result, checks: [caught || shows, reproduced.replaced
+    return { ...result, proven: Boolean(caught || without.red), checks: [caught || shows, reproduced.replaced
       && `In place of the first test, as you asked, the bug is proven by ${
         reproduced.tests.map(({ class: name, method }) => `${name}#${method}`).join(", ")}, red without the fix.`,
-      unproven, ...result.checks, ...known ? answer.functionalTests.map(earlier) : []].filter(Boolean) };
+      unproven, ...result.checks, silent && "No functional test was run: only comments and annotations change.",
+      ...known ? inXWiki.map(earlier) : []].filter(Boolean) };
   };
   let failed;
   // What the operator wrote may need no correction, which builds alone can tell.

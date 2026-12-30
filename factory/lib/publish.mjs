@@ -1,5 +1,6 @@
 // The Publish stage: the commit and the pull request, sent only as the operator approved them. A session writes their
 // texts by the rules of the plugin, from what the earlier stages said and the checks measured.
+import { hasNoIssue } from "./no-issue.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { git } from "./sandbox.mjs";
 import { isRefused, numberOf } from "./pull-request.mjs";
@@ -55,11 +56,12 @@ export async function readBranches({ checkout }, runner = run) {
 
 /** What the session is asked, from what the stages said of the fix and what the factory measured. */
 export async function publishPrompt(
-  { key, title, type, affects, branches, url, fix, commitDoes, checks, proof, modules, model, views = [], tried = [],
-    deliberateMistake, alone = false, testModules = [], alsoSolves = [] }) {
+  { key, title, first, noIssue, type, affects, branches, url, fix, commitDoes, checks, proof, modules, model,
+    views = [], tried = [], deliberateMistake, alone = false, testModules = [], alsoSolves = [] }) {
   const { change, effect, watchOut, changedTests, functionalTests } = fix;
-  const facts = { issue: { key, title, type, affects }, maintenanceBranches: branches, pullRequest: url ?? "",
-    commitDoes, alsoSolves: alsoSolves.map(({ key: other, title: of }) => ({ key: other, title: of })),
+  const facts = { ...noIssue ? { noIssue } : { issue: { key, title, type, affects } }, maintenanceBranches: branches,
+    pullRequest: url ?? "", commitStartsWith: first, commitDoes,
+    alsoSolves: alsoSolves.map(({ key: other, title: of }) => ({ key: other, title: of })),
     fix: { change, effect, watchOut, changedTests }, provenBy: proof.map((test) => named(test)), checks,
     deliberateMistake,
     commands: [["-Plegacy,quality", ...only(modules, alone)], ...functionalTests.map(({ module, select }) =>
@@ -75,9 +77,8 @@ export async function publishPrompt(
 }
 
 /** Why the texts cannot go out as they are; undefined when they can. The rest is for the operator to judge. */
-export function problemWithTexts({ commit, body }, { key, title, model, url, pictures = [] }) {
-  const summary = `${key}: ${title.replace(/\s+/g, " ").trim()}`;
-  if (commit.split("\n")[0].trim() !== summary) return `The first line of the commit message must be "${summary}".`;
+export function problemWithTexts({ commit, body }, { first, model, url, pictures = [] }) {
+  if (commit.split("\n")[0].trim() !== first) return `The first line of the commit message must be "${first}".`;
   const trailer = `Co-Authored-By: ${model} <noreply@anthropic.com>`;
   if (!commit.trimEnd().split("\n").slice(1).includes(trailer)) {
     return `The commit message must end with the AI attribution "${trailer}".`;
@@ -264,17 +265,18 @@ export async function askPublish({ term, record, repository, agreed = false, ref
   const replies = replyFields(data);
   // A pull request that the factory took over has commits before the first one of the run.
   const isFirst = !publish.sent;
-  const pictures = isFirst ? picturesOf(shown(data)?.views ?? []) : [];
+  const pictures = isFirst && !hasNoIssue(data) ? picturesOf(shown(data)?.views ?? []) : [];
   const what = previous
     ? `It adds a commit to ${publish.url}${replies.length > 0 ? ", and sends the replies" : ""}, under your name.${
       pictures.length > 0 ? " The screenshots go to the issue." : ""}`
     : `It creates the branch ${key} in ${repository}, and opens the pull request, under your name.${
       pictures.length > 0 ? " The screenshots go there and to the issue." : ""}${tracker.linksPullRequests ? ""
       : ` Its address is added to the issue, as a comment, since ${tracker.name} does not show it by itself.`}`;
+  const start = hasNoIssue(data) ? "[Misc] " : `${key}: `;
   const { asked } = data;
   const review = asked ? ` ${asked.login} is ${previous ? "then asked again" : "asked"} for a review, and gets a `
-    + `notification.${asked.merge ? " Once they approved it and its checks pass, the factory merges it and closes the "
-      + "issue." : ""}` : "";
+    + `notification.${asked.merge ? ` Once they approved it and its checks pass, the factory merges it${
+      hasNoIssue(data) ? "" : " and closes the issue"}.` : ""}` : "";
   const agreedTexts = async () => ({ ...await readTexts(record), ...Object.fromEntries(await Promise.all(
     replies.map(async ({ id, file }) => [id, await readFile(record.path(file), "utf8")]))) });
   // They were read when the commit was made with them, and could not be sent.
@@ -283,8 +285,8 @@ export async function askPublish({ term, record, repository, agreed = false, ref
     term, record, title: replies.length > 0 ? "publish the correction, with these replies?"
       : "publish the fix?", what: `${what}${review}`, back: "back to the review",
     fields: [COMMIT, ...previous ? replies : [BODY]],
-    check: ({ commit }) => commit.startsWith(`${key}: `) ? undefined
-      : `The commit message must start with "${key}: ".` });
+    check: ({ commit }) => commit.startsWith(start) ? undefined
+      : `The commit message must start with "${start}".` });
   if (choice !== "go") return choice;
   if (asked?.merge) data.review.approved.merge = true;
   const refusal = await refuse();

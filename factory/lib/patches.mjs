@@ -52,22 +52,31 @@ export const comparePatches = (checkout, base, before, after, { whole, runner = 
     return (await git(checkout, [...NAMES, "diff-tree", ...options, ...trees], {}, runner)).toString();
   }, runner);
 
-/** A line of Java that changes nothing in what runs. One that starts with a star can also be a multiplication. */
-const SILENT = /^\s*(\/\/.*|\/\*((?!\*\/).)*\*\/|@SuppressWarnings\((?:"[^"]*"|\{[^}]*\})\))?\s*$/;
+// Texts come first: what looks like a comment in one is not.
+const PARTS = new RegExp([/"""(?:\\[^]|(?!""")[^])*"""/, /"(?:\\.|[^"\\\n])*"/, /'(?:\\.|[^'\\\n])*'/,
+  /(?<silent>(?:\s|\/\/.*|\/\*[^]*?\*\/|@SuppressWarnings\s*\((?:"(?:\\.|[^"\\\n])*"|[^()"])*\))+)/]
+  .map(({ source }) => source).join("|"), "g");
+/** The code of a Java file, without what changes nothing in what runs: comments, silenced warnings and layout. */
+const codeOf = (java) => java.replace(PARTS, (part, ...more) => more.at(-1).silent ? " " : part).trim();
 
 /**
- * Whether what comparePatches() gave of the `whole` files only changes comments and silenced warnings, in Java files
- * that stay. In one with a text block, a comment can be text; and an escaped end of line ends one.
+ * Whether what comparePatches() gave of the `whole` files changes nothing in what runs: only comments and silenced
+ * warnings, in Java files that stay. An escape can hide the end of a comment, so a file that has one counts as changed.
  */
 export function changesOnlyWords(difference) {
   const files = difference.split(/^diff --git /m).slice(1);
   return files.length > 0 && files.every((file) => {
-    const [head, ...parts] = file.split(/^@@ .*$/m);
-    return !/"""|\\u/.test(file) && /^\+\+\+ .*\.java$/m.test(head) && !/^(new|deleted|old) /m.test(head)
-      && parts.length > 0 && parts.every((part) => part.split("\n").filter((line) => /^[+-]/.test(line))
-        .every((line) => SILENT.test(line.slice(1))));
+    const [head, ...parts] = file.split(/^@@ .*\n/m);
+    if (/\\u/.test(file) || !/^\+\+\+ .*\.java$/m.test(head) || /^(new|deleted|old) /m.test(head)) return false;
+    const [older, newer] = ["-", "+"].map((sign) => codeOf(parts.join("").split("\n")
+      .filter((line) => line.startsWith(" ") || line.startsWith(sign)).map((line) => line.slice(1)).join("\n")));
+    return parts.length > 0 && older === newer;
   });
 }
+
+/** Whether a patch of the commit `base` changes nothing in what runs. */
+export const isSilent = async (checkout, patch, compare = comparePatches, base = "HEAD") =>
+  changesOnlyWords(await compare(checkout, base, undefined, patch, { whole: true }).catch(() => ""));
 
 /** The part of `patch` that concerns `paths`. */
 export const limitPatch = (checkout, base, patch, paths, runner = run) =>

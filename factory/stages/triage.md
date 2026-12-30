@@ -36,6 +36,13 @@ When the issue has `takenOver`, the operator has an open pull request for it, an
 - `mistake`: only when `work` is `test`, else all its fields are empty. A mistake that a developer could make unseen in the code of today, outside the tests, and that each test of `proof` catches. The factory makes it, sees them fail, and throws it away. `path` is an existing file under `src/main/`, of a module that XWiki runs, not of a page object. `from` is text that is there exactly once, copied with its spaces, and `to` what replaces it, in a few lines: it must still build. `why` says what users would see, and why each test fails with it. Then `effect` says which mistakes the tests catch from now on, `proof` has all its new tests, and `functionalTests` is empty.
 - `missing`: what must be corrected or added before it can be merged: a case that it forgets, something wrong, a new behaviour without a test, a request of a reviewer that nobody answered. Not a matter of taste. Empty when nothing is.
 
+When the issue has `noIssue`, there is none: what you get as one is the text of the pull request that is taken over, or without one what the operator agreed with Claude. `[Misc]` says that it is a small change that deserves no issue. Judge it so:
+
+- It still applies unless the main branch has all of it already. `work` is `bug` only when a test of it fails today, `test` when it only adds tests, and `feature` in every other case, a refactoring, the build or a text included.
+- `problem` says why its author wants the change, and `expected` what it must do and what must stay as it was. Say in `proof` and `failingCheck` which tests cover it: none has to fail today.
+- `issueFields` and `closing` stay empty, as there is nothing to correct nor to close.
+- When it changes something for users or for the developers of extensions, the rules want an issue: say it in `waitFor`.
+
 `reply` and `closeToo` stay empty, unless the operator wrote to you about an earlier answer.
 
 Use the plugin's skills and knowledge base for XWiki's rules. You may read any website over https, GitHub included, but not with `gh`, which cannot log in here. The factory has already checked that no open pull request is for this issue. `mentionedIn` lists those for another issue that mention it: read them, and say in `waitFor` when one also fixes it, or in `watchOut` when it changes the same code. If a refused site stops you from answering, set `outcome` to `blocked` and list the site in `needsAccess`; if you can answer without it, do so.
