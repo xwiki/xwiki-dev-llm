@@ -1,6 +1,6 @@
 // Shows what page.mjs sends: a run, or the board. What comes from a run is put in the page as text, never as markup.
 import {
-  atAGlance, byEffort, drawBoard, drawHistory, drawPast, effort, mentions, mine, toIssue,
+  byEffort, drawBoard, drawHistory, drawPast, effort, mentions, mine, toIssue,
 } from "./board.js";
 import { drawCare } from "./care.js";
 import { compare } from "./compare.js";
@@ -12,7 +12,7 @@ import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
 import { drawLearned } from "./learned.js";
 import { drawTurn, sorted, turnOf } from "./turn.js";
-import { drawWaiting, finishNext, isBusy } from "./waiting.js";
+import { drawWaiting, elsewhere, isBusy } from "./waiting.js";
 import { drawWork } from "./work.js";
 
 await loadTrackers();
@@ -1516,7 +1516,7 @@ await loadTrackers();
 
   let onBoard = [];
   let painted;
-  /** The board, with what to finish next: what waits everywhere is read again each time that something changed. */
+  /** The board, with how much waits elsewhere: it is read again each time that something changed. */
   function showBoard(runs = onBoard) {
     onBoard = runs;
     clearTimeout(reading);
@@ -1525,17 +1525,12 @@ await loadTrackers();
       const what = JSON.stringify([onBoard, data]);
       if (what === painted) return;
       painted = what;
-      const next = finishNext(root, data, onBoard.filter(({ needed, halted }) => needed && !halted), { el, begin,
-        moreOf: (key) => atAGlance(onBoard.find((run) => run.key === key), el),
-        put: async (id) => {
-          await send("aside", { id });
-          await showBoard();
-          root.querySelector(".start a")?.focus({ preventScroll: true });
-        } });
-      drawBoard(root, onBoard, el, { see, next, answer: (run, id, choice) => fetch("answer", { method: "POST",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, id, choice }) }) });
+      const others = elsewhere(data, el);
+      drawBoard(root, onBoard, el, { see, elsewhere: others, answer: (run, id, choice) => fetch("answer",
+        { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ run, id, choice }) }) });
       // With nothing to finish, it is the time to start something.
-      if (!next && !onBoard.some(({ status }) => status !== "done")) $("more").open = true;
+      if (others.length === 0 && !onBoard.some(({ status }) => status !== "done")) $("more").open = true;
     };
     return read("", "waiting", (data) => {
       paint(data);

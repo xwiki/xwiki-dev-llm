@@ -120,13 +120,11 @@ const COLUMNS = { triage: "triage", reproduce: "reproduce", plan: "fix", fix: "f
 
 const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
-/** What a fix that waits for its operator does, at a glance. */
+/** What a fix that waits for its operator leaves to read, and how much of what was expected is true. */
 function glance(data) {
-  const { views: [view] = [], tried } = shown(data) ?? {};
-  const marks = expectations(data, tried).map(({ mark }) => mark);
-  return { effect: oneLine(toldOf(data).effect), marks, lines: data.lines,
-    points: toRead(data.look)?.length ?? 0,
-    view: view && { ...view, of: data.stages.show.result.of } };
+  const marks = expectations(data, shown(data)?.tried).map(({ mark }) => mark);
+  return { marks, lines: data.lines,
+    points: toRead(data.look)?.length ?? 0 };
 }
 
 /**
@@ -176,7 +174,8 @@ export function summary(data, { question, ended, phase, offer, put }) {
   const goOn = question?.halted && question.choices.g ? { id: question.id, text: question.choices.g } : undefined;
   return { key, title, costUsd, ...reviews && status === "waiting" && { glance: glance(data) },
     operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
-    operator, proposed: Boolean(proposed) && !outcome, url: publish?.url,
+    operator, proposed: Boolean(proposed) && !outcome,
+    url: publish?.url ?? (status === "done" ? undefined : data.taken?.url),
     column: COLUMNS[at?.id] ?? "pull", status, text, halted, goOn, held: held?.title,
     needed: status === "waiting" || (status === "stopped" && !data.respond?.stopped),
     reason, closed: outcome?.closed, unseen: isUnseen(data),
@@ -673,9 +672,9 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
     if (name === "waiting" && waiting) {
       const { runs: here } = board();
       return reply("application/json", JSON.stringify({ ...await waiting.read(),
-        // What was read this morning can still list a pull request that was merged or closed since.
-        over: here.filter(({ url, column, status }) => url && (column === "after" || status === "done"))
-          .map(({ url }) => url),
+        // The board has these, or they were merged or closed since this was read.
+        over: here.filter(({ url }) => url).map(({ url }) => url),
+        started: here.filter(({ status }) => status !== "done").map(({ key }) => key),
         works: await works?.list(),
         specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
         runs: here.filter(({ needed }) => needed), underWay: here.map(({ key }) => key) }));

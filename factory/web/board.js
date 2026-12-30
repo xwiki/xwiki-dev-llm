@@ -1,5 +1,4 @@
 // The board: every run as a card, in the column of its stage. A card moves when its run does, so none can be dragged.
-import { changeIn } from "./compare.js";
 import { trackerOf } from "./trackers.js";
 
 const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
@@ -12,12 +11,14 @@ const STATUS = { waiting: "Waiting for you", running: "Claude works", queued: "I
 const ORDER = Object.keys(STATUS);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Where a run is, in the few words that a narrow card has room for: its page says the rest. */
-export function shortly({ status, text }) {
+export function shortly({ status, text, needed, halted, glance }) {
+  if (needed) return (halted && "Stopped: needs you") || (glance ? "Review the fix" : capital(text));
   const [first] = text.split(/, asked on |\. /);
   if (status === "running") return `${STATUS.running}: ${lower(text.split(/[:…]/)[0])}`;
   if (status === "watching") return capital(first.replace(/ on ci\.xwiki\.org…?$/, ""));
   return status === "forum" && /^not to merge/.test(text) ? capital(first) : STATUS[status];
 }
+const is = (one) => Number(Boolean(one));
 const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 const ENDS = { merged: "Merged", closed: "Pull request closed", refused: "Not taken",
   "not taken": "Not taken", "set aside": "Taken off the board" };
@@ -43,22 +44,6 @@ export const mentions = (text) => text.split(MENTION);
 export const mine = ({ operatorMs, answers }) =>
   `${Math.ceil(operatorMs / 60_000)} min of yours, ${answers} ${answers === 1 ? "answer" : "answers"}`;
 
-/** What the fixes that wait change on the screen: the board is drawn again at each step of any issue. */
-const changes = new Map();
-const idOf = ({ key, glance: { view } }) => [key, view.of, view.before, view.after].join(" ");
-function changeOf(run) {
-  const { key, glance: { view } } = run;
-  const url = (name) => `${name}?run=${encodeURIComponent(key)}&of=${encodeURIComponent(view.of)}`;
-  const id = idOf(run);
-  if (!changes.has(id)) {
-    const place = document.createElement("div");
-    place.className = "change";
-    changes.set(id, place);
-    changeIn([view.before, view.after].map((name) => Object.assign(new Image(), { src: url(name), alt: view.title })))
-      .then((canvas) => canvas && place.append(canvas), () => changes.delete(id));
-  }
-  return changes.get(id);
-}
 /** How many of the things expected are true, and whether one is not. */
 export const ticks = (marks) => {
   const wrong = marks.includes("wrong");
@@ -77,16 +62,11 @@ export const byEffort = ({ glance: one }, { glance: other }) => {
   return one.points - other.points || (one.lines ?? Infinity) - (other.lines ?? Infinity) || 0;
 };
 
-/** What the fix of `run` gives, for the box that has it finished next. */
-export const atAGlance = (run, el) => run.glance ? [el("p", run.glance.effect, "effect"),
-  run.glance.marks.length > 0 && el("small", ticks(run.glance.marks)),
-  run.glance.view && changeOf(run)].filter(Boolean) : [];
-
 /**
  * Draws `runs` in `root`; `el` makes an element whose content is put there as text, `see(key)` dismisses one, and
- * `answer(key, id, choice)` answers the question `id` of one. `next` is what to finish next, as finishNext() gives it.
+ * `answer(key, id, choice)` answers the question `id` of one. `elsewhere` has the lines on what is not on the board.
  */
-export function drawBoard(root, runs, el, { see, answer, next }) {
+export function drawBoard(root, runs, el, { see, answer, elsewhere }) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
   /** Lets one that stopped in the middle go on, without opening it. */
   const goOn = ({ key, goOn: { id, text } }) => {
@@ -101,40 +81,41 @@ export function drawBoard(root, runs, el, { see, answer, next }) {
     });
     return button;
   };
-  const card = (run, named) => {
-    const { key, title, status, text, column, proposed, glance, halted, held } = run;
+  const card = (run) => {
+    const { key, title, status, text, proposed, glance, halted, held, needed } = run;
     // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
     page.href = `#${key}`;
-    page.title = named ? "" : `${title ?? ""}\n${capital(text)}`;
-    const place = proposed ? "Suggested by the factory" : COLUMNS[column];
-    const where = named ? `${place}${halted ? ": stopped" : ""}` : shortly(run);
+    page.title = `${title ?? ""}\n${capital(text)}`;
     return el("div", [
-      toIssue(el("a", "", "key"), key), page,
-      el("small", [where, named && glance?.marks.length > 0 && ` · ${ticks(glance.marks)}`],
-        "status"),
-      named && held && el("small", held, "held"),
-      named && glance && el("small", effort(glance)),
-      named && glance ? el("p", glance.effect, "effect")
-        : named && el("small", halted || capital(text)),
-      named && glance?.view && changeOf(run),
-      named && run.goOn && goOn(run),
+      toIssue(el("a", "", "key"), key), page, el("small", shortly(run), "status"),
+      ...needed ? [proposed && el("small", "Suggested by the factory"), held && el("small", held, "held"),
+        halted && el("small", halted), glance && el("small", effort(glance)),
+        glance?.marks.length > 0 && el("small", ticks(glance.marks)), run.goOn && goOn(run)] : [],
     ], `card ${status}${halted ? " halted" : ""}`);
   };
-  /** Where one that waits is: the rest of it is above. */
-  const marker = ({ key, title, status, halted }) => {
-    const page = el("a", key, "page");
-    page.href = `#${key}`;
-    page.title = title ?? "";
-    return el("div", [page, el("small", halted ? "Stopped: needs you" : STATUS[status], "status")],
-      `card ${status}${halted ? " halted" : ""}`);
-  };
-  const byNeed = (one, other) => ORDER.indexOf(one.status) - ORDER.indexOf(other.status) || one.since - other.since;
+  const byNeed = (one, other) => is(other.halted) - is(one.halted) || is(other.needed) - is(one.needed)
+    || (one.needed && byEffort(one, other)) || ORDER.indexOf(one.status) - ORDER.indexOf(other.status)
+    || one.since - other.since;
   const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
-  const waiting = going.filter(({ needed, halted }) => needed && !halted).sort(byEffort);
-  const stopped = going.filter(({ needed, halted }) => needed && halted);
-  const shown = new Set(waiting.filter(({ glance }) => glance?.view).map(idOf));
-  for (const id of changes.keys()) if (!shown.has(id)) changes.delete(id);
+  const needed = going.filter((run) => run.needed);
+  // How long the others take is not known.
+  const [quick] = needed.filter(({ glance, halted }) => glance && !halted).sort(byEffort);
+  const quickest = ({ key }) => {
+    const link = el("a", key);
+    link.href = `#${key}`;
+    return el("p", ["Quickest: ", link]);
+  };
+  /** The cards of a column: what is for later is folded, and stays open when the board is drawn again. */
+  const column = ([id, name]) => {
+    const mine = going.filter((run) => run.column === id);
+    const later = mine.filter(({ status }) => status === "later");
+    const fold = el("details", [el("summary", `For later (${later.length})`), ...later.map(card)]);
+    fold.id = `later-${id}`;
+    fold.open = root.querySelector(`#${fold.id}`)?.open ?? false;
+    return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
+      ...mine.filter((run) => !later.includes(run)).map(card), later.length > 0 && fold]);
+  };
   /** An issue that ended and that the operator did not look at: with why, as nothing else tells them. */
   const ended = ({ key, title, text, reason, closed }) => {
     const page = el("a", title ?? "Its title was not read");
@@ -152,22 +133,13 @@ export function drawBoard(root, runs, el, { see, answer, next }) {
     button.addEventListener("click", () => unseen.forEach(({ key }) => see(key)));
     return button;
   };
-  const others = waiting.filter(({ key }) => key !== next?.run);
   const unseen = runs.filter((run) => run.unseen)
     .sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
   root.replaceChildren(...[
-    stopped.length > 0 && el("h2", `Stopped until you answer (${stopped.length})`, "alert"),
-    stopped.length > 0 && el("div", stopped.map((run) => card(run, true)), "cards"),
-    next && el("h2", "Finish next"), ...next?.nodes ?? [],
-    others.length > 0 && el("h2", next ? "Also waiting for you here" : "Waiting for you"),
-    waiting.length + stopped.length === 0 && !next && el("h2", "Nothing waits for you"),
-    others.filter(({ glance }) => glance).length > 1 && el("p", "The quickest to review come first."),
-    others.length > 0 && el("div", others.map((run) => card(run, true)), "cards"),
-    el("div", Object.entries(COLUMNS).map(([id, name]) => {
-      const mine = going.filter(({ column }) => column === id);
-      return el("section", [el("h3", mine.length > 0 ? `${name} (${mine.length})` : name),
-        ...mine.map((run) => run.needed ? marker(run) : card(run))]);
-    }), "stages"),
+    needed.length > 0 ? el("h2", needed.length === 1 ? "1 card waits for you" : `${needed.length} cards wait for you`,
+      "alert") : el("h2", "No card waits for you"),
+    needed.length > 1 && quick && quickest(quick), ...elsewhere,
+    el("div", Object.entries(COLUMNS).map(column), "stages"),
     unseen.length > 0 && el("div", [el("h2", `Just ended (${unseen.length})`), unseen.length > 1 && seeAll()]
       .filter(Boolean), "read"),
     unseen.length > 0 && el("ul", unseen.map(ended), "ended"),

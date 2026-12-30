@@ -114,7 +114,7 @@ describe("the pages in a browser", { skip }, () => {
     });
     await page.there(".card.forum");
     assert.match((await page.texts(".card.forum"))[0], /Waiting for the forum$/);
-    assert.match((await page.texts("#runs > h2"))[0], /Nothing waits for you/);
+    assert.deepEqual(await page.texts("#runs > h2"), ["No card waits for you"]);
   });
 
   test("a newer version of the factory is told, and what a restart waits for", async (t) => {
@@ -140,25 +140,51 @@ describe("the pages in a browser", { skip }, () => {
     assert.deepEqual(asked, ["start", "cancel"]);
   });
 
-  test("the board says what to finish next, from everywhere, and starting something is folded", async (t) => {
-    const pull = { title: "BLOG-7: Older", cls: "ready", waitingOnYou: false, theirs: false, age: 3, steps: [
-      { id: "gh:a/b#7", kind: "pr", label: "b 7", url: "https://github.com/a/b/pull/7", what: "merge", notes: [] }] };
-    const aside = [];
-    const page = await open(t, { at: "", data: { lines: 5 }, waiting: { put: async (id) => aside.push(id),
-      read: async () => ({ aside, waiting: { at: new Date().toISOString(), ranked: { units: [pull] } } }) } });
+  test("a card says what it waits for, and the board how much is not started", async (t) => {
+    const url = "https://github.com/a/b/pull/7";
+    const pull = (n) => ({ title: `BLOG-${n}: Older`, cls: "ready", waitingOnYou: false, theirs: false, age: 3,
+      steps: [{ id: `gh:a/b#${n}`, kind: "pr", label: `b ${n}`, url: url.replace("7", n), what: "merge", notes: [] },
+        { id: `jira:BLOG-${n}`, kind: "issue", label: `BLOG-${n}`, url: `https://j/${n}`, what: "close",
+          notes: [] }] });
+    // The one that the board has is not told again.
+    const page = await open(t, { at: "", data: { lines: 5, taken: { url: url.replace("7", 1) } }, waiting: {
+      read: async () => ({ aside: [], waiting: { at: STARTED, ranked: { units: [pull(1), pull(7)] } } }) } });
     page.term.ask("BLOG-1: approve?", CHOICES, REVIEW);
-    await page.there("#runs .start");
-    assert.deepEqual(await page.texts("#runs > h2"), ["Finish next"]);
-    assert.match((await page.texts(".start"))[0], /In the factory · BLOG-1\n+T\n[^]*\bE\b[^]*Review the fix/);
-    assert.deepEqual(await page.texts(".then"), ["Then: quick to finish (1)"]);
+    await page.there(".stages .card.waiting");
+    assert.deepEqual(await page.texts("#runs > :is(h2, p)"),
+      ["1 card waits for you", "Not started: quick to finish (1)"]);
+    assert.match((await page.texts(".card.waiting"))[0], /^BLOG-1\s+T\s+Review the fix\s+5 lines of code/);
     assert.equal(await page.run(() => document.querySelector("#more").open), false);
-    await page.click(".start button", "Not today");
-    await page.until(() => /BLOG-7/.test(document.querySelector("#runs .start")?.innerText));
-    assert.deepEqual(aside, ["run BLOG-1"]);
-    // It still waits, under what comes next.
-    assert.deepEqual(await page.texts("#runs > h2"), ["Finish next", "Also waiting for you here"]);
     await page.click("#more summary", "Start something new");
     await page.write("#new", "BLOG-2");
+  });
+
+  test("on the board, what waits comes first in its column, and what is for later is folded", async (t) => {
+    const { until, texts, run, click } = await open(t, { at: "" });
+    await until(() => document.querySelector("#runs .stages"));
+    await run(async () => {
+      const { drawBoard } = await import("./board.js");
+      const el = (tag, content, className) => {
+        const node = Object.assign(document.createElement(tag), { className: className ?? "" });
+        node.append(...[content ?? ""].flat().filter(Boolean));
+        return node;
+      };
+      const root = document.body.appendChild(el("div"));
+      root.id = "drawn";
+      const one = (key, status, more) => ({ key, title: key, text: "go on?", status, column: "fix", since: 1,
+        needed: status === "waiting", ...more });
+      const fix = (lines) => ({ glance: { lines, points: 0, marks: [] } });
+      window.draw = () => drawBoard(root, [one("A-1", "running"), one("A-2", "waiting", fix(40)), one("A-3", "later"),
+        one("A-4", "waiting", fix(4)), one("A-5", "waiting", { halted: "Its time was over." })], el, { elsewhere: [] });
+      window.draw();
+    });
+    assert.deepEqual(await texts("#drawn section > .card .key"), ["A-5", "A-4", "A-2", "A-1"]);
+    assert.deepEqual(await texts("#drawn > :is(h2, p)"), ["3 cards wait for you", "Quickest: A-4"]);
+    assert.deepEqual((await texts("#drawn section > .card .status")).slice(0, 2),
+      ["Stopped: needs you", "Review the fix"]);
+    await click("#drawn summary", "For later (1)");
+    await run(() => window.draw());
+    assert.deepEqual(await texts("#drawn details[open] .key"), ["A-3"]);
   });
 
   test("what waits everywhere leaves out a pull request that the factory saw merged", async (t) => {
@@ -960,7 +986,7 @@ describe("the pages in a browser", { skip }, () => {
       mine("BLOG-9: A fix"), mine("BLOG-10: Add automated test for it"), mine("[Misc] A fix"),
       mine("BLOG-11: Of someone else", { theirs: true })];
     let started;
-    const { there, click, run, until } = await open(t, { at: "waiting",
+    const { there, texts, click, run, until } = await open(t, { at: "waiting",
       start: async (...what) => {
         started = what;
       },
@@ -969,7 +995,9 @@ describe("the pages in a browser", { skip }, () => {
     const offered = () => [...document.querySelectorAll("#waiting .card")]
       .filter((one) => one.textContent.includes("Have the factory f"))
       .map((one) => one.querySelector("h3").textContent);
-    await until(() => document.querySelectorAll("#waiting .card").length === 8);
+    await until(() => document.querySelectorAll("#waiting .card").length === 7);
+    // The board has it.
+    assert.ok(!(await texts("#waiting .card h3")).includes("Waits BLOG-1"));
     assert.deepEqual(await run(offered), ["BLOG-9: A fix", "BLOG-10: Add automated test for it", "Waits BLOG-7"]);
     await run(() => document.querySelectorAll("#waiting details").forEach((one) => Object.assign(one, { open: true })));
     await click("#waiting .card button", "Have the factory fix it");

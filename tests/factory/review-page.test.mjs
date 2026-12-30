@@ -106,8 +106,6 @@ test("the part shown keeps what is beside while it can be read", () => {
   const boxes = [{ x: 500, y: 300, width: 100, height: 20 }];
   assert.deepEqual(partAround(boxes, { width: 820, height: 1000 }), { x: 0, y: 260, width: 820, height: 240 });
   assert.deepEqual(partAround(boxes, { width: 2000, height: 1000 }), { x: 460, y: 260, width: 900, height: 240 });
-  assert.deepEqual(partAround(boxes, { width: 2000, height: 1000 }, 520, 0),
-    { x: 460, y: 260, width: 520, height: 100 });
   assert.deepEqual(partAround([{ x: 1900, y: 0, width: 100, height: 20 }], { width: 2000, height: 40 }),
     { x: 1100, y: 0, width: 900, height: 40 });
 });
