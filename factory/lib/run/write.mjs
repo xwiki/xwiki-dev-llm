@@ -29,6 +29,12 @@ import {
   SESSION, approvedPlan, finishStage, fixSession, inSandbox, keepSession, keptIssue, mistakeOf, withFiles,
 } from "./common.mjs";
 
+/** Asked once of a session that says so: the run ends when it says it again. */
+const IS_VULNERABILITY = "You name `security` in the `kinds` of `tier`: the factory then stops for good, as a public "
+  + "pull request would tell everyone of a vulnerability. Keep it only when someone can already see or do what they "
+  + "must not, in the code without your change, and say in `why` who and how. What a mistake in your change could "
+  + "cause is not one: name the other kinds for it. If you made no change because of it, make it now.";
+
 /** Runs builds that no session waits for: their time counts in that of the run. */
 async function counted({ data }, outside, work) {
   const start = outside.now();
@@ -315,6 +321,7 @@ export async function fix({ term, record, config }, outside) {
     if (reviewed) await writeFile(reviewed, reviewedOnMain);
     return { onto, result };
   };
+  let confirmed = false;
   const check = async (answer, { base, round, take = () => outside.takePatch(name, base, folder) }) => {
     const allowed = data.plan?.approved?.kinds;
     const replan = (risk) => {
@@ -331,6 +338,11 @@ export async function fix({ term, record, config }, outside) {
     if (raised) {
       const cannot = notTaken(raised.kinds);
       if (!cannot) return replan(raised);
+      if (raised.kinds.includes("security") && !confirmed) {
+        // It ends the run: the session may have named what a mistake in its change could do.
+        confirmed = true;
+        return { problem: IS_VULNERABILITY };
+      }
       return { stop: `${cannot} ${raised.why}`, vulnerability: raised.kinds.includes("security") && raised.why };
     }
     if (answer.outcome === "cannot") {

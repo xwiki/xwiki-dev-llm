@@ -2862,7 +2862,7 @@ test("an approved plan covers no other risk, and is made again when it does not 
 
 test("a fix that turns out to be about a security problem stops", async () => {
   const high = { ...FIXED, tier: { level: "high", kinds: ["security"], why: "It hides an XSS." } };
-  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }] });
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }, { answer: high }] });
   assert.equal(await go(), 3);
   assert.ok(seen.said.some((text) => /security problem.*XSS/.test(text)));
   // The files of a run are read by later sessions, so a restricted issue is only shown.
@@ -2870,6 +2870,15 @@ test("a fix that turns out to be about a security problem stops", async () => {
   assert.ok(seen.said.includes("BLOG-41 (restricted) says it"));
   assert.doesNotMatch(JSON.stringify(saved()), /BLOG-41/);
   assert.equal(seen.verified.length, 0);
+});
+
+test("a fix that only names what a mistake could do is not stopped as a vulnerability", async () => {
+  const feared = { ...FIXED, tier: { level: "high", kinds: ["security"], why: "A mistake could lose a password." } };
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: feared }, { answer: FIXED }] });
+  await go();
+  assert.match(seen.prompts.at(-1), /What a mistake in your change could cause is not one/);
+  assert.equal(saved().stages.fix.stopped, undefined);
+  assert.equal(seen.verified.length, 1);
 });
 
 const NOTE = "a/C.xml:L3\nUse the helper";
