@@ -310,13 +310,27 @@ export async function openBoard(options = {}, outside = world) {
     return undefined;
   };
 
+  /** Whether a card of the board waits for the operator, or will once Claude is done: new issues come after it. */
+  const hasCards = async () => {
+    const isLeft = ({ secret, state, send, post, sent, posted }) => !secret
+      && (state !== "answered" || send || post > 0 || !(sent || posted > 0));
+    return pages.all().some(({ needed, status }) => needed || ["running", "queued"].includes(status))
+      || (await care?.list() ?? []).length > 0 || (await works?.list() ?? []).some(isLeft)
+      || (await readSpecs(root)).some(({ rounds, forum }) =>
+        !forum?.until || rounds.at(-1)?.answer?.questions.length !== 0);
+  };
+
   let looking = false;
-  /** Has a Triage look at new issues, or at some of the backlog. Resolves to what it does, for the operator. */
+  /**
+   * Has a Triage look at new issues, once nothing on the board waits for the operator, or at some of the backlog when
+   * they ask. Resolves to what it does, for them.
+   */
   const propose = async ({ backlog = false } = {}) => {
     if (restart.asked()) return SOON;
     if (looking) return "The factory is looking already.";
     looking = true;
     try {
+      if (!backlog && await hasCards()) return "Something on the board comes first.";
       const { keys, full } = await toPropose({ root, projects: Object.keys(repositories), limits: intake, backlog },
         outside);
       for (const key of keys) go(key, { proposed: backlog ? "backlog" : "new" });

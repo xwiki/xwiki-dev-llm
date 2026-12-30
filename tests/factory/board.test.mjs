@@ -370,6 +370,44 @@ test("the operator can have easy issues fixed: they go on without a question, an
     sessions.shift()();
   });
 
+/** Keeps what the operator works on with Claude about `id`, which Claude answered. */
+function keepWork(id, more) {
+  const at = join(root, "waiting", "work", `on-${id.replace(":", "-")}`);
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, "work.json"), JSON.stringify({ id, title: "Digest", at: "2026-12-30T10:00:00Z", costUsd: 1,
+    steps: [{ id, kind: "topic", label: "a", url: "https://x/7" }],
+    rounds: [{ said: "Who agrees?", answer: { reply: "Ann", texts: [], next: [] } }], ...more }));
+}
+
+test("no new issue is suggested while something on the board waits for the operator", async () => {
+  const spec = (forum) => {
+    const at = join(root, "specs", "2026-12-30T10-00-00Z");
+    mkdirSync(at, { recursive: true });
+    writeFileSync(join(at, "spec.json"), JSON.stringify({ started: "2026-12-30T10:00:00Z",
+      idea: "An idea", rounds: [{ answer: { questions: [], issues: [] } }], forum }));
+  };
+  const sent = [{ said: "Reply", answer: { reply: "Done", next: [], texts: [{ number: 1, posted: true }] } }];
+  const cases = {
+    "an issue": [() => keep("BLOG-1", { stages: { triage: TRIAGED } }), false],
+    "an answer to read": [() => keepWork("forum:7"), false],
+    "a private one, which has no card": [() => keepWork("forum:7", { private: true }), true],
+    "an answer that was sent": [() => keepWork("forum:7", { rounds: sent }), true],
+    "a spec to read": [() => spec(), false],
+    "a spec that waits for the forum": [() => spec({ until: "2027-01-30T10:00:00Z", answers: [] }), true],
+  };
+  for (const [name, [prepare, looks]] of Object.entries(cases)) {
+    for (const one of ["runs", "waiting", "specs"]) rmSync(join(root, one), { recursive: true, force: true });
+    prepare();
+    const searches = [];
+    await open({ intake: INTAKE, searches, limits: { waiting: {}, work: {}, spec: {} } });
+    // A search by hand comes after the one at the start, and is always done.
+    let said;
+    do said = await (await post("propose", {})).text(); while (/looking already/.test(said));
+    assert.deepEqual(searches.map(({ since }) => Boolean(since)), looks ? [true, false] : [false], name);
+    await pages.close();
+  }
+});
+
 test("the operator can have some of the backlog looked at", async () => {
   keep("BLOG-1", { proposed: "new", stages: { triage: TRIAGED } });
   const searches = [];
@@ -377,7 +415,7 @@ test("the operator can have some of the backlog looked at", async () => {
   await board("BLOG-1 waiting");
   await first("board", (data) => data.proposes && data.runs[0].proposed);
   assert.match(await (await post("propose", {})).text(), /There is no other open issue/);
-  assert.deepEqual(searches.map(({ since }) => Boolean(since)), [true, false]);
+  assert.deepEqual(searches.map(({ since }) => Boolean(since)), [false]);
 });
 
 test("an issue that the factory suggests counts once it is accepted", async () => {
@@ -459,17 +497,10 @@ test("what the operator asks about what waits is told apart: at work, in the que
 
 test("a topic that becomes an idea has one card, and what is private never does", async () => {
   const at = "2026-12-30T10:00:00Z";
-  const work = (id, more) => {
-    const folder = join(root, "waiting", "work", `on-${id.replace(":", "-")}`);
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "work.json"), JSON.stringify({ id, title: "Digest", at, costUsd: 1,
-      steps: [{ id, kind: "topic", label: "a", url: "https://x/7" }],
-      rounds: [{ said: "Who agrees?", answer: { reply: "Ann", texts: [], next: [] } }], ...more }));
-  };
   await open({ limits: { waiting: {}, work: {}, spec: {} }, more: { now: () => Date.parse(at),
     partsOf, checkout: () => new Promise(() => {}), listRepositories: async () => [] } });
-  work("forum:7");
-  work("forum:8", { private: true });
+  keepWork("forum:7");
+  keepWork("forum:8", { private: true });
   const read = async () => (await fetch(`${pages.url}waiting`)).json();
   for (const [id, problem] of [["forum:8", /It is private/], ["gh:x/y#1", /Only a topic/]]) {
     assert.equal(await (await post("spec-start", { about: id })).text(), "");
