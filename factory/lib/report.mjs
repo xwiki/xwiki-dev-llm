@@ -64,7 +64,7 @@ export async function earlierRuns(root, key) {
 /** One line of the report, from the runs on an issue: the last one says how it went, and the cost is that of all. */
 function lineOf(runs) {
   const last = runs.at(-1);
-  const { key, title, started, outcome, publish, after, look, reasons = look ?? [] } = last;
+  const { key, title, started, outcome, publish, after, look, reasons = look ?? [], spared = [] } = last;
   const sum = (of) => runs.reduce((total, one) => total + (of(one) ?? 0), 0);
   return {
     key, title, place: placeOf(last), started, url: publish?.url ?? sourceOf(last), state: stateOf(last),
@@ -80,8 +80,8 @@ function lineOf(runs) {
     waitedMs: runs.every(({ answers }) => answers?.some(({ waitedMs }) => waitedMs !== undefined))
       ? sum(({ answers = [] }) => answers.reduce((total, { waitedMs = 0 }) => total + waitedMs, 0)) : undefined,
     costUsd: sum(({ costUsd }) => costUsd),
-    // Why it had a full review, and whether the operator had it changed.
-    reasons, asked: last.review?.asked?.length > 0,
+    // Why it had a full review, or would have without what the operator left out, and whether they had it changed.
+    reasons, spared, asked: last.review?.asked?.length > 0,
     advice: runs.flatMap(({ advice = [] }) => advice),
     merge: after?.merge, openedAgain: after?.openedAgain, redAfter: (after?.failures ?? []).length > 0,
   };

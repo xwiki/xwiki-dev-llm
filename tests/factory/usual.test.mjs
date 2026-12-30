@@ -29,6 +29,9 @@ test("a full review counts for each of its reasons, until one that was needed", 
   const { reviews, changed, inRow } = await of(lines);
   assert.deepEqual([reviews, changed, inRow], [4, ["BLOG-2"], 2]);
   assert.deepEqual((await of(lines, "kept")).reviews, 1);
+  // Without a full review, one only tells that it was needed.
+  assert.deepEqual((await of([...lines, fixed(9, { spared: [SIZE] })])).inRow, 2);
+  assert.deepEqual((await of([...lines, fixed(9, { spared: [SIZE], redAfter: true })])).changed, ["BLOG-9", "BLOG-2"]);
   for (const more of [{ redAfter: true }, { redAfter: true, fate: undefined }, { fate: { reopened: true } },
     { fate: { reverted: true } }]) {
     assert.equal((await of([...lines, fixed(9, more)])).inRow, 0, JSON.stringify(more));

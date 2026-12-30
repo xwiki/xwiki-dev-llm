@@ -273,7 +273,7 @@ export function drawReviews(root, reviews, { el, leave }) {
     return el("tr", [name, el("td", `${count}`), el("td", changed.length > 0 ? changed.join(", ") : "None"),
       el("td", now)]);
   };
-  const head = ["Why you were asked for a full review", "Merged fixes", "Changed by you, or went wrong", "Now"]
+  const head = ["Why you were asked for a full review", "Fixes you reviewed", "Changed by you, or went wrong", "Now"]
     .map((text) => Object.assign(el("th", text), { scope: "col" }));
   if (!reviews) return root.replaceChildren();
   const { enough } = reviews[0];

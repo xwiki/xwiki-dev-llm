@@ -715,6 +715,28 @@ test("an issue that ended is told until the operator has seen it, and its earlie
   assert.equal(saved("BLOG-2").seen, true);
 });
 
+test("a reason to review is left out by the operator, and is back once a fix shows that it was needed", async () => {
+  const why = "It changes something that the issue does not ask for.";
+  const fix = (day, more) => ({ started: `2026-12-${day}T10:00:00Z`, look: [why], outcome: { state: "accepted" },
+    publish: { url: "https://github.com/x/y/pull/1", ended: "merged" }, after: { done: "now",
+      merge: { commit: "abc", base: "master", at: "2026-12-24T15:16:07Z" }, failures: [] }, ...more });
+  for (let i = 10; i < 20; i += 1) keep(`BLOG-${i}`, fix(i, { review: { asked: i === 10 ? ["Shorter"] : [] } }));
+  const told = [];
+  await open({ told, easy: {}, more: { readFate: async () => ({ reopened: false, reverted: false }) } });
+  const read = async () => (await (await fetch(new URL("report", pages.url))).json()).reviews
+    .find(({ id }) => id === "beyond");
+  assert.deepEqual((({ reviews, changed, inRow }) => [reviews, changed, inRow])(await read()), [10, ["BLOG-10"], 9]);
+  assert.equal((await post("usual", { id: "beyond", out: true })).status, 400);
+  keep("BLOG-20", fix(20));
+  assert.equal((await post("usual", { id: "beyond", out: true })).status, 204);
+  assert.ok((await read()).since);
+  assert.deepEqual(told, []);
+  keep("BLOG-21", fix(21, { started: "2099-01-01T10:00:00Z", look: [], reasons: [why], spared: [why],
+    review: { asked: ["No"] } }));
+  assert.equal((await read()).since, undefined);
+  assert.match(told.join(), /asks for your full review again, because of BLOG-21/);
+});
+
 test("no other issue starts while as many as allowed are under way", async () => {
   const stopped = { respond: { stopped: true }, publish: { url: "https://github.com/x/y/pull/1", commits: ["c"] } };
   for (const key of ["BLOG-1", "BLOG-2", "BLOG-3"]) keep(key, stopped);

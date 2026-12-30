@@ -40,16 +40,18 @@ export function sort(look, { oneDecision }, out) {
 
 /**
  * What came of the full reviews of the merged fixes in `lines`, those of report(), by reason: how many there were,
- * those that `changed` something or that went wrong after the merge, and how many changed nothing since. What became of a fix
- * may not be known now: it then says nothing.
+ * those that `changed` something or that went wrong after the merge, and how many changed nothing since. A fix that was
+ * `spared` the reason had no such review: it only counts when it shows that one was needed. What became of a fix may
+ * not be known now: it then says nothing.
  */
 export async function reviewsBy(root, lines, { oneDecision }) {
   const out = await leftOut(root);
   const merged = lines.filter(({ state, fate, asked, redAfter }) => state === "merged" && (fate || asked || redAfter))
     .sort((one, other) => Date.parse(other.started) - Date.parse(one.started));
   return Object.entries(REASONS).map(([id, { says }]) => {
-    const of = merged.filter(({ reasons }) => reasons.some((why) => reasonOf(why, oneDecision) === id));
     const isBad = ({ asked, fate, redAfter }) => asked || redAfter || Boolean(fate?.reopened || fate?.reverted);
+    const has = (reasons = []) => reasons.some((why) => reasonOf(why, oneDecision) === id);
+    const of = merged.filter((one) => has(one.reasons) && (!has(one.spared) || isBad(one)));
     const last = of.findIndex(isBad);
     return { id, says: says(oneDecision.codeLines), reviews: of.length, changed: of.filter(isBad).map(({ key }) => key),
       inRow: last < 0 ? of.length : last, enough: ENOUGH, since: out[id],
