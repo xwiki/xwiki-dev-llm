@@ -171,6 +171,7 @@ ul.ended button { min-height: 32px; padding: 2px 12px; font-size: 14px; flex: no
 .card.start { border: 2px solid var(--main); padding: 18px 20px; max-width: 1000px; gap: 6px; }
 .card.start h3 { font-size: 22px; }
 .card.start .status { color: var(--main); }
+.card.start.stopped .status + .status { color: var(--warn); }
 a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
 header a:focus-visible { outline-color: #fff; }
 @media (max-width: 900px) { .stages { grid-template-columns: 1fr; } .stages section { min-height: 0; } }

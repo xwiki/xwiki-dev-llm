@@ -21,7 +21,7 @@ import {
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 import {
-  endWork, goOnWithWork, isClaudesTurn, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
+  endWork, goOnWithWork, isClaudesTurn, leftOf, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
 } from "./work.mjs";
 
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
@@ -343,16 +343,21 @@ export async function openBoard(options = {}, outside = world) {
   // The specs that Claude works on, and what is wrong with what was last asked.
   const thinking = new Set();
   let before = Promise.resolve();
+  /** What Claude is at, then what waits for its turn. */
+  const line = [];
   /** Runs `action` once the ones before ended: a computer has room for one such session beside the issues. */
-  const inTurn = (action) => {
-    before = before.then(action).catch(() => {});
+  const inTurn = (id, action) => {
+    line.push(id);
+    before = before.then(action).catch(() => {}).then(() => {
+      line.shift();
+    });
   };
   let specProblem;
   /** Has Claude go on with a spec, one at a time, and tells the operator when it has something for them. */
   const think = (started) => {
     if (thinking.has(started)) return;
     thinking.add(started);
-    inTurn(() => thinkNow(started));
+    inTurn(started, () => thinkNow(started));
   };
   const thinkNow = async (started) => {
     let end;
@@ -403,14 +408,17 @@ export async function openBoard(options = {}, outside = world) {
 
   // What Claude works on among what waits for the operator, and what is wrong with what was last asked, by its id.
   const working = new Set();
+  /** When Claude began, by what it is at: the others of `working` are in the line. */
+  const begun = new Map();
   const workProblems = new Map();
   /** Where the checks of its change are, by what is worked on. */
   const workSteps = new Map();
   const workOn = (id) => {
     if (working.has(id)) return;
     working.add(id);
-    inTurn(async () => {
+    inTurn(id, async () => {
       let end;
+      begun.set(id, outside.now());
       try {
         const { stopped, title } = await goOnWithWork({ root, config, id,
           say: (text) => workSteps.set(id, text) }, outside);
@@ -419,6 +427,7 @@ export async function openBoard(options = {}, outside = world) {
         workProblems.set(id, error.message);
       } finally {
         working.delete(id);
+        begun.delete(id);
         workSteps.delete(id);
       }
       if (end) await (options.tell ?? notify)(end);
@@ -444,8 +453,12 @@ export async function openBoard(options = {}, outside = world) {
     send: inWork((body) => sendFromWork(root, body, outside)),
     patch: (id) => readOwn(root, id),
     end: inWork((body) => endWork(root, body)),
-    list: async () => (await readWorks(root)).map((work) => ({ id: work.id, title: work.title,
-      state: (working.has(work.id) && "working") || (isClaudesTurn(work) ? "stopped" : "answered") })),
+    list: async () => (await readWorks(root)).map((work) => {
+      const { id, title } = work;
+      if (begun.has(id)) return { id, title, state: "working", since: begun.get(id), doing: workSteps.get(id) };
+      if (working.has(id)) return { id, title, state: "queued", ahead: line.indexOf(id) };
+      return { id, title, ...isClaudesTurn(work) ? { state: "stopped" } : { state: "answered", ...leftOf(work) } };
+    }),
     read: async (id) => {
       const found = (await readWorks(root)).find((one) => one.id === id);
       if (found) delete found.session;
