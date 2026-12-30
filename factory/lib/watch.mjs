@@ -1,6 +1,7 @@
 // The pull requests that the operator talks about with Claude, followed until they are merged or closed. It is a
 // question to GitHub, one for many of them, and no session: Claude only reads one again once something changed there.
 import { partsOf } from "./entry.mjs";
+import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
 
 /** How many pull requests one request asks for. */
@@ -38,6 +39,15 @@ function toPull({ viewerPermission, pullRequest: pull }, me) {
     said: said.sort((one, other) => one.at.localeCompare(other.at)).slice(-20) };
 }
 
+/** Whether the author of `pull` can merge it: they then do, once it is approved. */
+async function authorMerges(id, { author }, runner) {
+  if (!author) return false;
+  // Without an answer, the merge is for the operator: nothing else that was read is lost for it.
+  const { permission } = await gh([`repos/${partsOf(id).repository}/collaborators/${encodeURIComponent(author)}`
+    + "/permission"], {}, runner).catch(() => ({}));
+  return ["admin", "write"].includes(permission);
+}
+
 /** Where the pull requests `ids` are now, by id. One that GitHub does not give is not there. */
 export async function readPulls(ids, runner = run) {
   const found = {};
@@ -62,6 +72,10 @@ export async function readPulls(ids, runner = run) {
     some.forEach((id, i) => {
       if (data[`p${i}`]?.pullRequest) found[id] = toPull(data[`p${i}`], data.viewer.login);
     });
+  }
+  // It only matters once the operator has nothing else to do there.
+  for (const [id, pull] of Object.entries(found)) {
+    if (pull.state === "open" && pull.approved && !pull.own) pull.authorMerges = await authorMerges(id, pull, runner);
   }
   return found;
 }
@@ -141,7 +155,7 @@ export function watchOf({ id, at, watch, approved, rounds }, { remindDays }, now
     conflict: pull.conflict, draft: pull.draft, accepted, at: watch.at, news: news?.says, waits,
     since: approved?.head === pull.head && approved.from
       ? `${pull.url.replace(/\/pull\/.*/, "")}/compare/${approved.from}...${pull.head}` : undefined,
-    whyNot: why, canMerge: !why, declined: declined === pull.head,
+    whyNot: why, canMerge: !why, authorMerges: pull.authorMerges, declined: declined === pull.head,
     silent: days >= remindDays ? days : undefined,
     commit: { title: title.includes(`#${number}`) ? title : `${title} (#${number})`, body: squash?.body ?? "" } };
 }

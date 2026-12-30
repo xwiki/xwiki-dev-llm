@@ -238,11 +238,14 @@ test("the card says who the pull request waits for, and turns to the operator af
   assert.deepEqual(await says(), ["Waiting for bob", false]);
   assert.deepEqual(await says({ checks: "red", conflict: true }), ["Waiting for bob (checks fail, conflicts)", false]);
   assert.deepEqual(await says({ approved: true, checks: "running" }),
-    ["Approved, waits for the merge (checks run)", false]);
+    ["Approved, waiting for someone to merge it (checks run)", false]);
   assert.deepEqual(await says({}, 15), ["No answer for 15 days", true]);
   await waitInWork(root, { id: PULL }, outside);
   assert.deepEqual(await says({}, 16), ["Waiting for bob", false]);
-  assert.deepEqual(await says({ approved: true }, 16), ["Approved, waits for the merge", false]);
+  assert.deepEqual(await says({ approved: true }, 16), ["Approved, waiting for someone to merge it", false]);
+  assert.deepEqual(await says({ approved: true, authorMerges: true }, 17),
+    ["Approved, waiting for bob to merge it", false]);
+  assert.deepEqual(await says({ approved: true, authorMerges: true }, 40), ["Not merged for 25 days", true]);
   // Other commits: it is another merge.
   outside.pulls[PULL] = there({ head: "b1", approved: true });
   await goOnAfter(outside);
@@ -268,7 +271,12 @@ test("one request reads many pull requests, and one that is gone hides no other"
     reviews: { nodes: [{ author: { login: "ann", __typename: "User" }, submittedAt: "6" },
       { author: { login: "eve", __typename: "User" }, submittedAt: "1" }] },
     decided: { nodes: [decision("ann", "APPROVED", "a1")] } };
+  let permission = "write";
   const runner = async (_, args) => {
+    if (/collaborators\/bob\/permission$/.test(args[1])) {
+      return permission ? { code: 0, stdout: Buffer.from(JSON.stringify({ permission })) }
+        : { code: 1, stderr: "gh: Bad Gateway (HTTP 502)" };
+    }
     asked.push(args.at(-1));
     const data = { viewer: { login: "ann" }, p0: { viewerPermission: "WRITE", pullRequest: pull }, p1: null };
     return { code: 1, stderr: "gh: Could not resolve", stdout: Buffer.from(JSON.stringify({ data, errors: [{}] })) };
@@ -276,8 +284,9 @@ test("one request reads many pull requests, and one that is gone hides no other"
   const ids = Array.from({ length: 21 }, (_, i) => `gh:x/y#${i + 1}`);
   const found = await readPulls(ids.slice(0, 2), runner);
   assert.deepEqual(found, { "gh:x/y#1": there({ title: "T", url: "u", approved: true,
-    said: [{ by: "eve", at: "1" }, { by: "bob", at: "2" }] }) });
-  await readPulls(ids, runner);
+    authorMerges: true, said: [{ by: "eve", at: "1" }, { by: "bob", at: "2" }] }) });
+  permission = undefined;
+  assert.equal((await readPulls(ids, runner))["gh:x/y#1"].authorMerges, false);
   assert.equal(asked.length, 3);
   await assert.rejects(readPulls(ids, async () => ({ code: 1, stderr: "no network", stdout: Buffer.from("") })),
     /no network/);
@@ -288,7 +297,8 @@ test("an approval counts for its commit only, and whoever refuses holds the merg
     const pull = { title: "T", state: "OPEN", url: "u", headRefOid: "b1", author: { login: author },
       commits: { nodes: [] }, comments: { nodes: [] }, reviews: { nodes: [] }, decided: { nodes } };
     const data = { viewer: { login: "ann" }, p0: { viewerPermission: "WRITE", pullRequest: pull } };
-    const found = await readPulls([PULL], async () => ({ code: 0, stdout: Buffer.from(JSON.stringify({ data })) }));
+    const found = await readPulls([PULL], async (_, args) => ({ code: 0,
+      stdout: Buffer.from(JSON.stringify(args[1] === "graphql" ? { data } : { permission: "read" })) }));
     return whyNotMerge(found[PULL], isAccepted({}, found[PULL]));
   };
   assert.equal(await read("ann", decision("bob", "APPROVED", "b1")), undefined);
