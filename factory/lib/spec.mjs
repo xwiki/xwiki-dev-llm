@@ -10,7 +10,7 @@ import { HOW_TO_SHOW, earlierFiles, folderOf, keepFiles, served } from "./made.m
 import { checkKey, withLock, writeJson } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { WRITE_TOOLS } from "./session.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf, trackerRules } from "./trackers.mjs";
 

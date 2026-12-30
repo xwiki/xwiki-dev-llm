@@ -4,7 +4,7 @@ import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { diffTrees } from "./patches.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
 export const FOLLOW_ANSWER = object({
@@ -141,18 +141,8 @@ export function problemWithFollow({ commit }, { kind, key, commits }) {
   return missing && `The commit message must have the line "${missing}".`;
 }
 
-/** Shows one that is ready in the terminal, and asks. The page has its own way. Resolves to the choice. */
-export async function askFollow({ term, key, of, patch }) {
-  const { answer, checks } = of;
-  if (!term.page) {
-    term.say();
-    term.title(`${key}  ${nameOf(of)}`);
-    if (of.why) term.block(of.why);
-    term.block(answer.change);
-    term.block(answer.effect);
-    for (const one of [...answer.watchOut, ...checks]) term.item(one);
-    term.say(`\n${answer.commit}\n${answer.body}\n  The change: ${patch}\n`);
-  }
+/** Asks what to do with one that is ready. Resolves to the choice. */
+export function askFollow({ term, key, of }) {
   return term.ask(`${key}: send ${nameOf(of)}?`, { m: "send it, and merge it once its checks pass",
     p: "send it, and leave the merge to me", s: "say what to change", x: "drop it", q: "decide later" },
   { view: "after", about: of.number, what: {

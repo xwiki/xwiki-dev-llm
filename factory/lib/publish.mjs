@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { git } from "./sandbox.mjs";
 import { isRefused, numberOf } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
-import { oneLine, plain } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { named } from "./maven.mjs";
 import { only } from "./modules.mjs";
 import { withIndex } from "./patches.mjs";
@@ -187,10 +187,6 @@ async function assign({ repository, url }, runner) {
 
 const PULL_REQUEST = /^https:\/\/github\.com\/\S+\/pull\/\d+\s*$/m;
 
-const showText = (term, text) => {
-  for (const one of text.trimEnd().split("\n")) term.say(`  │ ${plain(one)}`);
-};
-
 /**
  * Shows the texts that would go out, each in its file, until the operator decides. What is sent is what was shown: a
  * text edited since is shown again first. `check(texts)` says what is wrong with them. Resolves to `{ choice, texts }`,
@@ -203,26 +199,11 @@ export async function askTexts(
     files = () => undefined }) {
   const read = async () => Object.fromEntries(await Promise.all(fields.map(async ({ id, file }) =>
     [id, await readFile(record.path(file), "utf8")])));
-  const same = (one, other) => fields.every(({ id }) => one[id] === other?.[id]);
-  let shown;
+  const same = (one, other) => fields.every(({ id }) => one[id] === other[id]);
   for (;;) {
     const texts = await read();
-    if (term.page) shown = texts;
-    if (!same(texts, shown)) {
-      term.say(shown ? "\nThe texts changed. They are now:" : "");
-      if (!shown) term.title(`${record.data.key}  ${title}`);
-      for (const { id, label } of fields) {
-        term.say(`\n  ${label}`);
-        showText(term, texts[id]);
-      }
-      shown = texts;
-    }
-    if (!term.page) {
-      term.say(`\n  ${what}\n  To change a text, edit it, then answer c:`);
-      for (const { file } of fields) term.say(`  ${record.path(file)}`);
-      term.say();
-    }
-    // In the page, the texts can be edited where they are shown: what it sends back is what the operator saw.
+    let shown = texts;
+    // The texts can be edited where they are shown: what the page sends back is what the operator saw.
     const apply = async (values) => {
       const edited = {};
       for (const { id, file } of fields) {
@@ -232,8 +213,7 @@ export async function askTexts(
       }
       shown = edited;
     };
-    const choice = await term.ask(`${record.data.key}: ${title}`, { p: go,
-      ...term.page ? {} : { c: "check the texts again" }, b: back, ...drop ? { x: drop } : {},
+    const choice = await term.ask(`${record.data.key}: ${title}`, { p: go, b: back, ...drop ? { x: drop } : {},
       q: "decide later" },
       { view, texts: { ...texts, what }, fields: fields.map(({ id, label, rows }) => ({ id, label, rows })),
         files: files(texts),
@@ -241,9 +221,8 @@ export async function askTexts(
     if (choice === "b") return { choice: "back" };
     if (choice === "x") return { choice: "drop" };
     if (choice === undefined || choice === "q") return { choice: "later" };
-    if (choice === "c") continue;
     if (!same(await read(), shown)) {
-      if (term.page) term.say("The texts were changed outside this page. They are now as below.");
+      term.say("The texts were changed outside this page. They are now as below.");
       continue;
     }
     if (`${files(shown)}` !== `${files(texts)}`) {

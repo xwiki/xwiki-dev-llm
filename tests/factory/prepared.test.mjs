@@ -19,7 +19,7 @@ async function prepared(t, talk, { data = {}, answers = [], ...outside } = {}) {
   const record = await openRecord("BLOG-1", root);
   Object.assign(record.data, { talk: { said: [], ...structuredClone(talk) }, ...data });
   const seen = { said: [], posted: [], corrected: [], asked: [] };
-  const term = { page: true, say: (text) => seen.said.push(text), step() {},
+  const term = { say: (text) => seen.said.push(text), step() {},
     ask: async (title, choices, more) => {
       seen.asked.push({ title, choices, more });
       const next = answers.shift();

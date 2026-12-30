@@ -2,7 +2,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { earlierFiles } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { CREDIT } from "./writing.mjs";
 
 const FORUM = "https://forum.xwiki.org";

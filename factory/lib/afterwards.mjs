@@ -4,7 +4,7 @@ import { unlessCut } from "./forum-wait.mjs";
 import { numberOf, readPullRequest } from "./pull-request.mjs";
 import { isHandled, keepHandled } from "./respond.mjs";
 import { object, upTo } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { issueUrl, trackers } from "./trackers.mjs";
 import { CREDIT } from "./writing.mjs";
 

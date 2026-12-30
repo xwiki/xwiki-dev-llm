@@ -24,7 +24,7 @@ import { CREATE_ISSUE, askedBefore } from "../review.mjs";
 import { READ_TOOLS, WRITE_TOOLS } from "../session.mjs";
 import { stageSession } from "../stage.mjs";
 import { toldOf } from "../sum.mjs";
-import { oneLine } from "../terminal.mjs";
+import { oneLine } from "../text.mjs";
 import { goOnDoing, toldToDo } from "../told.mjs";
 import { trackerOf } from "../trackers.mjs";
 import { forbidden, problemWithUnnamed, runsByItself, toLookAt, weakened } from "../verify.mjs";
@@ -172,17 +172,8 @@ async function closeIssue({ term, record, config }, outside) {
   }
 }
 
-/** Shows a red build, and resolves to what to do about it; undefined when the operator decides later. */
+/** Asks what to do about a red build. Resolves to it, or to undefined when the operator decides later. */
 async function askRed({ term, key, branch, canFollow }) {
-  // The operator's page shows it from the record.
-  if (!term.page) {
-    term.say();
-    term.title(describeBranch(branch));
-    term.say(branch.verdict.url);
-    for (const { test, message, before } of branch.verdict.tests) {
-      term.item(`${test}${before ? " (it already failed before the merge)" : ""}: ${message}`);
-    }
-  }
   const ours = branch.verdict.cause.by === "fix";
   const choice = await term.ask(`${key}: ${branch.name} is red after the merge${
     ours ? ", because of the fix" : ", and it is not clear why"}. What now?`,
@@ -348,7 +339,7 @@ async function followUp({ term, record, config, repository, of }, outside) {
           + "its checks pass");
       }
       const choice = agreed ? "m"
-        : await askFollow({ term, key: data.key, of, patch: record.path(`follow-${of.number}.patch`) });
+        : await askFollow({ term, key: data.key, of });
       if (choice === undefined || choice === "q") return false;
       if (choice === "s") {
         const more = await term.line("\nWhat should be different? ", { cancel: true });
@@ -824,13 +815,6 @@ export async function closeOut({ term, record, config }, outside) {
   }
   after.done = new Date(outside.now()).toISOString();
   await keepLessons();
-  if (!term.page) {
-    term.say();
-    term.title(`${data.key}  The fix is merged, and followed to its end.`);
-    for (const branch of after.branches) term.item(describeBranch(branch));
-    for (const note of after.notes ?? []) term.item(note);
-    if (after.lessons.length > 0) term.say(`\n  What had to be corrected on the way: ${record.path("lessons.md")}`);
-  }
   await term.tell(`${data.key}: the fix is merged, and followed to its end`);
   return 0;
 }

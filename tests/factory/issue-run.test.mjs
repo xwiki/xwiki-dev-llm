@@ -113,6 +113,8 @@ const OPEN = { fix: [], tests: [], documentation: [], releaseNotes: [], resoluti
 const TO_FILL = { fields: ["documentation", "releaseNotes"].map((field) =>
   ({ field, values: ["N/A"], why: "A bug fix." })) };
 const saved = () => JSON.parse(readFileSync(join(root, "runs", KEY, "run.json"), "utf8"));
+/** A file of the run, such as the one that keeps what the operator reads of the fix. */
+const kept = (name = "fix.md") => readFileSync(join(root, "runs", KEY, name), "utf8");
 
 /** A run where each session gives the next of `sessions`, and the operator the next of `answers`. */
 function play({ sessions = [], answers = [], issue = {}, pullRequests = [], mentions = [], me, assignFails, config = {},
@@ -123,7 +125,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   talks = [], uncreated = [], closing = [], landings = [], builds = {}, causes = [], closes = [], composed = [],
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], picked = [], asks = [], follow = [], lines = [],
-  unposted = false, noBrowser = false, page = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
+  unposted = false, noBrowser = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
   changed = "what changed", tokens, joins = [], reads = {}, remarks = [], clear = [], lately = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
     prepared: 0, options: [],
@@ -509,7 +511,6 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     },
   };
   const term = {
-    page,
     say: (text) => seen.said.push(text),
     step: (text) => seen.said.push(text),
     tell: async (text) => seen.told.push(text),
@@ -529,7 +530,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (/What should be different/.test(prompt)) return lines.shift();
       return (/change\?|to add\?|or suggest\?/.test(prompt) ? reviews : answers).shift();
     },
-    ask: async (title, choices, { view, write, waits, ready, why } = {}) => {
+    ask: async (title, choices, { view, write, waits, ready, why, texts } = {}) => {
+      // The page shows it above the texts that would go out.
+      if (texts?.what) seen.said.push(texts.what);
       // The page has a place for the message only in the content of a step.
       assert.ok(!write || view, `${title} has no view`);
       if (/would not change the fix|correct the fix\?|should Claude read|look again|send the replies/.test(title)) {
@@ -621,8 +624,6 @@ test("one decision takes a usual fix from the issue to its merge, and closes the
   assert.match(seen.composed[0], /"affects": \[\s*"2\.0"\s*\]\s*\},\s*"maintenanceBranches": \[\s*"stable-1\.x"/);
   assert.match(seen.composed[0], /What users really get\./);
   assert.doesNotMatch(seen.composed[0], /Only for the operator/);
-  // What they agree to was in front of them.
-  assert.ok(seen.said.some((line) => line?.startsWith("BLOG-272: A bug")));
   assert.equal(saved().answers.length, 1);
   assert.ok(saved().answers[0].waitedMs >= 0);
   assert.deepEqual(saved().waiting, {});
@@ -819,7 +820,7 @@ test("what looks at the forum saves nothing once the run is over", async () => {
   answer({ posts: ["op", "ann"].map((author, n) => ({ number: n + 1, author })) });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(saves, 0);
-  const run = play({ page: true, sessions: [{ answer: { ...DONE, agreement: AGREED } }], topics: [["op"]],
+  const run = play({ sessions: [{ answer: { ...DONE, agreement: AGREED } }], topics: [["op"]],
     config: { forum: { everyMinutes: 0.0002, days: 7 } }, answers: ["k", () => {
       throw Object.assign(new Error("You stopped it."), { code: "HALTED" });
     }] });
@@ -839,7 +840,7 @@ test("an issue accepted without waiting for the forum counts as under way", asyn
 
 test("a bug that could not be reproduced is tried again at once on the page", async () => {
   const cannot = { answer: { ...REPRODUCED, outcome: "cannot", problem: "No bug", why: "w" } };
-  const { seen, go } = play({ page: true, sessions: [{ answer: DONE }, cannot, cannot], answers: ["a", "t", "e"] });
+  const { seen, go } = play({ sessions: [{ answer: DONE }, cannot, cannot], answers: ["a", "t", "e"] });
   assert.equal(await go(), 0);
   assert.equal(seen.prompts.length, 3);
 });
@@ -1030,8 +1031,7 @@ test("a full review shows the texts first, and the merge is the factory's only w
   const { seen, go } = accepted({ reviews: ["r"], people: ["1"], publishes: ["p"], pulls, answers: ["g"] });
   assert.equal(await go(), 0);
   assert.equal(seen.merged.length, 1);
-  assert.ok(seen.said.some((text) =>
-    /ann is asked for a review.*the factory merges it and closes the issue/.test(text)));
+  assert.equal(seen.asked.length, 1);
   rmSync(join(root, "runs"), { recursive: true });
   const mine = reviewed([{}, WAITING, { reviews: [APPROVED] }], { pauses: ["y", undefined, "q"] });
   assert.equal(await mine.go(), 3);
@@ -1069,7 +1069,6 @@ test("a fix that users see is shown without it and with it, before the operator 
   const shots = join(root, "runs", KEY, "shots");
   assert.deepEqual([readFileSync(join(shots, "before.png"), "utf8"), readFileSync(join(shots, "after.png"), "utf8")],
     ["without", "with"]);
-  assert.match(seen.said.join("\n"), /The home page, before/);
   assert.deepEqual(seen.uploaded, ["/shots/before.png", "/shots/after.png"]);
   assert.match(seen.published[0].body, /!\[before\]\(shots\/before\.png\)/);
   assert.deepEqual(seen.attached, [[KEY, `${KEY}-before.png`, "without"], [KEY, `${KEY}-after.png`, "with"]]);
@@ -1095,7 +1094,7 @@ test("without a picture, the operator is told why and reviews the fix in full", 
       ...ONCE, ...given });
     assert.equal(code, 3);
     assert.deepEqual(saved().look, ["Users may see the change, and no screenshot of it could be taken."]);
-    assert.match(seen.said.join("\n"), why);
+    assert.match(kept(), why);
     // The next start does not try again: the operator may have decided without them.
     assert.equal((await started({ reviews: ["a"] })).seen.shows.length, 0);
   }
@@ -1120,7 +1119,7 @@ test("what looks wrong because of the fix is corrected, with the pictures, befor
   assert.match(seen.shows[1].prompt, /"sawWrong": \[\s*"The title is cut\."/);
   // What was there before the fix is told, and is no reason to look at the code.
   assert.deepEqual(saved().look, []);
-  assert.match(seen.said.join("\n"), /In XWiki, without the fix too: The menu has no icon\./);
+  assert.match(kept(), /In XWiki, without the fix too: The menu has no icon\./);
 });
 
 test("a session that has not seen the code tries the fix, and what it breaks is corrected", async () => {
@@ -1134,7 +1133,6 @@ test("a session that has not seen the code tries the fix, and what it breaks is 
     [["shots", 2], ["tried", 1]]);
   assert.match(seen.tries[1].prompt, /"tried": \[[^]*"sawWrong": \[\s*"The filter is lost\.[^]*"authorSays"/);
   assert.deepEqual(saved().look, []);
-  assert.match(seen.said.join("\n"), /right: The home page: No button\. Without the fix: A button\./);
   assert.match(seen.composed[0], /"triedByHand": \[\s*"The home page: No button\. Without the fix: A button\."\s*\]/);
 });
 
@@ -1355,7 +1353,7 @@ test("what the operator reads first is corrected once all was checked, and once 
   // The pull request is public: it gets what is corrected, but not what only the operator is warned of.
   assert.match(seen.composed.at(-1), /not in the print view/);
   assert.doesNotMatch(seen.composed.at(-1), /reporter waits|screen reader/);
-  const words = seen.said.join("\n");
+  const words = kept();
   for (const text of [told.effect, ...told.watchOut, "Not checked: No screen reader was used."]) {
     assert.ok(words.includes(text), text);
   }
@@ -1572,7 +1570,7 @@ test("what was agreed on an earlier version of the fix is told to the session th
 test("a summary that cannot be made stops nothing: the operator reads what the author wrote", async () => {
   const { seen } = await looked(["one"], [{}], { sums: [new Error("No network")] });
   assert.match(saved().stages.sum.result.failed, /No network/);
-  assert.match(seen.said.join("\n"), new RegExp(saved().stages.fix.result.answer.effect));
+  assert.match(kept(), new RegExp(saved().stages.fix.result.answer.effect));
 });
 
 test("what changes for users and that nobody asked for needs a full review", async () => {
@@ -1590,7 +1588,7 @@ test("a fix that goes back for its pictures is not tried yet, and a test that fa
   // An answer that says nothing is asked again.
   const asked = await looked(["one"], [{}], { tries: [{ expected: [] }, { wrong: [{ ...LOST, cause: "before" }] }] });
   assert.match(asked.seen.tries[1].prompt, /has 0 answers for the 1 things expected/);
-  assert.match(asked.seen.said.join("\n"), /without the fix too: The filter is lost/);
+  assert.match(kept(), /without the fix too: The filter is lost/);
 });
 
 test("a fix that no page shows is only tried by hand", async () => {
@@ -1600,7 +1598,7 @@ test("a fix that no page shows is only tried by hand", async () => {
   const { seen } = await looked(["one", "two"], [], { ...given(), tries: [{ wrong: [LOST] }, {}] });
   assert.deepEqual([seen.shows.length, seen.tries.length, seen.sites], [0, 2, ["one", "two"]]);
   assert.match(seen.prompts.at(-1), /- The filter is lost\./);
-  assert.match(seen.said.join("\n"), /right: The home page: No button\. Without the fix: A button\./);
+  assert.match(kept(), /## Tried by hand\n\n1 situation: nothing wrong\./);
   assert.deepEqual(saved().look, []);
   rmSync(join(root, "runs"), { recursive: true, force: true });
   const broken = await looked(["one"], [], { ...given(), tries: [], broken: ["No XWiki"] });
@@ -1627,7 +1625,7 @@ test("the operator gets what still looks wrong after two corrections, or what th
   // The fix did not change: there is nothing new to look at.
   const refused = await looked(["one", "one"], [wrong]);
   assert.deepEqual([refused.seen.shows.length, saved().look], [1, why]);
-  assert.match(refused.seen.said.join("\n"), /In XWiki: The title is cut\./);
+  assert.match(kept(), /In XWiki: The title is cut\./);
 });
 
 test("the next pictures come with the author's answer, even when the reviewer sent the fix back since", async () => {
@@ -1655,8 +1653,8 @@ test("the author gets every step to see what is wrong, and the operator its titl
   const { seen } = await looked(["one", "two"], [{}, {}], { tries: [{ wrong: [{ ...LOST, steps }] },
     { wrong: [{ ...LOST, cause: "before", steps }] }] });
   assert.match(seen.prompts.at(-1), /1\. Open the page\.\n {2}2\. Click[^]*\n {2}3\. Look at the end\./);
-  assert.ok(seen.said.includes("In XWiki, without the fix too: The filter is lost."));
-  assert.match(readFileSync(join(root, "runs", KEY, "fix.md"), "utf8"), /how to see it\n\n[^]*3\. Look at the end\./);
+  assert.match(kept(), /- In XWiki, without the fix too: The filter is lost\.\n/);
+  assert.match(kept(), /how to see it\n\n[^]*3\. Look at the end\./);
 });
 
 test("what the operator sends back can be corrected as often again", async () => {
@@ -1667,8 +1665,8 @@ test("what the operator sends back can be corrected as often again", async () =>
   assert.deepEqual(saved().look, []);
 });
 
-test("comments sent back from the page need nothing more, and what the terminal asks stays there", async () => {
-  const { seen } = await started({ page: true, sessions: [{ answer: DONE }], answers: ["a"],
+test("comments sent back from the page need nothing more", async () => {
+  const { seen } = await started({ sessions: [{ answer: DONE }], answers: ["a"],
     reviews: ["v", "s", "q"], comments: ["A.java:L1\nWhy?"], patches: ["the fix", "the corrected fix"] });
   assert.equal(saved().review.asked[0].comments, "A.java:L1\nWhy?");
   assert.match(seen.prompts.at(-1), /A\.java:L1\nWhy\?/);
@@ -1683,7 +1681,7 @@ test("the pictures of an older version of the factory are taken again", async ()
 test("nothing to see needs no full review", async () => {
   const { seen } = await looked(["one"], [{ outcome: "nothing", problem: "It is only in the logs.", views: [] }]);
   assert.deepEqual(saved().look, []);
-  assert.match(seen.said.join("\n"), /None: It is only in the logs/);
+  assert.match(kept(), /None: It is only in the logs/);
 });
 
 test("the pictures are taken again for a corrected fix, and not for one that users cannot see", async () => {
@@ -1781,28 +1779,22 @@ test("texts the operator agreed to are asked about again when the issue got anot
   assert.equal(saved().review.approved.merge, undefined);
 });
 
-test("the evidence is shown on demand only, and kept as a page", async () => {
-  const { seen, go } = play({ sessions: [{ answer: DONE }], answers: ["d", "a"] });
-  assert.equal(await go(), 0);
-  const asked = seen.said.indexOf("Another test must change");
-  assert.ok(asked > 0 && seen.said.indexOf("CategoriesCode.xml:120") > asked);
-  assert.equal(seen.questions.length, 2);
-  const kept = readFileSync(join(root, "runs", KEY, "triage.md"), "utf8");
-  assert.match(kept, /CategoriesCode\.xml:120/);
-  assert.match(kept, /## Background\n\nA category has a parent\.[^]*## Example\n\n```\n +Parent\nToday +none\n```/);
-  assert.doesNotMatch(kept, /## Cause/);
-  assert.ok(seen.said.includes("Background: A category has a parent."));
-  const short = play({ sessions: [{ answer: DONE }], answers: ["a"] });
-  await short.go({ restart: true });
-  assert.ok(!short.seen.said.includes("CategoriesCode.xml:120"));
+test("what the Triage found is kept in a file", async () => {
+  assert.equal(await play({ sessions: [{ answer: DONE }], answers: ["a"] }).go(), 0);
+  const page = kept("triage.md");
+  assert.match(page, /CategoriesCode\.xml:120/);
+  assert.match(page, /Another test must change/);
+  assert.match(page, /## Background\n\nA category has a parent\.[^]*## Example\n\n```\n +Parent\nToday +none\n```/);
+  assert.doesNotMatch(page, /## Cause/);
 });
 
 const TO_CORRECT = { ...DONE, issueFields: { description: "",
   links: [{ relation: "relates to", key: "BLOG-9", why: "" }],
   corrections: [{ field: "affects", values: ["1.0"], why: "The code is there since 1.0." }] } };
 
-test("the fields of an accepted issue are corrected as the operator chooses, and asked about once", async () => {
-  const { seen, go } = play({ sessions: [{ answer: TO_CORRECT }], answers: ["a", "s", "s"], says: ["7", "1"] });
+test("the fields of an issue that JIRA did not correct are asked about once, and corrected as the operator chooses", async () => {
+  const { seen, go } = play({ sessions: [{ answer: TO_CORRECT }], answers: ["a", "s", "s"], says: ["7", "1"],
+    unwritten: ["JIRA answered 500"] });
   assert.equal(await go(), 0);
   assert.deepEqual(seen.corrected, ["affects"]);
   assert.ok(seen.said.includes("1. Affects version: 2.0 → 1.0. The code is there since 1.0."));
@@ -1814,7 +1806,7 @@ test("the fields of an accepted issue are corrected as the operator chooses, and
 });
 
 test("accepting an issue on its page corrects what that page shows, and asks again only when it fails", async () => {
-  const { seen, go } = play({ page: true, sessions: [{ answer: TO_CORRECT }], answers: ["a"], reviews: ["q"] });
+  const { seen, go } = play({ sessions: [{ answer: TO_CORRECT }], answers: ["a"], reviews: ["q"] });
   await go();
   assert.deepEqual(seen.questions, [`${KEY}: may the factory take this issue?`]);
   assert.deepEqual(seen.corrected, ["affects", "link"]);
@@ -1886,7 +1878,6 @@ test("the operator discusses the Triage, whose session then corrects its answer"
   // It knows the issue and its rules already.
   assert.doesNotMatch(seen.prompts[1], /You are the Triage stage|changed since/);
   assert.ok(!seen.corrected.includes("fix"));
-  assert.ok(seen.said.includes("You are right."));
   const { outcome, triageTalk, costUsd } = saved();
   assert.deepEqual([outcome.closed, outcome.reason, costUsd], ["Duplicate", "Same as BLOG-9.", 1.5]);
   assert.deepEqual(triageTalk.said.map(({ by }) => by), ["operator", "claude"]);
@@ -1978,12 +1969,12 @@ test("a discussion can change the verdict, and the operator then decides on the 
   assert.match(saved().outcome.reason, /no longer applies/);
   // Accepted, then discussed on its fields: nothing is accepted any more until they answer again.
   const back = play({ me: "vmassol", sessions: [{ answer: TO_CORRECT }, { answer: taken }],
-    answers: ["a", "t", "Is it?", "q"] });
+    answers: ["a", "t", "Is it?", "q"], unwritten: ["JIRA answered 500"] });
   assert.equal(await back.go({ restart: true }), 3);
   assert.equal(saved().outcome, undefined);
   // The issue was assigned to them when they accepted it.
   const refused = play({ me: "vmassol", sessions: [{ answer: TO_CORRECT }, { answer: taken }],
-    answers: ["a", "t", "Is it?", "r", "No"] });
+    answers: ["a", "t", "Is it?", "r", "No"], unwritten: ["JIRA answered 500"] });
   assert.equal(await refused.go({ restart: true }), 0);
   assert.deepEqual(refused.seen.assigned.at(-1), []);
 });
@@ -2007,7 +1998,8 @@ test("each question about the Triage can start the issue again, which sets the r
     [TO_CORRECT, ["a", "b", "q"]],
     [SOLVED, ["b", "q"]],
   ]) {
-    const { seen, go } = play({ me: "vmassol", sessions: [{ answer: first }, { answer: fresh }], answers });
+    const { seen, go } = play({ me: "vmassol", sessions: [{ answer: first }, { answer: fresh }], answers,
+      unwritten: first === TO_CORRECT ? ["JIRA answered 500"] : [] });
     assert.equal(await go({ restart: true }), 3);
     // A new session, which knows nothing of the first one, and nothing written to JIRA.
     assert.equal(seen.options[1].resume, undefined);
@@ -2030,9 +2022,8 @@ test("the fields of an issue that the factory cannot take can be corrected too",
 
 test("the run goes on without the corrections, when the operator or JIRA does not want them", async () => {
   for (const [options, corrected] of [
-    [{ answers: ["a", "n"] }, []],
-    [{ answers: ["a", "a", "n"], unwritten: ["JIRA answered 403"] }, []],
-    [{ answers: ["a", "a", "a"], unwritten: ["JIRA answered 503"] }, ["affects", "link"]],
+    [{ answers: ["a", "n"], unwritten: ["JIRA answered 403"] }, []],
+    [{ answers: ["a", "a"], unwritten: ["JIRA answered 503"] }, ["affects", "link"]],
     [{ answers: ["a", "g"], token: false }, []],
   ]) {
     const { seen, go } = play({ sessions: [{ answer: TO_CORRECT }], ...options });
@@ -2040,7 +2031,7 @@ test("the run goes on without the corrections, when the operator or JIRA does no
     assert.deepEqual(seen.corrected, corrected);
     if (options.unwritten) assert.ok(seen.said.some((line) => /not corrected: JIRA answered/.test(line)));
   }
-  const later = play({ sessions: [{ answer: TO_CORRECT }], answers: ["a", "q"] });
+  const later = play({ sessions: [{ answer: TO_CORRECT }], answers: ["a", "q"], unwritten: ["JIRA answered 500"] });
   assert.equal(await later.go({ restart: true }), 3);
   assert.equal(saved().corrected, undefined);
 });
@@ -2249,7 +2240,6 @@ test("a failing test is proven in a sandbox without a session, and kept", async 
   assert.match(seen.prompts[1], /Reproduce stage[\s\S]*CategoriesCode\.xml:120/);
   assert.equal(readFileSync(join(root, "runs", KEY, "reproduce.patch"), "utf8"), "the patch");
   assert.match(readFileSync(join(root, "runs", KEY, "reproduce.md"), "utf8"), /but was: <\{a\}>/);
-  assert.ok(seen.said.some((text) => text?.startsWith("The bug is reproduced")));
 });
 
 test("a test that does not pass its check goes back to the same session, three attempts in all", async () => {
@@ -2887,7 +2877,7 @@ test("an approved fix is remembered, and the next start asks nothing", async () 
 
 test("comments and edits go back to the session of the fix, whose result is checked and reviewed again", async () => {
   const { seen, go } = accepted({
-    reviews: ["v", "e", "s", "Shorter, please", "q"], comments: [NOTE], edits: "+// REVIEW: why?",
+    reviews: ["v", "e", "s", "q"], comments: [NOTE], edits: "+// REVIEW: why?",
   });
   assert.equal(await go(), 3);
   assert.equal(seen.opened.length, 1);
@@ -2896,7 +2886,7 @@ test("comments and edits go back to the session of the fix, whose result is chec
   assert.equal(seen.options[3].resume, "s1");
   assert.deepEqual(seen.restored, ["factory-blog-272-fix: session s1 of factory-blog-272-fix"]);
   assert.deepEqual(seen.options[3].schema, seen.options[2].schema);
-  for (const text of ["Use the helper", "Shorter, please", "REVIEW: why?"]) {
+  for (const text of ["Use the helper", "REVIEW: why?"]) {
     assert.ok(seen.prompts[3].includes(text), text);
   }
   assert.ok(!seen.prompts[3].includes("DATA-"));
@@ -2908,7 +2898,7 @@ test("comments and edits go back to the session of the fix, whose result is chec
 test("a review stopped before the new fix is done goes on from what was sent", async () => {
   const cut = { status: "time cap", costUsd: 1, answer: undefined };
   const first = accepted({
-    sessions: [{ answer: REPRODUCED }, { answer: FIXED }, cut], reviews: ["v", "s", ""], comments: [NOTE] });
+    sessions: [{ answer: REPRODUCED }, { answer: FIXED }, cut], reviews: ["v", "s"], comments: [NOTE] });
   assert.equal(await first.go(), 3);
   assert.equal(saved().stages.fix.result, undefined);
   const { seen, go } = play();
@@ -2943,7 +2933,7 @@ test("a test of the bug changed by a review must be red again on the unfixed cod
   const touched = [change(NEW_TEST[0].path, "A", { id: "other" }), FIX[1]];
   const green = { problem: "a.B#delete does not fail", log: "" };
   const { seen, go } = accepted({
-    reviews: ["v", "s", "", "a"], comments: [NOTE], fixes: [FIX, touched, touched], verdicts: [RED, green, RED] });
+    reviews: ["v", "s", "a"], comments: [NOTE], fixes: [FIX, touched, touched], verdicts: [RED, green, RED] });
   assert.equal(await go(), 0);
   assert.equal(seen.checked, 3);
   assert.match(seen.prompts[4], /no longer proves the bug\. a\.B#delete does not fail/);
@@ -2994,9 +2984,9 @@ test("a finding sends the fix back once by itself, and the operator then sees wh
   assert.match(seen.critiques[0].prompt, /but was: <\{a\}>/);
   assert.ok(!seen.critiques[0].prompt.includes('"changedSince"'));
   assert.match(seen.critiques[1].prompt, /"changedSince": "what changed"/);
-  assert.ok(seen.said.some((line) => /^4\. important: Slow query Found in the last review/.test(line)));
   assert.deepEqual(seen.shown, [["Slow query", "Typo"]]);
-  const page = readFileSync(join(root, "runs", KEY, "fix.md"), "utf8");
+  const page = kept();
+  assert.match(page, /4\. important: Slow query[^]*Found in the last review/);
   assert.match(page, /-> solved: Rights are checked/);
   assert.match(page, /already there\n\n3\. existing: Old bug/);
 });
@@ -3008,8 +2998,8 @@ test("a nit goes back too, one that stays has its reason, and a doubt about the 
   assert.equal(await go(), 0);
   assert.equal(seen.critiques.length, 2);
   assert.match(seen.prompts[3], /About Typo/);
-  assert.ok(seen.said.includes("1. nit: Typo The name is still wrong"));
-  assert.ok(seen.said.includes("The reviewer doubts the proof of the bug: Another page"));
+  assert.match(kept(), /1\. nit: Typo[^]*The name is still wrong/);
+  assert.match(kept(), /The reviewer doubts the proof of the bug: Another page/);
 });
 
 test("what the operator asked is kept when the reviewer sends the next fix back", async () => {
@@ -3044,7 +3034,6 @@ test("the operator discusses the fix with its session, then has it do what they 
   assert.match(first.prompt, /discusses it with you[\s\S]*"reviewerChecked"[\s\S]*Is it slow\?/);
   assert.ok(!first.prompt.includes('"issue"'));
   assert.doesNotMatch(second.prompt, /DATA-|Is it slow/);
-  assert.ok(seen.said.includes("Two queries more"));
   assert.match(again.prompt, /- Rename `#a` to `#_a`/);
   assert.match(seen.critiques[1].prompt, /Rename `#a`/);
   const { talk, costUsd } = saved();
@@ -3315,7 +3304,7 @@ test("a text edited after it was shown is shown again before it is sent, and nev
   const { seen, go } = accepted({ publishes: [edited, "q"] });
   assert.equal(await go(), 3);
   assert.equal(seen.published.length, 0);
-  assert.ok(seen.said.includes("  │ * Mine"));
+  assert.ok(seen.said.some((text) => /texts were changed outside this page/.test(text)));
   assert.equal(await play({ reviews: [] }).go(), 0);
   assert.match(readFileSync(file(), "utf8"), /\* Mine/);
 });
@@ -3353,8 +3342,7 @@ test("a recommended proposal is shown to the operator, who may go on without", a
     sessions: [{ answer: { ...DONE,
       agreement: { recommended: true, why: "It adds an API. None found.", link: "" } } }] });
   assert.equal(await go(), 3);
-  assert.ok(seen.said.includes("Forum: A proposal on the forum is recommended before this change. It adds an API. "
-    + "None found."));
+  assert.match(kept("triage.md"), /A proposal on the forum is recommended before this change\. It adds an API\. None/);
   assert.equal(saved().outcome.state, "accepted");
 });
 
@@ -3430,7 +3418,7 @@ test("the next answer of the discussion gets what the operator changed in the pr
 test("an issue whose proposal is posted waits for the forum, and comes back with the answers", async () => {
   const proposal = { ...PREPARED.proposal, body: "Hi" };
   const link = "https://forum.xwiki.org/t/a/7";
-  const { seen, go } = play({ page: true, topics: [["op"], ["op", "op"], ["op", "op", "ann"]],
+  const { seen, go } = play({ topics: [["op"], ["op", "op"], ["op", "op", "ann"]],
     answers: ["o", "p", "ready", "n", "k", "q"],
     sessions: [{ answer: { ...PREPARED, proposal } },
       { answer: { ...PREPARED, proposal, agreement: { ...PREPARED.agreement, link }, reply: "Ann agrees." } }] });
@@ -3454,7 +3442,7 @@ test("an issue whose proposal is posted waits for the forum, and comes back with
 test("a wait for the forum ends when Claude could not answer, or when it cannot be saved", async () => {
   const agreement = { recommended: true, why: "It adds an API.", link: "https://forum.xwiki.org/t/a/7" };
   const topics = [["ann"], ["ann"], ["ann", "bob"]];
-  const { seen, go } = play({ page: true, topics, answers: ["k", "t", "Why?", "q"],
+  const { seen, go } = play({ topics, answers: ["k", "t", "Why?", "q"],
     sessions: [{ answer: { ...DONE, agreement } }, new Error("no sandbox")] });
   assert.equal(await go(), 3);
   assert.deepEqual(seen.waited, [undefined, "Waiting for the forum", undefined]);
@@ -3474,12 +3462,12 @@ test("a wait for the forum ends when Claude could not answer, or when it cannot 
 
 test("a proposal without an answer comes back after some days, or when the operator accepts all the same", async () => {
   const agreement = { recommended: true, why: "It adds an API.", link: "https://forum.xwiki.org/t/a/7" };
-  const first = play({ page: true, sessions: [{ answer: { ...DONE, agreement } }], topics: [["ann", "bob"]],
+  const first = play({ sessions: [{ answer: { ...DONE, agreement } }], topics: [["ann", "bob"]],
     answers: ["k", "q"] });
   assert.equal(await first.go(), 3);
   // Claude read that topic, which is not the operator's: only they decide to wait for more.
   assert.deepEqual(first.seen.waited, [undefined, "Waiting for the forum"]);
-  const later = play({ page: true, topics: [], answers: ["a"], reviews: ["q"] });
+  const later = play({ topics: [], answers: ["a"], reviews: ["q"] });
   later.outside.now = () => 8 * 86_400_000;
   assert.equal(await later.go(), 3);
   assert.equal(later.seen.questions[0], "BLOG-272: the forum is silent, may the factory take this issue?");

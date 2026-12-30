@@ -14,7 +14,7 @@ import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { adviceOf, checkThem, isLookedAt, issuesFor, olderProblems, toldOf } from "./sum.mjs";
-import { plain } from "./terminal.mjs";
+import { plain } from "./text.mjs";
 import { goOnDoing, toldToDo } from "./told.mjs";
 
 /** The most that counts as reading when the viewer is left open. */
@@ -118,7 +118,7 @@ export function readComments(output, notes = []) {
  */
 export async function showDiff(folder, { fresh, findings = [], say, root = factoryRoot(), options = [], program }) {
   const viewer = program ?? await installViewer(root, say, run);
-  // The viewer does not start with a line that cannot exist. Such a finding is shown in the terminal only.
+  // The viewer does not start with a line that cannot exist. The page of the run shows such a finding.
   const notes = findings.filter(({ path, line }) => path && line >= 1).map(note);
   // Ctrl+C reaches the viewer too, which then prints the comments: the run must outlive it to read them.
   const ignore = () => {};
@@ -239,8 +239,6 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
     await record.save();
   }
   const builds = buildFiles(await outside.readChanges(folder, "HEAD", fix));
-  // The page has a button that opens it.
-  if (!term.page) term.say(`\n  The full code, with the fix: ${folder}\n`);
 
   const view = async () => {
     const since = outside.now();
@@ -250,9 +248,7 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
       review.shown = true;
       countTime(data, outside.now() - since, MAX_VIEW_MS);
       await record.save();
-      if (review.comments && term.page) return;
-      term.say(review.comments ? "\nYour comments:" : "\nNo comment.");
-      showLines(term, review.comments);
+      if (!review.comments) term.say("\nNo comment.");
     } catch (error) {
       term.say(error.message);
     }
@@ -313,10 +309,6 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
     return true;
   };
 
-  if (texts && !term.page) {
-    term.say("\n  What goes out with it\n");
-    for (const text of Object.values(texts)) term.block(text);
-  }
   const { show, try: tried } = data.stages;
   const advice = adviceOf(data);
   /** Keeps what the operator decided beside what they were advised. */
@@ -431,7 +423,7 @@ export async function reviewFix({ term, record, texts, usual, discuss, create, p
     } else if (choice === "s") {
       const wanted = await wishes();
       // The page already shows the comments, and says that they are sent.
-      if (await send(wanted, { asking: !(term.page && review.comments) })) return "sent";
+      if (await send(wanted, { asking: !review.comments })) return "sent";
     } else if (["a", "m", "r"].includes(choice)) {
       if (posts.length + also.length > 0
         && await term.ask("What Claude prepared is not done. Approve the fix without it?",

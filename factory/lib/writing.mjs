@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { object } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 /** Ends what the factory posts under the name of the operator. */
 export const CREDIT = "PS: This post was co-written with Claude Code.";

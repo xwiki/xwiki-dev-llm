@@ -18,7 +18,7 @@ import { closeOut } from "./run/after.mjs";
 import { reviewAlone, usesAlone } from "./run/check.mjs";
 import { finishStage, giveBack, isPublished } from "./run/common.mjs";
 import { discuss } from "./run/discuss.mjs";
-import { checkLeft, correctFirst, publish, showFix, sumUp, writeUp } from "./run/publish.mjs";
+import { checkLeft, correctFirst, publish, sumUp, writeFixPage, writeUp } from "./run/publish.mjs";
 import { endedMeanwhile, respond, sendsAlone, sendToMain, tellSent, watch } from "./run/pull.mjs";
 import { dropBuilt, showAlone } from "./run/show.mjs";
 import { assign, decide } from "./run/triage.mjs";
@@ -26,7 +26,7 @@ import { world } from "./run/world.mjs";
 import { agreeOnPlan, fix, prove } from "./run/write.mjs";
 import { toldOf } from "./sum.mjs";
 import { takeOver } from "./taken.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 /**
  * The Fix stage, its checks and its reviews, as often as it is sent back, then its publication and what comes up on
@@ -35,12 +35,8 @@ import { oneLine } from "./terminal.mjs";
 async function repair({ term, record, config }, outside) {
   const { data } = record;
   const repository = data.repository;
-  const later = () => {
-    if (!term.page) term.say("\nRun the same command when you want to answer.");
-    return 3;
-  };
   for (;;) {
-    if (data.respond?.items && await respond({ term, record, config }, outside) === "later") return later();
+    if (data.respond?.items && await respond({ term, record, config }, outside) === "later") return 3;
     if (await endedMeanwhile({ term, record }, outside)) return undefined;
     const stopped = await agreeOnPlan({ term, record, config }, outside);
     if (stopped !== undefined) return stopped;
@@ -72,7 +68,7 @@ async function repair({ term, record, config }, outside) {
       if (data.respond?.replies?.length > 0) {
         await writeReplies(record);
         if (easy) easy.sent ??= await readReplies(record);
-        if (await askReplies({ term, record, repository, agreed: Boolean(easy) }, outside) === "later") return later();
+        if (await askReplies({ term, record, repository, agreed: Boolean(easy) }, outside) === "later") return 3;
       }
       if (easy) await tellSent({ term, record }, easy.sent ?? {});
       return undefined;
@@ -91,7 +87,7 @@ async function repair({ term, record, config }, outside) {
       await record.save();
       const texts = Boolean(config.oneDecision);
       if (texts && !await writeUp({ term, record, config }, outside)) return 3;
-      await showFix(term, record, { ...data.stages.fix.result, answer: toldOf(data) });
+      await writeFixPage(record, { ...data.stages.fix.result, answer: toldOf(data) });
       const stopLooking = followHold(record, config.forum, outside, (why) => term.tell(`${data.key}: ${why}`));
       decision = await reviewFix({ term, record, texts: texts && await readTexts(record),
         usual: data.look?.length === 0,
@@ -126,7 +122,7 @@ async function repair({ term, record, config }, outside) {
       }
     }
     if (decision === "over") return 0;
-    if (decision === "later") return await endedMeanwhile({ term, record }, outside) ? undefined : later();
+    if (decision === "later") return await endedMeanwhile({ term, record }, outside) ? undefined : 3;
   }
 }
 

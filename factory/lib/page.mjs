@@ -1,6 +1,5 @@
-// The operator's screen: pages of this machine that show the runs as they go and ask the questions. A run's page offers
-// what the terminal does, so that the run does not know which one it talks to. The browser gets everything from here,
-// and nothing from the files of a run.
+// The operator's screen: pages of this machine that show the runs as they go and ask the questions. The browser
+// gets everything from here, and nothing from the files of a run.
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -23,7 +22,7 @@ import { isLookedAt, toldOf } from "./sum.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, allPicturesOf, shown } from "./show.mjs";
-import { notify, oneLine, plain } from "./terminal.mjs";
+import { notify, oneLine, plain } from "./text.mjs";
 import { openProjects } from "./trackers.mjs";
 import { anglesOf, picturesTried } from "./try.mjs";
 import { refusalFromAnswer } from "./triage.mjs";
@@ -431,7 +430,6 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     },
     dispose: () => live.off("activity", hear),
     term: {
-      page: true,
       /** Shows the run of this record, each time it is saved. */
       follow(opened) {
         record = opened;

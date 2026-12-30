@@ -1,7 +1,7 @@
 // The Review stage: a session that did not write the fix looks for what is wrong with it.
 import { FOUND, problemWithFound } from "./expected.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
-import { oneLine, plain } from "./terminal.mjs";
+import { oneLine, plain } from "./text.mjs";
 import { USES } from "./uses.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 

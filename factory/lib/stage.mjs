@@ -2,7 +2,7 @@
 import { writeFile } from "node:fs/promises";
 import { addAccess, covers } from "./access.mjs";
 import { withWorkedAround } from "./session.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { trackerRules } from "./trackers.mjs";
 
 const MAX_ACCESS_ROUNDS = 4;

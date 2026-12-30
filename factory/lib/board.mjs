@@ -14,7 +14,7 @@ import { openPages } from "./page.mjs";
 import { checkKey, finished, keptRuns, openRecord, tooMany } from "./record.mjs";
 import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
-import { notify } from "./terminal.mjs";
+import { notify } from "./text.mjs";
 import {
   answerSpec, closeSpec, createFromSpec, isClaudes, newSpec, readSpecs, specFile, thinkSpec,
 } from "./spec.mjs";

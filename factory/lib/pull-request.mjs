@@ -4,7 +4,7 @@ import { CI, buildSummaries, outcomes, testResults } from "../../xwiki/scripts/j
 import { git } from "./sandbox.mjs";
 import { CREDIT } from "./writing.mjs";
 import { run } from "./sbx.mjs";
-import { plain } from "./terminal.mjs";
+import { plain } from "./text.mjs";
 
 const MAX_TESTS = 20;
 

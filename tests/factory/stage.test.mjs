@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 import { test } from "node:test";
 import { openRecord, withLock } from "../../factory/lib/record.mjs";
 import { coverage } from "../../factory/lib/reviewer.mjs";
 import { readSession, restoreSession, runSession, saveSession } from "../../factory/lib/session.mjs";
 import { stageSession } from "../../factory/lib/stage.mjs";
-import { oneLine, plain, terminal, wrap } from "../../factory/lib/terminal.mjs";
+import { oneLine, plain } from "../../factory/lib/text.mjs";
 import { openPullRequests, readIssue, refusalFromFacts, triagePrompt } from "../../factory/lib/triage.mjs";
 import { asData } from "../../factory/lib/writing.mjs";
 
@@ -56,23 +55,6 @@ test("text from outside cannot rewrite what the operator reads", () => {
   assert.equal(plain("a\u202Eb\u200Bc"), "a\uFFFDb\uFFFDc");
   assert.equal(oneLine("a\r\n  [o] allow\tb"), "a [o] allow b");
   assert.equal(plain("été 😀"), "été 😀");
-});
-
-test("a text is wrapped under its label, and a long word is not cut", () => {
-  assert.equal(wrap("one two three four", { label: "  A", indent: 5, width: 13 }),
-    "  A  one two\n     three\n     four");
-  assert.equal(wrap("a https://example.org/long b", { width: 6 }), "a\nhttps://example.org/long\nb");
-  assert.equal(wrap(""), "");
-});
-
-test("the operator is asked until the answer is one of the choices, and an ended input is no answer", async () => {
-  const output = { text: "", write(text) { this.text += text; } };
-  const told = [];
-  const term = terminal({ input: Readable.from(["yes\n", "A\n"]), output, tell: async (title) => told.push(title) });
-  assert.equal(await term.ask("Question?", { a: "accept", r: "refuse" }), "a");
-  assert.equal(await term.ask("Again?", { a: "accept" }), undefined);
-  assert.deepEqual(told, ["Question?", "Again?"]);
-  term.close();
 });
 
 test("the record survives, and only one run holds the lock", async () => {

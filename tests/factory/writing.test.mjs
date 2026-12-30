@@ -6,7 +6,7 @@ import { pictureLines, stageRules } from "../../factory/lib/writing.mjs";
 const rows = [{ label: "Today", mark: "wrong", cells: ["null", "Blog.Categories"] },
   { label: "After the fix", mark: "right", cells: ["Blog", "Blog.Categories"] }];
 
-test("a picture is drawn as text for the terminal and the files", () => {
+test("a picture is drawn as text for the files", () => {
   assert.deepEqual(pictureLines({ kind: "table", columns: ["$postsLocation", "$other"], rows }), [
     "                $postsLocation   $other",
     "Today           null             Blog.Categories",
@@ -17,7 +17,7 @@ test("a picture is drawn as text for the terminal and the files", () => {
   assert.deepEqual(pictureLines(undefined), []);
 });
 
-test("a row with too many or too few cells is still drawn, and no text can rewrite the terminal", () => {
+test("a row with too many or too few cells is still drawn, and no text can hide another", () => {
   const odd = [{ label: "A\u001b[2K", cells: [] }, { label: "B", cells: ["1", "2\n3"] }];
   assert.deepEqual(pictureLines({ kind: "table", columns: ["x"], rows: odd }).map((line) => line.trim()),
     ["x", "A\uFFFD[2K", "B       1   2 3"]);

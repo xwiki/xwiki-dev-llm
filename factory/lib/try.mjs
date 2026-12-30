@@ -4,7 +4,7 @@ import { SEEN, problemWithFound } from "./expected.mjs";
 import { CHECKOUT } from "./sandbox.mjs";
 import { execIn } from "./sbx.mjs";
 import { NEEDS_ACCESS, object } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
 /** The ways to use a page that a tester forgets, each of which breaks by itself. */

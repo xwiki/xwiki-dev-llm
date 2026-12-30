@@ -1,6 +1,6 @@
 // What a session or a build is doing now, in short lines for the operator. It is only shown, never decided upon.
 import { EventEmitter } from "node:events";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 /** Emits "activity" with `{ kind, text, detail, progress }`. One run at a time works in a process. */
 export const live = new EventEmitter();

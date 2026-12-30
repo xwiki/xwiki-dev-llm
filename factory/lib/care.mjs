@@ -13,7 +13,7 @@ import { run } from "./sbx.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { WRITE_TOOLS } from "./session.mjs";
 import { PICTURE as PICTURE_NAME, keepPictures } from "./show.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf, trackerRules } from "./trackers.mjs";
 

@@ -3,7 +3,7 @@
 import { branchBuilds, changesOf, commitsBetween } from "./ci-facts.mjs";
 import { askAlone } from "./known-issues.mjs";
 import { object, upTo } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 const CAUSE = object({ by: { type: "string", enum: ["fix", "other", "unsure"] },
   corrected: { type: "boolean" }, why: upTo(500) });

@@ -7,19 +7,19 @@ import { inBrowser, isLarge, modulesOf, withBrowserTests } from "../modules.mjs"
 import { asFix, caughtBy, onlyTests, onlyTestsPrompt, problemWithMistake, splitMistake } from "../only-tests.mjs";
 import { isFunctional, isPom, isTest } from "../paths.mjs";
 import {
-  PLAN_ANSWER, hasPlan, isHigh, isRisky, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
+  PLAN_ANSWER, hasPlan, isHigh, mustPlan, notTaken, planDetails, planPrompt, planScreen, reopenPlan, riskOf,
 } from "../plan.mjs";
 import { checkOnlyTests, loadBrowser, poms, proveCaught, proveNewTests, proveRed, verifyChange } from "../proof.mjs";
 import { REPRODUCE_ANSWER, browserRules, problemWithFiles, reproduceDetails, reproducePrompt } from "../reproduce.mjs";
 import { silenceable } from "../respond.mjs";
 import { askedBefore, hash, proofChanged } from "../review.mjs";
-import { showResult, spent, writePage } from "../screens.mjs";
+import { writePage } from "../screens.mjs";
 import { READ_TOOLS, WRITE_TOOLS } from "../session.mjs";
 import { allPicturesOf, shown } from "../show.mjs";
 import { unpublishedText } from "../snapshots.mjs";
 import { stageSession } from "../stage.mjs";
 import { asAuthor, caughtIn, provenBy, startFromPull } from "../taken.mjs";
-import { oneLine } from "../terminal.mjs";
+import { oneLine } from "../text.mjs";
 import { picturesTried } from "../try.mjs";
 import {
   addedTests, browserTestsBeside, functionalContent, newBrowserTests, olderClasses, problemWithFix,
@@ -449,16 +449,10 @@ export async function fix({ term, record, config }, outside) {
   return result;
 }
 
-/** Shows the proven failure. Nothing is asked: the fix can start. */
-async function showReproduce(term, record, { answer, checked }) {
+/** Keeps the proven failure in a file. Nothing is asked: the fix can start. */
+async function writeReproducePage(record, { answer, checked }) {
   const screen = { fields: [["Test", answer.scenario], ["Result", answer.result]], watchOut: answer.watchOut };
   await writePage(record, "reproduce.md", { ...screen, details: reproduceDetails(answer, checked.failures) });
-  showResult(term, record, {
-    ...screen,
-    headline: `${onlyTests(record.data) ? "The new test catches a mistake that no other test catches."
-      : "The bug is reproduced: a new test fails because of it."} Spent so far: ${spent(record.data)}.`,
-    files: [["Details", "reproduce.md"], ["The test", "reproduce.patch"]],
-  });
 }
 
 /**
@@ -483,9 +477,9 @@ export async function prove({ term, record, config }, outside) {
       await writeFile(record.path("fix.patch"), await readFile(record.path("reproduce.patch")));
       data.stages.fix = asFix(result, data.stages.triage.result.answer);
       await record.save();
-      await showReproduce(term, record, result);
+      await writeReproducePage(record, result);
     }
-    if (!data.stages.fix?.result && !data.review) await showReproduce(term, record, result);
+    if (!data.stages.fix?.result && !data.review) await writeReproducePage(record, result);
     return undefined;
   }
   term.say();
@@ -502,10 +496,9 @@ export async function prove({ term, record, config }, outside) {
     data.outcome = { state: "refused", by: "operator", late: true, reason: result.answer.problem };
   } else if (choice === "t") {
     delete data.stages.reproduce.result;
-    if (!term.page) term.say("\nRun the same command to try again.");
   }
   await record.save();
-  if (choice === "t" && term.page) return prove({ term, record, config }, outside);
+  if (choice === "t") return prove({ term, record, config }, outside);
   return choice === "e" ? 0 : 3;
 }
 
@@ -522,9 +515,6 @@ export async function agreeOnPlan({ term, record, config }, outside) {
     const cannot = answer.outcome === "cannot" ? "No plan was found." : notTaken(risk.kinds);
     const screen = { ...planScreen(answer), details: planDetails(answer, risk) };
     await writePage(record, "plan.md", screen);
-    showResult(term, record, { ...screen, files: [["Details", "plan.md"]],
-      headline: cannot ?? `${isRisky(data) ? `High risk: ${risk.what.join(", and ") || risk.why.at(-1)}`
-        : "Something new"}. Spent: ${spent(data)}.` });
     outside.waits?.();
     const choice = await term.ask(`${data.key}: ${cannot ? "what to do without a plan" : "approve this plan"}?`, {
       ...cannot ? {} : { a: "approve" }, s: "send back",
@@ -543,7 +533,6 @@ export async function agreeOnPlan({ term, record, config }, outside) {
     } else if (choice === "r") {
       data.outcome = { state: "refused", by: "operator", late: true, reason: await term.line("Why? ") ?? "" };
     } else {
-      if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
     }
     await record.save();

@@ -8,7 +8,7 @@ import { FACTORY, askSession } from "./learn.mjs";
 import { withLock, writeJson } from "./record.mjs";
 import { run } from "./sbx.mjs";
 import { list, object, upTo } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { asData, stageRules } from "./writing.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../../xwiki/scripts/daily-close.mjs", import.meta.url));

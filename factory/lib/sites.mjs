@@ -5,7 +5,7 @@ import { inSandbox } from "./run/common.mjs";
 import { startBoth } from "./run/show.mjs";
 import { takeTurn } from "./queue.mjs";
 import { openRecord, withLock } from "./record.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 const NAME = "factory-live";
 const LOCK = "live.lock";

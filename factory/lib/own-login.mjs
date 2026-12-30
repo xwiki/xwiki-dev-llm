@@ -2,7 +2,7 @@
 // fails on its own, and what they would judge comes to the operator: the board then says why, in one place.
 import { tmpdir } from "node:os";
 import { run } from "./sbx.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 const REFUSED = new RegExp("not logged in|/login\\b|can't use your Claude subscription|authentication[ _]error|"
   + "invalid api key|OAuth", "i");

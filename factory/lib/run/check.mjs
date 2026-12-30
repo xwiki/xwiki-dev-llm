@@ -9,7 +9,7 @@ import {
 } from "../reviewer.mjs";
 import { READ_TOOLS } from "../session.mjs";
 import { stageSession } from "../stage.mjs";
-import { oneLine } from "../terminal.mjs";
+import { oneLine } from "../text.mjs";
 import { brokenUses, idOf, problemWithUses, settleOwn, testsOfUses } from "../uses.mjs";
 import { functionalContent } from "../verify.mjs";
 import { approvedPlan, finishStage, inSandbox, mistakeOf } from "./common.mjs";

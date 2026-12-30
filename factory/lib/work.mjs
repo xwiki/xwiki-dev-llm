@@ -9,7 +9,7 @@ import { modelName } from "./publish.mjs";
 import { withLock, writeJson } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { WRITE_TOOLS } from "./session.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { REPLY, asData, stageRules } from "./writing.mjs";
 
 export const WORK_ANSWER = object({

@@ -18,7 +18,7 @@ import { CHECKOUT } from "./sandbox.mjs";
 import { execIn, run } from "./sbx.mjs";
 import { upTo } from "./schema.mjs";
 import { WRITE_TOOLS } from "./session.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { asData, stageRules } from "./writing.mjs";
 import { issueUrl } from "./trackers.mjs";
 
