@@ -126,18 +126,18 @@
       "conventions/security.md",
       "conventions/commit-messages.md",
       "servers/jira.md",
-      "processes/release-notes.md"
+      "servers/index.md"
     ],
     "applies-to": []
   },
-  "source_hash": "75ea40310f7832eefbc66d3395e140d3af8a1f7f909ceea39271fa568b459446",
+  "source_hash": "f6423ce11dafaa3765ff5f50ff327caa40dd71bacda47b807d395123b82b1c3b",
   "file_hash": "c4db5caeaeacde6fb9a81fd0392424e8d8728def19e1be1bfaf91e3bf3981119",
   "section_hashes": {
     "Do not disclose a vulnerability publicly until it is disclosed (durable rule)": "d1487a7a9b5576fecd506641fe02091262ed1a9bff0107eef349f07f615007af",
     "One vulnerability per confidential JIRA issue": "c45725c06aede7e73a07dd83a8e0432f4ea6c9310688b1650b3b02d334820ee2",
     "Merging a non-committer's security pull request": "08278abdc366872eccac67bdc86c724e4dbe1eaa6ac3e350d072610a5f4bbc4d",
     "Severity scoring — CVSS 4 (read the source before scoring)": "5a7780fa9ac7621790e281a7dd468464043ac79d57e6bebc67f16f5b4fcabe68",
-    "JIRA security labels": "64f7a2c0408f3043fa1025d2eeb54f49e39e0cb0b7360e4a332d34c050f15eda",
+    "JIRA security labels": "3c25701cca2f6f7342c14ead1a2d77a9b64082b55046199c301f3214775eb641",
     "Who can read a confidential issue": "43fa8744c2b764afb3813b8056e56f32c93f16a16b26fef76dfff226e0e33053",
     "Related": "863eb2397ec3885432974b0b06fec13ecee28622d0feaa29fda76ecfaa104592"
   }
