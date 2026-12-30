@@ -84,7 +84,7 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 #start p { margin: 0; width: 100%; }
 input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; min-height: 44px; padding: 8px 12px; width: 12em; }
-.stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 28px 0; }
+.stages { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin: 28px 0; }
 .stages section { background: var(--zone); border-radius: 6px; padding: 12px; min-height: 120px; }
 .stages .page { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .stages .running { border-color: var(--main); }

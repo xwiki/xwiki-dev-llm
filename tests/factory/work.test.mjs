@@ -32,10 +32,12 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+/** When the texts are posted. */
+const POSTED = Date.parse("2027-01-01T00:00:00Z");
 /** What the work does outside, where each session gives the next of `answers`. */
 function world(answers, { entries = [pull(), topic()] } = {}) {
   const seen = { asked: [], repositories: [], posted: [], restored: 0 };
-  return { seen, root, partsOf, operator: async () => "Ann",
+  return { seen, root, partsOf, now: () => POSTED, operator: async () => "Ann",
     readEntry: async (id) => {
       const found = entries.find((one) => one.id === id);
       if (found instanceof Error || !found) throw new Error(`Not everyone can read ${id}`);
@@ -130,9 +132,12 @@ test("only what the operator posts goes out, with their words, and never twice",
   await say("Review it");
   await goOn(outside);
   assert.equal(outside.seen.posted.length, 0);
+  const at = async () => (await readWorks(root))[0].at;
+  assert.notEqual(await at(), new Date(POSTED).toISOString());
   const post = (...texts) => postFromWork(root, { id: PULL, texts }, outside);
   const both = [{ number: 1, text: "Mine" }, { number: 2, text: "Whole" }];
   await post(...both);
+  assert.equal(await at(), new Date(POSTED).toISOString());
   await post(...both);
   await post({ number: 3, text: "Because" });
   await post({ number: 4, text: " To all " });

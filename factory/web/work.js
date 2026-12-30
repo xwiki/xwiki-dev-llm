@@ -180,6 +180,6 @@ export function drawWork(root, { id, entry, work, thinking, doing, problem }, { 
     answered?.next.length > 0 && row(...answered.next.map((text) => button(text, () => say(text)))),
     ...first || answered ? [wordsLabel, words, row(send)] : [],
     work && row(el("small", `${plural(rounds.length, "question")}, $${work.costUsd.toFixed(2)} spent`),
-      !thinking && button("End this conversation", () => ask("work-end", { id }))),
+      !thinking && button(secret ? "End this conversation" : "Take it off the board", () => ask("work-end", { id }))),
   ]);
 }

@@ -33,6 +33,7 @@ const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/j
   "turn.js": ["turn.js", "text/javascript"], "work.js": ["work.js", "text/javascript"],
   "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
   "redraw.js": ["redraw.js", "text/javascript"], "boxes.js": ["boxes.js", "text/javascript"],
+  "before.js": ["before.js", "text/javascript"],
   "learned.js": ["learned.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"],
   "markdown.js": ["markdown.js", "text/javascript"], "trackers.js": ["trackers.js", "text/javascript"],
@@ -676,7 +677,8 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
         over: here.filter(({ url }) => url).map(({ url }) => url),
         started: here.filter(({ status }) => status !== "done").map(({ key }) => key),
         works: await works?.list(),
-        specs: (await specs?.read())?.specs.filter(({ waits }) => waits) ?? [],
+        searches: await care?.list(),
+        specs: (await specs?.read())?.specs ?? [],
         runs: here.filter(({ needed }) => needed), underWay: here.map(({ key }) => key) }));
     }
     if (name === "work" && works) {
