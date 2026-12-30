@@ -13,12 +13,13 @@ import { live } from "./live.mjs";
 import { madeFile } from "./made.mjs";
 import { comparePatches } from "./patches.mjs";
 import { toRead } from "./one-decision.mjs";
-import { hasPlan, riskOf } from "./plan.mjs";
+import { cannotTake, hasPlan, riskOf } from "./plan.mjs";
 import { countTime, finished } from "./record.mjs";
 import { isFeature } from "./feature.mjs";
 import { expectations } from "./expected.mjs";
 import { hasNoIssue, placeOf, sourceOf } from "./no-issue.mjs";
 import { coverage } from "./reviewer.mjs";
+import { isSecret, titleOf } from "./secret.mjs";
 import { stopOf } from "./stop.mjs";
 import { isLookedAt, toldOf } from "./sum.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
@@ -145,7 +146,8 @@ function glance(data) {
  * did not choose that.
  */
 export function summary(data, { question, ended, phase, offer, put }) {
-  const { key, title, costUsd, outcome, publish, operator, proposed } = data;
+  const { key, costUsd, outcome, publish, operator, proposed } = data;
+  const title = titleOf(data);
   const at = steps(data, "running")
     .find(({ state }) => !["done", "todo"].includes(state));
   let status = "running";
@@ -154,7 +156,7 @@ export function summary(data, { question, ended, phase, offer, put }) {
   if (finished(data)) {
     status = "done";
     text = publish?.ended ?? "not taken";
-    reason = outcome?.state === "refused" ? oneLine(outcome.reason, 300) : undefined;
+    reason = outcome?.state === "refused" && !isSecret(data) ? oneLine(outcome.reason, 300) : undefined;
   } else if (question?.waits) {
     const { answers } = data.forum;
     status = "forum";
@@ -249,7 +251,8 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       question, phase, ended, unseen: isUnseen(data()), outcome,
       refusal: outcome?.state === "refused" ? outcome.reason
         : stages.triage?.result?.answer
-          && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser, hasNoIssue(data())),
+          && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser, hasNoIssue(data()),
+            (kinds) => cannotTake(data(), kinds)),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],

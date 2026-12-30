@@ -8,11 +8,11 @@ import {
   attachToIssue, correctIssue, createIssue, createVersion, readClosing, readProject, wasReopened, whoAmI,
 } from "./issue-fields.mjs";
 import * as openProject from "./openproject.mjs";
-import { readIssue, readReporter } from "./triage.mjs";
+import { asOperator, readIssue, readReporter } from "./triage.mjs";
 import { stageRules } from "./writing.mjs";
 
 const JIRA = { name: "JIRA", token: "JIRA_API_TOKEN", userFile: "jira-user", syntax: "JIRA's syntax",
-  linksPullRequests: true,
+  linksPullRequests: true, hasConfidential: true,
   versions: (project) => `https://jira.xwiki.org/projects/${project}`, readIssue, readProject, readClosing,
   openIssues, openTitles, titlesAbout, createIssue, createVersion, attachToIssue, correctIssue, whoAmI, wasReopened,
   readLikely, readReporter };
@@ -57,10 +57,19 @@ export const issueUrl = (key) => `${ISSUES[trackerOf(key).name]}${key}`;
 /** The function `name` of the tracker of its first argument, a key. */
 const inTracker = (name) => async (key, ...others) => trackerOf(key)[name](key, ...others);
 
+/** OpenProject has nothing that only some people can read, and never gets the token of JIRA. */
+const readPrivately = (key) => trackerOf(key) === JIRA ? readIssue(key, asOperator)
+  : trackerOf(key).readIssue(key);
+
 /** What the factory does in the tracker of an issue. */
 export const trackers = {
   ...Object.fromEntries(["readIssue", "readProject", "readClosing", "createIssue", "createVersion", "attachToIssue",
     "correctIssue", "openTitles", "titlesAbout", "wasReopened", "readReporter"].map((name) => [name, inTracker(name)])),
+  /** Reads an issue as the operator, who can read the confidential ones. */
+  readPrivately,
+  /** Whether only some people can read the issue. OpenProject has none of these. */
+  isConfidential: async (key) => trackerOf(key).hasConfidential
+    ? Boolean((await readPrivately(key))?.restricted) : false,
   whoAmI: (key) => trackerOf(key).whoAmI(),
   canCorrect: (key) => Boolean(process.env[trackerOf(key).token]),
   /** The open issues of all the `projects`, those of JIRA first. One that does not answer does not hide the other's. */

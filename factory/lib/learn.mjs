@@ -8,6 +8,7 @@ import { notesOf } from "./notes.mjs";
 import { pullRequestsOf } from "./policy.mjs";
 import { allRuns, finished, withLock, writeJson } from "./record.mjs";
 import { execIn, run } from "./sbx.mjs";
+import { isSecret } from "./secret.mjs";
 import { READ_TOOLS } from "./session.mjs";
 import { object, upTo } from "./schema.mjs";
 import { oneLine } from "./text.mjs";
@@ -127,8 +128,9 @@ async function toReview(root, reviews) {
     readFile(join(root, "runs", run, "run.json"), "utf8").then((data) => ({ ...JSON.parse(data), run }))
       .catch(() => ({}))));
   const end = ({ endedAt, started }) => Date.parse(endedAt ?? started);
-  return runs.filter((one) => (finished(one) || one.run !== one.key) && one.stages?.triage?.result?.answer
-    && !read.has(`${one.key} ${one.started}`))
+  // The lessons are public, and the sessions that draw them have the web.
+  return runs.filter((one) => !isSecret(one) && (finished(one) || one.run !== one.key)
+    && one.stages?.triage?.result?.answer && !read.has(`${one.key} ${one.started}`))
     .sort((one, other) => end(one) - end(other)).map(({ key, started, run }) => ({ key, started, run }));
 }
 

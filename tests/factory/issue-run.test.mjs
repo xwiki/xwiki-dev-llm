@@ -16,6 +16,7 @@ import { runIssue, setAside } from "../../factory/lib/issue-run.mjs";
 import { prepare } from "../../factory/lib/run/world.mjs";
 import { takeTurn } from "../../factory/lib/queue.mjs";
 import { tooMany } from "../../factory/lib/record.mjs";
+import { goPrivately } from "../../factory/lib/secret.mjs";
 import { isLookedAt } from "../../factory/lib/sum.mjs";
 
 const CREDIT = "Generated with [Claude Code](https://claude.com/claude-code)";
@@ -133,12 +134,12 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   merges = [], code = (patch) => patch, shows = [], broken = [], unattached = [], unloaded, tries,
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], followed = [], picked = [], asks = [],
   follow = [], lines = [],
-  unposted = false, noBrowser = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
+  unposted = false, confidential = false, security = "/plugin", noBrowser = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
   changed = "what changed", whole = "", tokens, joins = [], reads = {}, remarks = [], clear = [], lately = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
     prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
-    critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
+    closed: [], critiques: [], news: [], published: [], pushed: [], replies: [], judged: [], told: [], waits: [],
     commits: [], hidden: [], corrected: [], assigned: [], looked: [], created: [], closes: [],
     composed: [], merged: [], talks: [], restored: [],
     shows: [], sites: [], pictures: [], tries: [], files: [], attached: [], uploaded: [],
@@ -146,6 +147,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   let refusals = [];
   let clock = 0;
   let commit = "c1";
+  const ofIssue = () => issue && { key: KEY, restricted: confidential, title: "A bug", status: "Open", type: "Bug",
+    priority: "Major", affects: ["2.0"], components: [], labels: [], links: [], fixVersions: [], documentation: [],
+    releaseNotes: [], ...issue };
   const outside = {
     root,
     dropCode: async () => ({ head: "b1" }), bringCode: async () => {},
@@ -173,10 +177,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       ...config,
     }),
     allowAlways: async (entry) => seen.always.push(entry.site),
-    readIssue: async () => issue && { key: KEY, title: "A bug", status: "Open", type: "Bug",
-      priority: "Major", affects: ["2.0"], components: [], labels: [], links: [], fixVersions: [],
-      documentation: [], releaseNotes: [],
-      ...issue },
+    isConfidential: async () => confidential, securityPlugin: async () => security,
+    readPrivately: async () => ofIssue(),
+    readIssue: async () => confidential ? undefined : ofIssue(),
     readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
       types: ["Bug"], priorities: ["Major"] }),
     loadTrackers: async () => {}, findRepository: async () => "xwiki-contrib/application-blog",
@@ -427,7 +430,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       return verdicts.shift();
     },
     // Those of the Review, Publish and Close stages are not counted: they come with every fix and every merge.
-    prepare: async (name, { hide, small }) => {
+    prepare: async (name, { hide, small, web, security: own }) => {
+      seen.closed.push(web === false && own !== undefined);
       seen.hidden.push(hide);
       if (small) seen.small = [...seen.small ?? [], name];
       if (!/-(review|show|publish|close)$/.test(name)) seen.prepared += 1;
@@ -2987,10 +2991,59 @@ test("what else the factory cannot do stops a vulnerability that anyone may know
   const { stopped, isVulnerability } = saved().stages.fix;
   assert.match(stopped, /opens none\. This version cannot do it: it needs a refactoring first\. It hides an XSS\./);
   assert.equal(isVulnerability, true);
-  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify({ ...saved(), openly: { at: "2026-12-30" } }));
-  assert.equal(await play({ sessions: [{ answer: high }] }).go(), 3);
-  assert.match(saved().stages.fix.stopped, /^This version cannot do it: it needs a refactoring first\. It hides/);
-  assert.equal(saved().stages.fix.isVulnerability, undefined);
+  // In public or in private, what the operator said is not asked again.
+  for (const more of [{ openly: { at: "2026-12-30" } }, { openly: undefined, secret: { restricted: false } }]) {
+    writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify({ ...saved(), ...more }));
+    assert.equal(await play({ sessions: [{ answer: high }] }).go(), 3);
+    assert.match(saved().stages.fix.stopped, /^This version cannot do it: it needs a refactoring first\. It hides/);
+    assert.equal(saved().stages.fix.isVulnerability, undefined);
+  }
+});
+
+/** A run whose fix closes a vulnerability. */
+const SECURITY = { ...FIXED, tier: { level: "high", kinds: ["security"], why: "It hides an XSS." } };
+
+test("a confidential issue is worked on without the web up to the review, and nothing of it goes out", async () => {
+  const { seen, go, outside } = play({ confidential: true, answers: ["a", "a"], reviews: ["q"],
+    sessions: [{ answer: { ...DONE, tier: SECURITY.tier } }, { answer: REPRODUCED },
+      { answer: { ...PLANNED, tier: SECURITY.tier } }, { answer: SECURITY }] });
+  for (const name of ["sendPullRequest", "pushCommit", "askReview", "postProposal"]) {
+    outside[name] = () => assert.fail(`${name} is public`);
+  }
+  assert.equal(await go(), 3);
+  const { secret, raised, review } = saved();
+  assert.equal(secret.restricted, true);
+  assert.deepEqual(raised.map(({ kinds }) => kinds), [["security"]]);
+  assert.equal(review.approved, undefined);
+  assert.ok(seen.closed.length > 3 && seen.closed.every(Boolean));
+  assert.match(seen.prompts[0], /^This work is about a vulnerability that is not public/);
+  assert.ok(seen.options.every(({ tools }) => !tools.includes("WebSearch")));
+  assert.ok(seen.choices.includes("s") && !["a", "m", "r", "x"].some((id) => seen.choices.includes(id)));
+});
+
+test("a vulnerability found on the way goes on privately, and its confidential issue is created on a click", async () => {
+  const { go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: SECURITY }, { answer: SECURITY }] });
+  assert.equal(await go(), 3);
+  const data = saved();
+  goPrivately(data, { at: 0 });
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify(data));
+  const { seen, go: again } = play({ answers: ["a"], reviews: ["x", "i", "p", "q"],
+    sessions: [{ answer: { ...PLANNED, tier: SECURITY.tier } }, { answer: SECURITY }],
+    talks: [{ reply: "Here", toApply: [], issues: [PROPOSED] }] });
+  assert.equal(await again(), 3);
+  assert.ok(seen.closed.every(Boolean));
+  assert.match(seen.talks[0].prompt, /the confidential issue of this vulnerability/);
+  assert.deepEqual(seen.created, [["BLOG", { ...PROPOSED, confidential: true }]]);
+  // Nothing on the public issue leads to it.
+  assert.deepEqual(seen.corrected, []);
+  assert.ok(seen.said.some((text) => /It is confidential/.test(text)));
+});
+
+test("a vulnerability is not worked on without the security plugin", async () => {
+  const { seen, go } = play({ confidential: true, security: "" });
+  await assert.rejects(go(), /needs the plugin `xwiki-security`/);
+  assert.equal(seen.prepared, 0);
+  assert.equal(saved().secret.restricted, true);
 });
 
 test("a fix that only names what a mistake could do is not stopped as a vulnerability", async () => {

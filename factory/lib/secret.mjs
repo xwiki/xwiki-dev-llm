@@ -1,0 +1,66 @@
+// A run on a vulnerability that is not public: a confidential issue, or a run that found one on its way. It works as
+// any other, but nothing of it goes out: its sessions have no web, and what others could read of it is refused here.
+
+/** What a run does outside that everyone can read, or that asks someone. */
+export const PUBLISHES = ["sendPullRequest", "mergePullRequest", "pushCommit", "sendReply", "sendPost", "postProposal",
+  "postText", "postReview", "approvePull", "describePull", "askReview"];
+
+/** Whether nobody else may know of the run: the operator said so, or a stage found it and they did not answer yet. */
+export const isSecret = ({ secret, openly, stages = {} }) => !openly && Boolean(secret
+  || Object.values(stages).some(({ isVulnerability, result }) => isVulnerability && !result));
+
+/** Whether a security problem is no reason to stop: the run is private, or the operator said that anyone may know. */
+export const mayBeSecurity = ({ secret, openly }) => Boolean(secret || openly);
+
+/** The title of the run where someone else can see the screen, such as on the board. */
+export const titleOf = (data) => isSecret(data) ? "🔒 Private work" : data.title;
+
+/** Why the run cannot go on privately; undefined when it can. */
+export function notPrivately({ taken, small, publish }) {
+  if (publish?.url || taken) return "Its pull request is public already.";
+  return small ? "It has no issue to make confidential." : undefined;
+}
+
+/**
+ * Has the run go on privately, from the time `at`. `restricted` is true when its issue is confidential itself: only
+ * then can the factory write there what it found.
+ */
+export function goPrivately(data, { at, restricted = false }) {
+  data.secret = { at: new Date(at).toISOString(), restricted };
+  data.raised = [...data.raised ?? [], { kinds: ["security"], why: "It is about a vulnerability that is not public." }];
+}
+
+/** What the operator asks with one click, for a vulnerability that has no confidential issue yet. */
+export const PREPARE_SECRET_ISSUE = "Prepare in `issues` the confidential issue of this vulnerability, for the project "
+  + "of this issue. Say who can do what, on which versions and under which conditions, the steps to see it, and its "
+  + "CVSS vector and score, as the knowledge base and the skills of the `xwiki-security` plugin say. Say in your reply "
+  + "what was seen in a running XWiki, and what was only read in the code.";
+
+const refused = (what) => async () => {
+  throw new Error(`This run is private: ${what}`);
+};
+
+/** The same `outside`, which lets nothing out of the run on a vulnerability. */
+export function asSecret({ key: own, secret }, outside) {
+  const inSecret = (key) => key === own && Boolean(secret?.restricted);
+  const nothing = refused("the factory publishes nothing.");
+  return { ...outside, ...Object.fromEntries(PUBLISHES.map((name) => [name, nothing])),
+    /** No site can be opened to its sessions. */
+    isPrivate: true,
+    prepare: (name, options) => outside.prepare(name, { ...options, web: false, security: options.plugin !== false }),
+    allowAccess: async () => {},
+    // Anthropic's servers do the searches, and would send the words of a search out.
+    runSession: (name, asked) => outside.runSession(name,
+      { ...asked, tools: asked.tools.filter((tool) => tool !== "WebSearch") }),
+    readIssue: async (key) => {
+      const issue = await outside.readPrivately(key);
+      // What a public run stops at is what this one is for.
+      return issue && { ...issue, restricted: false };
+    },
+    createIssue: (project, issue) => outside.createIssue(project, { ...issue, confidential: true }),
+    correctIssue: async (key, changes) => inSecret(key) || changes.every(({ field }) => field === "assignee")
+      ? outside.correctIssue(key, changes) : refused(`${key} is public, and nothing is written there.`)(),
+    attachToIssue: async (key, ...picture) => inSecret(key) ? outside.attachToIssue(key, ...picture)
+      : refused(`${key} is public, and nothing is attached there.`)(),
+  };
+}

@@ -265,6 +265,10 @@ test("an issue is created with what JIRA has, and an answer that never came asks
   assert.equal(key, "BLOG-9");
   assert.deepEqual(sent, { project: { key: "BLOG" }, issuetype: { name: "Improvement" }, summary: "Skip months",
     description: "h2. Why", versions: [{ name: "2.0" }] });
+  await createIssue("BLOG", { ...issue, confidential: true }, { token: "secret", request: async (_, { body }) => {
+    assert.deepEqual(JSON.parse(body).fields.security, { name: "Confidential" });
+    return Response.json({ key: "BLOG-10" }, { status: 201 });
+  } });
   const failing = (request) => createIssue("BLOG", issue, { token: "secret", request });
   await assert.rejects(failing(async () => new Response("no", { status: 400 })), /JIRA answered 400\. no/);
   await assert.rejects(failing(async () => {

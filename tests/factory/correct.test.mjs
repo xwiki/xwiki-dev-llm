@@ -37,7 +37,8 @@ test("a correction stays in the factory, away from what protects this machine, a
   }
   for (const line of ["  await createSandbox(name, { template });", "  open({ web: true });",
     "export const pullRequestsOn = () => [];", "const context = { hide: [], url };",
-    "const context = { hide, url };"]) {
+    "const context = { hide, url };", "  const outside = isSecret(data) ? asSecret(data, known) : known;",
+    "  const { isPrivate } = outside;", "    if (await outer.isConfidential(key)) goPrivately(data, { at });"]) {
     const opening = change("factory/lib/issue-run.mjs", { added: [line] });
     assert.match(problemWithCorrection([...CHANGES, opening]), /what a sandbox may reach/);
   }
@@ -78,6 +79,7 @@ test("each file that opens a sandbox is refused or told, wherever that code move
   const open = readdirSync(lib, { recursive: true }).filter((name) => name.endsWith(".mjs")
     && /\b(prepare|createSandbox|allowAccess|allowAlways)\(/.test(readFileSync(new URL(name, lib), "utf8")));
   assert.ok(open.includes("proof.mjs") && open.includes("run/world.mjs"));
+  assert.match(problemWithCorrection([change("factory/stages/private.md")]), /may reach/);
   for (const name of open) {
     const changes = [change(`factory/lib/${name}`)];
     assert.ok(problemWithCorrection(changes)?.includes("may reach") || /opens the sandboxes/.test(cautions(changes)[0]),

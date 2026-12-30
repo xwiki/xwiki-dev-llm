@@ -53,6 +53,10 @@ export async function readReporter(key, get = fetch) {
   return response.ok ? (await response.json()).fields.reporter?.displayName : undefined;
 }
 
+/** How a private run reads JIRA: as the operator, who can read the confidential issues. */
+export const asOperator = (url, options) => fetch(url, { ...options,
+  headers: process.env.JIRA_API_TOKEN ? { Authorization: `Bearer ${process.env.JIRA_API_TOKEN}` } : {} });
+
 /** Reads the issue without logging in, so a restricted issue is simply not found. */
 export async function readIssue(key, get = fetch) {
   const response = await get(`${JIRA}/rest/api/2/issue/${key}?fields=${FIELDS.join(",")}`,
@@ -116,21 +120,20 @@ export function refusalFromFacts(issue, pullRequests, operator) {
 /**
  * Why the factory does not take the issue, from the session's answer; undefined when it can. `noBrowser` is true when
  * its repository has no functional test that the factory can run, and `noIssue` when the change is there already,
- * without an issue: no test has to fail because of it.
+ * without an issue: no test has to fail because of it. `cannot(kinds)` says which kinds of risk prevent it.
  */
 export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, closing }, noBrowser = false,
-  noIssue = false) {
+  noIssue = false, cannot = (kinds) => notTaken(kinds, noIssue)) {
   if (closing?.resolution) return closing.why.trim() || `It can be closed as ${closing.resolution}.`;
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
-  if (noIssue) return isHigh(tier) && notTaken(tier.kinds, true) ? `${notTaken(tier.kinds, true)} ${tier.why}`
-    : undefined;
+  const prevented = isHigh(tier) && cannot(tier.kinds);
+  if (noIssue) return prevented ? `${prevented} ${tier.why}` : undefined;
   if (!failingCheck.possible && work === "feature") {
     return "Something is to be decided or cut first, for example by writing it as an idea in *Start something "
       + `new*: ${failingCheck.how}`;
   }
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
-  const cannot = isHigh(tier) && notTaken(tier.kinds);
-  if (cannot) return `${cannot} ${tier.why}`;
+  if (prevented) return `${prevented} ${tier.why}`;
   if (failingCheck.needsUiTest && noBrowser) {
     return "Only a test with a browser can show it, and this repository has no functional test that starts XWiki with "
       + `\`@UITest\`, which the factory could run: ${failingCheck.how}`;

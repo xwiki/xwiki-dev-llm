@@ -3,6 +3,7 @@ import { isFeature } from "./feature.mjs";
 import { hasNoIssue } from "./no-issue.mjs";
 import { HOW_TO_REPLY, HOW_TO_SHOW } from "./made.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
+import { mayBeSecurity } from "./secret.mjs";
 import { BACKGROUND, PICTURE, REPLY, asData, brief, stageRules } from "./writing.mjs";
 
 /** What each kind of risk is, for the operator. */
@@ -35,9 +36,9 @@ export function notTaken(kinds = [], noIssue = false) {
   return found.length > 0 ? `This version cannot do it: ${found.join(", and ")}.` : undefined;
 }
 
-/** Why the run of `data` cannot make a change of these `kinds`, but for what the operator said that anyone may know. */
+/** Why the run of `data` cannot make a change of these `kinds`. One about a vulnerability can be private. */
 export const cannotTake = (data, kinds = []) =>
-  notTaken(data.openly ? kinds.filter((kind) => kind !== "security") : kinds, hasNoIssue(data));
+  notTaken(mayBeSecurity(data) ? kinds.filter((kind) => kind !== "security") : kinds, hasNoIssue(data));
 
 /**
  * All that the stages said of the risk: one can add to it, and none can take from it. The reason of the Triage is left

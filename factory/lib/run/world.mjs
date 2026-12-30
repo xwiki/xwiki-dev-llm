@@ -46,7 +46,7 @@ import {
   CHECKOUT, createSandbox, readChanges, removeSandbox, removeSandboxes, sendCommits, sendImages, sendPatch, takePatch,
 } from "../sandbox.mjs";
 import { run, sbx } from "../sbx.mjs";
-import { restoreSession, runSession, saveSession, sendPlugin } from "../session.mjs";
+import { SECURITY, restoreSession, runSession, saveSession, securityPlugin, sendPlugin } from "../session.mjs";
 import { freeGigabytes } from "../setup.mjs";
 import { giveRecorder, keepBuilt, openSites, sendPictures, startSites, takePictures } from "../show.mjs";
 import { refreshSnapshots, unpublished } from "../snapshots.mjs";
@@ -128,9 +128,11 @@ export async function checkoutPrivate({ repository, number, base }, target) {
  * commit it has. `plugin` is false for one that runs checks and no session. Without `web`, it reaches no site but those
  * that the builds download from, and Claude.
  * `hide` has the addresses of the pull requests that a session must not read, as anyone can comment there: who opens
- * the web to one says which, or that there is none. A `small` one leaves room for another that works.
+ * the web to one says which, or that there is none. A `small` one leaves room for another that works. With
+ * `security`, it has the plugin of the security team too, when the operator has it.
  */
-export async function prepare(name, { folder, url, plugin = true, web = plugin, hide, small = false }) {
+export async function prepare(name,
+  { folder, url, plugin = true, web = plugin, hide, small = false, security = false }) {
   if (web && !hide) throw new Error("Which pull requests to hide from the session was not said");
   const [, repository] = /^https:\/\/github\.com\/(.+?)(?:\.git)?$/.exec(url);
   const own = await templateName(repository);
@@ -151,6 +153,8 @@ export async function prepare(name, { folder, url, plugin = true, web = plugin, 
     for (const rule of (hide ?? []).flatMap((one) => hidePullRequest(name, one))) await sbx(rule);
     if (plugin) {
       await sendPlugin(name);
+      const folder = security && await securityPlugin();
+      if (folder) await sendPlugin(name, run, { folder, to: SECURITY });
       await sayHowToBuild(name, isLarge(await readConfig(), repository));
       await giveXWiki(name);
     }
@@ -205,6 +209,7 @@ export const world = {
   readyTemplate, findRepository, findTarget, listRepositories, foundRepositories, alreadyReported, easiestIssues,
   judgeAnswers, readRemarks, judgeRemarks,
   loadTrackers: () => loadTrackers(factoryRoot()),
+  securityPlugin: () => securityPlugin(),
   takeRefusals, allowAccess, runSession, saveSession, restoreSession, removeSandbox, removeSandboxes, takePatch,
   readChanges, sendPatch,
   sendImages, giveDownloads: (name) => giveDownloads(name), knownImages: () => knownImages(), browsersIn, checkRed,

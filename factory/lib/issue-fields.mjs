@@ -184,13 +184,14 @@ export function problemWithNewIssues(issues, { versions, components }) {
   return undefined;
 }
 
-/** Creates an issue in a project as the owner of `token`. Resolves to its key. */
-export async function createIssue(project, { type, title, description, affects, components },
+/** Creates an issue in a project as the owner of `token`, never public if it is `confidential`. Resolves to its key. */
+export async function createIssue(project, { type, title, description, affects, components, confidential },
   { token = process.env.JIRA_API_TOKEN, request = fetch } = {}) {
   const named = (values) => values.map((name) => ({ name }));
   const fields = { project: { key: project }, issuetype: { name: type }, summary: oneLine(title), description,
     ...affects.length > 0 ? { versions: named(affects) } : {},
-    ...components.length > 0 ? { components: named(components) } : {} };
+    ...components.length > 0 ? { components: named(components) } : {},
+    ...confidential ? { security: { name: "Confidential" } } : {} };
   let response;
   try {
     response = await request(`${JIRA}/rest/api/2/issue`, { method: "POST", signal: AbortSignal.timeout(30_000),

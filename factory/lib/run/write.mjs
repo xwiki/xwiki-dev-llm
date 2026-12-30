@@ -16,6 +16,7 @@ import { REPRODUCE_ANSWER, browserRules, problemWithFiles, reproduceDetails, rep
 import { silenceable } from "../respond.mjs";
 import { askedBefore, hash, proofChanged } from "../review.mjs";
 import { writePage } from "../screens.mjs";
+import { mayBeSecurity } from "../secret.mjs";
 import { READ_TOOLS, WRITE_TOOLS } from "../session.mjs";
 import { allPicturesOf, shown } from "../show.mjs";
 import { unpublishedText } from "../snapshots.mjs";
@@ -379,7 +380,7 @@ export async function fix({ term, record, config }, outside) {
   let confirmed = false;
   const check = async (answer, { base, round, take = () => outside.takePatch(name, base, folder) }) => {
     const approved = data.plan?.approved?.kinds;
-    const allowed = approved && data.openly ? [...approved, "security"] : approved;
+    const allowed = approved && mayBeSecurity(data) ? [...approved, "security"] : approved;
     const replan = (risk) => {
       reopenPlan(data, risk);
       return { stop: `It needs a plan that you approve. ${risk.why}` };
@@ -397,7 +398,7 @@ export async function fix({ term, record, config }, outside) {
     if (raised) {
       const cannot = cannotTake(data, raised.kinds);
       if (!cannot && !hasNoIssue(data)) return replan(raised);
-      const isSecret = raised.kinds.includes("security") && !data.openly;
+      const isSecret = raised.kinds.includes("security") && !mayBeSecurity(data);
       if (isSecret && !confirmed) {
         // It ends the run: the session may have named what a mistake in its change could do.
         confirmed = true;
