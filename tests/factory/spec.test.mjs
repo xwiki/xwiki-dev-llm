@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { openPages } from "../../factory/lib/page.mjs";
 import {
   agreedBefore, answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, pastSpecs, problemWithSpec,
-  readSpecs, reopenSpec, specFile, thinkSpec,
+  readSpecs, reopenSpec, specFile, startFromSpec, thinkSpec,
 } from "../../factory/lib/spec.mjs";
 import { chosen } from "../../factory/web/spec.js";
 
@@ -219,6 +219,32 @@ test("issues are created once, with the texts of the operator and a link to thos
   await assert.rejects(createFromSpec(root, { started, issues: [{ number: 9 }] }, outside), /no such issue/);
   await assert.rejects(createFromSpec(root, { started, issues: [{ number: 1 }] }, world([], { token: false })),
     /is not set/);
+});
+
+test("a change too small for an issue starts without one, and no tracker gets a link to it", async () => {
+  const outside = world([written(issue("Drop the unused key", { misc: true }), issue("Two", { after: [1] }),
+    issue("Hole", { misc: true, security: true }))]);
+  const { started, think } = await begin(outside);
+  await think();
+  const begun = [];
+  const start = (number, problem) => startFromSpec(root, { started, issues: [{ number, description: "Mine" }] },
+    { now: () => 1_800_000_000_000, begin: async (...run) => {
+      assert.ok(await agreedBefore(root, run[0]), "the run finds what was agreed");
+      begun.push(run);
+      return problem;
+    } });
+  await assert.rejects(start(1, "5 issues are under way"), /5 issues/);
+  assert.equal(await agreedBefore(root, begun[0][0]), undefined);
+  const key = await start(1);
+  assert.deepEqual(begun[1], ["MISC-1800000000", { repository: "x/application-blog",
+    title: "[Misc] Drop the unused key", body: "Mine" }]);
+  assert.equal(key, await start(1), "it starts once");
+  assert.equal(begun.length, 2);
+  assert.ok(await agreedBefore(root, key));
+  await createFromSpec(root, { started, issues: [{ number: 2 }] }, outside);
+  assert.deepEqual(outside.seen.links, []);
+  await assert.rejects(start(2), /no such change/);
+  await assert.rejects(start(3), /vulnerability/);
 });
 
 test("the issue that a spec created keeps what was agreed, once the spec is closed too", async () => {

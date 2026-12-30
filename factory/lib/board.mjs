@@ -21,7 +21,7 @@ import { notify } from "./text.mjs";
 import { askForProposal, dropProposal, lookAtIdea, postIdea, waitForForum } from "./idea-forum.mjs";
 import {
   answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, pastSpecs, readSpecs, reopenSpec, specFile,
-  thinkSpec,
+  startFromSpec, thinkSpec,
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
@@ -277,8 +277,11 @@ export async function openBoard(options = {}, outside = world) {
     }
     return undefined;
   };
-  /** Starts on the issue `asked`, or on that of the open pull request `pull`. Resolves to what prevents it. */
-  const start = async (asked, pull) => {
+  /**
+   * Starts on the issue `asked`, on that of the open pull request `pull`, or on a `small` change without an issue.
+   * Resolves to what prevents it.
+   */
+  const start = async (asked, pull, small) => {
     if (restart.asked()) return SOON;
     let key = asked;
     let taken;
@@ -287,7 +290,7 @@ export async function openBoard(options = {}, outside = world) {
         taken = await outside.readTaken(pull);
         ({ key } = taken);
         if ((await keptRuns(root)).includes(key) && !finished((await openRecord(key, root)).data)) {
-          return `${key} is on the board already.`;
+          return `${taken.noIssue ? "A pull request with this number" : key} is on the board already.`;
         }
       }
       checkKey(key);
@@ -295,14 +298,15 @@ export async function openBoard(options = {}, outside = world) {
       return error.message;
     }
     try {
-      const repository = await outside.findRepository(key, config, root);
+      const own = small ?? (taken?.noIssue && taken);
+      const repository = own ? own.repository : await outside.findRepository(key, config, root);
       if (taken && repository !== taken.repository) return `The factory fixes ${key} in ${repository}.`;
     } catch (error) {
       return error.message;
     }
     const problem = await tooMany(key, maxUnderWay, root, { restart: Boolean(taken) });
     if (problem) return problem;
-    go(key, taken && { taken, restart: true });
+    go(key, taken ? { taken, restart: true } : { small });
     return undefined;
   };
 
@@ -442,10 +446,12 @@ export async function openBoard(options = {}, outside = world) {
     again: asked(async ({ started }) => {
       think(started);
     }),
-    create: asked(async ({ fix, ...body }) => {
-      const [key] = await createFromSpec(root, body, outside);
-      if (!fix) return undefined;
-      specProblem = await start(key);
+    create: asked(async ({ fix, misc, ...body }) => {
+      const [key] = misc
+        ? [await startFromSpec(root, body, { now: outside.now, begin: (own, small) => start(own, undefined, small) })]
+        : await createFromSpec(root, body, outside);
+      if (!fix && !misc) return undefined;
+      if (fix) specProblem = await start(key);
       if (specProblem) return undefined;
       // Each of its issues has what was agreed: nothing is left to do with it.
       if (await isFinished(root, body.started)) await closeSpec(root, body);

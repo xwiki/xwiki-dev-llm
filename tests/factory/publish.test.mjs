@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { headline } from "../../factory/lib/no-issue.mjs";
 import {
   askPublish, checkBase, makeCommit, modelName, problemWithTexts, publishPrompt, quiet, readBranches,
   sendPullRequest,
@@ -197,7 +198,7 @@ test("texts without the title, the AI attribution or a body, or that notify some
   const trailer = "\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>";
   const credit = "\n\nGenerated with [Claude Code](https://claude.com/claude-code)";
   const check = (commit, body = `Text${credit}`, url = undefined) => problemWithTexts({ commit, body },
-    { key: "BLOG-1", title: "Use  @since ", model: "Claude Opus 5.6", url });
+    { first: headline({ key: "BLOG-1", title: "Use  @since " }), model: "Claude Opus 5.6", url });
   const good = `BLOG-1: Use @since${trailer}`;
   assert.equal(check(`BLOG-1: Use @since\n\n* Uses \`@since\`${trailer}\n`,
     `See \`#12\`\n\n\`\`\`\n@Test #13\n\`\`\`${credit}`), undefined);
@@ -207,7 +208,7 @@ test("texts without the title, the AI attribution or a body, or that notify some
   assert.match(check(good, " "), /missing/);
   assert.match(check(good, "Text"), /AI attribution/);
   const withPicture = (body) => problemWithTexts({ commit: good, body: `${body}${credit}` },
-    { key: "BLOG-1", title: "Use @since", model: "Claude Opus 5.6", pictures: ["a.png"] });
+    { first: "BLOG-1: Use @since", model: "Claude Opus 5.6", pictures: ["a.png"] });
   assert.match(withPicture("See shots/a.png"), /must show the screenshot `shots\/a\.png`/);
   assert.equal(withPicture("![The button](shots/a.png)"), undefined);
   assert.match(check(`BLOG-1: Use @since\n\n* See @ann${trailer}`), /backticks/);

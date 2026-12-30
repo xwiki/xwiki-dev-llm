@@ -4,7 +4,7 @@ import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expectedOf } from "../expected.mjs";
 import { isLarge, modulesOf, packagesFor, readModules, runningWith } from "../modules.mjs";
-import { changesOnlyWords } from "../patches.mjs";
+import { changesOnlyWords, isSilent } from "../patches.mjs";
 import { isTest } from "../paths.mjs";
 import { poms } from "../proof.mjs";
 import { hash, sendBack } from "../review.mjs";
@@ -206,8 +206,10 @@ async function takeShots({ term, record, config }, outside) {
     if (failed ? last === hash(patch) : last === of && answer.wrong) return true;
   }
   if (data.stages.show) delete data.stages.show.result;
-  const visible = mayShow(changes, data.stages.fix.result.answer);
-  if (!visible && !(config.stages.try && mayTry(changes))) {
+  // The same program would be used twice.
+  const silent = await isSilent(record.path("checkout"), patch, outside.comparePatches);
+  const visible = !silent && mayShow(changes, data.stages.fix.result.answer);
+  if (!visible && !(config.stages.try && mayTry(changes) && !silent)) {
     delete data.stages.show;
     delete data.stages.try;
     await record.save();

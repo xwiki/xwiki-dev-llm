@@ -1,5 +1,6 @@
 // What makes a change high risk, and the plan that the operator approves before any code of such a change is written.
 import { isFeature } from "./feature.mjs";
+import { hasNoIssue } from "./no-issue.mjs";
 import { HOW_TO_SHOW } from "./made.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
 import { BACKGROUND, PICTURE, asData, brief, stageRules } from "./writing.mjs";
@@ -27,9 +28,10 @@ export const TIER = object({
 
 export const isHigh = ({ level, kinds = [] }) => level === "high" || kinds.length > 0;
 
-/** Why no plan makes the change possible; undefined when one can. */
-export function notTaken(kinds = []) {
-  const found = kinds.filter((kind) => NOT_TAKEN.includes(kind)).map((kind) => KINDS[kind]);
+/** Why the run cannot make the change; undefined when it can. One without an issue is often a refactoring itself. */
+export function notTaken(kinds = [], noIssue = false) {
+  const found = kinds.filter((kind) => NOT_TAKEN.includes(kind) && !(noIssue && kind === "refactoring"))
+    .map((kind) => KINDS[kind]);
   return found.length > 0 ? `This version cannot do it: ${found.join(", and ")}.` : undefined;
 }
 
@@ -54,9 +56,9 @@ export const isRisky = ({ stages, raised = [] }) =>
 
 /**
  * Whether the run has a Plan stage: the operator also says how something new is done before it is written, unless they
- * wrote it already.
+ * wrote it already. A pull request without an issue is only finished: they read it whole when it is high risk.
  */
-export const hasPlan = (data) => isRisky(data) || (isFeature(data) && !data.taken);
+export const hasPlan = (data) => !hasNoIssue(data) && (isRisky(data) || (isFeature(data) && !data.taken));
 
 /** Whether the fix has to wait for the operator to approve a plan. */
 export const mustPlan = (data) => hasPlan(data) && !data.plan?.approved;

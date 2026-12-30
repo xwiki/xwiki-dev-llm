@@ -4,6 +4,8 @@ The issue, what the factory's checks measured, and any earlier review are betwee
 
 When `deliberateMistake` is there, the issue only asks for tests, and the change has nothing else. The factory put that mistake in the code to see the new tests fail. For `proof`, say whether the tests check what the issue asks for, and would catch other mistakes of that kind and not only this one. A test that would fail after a refactoring that changes nothing for users is `important`.
 
+When the issue has `noIssue`, there is none: it is a small change that the operator wants, and what you get as the issue is its text. For `proof`, say what shows that it does what its text says and that the rest works as before. A test is missing only when the change does something that a test could show and that none checks.
+
 When `somethingNew` is true, it is not a bug fix: the issue asks for something that XWiki did not do. For `proof`, say whether the new tests show each thing `expected`. Something that nobody asked for, and that will have to be maintained, is `important`.
 
 When `alsoSolves` lists other issues, the operator closes them with this change too: read each one in its tracker, and report as `important` any part of it that stays.

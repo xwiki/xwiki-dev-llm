@@ -7,6 +7,7 @@ import {
 } from "../forum-wait.mjs";
 import { offerProposal } from "../forum.mjs";
 import { ON_TRIAGE, askFields, changesToResolve, fieldsToCorrect, problemWithResolving } from "../issue-fields.mjs";
+import { hasNoIssue } from "../no-issue.mjs";
 import { startsAlone } from "../one-decision.mjs";
 import { problemWithWork } from "../only-tests.mjs";
 import { closeFirst, problemWithCloseToo } from "../prepared.mjs";
@@ -75,11 +76,15 @@ async function triage({ term, record, config }, outside) {
   const folder = record.path("checkout");
   const url = await outside.checkout(repository, folder);
   const name = `factory-${data.key.toLowerCase()}-triage`;
-  const project = await outside.readProject(data.key.split("-")[0]);
+  const project = await projectOf(data, outside);
   const prompt = await triagePrompt(withOperators(data, issue), project, pullRequests.map(({ url }) => url), me);
   return inSandbox(name, { record, config, folder, url, small: true }, () =>
     askTriageSession({ term, record, config, name, issue, project, me, prompt }, outside), outside);
 }
+
+/** What the fields of the issue can hold; undefined when there is no issue. */
+const projectOf = async (data, outside) => hasNoIssue(data) ? undefined
+  : outside.readProject(data.key.split("-")[0]);
 
 const TRIAGE_SESSION = "triage-session.tar";
 
@@ -96,7 +101,9 @@ async function askTriageSession({ term, record, config, name, issue, project, me
     tools: READ_TOOLS, from, quiet: talking,
     check: async (answer) => {
       const { closing, reply, work, tier, closeToo = [] } = answer;
-      const problem = problemWithResolving(closing, project, me) ?? problemWithWork(work, tier)
+      const toClose = project ? problemWithResolving(closing, project, me)
+        : closing.resolution ? "There is no issue to close: `closing` stays empty." : undefined;
+      const problem = toClose ?? problemWithWork(work, tier)
         ?? problemWithExpected(answer)
         ?? (talking && !reply.trim() ? "You did not answer the operator in `reply`." : undefined)
         ?? (!talking && closeToo.length > 0 ? "`closeToo` stays empty until the operator discusses it." : undefined)
@@ -115,7 +122,7 @@ async function askTriageSession({ term, record, config, name, issue, project, me
   }, outside);
   if (result.stopped) return result;
   const { issueFields, closing } = result.answer;
-  const { changes, notes } = fieldsToCorrect(issue, project, issueFields);
+  const { changes, notes } = project ? fieldsToCorrect(issue, project, issueFields) : { changes: [], notes: [] };
   const noBrowser = result.answer.failingCheck.needsUiTest
     && !await outside.hasBrowserTests(record.path("checkout"));
   return { ...result, ...noBrowser && { noBrowser },
@@ -146,7 +153,7 @@ async function discussTriage({ term, record, config }, message, outside) {
     const before = await readFile(record.path("issue.json"), "utf8");
     const issue = await outside.readIssue(data.key) ?? JSON.parse(before);
     const now = `${JSON.stringify(issue, null, 2)}\n`;
-    const [project, me] = [await outside.readProject(data.key.split("-")[0]), await outside.trackerUser(data.key)];
+    const [project, me] = [await projectOf(data, outside), await outside.trackerUser(data.key)];
     const prompt = triageTalkPrompt({ message, posted: data.proposalUrl,
       edited: data.proposalEdited && data.stages.triage.result.answer.proposal,
       ...from ? { issue: now === before ? undefined : issue }
@@ -188,7 +195,7 @@ async function discussTriage({ term, record, config }, message, outside) {
  */
 export async function assign({ term, record, back = false }, outside) {
   const { data } = record;
-  if (Boolean(data.assigned) !== back) return;
+  if (Boolean(data.assigned) !== back || hasNoIssue(data)) return;
   try {
     // Someone can have taken it since the Triage.
     const { assignee } = back ? {} : await outside.readIssue(data.key);
@@ -249,7 +256,7 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
     const watch = waits ? watchForum(record, limits, outside) : undefined;
     const main = (choices.n && "n") || (answer.waitFor ? "q" : "a");
     const choice = await term.ask(`${key}: ${says?.asks ? `${says.title.toLowerCase()}, ` : ""
-      }may the factory take this issue?`,
+      }may the factory ${hasNoIssue(record.data) ? "finish this pull request" : "take this issue"}?`,
       { ...choices, a: waits ? "accept without waiting" : "accept", r: "refuse",
         ...other && { c: `close ${other.key} as ${other.resolution}` }, ...forum, ...ON_TRIAGE,
         ...!watch && { q: "decide later" } }, { view: "triage", main: waits ? "" : main, write: talk,
@@ -258,7 +265,8 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
         waits: waits ? says.title : undefined, ready: watch?.ready,
         what: { ...what, a: `Claude works on it by itself${fields?.changes.length > 0
             ? ", and the factory corrects the issue as shown below" : ""}. You review the fix before it goes out.`,
-          r: "The run ends, and you say why. The issue does not change.",
+          r: `The run ends, and you say why. The ${
+            hasNoIssue(record.data) ? "pull request" : "issue"} does not change.`,
           c: "You see first what changes in it, then decide on this issue.",
           o: "You read the text first. It then goes on the forum under your name.",
           p: "Claude writes the text of the proposal, for you to read.", ...ON_TALK } })
@@ -331,7 +339,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await writePage(record, "triage.md", { ...triageScreen(result.answer),
       details: triageDetails(result.answer, result.fields) });
   }
-  const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser)
+  const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser, hasNoIssue(data))
     ?? (data.taken && problemWithTaken(result.answer.work, data.taken));
   if (refusal) {
     outside.waits?.();
@@ -356,7 +364,9 @@ async function decideOnce({ term, record, config, talk }, outside) {
     return 0;
   }
   const mayStart = !data.proposed || data.proposed === "easy";
-  if (!data.outcome && !data.triageTalk && mayStart && startsAlone(config, result.answer)) {
+  // The operator asked to finish it with one click, whatever its risk: they read the result.
+  const isAsked = hasNoIssue(data) && !result.answer.waitFor;
+  if (!data.outcome && !data.triageTalk && mayStart && (isAsked || startsAlone(config, result.answer))) {
     data.outcome = { state: "accepted", by: "factory" };
     await record.save();
   }

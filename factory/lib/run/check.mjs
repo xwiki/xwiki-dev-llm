@@ -1,4 +1,5 @@
 // What another session does with a fix before the operator sees it: it reviews it, and looks at what else uses it.
+import { hasNoIssue } from "../no-issue.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { expectedOf } from "../expected.mjs";
 import { isFeature } from "../feature.mjs";
@@ -30,7 +31,7 @@ async function critique({ term, record, config }, outside) {
       testsOfTheBug: proof.answer.tests, failuresBeforeTheFix: proof.checked.failures, checks: checked.checks,
       ...await mistakeOf(record),
     },
-    expected: expectedOf(data), somethingNew: isFeature(data) || undefined,
+    expected: expectedOf(data), somethingNew: (isFeature(data) && !hasNoIssue(data)) || undefined,
     operatorAsked: askedBefore(data.review), approvedPlan: approvedPlan(data),
     alsoSolves: data.also?.map(({ key, title }) => ({ key, title })),
     ...before ? {

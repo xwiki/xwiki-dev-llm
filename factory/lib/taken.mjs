@@ -6,13 +6,16 @@ import { partsOf } from "./entry.mjs";
 import { NOTHING_TO_REPRODUCE } from "./feature.mjs";
 import { diffTrees, withIndex } from "./patches.mjs";
 import { isPom, isReleased } from "./paths.mjs";
+import { MISC, keyWithout } from "./no-issue.mjs";
 import { gh } from "./pull-request.mjs";
 import { PROOF_TESTS } from "./reproduce.mjs";
 import { keepHandled } from "./respond.mjs";
+import { hash } from "./review.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { list, object, text } from "./schema.mjs";
 import { TRIAGE_ANSWER } from "./triage.mjs";
+import { silencedIn } from "./verify.mjs";
 import { brief } from "./writing.mjs";
 
 /** What the Triage says of the pull request too: with it, only builds are needed when nothing is to be corrected. */
@@ -26,16 +29,17 @@ export const TAKEN_ANSWER = object({ ...TRIAGE_ANSWER.properties, pull: object({
  * nothing else to change, and any other needs more. Undefined when it can. `code` is whether it changes more than
  * tests, which a record without it did.
  */
-export function problemWithTaken(work, { code = true }) {
+export function problemWithTaken(work, { code = true, noIssue = false }) {
   if (work === "test") return code ? "The issue only asks for tests, and the pull request also changes other code: the "
     + "factory cannot prove both." : undefined;
-  return code ? undefined : "The pull request only has tests, and the issue asks for more than tests.";
+  return code || noIssue ? undefined : "The pull request only has tests, and the issue asks for more than tests.";
 }
 
 /**
  * The pull request `id`, such as `gh:x/y#1`, that the operator wants on the board: `{ key, repository, number, url,
  * branch, head, author, code, body }`, where `key` is the issue that its title starts with, and `code` whether it
- * changes more than tests. Fails with why the factory cannot take it.
+ * changes more than tests. One without an issue also has `noIssue`, and its `title`. Fails with why the factory cannot
+ * take it.
  */
 export async function readTaken(id, runner = run) {
   const { repository, number } = partsOf(id);
@@ -43,7 +47,8 @@ export async function readTaken(id, runner = run) {
   const [pull, me] = await Promise.all([gh([`repos/${repository}/pulls/${number}`], {}, runner),
     gh(["user"], {}, runner)]);
   const { title, body, html_url: url, user, base, head } = pull;
-  const key = /^([A-Z][A-Z0-9]*-\d+)\s*:/.exec(title)?.[1];
+  const noIssue = MISC.test(title);
+  const key = noIssue ? keyWithout(number) : /^([A-Z][A-Z0-9]*-\d+)\s*:/.exec(title)?.[1];
   const problem = [
     // What the factory does with it can be read by everyone.
     [base.repo.private !== false, "The factory does not take a private pull request."],
@@ -53,18 +58,19 @@ export async function readTaken(id, runner = run) {
     [head.repo?.full_name !== repository, "Its branch is in a fork: the factory only sends to the repository itself."],
     [base.ref !== base.repo.default_branch, `It goes into ${base.ref}: the factory starts from ${
       base.repo.default_branch}, and makes the backports after the merge.`],
-    [!key, "Its title does not start with the key of an issue, which the factory needs."],
+    [!key, "Its title starts with neither the key of an issue nor `[Misc]`."],
   ].find(([applies]) => applies);
   if (problem) throw new Error(problem[1]);
   const files = (await gh([`repos/${repository}/pulls/${number}/files?per_page=100`, "--paginate", "--slurp"], {},
     runner)).flat();
   return { key, repository, number, url, branch: head.ref, head: head.sha, author: me.login,
-    code: files.some(({ filename }) => isReleased(filename) && !isPom(filename)), body: body ?? "" };
+    code: files.some(({ filename }) => isReleased(filename) && !isPom(filename)), body: body ?? "",
+    ...noIssue && { noIssue, title } };
 }
 
 /** Keeps in a new run that it takes over the pull request `taken`. Its text is what a reader of the fix is shown. */
 export async function takeOver({ data, path, save }, { body, ...taken }) {
-  data.taken = taken;
+  data.taken = taken.noIssue ? { ...taken, body } : taken;
   await writeFile(path("pull-request.md"), `${body.trimEnd()}\n`);
   await save();
 }
@@ -101,8 +107,12 @@ export async function joinPull({ checkout, head, proof }, runner = run) {
 export async function startFromPull({ path, data }, proof, outside) {
   const joined = await outside.joinPull({ checkout: path("checkout"), head: data.taken.head, proof });
   if (joined.pull.length === 0) throw new Error("The main branch has all that the pull request changes already.");
+  Object.assign(data.taken, { patch: hash(joined.pull), silences: silencedIn(joined.pull) });
   return joined;
 }
+
+/** Whether the fix with this id is the pull request that was taken over, unchanged: nothing is to send then. */
+export const isAsItWas = ({ taken, publish }, fixId) => !publish?.sent && taken?.patch === fixId;
 
 /** What the Reproduce stage gives without a session, when the `tests` of the pull request prove the bug. */
 export const provenBy = ({ pull: { proof }, problem }, red) => ({ checked: red, answer: {

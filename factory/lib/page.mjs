@@ -17,6 +17,7 @@ import { hasPlan, riskOf } from "./plan.mjs";
 import { countTime, finished } from "./record.mjs";
 import { isFeature } from "./feature.mjs";
 import { expectations } from "./expected.mjs";
+import { hasNoIssue, placeOf, sourceOf } from "./no-issue.mjs";
 import { coverage } from "./reviewer.mjs";
 import { isLookedAt, toldOf } from "./sum.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
@@ -73,7 +74,9 @@ export function steps(data, doing, asked) {
   const done = {
     ...before ? { before: true } : {},
     triage: Boolean(stages.triage?.result) && outcome?.state === "accepted",
-    ...isFeature(data) ? {} : { reproduce: stages.reproduce?.result?.answer?.outcome === "done" },
+    // One without an issue is rarely a bug: the step is there once Triage says so.
+    ...isFeature(data) || (hasNoIssue(data) && !stages.triage?.result) ? {}
+      : { reproduce: stages.reproduce?.result?.answer?.outcome === "done" },
     ...hasPlan(data) ? { plan: Boolean(plan?.approved) } : {},
     fix: Boolean(stages.fix?.result),
     review: Boolean(stages.review?.result || review?.approved),
@@ -176,10 +179,10 @@ export function summary(data, { question, ended, phase, offer, put }) {
   const halted = question?.halted
     ?? (status === "stopped" && !data.respond?.stopped ? "Open it to see why." : undefined);
   const goOn = question?.halted && question.choices.g ? { id: question.id, text: question.choices.g } : undefined;
-  return { key, title, costUsd, ...reviews && status === "waiting" && { glance: glance(data) },
+  return { key, title, place: placeOf(data), costUsd, ...reviews && status === "waiting" && { glance: glance(data) },
     operatorMs: data.operatorMs ?? 0, answers: data.answers?.length ?? 0,
     operator, proposed: Boolean(proposed) && !outcome,
-    url: publish?.url ?? (status === "done" ? undefined : data.taken?.url),
+    url: publish?.url ?? (status === "done" ? undefined : sourceOf(data)),
     column: COLUMNS[at?.id] ?? "pull", status, text, halted, goOn, held: held?.title,
     needed: status === "waiting" || (status === "stopped" && !data.respond?.stopped),
     reason, closed: outcome?.closed, unseen: isUnseen(data),
@@ -238,12 +241,13 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     const { title, costUsd, activeMs, stages, outcome, review, reviewer, publish, respond, corrected,
       after, operatorMs = 0, answers = [], look, talk, triageTalk, asked } = data();
     return {
-      key, title, costUsd, activeMs, operatorMs, answers: answers.length, look: toRead(look), notes, asked,
+      key, title, place: placeOf(data()), source: sourceOf(data()), isNew: Boolean(data().small),
+      costUsd, activeMs, operatorMs, answers: answers.length, look: toRead(look), notes, asked,
       steps: steps(data(), doing(), question?.view),
       question, phase, ended, unseen: isUnseen(data()), outcome,
       refusal: outcome?.state === "refused" ? outcome.reason
         : stages.triage?.result?.answer
-          && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser),
+          && refusalFromAnswer(stages.triage.result.answer, stages.triage.result.noBrowser, hasNoIssue(data())),
       results: Object.fromEntries(Object.entries(stages).map(([id, { result }]) => [id, result])),
       corrected, risk: riskOf(data()), findings: reviewer?.findings ?? [], proof: reviewer?.proof,
       covered: coverage(reviewer, shown(data())?.tried), places: reviewer?.places ?? [],

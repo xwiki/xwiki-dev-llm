@@ -134,7 +134,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   shown = [], marked = ["a.xml"], late = [], posts = [], follows = [], followed = [], picked = [], asks = [],
   follow = [], lines = [],
   unposted = false, noBrowser = false, used = [], sums, room = [], people = [], unasked = [], topics = [],
-  changed = "what changed", tokens, joins = [], reads = {}, remarks = [], clear = [], lately = [] } = {}) {
+  changed = "what changed", whole = "", tokens, joins = [], reads = {}, remarks = [], clear = [], lately = [] } = {}) {
   const seen = { prompts: [], allowed: [], always: [], joined: [], questions: [], said: [], removed: 0,
     prepared: 0, options: [],
     checked: 0, verified: [], images: 0, reviews: [], sent: [], copies: [], opened: [], fresh: [], shown: [],
@@ -317,7 +317,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       seen.limited = [...seen.limited ?? [], paths];
       return "the new test";
     },
-    comparePatches: async () => changed,
+    // Without a first patch, the second one is compared with the code before it.
+    comparePatches: async (folder, base, before) => before ? changed : whole,
     makeMistake: async (folder, mistake) => {
       seen.mistakes = [...seen.mistakes ?? [], mistake];
       return mistake.from ? Buffer.from("the mistake") : undefined;
@@ -489,9 +490,10 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
       if (name.endsWith("-publish")) {
         seen.composed.push(options.prompt);
         const [, data] = /^DATA-\S+\n([^]*)\nDATA-\S+$/m.exec(options.prompt) ?? [];
-        const { commitDoes = [], pullRequest, writtenBy = "Claude", screenshots = [] } = data ? JSON.parse(data) : {};
+        const { commitDoes = [], commitStartsWith = `${KEY}: A bug`, pullRequest, writtenBy = "Claude",
+          screenshots = [] } = data ? JSON.parse(data) : {};
         return { id: "p", status: "done", costUsd: 0, log: "", answer: { outcome: "done", problem: "",
-          commit: `${KEY}: A bug\n\n* ${commitDoes.join("\n* ")}\n\n`
+          commit: `${commitStartsWith}\n\n* ${commitDoes.join("\n* ")}\n\n`
             + `Co-Authored-By: ${writtenBy} <noreply@anthropic.com>`,
           body: pullRequest ? "" : `Fixes ${KEY}.\n\n${screenshots.map(({ look, before, after }) =>
             `${look} ![before](${before}) ![after](${after})\n\n`).join("")}${CREDIT}`,
@@ -565,6 +567,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
         return chosenOf(asks.shift(), write);
       }
       if (title.endsWith("who should review it?")) return people.shift();
+      if (title.endsWith("review the fix")) seen.offered = [...seen.offered ?? [], choices];
       if (title.endsWith("publish the fix?") || title.endsWith("with these replies?")) {
         const next = publishes.shift();
         return typeof next === "function" ? next() : next;
@@ -1620,6 +1623,18 @@ test("a fix that no page shows is only tried by hand", async () => {
     reviews: ["s", "Do it in the build", "q"] });
   assert.deepEqual([inBuild.seen.sites, saved().stages.try, saved().look],
     [["one"], undefined, []]);
+  rmSync(join(root, "runs"), { recursive: true, force: true });
+  // Two XWikis with the same program would show nothing.
+  const comment = "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1 +1,2 @@\n+// Why.\n a\n";
+  const { seen: silent } = await looked(["one"], [], { ...given(), whole: comment,
+    fixes: [[...NEW_TEST, change("a/src/main/java/AMigration.java", "M")]],
+    sessions: [{ answer: DONE }, { answer: REPRODUCED }, { answer: FIXED }] });
+  assert.deepEqual([silent.sites, saved().stages.try, saved().look], [[], undefined, []]);
+  assert.equal(saved().raised, undefined, "a comment in a migration is no migration");
+  // Nor would a functional test.
+  assert.ok(silent.verified.every(({ functionalTests }) => functionalTests.length === 0));
+  assert.ok(saved().stages.fix.result.checked.checks.includes(
+    "No functional test was run: only comments and annotations change."));
   rmSync(join(root, "runs"), { recursive: true, force: true });
   // Without that stage, no XWiki is started.
   assert.deepEqual((await looked(["one"], [], given())).seen.sites, []);
@@ -3663,6 +3678,68 @@ test("a pull request with a missing test only needs builds, with the mistake tha
   const other = await takenOver({ ...given(), taken: { code: true }, pulls: [] });
   assert.match(saved().outcome.reason, /also changes other code/);
   assert.equal(other.seen.prompts.length, 1);
+});
+
+const MISC = { ...TAKEN, noIssue: true, title: "[Misc] Simplify" };
+const SMALL = { ...DONE, work: "feature", failingCheck: { possible: false, how: "None", needsUiTest: false },
+  pull: { ...PULL_SAYS, proof: [] } };
+
+test("a pull request without an issue is finished, and no tracker is read nor written", async () => {
+  const never = async () => {
+    throw new Error("Not in a tracker");
+  };
+  const outside = { findRepository: never, readProject: never, readClosing: never, correctIssue: never,
+    readIssue: never, trackerUser: never };
+  const { code, seen } = await takenOver({ sessions: [{ answer: SMALL }], taken: MISC, joins: [[], []], changed: "",
+    pulls: [{}, {}, { state: "merged" }], outside, reviews: ["m"] });
+  assert.equal(code, 0);
+  assert.match(seen.prompts[0], /"title": "\[Misc\] Simplify",\s*"description": "Mine",\s*"noIssue": true/);
+  const { title, stages, look, after, assigned } = saved();
+  assert.deepEqual([title, stages.close, assigned, after.done !== undefined], ["[Misc] Simplify", undefined, undefined,
+    true]);
+  assert.match(look.join(" "), /^No test proves this change/);
+  // Nothing was missing: no session wrote code.
+  assert.deepEqual([seen.prompts.length, seen.pushed.length, seen.merged.length], [1, 0, 1]);
+});
+
+test("a pull request in which nothing changed is only merged, and one of comments alone is usual", async () => {
+  const whole = Buffer.from("all of it");
+  const comment = "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1 +1,2 @@\n+// Why.\n a\n";
+  const { code, seen } = await takenOver({ sessions: [{ answer: SMALL }], taken: MISC, reviews: ["m"],
+    pulls: [{}, {}, { state: "merged" }],
+    outside: { joinPull: async () => ({ onto: "m1", pull: whole, start: whole, files: [] }) }, changed: "",
+    whole: comment });
+  assert.equal(code, 0);
+  assert.deepEqual([saved().look, seen.composed, seen.merged.length], [[], [], 1]);
+  const { m: merge, a: leave } = seen.offered.at(-1);
+  assert.deepEqual([merge, leave], ["merge it once its checks pass", "leave the merge to me"]);
+});
+
+test("what the factory corrects in a pull request without an issue has its title, and needs no plan", async () => {
+  const high = { level: "high", kinds: ["refactoring"], why: "It moves much" };
+  const { code, seen } = await takenOver({ taken: MISC, reviews: ["m"], sessions: [
+    { answer: { ...SMALL, tier: high, pull: { ...SMALL.pull, missing: "A test" } } },
+    { answer: { ...FIXED, tier: high } }],
+  pulls: [{}, { head: "next of h9" }, { state: "merged" }] });
+  assert.equal(code, 0);
+  assert.equal(saved().stages.plan, undefined);
+  assert.ok(saved().look.includes("It is a high-risk change."));
+  assert.equal(seen.pushed.length, 1);
+  assert.match(saved().publish.message, /^\[Misc\] Simplify\n/);
+});
+
+test("a change without an issue nor a pull request gets a pull request of its own, with its title", async () => {
+  const small = { repository: "xwiki-contrib/application-blog", title: "[Misc] Simplify", body: "Drop the copy" };
+  const { seen, outside, go } = once({ triage: { ...SMALL, pull: undefined }, sessions: [{ answer: { ...SMALL,
+    pull: undefined } }, { answer: FIXED }], reviews: ["m"], pulls: [{}, { state: "merged" }] });
+  outside.findRepository = outside.readProject = async () => {
+    throw new Error("Not in a tracker");
+  };
+  assert.equal(await go({ small }), 0);
+  assert.match(seen.prompts[0], /"description": "Drop the copy"/);
+  assert.equal(seen.published.length, 1);
+  assert.match(saved().publish.message, /^\[Misc\] Simplify\n/);
+  assert.deepEqual([saved().small, saved().stages.plan, saved().stages.close], [small, undefined, undefined]);
 });
 
 test("an issue that asks for a test with a browser gets one, which runs with the mistake built", async () => {

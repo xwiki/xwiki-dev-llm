@@ -840,7 +840,7 @@ describe("the pages in a browser", { skip }, () => {
       issues: [] } }] };
     const idea = { started: STARTED, title: "A digest", reason: "Nobody needs it.", created: ["BLOG-2"], costUsd: 1,
       at: STARTED };
-    const finished = { ...idea, title: "Another", reason: "", done: true };
+    const finished = { ...idea, title: "Another", reason: "", done: true, created: ["MISC-7"] };
     const { there, click, write, texts, until } = await open(t, { at: `spec/${encodeURIComponent(STARTED)}`,
       report: async () => ({ ...await report({ root: "/nowhere" }), ideas: [idea, finished] }),
       learned: async () => ({ waiting: [], done: [] }),
@@ -856,6 +856,7 @@ describe("the pages in a browser", { skip }, () => {
       return document.querySelector("#ideas li");
     });
     assert.match((await texts("#ideas li"))[0], /^A digest: Nobody needs it\. It became BLOG-2\./);
+    assert.match((await texts("#ideas li"))[1], /It became a change without an issue\./);
     assert.equal((await texts("#ideas button")).length, 1, "nothing is left to do with a finished one");
     await click("#ideas button", "Put it back on the board");
     await until(() => location.hash.startsWith("#spec/"));
@@ -1109,6 +1110,41 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal(await run(() => document.activeElement.id), "open gh:x/y#2");
   });
 
+  test("a change of an idea that is too small for an issue starts without one", async (t) => {
+    const one = { ...spec, about: undefined, thinking: false, waits: true, rounds: [{ files: [], left: [], answer: {
+      title: "A key", understood: "", decided: [], later: [], outOfScope: [], questions: [], spec: "Drop it",
+      issues: [{ key: "", type: "Task", title: "Drop it", description: "D", after: [], security: false,
+        misc: true }] } }] };
+    let got;
+    const { there, click, run, until } = await open(t, { at: `spec/${encodeURIComponent(STARTED)}`,
+      specs: { read: async () => ({ tokens: { [one.key]: "JIRA_API_TOKEN" }, specs: [one] }), create: async (body) => {
+        got = body;
+        return "BLOG-1";
+      } } });
+    await there("#spec details");
+    assert.ok(!(await run(() => document.querySelector("#spec").textContent)).includes("JIRA_API_TOKEN"));
+    await click("#spec details summary", "Drop it");
+    await click("#spec button", "Start without an issue");
+    await until(() => location.hash === "#BLOG-1");
+    assert.deepEqual(got, { started: STARTED, misc: true,
+      issues: [{ number: 1, title: "Drop it", description: "D" }] });
+  });
+
+  test("a pull request without an issue has its own name and steps, and leads to GitHub", async (t) => {
+    const url = "https://github.com/x/y/pull/9";
+    const { stages: { triage, ...stages } } = reviewed();
+    triage.result.answer.work = "feature";
+    const { texts, run, until } = await open(t, { data: { stages: { triage, ...stages }, key: "MISC-9",
+      title: "[Misc] Simplify", taken: { noIssue: true, repository: "x/y", number: 9, url } } });
+    await until(() => document.querySelector("#key").textContent !== "");
+    assert.deepEqual(await run(() => [document.querySelector("#key").textContent, document.querySelector("#key").href]),
+      ["y 9", url]);
+    const names = await texts("#steps *");
+    assert.ok(names.some((name) => name.includes("Taken over")) && names.some((name) => name.includes("Checks")));
+    assert.ok(!names.some((name) => name.includes("Reproduce")));
+    assert.ok(!(await run(() => document.body.textContent)).includes("MISC-9"));
+  });
+
   test("an issue without code goes on the board from what waits, unless it is there", async (t) => {
     const issue = (key, more) => ({ title: `Waits ${key}`, cls: "not-close",
       steps: [{ id: `jira:${key}`, kind: "issue", label: key, url: "https://x.org", what: "no code yet", notes: [] }],
@@ -1130,13 +1166,14 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => document.querySelectorAll("#waiting .card").length === 7);
     // The board has it.
     assert.ok(!(await texts("#waiting .card h3")).includes("Waits BLOG-1"));
-    assert.deepEqual(await run(offered), ["BLOG-9: A fix", "BLOG-10: Add automated test for it", "Waits BLOG-7"]);
+    assert.deepEqual(await run(offered), ["BLOG-9: A fix", "BLOG-10: Add automated test for it", "A fix",
+      "Waits BLOG-7"]);
     await run(() => document.querySelectorAll("#waiting details").forEach((one) => Object.assign(one, { open: true })));
     await click("#waiting .card button", "Have the factory fix it");
     await until(() => /The factory works on it: see the board/.test(document.querySelector("#waiting").textContent));
     assert.deepEqual(started, ["BLOG-7", undefined]);
     await click("#waiting .card button", "Have the factory finish it");
-    await until(() => document.querySelector("#waiting").textContent.split("Have the factory finish it").length === 2);
+    await until(() => document.querySelector("#waiting").textContent.split("Have the factory finish it").length === 3);
     assert.deepEqual(started, ["BLOG-9", PULL.id]);
   });
 

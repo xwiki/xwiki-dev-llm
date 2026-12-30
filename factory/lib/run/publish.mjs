@@ -15,6 +15,7 @@ import { READ_TOOLS } from "../session.mjs";
 import { picturesOf, shown } from "../show.mjs";
 import { stageSession } from "../stage.mjs";
 import { SUM_ANSWER, adviceOf, checkThem, problemWithSum, sumFacts, sumPrompt, toldOf } from "../sum.mjs";
+import { hasNoIssue, headline } from "../no-issue.mjs";
 import { adopt } from "../taken.mjs";
 import { oneLine } from "../text.mjs";
 import { describeWrong } from "../try.mjs";
@@ -174,7 +175,8 @@ async function compose({ term, record, config }, outside) {
   const { type, affects } = JSON.parse(await readFile(record.path("issue.json"), "utf8"));
   const model = modelName(log);
   const branches = await outside.readBranches({ checkout: folder });
-  const prompt = await publishPrompt({ key, title, type, affects, branches, url, alsoSolves: data.also,
+  const prompt = await publishPrompt({ key, title, first: headline(data), noIssue: hasNoIssue(data), type, affects,
+    branches, url, alsoSolves: data.also,
     fix: { ...answer, functionalTests: [...answer.functionalTests, ...passedUses(data)] },
     checks: [...checked.checks, ...checksOfUses(data)],
     commitDoes: (url && data.respond?.done) || [answer.change], proof: reproduce.result.answer.tests,
@@ -189,7 +191,7 @@ async function compose({ term, record, config }, outside) {
     const result = await stageSession({
       term, record, config, id: "publish", label: "Publish", name, prompt, schema: PUBLISH_ANSWER, tools: READ_TOOLS,
       check: (texts) => {
-        const problem = problemWithTexts(texts, { key, title, model, url, pictures: picturesOf(views) });
+        const problem = problemWithTexts(texts, { first: headline(data), model, url, pictures: picturesOf(views) });
         return problem && { problem };
       },
     }, outside);

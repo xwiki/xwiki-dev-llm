@@ -26,6 +26,7 @@ import { stageSession } from "../stage.mjs";
 import { toldOf } from "../sum.mjs";
 import { oneLine } from "../text.mjs";
 import { goOnDoing, toldToDo } from "../told.mjs";
+import { hasNoIssue, headline, startOf } from "../no-issue.mjs";
 import { trackerOf } from "../trackers.mjs";
 import { forbidden, problemWithUnnamed, runsByItself, toLookAt, weakened } from "../verify.mjs";
 import { CREDIT } from "../writing.mjs";
@@ -204,6 +205,7 @@ function undoneOn({ publish, after }, branch) {
 async function prepareFollowUp({ term, record, config, of }, outside) {
   const { data } = record;
   const { key, title } = data;
+  const first = headline(data);
   const url = `https://github.com/${data.repository}.git`;
   const folder = record.path(`follow-${of.number}`);
   /** Whether it was made already, and someone asks for something about it. */
@@ -233,8 +235,8 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   };
   if (revert && picked.files.length === 0 && !isChanged) {
     // git did it alone: no session has anything to add.
-    const answer = revertTexts({ key, title, branch: of.branch, undone: undoneOn(data, of.branch), commits: of.commits,
-      build: of.ci?.url });
+    const answer = revertTexts({ first, noIssue: hasNoIssue(data), branch: of.branch, undone: undoneOn(data, of.branch),
+      commits: of.commits, build: of.ci?.url });
     const changes = await outside.readChanges(folder, "HEAD", picked.patch);
     const checked = await check({ patch: picked.patch, changes, answer, round: `${data.stages.follow.attempts}-1` });
     if (checked.problem) return { stopped: `The branch does not build without the fix. ${checked.problem}` };
@@ -244,6 +246,7 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
   const model = modelName(await authorLog(record));
   const { change, effect, approach } = fixed;
   const prompt = await followPrompt({ kind: of.kind, branch: of.branch, key, title, writtenBy: model,
+    ...hasNoIssue(data) && { noIssue: true, commitStartsWith: first },
     commits: of.commits, conflicts: picked.files, gitSays: picked.said, asked: of.asked, why: of.why,
     comments: toAnswer(of),
     fix: { change, effect, approach, functionalTests: fixed.functionalTests, tests: reproduced.tests },
@@ -272,8 +275,8 @@ async function prepareFollowUp({ term, record, config, of }, outside) {
           || (marked && `A conflict is still marked in ${marked}. Solve it, then remove its markers.`)
           || runsByItself(changes) || (of.kind === "correction" && forbidden(changes))
           || (!revert && problemWithUnnamed(changes, withBrowserTests(functionalTests, reproduced.tests)))
-          || problemWithFollow(answer, { ...of, key })
-          || (!revert && problemWithTexts(answer, { key, title, model }))
+          || problemWithFollow(answer, { ...of, start: startOf(data) })
+          || (!revert && problemWithTexts(answer, { first, model }))
           || await outside.problemWithNames({ checkout: folder, base, functionalTests, changes });
         if (problem) return { problem };
         // The new tests of a backport did this for the fix, and the deliberate mistake is not in what was merged.
@@ -495,6 +498,7 @@ async function openAgain({ term, record, comment }, outside) {
   after.closed = false;
   delete after.asked;
   delete record.data.stages.close?.result;
+  if (hasNoIssue(record.data)) return record.save();
   try {
     const isClosed = !after.released && Boolean((await outside.readIssue(key))?.resolution);
     const changes = [...isClosed ? [{ field: "reopen", text: "Open the issue again." }] : [],
@@ -749,14 +753,14 @@ export async function closeOut({ term, record, config }, outside) {
     // What stops the Close stage stops the run: trying it again costs a session.
     const where = whereItIs();
     if (isToClose()) {
-      if (!await closeIssue({ term, record, config }, outside)) return 3;
+      if (!hasNoIssue(data) && !await closeIssue({ term, record, config }, outside)) return 3;
       await closeOthers({ term, record }, outside);
       after.asked = where;
       await record.save();
       shown = undefined;
     }
     try {
-      const landing = await outside.readLanding({ repository, number, key: data.key, merge: after.merge });
+      const landing = await outside.readLanding({ repository, number, start: startOf(data), merge: after.merge });
       Object.assign(after, { files: landing.files, without: landing.without });
       after.branches = landing.branches.map((branch) => {
         const known = after.branches.find(({ name, commit }) => name === branch.name && commit === branch.commit);

@@ -1,5 +1,6 @@
 // When a single decision of the operator is enough: they see the finished fix with its proof, and the factory then
 // publishes it, merges it once its checks pass, and closes the issue. What is not usual still gets a full review.
+import { hasNoIssue } from "./no-issue.mjs";
 import { expectations } from "./expected.mjs";
 import { isReleased } from "./paths.mjs";
 import { isFeature } from "./feature.mjs";
@@ -9,7 +10,7 @@ import { openFindings } from "./reviewer.mjs";
 import { shown } from "./show.mjs";
 import { notAsked } from "./try.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
-import { silencedBy } from "./verify.mjs";
+import { silencedBy, silencedByOperator } from "./verify.mjs";
 
 /** Whether the work can start without asking, from what the Triage says. */
 export const startsAlone = ({ oneDecision }, { work, tier, agreement, waitFor }) =>
@@ -62,8 +63,11 @@ export const keepsChecks = ({ path, added, removed }) => {
   return linesOfCode(path, removed).every((line) => /^import /.test(line) || now.has(line.trim()));
 };
 
-/** Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. */
-export function whyLook({ oneDecision }, data, changes) {
+/**
+ * Why the operator should review the fix in full, from the `changes` it makes; empty when one decision is enough. A
+ * `silent` fix changes nothing in what runs.
+ */
+export function whyLook({ oneDecision }, data, changes, silent = false) {
   const own = changes.filter((one) => !onlyForTests(one));
   const lines = codeSize(changes);
   const show = shown(data);
@@ -81,18 +85,23 @@ export function whyLook({ oneDecision }, data, changes) {
     [notRunOf(data).length > 0, "A functional test that covers it could not run."],
     [data.stages.try?.result?.failed, "It could not be tried in a running XWiki."],
     [show?.failed, "Users may see the change, and no screenshot of it could be taken."],
-    [isRisky(data), "It is a high-risk change."],
-    [isFeature(data), "It is something new."],
+    [isRisky(data) && !silent, "It is a high-risk change."],
+    [isFeature(data) && !hasNoIssue(data), "It is something new."],
+    [hasNoIssue(data) && isFeature(data) && !data.stages.fix.result.checked.proven && !silent,
+      "No test proves this change: none fails without it, as one does for a fix. Its code is worth reading."],
     [data.stages.triage.result.answer.agreement.recommended, "A proposal on the forum is recommended first."],
-    ...changes.filter(({ path, status, grows, adds }) => !isReleased(path) && status === "M" && !grows && !adds)
+    ...changes.filter(({ path, status, grows, adds }) =>
+      !silent && !isReleased(path) && status === "M" && !grows && !adds)
       .map((one) => [true, `It changes an existing test, \`${one.path.split("/").at(-1)}\`${
         keepsChecks(one) ? ", and keeps all its checks" : ""}.`]),
     ...changes.flatMap(({ path, added }) => added.flatMap((line) => silencedBy(line) ?? [])
+      .filter((rule) => !silencedByOperator(data).includes(rule))
       .map((rule) => [true, `It silences the rule \`${rule}\` of the code analysis in \`${
         path.split("/").at(-1)}\`. The reason is in the comment above it.`])),
     [buildFiles(own).length > 0, "It changes how the project is built."],
     [lines > oneDecision.codeLines, `It changes ${lines} lines of code outside the tests.`],
-    [notAsked(show?.tried).length > 0, "It changes something that the issue does not ask for."],
+    [notAsked(show?.tried).length > 0, `It changes something that the ${
+      hasNoIssue(data) ? "pull request does not tell" : "issue does not ask for"}.`],
     [data.respond?.replies?.length > 0 && !data.respond.easy, "It comes with replies to people, under your name."],
   ].filter(([applies]) => applies).map(([, why]) => why);
 }

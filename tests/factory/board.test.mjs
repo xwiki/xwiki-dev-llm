@@ -625,7 +625,7 @@ test("the board has what others may see, and nothing else", () => {
     outcome: { state: "accepted" }, review: { comments: "private" } };
   const phase = { text: "Reproduce: Claude is working…", since: 5 };
   assert.deepEqual(summary(data, { phase }), { key: "BLOG-1", title: "T", costUsd: 2, operator: "Op", url: undefined,
-    operatorMs: 0, answers: 0, proposed: false,
+    place: undefined, operatorMs: 0, answers: 0, proposed: false,
     column: "reproduce", status: "running", text: "Reproduce: Claude is working…", needed: false, since: 5,
     halted: undefined, goOn: undefined, held: undefined,
     reason: undefined, closed: undefined,

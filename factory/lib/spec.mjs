@@ -9,6 +9,7 @@ import { goOn } from "./goes-on.mjs";
 import { FACTORY, askSession } from "./learn.mjs";
 import { HOW_TO_SHOW, earlierFiles, folderOf, keepFiles, served } from "./made.mjs";
 import { checkKey, withLock, writeJson } from "./record.mjs";
+import { isOurs, smallOf } from "./no-issue.mjs";
 import { PROPOSAL, list, object, upTo } from "./schema.mjs";
 import { WRITE_TOOLS } from "./session.mjs";
 import { oneLine } from "./text.mjs";
@@ -28,8 +29,10 @@ export const SPEC_ANSWER = object({
   later: list(brief, 12),
   outOfScope: list(brief, 12),
   spec: upTo(20_000),
-  // `key` is that of an issue that was created from an earlier version of the spec.
+  // `key` is that of an issue that was created from an earlier version of the spec. `misc` is for a change so small
+  // that it deserves no issue.
   issues: list(object({ ...NEW_ISSUE.properties, key: upTo(40), security: { type: "boolean" },
+    misc: { type: "boolean" },
     after: { type: "array", items: { type: "integer" } } }), 15),
   // Only when the operator asks for it.
   proposal: PROPOSAL,
@@ -321,7 +324,7 @@ export const createFromSpec = (root, { started: at, issues }, outside) => withSp
       await save(root, spec);
       const needs = issue.after.map((one) => [issue.key, last.answer.issues[one - 1].key]);
       const needed = last.answer.issues.flatMap(({ after, key }) => after.includes(number) ? [[key, issue.key]] : []);
-      for (const [from, to] of [...needs, ...needed].filter((pair) => pair.every(Boolean))) {
+      for (const [from, to] of [...needs, ...needed].filter((pair) => pair.every((one) => one && !isOurs(one)))) {
         try {
           await outside.correctIssue(from, [{ field: "link", relation: "depends on", key: to,
             text: `New link: depends on ${to}.` }]);
@@ -335,6 +338,33 @@ export const createFromSpec = (root, { started: at, issues }, outside) => withSp
   if (unlinked.length > 0) spec.unlinked = [...spec.unlinked ?? [], ...unlinked];
   return keys;
 });
+
+/**
+ * Starts a run on a change of a written spec that deserves no issue, as the operator left its texts. `begin(key,
+ * small)` resolves to what prevents it. Resolves to its key, which is only for the factory.
+ */
+export const startFromSpec = (root, { started: at, issues: [{ number, title, description }] }, { begin, now }) =>
+  withSpec(root, at, async (spec) => {
+    const last = spec.rounds.at(-1);
+    const change = !last?.replies && last?.answer.issues[number - 1];
+    if (!change?.misc) throw new Error("There is no such change without an issue in the spec.");
+    if (change.security) throw new Error("It may be a vulnerability: it cannot be a public pull request.");
+    if (typeof title === "string" && title.trim()) change.title = oneLine(title, 255);
+    if (typeof description === "string" && description.trim()) change.description = description.trim();
+    if (change.key) return change.key;
+    const { key, small } = smallOf({ ...change, repository: spec.repository }, now());
+    change.key = key;
+    spec.created.push({ key, title: small.title });
+    // Kept before it starts, as the run looks for what was agreed.
+    await save(root, spec);
+    const problem = await begin(key, small);
+    if (problem) {
+      change.key = "";
+      spec.created.pop();
+      throw new Error(problem);
+    }
+    return key;
+  });
 
 const allExist = ({ rounds }) => {
   const { issues = [] } = rounds.at(-1)?.answer ?? {};

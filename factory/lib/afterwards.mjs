@@ -1,6 +1,7 @@
 // What people say of a fix once it is merged, until it is released: on its pull request and in its issue.
 import { askAlone } from "./known-issues.mjs";
 import { unlessCut } from "./forum-wait.mjs";
+import { hasNoIssue } from "./no-issue.mjs";
 import { numberOf, readPullRequest } from "./pull-request.mjs";
 import { isHandled, keepHandled } from "./respond.mjs";
 import { object, upTo } from "./schema.mjs";
@@ -27,11 +28,11 @@ const timeOf = (date) => Date.parse(date.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
  * The comments on the pull request `number`, and those of the issue `key` after `since`, without what the factory wrote
  * in the issue for the operator. Anyone can write in an issue, and a tracker does not say who can commit: only the
  * comments of `me`, the login of the operator, have no `outsider`. A display name proves nothing, as anyone chooses
- * theirs.
+ * theirs. Without a `key`, there is no issue.
  */
 export async function readRemarks({ repository, number, key, since, me },
   { pull = readPullRequest, issue = trackers.readIssue } = {}) {
-  const [{ comments }, found] = await Promise.all([pull({ repository, number }), issue(key)]);
+  const [{ comments }, found] = await Promise.all([pull({ repository, number }), key && issue(key)]);
   const isOurs = ({ login, author, body }) => me && (login ?? author) === me && body.includes(CREDIT);
   const inIssue = (found?.comments ?? []).filter((one) => timeOf(one.created) > Date.parse(since) && !isOurs(one))
     .map(({ author = "someone", login, created, body }) => ({ id: `${IN_ISSUE}${created}`, author, body,
@@ -63,7 +64,8 @@ export async function lookForRemarks(data, limits, outside) {
   // "Ignore everyone who cannot commit" was said of the pull request, and not of whom they asked for a review.
   const isAsked = ({ author }) => author.toLowerCase() === asked?.login.toLowerCase();
   const isMuted = (one) => respond?.muted && one.outsider && !one.id.startsWith(IN_ISSUE) && !isAsked(one);
-  const found = (await outside.readRemarks({ repository, number, key, since: after.merge.at, me }))
+  const found = (await outside.readRemarks({ repository, number, key: hasNoIssue(data) ? undefined : key,
+    since: after.merge.at, me }))
     .filter((one) => ![respond, after].some((state) => isHandled(one, state ?? {})) && !isMuted(one));
   if (found.length === 0) return undefined;
   const { clear, said } = await judgeNews(data, found, limits, outside);

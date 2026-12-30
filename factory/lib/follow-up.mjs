@@ -4,7 +4,6 @@ import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { diffTrees } from "./patches.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
-import { oneLine } from "./text.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
 export const FOLLOW_ANSWER = object({
@@ -108,11 +107,11 @@ export function isAgreed(of, { text, talk }) {
 const CREDIT = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
 
 /** The texts of a revert that git did alone. `undone` names the pull request that it takes out. */
-export const revertTexts = ({ key, title, branch, undone, commits, build }) => ({
+export const revertTexts = ({ first, noIssue, branch, undone, commits, build }) => ({
   outcome: "done", problem: "", needsAccess: [], watchOut: [], functionalTests: [],
-  change: `Takes the fix of ${key} out of ${branch} again, with its tests.`,
-  effect: "The reported bug is back. The issue must be opened again.",
-  commit: `Revert "${key}: ${oneLine(title)}"\n\n${commits.map((one) => `This reverts commit ${one}.`).join("\n")}\n`,
+  change: `Takes "${first}" out of ${branch} again, with its tests.`,
+  effect: noIssue ? "The branch is as it was before." : "The reported bug is back. The issue must be opened again.",
+  commit: `Revert "${first}"\n\n${commits.map((one) => `This reverts commit ${one}.`).join("\n")}\n`,
   body: `Reverts ${undone}: ${branch} is red since its merge${build ? ` (${build})` : ""}.\n\n${CREDIT}\n`,
 });
 
@@ -133,10 +132,9 @@ export function withTestsRun(body, checks) {
 }
 
 /** What is wrong with the commit message: git and the factory find what a commit is about from these words. */
-export function problemWithFollow({ commit }, { kind, key, commits }) {
-  const [first] = commit.split("\n");
-  if (kind === "revert" && !first.startsWith(`Revert "${key}: `)) {
-    return `The commit message must start with \`Revert "${key}: \`.`;
+export function problemWithFollow({ commit }, { kind, start, commits }) {
+  if (kind === "revert" && !commit.startsWith(`Revert "${start}`)) {
+    return `The commit message must start with \`Revert "${start}\`.`;
   }
   const needed = { backport: (one) => `(cherry picked from commit ${one})`,
     revert: (one) => `This reverts commit ${one}` }[kind];

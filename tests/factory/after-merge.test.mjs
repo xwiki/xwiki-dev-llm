@@ -43,7 +43,7 @@ test("a fix is found on the branch of its pull request, and on those that got a 
       : answers[found];
     return { code: found ? 0 : 1, stdout: Buffer.from(JSON.stringify(answer ?? "")), stderr: path };
   };
-  assert.deepEqual(await readLanding({ repository: "x/y", number: 3, key: "BLOG-1",
+  assert.deepEqual(await readLanding({ repository: "x/y", number: 3, start: "BLOG-1: ",
     merge: { base: "master", commit: "m1", at } }, runner), { files: ["A.java", "B.java"], without: ["stable-2.x"],
     branches: [{ name: "master", commit: "m1", at, version: "3.0", unreleased: ["BLOG-1", "BLOG-4"] },
     { name: "stable-1.x", commit: "s2", at: undefined, version: "1.9", unreleased: ["BLOG-1"] },

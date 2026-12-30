@@ -1,6 +1,7 @@
 // The numbers of all the runs of this machine: what tells whether the factory saves the operator's time.
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { placeOf, sourceOf } from "./no-issue.mjs";
 import { gh } from "./pull-request.mjs";
 import { checkKey, finished } from "./record.mjs";
 import { run } from "./sbx.mjs";
@@ -13,12 +14,13 @@ const CLOCK_MS = 60_000;
 
 /**
  * What became of a merged fix: whether its issue was opened again since, and its commit reverted. When the factory
- * opened it, at `openedAgain`, to add something to the fix, only what came later says that the fix failed.
+ * opened it, at `openedAgain`, to add something to the fix, only what came later says that the fix failed. Without a
+ * `key`, there is no issue.
  */
 export async function readFate({ repository, key, merge, openedAgain }, reopened = trackers.wasReopened,
   runner = run) {
   const since = openedAgain ? new Date(Date.parse(openedAgain) + CLOCK_MS).toISOString() : merge.at;
-  const [again, commits] = await Promise.all([reopened(key, since),
+  const [again, commits] = await Promise.all([key ? reopened(key, since) : false,
     gh([`repos/${repository}/commits?sha=${encodeURIComponent(merge.base)}&since=${merge.at}&per_page=100`,
       "--paginate", "--slurp"], {}, runner),
   ]);
@@ -65,7 +67,8 @@ function lineOf(runs) {
   const { key, title, started, outcome, publish, after, look } = last;
   const sum = (of) => runs.reduce((total, one) => total + (of(one) ?? 0), 0);
   return {
-    key, title, started, url: publish?.url, state: stateOf(last), reason: outcome?.reason,
+    key, title, place: placeOf(last), started, url: publish?.url ?? sourceOf(last), state: stateOf(last),
+    reason: outcome?.reason,
     closed: outcome?.closed, late: outcome?.late, endedAt: last.endedAt, aside: last.aside,
     over: last.aside || finished(last),
     // Without `look`, nothing made it a single decision. It is not known yet before the fix is approved.
@@ -97,7 +100,8 @@ export async function report({ root, now = Date.now, fateOf = readFate }) {
     const line = lineOf(runs);
     if (!line.merge) return line;
     const repository = line.url.split("/").slice(3, 5).join("/");
-    const { key, merge, openedAgain } = line;
+    const { place, merge, openedAgain } = line;
+    const key = place ? undefined : line.key;
     return { ...line, fate: await fateOf({ repository, key, merge, openedAgain }).catch(() => undefined) };
   }));
   lines.sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
