@@ -359,6 +359,12 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => document.querySelector("#turn h2").textContent === "Merge it?");
     assert.deepEqual([await texts("#turn .lead"), await texts("#turn .actions .main")], [["It goes out."], ["Yes"]]);
     assert.deepEqual(await texts("#turn dd"), ["It is dropped."]);
+    // When something else is said above, what the main button does is under it, by the name that the button has.
+    term.ask("BLOG-1: review the fix", CHOICES, { ...REVIEW, proposal: "Send it?", why: "It works.",
+      what: { a: "It goes out.", s: "It is dropped." } });
+    await until(() => document.querySelector("#turn h2").textContent === "Send it?");
+    assert.deepEqual([await texts("#turn .lead"), await texts("#turn dt"), await texts("#turn dd")],
+      [["It works."], ["Yes", "Send back"], ["It goes out.", "It is dropped."]]);
   });
 
   test("the second click of a double click is not for the question that comes next", async (t) => {
