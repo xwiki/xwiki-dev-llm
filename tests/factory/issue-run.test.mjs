@@ -181,6 +181,7 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     loadTrackers: async () => {}, findRepository: async () => "xwiki-contrib/application-blog",
     readyTemplate: async (repository) => seen.templates.push(repository),
     canPost: () => token,
+    findTopic: async () => undefined,
     postProposal: async (proposal) => {
       seen.posted.push(proposal);
       if (posts.length > 0) {
@@ -3503,13 +3504,21 @@ test("a proposal without an answer comes back after some days, or when the opera
   assert.equal(saved().outcome.state, "accepted");
 });
 
-test("a proposal that a moderator must approve is not offered again", async () => {
+test("a proposal that a moderator must approve is not offered again, and is followed once it shows", async () => {
   const { seen, go } = play({ posts: [undefined], sessions: [{ answer: { ...PREPARED,
     proposal: { ...PREPARED.proposal, body: "Hi" } } }], answers: ["o", "p", "q"] });
   assert.equal(await go(), 3);
   assert.equal(saved().stages.triage.result.answer.agreement.link, "");
   assert.ok(seen.said.some((text) => /once a moderator approves it/.test(text)));
   assert.ok(!seen.offered.includes("o") && !seen.offered.includes("p"));
+  assert.equal(seen.waited.at(-1), "Waiting for a moderator of the forum");
+  // The day to wait for starts when people can see it.
+  const next = play({ topics: [["op"]], answers: ["q"] });
+  next.outside.findTopic = async () => "https://forum.xwiki.org/t/a/7";
+  await next.go();
+  assert.equal(next.seen.waited.at(-1), "Waiting for the forum");
+  const { forum, proposalUrl } = saved();
+  assert.deepEqual([forum.id, forum.held, proposalUrl], ["7", undefined, "https://forum.xwiki.org/t/a/7"]);
 });
 
 test("a proposal that shows a picture that the discussion does not have is not posted", async () => {
@@ -4630,6 +4639,38 @@ const proposed = ({ talks = [], lately = [], answers = ["go"], ...more }) => {
     branches: [{ ...MASTER, commit: merge.commit }] });
   return run;
 };
+
+test("an issue accepted before the moderator approves its proposal waits for the forum no more", async () => {
+  const { go } = play({ posts: [undefined], sessions: [{ answer: { ...PREPARED,
+    proposal: { ...PREPARED.proposal, body: "Hi" } } }], answers: ["o", "p", "a"], reviews: ["q"] });
+  await go();
+  assert.deepEqual([saved().outcome.state, saved().forum], ["accepted", undefined]);
+});
+
+test("a change of the merged fix waits for the moderator of the forum, even after its day", async () => {
+  const run = proposed({ posts: [undefined], topics: [["op"]], talks: [talkedAbout({ proposed: [MOVE] })],
+    lately: ["y"], asks: ["p"], follows: [{ outcome: "done" }], pulls: [MERGED(1), MERGED(2)] });
+  let looks = 0;
+  let found;
+  const { runSession } = run.outside;
+  run.outside.runSession = async (name, options) => {
+    // The people who could not read the topic get the day that they were given.
+    if (/time to object/.test(options.prompt)) assert.ok(run.outside.now() - found >= 80_000_000);
+    return runSession(name, options);
+  };
+  run.outside.findTopic = async ({ title }) => {
+    assert.equal(title, TOPIC.title);
+    looks += 1;
+    // Claude is not asked before, and the issue is not opened again with an address that nobody can read.
+    assert.deepEqual([run.seen.talks.length, run.seen.corrected], [1, []]);
+    found = run.outside.now();
+    return looks > 200 ? "https://forum.xwiki.org/t/a/7" : undefined;
+  };
+  await run.go();
+  assert.equal(looks, 201);
+  assert.deepEqual(run.seen.corrected.slice(0, 2), ["reopen", "comment"]);
+  assert.match(run.seen.talks[1].prompt, /The time to object on the forum is over: read https:\S+\/7/);
+});
 
 test("a change of the merged fix is proposed on the forum, then made once nobody objects", async () => {
   const run = proposed({ topics: [["op"], ["op", "ann"]], talks: [talkedAbout({ proposed: [MOVE] })], lately: ["y"],

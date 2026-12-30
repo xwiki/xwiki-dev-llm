@@ -2,7 +2,7 @@
 // for the forum or an issue, and other issues that the same fix solves.
 import { readFile, writeFile } from "node:fs/promises";
 import { partsOf, postText } from "./entry.mjs";
-import { holdFor } from "./forum-wait.mjs";
+import { heldTopic, holdFor } from "./forum-wait.mjs";
 import { NEW_TOPIC, hasOther, picturesIn, readTopic } from "./forum.mjs";
 import { askFields, changesToResolve, problemWithResolving } from "./issue-fields.mjs";
 import { earlierFiles } from "./made.mjs";
@@ -142,8 +142,9 @@ const holdOf = ({ forum, after }) => after && !forum?.change ? undefined : forum
 const problemWithDay = ({ on, until }, forum) => !until ? undefined
   : !on.startsWith("forum:") || !/^\d{4}-\d\d-\d\d$/.test(until) || Number.isNaN(Date.parse(until))
     ? "must be a day that a message on the forum gives, such as 2027-01-05, or empty"
-    // The answers are followed in one topic.
-    : forum?.holds && on !== `forum:${forum.id}` ? `must be empty, as the fix waits for another topic: ${forum.url}`
+    // The answers are followed in one topic. Another one can replace that which a moderator did not approve.
+    : forum?.holds && !forum.held && on !== `forum:${forum.id}`
+      ? `must be empty, as the fix waits for another topic: ${forum.url}`
       : undefined;
 
 /** What is wrong with what a discussion about the issue `key` prepares; undefined when it can go out. */
@@ -233,8 +234,10 @@ async function sendOne({ term, record }, post, outside) {
     const number = Number(/\/(\d+)$/.exec(url ?? "")?.[1]);
     if (holds && number) record.data.forum = holdFor({ ...holds, url, number }, outside.now());
     if (isNewTopic(post)) {
-      if (!url) term.say("The forum shows it once a moderator approves it. Then give Claude its address.");
-      else if (post.until) {
+      if (!url) term.say("The forum shows it once a moderator approves it.");
+      if (!url && post.until) {
+        record.data.forum = heldTopic({ title: oneLine(post.title), until: post.until, change }, outside.now());
+      } else if (post.until) {
         // Its first message is the operator's.
         record.data.forum = holdFor({ id: number, url, number: 1, until: post.until, change }, outside.now());
       }

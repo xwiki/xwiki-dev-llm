@@ -228,9 +228,9 @@ const ON_TALK = { t: "You ask or correct something, and Claude answers.",
 
 /** Asks whether the factory may take the issue. */
 async function askTriage(term, record, { answer, fields }, talk, limits, outside) {
-  const { key, proposalHeld } = record.data;
+  const { key } = record.data;
   const { agreement, proposal } = answer;
-  const forum = agreement.link || proposalHeld ? {} : (proposal?.title && { o: "post the proposal" })
+  const forum = agreement.link || record.data.forum?.held ? {} : (proposal?.title && { o: "post the proposal" })
     || (agreement.recommended ? { p: "prepare the proposal" } : {});
   const { closeToo = [] } = answer;
   if (answer.doNow) {
@@ -399,7 +399,11 @@ async function decideOnce({ term, record, config, talk }, outside) {
     data.outcome = choice === "a" ? { state: "accepted", by: "operator" }
       : { state: "refused", by: "operator", reason: await term.line("Why? ") ?? "" };
     // They wait for nobody any more.
-    if (choice === "a" && !data.forum?.holds) delete data.forum?.waits;
+    if (choice === "a" && !data.forum?.holds) {
+      // Nobody looks for a topic without an address after the Triage.
+      if (data.forum?.held) delete data.forum;
+      else delete data.forum?.waits;
+    }
     await record.save();
   }
   // An earlier start could not, or was stopped before it.

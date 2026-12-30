@@ -20,6 +20,23 @@ const unread = ({ answers, read }) => answers.filter(({ number }) => number > re
 /** Whether the forum holds a fix, and nothing is to do about it before someone answers there or the day comes. */
 export const isHeldQuietly = (forum, now) => Boolean(forum?.holds) && isWaiting(forum, now);
 
+/** Where the operator sees their posts that a moderator must approve. */
+const PENDING = "https://forum.xwiki.org/my/activity/pending";
+
+/**
+ * The topic `title` that the operator posted now, which has no address before a moderator approves it: the factory
+ * looks for it until then. `more` is what holdFor() needs, if a fix waits for it.
+ */
+export const heldTopic = ({ title, ...more }, now) => ({
+  ...more.until ? holdFor({ ...more, id: "", number: 1 }, now) : { answers: [], read: 0 },
+  url: PENDING, held: { title, since: new Date(now).toISOString() } });
+
+/** Resolves to the address of the topic that `forum` holds, once people can see it. */
+const seenAt = ({ held }, outside) => outside.findTopic(held).catch(() => undefined);
+
+const HELD = "A moderator must approve your topic before people can see it. You have nothing to do: the factory looks "
+  + "for it by itself, then follows the answers. If they refuse it, tell Claude in the discussion.";
+
 /** The operator waits for the next answers, `days` at most. */
 export function waitForAnswers(forum, days, now) {
   forum.waits = { last: lastOf(forum), from: new Date(now).toISOString(),
@@ -45,7 +62,15 @@ export function readByClaude(forum) {
  * something changed. A forum that does not answer changes nothing.
  */
 export async function lookAtForum(data, { days }, outside) {
-  const { agreement: { recommended, link } } = data.stages.triage.result.answer;
+  const { agreement } = data.stages.triage.result.answer;
+  if (data.forum?.held) {
+    // The operator can give it too.
+    agreement.link ||= await seenAt(data.forum, outside) ?? "";
+    if (!agreement.link) return false;
+    data.proposalUrl = agreement.link;
+    delete data.forum;
+  }
+  const { recommended, link } = agreement;
   const id = recommended ? topicIn(link) : undefined;
   const before = JSON.stringify(data.forum);
   if (!id) delete data.forum;
@@ -107,7 +132,8 @@ const count = (answers, what = "answer") => `${answers.length} ${what}${answers.
 /** What to tell the operator of the forum: `{ waits, title, text, url }`, with `asks` when it is why they are asked. */
 export function forumSays(forum, now) {
   if (!forum) return undefined;
-  const { answers, url, waits } = forum;
+  const { answers, url, waits, held } = forum;
+  if (held) return { waits: true, url, title: "Waiting for a moderator of the forum", text: HELD };
   const all = answers.length === 0 ? "Nobody has answered yet."
     : `${count(answers)} so far, the last one by ${answers.at(-1).by} on ${day(answers.at(-1).at)}.`;
   if (isWaiting(forum, now)) {
@@ -233,6 +259,17 @@ export function lookAtHold(data, limits, outside) {
 async function look(data, limits, outside) {
   const { forum } = data;
   if (!forum?.holds) return false;
+  if (forum.held) {
+    const url = await seenAt(forum, outside);
+    if (!url) return false;
+    Object.assign(forum, { url, id: topicIn(url) });
+    // People have as many days to object as the operator meant to give them.
+    const lost = outside.now() - Date.parse(forum.held.since);
+    forum.waits.until = new Date(Date.parse(forum.waits.until) + lost).toISOString();
+    delete forum.held;
+    await look(data, limits, outside);
+    return true;
+  }
   const topic = await outside.readTopic(forum.id).catch(() => undefined);
   if (!topic) return undefined;
   const before = JSON.stringify(forum);
@@ -278,7 +315,10 @@ export const isHeld = (forum, now) => Boolean(forum?.holds) && (isWaiting(forum,
 /** What to tell the operator of a fix that waits for the forum, as forumSays() does. */
 export function holdSays(forum, now) {
   if (!forum?.holds) return undefined;
-  const { url, change } = forum;
+  const { url, change, held } = forum;
+  if (held) {
+    return { holds: true, change, waits: true, url, title: "Waiting for a moderator of the forum", text: HELD };
+  }
   const news = objections(forum);
   if (news.length > 0) {
     return { holds: true, change, url,

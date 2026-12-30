@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { picturesIn, postProposal } from "../../factory/lib/forum.mjs";
+import { findTopic, picturesIn, postProposal } from "../../factory/lib/forum.mjs";
 
 const BODY = "Hi\n\n![A: text](<Design A - Text.png>)\n![b](b%20c.png) ![d](https://x.org/d.png) [e](e.png)";
 const PROPOSAL = { title: "A title", category: "Development", tags: ["proposal", "ui"], body: BODY,
@@ -48,6 +48,23 @@ test("a post without an answer may be there all the same", async () => {
 
 test("a post that waits for a moderator has no address yet", async () => {
   assert.equal(await forum({ "/posts.json": { action: "enqueued" } }).post(), undefined);
+});
+
+test("a topic is found once a moderator approved it, whatever the forum changed in its title", async () => {
+  const held = { title: "New event: when a form is refused!", since: "2026-12-30T10:00:00Z" };
+  const topic = (id, title, at) => ({ id, slug: "new-event", title, created_at: at });
+  const older = topic(5, held.title, "2026-11-30T10:00:00Z");
+  const other = topic(6, "New event", "2026-12-30T10:01:00Z");
+  const asked = [];
+  const find = (topics, headers) => findTopic(held, { headers, request: async (url) => {
+    asked.push(new URL(url).pathname);
+    return Response.json({ current_user: { username: "me too" }, topic_list: { topics } });
+  } });
+  assert.equal(await find([other, older], { "Api-Username": "me" }), undefined);
+  assert.equal(await find([other, topic(7, "New event: When a form is refused", "2026-12-30T10:00:02Z"), older],
+    { "User-Api-Key": "k" }), "https://forum.xwiki.org/t/new-event/7");
+  assert.deepEqual(asked, ["/topics/created-by/me.json", "/session/current.json",
+    "/topics/created-by/me%20too.json"]);
 });
 
 test("the pictures of a text are its files", () => {
