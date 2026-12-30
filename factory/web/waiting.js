@@ -32,18 +32,22 @@ const WORKS = { working: "Follow it", queued: "Follow it", answered: "Read the a
 const BUSY = ["working", "queued"];
 /** Whether Claude is at work on something, or is about to be: what the page says of it changes by itself. */
 export const isBusy = ({ works = [] }) => works.some(({ state }) => BUSY.includes(state));
-const workOf = (works, steps = []) => works?.find((one) => steps.some(({ id }) => id === one.id));
+export const workOf = (works, steps = []) => works?.find((one) => steps.some(({ id }) => id === one.id));
+
+/** What the last answer of Claude leaves to its operator, and what was done with it, in words. */
+export const leftIn = ({ post, posted, send, sent }) => ({
+  left: [send && "a change to send", post > 0 && `${plural(post, "text")} to post`].filter(Boolean),
+  done: [sent && "change sent", posted > 0 && `${plural(posted, "text")} posted`].filter(Boolean) });
 
 /** How far the work with Claude is, as `[words, look]`: `look` is for what needs the operator, as on the board. */
-export function progressOf({ state, since, doing, ahead, post, posted, send, sent }) {
+export function progressOf({ state, since, doing, ahead, ...work }) {
   if (state === "working") {
     return [`Claude works${doing ? `: ${doing}` : `, since ${new Date(since).toLocaleTimeString("en-GB",
       { timeStyle: "short" })}`}`];
   }
   if (state === "queued") return [`In the queue: ${ahead > 0 ? `${ahead} before it` : "next"}`];
   if (state === "stopped") return ["Claude stopped", "stopped"];
-  const left = [send && "a change to send", post > 0 && `${plural(post, "text")} to post`].filter(Boolean);
-  const done = [sent && "change sent", posted > 0 && `${plural(posted, "text")} posted`].filter(Boolean);
+  const { left, done } = leftIn(work);
   return left.length === 0 && done.length > 0 ? [`Done: ${done.join(", ")}`]
     : [`Waiting for you: ${left.join(" and ") || "Claude answered"}`, "waiting"];
 }
@@ -98,6 +102,8 @@ function fromSpec({ key, repository, idea, rounds, started }) {
 export function arrange({ units = [], runs = [], specs = [], aside = [], over = [], started = [], works }) {
   // The other steps of an entry can still wait, but not one that only follows those.
   const left = (unit) => {
+    // Its conversation is a card.
+    if (workOf(works?.filter(({ secret }) => !secret), unit.steps)) return [];
     const steps = unit.steps.filter(({ id, url }) => !over.includes(url) && !started.includes(id.split(":")[1]));
     return steps.length === unit.steps.length || steps.some(({ what }) => !FOLLOWS.test(what))
       ? [fromUnit({ ...unit, steps })] : [];
@@ -167,17 +173,14 @@ const stepMaker = (el, link) => ({ label, url, what, notes }) =>
   el("li", [link(label, url), ": ", [what, ...notes].filter(Boolean).map((said) => said.replace(/\.$/, ""))
     .join(". ")]);
 
-/** What the board says of the rest: what waits and is not started, and the specs. `data` is what drawWaiting() gets. */
-export function elsewhere({ waiting, specs = [], aside, over, started, works }, el) {
+/** What the board says of the rest: how much waits and is not started. `data` is what drawWaiting() gets. */
+export function elsewhere({ waiting, aside, over, started, works }, el) {
   const { counts } = arrange({ units: waiting?.ranked?.units, aside, over, started, works });
   const left = ORDER.filter((id) => counts[id] > 0).map((id) => `${GROUPS[id][0].toLowerCase()} (${counts[id]})`);
-  const line = (says, text, href) => {
-    const link = el("a", text);
-    link.href = href;
-    return el("p", [says, link]);
-  };
-  return [left.length > 0 && line("Not started: ", left.join(", "), "#waiting"),
-    specs.length > 0 && line("Also waiting for you: ", plural(specs.length, "spec"), "#spec")].filter(Boolean);
+  if (left.length === 0) return undefined;
+  const link = el("a", left.join(", "));
+  link.href = "#waiting";
+  return el("p", ["Not started: ", link]);
 }
 
 /**
@@ -192,7 +195,8 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
   const ranked = waiting?.ranked;
   const step = stepMaker(el, link);
   const box = boxMaker(parts, { works, underWay }, { el, put, begin });
-  const now = arrange({ units: ranked?.units, runs, specs, aside, over, started, works });
+  const now = arrange({ units: ranked?.units, runs, specs: specs?.filter(({ waits }) => waits), aside, over, started,
+    works });
   const missing = Object.entries({ ...ranked?.skipped, ...ranked?.errors })
     .map(([name, why]) => `${NAMES[name] ?? name}: ${why}`);
   const renew = button("Update now", update);
@@ -206,7 +210,7 @@ export function drawWaiting(root, { waiting, updating, refused, runs, specs, asi
   const bots = ranked?.routine ?? [];
   // It no longer waits, but what was said is still there.
   const known = (ranked?.units ?? []).flatMap(({ steps }) => steps.map(({ id }) => id));
-  const gone = (works ?? []).filter(({ id }) => !known.includes(id));
+  const gone = (works ?? []).filter(({ id, secret }) => secret && !known.includes(id));
   redraw(root, [
     el("div", [el("p", state || "Nothing was read yet."), renew], "read"),
     refused && el("p", `Not updated: ${refused}`),

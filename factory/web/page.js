@@ -3,6 +3,7 @@ import {
   byEffort, drawBoard, drawHistory, drawPast, effort, mentions, mine, toIssue,
 } from "./board.js";
 import { drawCare } from "./care.js";
+import { cardsOf } from "./before.js";
 import { compare } from "./compare.js";
 import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
 import { markdown } from "./markdown.js";
@@ -1525,21 +1526,26 @@ await loadTrackers();
       const what = JSON.stringify([onBoard, data]);
       if (what === painted) return;
       painted = what;
-      const others = elsewhere(data, el);
-      drawBoard(root, onBoard, el, { see, elsewhere: others, answer: (run, id, choice) => fetch("answer",
+      const others = cardsOf(data);
+      const left = elsewhere(data, el);
+      drawBoard(root, onBoard, el, { see, others, elsewhere: left, answer: (run, id, choice) => fetch("answer",
         { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ run, id, choice }) }) });
       // With nothing to finish, it is the time to start something.
-      if (others.length === 0 && !onBoard.some(({ status }) => status !== "done")) $("more").open = true;
+      if (!left && others.length === 0 && !onBoard.some(({ status }) => status !== "done")) $("more").open = true;
     };
     return read("", "waiting", (data) => {
       paint(data);
-      if (data.updating || isBusy(data)) {
+      const isThinking = data.specs?.some(({ thinking }) => thinking)
+        || data.searches?.some(({ left }) => left === undefined);
+      if (data.updating || isBusy(data) || isThinking) {
         reading = setTimeout(() => location.hash === "" && showBoard(), 10_000);
       }
     }, () => paint());
   }
 
+  /** Whether the work that is shown is private: the board does not have it. */
+  let isSecretWork = false;
   /** What the operator works on with Claude, read again while it is at it. */
   function showWork() {
     clearTimeout(reading);
@@ -1551,6 +1557,8 @@ await loadTrackers();
         await showWork();
         if (!done?.ok) $("lost").textContent = "The factory did not get it. Try again.";
       };
+      isSecretWork = Boolean(data.secret);
+      if (isSecretWork) Object.assign($("back"), { href: "#waiting", textContent: "← Waiting for you" });
       drawWork($("work"), data, { el, ask, begin, diff,
         render: (text) => markdown(text).map(render) });
       if (data.thinking) reading = setTimeout(showWork, 5000);
@@ -1641,7 +1649,8 @@ await loadTrackers();
       show((past && "past") || (care && "care") || (waiting && "waiting") || (spec && "spec") || (work && "work")
         || "board");
       $("back").hidden = !past && !care && !waiting && !spec && !work;
-      goesBack(work ? "#waiting" : "#", work ? "← Waiting for you" : "← The board");
+      const isListed = work && isSecretWork;
+      goesBack(isListed ? "#waiting" : "#", isListed ? "← Waiting for you" : "← The board");
       $("key").textContent = "";
       $("title").textContent = (past && "Past issues") || (care && "Look for problems")
         || (waiting && "Waiting for you") || (spec && "Write a spec")

@@ -24,7 +24,7 @@ import {
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 import {
-  endWork, goOnWithWork, isClaudesTurn, leftOf, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
+  endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
 } from "./work.mjs";
 
 const SOON = "The factory is about to restart: ask again after that.";
@@ -137,7 +137,7 @@ export async function openBoard(options = {}, outside = world) {
       careProblem = SOON;
       return;
     }
-    caring = { where, only, kind };
+    caring = { where, only, kind, started: new Date(outside.now()).toISOString() };
     careProblem = undefined;
     let end;
     try {
@@ -361,6 +361,14 @@ export async function openBoard(options = {}, outside = world) {
     drop: (asked) => dropFinding(root, asked).catch((error) => {
       careProblem = error.message;
     }),
+    /** The searches that leave something to the operator: `left` is how much, once it ended. */
+    list: async () => {
+      const open = ({ check, issueKey, dropped }) => check.verdict !== "refuted" && !issueKey && !dropped;
+      const ended = (await readCare(root)).filter((one) => !isPending(one))
+        .map(({ started, repository, key, kind, findings }) => ({ started, where: repository ?? key,
+          kind: KINDS[kind].name, left: findings.filter(open).length }));
+      return [...caring ? [{ ...caring, kind: KINDS[caring.kind].name }] : [], ...ended.filter(({ left }) => left > 0)];
+    },
     read: async () => {
       const done = (await readCare(root)).filter((one) => !caring || !isPending(one));
       return { kinds: KINDS, caring, problem: careProblem, places: await places(), done, tokens: missing(done) };
@@ -452,9 +460,10 @@ export async function openBoard(options = {}, outside = world) {
       let end;
       begun.set(id, outside.now());
       try {
-        const { stopped, title } = await goOnWithWork({ root, config, id,
+        const { stopped, title, ...work } = await goOnWithWork({ root, config, id,
           say: (text) => workSteps.set(id, text) }, outside);
-        end = `${title}: ${stopped ? "Claude stopped" : "Claude answered you"}. See Waiting for you.`;
+        end = `${title}: ${stopped ? "Claude stopped" : "Claude answered you"}. See ${
+          isSecret(work) ? "Waiting for you" : "the board"}.`;
       } catch (error) {
         workProblems.set(id, error.message);
       } finally {
@@ -486,17 +495,21 @@ export async function openBoard(options = {}, outside = world) {
     patch: (id) => readOwn(root, id),
     end: inWork((body) => endWork(root, body)),
     list: async () => (await readWorks(root)).map((work) => {
-      const { id, title } = work;
-      if (begun.has(id)) return { id, title, state: "working", since: begun.get(id), doing: workSteps.get(id) };
+      const { id, title, at, steps } = work;
+      const { kind, label, url } = steps.find((step) => step.id === id) ?? steps[0];
+      const known = { id, title, at, kind, label, url, secret: isSecret(work) };
+      if (begun.has(id)) return { ...known, state: "working", since: begun.get(id), doing: workSteps.get(id) };
       if (working.has(id)) {
-        return { id, title, state: "queued", ahead: line.findIndex((one) => one.id === id) + (now ? 1 : 0) };
+        return { ...known, state: "queued", ahead: line.findIndex((one) => one.id === id) + (now ? 1 : 0) };
       }
-      return { id, title, ...isClaudesTurn(work) ? { state: "stopped" } : { state: "answered", ...leftOf(work) } };
+      return { ...known, ...isClaudesTurn(work) ? { state: "stopped" } : { state: "answered", ...leftOf(work) } };
     }),
     read: async (id) => {
       const found = (await readWorks(root)).find((one) => one.id === id);
       if (found) delete found.session;
-      return { id, entry: await entryOf(id), work: found, thinking: working.has(id), doing: workSteps.get(id),
+      const entry = await entryOf(id);
+      return { id, entry, work: found, secret: isSecret(found ?? { steps: entry?.steps ?? [] }),
+        thinking: working.has(id), doing: workSteps.get(id),
         problem: workProblems.get(id) };
     } };
 

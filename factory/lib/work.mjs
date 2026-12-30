@@ -44,6 +44,9 @@ const withWork = (root, id, action) => withLock(async () => {
 /** Whether Claude has to answer. */
 export const isClaudesTurn = ({ rounds }) => !rounds.at(-1).answer;
 
+/** Whether it is about something private, which the board does not show. The fork of an advisory always is. */
+export const isSecret = ({ private: known, steps }) => Boolean(known) || steps.some(({ id }) => /-ghsa-/.test(id));
+
 /** What the last answer leaves to the operator: how many texts to `post`, and whether a change is to `send`. */
 export function leftOf({ rounds, code }) {
   const { texts } = rounds.at(-1).answer;
@@ -269,6 +272,7 @@ export const postFromWork = (root, { id, texts }, outside) => withWork(root, id,
       throw new Error(`Nothing was posted. ${error.message}`);
     }
     for (const one of group) delete one.tried;
+    work.at = new Date(outside.now()).toISOString();
     await save(root, work);
   };
   for (const entry of entries) {
@@ -299,6 +303,7 @@ export const sendFromWork = (root, { id }, outside) => withWork(root, id, async 
     const { repository } = outside.partsOf(pull.id);
     await outside.checkout(repository, checkout);
     code.sent = await sendCode({ code, path, pull, repository, checkout }, outside);
+    work.at = new Date(outside.now()).toISOString();
   } finally {
     await rm(checkout, { recursive: true, force: true });
   }

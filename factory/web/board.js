@@ -1,8 +1,8 @@
 // The board: every run as a card, in the column of its stage. A card moves when its run does, so none can be dragged.
 import { trackerOf } from "./trackers.js";
 
-const COLUMNS = { triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks", review: "Review",
-  pull: "Pull request", after: "After the merge" };
+const COLUMNS = { idea: "Before an issue", triage: "Triage", reproduce: "Reproduce", fix: "Fix and checks",
+  review: "Review", pull: "Pull request", after: "After the merge" };
 /** How far the stage of a column is: the higher, the nearer to the end. */
 export const stageOf = (column) => Object.keys(COLUMNS).indexOf(column);
 const STATUS = { waiting: "Waiting for you", running: "Claude works", queued: "In the queue", watching: "Watching",
@@ -64,9 +64,10 @@ export const byEffort = ({ glance: one }, { glance: other }) => {
 
 /**
  * Draws `runs` in `root`; `el` makes an element whose content is put there as text, `see(key)` dismisses one, and
- * `answer(key, id, choice)` answers the question `id` of one. `elsewhere` has the lines on what is not on the board.
+ * `answer(key, id, choice)` answers the question `id` of one. `others` are the cards of
+ * what is no run, as cardsOf() gives them, and `elsewhere` the line on what is not on the board.
  */
-export function drawBoard(root, runs, el, { see, answer, elsewhere }) {
+export function drawBoard(root, runs, el, { see, answer, others = [], elsewhere }) {
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
   /** Lets one that stopped in the middle go on, without opening it. */
   const goOn = ({ key, goOn: { id, text } }) => {
@@ -82,13 +83,16 @@ export function drawBoard(root, runs, el, { see, answer, elsewhere }) {
     return button;
   };
   const card = (run) => {
-    const { key, title, status, text, proposed, glance, halted, held, needed } = run;
+    const { key, title, status, text = "", proposed, glance, halted, held, needed, kind, link, says } = run;
     // Its link covers the whole card, under the one to the issue.
     const page = el("a", title ?? "Its title is not read yet", "page");
-    page.href = `#${key}`;
+    page.href = run.page ?? `#${key}`;
     page.title = `${title ?? ""}\n${capital(text)}`;
+    const to = link && el("a", link.label, "key");
+    if (to) Object.assign(to, { href: link.url, target: "_blank", rel: "noreferrer" });
     return el("div", [
-      toIssue(el("a", "", "key"), key), page, el("small", shortly(run), "status"),
+      kind ? el("small", kind) : toIssue(el("a", "", "key"), key), to, page,
+      el("small", says ?? shortly(run), "status"),
       ...needed ? [proposed && el("small", "Suggested by the factory"), held && el("small", held, "held"),
         halted && el("small", halted), glance && el("small", effort(glance)),
         glance?.marks.length > 0 && el("small", ticks(glance.marks)), run.goOn && goOn(run)] : [],
@@ -97,7 +101,7 @@ export function drawBoard(root, runs, el, { see, answer, elsewhere }) {
   const byNeed = (one, other) => is(other.halted) - is(one.halted) || is(other.needed) - is(one.needed)
     || (one.needed && byEffort(one, other)) || ORDER.indexOf(one.status) - ORDER.indexOf(other.status)
     || one.since - other.since;
-  const going = runs.filter(({ status }) => status !== "done").sort(byNeed);
+  const going = [...runs.filter(({ status }) => status !== "done"), ...others].sort(byNeed);
   const needed = going.filter((run) => run.needed);
   // How long the others take is not known.
   const [quick] = needed.filter(({ glance, halted }) => glance && !halted).sort(byEffort);
@@ -138,7 +142,7 @@ export function drawBoard(root, runs, el, { see, answer, elsewhere }) {
   root.replaceChildren(...[
     needed.length > 0 ? el("h2", needed.length === 1 ? "1 card waits for you" : `${needed.length} cards wait for you`,
       "alert") : el("h2", "No card waits for you"),
-    needed.length > 1 && quick && quickest(quick), ...elsewhere,
+    needed.length > 1 && quick && quickest(quick), elsewhere,
     el("div", Object.entries(COLUMNS).map(column), "stages"),
     unseen.length > 0 && el("div", [el("h2", `Just ended (${unseen.length})`), unseen.length > 1 && seeAll()]
       .filter(Boolean), "read"),

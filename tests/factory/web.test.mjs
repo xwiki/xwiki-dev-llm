@@ -159,6 +159,20 @@ describe("the pages in a browser", { skip }, () => {
     await page.write("#new", "BLOG-2");
   });
 
+  test("a conversation with Claude is a card of the board, which opens it", async (t) => {
+    const work = { id: "forum:3", title: "Icons", kind: "topic", label: "forum 3", url: "https://f/3", at: STARTED,
+      state: "answered", post: 1, posted: 0 };
+    const { there, texts, click, until } = await open(t, { at: "",
+      works: { list: async () => [work, { ...work, id: "gh:a/b#1", secret: true }],
+        read: async (id) => ({ id, entry: { title: "Icons", steps: [] } }) },
+      waiting: { read: async () => ({ aside: [] }) } });
+    await there(".stages .card.waiting");
+    assert.deepEqual(await texts(".stages section:first-child :is(h3, .card)"),
+      ["Before an issue (1)", "Forum topic\nforum 3\nIcons\n1 text to post"]);
+    await click(".card.waiting .page", "Icons");
+    await until(() => /Icons/.test(document.querySelector("#work:not([hidden]) h2")?.innerText));
+  });
+
   test("on the board, what waits comes first in its column, and what is for later is folded", async (t) => {
     const { until, texts, run, click } = await open(t, { at: "" });
     await until(() => document.querySelector("#runs .stages"));
@@ -934,9 +948,9 @@ describe("the pages in a browser", { skip }, () => {
   test("the work with Claude starts from what waits, and says when it has no web", async (t) => {
     const units = [waits(PULL), waits({ ...PULL, id: "gh:x/y-ghsa-1#1" }), waits({ ...PULL, id: "forum:3" })];
     const { there, texts, click, run, until } = await open(t, { at: "waiting",
-      works: { list: async () => [{ id: "forum:3", title: "T", state: "answered", post: 2, posted: 1 },
-        { id: "forum:9", title: "Gone", state: "stopped" }],
-        read: async (id) => ({ id, entry: units.find(({ steps }) => steps[0].id === id) }) },
+      works: { list: async () => [{ id: "forum:3", title: "T", secret: true, state: "answered", post: 2,
+        posted: 1 }, { id: "forum:9", title: "Gone", secret: true, state: "stopped" }],
+        read: async (id) => ({ id, entry: units.find(({ steps }) => steps[0].id === id), secret: /ghsa/.test(id) }) },
       waiting: { read: async () => ({ aside: [], waiting: { at: STARTED, ranked: { routine: [], units } } }) } });
     await there("#waiting .card");
     const boxes = await texts("#waiting .card");
@@ -947,19 +961,21 @@ describe("the pages in a browser", { skip }, () => {
     assert.equal((await texts("#gone > summary"))[0], "Your other work with Claude (1)");
     await click("#waiting .card a", "Ask Claude");
     await until(() => /Review it/.test(document.querySelector("#work")?.innerText));
-    assert.equal((await texts("#back"))[0], "← Waiting for you");
+    assert.equal((await texts("#back"))[0], "← The board");
     const isPrivate = () => /This is private/.test(document.querySelector("#work").innerText);
     assert.equal(await run(isPrivate), false);
     await run(() => {
       location.hash = `work/${encodeURIComponent("gh:x/y-ghsa-1#1")}`;
     });
     await until(isPrivate);
+    // The board has no card for it.
+    assert.equal((await texts("#back"))[0], "← Waiting for you");
   });
 
   test("what waits says how far Claude is, by itself, and is not what to start with meanwhile", async (t) => {
     const units = [1, 2].map((number) => waits({ ...PULL, id: `gh:x/y#${number}` }));
-    let works = [{ id: "gh:x/y#1", title: "T", state: "working", since: STARTED },
-      { id: "gh:x/y#2", title: "T", state: "queued", ahead: 1 }];
+    let works = [{ id: "gh:x/y#1", title: "T", secret: true, state: "working", since: STARTED },
+      { id: "gh:x/y#2", title: "T", secret: true, state: "queued", ahead: 1 }];
     const { there, texts, run, until } = await open(t, { at: "waiting", works: { list: async () => works },
       waiting: { read: async () => ({ aside: [], waiting: { at: STARTED,
         ranked: { routine: [], units: [...units, waits({ ...PULL, id: "gh:x/y#3" })] } } }) } });
@@ -969,8 +985,8 @@ describe("the pages in a browser", { skip }, () => {
     assert.match(said[0], /^Claude works, since \d\d:\d\d$/);
     assert.equal(said[1], "In the queue: 1 before it");
     await run(() => document.getElementById("open gh:x/y#2").focus());
-    works = [{ id: "gh:x/y#1", title: "T", state: "answered", post: 1, posted: 0, send: true },
-      { id: "gh:x/y#2", title: "T", state: "working", doing: "Building" }];
+    works = [{ id: "gh:x/y#1", title: "T", secret: true, state: "answered", post: 1, posted: 0, send: true },
+      { id: "gh:x/y#2", title: "T", secret: true, state: "working", doing: "Building" }];
     await until(() => /Waiting for you: a change to send and 1 text to post/.test(document.querySelector("#waiting")
       .innerText));
     assert.ok((await texts("#waiting .card .status")).includes("Claude works: Building"));
