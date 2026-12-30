@@ -697,7 +697,9 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
     if (name === "work" && works) {
       return reply("application/json", JSON.stringify(await works.read(searchParams.get("of") ?? "")));
     }
-    if (name === "work.patch" && works) return reply("text/plain", await works.patch(searchParams.get("of") ?? ""));
+    if (name === "work.patch" && works) {
+      return reply("text/plain", await works.patch(searchParams.get("of") ?? "", searchParams.get("text")));
+    }
     if (name === "learned" && learned) return reply("application/json", JSON.stringify(await learned()));
     if (name === "past" && past && runs.has(key)) {
       return reply("application/json", JSON.stringify(await past(key, runs.get(key).over())));

@@ -441,10 +441,12 @@ await loadTrackers();
     };
     const file = name.includes("?") ? name : `${name}?run=${encodeURIComponent(state.key)}`;
     // What was read before is there at once: the page keeps its place.
-    if (patches[file]) show(patches[file]);
+    const before = patches[file];
+    if (before) show(before);
     else box.textContent = "Loading…";
     fetch(file).then((response) => response.text()).then((patch) => {
-      if (patch !== patches[file]) show(patch);
+      // Another drawing of the page can have read it meanwhile.
+      if (patch !== before) show(patch);
       patches[file] = patch;
     }).catch(() => {
       if (!patches[file]) box.textContent = "It could not be read.";

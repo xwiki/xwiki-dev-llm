@@ -3,9 +3,10 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CODE, OWN, checkCode, keepDraft, keptCode, sendCode, sendKept, toFinish } from "./finish.mjs";
-import { stepOf } from "./entry.mjs";
+import { plainText, stepOf } from "./entry.mjs";
 import { goOn } from "./goes-on.mjs";
 import { FACTORY } from "./learn.mjs";
+import { diffTexts } from "./patches.mjs";
 import { modelName } from "./publish.mjs";
 import { withLock, writeJson } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
@@ -16,7 +17,8 @@ import { REPLY, asData, stageRules } from "./writing.mjs";
 export const WORK_ANSWER = object({
   reply: REPLY,
   texts: list(object({ on: upTo(200), to: upTo(60), path: upTo(400), line: { type: "integer" }, about: upTo(120),
-    text: upTo(12_000), security: { type: "boolean" } }), 25),
+    text: upTo(30_000), description: { type: "boolean" }, security: { type: "boolean" } }), 25),
+  approve: { type: "boolean" },
   next: list(upTo(100), 3),
   code: CODE,
 });
@@ -48,11 +50,15 @@ export const isClaudesTurn = ({ rounds }) => !rounds.at(-1).answer;
 /** Whether it is about something private, which the board does not show. The fork of an advisory always is. */
 export const isSecret = ({ private: known, steps }) => Boolean(known) || steps.some(({ id }) => /-ghsa-/.test(id));
 
-/** What the last answer leaves to the operator: how many texts to `post`, and whether a change is to `send`. */
-export function leftOf({ rounds, code }) {
-  const { texts } = rounds.at(-1).answer;
+/**
+ * What the last answer leaves to the operator: how many texts to `post`, whether a change is to `send`, and whether
+ * they wanted to `approve` it.
+ */
+export function leftOf({ rounds, code, approved }) {
+  const { texts, approve } = rounds.at(-1).answer;
   return { post: texts.filter(({ posted, security }) => !posted && !security).length,
-    posted: texts.filter(({ posted }) => posted).length, send: Boolean(code && !code.sent), sent: Boolean(code?.sent) };
+    posted: texts.filter(({ posted }) => posted).length, send: Boolean(code && !code.sent), sent: Boolean(code?.sent),
+    approve: Boolean(approve && !approved), approved: Boolean(approved) };
 }
 
 /** What the operator works on with Claude and did not end, the last one first. */
@@ -96,12 +102,21 @@ export async function sayInWork(root, { id, words, texts = [], entry }, now) {
 export function problemWithTexts({ reply, texts }, entries) {
   if (!reply.trim()) return "`reply` is empty: it is what the operator reads.";
   const secret = entries.some((entry) => entry.private);
-  for (const { on, to, path, line, text } of texts) {
+  for (const { on, to, path, line, text, description } of texts) {
     const entry = entries.find(({ id }) => id === on);
     const where = `\`on\`: "${oneLine(on)}"`;
     if (!entry) return `Nothing here has this id: ${where}.`;
     if (secret && !entry.private) return `Anyone can read it, and you read something private: ${where}.`;
     if (!text.trim()) return `A text is empty: ${where}.`;
+    if (description) {
+      if (!entry.canEdit) return `The operator cannot change its description: ${where}.`;
+      if (path || to) return `A description has neither a \`to\` nor a \`path\`: ${where}.`;
+      if (texts.filter((one) => one.description && one.on === on).length > 1) {
+        return `A pull request has one description: ${where}.`;
+      }
+      if (plainText(text) === plainText(entry.body)) return `Its description is already this one: ${where}.`;
+      continue;
+    }
     if (path && entry.kind !== "pull request") return `Only a pull request has lines: ${where}.`;
     if (path && to) return `A text has a \`to\` or a \`path\`, not both: ${where}.`;
     if (path && !entry.lines[path]?.includes(line)) {
@@ -119,7 +134,8 @@ export function problemWithTexts({ reply, texts }, entries) {
 /** The texts that the operator posted, or changed in the last answer: the session only knows what it wrote. */
 const theirsOf = ({ rounds }) => rounds.flatMap(({ answer }, i) => (answer?.texts ?? [])
   .filter(({ posted, edited }) => posted || (edited && i === rounds.length - 2)))
-  .map(({ on, to, path, line, text, posted }) => ({ on, to, path, line, text, posted: posted ?? "not yet" }));
+  .map(({ on, to, path, line, text, description, posted }) => ({ on, to, path, line, text, description,
+    posted: posted ?? "not yet" }));
 
 /** An entry as the session reads it: the lines of a change as `10-25`. */
 const asRead = ({ lines, ...entry }) => ({ ...entry, ...lines && {
@@ -254,6 +270,10 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
     await writeFile(path("entries.json"), JSON.stringify(used));
     // Those who read a private pull request know of the vulnerability.
     if (secret) for (const text of answer.texts) text.security = false;
+    // They approved what it was, not the commits that came since.
+    if (work.approved && !used.some((entry) => readOf(work, entry).includes(work.approved.head))) delete work.approved;
+    // The one of the operator, or a draft, cannot be approved.
+    if (answer.approve) answer.approve = Boolean(await toApprove(root, work, outside.readAccount));
     Object.assign(rounds.at(-1), { answer });
     if (code) {
       work.code = { ...code, model: modelName(log) };
@@ -271,9 +291,10 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
 
 /**
  * Posts `texts` of the last answer about `id`, each a `{ number, text }` with the words that the operator left. The new
- * comments on a pull request go out as one review, so that its author is told once. Each one is kept at once.
+ * comments on a pull request go out as one review, so that its author is told once. With `approve`, that review also
+ * approves the pull request, as approveFromWork() does. Each one is kept at once.
  */
-export const postFromWork = (root, { id, texts }, outside) => withWork(root, id, async (work) => {
+export const postFromWork = (root, { id, texts, approve }, outside) => withWork(root, id, async (work) => {
   const { answer } = work.rounds.at(-1);
   if (!answer) throw new Error("Claude did not answer yet.");
   const chosen = texts.map(({ number, text }) => {
@@ -286,6 +307,8 @@ export const postFromWork = (root, { id, texts }, outside) => withWork(root, id,
     return one;
   }).filter(({ posted }) => !posted);
   const entries = JSON.parse(await readFile(pathIn(root, id)("entries.json"), "utf8"));
+  // Nothing goes out when it cannot be approved.
+  const accepted = approve && await readToApprove(root, work, outside);
   const send = async (group, action) => {
     // Kept before: the factory can stop before it gets the answer.
     for (const one of group) one.tried = true;
@@ -304,9 +327,22 @@ export const postFromWork = (root, { id, texts }, outside) => withWork(root, id,
   };
   for (const entry of entries) {
     const own = chosen.filter(({ on }) => on === entry.id);
-    const review = entry.kind === "pull request" ? own.filter(({ to }) => !to) : [];
-    if (review.length > 0) await send(review, () => outside.postReview(entry, review));
-    for (const one of own.filter((text) => !review.includes(text))) {
+    // First, as a comment can say that it is changed.
+    const described = own.filter(({ description }) => description);
+    for (const one of described) await send([one], () => outside.describePull(entry, one.text));
+    const review = entry.kind === "pull request" ? own.filter(({ to, description }) => !to && !description) : [];
+    const approving = async (group) => {
+      const url = await outside.approvePull(accepted, group);
+      work.approved = { url, head: accepted.head };
+      return url;
+    };
+    if (accepted?.id === entry.id) {
+      // The lines are those that Claude read: what the operator sent since can have moved them.
+      const inline = review.some(({ path }) => path);
+      if (inline) await send(review, () => outside.postReview(entry, review));
+      await send(inline ? [] : review, () => approving(inline ? [] : review));
+    } else if (review.length > 0) await send(review, () => outside.postReview(entry, review));
+    for (const one of own.filter((text) => !review.includes(text) && !described.includes(text))) {
       await send([one], () => outside.postText(entry, one));
     }
   }
@@ -314,6 +350,14 @@ export const postFromWork = (root, { id, texts }, outside) => withWork(root, id,
 
 /** The change of the code that is to be sent, as a patch, for the work on `id`. */
 export const readOwn = (root, id) => readFile(pathIn(root, id)(OWN), "utf8").catch(() => "");
+
+/** What the text `number` of the last answer about `id` changes in the description of its pull request, as a patch. */
+export async function readDescribed(root, id, number) {
+  const { rounds } = await readOne(pathIn(root, id)) ?? { rounds: [] };
+  const one = rounds.at(-1)?.answer?.texts[number - 1];
+  const entry = one?.description && (await readEntries(root, id)).find((found) => found.id === one.on);
+  return entry ? diffTexts(entry.body, one.text, "Description.md") : "";
+}
 
 /** Sends the change of the code to the branch of the pull request of `id`, once the operator says so. */
 export const sendFromWork = (root, { id }, outside) => withWork(root, id, async (work) => {
@@ -353,13 +397,12 @@ export async function toApprove(root, work, account) {
   return { on: pull.id, ...approved && readOf(work, pull).includes(approved.head) && { url: approved.url } };
 }
 
-/** Approves the pull request of `id` on GitHub, once the operator says so, and only as they could read it. */
-export const approveFromWork = (root, { id }, outside) => withWork(root, id, async (work) => {
-  if (isClaudesTurn(work)) throw new Error("Claude did not answer yet.");
+/** The pull request to approve, as it is now; undefined once it is approved. It fails when nobody read it as it is. */
+async function readToApprove(root, work, outside) {
   const { on, url } = await toApprove(root, work, outside.readAccount) ?? {};
   if (!on) throw new Error("There is no pull request to approve.");
-  if (url) return;
-  const read = (await readEntries(root, id)).find((entry) => entry.id === on);
+  if (url) return undefined;
+  const read = (await readEntries(root, work.id)).find((entry) => entry.id === on);
   const pull = await outside.readEntry(on);
   if (pull.state !== "open" || pull.draft) {
     throw new Error(`Not approved: the pull request is ${pull.draft ? "a draft" : pull.state}.`);
@@ -367,9 +410,11 @@ export const approveFromWork = (root, { id }, outside) => withWork(root, id, asy
   if (!readOf(work, read).includes(pull.head)) {
     throw new Error("Not approved: the pull request has other commits than Claude read. Ask it what they change.");
   }
-  work.approved = { url: await outside.approvePull(pull), head: pull.head };
-  work.at = new Date(outside.now()).toISOString();
-});
+  return pull;
+}
+
+/** Approves the pull request of `id` on GitHub, once the operator says so, and only as they could read it. */
+export const approveFromWork = (root, { id }, outside) => postFromWork(root, { id, texts: [], approve: true }, outside);
 
 /** Ends the work on `id`: the next time starts anew. */
 export const endWork = (root, { id }) => withWork(root, id, (work) => {

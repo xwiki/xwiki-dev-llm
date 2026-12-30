@@ -28,8 +28,8 @@ import { leaveOut, leftOut, reviewsBy, takeBack } from "./usual.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
 import { cardsOf } from "../web/before.js";
 import {
-  approveFromWork, endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, readOwn, readWorks, sayInWork,
-  sendFromWork, toApprove,
+  approveFromWork, endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, readDescribed, readOwn,
+  readWorks, sayInWork, sendFromWork, toApprove,
 } from "./work.mjs";
 
 const SOON = "The factory is about to restart: ask again after that.";
@@ -575,7 +575,7 @@ export async function openBoard(options = {}, outside = world) {
     post: inWork((body) => postFromWork(root, body, outside)),
     send: inWork((body) => sendFromWork(root, body, outside)),
     approve: inWork((body) => approveFromWork(root, body, outside)),
-    patch: (id) => readOwn(root, id),
+    patch: (id, number) => number ? readDescribed(root, id, Number(number)) : readOwn(root, id),
     end: inWork((body) => endWork(root, body)),
     list: async () => (await readWorks(root)).map((work) => {
       const { id, title, at, steps } = work;

@@ -1273,6 +1273,35 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => /You approved y#1/.test(document.querySelector("#work main:not([hidden])").innerText));
     assert.deepEqual(asked, [PULL.id]);
     assert.ok(!(await texts("#work button")).includes("Approve y#1"));
+    await click("#work .steps button", "Discussion");
+    assert.deepEqual(await texts(`${shown} .status`),
+      ["✓ The change is sent", "✓ The text is posted", "✓ You approved y#1"]);
+  });
+
+  test("one click does all that Claude prepared for a pull request, as the operator left it", async (t) => {
+    const text = (more) => ({ on: PULL.id, to: "", path: "", line: 0, about: "", text: "Good", security: false,
+      ...more });
+    const work = { ...waits(PULL), costUsd: 1, rounds: [{ said: "Accept it", answer: { reply: "Ready", next: [],
+      approve: true, texts: [text(), text({ description: true, text: "New" })] } }] };
+    let got;
+    const { there, texts, click, write, until } = await open(t, { at: `work/${encodeURIComponent(PULL.id)}`,
+      works: { list: async () => [], read: async (id) => ({ id, work, approve: { on: PULL.id } }),
+        post: async (body) => {
+          got = body;
+        }, patch: async (_, number) =>
+          `diff --git a/D.md b/D.md\n--- a/D.md\n+++ b/D.md\n@@ -1 +1 @@\n-Old\n+New ${number}\n` } });
+    const shown = "#work main:not([hidden])";
+    await there(`${shown} #work-words`);
+    await click("#work button", "Read the 2 that go out");
+    assert.deepEqual(await texts(`${shown} .tabs button`), ["Comments (1)", "The description"]);
+    // The button that does all approves too.
+    assert.ok(!(await texts("#work button")).includes("Approve y#1"));
+    await click(`${shown} .tabs button`, "The description");
+    await until(() => /New 2/.test(document.querySelector("#work main:not([hidden])").innerText));
+    await write("#work textarea[rows='12']", "Mine");
+    await click(`${shown} button`, "Change the description, post the text and approve");
+    await until(() => true);
+    assert.deepEqual([got.approve, got.texts], [true, [{ number: 1, text: "Good" }, { number: 2, text: "Mine" }]]);
   });
 
   test("the proposal of an idea is written, changed and posted from its page, then followed", async (t) => {

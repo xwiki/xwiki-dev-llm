@@ -334,6 +334,8 @@ mark { color: inherit; border-radius: 3px; background: transparent; }
 #work .text { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin: 14px 0; }
 #work textarea { field-sizing: content; min-height: 5em; max-height: 70vh; }
 #work .text p { margin: 0 0 8px; }
+/* A description is prose: its lines are long. */
+#work .text .file pre span { width: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 #work .text label:has(input) { display: flex; gap: 10px; align-items: center; min-height: 32px; }
 #work .text input { width: auto; min-height: 20px; margin: 0; }
 #work .why, #work small { color: var(--soft); font-size: 14px; }
