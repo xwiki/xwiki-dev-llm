@@ -466,6 +466,37 @@ test("the board says why Claude does not answer on this machine, until it does",
   assert.equal(login.problem(), undefined);
 });
 
+test("the board follows the pull requests of the conversations, and has Claude read one that changed", async () => {
+  const id = "gh:x/y#1";
+  const folder = join(root, "waiting", "work", "on-gh-x-y-1");
+  mkdirSync(folder, { recursive: true });
+  const at = new Date(1000).toISOString();
+  writeFileSync(join(folder, "entries.json"), JSON.stringify([{ id, head: "a1" }]));
+  const pull = { state: "open", title: "Retry", head: "b1", author: "bob", said: [], checks: "green" };
+  const known = { id, title: "Retry", at, costUsd: 0, steps: [{ id, kind: "pr" }], rounds: [{ said: "Review", at,
+    answer: { texts: [{ on: id, text: "Why?", posted: "u" }], next: [] } }],
+  watch: { at, pull, news: { key: "b1", since: 0 } } };
+  writeFileSync(join(folder, "work.json"), JSON.stringify(known));
+  const asked = [];
+  const watch = { everyMinutes: 15, remindDays: 14, rounds: 10 };
+  await open({ limits: { waiting: {}, work: { watch } }, more: { now: () => 20 * 60_000,
+    readPulls: async (ids) => {
+      asked.push(ids);
+      return { [id]: pull };
+    },
+    readEntry: async () => {
+      throw new Error("No network");
+    } } });
+  let found;
+  while (found?.state !== "stopped") {
+    ({ works: [found] } = await (await fetch(`${pages.url}waiting`)).json());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.deepEqual(asked[0], [id]);
+  const { work, watch: there } = await (await fetch(`${pages.url}work?of=${encodeURIComponent(id)}`)).json();
+  assert.deepEqual([work.rounds[1].by, work.rounds[1].said, there.author], ["factory", "new commits", "bob"]);
+});
+
 test("what the operator asks about what waits is told apart: at work, in the queue, stopped", async () => {
   const ids = ["gh:x/y#1", "gh:x/y#2", "gh:x/y#3"];
   mkdirSync(join(root, "waiting"));

@@ -1,5 +1,6 @@
 // The cards of the board for what is no run of an issue: a conversation with Claude, a spec, a search for problems.
 import { plural } from "./boxes.js";
+import { followed } from "./merge.js";
 import { leftIn, progressOf, waitsForForum, workOf } from "./waiting.js";
 import { workPage } from "./work.js";
 
@@ -15,21 +16,27 @@ function isReadSince({ at: began, ranked } = {}, id, at) {
 
 /** The work with Claude on something that waits. `waiting` is what waits everywhere, as it was last read. */
 function fromWork(work, waiting) {
-  const { id, title, state, at, kind, label, url } = work;
+  const { id, title, state, at, kind, label, url, watch } = work;
   const pull = kind === "pr";
   const card = { page: workPage(id), title: plain(title), since: Date.parse(at), column: pull ? "review" : "idea",
     kind: (pull && (KEYED.test(title) ? "Pull request" : "No issue")) || (kind === "topic" ? "Forum topic" : "Issue"),
     link: { label, url }, status: "running", says: progressOf(work)[0] };
+  if (["merged", "closed"].includes(watch?.state)) return { ...card, status: "done", over: watch.state, id, says: "" };
   if (state === "working") return card;
   if (state === "queued") return { ...card, status: "queued" };
   if (state === "stopped") {
     return { ...card, status: "stopped", needed: true, halted: "Open it to see why.", says: "Stopped: needs you" };
   }
   const { left, done } = leftIn(work);
-  if (left.length > 0 || done.length === 0) {
-    return { ...card, status: "waiting", needed: true, says: left.join(" and ") || "Read the answer" };
+  if (!work.settled) {
+    return { ...card, status: "waiting", needed: true,
+      says: `${left.join(" and ") || "Read the answer"}${watch?.news ? ", but it changed since" : ""}` };
   }
-  const sent = { ...card, status: "watching", says: done.join(", ") };
+  if (watch) {
+    const [says, needed] = followed(watch);
+    return { ...card, status: needed ? "waiting" : "watching", needed, says };
+  }
+  const sent = { ...card, status: "watching", says: done.join(", ") || "Nothing left to do" };
   if (!isReadSince(waiting, id, at)) return sent;
   // It is over when it no longer waits.
   const unit = waiting.ranked.units.find(({ steps }) => workOf([work], steps));

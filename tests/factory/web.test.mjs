@@ -224,6 +224,42 @@ describe("the pages in a browser", { skip }, () => {
     await until(() => /Icons/.test(document.querySelector("#title")?.innerText));
   });
 
+  test("a pull request is merged from its conversation, with the message that was read", async (t) => {
+    const asked = [];
+    const link = { label: "b#1", url: "https://x/1" };
+    const watch = { state: "open", url: "https://x/1", author: "bob", at: STARTED, canMerge: true,
+      commit: { title: "[Misc] Retry (#1)", body: "" } };
+    const steps = [{ id: "gh:a/b#1", kind: "pr", what: "review", notes: [], ...link }];
+    const work = { id: "gh:a/b#1", title: "[Misc] Retry", steps, costUsd: 1, rounds: [{ said: "Review it", at: STARTED,
+      answer: { reply: "Good", texts: [], next: [] } }] };
+    const works = { list: async () => asked.some(([name]) => name === "end") ? [] : [{ id: work.id, title: work.title,
+      kind: "pr", ...link, at: STARTED, state: "answered", post: 0, posted: 1, settled: true, watch }],
+    read: async (id) => ({ id, work, watch, settled: true }),
+    merge: async (body) => {
+      asked.push(["merge", body.title, body.body]);
+      watch.state = "merged";
+    },
+    end: async () => asked.push(["end"]) };
+    const { there, texts, click, run, until } = await open(t, { at: "work/gh%3Aa%2Fb%231", works,
+      waiting: { read: async () => ({ aside: [] }) } });
+    await there("#work button.main");
+    await click("#work button.main", "Merge it…");
+    await run(() => {
+      document.getElementById("merge body").value = "* Why";
+    });
+    await click("#work main:not([hidden]) button.main", "Merge b#1");
+    await until(() => /is merged/.test(document.querySelector("#work main:not([hidden])")?.innerText));
+    assert.deepEqual(asked, [["merge", "[Misc] Retry (#1)", "* Why"]]);
+    await run(() => {
+      location.hash = "";
+    });
+    await there("#runs .ended button");
+    assert.match((await texts("#runs .ended li")).join(), /^Merged b#1 Retry/);
+    assert.deepEqual(await texts("#runs .card .key"), ["BLOG-1"]);
+    await click("#runs .ended button", "Dismiss");
+    await until(() => !document.querySelector("#runs .ended"));
+  });
+
   test("on the board, what waits comes first in its column, and what is for later is folded", async (t) => {
     const { until, texts, run, click } = await open(t, { at: "" });
     await until(() => document.querySelector("#runs .stages"));

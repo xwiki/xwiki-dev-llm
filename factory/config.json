@@ -132,7 +132,12 @@
     "model": "opus",
     "budgetUsd": 5,
     "minutes": 90,
-    "rounds": 4
+    "rounds": 4,
+    "watch": {
+      "everyMinutes": 15,
+      "remindDays": 14,
+      "rounds": 10
+    }
   },
   "spec": {
     "model": "opus",

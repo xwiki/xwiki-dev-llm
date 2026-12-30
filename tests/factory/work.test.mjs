@@ -203,9 +203,9 @@ test("only what the operator posts goes out, with their words, and never twice",
 test("what an answer leaves to the operator is counted, without what they cannot post from here", () => {
   const rounds = [{ answer: { texts: [text(), text({ posted: "https://x/1" }), text({ security: true })] } }];
   assert.deepEqual(leftOf({ rounds, code: {} }), { post: 1, posted: 1, send: true, sent: false,
-    approve: false, approved: false });
+    approve: false, approved: false, settled: false });
   assert.deepEqual(leftOf({ rounds, code: { sent: "https://x/c" } }), { post: 1, posted: 1, send: false, sent: true,
-    approve: false, approved: false });
+    approve: false, approved: false, settled: false });
 });
 
 test("what the operator changed in a text goes with their next question", async () => {
@@ -741,7 +741,7 @@ test("one click changes the description, then approves with the comment, or does
   await say("Approve it, say why, and correct the description");
   await goOn(outside);
   assert.deepEqual(leftOf((await readWorks(root))[0]), { post: 3, posted: 0, send: false, sent: false, approve: true,
-    approved: false });
+    approved: false, settled: false });
   assert.match(await readDescribed(root, PULL, 2), /-Old\n\+New\n line/);
   assert.equal(await readDescribed(root, PULL, 1), "");
   const read = outside.readEntry;
@@ -754,7 +754,7 @@ test("one click changes the description, then approves with the comment, or does
   assert.deepEqual(posted, [["describe", "Old\r\nline", "Mine"], ["approve", "abc", "Good"],
     [PULL, "inline-4", "So"]]);
   assert.deepEqual(leftOf((await readWorks(root))[0]), { post: 0, posted: 3, send: false, sent: false, approve: false,
-    approved: true });
+    approved: true, settled: true });
 });
 
 test("comments on lines are for the commit that Claude read, whatever the operator sent since", async () => {

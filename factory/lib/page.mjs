@@ -34,7 +34,7 @@ const ASSETS = { "": ["index.html", "text/html"], "page.js": ["page.js", "text/j
   "turn.js": ["turn.js", "text/javascript"], "work.js": ["work.js", "text/javascript"],
   "waiting.js": ["waiting.js", "text/javascript"], "places.js": ["places.js", "text/javascript"],
   "redraw.js": ["redraw.js", "text/javascript"], "boxes.js": ["boxes.js", "text/javascript"],
-  "before.js": ["before.js", "text/javascript"],
+  "before.js": ["before.js", "text/javascript"], "merge.js": ["merge.js", "text/javascript"],
   "start.js": ["start.js", "text/javascript"], "frame.js": ["frame.js", "text/javascript"],
   "learned.js": ["learned.js", "text/javascript"],
   "board.js": ["board.js", "text/javascript"],
@@ -59,7 +59,7 @@ const SPECS = { "spec-start": "start", "spec-answer": "answer", "spec-again": "a
   "spec-post": "post", "spec-wait": "wait" };
 /** And of the work with Claude on what waits for them. */
 const WORKS = { "work-say": "say", "work-again": "again", "work-post": "post", "work-send": "send",
-  "work-approve": "approve", "work-end": "end" };
+  "work-approve": "approve", "work-wait": "wait", "work-merge": "merge", "work-end": "end" };
 const MAX_ACTIVITY = 300;
 const MAX_ANSWER = 1024 * 1024;
 /** The browser says it more often than that. */

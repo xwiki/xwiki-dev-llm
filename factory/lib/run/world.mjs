@@ -58,6 +58,7 @@ import { hideCode } from "../try.mjs";
 import {
   checkNewTests, checkUses, problemWithNames, buildDependents, redWithout, checkWithout, scriptsWithout, verify,
 } from "../verify.mjs";
+import { readCredits, readPulls } from "../watch.mjs";
 import { dailyClose } from "../waiting.mjs";
 
 const CONFIG = new URL("../../config.json", import.meta.url);
@@ -207,7 +208,7 @@ export const world = {
   verify, checkUses, dependentsOf, buildDependents,
   redWithout, hasBrowserTests, scriptModules, scriptsWithout, checkWithout, problemWithNames, checkNewTests,
   comparePatches, limitPatch, canPost, findTopic, postProposal, readTopic, partsOf, readEntry, nameEntry, postReview,
-  postText, approvePull, describePull, readAccount,
+  postText, approvePull, describePull, readAccount, readPulls, readCredits,
   readPlace, sendPost,
   openCopy: inClone(openCopy), readEdits, showDiff, openEditor,
   editor: () => process.env.XWIKI_FACTORY_EDITOR, makeCommit: inClone(makeCommit), checkBase: inClone(checkBase),

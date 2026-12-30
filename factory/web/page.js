@@ -1595,8 +1595,9 @@ await loadTrackers();
       painted = what;
       const others = cardsOf(data);
       const left = elsewhere(data, el);
-      drawBoard(root, onBoard, el, { see, others, elsewhere: left, answer: (run, id, choice) => fetch("answer",
-        { method: "POST", headers: { "Content-Type": "application/json" },
+      drawBoard(root, onBoard, el, { see, others,
+        dismiss: (work) => send("work-end", { id: work }).then(() => showBoard()), elsewhere: left,
+        answer: (run, id, choice) => fetch("answer", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ run, id, choice }) }) });
       // With nothing to finish, it is the time to start something.
       if (!left && others.length === 0 && !onBoard.some(({ status }) => status !== "done")) $("more").open = true;

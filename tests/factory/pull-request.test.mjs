@@ -243,5 +243,10 @@ test("the merge is of the commit that was approved, and says why it failed", asy
   await merge(0);
   assert.deepEqual(asked, [["gh", ["pr", "merge", "7", "--repo", "x/y", "--squash", "--delete-branch",
     "--match-head-commit", "abc"]]]);
+  await mergePullRequest({ repository: "x/y", number: 7, commit: "abc", title: "T", body: "" }, async (_, args) => {
+    asked.push(args.slice(-4));
+    return { code: 0 };
+  });
+  assert.deepEqual(asked[1], ["--subject", "T", "--body", ""]);
   await assert.rejects(merge(1), /Head branch was modified/);
 });
