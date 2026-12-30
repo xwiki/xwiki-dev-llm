@@ -10,6 +10,7 @@ import { hasNoIssue } from "../no-issue.mjs";
 import { startsAlone } from "../one-decision.mjs";
 import { problemWithWork } from "../only-tests.mjs";
 import { closeFirst, problemWithCloseToo } from "../prepared.mjs";
+import { cannotTake } from "../plan.mjs";
 import { tooMany } from "../record.mjs";
 import { writePage } from "../screens.mjs";
 import { READ_TOOLS } from "../session.mjs";
@@ -310,7 +311,8 @@ async function decideOnce({ term, record, config, talk }, outside) {
     await writePage(record, "triage.md", { ...triageScreen(result.answer),
       details: triageDetails(result.answer, result.fields) });
   }
-  const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser, hasNoIssue(data))
+  const refusal = result.refusal ?? refusalFromAnswer(result.answer, result.noBrowser, hasNoIssue(data),
+    (kinds) => cannotTake(data, kinds))
     ?? (data.taken && problemWithTaken(result.answer.work, data.taken));
   if (refusal) {
     outside.waits?.();

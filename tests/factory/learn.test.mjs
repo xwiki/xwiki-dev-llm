@@ -98,6 +98,12 @@ test("the runs that ended are read, each finding is checked by another session, 
   assert.equal(next.seen.asked[0].prompt.split('"title": "A defect that is not there"').length, 2);
 });
 
+test("no lesson is drawn from a private run", async () => {
+  keep("BLOG-1", { secret: { restricted: false } });
+  keep("BLOG-2", { stages: { triage: { result: { answer: {} } }, fix: { isVulnerability: true } } });
+  assert.deepEqual((await learned(root, LIMITS)).waiting, []);
+});
+
 test("a run that was given up is reviewed too, beside the next one on the same issue", async () => {
   const aside = "BLOG-1.2026-12-02T10-00-00-000Z";
   keep(aside, { key: "BLOG-1", outcome: { state: "accepted" } }, { "lessons.md": "Given up" });

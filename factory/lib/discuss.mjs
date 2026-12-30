@@ -6,6 +6,7 @@ import { HOW_TO_REPLY } from "./made.mjs";
 import { ALSO_FIXES, POSTS } from "./prepared.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
+import { isSecret } from "./secret.mjs";
 import { oneLine } from "./text.mjs";
 import { DO_NOW } from "./told.mjs";
 import { REPLY, asData, brief, stageRules } from "./writing.mjs";
@@ -125,6 +126,8 @@ export async function createProposed({ term, record, config, back = "back to the
   const [issue] = talk.issues;
   const project = projectOf(issue, key);
   const tracker = trackerOf(project);
+  // A public issue must not lead to one about a vulnerability.
+  const linked = !isSecret(data) || data.secret?.restricted;
   if (!outside.canCorrect(project)) {
     term.say(`The factory cannot create it, as ${tracker.token} is not set where you started it.`);
     return undefined;
@@ -136,8 +139,9 @@ export async function createProposed({ term, record, config, back = "back to the
   const { choice } = await askTexts({ term, record, title: `create this issue in ${tracker.name}?`, go: "create it",
     view, back,
     fields: [TITLE, { ...DESCRIPTION, label: `Description, in ${tracker.syntax}` }],
-    what: `It creates this ${issue.type} in ${project}, under your name, and links it to ${key}. Affects version: ${
-      issue.affects.join(", ") || "none"}. Component: ${issue.components.join(", ") || "none"}. ${reported}`,
+    what: `It creates this ${issue.type} in ${project}, under your name${linked ? `, and links it to ${key}` : ""}. ${
+      isSecret(data) ? "It is confidential: only you and those who handle the security issues can read it. " : ""
+    }Affects version: ${issue.affects.join(", ") || "none"}. Component: ${issue.components.join(", ") || "none"}. ${reported}`,
     check: ({ title }) => title.trim() ? undefined : "An issue needs a title." });
   const title = oneLine(await readFile(record.path(TITLE.file), "utf8"));
   const description = (await readFile(record.path(DESCRIPTION.file), "utf8")).trim();
@@ -160,6 +164,7 @@ export async function createProposed({ term, record, config, back = "back to the
   delete talk.edited;
   talk.created = [...talk.created ?? [], { key: created, title }];
   await record.save();
+  if (!linked) return undefined;
   try {
     await outside.correctIssue(key, [{ field: "link", relation: "relates to", key: created,
       text: `New link: relates to ${created}.` }]);

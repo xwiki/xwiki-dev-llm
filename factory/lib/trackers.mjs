@@ -8,7 +8,7 @@ import {
   attachToIssue, correctIssue, createIssue, createVersion, readClosing, readProject, wasReopened, whoAmI,
 } from "./issue-fields.mjs";
 import * as openProject from "./openproject.mjs";
-import { readIssue, readReporter } from "./triage.mjs";
+import { asOperator, readIssue, readReporter } from "./triage.mjs";
 import { stageRules } from "./writing.mjs";
 
 const JIRA = { name: "JIRA", token: "JIRA_API_TOKEN", userFile: "jira-user", syntax: "JIRA's syntax",
@@ -61,6 +61,9 @@ const inTracker = (name) => async (key, ...others) => trackerOf(key)[name](key, 
 export const trackers = {
   ...Object.fromEntries(["readIssue", "readProject", "readClosing", "createIssue", "createVersion", "attachToIssue",
     "correctIssue", "openTitles", "titlesAbout", "wasReopened", "readReporter"].map((name) => [name, inTracker(name)])),
+  asOperator,
+  /** Whether only some people can read the issue. OpenProject has none of these. */
+  isConfidential: async (key) => trackerOf(key) === JIRA && Boolean((await readIssue(key, asOperator))?.restricted),
   whoAmI: (key) => trackerOf(key).whoAmI(),
   canCorrect: (key) => Boolean(process.env[trackerOf(key).token]),
   /** The open issues of all the `projects`, those of JIRA first. One that does not answer does not hide the other's. */

@@ -18,12 +18,10 @@ export const WATCH_MS = 60_000;
 export const QUIET_MS = 300_000;
 
 /** Runs `action` with a stage's sandbox, open to what the operator allowed, and removes it at the end. */
-export async function inSandbox(name, { record, config, folder, url, small, closed }, action, outside) {
-  const base = await outside.prepare(name, { folder, url, small, hide: pullRequestsOf(record.data),
-    ...closed && { web: false } });
+export async function inSandbox(name, { record, config, folder, url, small }, action, outside) {
+  const base = await outside.prepare(name, { folder, url, small, hide: pullRequestsOf(record.data) });
   try {
-    const allowed = closed ? [] : [...config.allowedAccess, ...record.data.allowed];
-    for (const entry of allowed) await outside.allowAccess(name, entry);
+    for (const entry of [...config.allowedAccess, ...record.data.allowed]) await outside.allowAccess(name, entry);
     // Those of the isolation check, which are not the stage's.
     await outside.takeRefusals(name);
     return await action(base);

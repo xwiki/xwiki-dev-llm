@@ -78,6 +78,7 @@ test("each file that opens a sandbox is refused or told, wherever that code move
   const open = readdirSync(lib, { recursive: true }).filter((name) => name.endsWith(".mjs")
     && /\b(prepare|createSandbox|allowAccess|allowAlways)\(/.test(readFileSync(new URL(name, lib), "utf8")));
   assert.ok(open.includes("proof.mjs") && open.includes("run/world.mjs"));
+  assert.match(problemWithCorrection([change("factory/stages/private.md")]), /may reach/);
   for (const name of open) {
     const changes = [change(`factory/lib/${name}`)];
     assert.ok(problemWithCorrection(changes)?.includes("may reach") || /opens the sandboxes/.test(cautions(changes)[0]),

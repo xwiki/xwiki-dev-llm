@@ -1,4 +1,5 @@
 // A stage's Claude session, run headless in its sandbox with the xwiki plugin.
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSession, watcher } from "./live.mjs";
 import { execIn, run } from "./sbx.mjs";
@@ -13,13 +14,26 @@ const REPOSITORY = fileURLToPath(new URL("../..", import.meta.url));
 /** `timeout`'s exit code when it had to stop the command. */
 const TIMED_OUT = 124;
 
-/** Copies the plugin of this checkout into the sandbox. */
-export async function sendPlugin(name, runner = run) {
+/** Copies the plugin of this checkout into the sandbox, or the one in `folder` as `to`. */
+export async function sendPlugin(name, runner = run, { folder = join(REPOSITORY, "xwiki"), to = "xwiki" } = {}) {
   const env = { COPYFILE_DISABLE: "1" };
-  const tar = await runner("tar", ["cf", "-", "-C", REPOSITORY, "xwiki"], { env });
+  const tar = await runner("tar", ["cf", "-", "-C", folder, "."], { env });
   if (tar.code !== 0) throw new Error(`The plugin could not be packed: ${tar.stderr}`);
-  const { code, stderr } = await execIn(name, 'tar xf - -C "$HOME"', { input: tar.stdout }, runner);
+  const { code, stderr } = await execIn(name, 'mkdir -p "$HOME/$1" && tar xf - -C "$HOME/$1"',
+    { args: [to], input: tar.stdout }, runner);
   if (code !== 0) throw new Error(`The plugin could not be unpacked in ${name}: ${stderr}`);
+}
+
+/** The plugin of the security team, which only its members can install. */
+export const SECURITY = "xwiki-security";
+
+/** The folder of the security plugin that the operator installed; undefined when there is none. */
+export async function securityPlugin(runner = run) {
+  const { code, stdout } = await runner("claude", ["plugin", "list", "--json"], { timeout: 60_000 });
+  if (code !== 0) return undefined;
+  const own = JSON.parse(stdout.toString()).filter(({ id, enabled }) => enabled && id.startsWith(`${SECURITY}@`));
+  // It can be there for a project too, in an older version.
+  return own.sort((one, other) => other.version.localeCompare(one.version, "en", { numeric: true }))[0]?.installPath;
 }
 
 /** What the session `id` said and did, as an archive: it can then go on in another sandbox. Never unpacked here. */
@@ -106,6 +120,9 @@ export async function runSession(name, asked, runner = run) {
     cd "$1"
     limit="$2"
     shift 2
+    if [ -d "$HOME/${SECURITY}" ]; then
+      set -- --plugin-dir "$HOME/${SECURITY}" --add-dir "$HOME/${SECURITY}" "$@"
+    fi
     exec timeout --kill-after=10 "$limit" claude --plugin-dir "$HOME/xwiki" --add-dir "$HOME/xwiki" "$@"`;
   const seconds = Math.ceil(minutes * 60);
   const { code, stdout, stderr } = await execIn(name, script,

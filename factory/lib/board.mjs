@@ -17,6 +17,7 @@ import { checkKey, finished, keptRuns, openRecord, tooMany, writeJson } from "./
 import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { createRestart } from "./restart.mjs";
+import { goPrivately } from "./secret.mjs";
 import { choicesAt } from "./stop.mjs";
 import { notify } from "./text.mjs";
 import { askForProposal, dropProposal, lookAtIdea, postIdea, waitForForum } from "./idea-forum.mjs";
@@ -243,9 +244,10 @@ export async function openBoard(options = {}, outside = world) {
   const offerMore = async (page) => {
     const choice = await page.term.pause(undefined, ...choicesAt(page.stop()));
     if (choice === "w") return go(page.key, { message: await page.term.line("What do you want to ask Claude?") });
-    if (choice === "n") {
+    if (choice === "n" || choice === "p") {
       const record = await openRecord(page.key, root);
-      record.data.openly = { at: new Date(outside.now()).toISOString() };
+      if (choice === "p") goPrivately(record.data, { at: outside.now() });
+      else record.data.openly = { at: new Date(outside.now()).toISOString() };
       await record.save();
     }
     return go(page.key);

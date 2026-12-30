@@ -5,6 +5,7 @@ import { withWorkedAround } from "./session.mjs";
 import { saidSince } from "./stop.mjs";
 import { oneLine } from "./text.mjs";
 import { trackerRules } from "./trackers.mjs";
+import { stageRules } from "./writing.mjs";
 
 const MAX_ACCESS_ROUNDS = 4;
 /** What a session that ran out of time or money gets on top, to answer the operator who waits for it. */
@@ -94,17 +95,19 @@ const listed = (list) => list.map(({ site, methods }) => `${site} ${methods.join
  * it ends the stage at once, and an `ask` is a question to it that is no attempt.
  * `from` is the session `{ id, costUsd }` to go on with, already in the sandbox, and `keep` gets this one once it is
  * done. `field` is the one of the answer to read, when the session can be asked for several things. A `quiet` one
- * talks with the operator: when its caps stop it, it is asked for what it has. A `closed` one gets no other site.
+ * talks with the operator: when its caps stop it, it is asked for what it has. One of a private run gets no other site.
  * Resolves to `{ answer, checked }`, with `cut` when that is all it has, or to `{ stopped }`, with `asked` when the
  * operator chose that.
  */
 export async function stageSession(
-  { term, record, config, id, label, name, schema, tools, check, field, from, keep, quiet, closed, ...first },
+  { term, record, config, id, label, name, schema, tools, check, field, from, keep, quiet, ...first },
   outside) {
   const { data } = record;
   const state = data.stages[id];
   const limits = config.stages[id];
-  let prompt = [from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`, saidSince(data, id)]
+  const { closed } = outside;
+  let prompt = [!from && closed && await stageRules("private", { alone: true }),
+    from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`, saidSince(data, id)]
     .filter(Boolean).join("\n\n");
   let resume = from?.id;
   // A session that goes on counts its cost from its beginning.
@@ -152,8 +155,7 @@ export async function stageSession(
     const start = outside.now();
     const session = await outside.runSession(name,
       { prompt, schema: withWorkedAround(schema), model: limits.model, budgetUsd, minutes,
-        // Anthropic's servers do the searches, and would send the words of a search out.
-        tools: closed ? tools.filter((tool) => tool !== "WebSearch") : tools, resume, quiet });
+        tools, resume, quiet });
     const readAt = outside.now();
     count(readAt - start);
     // The cost is the session's since its beginning. One that was cut does not tell it: count its whole cap.

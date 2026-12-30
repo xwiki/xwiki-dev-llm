@@ -27,15 +27,12 @@ async function lastAnswer({ folder, path, data }, id) {
   }
 }
 
-/**
- * Has Claude answer a `message` of the operator about why the run stopped. What a vulnerability is about goes nowhere:
- * the session then has no web.
- */
+/** Has Claude answer a `message` of the operator about why the run stopped. */
 export async function discussStop({ term, record, config }, message, outside) {
   const { data } = record;
   const stop = stopOf(data);
   if (!stop) return;
-  const { id, why, secret } = stop;
+  const { id, why } = stop;
   const talk = data.stopTalk ??= { said: [] };
   if (talk.of !== id || talk.why !== why) delete data[STOP_SESSION.session];
   Object.assign(talk, { of: id, why });
@@ -45,7 +42,7 @@ export async function discussStop({ term, record, config }, message, outside) {
   await answerIn(talk, { term, record, message, ...STOP_SESSION, work: async (from, said) => {
     const folder = record.path("checkout");
     const url = await outside.checkout(data.repository, folder);
-    return inSandbox(name, { record, config, folder, url, small: true, closed: secret }, async () => {
+    return inSandbox(name, { record, config, folder, url, small: true }, async () => {
       const change = ["fix.patch", "reproduce.patch"].map((file) => record.path(file)).find((file) => existsSync(file));
       const patch = change ? await readFile(change) : Buffer.alloc(0);
       // It may be of another commit: the discussion does not need it.
@@ -54,7 +51,6 @@ export async function discussStop({ term, record, config }, message, outside) {
       if (from) await outside.restoreSession(name, await readFile(record.path(STOP_SESSION.file)));
       const [buttons] = choicesAt(stop);
       const prompt = from ? message : [await stageRules("stopped"), HOW_TO_REPLY,
-        secret && "You have no web here, as this may be a vulnerability that is not public.",
         asData({ issue: await keptIssue(record), step: id, stoppedBecause: why ?? "The operator stopped it.",
           itsLastAnswer: await lastAnswer(record, id), hasChange, triage: data.stages.triage?.result?.answer,
           plan: data.stages.plan?.result?.answer, saidOfTheFix: data.talk?.said.map(({ by, text }) => ({ by, text })),
@@ -62,7 +58,7 @@ export async function discussStop({ term, record, config }, message, outside) {
         said.length > 0 && `The discussion so far:\n\n${said.map(({ by, text }) => `${by}: ${text}`).join("\n\n")}`,
         `The operator writes:\n\n${message}`].filter(Boolean).join("\n\n");
       return withFiles({ record, name, of: "stop", said }, () => stageSession({
-        term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: STOP_ANSWER, closed: secret,
+        term, record, config, id: "discuss", label: "Discussion", name, prompt, schema: STOP_ANSWER,
         tools: READ_TOOLS, from, quiet: true, keep: keepToDiscuss({ record, name, ...STOP_SESSION }, outside),
         check: async ({ reply }) => reply.trim() ? {} : { problem: "You did not answer the operator in `reply`." },
       }, outside), outside);

@@ -30,9 +30,9 @@ export const CORRECT_ANSWER = { type: "object", additionalProperties: false,
     commit: { ...list, minItems: 1 }, description: upTo(1500), clarifications: list } };
 
 const TESTS = /^tests\/factory\/[\w-]+\.test\.mjs$/;
-/** What keeps a sandbox closed, and what is downloaded or allowed on this machine. */
-const CLOSED =
-  /^factory\/(lib\/(access|isolation|policy|sandbox|sbx|session|template)\.mjs|config\.json|template\/|review\/)/;
+/** What keeps a sandbox closed or a run private, and what is downloaded or allowed on this machine. */
+const CLOSED = new RegExp("^factory/(lib/(access|isolation|policy|sandbox|sbx|secret|session|template)\\.mjs"
+  + "|stages/private\\.md|config\\.json|template/|review/)");
 /** The same, in the lines of a file that has much else. */
 const OPENS = new RegExp("\\b(createSandbox|allowAccess|allowAlways|allowedAccess|checkIsolation|hidePullRequest"
   + "|prepare|pullRequestsO[fn])\\b|\\b(web|plugin)\\s*[:=]|\\bhide\\s*[:=,)}]");

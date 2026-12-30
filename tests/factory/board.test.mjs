@@ -54,6 +54,7 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
       ...remarks && { remarks: { everyMinutes: 60, days: 120 } },
       ...limits, run: { budgetUsd }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 },
         discuss: { model: "m", budgetUsd: 1, minutes: 1 } } }),
+    isConfidential: async () => false, securityPlugin: async () => "/plugin",
     findRepository: async (key) => {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
       return "x/application-blog";
@@ -249,7 +250,7 @@ test("a run that stopped on a vulnerability goes on only when the operator says 
   assert.equal(ended.text, "It stopped here.");
   assert.equal(offer.why, "A guest can read it");
   assert.equal(saved("BLOG-1").stages.fix.stopped, "A guest can read it");
-  await post("answer", { run: "BLOG-1", id: offer.id, choice: "g" });
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "p" });
   await board("BLOG-1 running");
 });
 
@@ -278,7 +279,7 @@ test("the operator asks why a run stopped, and it stays stopped", async () => {
     },
   } });
   const { offer } = await first("state", (state) => state.offer, "BLOG-1");
-  assert.deepEqual(Object.keys(offer.choices), ["g", "w", "n"]);
+  assert.deepEqual(Object.keys(offer.choices), ["p", "w", "n"]);
   await post("answer", { run: "BLOG-1", id: offer.id, choice: "w", text: "Why is it a security issue?" });
   const { stopTalk, ended } = await first("state", (state) => state.offer && state.stopTalk?.said.length === 2,
     "BLOG-1");
@@ -300,6 +301,19 @@ test("what is no vulnerability goes on in public once the operator says so", asy
   await post("answer", { run: "BLOG-1", id: offer.id, choice: "n" });
   await board("BLOG-1 running");
   assert.ok(saved("BLOG-1").openly.at);
+});
+
+test("a vulnerability goes on privately once the operator says so, and its card says nothing of it", async () => {
+  const fix = { attempts: 5, stopped: "A guest can read it", isVulnerability: true };
+  keep("BLOG-1", { title: "The password is shown", stages: { triage: TRIAGED, fix }, outcome: { state: "accepted" } });
+  await open();
+  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
+  const titles = async () => (await first("board", ({ runs }) => runs.length > 0)).runs.map(({ title }) => title);
+  assert.deepEqual(await titles(), ["🔒 Private work"]);
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "p" });
+  await board("BLOG-1 running");
+  assert.equal(saved("BLOG-1").secret.restricted, false);
+  assert.deepEqual(await titles(), ["🔒 Private work"]);
 });
 
 test("a refused issue can be started again", async () => {

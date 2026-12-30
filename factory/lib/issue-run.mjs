@@ -31,6 +31,7 @@ import { toldOf } from "./sum.mjs";
 import { leftOut, sort } from "./usual.mjs";
 import { asIssue, hasNoIssue } from "./no-issue.mjs";
 import { isAsItWas, takeOver } from "./taken.mjs";
+import { asSecret, goPrivately, isSecret } from "./secret.mjs";
 import { oneLine } from "./text.mjs";
 
 /**
@@ -97,7 +98,8 @@ async function repair({ term, record, config }, outside) {
         Object.assign(data, sort(reasons, config, out));
       }
       await record.save();
-      const texts = Boolean(config.oneDecision);
+      // What is published of a private fix is written once it can be.
+      const texts = Boolean(config.oneDecision) && !isSecret(data);
       if (texts && !asItWas && !await writeUp({ term, record, config }, outside)) return 3;
       await writeFixPage(record, { ...data.stages.fix.result, answer: toldOf(data) });
       const stopLooking = followHold(record, config.forum, outside, (why) => term.tell(`${data.key}: ${why}`));
@@ -235,6 +237,9 @@ export async function runIssue(key, given, { restart = false, restarted, propose
     data.before ??= await agreedBefore(outer.root, key);
     data.repository = repository;
     data.operator ??= await outer.operator();
+    const isNew = !proposed && !own && !data.secret && !data.stages.triage;
+    if (isNew && await outer.isConfidential(key)) goPrivately(data, { at: outer.now(), restricted: true });
+    if (isNew) await record.save();
     // Kept now: what the factory proposes must not count as what the operator started.
     if (proposed) {
       data.proposed = proposed;
@@ -254,7 +259,12 @@ export async function runIssue(key, given, { restart = false, restarted, propose
       await record.save();
       term.say(`The factory stopped before Claude answered. Your message was: ${text}`);
     }
-    const outside = { ...hasNoIssue(data) ? asIssue(data, outer) : outer, works: agree, isAgreed: () => isAgreed };
+    if (data.secret && !message && !await outer.securityPlugin()) {
+      throw new Error("A vulnerability needs the plugin `xwiki-security`, which is not installed here. It is in the "
+        + "private repository xwiki/xwiki-dev-security-llm, for those who can read the confidential issues.");
+    }
+    const known = hasNoIssue(data) ? asIssue(data, outer) : outer;
+    const outside = { ...isSecret(data) ? asSecret(data, known) : known, works: agree, isAgreed: () => isAgreed };
     const context = { term, record, config };
     if (message) {
       await discussStop(context, message, outside);

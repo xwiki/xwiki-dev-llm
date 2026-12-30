@@ -906,7 +906,7 @@ describe("the pages in a browser", { skip }, () => {
     await there("#message");
     assert.deepEqual(await texts("#turn h2"), ["What to do about this security problem?"]);
     assert.deepEqual(await texts("#turn .lead"), ["A guest can read it"]);
-    assert.deepEqual(await texts("#answers button"), ["Try again", "Go on in public", "Discuss"]);
+    assert.deepEqual(await texts("#answers button"), ["Go on privately", "Go on in public", "Discuss"]);
     assert.deepEqual(await texts("#answers .main"), []);
     await click("#answers button", "Discuss");
     await write("#message", "Why?");

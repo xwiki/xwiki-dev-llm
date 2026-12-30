@@ -206,8 +206,9 @@ async function tryOut(path, body, options) {
 }
 
 /** Creates an issue in a project as the owner of `token`. Resolves to its key. */
-export async function createIssue(project, { type, title, description, affects, components },
+export async function createIssue(project, { type, title, description, affects, components, confidential },
   { token = TOKEN(), request } = {}) {
+  if (confidential) throw new Error("OpenProject has no confidential issues: everyone could read it.");
   const options = { token, request };
   const { id } = await need(`projects/${project}`, options);
   const [[kind], versions, [category]] = await Promise.all([linksTo([type], `projects/${id}/types`, options),

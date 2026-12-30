@@ -13,6 +13,7 @@ import { itemsPrompt } from "./respond.mjs";
 import { describeFinding, findingsText, openFindings } from "./reviewer.mjs";
 import { applyPatch, git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
+import { PREPARE_SECRET_ISSUE, isSecret } from "./secret.mjs";
 import { adviceOf, checkThem, isLookedAt, issuesFor, olderProblems, toldOf } from "./sum.mjs";
 import { plain } from "./text.mjs";
 import { goOnDoing, toldToDo } from "./told.mjs";
@@ -337,17 +338,23 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
     const merged = `merge it once ${approved}its checks pass`;
     const answersTo = (what) => canMerge ? `${what}, then ${merged}` : what;
     const agreed = asItWas ? canMerge ? merged : "keep the pull request as it is" : answersTo(goesOut);
+    const secret = isSecret(data);
+    const unreported = secret && !data.secret?.restricted
+      && !(data.talk?.created?.length > 0 || data.talk?.issues?.length > 0);
     // What Claude is asked by a button alone.
     const asks = { ...left.length > 0 ? { n: checkThem(left) } : {},
-      ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {} };
+      ...older.length > 0 && data.talk?.older !== hash(older.join("\n")) ? { o: issuesFor(older) } : {},
+      ...unreported ? { x: PREPARE_SECRET_ISSUE } : {} };
     const choice = toldToDo(data.talk) ?? await term.ask(`${data.key}: review the fix`,
       { ...several ? { w: "do all of this" } : {},
         ...advice?.decision === "correct" ? { c: "have it corrected" } : {},
         ...canMerge ? { m: merged } : {},
         v: "see the full code and comment",
         e: "open it in your editor",
-        a: !texts ? "approve" : canMerge ? "leave the merge to me" : `${agreed}, I merge it`,
-        r: `ask someone ${data.asked ? "else " : ""}to review it too`, s: "send back",
+        // The factory cannot send a private fix yet.
+        ...secret ? {} : { a: !texts ? "approve" : canMerge ? "leave the merge to me" : `${agreed}, I merge it`,
+          r: `ask someone ${data.asked ? "else " : ""}to review it too` },
+        s: "send back",
         d: "discuss", ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
         ...also.length > 0 ? { k: `solve ${others} with this fix too` } : {},
         ...proposed.length > 0 ? { y: several ? "only change the fix" : "do what Claude proposes" }
@@ -355,16 +362,20 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
         ...data.talk?.issues?.length > 0 ? { i: CREATE_ISSUE } : {},
         ...asks.n ? { n: "have Claude check this" } : {},
         ...asks.o ? { o: "have Claude prepare the issues" } : {},
+        ...asks.x ? { x: "have Claude prepare its confidential issue" } : {},
         ...[show, tried].some((stage) => stage?.result?.failed) ? { t: "try it in XWiki again" } : {},
         q: "decide later" },
-      { view: "decision", why: first ? undefined : advice?.decision === "ask"
+      { view: "decision", why: first ? undefined : secret
+        ? `${advice?.text ?? ""} It is private, and the factory cannot send it: its change is in ${
+          record.path("fix.patch")}.`.trim() : advice?.decision === "ask"
         ? `${advice.text} If the fix is right as it is, choose one of the answers. If not, say what you want.`
         : advice?.text, main: first
-        ?? { correct: "c", ask: "" }[advice?.decision] ?? (canMerge ? "m" : "a"), texts: asItWas ? undefined : texts,
+        ?? { correct: "c", ask: "" }[advice?.decision] ?? (secret ? unreported ? "x" : "" : canMerge ? "m" : "a"),
+        texts: asItWas ? undefined : texts,
         proposal: { w: "Do all that Claude prepared?", p: "Post this message?", y: "Have Claude change the fix?",
           k: `Solve ${others} with this fix too?` }[first]
           ?? { correct: "Have it corrected first?", ask: "What do you decide?" }[advice?.decision]
-          ?? (!texts ? "Approve this fix?"
+          ?? (secret ? "Is this fix right?" : !texts ? "Approve this fix?"
             : `${capital(agreed)}?`),
         what: { c: "Claude corrects what it says above, then you review it again.",
           w: [posts.length > 0 && "The messages above go out under your name.",
@@ -373,6 +384,7 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
           p: "You can change its text before it goes out under your name.",
           k: "It is assigned to you when nobody has it, linked to this one, and closed after the merge.",
           y: "Claude changes the fix as it says above, then you review it again.",
+          x: "Claude writes who can do what, on which versions, and its score. You read it before it is created.",
           m: `${asItWas ? "The factory changed nothing in it." : "It goes out now, with the texts shown here."
           } Nothing more to do unless a check or someone objects.`,
           a: texts ? `${asItWas ? "The factory changed nothing in it." : "It goes out now, with the texts shown here."
@@ -396,7 +408,7 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
       // The button stays for what Claude had no time for.
       if (asks[choice] && answered === "answered") {
         if (choice === "n") data.talk.looked = { at: data.talk.said.length - 1, round: review.round };
-        else data.talk.older = hash(older.join("\n"));
+        else if (choice === "o") data.talk.older = hash(older.join("\n"));
         await record.save();
         // What is told of the fix, and published, is written again from the answer.
         if (choice === "n") return "again";
