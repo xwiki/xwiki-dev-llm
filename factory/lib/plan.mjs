@@ -33,13 +33,19 @@ export function notTaken(kinds = []) {
   return found.length > 0 ? `This version cannot do it: ${found.join(", and ")}.` : undefined;
 }
 
-/** All that the stages said of the risk: one can add to it, and none can take from it. */
+/**
+ * All that the stages said of the risk: one can add to it, and none can take from it. The reason of the Triage is left
+ * out when the plan, which knows more, gives its own for the same kinds.
+ */
 export function riskOf({ stages, raised = [] }) {
   const tiers = [stages.triage?.result?.answer?.tier, stages.plan?.result?.answer?.tier]
     .filter((tier) => tier && isHigh(tier));
   const found = [...tiers, ...raised];
   const kinds = [...new Set(found.flatMap((one) => one.kinds ?? []))];
-  return { kinds, what: kinds.map((kind) => KINDS[kind]), why: [...new Set(found.map(({ why }) => why))] };
+  const [first, planned] = tiers;
+  const isSaidAgain = planned && (first.kinds ?? []).every((kind) => planned.kinds?.includes(kind));
+  const reasons = isSaidAgain ? found.slice(1) : found;
+  return { kinds, what: kinds.map((kind) => KINDS[kind]), why: [...new Set(reasons.map(({ why }) => why))] };
 }
 
 /** Whether the change is high risk, for what a stage said of it. */
