@@ -26,10 +26,11 @@ import {
 import { trackerOf } from "./trackers.mjs";
 import { leaveOut, leftOut, reviewsBy, takeBack } from "./usual.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
+import { watchOf } from "./watch.mjs";
 import { cardsOf } from "../web/before.js";
 import {
-  approveFromWork, endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, readDescribed, readOwn,
-  readWorks, sayInWork, sendFromWork, toApprove,
+  approveFromWork, endWork, followWorks, goOnWithWork, isClaudesTurn, isSecret, leftOf, mergeFromWork, postFromWork,
+  readDescribed, readOwn, readWorks, sayInWork, sendFromWork, toApprove, waitInWork,
 } from "./work.mjs";
 
 const SOON = "The factory is about to restart: ask again after that.";
@@ -526,10 +527,14 @@ export async function openBoard(options = {}, outside = world) {
       let end;
       begun.set(id, outside.now());
       try {
-        const { stopped, title, ...work } = await goOnWithWork({ root, config, id,
+        const work = await goOnWithWork({ root, config, id,
           say: (text) => workSteps.set(id, text) }, outside);
-        end = `${title}: ${stopped ? "Claude stopped" : "Claude answered you"}. See ${
-          isSecret(work) ? "Waiting for you" : "the board"}.`;
+        const { stopped, title } = work;
+        // What leaves nothing to do is only on its page.
+        if (stopped || !leftOf(work).settled) {
+          end = `${title}: ${stopped ? "Claude stopped" : "Claude answered you"}. See ${
+            isSecret(work) ? "Waiting for you" : "the board"}.`;
+        }
       } catch (error) {
         workProblems.set(id, error.message);
       } finally {
@@ -538,7 +543,20 @@ export async function openBoard(options = {}, outside = world) {
         workSteps.delete(id);
       }
       if (end) await (options.tell ?? notify)(end);
+      await follow();
     });
+  };
+  const watching = config.work?.watch;
+  let following = false;
+  /** Looks where the pull requests that the operator talks about are: no session, unless one changed. */
+  const follow = async () => {
+    if (!watching || following || restart.asked()) return;
+    following = true;
+    // GitHub that does not answer is asked again the next time.
+    const again = await followWorks(root, watching, (id) => working.has(id), outside).catch(() => []);
+    following = false;
+    again.forEach(workOn);
+    pages.changed();
   };
   const inWork = (action) => async (body) => {
     workProblems.delete(body.id);
@@ -547,6 +565,11 @@ export async function openBoard(options = {}, outside = world) {
     } catch (error) {
       workProblems.set(body.id, error.code === "BUSY" ? "Claude is at work on it: wait for its end." : error.message);
     }
+  };
+  /** The same, for what changes where its pull request is. */
+  const thenFollow = (action) => async (body) => {
+    await inWork(action)(body);
+    await follow();
   };
   /** What the operator started on by its address, which the daily close does not list. */
   const named = new Map();
@@ -572,9 +595,11 @@ export async function openBoard(options = {}, outside = world) {
       workOn(id);
     }),
     again: inWork(async ({ id }) => workOn(id)),
-    post: inWork((body) => postFromWork(root, body, outside)),
-    send: inWork((body) => sendFromWork(root, body, outside)),
-    approve: inWork((body) => approveFromWork(root, body, outside)),
+    post: thenFollow((body) => postFromWork(root, body, outside)),
+    send: thenFollow((body) => sendFromWork(root, body, outside)),
+    approve: thenFollow((body) => approveFromWork(root, body, outside)),
+    wait: inWork((body) => waitInWork(root, body, outside)),
+    merge: inWork((body) => mergeFromWork(root, body, outside)),
     patch: (id, number) => number ? readDescribed(root, id, Number(number)) : readOwn(root, id),
     end: inWork((body) => endWork(root, body)),
     list: async () => (await readWorks(root)).map((work) => {
@@ -585,7 +610,8 @@ export async function openBoard(options = {}, outside = world) {
       if (working.has(id)) {
         return { ...known, state: "queued", ahead: line.findIndex((one) => one.id === id) + (now ? 1 : 0) };
       }
-      return { ...known, ...isClaudesTurn(work) ? { state: "stopped" } : { state: "answered", ...leftOf(work) } };
+      return { ...known, ...isClaudesTurn(work) ? { state: "stopped" } : { state: "answered", ...leftOf(work) },
+        watch: watching && watchOf(work, watching, outside.now()) };
     }),
     read: async (id) => {
       const found = (await readWorks(root)).find((one) => one.id === id);
@@ -599,7 +625,10 @@ export async function openBoard(options = {}, outside = world) {
       }
       // Without GitHub, the page only lacks this.
       const approve = found && await toApprove(root, found, readAccount).catch(() => undefined);
-      return { id, entry, work: found, approve, secret: isSecret(found ?? { steps: [], ...entry }),
+      return { id, entry, work: found, approve,
+        settled: Boolean(found) && !isClaudesTurn(found) && leftOf(found).settled,
+        watch: found && watching && watchOf(found, watching, outside.now()),
+        secret: isSecret(found ?? { steps: [], ...entry }),
         thinking: working.has(id), doing: workSteps.get(id),
         problem: workProblems.get(id) };
     } };
@@ -697,6 +726,10 @@ export async function openBoard(options = {}, outside = world) {
   if (config.remarks) {
     listen();
     timers.push(setInterval(listen, config.remarks.everyMinutes * 60_000));
+  }
+  if (works && watching) {
+    follow();
+    timers.push(setInterval(follow, watching.everyMinutes * 60_000));
   }
   if (config.spec && config.forum) {
     lookAtForum();

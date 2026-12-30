@@ -12,6 +12,7 @@ import { withLock, writeJson } from "./record.mjs";
 import { list, object, upTo } from "./schema.mjs";
 import { WRITE_TOOLS } from "./session.mjs";
 import { oneLine } from "./text.mjs";
+import { isAccepted, newsOf, whyNotMerge } from "./watch.mjs";
 import { REPLY, asData, stageRules } from "./writing.mjs";
 
 export const WORK_ANSWER = object({
@@ -19,6 +20,8 @@ export const WORK_ANSWER = object({
   texts: list(object({ on: upTo(200), to: upTo(60), path: upTo(400), line: { type: "integer" }, about: upTo(120),
     text: upTo(30_000), description: { type: "boolean" }, security: { type: "boolean" } }), 25),
   approve: { type: "boolean" },
+  squash: object({ title: upTo(300), body: upTo(5_000) }),
+  quiet: { type: "boolean" },
   next: list(upTo(100), 3),
   code: CODE,
 });
@@ -52,13 +55,18 @@ export const isSecret = ({ private: known, steps }) => Boolean(known) || steps.s
 
 /**
  * What the last answer leaves to the operator: how many texts to `post`, whether a change is to `send`, and whether
- * they wanted to `approve` it.
+ * they wanted to `approve` it. It is `settled` once nothing is left, or when they leave it so.
  */
-export function leftOf({ rounds, code, approved }) {
-  const { texts, approve } = rounds.at(-1).answer;
-  return { post: texts.filter(({ posted, security }) => !posted && !security).length,
-    posted: texts.filter(({ posted }) => posted).length, send: Boolean(code && !code.sent), sent: Boolean(code?.sent),
+export function leftOf({ rounds, code, approved, seen }) {
+  const { by, answer: { texts, approve, quiet } } = rounds.at(-1);
+  const post = texts.filter(({ posted, security }) => !posted && !security).length;
+  const posted = texts.filter(({ posted: at }) => at).length;
+  const left = { post, posted, send: Boolean(code && !code.sent), sent: Boolean(code?.sent),
     approve: Boolean(approve && !approved), approved: Boolean(approved) };
+  // What was done before does not answer what the factory tells since.
+  const isDone = posted > 0 || (by ? approve && left.approved : left.sent || left.approved);
+  return { ...left, settled: seen === rounds.length || (post === 0 && !left.send && !left.approve
+    && Boolean((by && quiet) || isDone)) };
 }
 
 /** What the operator works on with Claude and did not end, the last one first. */
@@ -168,13 +176,16 @@ async function promptOf(work, { entries, changed, resumed, me, from, texts, kept
   const { title, steps, rounds } = work;
   const now = entries.map(asRead);
   const code = codeText(work, { from, kept, draft, pull });
-  const said = `\nWhat the operator says, in their own words:\n\n${rounds.at(-1).said}`;
+  const last = rounds.at(-1);
+  const said = last.by ? `\nWhat the factory saw there: ${last.said}.\n\n${await stageRules("news", { alone: true })}`
+    : `\nWhat the operator says, in their own words:\n\n${last.said}`;
   if (resumed) {
     return [code, changed && `It is no longer as you read it. This is how it is now:\n\n${asData(now)}`,
       texts.length > 0 && `They posted these texts, or changed them, and this is how they are now:\n\n${
         asData(texts)}`, said].filter(Boolean).join("\n");
   }
-  const before = rounds.slice(0, -1).map((round) => ({ operator: round.said, you: round.answer?.reply }));
+  const before = rounds.slice(0, -1).map((round) => ({ [round.by ?? "operator"]: round.said,
+    you: round.answer?.reply }));
   return [await stageRules("work"), "\n", asData({ operator: me, title,
     todo: steps.map(({ id, what, notes }) => ({ id, what, notes })), entries: now,
     ...before.length > 0 && { before, texts } }), "\n", code, said].filter(Boolean).join("");
@@ -213,6 +224,7 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
   const { rounds } = work;
   try {
     // Read again each time: someone can have answered since. A place that Claude added goes once nobody can read it.
+    const readAt = new Date(outside.now()).toISOString();
     const read = await Promise.all(work.steps.map((step) => outside.readEntry(step.id).catch((error) => {
       if (!step.added) throw error;
     })));
@@ -271,10 +283,19 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
     // Those who read a private pull request know of the vulnerability.
     if (secret) for (const text of answer.texts) text.security = false;
     // They approved what it was, not the commits that came since.
-    if (work.approved && !used.some((entry) => readOf(work, entry).includes(work.approved.head))) delete work.approved;
+    if (work.approved && !used.some((entry) => readOf(work, entry).includes(work.approved.head))) {
+      const own = used.find((entry) => entry.id === id);
+      if (own && rounds.at(-1).by && answer.quiet) {
+        const { head, from = head } = work.approved;
+        Object.assign(work.approved, { head: own.head, from });
+      }
+      else delete work.approved;
+    }
     // The one of the operator, or a draft, cannot be approved.
     if (answer.approve) answer.approve = Boolean(await toApprove(root, work, outside.readAccount));
     Object.assign(rounds.at(-1), { answer });
+    work.readAt = readAt;
+    if (work.watch) delete work.watch.news;
     if (code) {
       work.code = { ...code, model: modelName(log) };
       delete work.draft;
@@ -415,6 +436,75 @@ async function readToApprove(root, work, outside) {
 
 /** Approves the pull request of `id` on GitHub, once the operator says so, and only as they could read it. */
 export const approveFromWork = (root, { id }, outside) => postFromWork(root, { id, texts: [], approve: true }, outside);
+
+/** Whether the pull request of `work` is followed. What is private has its own way to be merged. */
+const isFollowed = (work) => work.id.startsWith("gh:") && !isSecret(work);
+
+/**
+ * Looks where the pull requests that the operator talks about are, except those that Claude is at work on. Resolves to
+ * the ids of those that Claude has to read again: someone did something there, the operator has nothing left to send,
+ * and nothing more came for `everyMinutes`, so that ten commits are read once.
+ */
+export async function followWorks(root, { everyMinutes, rounds: most }, isBusy, outside) {
+  const works = (await readWorks(root)).filter((work) => isFollowed(work) && !isBusy(work.id)
+    && work.watch?.pull.state !== "merged");
+  if (works.length === 0) return [];
+  const pulls = await outside.readPulls(works.map(({ id }) => id));
+  const now = outside.now();
+  const again = await Promise.all(works.map(({ id }) => pulls[id] && withWork(root, id, async (work) => {
+    if (work.ended) return undefined;
+    const pull = pulls[id];
+    const read = (await readEntries(root, id)).find((entry) => entry.id === id);
+    const { news: before, declined } = work.watch ?? {};
+    // One that stopped reads it all when it goes on.
+    const found = pull.state === "open" && !isClaudesTurn(work) ? newsOf(work, pull, read) : undefined;
+    const news = found && { ...found, since: before?.key === found.key ? before.since : now };
+    work.watch = { at: new Date(now).toISOString(), pull, news, declined };
+    if (!news || !leftOf(work).settled) return undefined;
+    // Anyone can write there: it must not cost without end.
+    const asked = work.rounds.length - 1 - work.rounds.findLastIndex(({ by }) => !by);
+    work.watch.waits = asked >= most;
+    if (work.watch.waits || now - news.since < everyMinutes * 60_000 * 0.9) return undefined;
+    if (pull.checks === "red") work.broken = pull.head;
+    work.rounds.push({ said: news.says, by: "factory", at: new Date(now).toISOString() });
+    return id;
+  }).catch((error) => {
+    if (error.code !== "BUSY") throw error;
+  })));
+  return again.filter(Boolean);
+}
+
+/** Leaves what is left about `id` as it is, and goes on following its pull request. */
+export const waitInWork = (root, { id }, outside) => withWork(root, id, (work) => {
+  if (isClaudesTurn(work)) throw new Error("Claude did not answer yet.");
+  work.seen = work.rounds.length;
+  work.at = new Date(outside.now()).toISOString();
+  if (work.watch) work.watch.declined = work.watch.pull.head;
+});
+
+/** Merges the pull request of `id` as one commit with this message, once the operator says so. */
+export const mergeFromWork = (root, { id, title, body }, outside) => withWork(root, id, async (work) => {
+  if (!isFollowed(work)) throw new Error("It is not merged from here.");
+  const subject = oneLine(String(title ?? ""));
+  if (!subject) throw new Error("Not merged: the commit has no title.");
+  const look = async () => (await outside.readPulls([id]))[id];
+  const pull = await look();
+  if (!pull) throw new Error("Not merged: GitHub does not give this pull request.");
+  const why = whyNotMerge(pull, isAccepted(work, pull));
+  if (why) throw new Error(`Not merged: ${why}.`);
+  const text = String(body ?? "").trim();
+  const credits = (await outside.readCredits(id)).filter((line) => !text.toLowerCase().includes(line.toLowerCase()));
+  try {
+    await outside.mergePullRequest({ ...outside.partsOf(id), commit: pull.head, title: subject,
+      body: [text, credits.join("\n")].filter(Boolean).join("\n\n") });
+  } catch (error) {
+    // The merge itself can have worked, or someone else did it.
+    if ((await look().catch(() => undefined))?.state !== "merged") throw new Error(`Not merged. ${error.message}`);
+  }
+  const at = new Date(outside.now()).toISOString();
+  work.watch = { at, pull: { ...pull, state: "merged" } };
+  work.at = at;
+});
 
 /** Ends the work on `id`: the next time starts anew. */
 export const endWork = (root, { id }) => withWork(root, id, (work) => {

@@ -70,7 +70,9 @@ export const byEffort = ({ glance: one }, { glance: other }) => {
  * `answer(key, id, choice)` answers the question `id` of one. `others` are the cards of
  * what is no run, as cardsOf() gives them, and `elsewhere` the line on what is not on the board.
  */
-export function drawBoard(root, runs, el, { see, answer, others = [], elsewhere }) {
+export function drawBoard(root, runs, el, { see, dismiss, answer, others: all = [], elsewhere }) {
+  const others = all.filter(({ over }) => !over);
+  const over = all.filter((one) => one.over);
   const focused = root.contains(document.activeElement) && document.activeElement.getAttribute("href");
   /** Lets one that stopped in the middle go on, without opening it. */
   const goOn = ({ key, goOn: { id, text } }) => {
@@ -135,21 +137,35 @@ export function drawBoard(root, runs, el, { see, answer, others = [], elsewhere 
     return el("li", [el("p", [el("b", how), " ", toIssue(el("a"), key, { place, url }), " ", page,
       reason && ` ${reason}`].filter(Boolean)), dismiss]);
   };
+  /** The same for a pull request that the operator talked about with Claude. */
+  const followedToEnd = ({ id, page, title, link: { label, url }, over: how }) => {
+    const to = el("a", title);
+    to.href = page;
+    const place = el("a", label);
+    Object.assign(place, { href: url, target: "_blank", rel: "noreferrer" });
+    const button = el("button", "Dismiss");
+    button.setAttribute("aria-label", `Dismiss ${label}`);
+    button.addEventListener("click", () => dismiss(id));
+    return el("li", [el("p", [el("b", ENDS[how]), " ", place, " ", to]), button]);
+  };
   const seeAll = () => {
     const button = el("button", "Dismiss all");
-    button.addEventListener("click", () => unseen.forEach(({ key }) => see(key)));
+    button.addEventListener("click", () => {
+      unseen.forEach(({ key }) => see(key));
+      over.forEach(({ id }) => dismiss(id));
+    });
     return button;
   };
   const unseen = runs.filter((run) => run.unseen)
     .sort((one, other) => Date.parse(other.endedAt) - Date.parse(one.endedAt));
+  const count = unseen.length + over.length;
   root.replaceChildren(...[
     needed.length > 0 ? el("h2", needed.length === 1 ? "1 card waits for you" : `${needed.length} cards wait for you`,
       "alert") : el("h2", "No card waits for you"),
     needed.length > 1 && quick && quickest(quick), elsewhere,
     el("div", Object.entries(COLUMNS).map(column), "stages"),
-    unseen.length > 0 && el("div", [el("h2", `Just ended (${unseen.length})`), unseen.length > 1 && seeAll()]
-      .filter(Boolean), "read"),
-    unseen.length > 0 && el("ul", unseen.map(ended), "ended"),
+    count > 0 && el("div", [el("h2", `Just ended (${count})`), count > 1 && seeAll()].filter(Boolean), "read"),
+    count > 0 && el("ul", [...unseen.map(ended), ...over.map(followedToEnd)], "ended"),
   ].filter(Boolean));
   if (focused) root.querySelector(`[href="${CSS.escape(focused)}"]`)?.focus();
 }

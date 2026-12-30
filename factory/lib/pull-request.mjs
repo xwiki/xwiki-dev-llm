@@ -165,10 +165,13 @@ export async function pushCommit({ checkout, branch, commit, previous, earlier =
 /** Whether GitHub refused an answer for good: its comment was deleted, or nobody can write there any more. */
 export const isRefused = ({ message }) => /HTTP (403|404|410)/.test(message) && !/rate limit/i.test(message);
 
-/** Merges the pull request as one commit, only if its last commit is still `commit`, and deletes its branch. */
-export async function mergePullRequest({ repository, number, commit }, runner = run) {
+/**
+ * Merges the pull request as one commit, only if its last commit is still `commit`, and deletes its branch. GitHub
+ * writes the message of that commit unless `title` and `body` are given.
+ */
+export async function mergePullRequest({ repository, number, commit, title, body }, runner = run) {
   const { code, stderr } = await runner("gh", ["pr", "merge", String(number), "--repo", repository, "--squash",
-    "--delete-branch", "--match-head-commit", commit], {});
+    "--delete-branch", "--match-head-commit", commit, ...title ? ["--subject", title, "--body", body] : []], {});
   if (code !== 0) throw new Error(`gh pr merge failed: ${stderr.toString().trim()}`);
 }
 

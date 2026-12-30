@@ -24,7 +24,7 @@ test("a conversation with Claude is a card that says what it leaves to its opera
 });
 
 test("what was posted waits for its operator again only when it still waits in what was read since", () => {
-  const work = topic({ posted: 1 });
+  const work = topic({ posted: 1, settled: true });
   const units = [{ steps: [{ id: "forum:1", what: "answer Ann" }] }];
   const waiting = (at, found, more) => ({ waiting: { at, ranked: { units: found, collectedAt: at, ...more } } });
   assert.deepEqual(one(work, waiting(AT.replace("10", "06"), units)), ["idea", "Forum topic", false, "1 text posted"]);
@@ -35,6 +35,19 @@ test("what was posted waits for its operator again only when it still waits in w
     { skipped: { forum: "No account" } }]) {
     assert.equal(one(work, waiting(LATER, units, more))[3], "1 text posted");
     assert.equal(one(work, waiting(LATER, [], more))[3], "1 text posted");
+  }
+});
+
+test("the card of a pull request says where it is, and goes once it is merged", () => {
+  const watch = { state: "open", author: "bob", checks: "green", whyNot: "you did not approve it as it is now" };
+  assert.deepEqual(one(pull({ posted: 1, settled: true, watch })), ["review", "No issue", false, "Waiting for bob"]);
+  assert.deepEqual(one(pull({ posted: 1, settled: true, watch: { ...watch, canMerge: true } })),
+    ["review", "No issue", true, "Ready to merge"]);
+  assert.equal(one(pull({ post: 1, watch: { ...watch, news: "new commits" } }))[3],
+    "1 text to post, but it changed since");
+  for (const state of ["answered", "stopped"]) {
+    const [card] = cardsOf({ works: [pull({ state, post: 1, watch: { ...watch, state: "merged" } })] });
+    assert.deepEqual([card.over, card.status, card.needed], ["merged", "done", undefined]);
   }
 });
 

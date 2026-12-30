@@ -2,6 +2,7 @@
 // the texts that they can post.
 import { JUDGED, plural } from "./boxes.js";
 import { stepsAs, tabsOf } from "./frame.js";
+import { mergeStep } from "./merge.js";
 import { redraw } from "./redraw.js";
 
 /** The private fork of a security advisory. Another private repository is known once Claude read it. */
@@ -37,6 +38,9 @@ export const aboutWork = ({ title, steps: [{ label, url } = {}] }, work) => ({ l
 /** The step that the operator looks at and the parts open there, by conversation: a new answer starts anew. */
 const chose = {};
 
+/** What started an answer: the words of the operator, or what the factory saw on the pull request. */
+const saidBy = (said, by) => by ? `The factory saw: ${said}` : said;
+
 /** Where a text goes, in a few words. */
 function placeOf({ on, to, path, line, description }) {
   const name = on.slice(on.indexOf(":") + 1);
@@ -53,7 +57,7 @@ function placeOf({ on, to, path, line, description }) {
  * factory fix an issue, `render(markdown)` the nodes of a text, and `diff(file)` those of a patch.
  */
 export function drawWork(root, data, { el, render, ask, begin, diff }) {
-  const { id, entry, work, approve, thinking, doing, problem } = data;
+  const { id, entry, work, approve, thinking, doing, problem, watch, settled } = data;
   // Drawn again while Claude works: what the operator opened, chose or wrote stays.
   const nodes = (selector) => [...root.querySelectorAll(selector)];
   const written = new Map(nodes("textarea").map((node) => [node.id, node.value]));
@@ -219,9 +223,9 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     const about = { name: "What it is about", content: [el("ul", shown.steps.map(({ label, url, what, notes }) =>
       el("li", [out(label, url), ": ", [what, ...notes.filter((note) => !JUDGED.test(note))].filter(Boolean)
         .map((one) => one.replace(/\.$/, "")).join(". ")])))] };
-    const turn = ({ said, answer }, i) => {
-      const node = el("details", [el("summary", said, "mine"), answer && el("div", render(answer.reply), "said")]
-        .filter(Boolean));
+    const turn = ({ said, by, answer }, i) => {
+      const node = el("details", [el("summary", saidBy(said, by), "mine"),
+        answer && el("div", render(answer.reply), "said")].filter(Boolean));
       return Object.assign(node, { id: `turn ${i}`, className: "turn", open: opened.get(`turn ${i}`) ?? false });
     };
     const earlier = answered ? rounds.slice(0, -1) : rounds;
@@ -248,13 +252,17 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     const next = asks.length > 0 && row(...asks.map(([name, wanted]) => button(name, () => say(wanted))));
     const toRead = left > 0 && button(left > 1 ? `Read the ${left} that go out`
       : isSending ? "Read the change to send" : "Read the text to post", () => show("out"), true);
-    const acts = (toRead || canApprove) && row(toRead, approval());
+    // To read is all that is left: the card stays orange until the operator says that they did.
+    const toLeave = watch?.state === "open" && !settled && button(left > 0 || (answered.approve && canApprove)
+      ? "Send nothing, and keep following it" : "Nothing to do: keep following it", () => ask("work-wait", { id }));
+    const toMerge = settled && watch?.canMerge && button("Merge it…", () => show("merge"), true);
+    const acts = (toRead || canApprove || toLeave || toMerge) && row(toRead, toMerge, approval(), toLeave);
     return { ...step,
       ...left > 0 || went.length > 0 ? { state: "done", says: "Claude answered" }
         : { state: "waiting", says: "Read the answer" },
       // Above the answer, which can be long and was written before.
       top: [el("h2", "What Claude answered"), ...done(went), acts, aboutApproval()],
-      parts: [{ name: "The answer", content: [el("p", rounds.at(-1).said, "mine"),
+      parts: [{ name: "The answer", content: [el("p", saidBy(rounds.at(-1).said, rounds.at(-1).by), "mine"),
         el("div", render(answered.reply), "said"), next && el("h3", "What next?"), next, ...speak,
         toIssues && row(toIssues, el("small", "Claude asks you what is still open, then writes the issues. This "
           + "conversation goes with it, and nothing is created before you say so."))] }, before, about] };
@@ -296,7 +304,8 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     chose[at] = { step: to, open };
     drawWork(root, data, { el, render, ask, begin, diff });
   }
-  const steps = [discussion(), goesOut()];
+  const steps = [discussion(), goesOut(), watch && !thinking && answered && mergeStep({ id, watch, settled },
+    { el, row, button, field: area, out, ask, say })].filter(Boolean);
   const nav = el("nav", stepsAs(steps, { shown: current, el, open: show }), "steps");
   nav.setAttribute("aria-label", "Steps of the conversation");
   const ways = el("div", [work && !thinking && button(secret ? "End this conversation" : "Take it off the board", () =>
