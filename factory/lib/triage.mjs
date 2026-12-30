@@ -123,7 +123,8 @@ export function refusalFromAnswer({ work, stillApplies, failingCheck, tier, clos
   if (closing?.resolution) return closing.why.trim() || `It can be closed as ${closing.resolution}.`;
   if (!stillApplies.answer) return `It no longer applies: ${stillApplies.evidence}`;
   if (!failingCheck.possible && work === "feature") {
-    return `Something is to be decided or cut first, for example with *Write a spec*: ${failingCheck.how}`;
+    return "Something is to be decided or cut first, for example by writing it as an idea in *Start something "
+      + `new*: ${failingCheck.how}`;
   }
   if (!failingCheck.possible) return `No check can fail because of it: ${failingCheck.how}`;
   const cannot = isHigh(tier) && notTaken(tier.kinds);

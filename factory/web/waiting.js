@@ -84,7 +84,8 @@ function fromRun({ key, title, text, status, glance, column, halted }) {
 
 function fromSpec({ key, repository, idea, rounds, started }) {
   const { title, questions } = rounds.at(-1).answer;
-  return { id: `spec ${started}`, title: title || idea.slice(0, 80), href: "#spec", here: true, group: "thought",
+  return { id: `spec ${started}`, title: title || idea.slice(0, 80), href: `#spec/${encodeURIComponent(started)}`,
+    here: true, group: "thought",
     place: repository?.split("/")[1] ?? key, size: questions.length,
     opens: questions.length > 0 ? "Answer" : "Read the spec",
     takes: questions.length > 0 && plural(questions.length, "question") };

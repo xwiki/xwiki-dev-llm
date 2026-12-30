@@ -9,12 +9,13 @@ import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible }
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
 import { drawSpecs } from "./spec.js";
+import { whatIs } from "./start.js";
 import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
 import { drawLearned } from "./learned.js";
 import { drawTurn, sorted, turnOf } from "./turn.js";
 import { drawWaiting, elsewhere, isBusy } from "./waiting.js";
-import { drawWork } from "./work.js";
+import { drawWork, workPage } from "./work.js";
 
 await loadTrackers();
 
@@ -1463,12 +1464,16 @@ await loadTrackers();
   /** The specs, read again while Claude works on one. */
   function showSpecs() {
     clearTimeout(reading);
-    read("#spec", "specs", (data) => {
+    const at = location.hash;
+    const only = decodeURIComponent(at.slice("#spec/".length));
+    read(at, "specs", (data) => {
       const ask = async (name, body) => {
         await send(name, body);
-        showSpecs();
+        if (name === "spec-close") location.hash = "";
+        else showSpecs();
       };
-      drawSpecs($("spec"), data, { el, figures, ask, render: (text) => markdown(text).map(render) });
+      drawSpecs($("spec"), { ...data, specs: data.specs.filter(({ started }) => !only || started === only) },
+        { el, figures, ask, render: (text) => markdown(text).map(render) });
       if (data.specs.some(({ thinking }) => thinking)) reading = setTimeout(showSpecs, 5000);
     });
   }
@@ -1588,7 +1593,8 @@ await loadTrackers();
     const past = location.hash === "#past";
     const care = location.hash === "#care";
     const waiting = location.hash === "#waiting";
-    const spec = location.hash === "#spec";
+    const spec = location.hash === "#spec" || location.hash.startsWith("#spec/");
+    if (spec) $("spec").replaceChildren();
     const work = location.hash.startsWith("#work/");
     if (work) $("work").replaceChildren();
     const key = past || care || waiting || spec || work ? "" : location.hash.slice(1);
@@ -1653,7 +1659,7 @@ await loadTrackers();
       goesBack(isListed ? "#waiting" : "#", isListed ? "← Waiting for you" : "← The board");
       $("key").textContent = "";
       $("title").textContent = (past && "Past issues") || (care && "Look for problems")
-        || (waiting && "Waiting for you") || (spec && "Write a spec")
+        || (waiting && "Waiting for you") || (spec && "Before an issue")
         || (work && "Work with Claude") || "XWiki software factory";
       $("spent").textContent = "";
       const count = runs.filter(({ needed }) => needed).length;
@@ -1685,14 +1691,56 @@ await loadTrackers();
     });
   }
 
+  /** Starts on what the operator wrote, and goes to its page. */
+  async function startNew() {
+    const { kind, key, id, says } = whatIs($("new").value);
+    $("understood").textContent = says;
+    $("problem").textContent = "";
+    if (!kind) return;
+    let page = kind === "issue" ? key : workPage(id);
+    if (kind === "idea") {
+      const started = await fetch("spec-start", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idea: $("new").value }) }).then((response) => response.text(), () => undefined);
+      if (started === undefined) {
+        $("problem").textContent = "The factory did not get it. Is it still running?";
+        return;
+      }
+      if (!started) {
+        // That page says why it did not start. What they wrote stays here.
+        location.hash = "spec";
+        return;
+      }
+      page = `spec/${encodeURIComponent(started)}`;
+    } else if (kind !== "topic") {
+      const problem = await startOn(key, id);
+      const talk = problem && id && el("a", "Work on it with Claude");
+      if (talk) talk.href = page;
+      $("problem").replaceChildren(problem, talk ? " " : "", talk || "");
+      if (problem) return;
+      // Its issue is only known to the factory.
+      if (id) page = "";
+    }
+    $("new").value = "";
+    $("understood").textContent = "";
+    location.hash = page;
+  }
+  let starting = false;
   $("start").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const key = $("new").value.trim().toUpperCase();
-    const problem = await startOn(key);
-    $("problem").textContent = problem;
-    if (problem) return;
-    $("new").value = "";
-    location.hash = key;
+    // Enter twice would start the same idea twice.
+    if (starting) return;
+    starting = true;
+    await startNew();
+    starting = false;
+  });
+  $("new").addEventListener("input", () => {
+    $("understood").textContent = whatIs($("new").value).says;
+  });
+  $("new").addEventListener("keydown", (event) => {
+    // As in a chat. While letters are composed, it only ends them.
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    $("start").requestSubmit();
   });
   $("login-again").addEventListener("click", async ({ target }) => {
     target.disabled = true;

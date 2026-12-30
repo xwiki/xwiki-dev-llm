@@ -38,7 +38,7 @@ function fromWork(work, waiting) {
 
 function fromSpec({ started, idea, rounds, thinking, stopped, waits }) {
   const { title, questions = [] } = rounds.at(-1)?.answer ?? {};
-  const card = { page: "#spec", kind: "Spec", column: "idea", since: Date.parse(started),
+  const card = { page: `#spec/${encodeURIComponent(started)}`, kind: "Idea", column: "idea", since: Date.parse(started),
     title: plain(title || idea.split("\n")[0].slice(0, 80)) };
   if (thinking) return { ...card, status: "running", says: "Claude works" };
   if (stopped || !waits) {

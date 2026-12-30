@@ -102,6 +102,19 @@ export async function readEntry(id, { runner = run, topic = readTopic, issue = t
   return { id, kind: "issue", url: issueUrl(key), ...found };
 }
 
+const KINDS = { "pull request": "pr", topic: "topic", issue: "issue" };
+/**
+ * What the daily close would say of the step `id`, which the operator named by its address. It fails when it cannot
+ * be read.
+ */
+export async function nameEntry(id, sources = {}) {
+  const { kind, title, url, author, private: known } = await readEntry(id, sources);
+  const theirs = kind === "pull request" && author !== (await gh(["user"], {}, sources.runner ?? run)).login;
+  const label = id.startsWith("forum:") ? id.replace(":", " ") : id.split(/[:/]/).at(-1);
+  return { title, ...known && { private: true }, theirs,
+    steps: [{ id, kind: KINDS[kind], url, label, what: "you started on it", notes: [] }] };
+}
+
 const signed = (text) => `${text.trim()}\n\n${CREDIT}`;
 /** An error that says for sure that nothing was posted. */
 const refused = (error) => Object.assign(error, { refused: error.refused ?? /\(HTTP 4\d\d\)/.test(error.message) });

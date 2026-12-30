@@ -280,6 +280,7 @@ test("the page starts a spec, shows its questions with their files, and sends th
   const specs = { start: async (asked) => {
     const started = await newSpec({ root, config, ...asked }, outside);
     await thinkSpec({ root, config, started }, outside);
+    return started;
   }, answer: async (asked) => taken.push(asked), file: (of) => specFile(root, of),
   read: async () => ({ specs: (await readSpecs(root)).map((one) => ({ ...one, waits: !isClaudes(one) })) }) };
   const waiting = { read: async () => ({}) };
@@ -288,8 +289,9 @@ test("the page starts a spec, shows its questions with their files, and sends th
     headers: { Origin: new URL(pages.url).origin } });
   const get = async (name) => (await fetch(`${pages.url}${name}`)).json();
   try {
-    assert.equal((await post("spec-start", { where: "BLOG", idea: "A digest" })).status, 204);
+    const named = await (await post("spec-start", { where: "BLOG", idea: "A digest" })).text();
     const { specs: [{ started, rounds }] } = await get("specs");
+    assert.equal(named, started);
     assert.equal(rounds[0].answer.questions[0].title, "How often?");
     const file = (name) => fetch(`${pages.url}spec-file?${new URLSearchParams({ of: started, at: 0, name })}`);
     assert.equal(await (await file("daily.png")).text(), "P");
