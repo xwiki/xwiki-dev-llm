@@ -22,7 +22,7 @@ import { coverage } from "./reviewer.mjs";
 import { isLookedAt, toldOf } from "./sum.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
 import { run } from "./sbx.mjs";
-import { PICTURE, allPicturesOf, shown } from "./show.mjs";
+import { PICTURE, VIDEO, allPicturesOf, shown, videosOf } from "./show.mjs";
 import { notify, oneLine, plain } from "./text.mjs";
 import { openProjects } from "./trackers.mjs";
 import { anglesOf, picturesTried } from "./try.mjs";
@@ -48,7 +48,7 @@ const PATCHES = /^(?:fix|reproduce|mistake|follow-\d+(?:-since)?)\.patch$/;
 const HEADERS = {
   "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-    + "img-src 'self'; frame-src 'self'; "
+    + "img-src 'self'; media-src 'self'; frame-src 'self'; "
     + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 /** What the operator asks of the care runs, by the name of its request. */
@@ -389,10 +389,10 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       await record.save();
     },
     summary: own,
-    /** A picture of the fix as it is now; undefined for any other name. */
+    /** A picture or a video of the fix as it is now; undefined for any other name. */
     picture(name) {
       const { views = [], tried } = record && shown(record.data) || {};
-      const folder = allPicturesOf(views).includes(name) && "shots"
+      const folder = [...allPicturesOf(views), ...videosOf(views)].includes(name) && "shots"
         || tried?.wrong && picturesTried(tried).includes(name) && "tried";
       return folder ? readFile(record.path(`${folder}/${name}`)).catch(() => undefined) : undefined;
     },
@@ -699,9 +699,10 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
     }
     if (PATCHES.test(name) && runs.has(key)) return reply("text/plain", await runs.get(key).file(name) ?? "");
     if (name === "since.patch" && runs.has(key)) return reply("text/plain", await runs.get(key).since());
-    if (PICTURE.test(name) && runs.has(key)) {
+    if ((PICTURE.test(name) || VIDEO.test(name)) && runs.has(key)) {
       const content = await runs.get(key).picture(name);
-      return content ? response.writeHead(200, { ...HEADERS, "Content-Type": "image/png" }).end(content) : refuse(404);
+      const type = VIDEO.test(name) ? "video/webm" : "image/png";
+      return content ? response.writeHead(200, { ...HEADERS, "Content-Type": type }).end(content) : refuse(404);
     }
     if (name === "made" && runs.has(key)) {
       const made = await runs.get(key).made(Object.fromEntries(searchParams));

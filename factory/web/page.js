@@ -100,14 +100,35 @@ await loadTrackers();
         el("tr", [header(label, "row"), ...cells.map((text, i) => el("td", text, isMarked(mark, i) ? mark : ""))]))),
     ])], "picture");
   }
+  const fileOf = (name) =>
+    `${name}?run=${encodeURIComponent(state.key)}&of=${encodeURIComponent(state.results.show.of)}`;
   const shot = (name, title, text) => {
     const image = el("img");
-    image.src = `${name}?run=${encodeURIComponent(state.key)}&of=${encodeURIComponent(state.results.show.of)}`;
+    image.src = fileOf(name);
     image.alt = `${title}, ${text}`;
     const full = el("a", [image]);
     full.href = image.src;
     full.target = "_blank";
     return el("figure", [el("figcaption", capital(text)), full]);
+  };
+  /** The same movement without the fix and with it, which start together. */
+  const moving = (title, { before, after }) => {
+    const figure = (name, text) => {
+      const video = el("video");
+      Object.assign(video, { src: fileOf(name), controls: true, muted: true, loop: true, playsInline: true });
+      video.setAttribute("aria-label", `${title}, ${text}`);
+      return el("figure", [el("figcaption", capital(text)), video]);
+    };
+    const shots = el("div", [figure(before, `without the ${thing()}`), figure(after, `with the ${thing()}`)], "shots");
+    const play = el("button", "▶ Play both");
+    play.type = "button";
+    play.addEventListener("click", () => {
+      for (const video of shots.querySelectorAll("video")) {
+        video.currentTime = 0;
+        video.play();
+      }
+    });
+    return el("div", [el("div", [play], "modes"), shots]);
   };
   const count = (number, name) => `${number} ${name}${number === 1 ? "" : "s"}`;
   /** Lines of evidence behind their summary: what is all right takes one line, and opens for who wants it. */
@@ -228,12 +249,13 @@ await loadTrackers();
     if (!state.shown) return [];
     return part("What users see",
       failed && el("p", `No screenshot could be taken. ${failed}`), nothing && el("p", `No screenshot. ${nothing}`),
-      ...views.flatMap(({ title, look, before, after, steps = [] }) => {
+      ...views.flatMap(({ title, look, before, after, steps = [], video: [video] = [] }) => {
         const shots = el("div", [shot(before, title, `without the ${thing()}`),
           shot(after, title, `with the ${thing()}`)], "shots");
         compare(shots, [...shots.querySelectorAll("img")]);
         const last = el("div", [shots], "compared");
-        return [el("p", look), steps.length > 0 && stepsTo({ title, steps, last }), last].filter(Boolean);
+        return [el("p", look), video && moving(title, video),
+          steps.length > 0 && stepsTo({ title, steps, last }), last].filter(Boolean);
       }),
       ...wrong.length > 0 ? [el("p", "Still looks wrong with the fix:"), list(wrong)] : [],
       ...notThere.length > 0

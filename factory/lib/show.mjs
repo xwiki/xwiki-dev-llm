@@ -13,7 +13,9 @@ import { asData, brief, stageRules } from "./writing.mjs";
 const short = { type: "string", maxLength: 80 };
 /** A file's name alone, which can be neither a path nor an option. */
 export const PICTURE = /^[a-z0-9][a-z0-9-]{0,40}\.png$/;
+export const VIDEO = /^[a-z0-9][a-z0-9-]{0,40}\.webm$/;
 const picture = { type: "string", pattern: PICTURE.source };
+const video = { type: "string", pattern: VIDEO.source };
 
 export const SHOW_ANSWER = object({
   outcome: { type: "string", enum: ["done", "nothing", "blocked"] },
@@ -21,7 +23,9 @@ export const SHOW_ANSWER = object({
   views: { type: "array", maxItems: 3, items: object({
     title: short, look: brief, before: picture, after: picture, foundBefore: brief, foundAfter: brief,
     // How users get there, when it takes several steps: the last one is the view itself.
-    steps: { type: "array", maxItems: 5, items: object({ does: short, before: picture, after: picture }) } }) },
+    steps: { type: "array", maxItems: 5, items: object({ does: short, before: picture, after: picture }) },
+    // Only for a movement, which no picture shows.
+    video: { type: "array", maxItems: 1, items: object({ before: video, after: video }) } }) },
   wrong: { type: "array", maxItems: 5, items: object({
     cause: { type: "string", enum: ["fix", "before"] }, what: brief }) },
   notThere: { type: "array", maxItems: 5, items: brief },
@@ -61,6 +65,14 @@ export const NOTHING_TO_SHOW = { outcome: "nothing", problem: "The fix changes n
   wrong: [], notThere: [], needsAccess: [] };
 
 const SITES = new URL("../show/sites.sh", import.meta.url);
+
+/** Has the sandbox `name` hold `~/get-ffmpeg.sh`, for a session that wants to make a video. */
+export async function giveRecorder(name, runner = run) {
+  const { code, stderr } = await execIn(name, 'cat > "$HOME/get-ffmpeg.sh"',
+    { input: await readFile(new URL("../show/get-ffmpeg.sh", import.meta.url)) }, runner);
+  if (code !== 0) throw new Error(`The sandbox ${name} did not get what makes videos: ${oneLine(stderr, 300)}`);
+}
+
 const BUILT = "/home/agent/built.tar";
 
 /** Copies what startSites() built in the sandbox `name` to `file`, for the next sandbox that needs it. */
@@ -138,20 +150,25 @@ const PNG = Buffer.from("89504e470d0a1a0a", "hex");
 /** Whether it is a PNG image: a session made it, and it is shown to the operator, then published. */
 const isPng = (content) => content.length > 24 && content.subarray(0, 8).equals(PNG)
   && content.toString("latin1", 12, 16) === "IHDR";
+const isWebm = (content) => content.length > 4 && content.readUInt32BE(0) === 0x1a45dfa3;
 
 /** The names of the pictures of the views, each once: those that are published. */
 export const picturesOf = (views) => [...new Set(views.flatMap(({ before, after }) => [before, after]))];
 /** With those of the steps that lead to them. */
 export const allPicturesOf = (views) => picturesOf([...views, ...views.flatMap(({ steps = [] }) => steps)]);
 
-/** The pictures `files`, by name, from the sandbox `name`. One that is missing or is no picture is left out. */
+/** The names of the videos of the views, which only the operator sees. */
+export const videosOf = (views) => views.flatMap(({ video: [one] = [] }) => one ? [one.before, one.after] : []);
+
+/** The pictures and videos `files`, by name, from the sandbox `name`. One that is missing or is neither is left out. */
 export async function takePictures(name, files, runner) {
   const found = {};
   for (const file of files) {
     const { code, stdout } = await execIn(name, `
       cd "$HOME/shots"
       [ -f "$1" ] && [ ! -L "$1" ] && head -c "$2" "$1"`, { args: [file, String(MAX_PICTURE + 1)] }, runner);
-    if (code === 0 && stdout.length <= MAX_PICTURE && isPng(stdout)) found[file] = stdout;
+    if (code === 0 && stdout.length <= MAX_PICTURE
+      && (VIDEO.test(file) ? isWebm : isPng)(stdout)) found[file] = stdout;
   }
   return found;
 }
@@ -168,8 +185,15 @@ export function problemWithViews({ outcome, problem, views }, pictures) {
   }
   const missing = allPicturesOf(views).find((file) => !pictures[file]);
   if (missing) return `There is no PNG picture of less than 3 MB in \`~/shots/${missing}\`.`;
-  for (const { title, before, after, foundBefore, foundAfter } of views) {
+  const videos = videosOf(views);
+  if (new Set(videos).size !== videos.length) return "Each video needs its own file name.";
+  const lost = videos.find((file) => !pictures[file]);
+  if (lost) return `There is no WebM video of less than 3 MB in \`~/shots/${lost}\`.`;
+  for (const { title, before, after, foundBefore, foundAfter, video: [moves] = [] } of views) {
     if (pictures[before].equals(pictures[after])) return `The two pictures of "${oneLine(title)}" are the same.`;
+    if (moves && pictures[moves.before].equals(pictures[moves.after])) {
+      return `The two videos of "${oneLine(title)}" are the same.`;
+    }
     if (foundBefore.trim() === foundAfter.trim()) {
       return `You read the same thing in both XWikis for "${oneLine(title)}", so they do not show the fix.`;
     }
