@@ -25,6 +25,7 @@ import {
 } from "./spec.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { asideOn, isOld, putAside, readWaiting, sameDay, updateWaiting } from "./waiting.mjs";
+import { cardsOf } from "../web/before.js";
 import {
   endWork, goOnWithWork, isClaudesTurn, isSecret, leftOf, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
 } from "./work.mjs";
@@ -310,13 +311,24 @@ export async function openBoard(options = {}, outside = world) {
     return undefined;
   };
 
+  /** Whether a card of the board waits for the operator, or will once Claude is done: new issues come after it. */
+  const hasCards = async () => {
+    const others = cardsOf({ works: await works?.list(), specs: (await specs?.read())?.specs,
+      searches: await care?.list(), waiting: await readWaiting(root) });
+    return [...pages.all(), ...others].some(({ needed, status }) => needed || ["running", "queued"].includes(status));
+  };
+
   let looking = false;
-  /** Has a Triage look at new issues, or at some of the backlog. Resolves to what it does, for the operator. */
+  /**
+   * Has a Triage look at new issues, once nothing on the board waits for the operator, or at some of the backlog when
+   * they ask. Resolves to what it does, for them.
+   */
   const propose = async ({ backlog = false } = {}) => {
     if (restart.asked()) return SOON;
     if (looking) return "The factory is looking already.";
     looking = true;
     try {
+      if (!backlog && await hasCards()) return "Something on the board comes first.";
       const { keys, full } = await toPropose({ root, projects: Object.keys(repositories), limits: intake, backlog },
         outside);
       for (const key of keys) go(key, { proposed: backlog ? "backlog" : "new" });
