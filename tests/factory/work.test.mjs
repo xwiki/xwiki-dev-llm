@@ -105,6 +105,52 @@ test("one session answers the operator again and again, with what changed meanwh
   assert.equal(existsSync(join(root, "waiting", "work", "on-gh-x-y-3", "checkout")), false);
 });
 
+test("Claude can write an answer in a topic that the conversation did not have", async () => {
+  const other = topic({ id: "forum:99", url: "https://forum/99" });
+  const outside = world([answer([text({ on: "forum:98" })]), answer([text({ on: "forum:99", text: "I agree" })]),
+    answer()], { entries: [pull(), topic(), other] });
+  await say("Conclude the topic");
+  await goOn(outside);
+  // Nobody can read the first one.
+  assert.match(outside.seen.asked[1].prompt, /Nothing here has this id: `on`: "forum:98"/);
+  const [{ steps }] = await readWorks(root);
+  assert.deepEqual(steps.at(-1), { id: "forum:99", kind: "topic", url: "https://forum/99", label: "forum 99",
+    what: "Claude wrote an answer there", notes: [], added: true });
+  await postFromWork(root, { id: PULL, texts: [{ number: 1, text: "I agree" }] }, outside);
+  assert.deepEqual(outside.seen.posted, [["forum:99", "", "I agree"]]);
+  // It is now a part of the conversation, which had no change.
+  await say("Thanks");
+  await goOn(outside);
+  assert.doesNotMatch(outside.seen.asked[2].prompt, /no longer as you read it/);
+});
+
+test("an answer on another pull request does not make its code the work, and goes when it can no longer be read",
+  async () => {
+    const other = toPush({ id: "gh:x/z#5" });
+    const entries = [pull({ canPush: false }), topic(), other];
+    const outside = withCode(world([answer([text({ on: other.id })]), answer([], { code: CODE }), answer(), answer()],
+      { entries }), []);
+    await say("Tell them");
+    await goOn(outside);
+    await say("Change it");
+    await goOn(outside);
+    assert.match(outside.seen.asked[2].prompt, /No pull request here can get code from you/);
+    assert.equal(outside.seen.onto.length, 0);
+    entries.pop();
+    await say("And now?");
+    assert.equal((await goOn(outside)).stopped, undefined);
+    assert.equal((await readWorks(root))[0].steps.length, 2);
+  });
+
+test("what is private is never added to a conversation that reads the web", async () => {
+  const secret = topic({ id: "forum:99", private: true });
+  const outside = world([answer([text({ on: "forum:99" })]), answer()], { entries: [pull(), topic(), secret] });
+  await say("Look");
+  await goOn(outside);
+  assert.match(outside.seen.asked[1].prompt, /Nothing here has this id/);
+  assert.equal((await readWorks(root))[0].steps.length, 2);
+});
+
 test("what only some can read never reaches a session", async () => {
   const outside = world([], { entries: [pull()] });
   await say("Review it");

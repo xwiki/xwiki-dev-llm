@@ -1192,7 +1192,11 @@ describe("the pages in a browser", { skip }, () => {
           got(body);
           work.rounds.push({ said: body.words });
         } } });
-    await there("#work .text");
+    // The answer comes first, with all that can be asked next.
+    await there("#work main:not([hidden]) #work-words");
+    assert.deepEqual((await texts("#work main:not([hidden]) button")).slice(2),
+      ["Read the 3 that go out", "Finish its code", "Send"]);
+    await click("#work button", "Read the 3 that go out");
     const [first, , secret, answer] = await texts("#work .text");
     assert.match(first, /A\.java, line 3/);
     assert.match(answer, /Answer to a comment on y#1/);
@@ -1203,9 +1207,9 @@ describe("the pages in a browser", { skip }, () => {
     await click("#work button", "Post what is ticked");
     assert.deepEqual((await posted).texts, [{ number: 1, text: "Mine" }]);
     // A question takes what they changed with it.
-    assert.deepEqual(await texts("#key, #work .steps small"), ["y#1", "Done", "3 to read"]);
+    assert.deepEqual(await texts("#key, #work .steps small"), ["y#1", "Claude answered", "3 to read"]);
     assert.equal(await run(() => document.querySelector("#key").target), "_blank");
-    await click("#work .steps button", "Discussion");
+    await click("#work button", "Ask Claude for something else");
     await write("#work-words", "Shorter");
     const asked = next();
     await click("#work button", "Send");

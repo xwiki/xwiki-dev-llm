@@ -3,6 +3,7 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CODE, OWN, checkCode, keepDraft, keptCode, sendCode, sendKept, toFinish } from "./finish.mjs";
+import { stepOf } from "./entry.mjs";
 import { goOn } from "./goes-on.mjs";
 import { FACTORY } from "./learn.mjs";
 import { modelName } from "./publish.mjs";
@@ -163,6 +164,19 @@ async function promptOf(work, { entries, changed, resumed, me, from, texts, kept
     ...before.length > 0 && { before, texts } }), "\n", code, said].filter(Boolean).join("");
 }
 
+/**
+ * Adds to `entries` what the `texts` answer elsewhere, such as the topic of the forum where a rule is discussed, so
+ * that they can be posted there. What cannot be read, or not by everyone, stays out: the texts are then refused.
+ */
+async function addPlaces(texts, entries, outside) {
+  if (entries.some((entry) => entry.private)) return;
+  for (const { on } of texts) {
+    if (entries.some(({ id }) => id === on)) continue;
+    const entry = await Promise.resolve(on).then(outside.readEntry).catch(() => undefined);
+    if (entry && !entry.private) entries.push(entry);
+  }
+}
+
 /** The repository whose code goes with the `entries`; that of the factory when none does, as a sandbox needs one. */
 async function repositoryOf(steps, { root, config }, outside) {
   for (const { id } of steps) {
@@ -180,21 +194,28 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
   delete work.stopped;
   const path = pathIn(root, id);
   const checkout = path("checkout");
-  const { steps, rounds } = work;
+  const { rounds } = work;
   try {
-    // Read again each time: someone can have answered since.
-    const entries = await Promise.all(steps.map((step) => outside.readEntry(step.id)));
+    // Read again each time: someone can have answered since. A place that Claude added goes once nobody can read it.
+    const read = await Promise.all(work.steps.map((step) => outside.readEntry(step.id).catch((error) => {
+      if (!step.added) throw error;
+    })));
+    work.steps = work.steps.filter((_, i) => read[i]);
+    const { steps } = work;
+    const entries = read.filter(Boolean);
     const now = JSON.stringify(entries);
     const changed = now !== await readFile(path("entries.json"), "utf8").catch(() => undefined);
     const secret = entries.find((entry) => entry.private);
     // It stays so: its session goes on with what it read.
     if (secret) work.private = true;
     if (work.private && !secret) throw new Error("It is no longer private: end this conversation, then start again.");
-    const pull = work.private ? undefined : toFinish(entries);
+    // An answer on another pull request does not make its code the work.
+    const chosen = steps.filter(({ added }) => !added);
+    const pull = work.private ? undefined : toFinish(entries.slice(0, chosen.length));
     const kept = keptCode(work, pull);
     const draft = keptCode({ code: work.draft }, pull);
     const repository = pull ? outside.partsOf(pull.id).repository : secret ? undefined
-      : await repositoryOf(steps, { root, config }, outside);
+      : await repositoryOf(chosen, { root, config }, outside);
     const { url, from } = secret
       ? await outside.checkoutPrivate({ ...outside.partsOf(secret.id), base: secret.base }, checkout)
       : { url: await outside.checkout(repository, checkout) };
@@ -223,9 +244,14 @@ export const goOnWithWork = ({ root, config, id, say = () => {} }, outside) => w
       }),
       promptOf: (resumed) => promptOf(work, { entries, changed, resumed, me, from, texts: theirsOf(work), kept,
         draft, pull }),
-      problemWith: async (found, { name }) => problemWithTexts(found, entries)
-        ?? await problemWithCode(found.code, name) }, outside);
-    await writeFile(path("entries.json"), now);
+      problemWith: async (found, { name }) => {
+        await addPlaces(found.texts, entries, outside);
+        return problemWithTexts(found, entries) ?? await problemWithCode(found.code, name);
+      } }, outside);
+    const used = entries.filter(({ id }, i) => i < steps.length || answer.texts.some(({ on }) => on === id));
+    steps.push(...used.slice(steps.length).map((entry) =>
+      ({ ...stepOf(entry, "Claude wrote an answer there"), added: true })));
+    await writeFile(path("entries.json"), JSON.stringify(used));
     // Those who read a private pull request know of the vulnerability.
     if (secret) for (const text of answer.texts) text.security = false;
     Object.assign(rounds.at(-1), { answer });
