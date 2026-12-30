@@ -138,7 +138,8 @@ test("a backport goes out without asking only when the operator agreed to it and
   assert.equal(isAgreed(of, {}), false);
   for (const more of [{ kind: "correction" }, { asMerged: false }, { asMerged: undefined }, { again: true },
     { asked: ["Keep it"] }, { commits: ["m1", "m2"] }, { answer: { watchOut: ["Slower"] } }, { checks: [] },
-    ...["To look at, as it makes a check weaker: a", "Functional test AIT could not run here: b",
+    ...["Coverage not checked, as it is too low there without any change: a",
+      "To look at, as it makes a check weaker: a", "Functional test AIT could not run here: b",
       "Functional test AIT: 2 tests pass. These fail without the change too: c.",
       "Functional test AIT passes on the second try only (2 tests)."].map((one) =>
       ({ checks: [...of.checks, one] }))]) {

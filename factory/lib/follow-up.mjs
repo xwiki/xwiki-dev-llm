@@ -88,7 +88,7 @@ export const sameFiles = (some, others) => {
   return a.join("\n") === b.join("\n");
 };
 
-const DOUBT = /^To look at|\bfails?\b|could not|second try/i;
+const DOUBT = /^To look at|\bfails?\b|could not|not checked|second try/i;
 /**
  * Whether a backport that is ready goes out without asking: the operator agreed to it in `text`, that of the pull
  * request of the fix, it is that very change, all its checks pass, and nothing was said of the fix since the merge.
