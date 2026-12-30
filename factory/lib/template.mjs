@@ -13,7 +13,7 @@ import { CHECKOUT, createSandbox, git, imagesFor, removeSandbox, sendCommits, se
 import { execIn, run, sbx } from "./sbx.mjs";
 import { maven, named } from "./maven.mjs";
 import { FORGET_ORIGINS, giveDownloads, withDownloads } from "./offline.mjs";
-import { only } from "./modules.mjs";
+import { hasPom, only } from "./modules.mjs";
 import { giveNode } from "./node.mjs";
 import { oneLine } from "./text.mjs";
 import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
@@ -233,6 +233,9 @@ async function buildFor(repository, { root, say, checkout, images, large, renews
   const folder = join(root, "template", repository.split("/")[1]);
   await rm(folder, { recursive: true, force: true });
   const url = await checkout(repository, folder);
+  if (!await hasPom(folder)) {
+    throw new Error(`${repository} has no pom.xml at its root, and the factory only builds with Maven.`);
+  }
   const log = `${folder}.log`;
   await writeFile(log, "");
   await make(await templateName(repository), await templateName(), async (name) => {

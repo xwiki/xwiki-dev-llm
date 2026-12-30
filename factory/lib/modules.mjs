@@ -1,6 +1,6 @@
 // The modules of a repository: which ones a change touches, which ones depend on them, and how Maven is told to build
 // only those.
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isFunctional } from "./paths.mjs";
 import { run } from "./sbx.mjs";
@@ -70,6 +70,9 @@ export function modulesOf(changes, exists, alone = false) {
 }
 
 const all = (text, pattern) => [...text.matchAll(pattern)].map(([, found]) => found.trim());
+
+/** Whether Maven builds the code in `folder`, the only builds that the factory runs. */
+export const hasPom = (folder) => access(join(folder, "pom.xml")).then(() => true, () => false);
 
 /** What a pom.xml says of its module, for a build with the profile `legacy`. */
 function readPom(text) {

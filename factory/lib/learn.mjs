@@ -185,7 +185,8 @@ export const withReviews = (root, action) => withLock(action, root, join("review
  * again, `limits.rounds` times in all, when `problemWith(answer, { name, base })` says why, from the sandbox `name`
  * made at the commit `base`. Its cost is added to `costs.costUsd`. `resumed`, the `{ id, costUsd }` that
  * `after(name, session)` got at the end of another one, goes on with it, once `before` put it back in the sandbox.
- * `unfinished(name, session)` gets the one that its caps, or its last round, end before its work is right.
+ * `unfinished(name, session)` gets the one that its caps, its last round, or a check that could not run, end before its
+ * work is right.
  */
 export async function askSession(
   { costs, folder, copies, hide, checkout, url, limits, tools = READ_TOOLS, file, prompt, schema, problemWith,
@@ -209,13 +210,21 @@ export async function askSession(
         if (session.id && /cap$/.test(session.status)) await unfinished?.(name, { id: session.id, costUsd });
         throw new Error(`The session ended early (${session.status}). ${session.detail ?? ""}`.trim());
       }
-      const problem = await problemWith?.(session.answer, { name, base });
+      const keep = () => unfinished?.(name, { id: session.id, costUsd });
+      let problem;
+      try {
+        problem = await problemWith?.(session.answer, { name, base });
+      } catch (error) {
+        // What it wrote is not at fault: the next try goes on from there.
+        await keep();
+        throw error;
+      }
       if (!problem) {
         await after?.(name, { id: session.id, costUsd });
         return { answer: session.answer, log: session.log };
       }
       if (round === (limits.rounds ?? 2)) {
-        await unfinished?.(name, { id: session.id, costUsd });
+        await keep();
         throw new Error(problem);
       }
       resume = session.id;

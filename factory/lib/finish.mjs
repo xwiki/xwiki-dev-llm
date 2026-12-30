@@ -2,7 +2,7 @@
 // request goes into, passes the checks of a fix, and goes out as one commit when the operator sends it.
 import { readFile, writeFile } from "node:fs/promises";
 import { stillMarked } from "./conflict.mjs";
-import { isLarge, modulesOf } from "./modules.mjs";
+import { hasPom, isLarge, modulesOf } from "./modules.mjs";
 import { diffTrees, withIndex } from "./patches.mjs";
 import { proveNewTests, poms, verifyChange } from "./proof.mjs";
 import { wouldNotify } from "./publish.mjs";
@@ -103,13 +103,15 @@ export async function checkCode({ root, config, path, key, name, url, checkout, 
   const tests = JSON.stringify([functionalTests, guards]);
   // Only its message changed.
   if (before?.equals(patch) && tests === JSON.stringify([kept.functionalTests, kept.guards])) {
-    return { code: { ...found, checks: kept.checks } };
+    return { code: { ...found, unbuilt: kept.unbuilt, checks: kept.checks } };
   }
   const record = { data: { key, repository, stages: {} }, path };
   const term = { step: say };
   const context = { term, record, config, folder: checkout, url, patch, changes };
   say("The change is ready: its checks wait for their turn…");
-  const checked = await inTurn(root, "respond", async () => {
+  const unbuilt = !await hasPom(checkout);
+  const checked = unbuilt ? { checks: ["To look at: this repository has no pom.xml, and the factory only builds with "
+    + "Maven. It ran nothing: Claude says above what it ran."] } : await inTurn(root, "respond", async () => {
     const free = await outside.freeGigabytes();
     if (free < DISK_GB) throw new Error(`${free} GB are free on the disk, and the checks need ${DISK_GB}.`);
     await outside.readyTemplate(repository, { say });
@@ -129,7 +131,7 @@ export async function checkCode({ root, config, path, key, name, url, checkout, 
   await writeFile(path(OWN), own);
   const inBrowser = newBrowserTests(ours);
   const weaker = ours.map((change) => weakened(change)).find(Boolean);
-  return { code: { ...found, checks: [
+  return { code: { ...found, unbuilt, checks: [
     gone.length > 0 && `To look at: the pull request no longer changes ${gone.join(", ")}.`,
     weaker && `To look at, as it makes a check weaker: ${weaker}`,
     inBrowser.length > 0 && "To look at, as they were not run without the change: the new tests of "

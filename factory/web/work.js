@@ -147,8 +147,8 @@ export function drawWork(root, data, { el, render, ask, begin, diff }) {
     return [el("p", `The commit to add to ${name}:`), el("pre", code.commit),
       code.checks.length > 0 && el("ul", code.checks.map((text) => el("li", text))),
       diff(`work.patch?of=${encodeURIComponent(id)}`),
-      el("p", "It passed the checks of the factory. It goes out as one commit, under your name, on the branch of the "
-        + "pull request. It is not merged.", "why"),
+      el("p", `${code.unbuilt ? "" : "It passed the checks of the factory. "}It goes out as one commit, under your `
+        + "name, on the branch of the pull request. It is not merged.", "why"),
       row(button("Send this change", () => ask("work-send", { id }), true))];
   }
 
