@@ -4469,6 +4469,13 @@ test("no backport is proposed while something remains from the discussion, which
   assert.deepEqual(saved().talk.remains, []);
 });
 
+test("the steps that remain are not offered while something is ready to be sent", async () => {
+  const { seen, go } = backported({ lately: ["Propose it", "q"], asks: ["q"],
+    talks: [talkedAbout({ issues: [PROPOSED], remains: ["Change the event."] })] });
+  await go();
+  assert.ok(seen.lately.includes("i") && !seen.lately.includes("g"), seen.lately.join());
+});
+
 test("an answer about the merged fix that does not say what remains is sent back", async () => {
   const { seen, go } = backported({ lately: ["And this?"], asks: ["q"],
     talks: [talkedAbout({ remains: undefined }), talkedAbout()] });

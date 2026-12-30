@@ -517,9 +517,8 @@ async function talkMerged({ term, record, config, change }, outside) {
     const waits = data.forum?.change && isWaiting(data.forum, now);
     const stays = waits || after.keptOpen;
     const reopen = talk.reopen && !after.released && !after.keptOpen;
-    const goesOn = isUnsettled(data);
     const first = (wanted.length > 0 && "y") || (posts.length > 0 && "p") || (issues.length > 0 && "i")
-      || (reopen && "r") || (goesOn && "g") || ((news.length > 0 || topic) && "l") || (stays && "w")
+      || (reopen && "r") || (isUnsettled(data) && "g") || ((news.length > 0 || topic) && "l") || (stays && "w")
       || (talk.said ? "n" : "d");
     const title = first === "l" ? `${news.length > 0 ? "someone wrote about the merged fix"
       : "the forum is to be read about the merged fix"}. What now?`
@@ -530,7 +529,7 @@ async function talkMerged({ term, record, config, change }, outside) {
       ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
       ...issues.length > 0 ? { i: CREATE_ISSUE } : {},
       ...reopen ? { r: `open ${key} again` } : {},
-      ...goesOn ? { g: "have Claude prepare these steps" } : {},
+      ...first === "g" ? { g: "have Claude prepare these steps" } : {},
       ...stays ? { w: waits ? "wait for the forum" : `leave ${key} open` } : {},
       ...news.length > 0 || topic ? { l: "have Claude look into it" } : {},
       d: "ask Claude", n: "nothing more to do", q: "decide later" },
