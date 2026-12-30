@@ -4,7 +4,7 @@ import { homedir, totalmem } from "node:os";
 import { globalAllows, wrongSettings } from "./policy.mjs";
 import { run, sbx } from "./sbx.mjs";
 import { hasTemplate, templateName } from "./template.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 const INSTALL = "https://docs.docker.com/ai/sandboxes/install/";
 /** The version of `gh` that can add pictures to a pull request. */

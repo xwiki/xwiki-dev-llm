@@ -4,7 +4,7 @@ import { day } from "./ask-reviewer.mjs";
 import { askAlone } from "./known-issues.mjs";
 import { isWaiting, newAnswers } from "./record.mjs";
 import { object, upTo } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 export { isWaiting };
 

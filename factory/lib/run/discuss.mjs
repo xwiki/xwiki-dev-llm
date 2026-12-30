@@ -5,9 +5,9 @@ import { keepPrepared, problemWithPrepared } from "../prepared.mjs";
 import { WRITE_TOOLS } from "../session.mjs";
 import { shown } from "../show.mjs";
 import { stageSession } from "../stage.mjs";
-import { oneLine } from "../terminal.mjs";
+import { oneLine } from "../text.mjs";
 import { checksOfUses } from "../uses.mjs";
-import { SESSION, atWork, fixSession, giveBack, inSandbox, keepSession, printReply, withFiles } from "./common.mjs";
+import { SESSION, atWork, fixSession, giveBack, inSandbox, keepSession, withFiles } from "./common.mjs";
 
 /**
  * Has the session that wrote the fix answer a message of the operator, who has not decided yet. It does not wait for
@@ -101,8 +101,5 @@ export async function discuss({ term, record, config: given },
   await keepPrepared(talk, result.answer, data, outside, startedAt);
   for (const one of [...talk.created ?? [], ...talk.sent ?? [], ...data.also ?? []]) one.told = true;
   await record.save();
-  printReply({ term, record }, "decision", talk.said.at(-1), talk.said.length - 1);
-  // The page shows them too, with the question.
-  if (!term.page) for (const { title, text } of talk.posts) term.block(`To post on "${oneLine(title)}":\n${text}`);
   return result.cut ? "cut" : "answered";
 }

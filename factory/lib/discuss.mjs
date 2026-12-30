@@ -6,7 +6,7 @@ import { HOW_TO_REPLY } from "./made.mjs";
 import { ALSO_FIXES, POSTS } from "./prepared.mjs";
 import { askTexts } from "./publish.mjs";
 import { findingsText, openFindings } from "./reviewer.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { DO_NOW } from "./told.mjs";
 import { REPLY, asData, brief, stageRules } from "./writing.mjs";
 import { trackerOf } from "./trackers.mjs";

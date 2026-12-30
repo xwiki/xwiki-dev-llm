@@ -1,6 +1,6 @@
 // The issues that are in XWiki's OpenProject instead of JIRA: the same functions, with the same results. Which fields
 // an issue needs is not decided here.
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 const SITE = "https://op.xwiki.org";
 const API = `${SITE}/api/v3/`;

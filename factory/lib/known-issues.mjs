@@ -7,7 +7,7 @@ import { ownLogin } from "./own-login.mjs";
 import { trackerOf } from "./trackers.mjs";
 import { run } from "./sbx.mjs";
 import { readSession } from "./session.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { asData, stageRules } from "./writing.mjs";
 
 /** A tracker answers with that many issues at most. */

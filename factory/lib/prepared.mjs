@@ -9,7 +9,7 @@ import { earlierFiles } from "./made.mjs";
 import { askTexts } from "./publish.mjs";
 import { numberOf } from "./pull-request.mjs";
 import { list, object } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { issueUrl, trackerOf, trackers } from "./trackers.mjs";
 
 export const POSTS = list(object({

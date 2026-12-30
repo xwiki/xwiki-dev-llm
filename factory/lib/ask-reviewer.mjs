@@ -3,7 +3,7 @@
 import { gh } from "./pull-request.mjs";
 import { isReleased } from "./paths.mjs";
 import { run } from "./sbx.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 /** How many of the last changes of a file say who knows it, and how many files and people are looked at. */
 const LAST = 20;

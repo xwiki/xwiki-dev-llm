@@ -5,7 +5,7 @@ import { keyOfProject } from "./openproject.mjs";
 import { gh } from "./pull-request.mjs";
 import { writeJson } from "./record.mjs";
 import { run } from "./sbx.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { trackerOf } from "./trackers.mjs";
 
 const OWNERS = ["xwiki", "xwiki-contrib"];

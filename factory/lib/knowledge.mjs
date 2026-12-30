@@ -8,7 +8,7 @@ import { quiet } from "./publish.mjs";
 import { git } from "./sandbox.mjs";
 import { run } from "./sbx.mjs";
 import { object, upTo } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { issueUrl } from "./trackers.mjs";
 
 export const BACKLOG = "eval/backlog.json";

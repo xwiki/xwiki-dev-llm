@@ -23,7 +23,7 @@ import { isLookedAt, toldOf } from "./sum.mjs";
 import { notRunOf, usesOf } from "./uses.mjs";
 import { run } from "./sbx.mjs";
 import { PICTURE, allPicturesOf, shown } from "./show.mjs";
-import { notify, oneLine, plain } from "./terminal.mjs";
+import { notify, oneLine, plain } from "./text.mjs";
 import { openProjects } from "./trackers.mjs";
 import { anglesOf, picturesTried } from "./try.mjs";
 import { refusalFromAnswer } from "./triage.mjs";
@@ -431,7 +431,6 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
     },
     dispose: () => live.off("activity", hear),
     term: {
-      page: true,
       /** Shows the run of this record, each time it is saved. */
       follow(opened) {
         record = opened;

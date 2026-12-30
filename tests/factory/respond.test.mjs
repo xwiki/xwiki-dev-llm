@@ -8,7 +8,7 @@ const item = (number, decision, reply = "", kind = "comment") =>
 /** The question about `items`, with its answers, and what comes of `answer`. */
 async function asked(items, answer = "q", more = {}) {
   let question;
-  const term = { page: true, say() {}, ask: async (title, choices) => {
+  const term = { say() {}, ask: async (title, choices) => {
     question = { title: title.replace("BLOG-1: ", ""), choices };
     assert.ok(Object.hasOwn(choices, answer));
     return answer;

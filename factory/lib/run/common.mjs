@@ -2,14 +2,14 @@
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { BUILD_WAIT_MS } from "../after-merge.mjs";
-import { earlierFiles, folderOf, keepFiles } from "../made.mjs";
+import { earlierFiles, keepFiles } from "../made.mjs";
 import { MISTAKE, onlyTests } from "../only-tests.mjs";
 import { mustPlan } from "../plan.mjs";
 import { pullRequestsOf } from "../policy.mjs";
 import { takeTurn, turnOf } from "../queue.mjs";
 import { DISK_GB } from "../setup.mjs";
 import { reviewAccess } from "../stage.mjs";
-import { oneLine } from "../terminal.mjs";
+import { oneLine } from "../text.mjs";
 
 /** How often the pull request is read while its checks run. */
 export const WATCH_MS = 60_000;
@@ -47,14 +47,6 @@ export async function withFiles({ record, name, of, said }, answer, outside) {
   } catch (error) {
     return { result, shown: { files: [], left: [oneLine(error.message)] } };
   }
-}
-
-/** Shows a reply where there is no page. */
-export function printReply({ term, record }, of, { text, files }, at) {
-  if (term.page) return;
-  term.say();
-  term.block(text);
-  for (const file of files) term.item(record.path(folderOf(of, at), file));
 }
 
 /** The issue as a stage gets it, with the pull request that the operator has for it, if they gave it to the factory. */
@@ -149,7 +141,7 @@ export async function finishStage({ term, record, config, id, label, run: stage 
       term.block(await outside.alreadyReported(data.key.split("-")[0],
         { title: result.vulnerability, description: "" }, config.known, { except: data.key }));
     }
-    term.say(`\n  Run the same command to start it again. Its files:\n  ${record.folder}`);
+    term.say(`\n  Its files:\n  ${record.folder}`);
     if (!result.asked) await term.tell(`${data.key}: ${label} stopped`);
   }
   return !result.stopped;

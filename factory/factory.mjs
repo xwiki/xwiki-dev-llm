@@ -11,10 +11,9 @@ import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
 import { checkSetup, describeSetup } from "./lib/setup.mjs";
 import { loadTrackers } from "./lib/trackers.mjs";
 import { openPage } from "./lib/page.mjs";
-import { terminal } from "./lib/terminal.mjs";
 
 const USAGE = `Usage: node factory/factory.mjs
-       node factory/factory.mjs run <KEY> [--restart] [--terminal]
+       node factory/factory.mjs run <KEY> [--restart]
        node factory/factory.mjs setup
        node factory/factory.mjs ready <owner/repository>
        node factory/factory.mjs template [<owner/repository>…] [--force]
@@ -25,7 +24,7 @@ const USAGE = `Usage: node factory/factory.mjs
 
   run     Start the run on an issue, or go on with it, from the Triage to its merged pull request, which it opens
           and merges only as you agreed. It is shown live in your browser, which also asks the questions.
-          --restart sets the previous run aside. --terminal asks in the terminal instead.
+          --restart sets the previous run aside.
           Exit code: 0 finished, 2 it could not run, 3 it stopped or waits for you.
   setup   Say what the factory needs on this machine, and how to get what is missing. It changes nothing.
           Exit code: 0 the factory can start, 1 something is missing.
@@ -69,8 +68,8 @@ async function template(repositories, { force }) {
   return broken > 0 ? 2 : 0;
 }
 
-async function start(key, { restart, terminal: inTerminal }) {
-  const term = inTerminal ? terminal() : await openPage(checkKey(key));
+async function start(key, { restart }) {
+  const term = await openPage(checkKey(key));
   let end = "";
   try {
     const code = await runIssue(key, term, { restart });
@@ -88,8 +87,7 @@ try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: { template: { type: "string" }, restart: { type: "boolean" },
-      terminal: { type: "boolean" }, force: { type: "boolean" },
-      help: { type: "boolean", short: "h" } },
+      force: { type: "boolean" }, help: { type: "boolean", short: "h" } },
   });
   if (values.help) {
     console.log(USAGE);

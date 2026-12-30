@@ -1,6 +1,6 @@
 // What is missing or wrong in the fields of an issue: which corrections are possible, and how they reach JIRA.
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { CREDIT } from "./writing.mjs";
 
 const JIRA = "https://jira.xwiki.org";

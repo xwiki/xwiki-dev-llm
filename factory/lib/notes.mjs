@@ -2,7 +2,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { checkRun } from "./record.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 
 const LOG = /^([a-z]+)-(\d+)-(\d+)\.jsonl$/;
 

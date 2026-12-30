@@ -19,7 +19,7 @@ import { READ_TOOLS } from "../session.mjs";
 import { stageSession } from "../stage.mjs";
 import { adviceOf } from "../sum.mjs";
 import { waitsForOthers } from "../taken.mjs";
-import { oneLine } from "../terminal.mjs";
+import { oneLine } from "../text.mjs";
 import { closeOut } from "./after.mjs";
 import { QUIET_MS, WATCH_MS, finishStage, inSandbox, isPublished, isUnsent } from "./common.mjs";
 

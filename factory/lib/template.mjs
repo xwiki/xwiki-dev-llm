@@ -15,7 +15,7 @@ import { maven, named } from "./maven.mjs";
 import { FORGET_ORIGINS, giveDownloads, withDownloads } from "./offline.mjs";
 import { only } from "./modules.mjs";
 import { giveNode } from "./node.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { functionalTestArgs, problemWithBuild } from "./verify.mjs";
 
 const FILES = ["tools.json", "env.sh", "java.sh", "settings.xml", "browser.sh"];

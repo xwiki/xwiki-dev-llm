@@ -8,7 +8,7 @@ import { inScript } from "./script-tests.mjs";
 import { latestBranches } from "./publish.mjs";
 import { gh } from "./pull-request.mjs";
 import { run } from "./sbx.mjs";
-import { oneLine, plain } from "./terminal.mjs";
+import { oneLine, plain } from "./text.mjs";
 import { asData, stageRules } from "./writing.mjs";
 
 const MAX_TESTS = 20;

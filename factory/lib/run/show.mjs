@@ -14,7 +14,7 @@ import {
   showPrompt, shown,
 } from "../show.mjs";
 import { stageSession } from "../stage.mjs";
-import { oneLine } from "../terminal.mjs";
+import { oneLine } from "../text.mjs";
 import { TRY_ANSWER, picturesTried, problemWithTry, tryPrompt } from "../try.mjs";
 import { releasedContent } from "../verify.mjs";
 import { SHOWN, finishStage, inSandbox } from "./common.mjs";

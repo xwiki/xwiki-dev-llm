@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { ISSUE } from "./issue-fields.mjs";
 import { NEEDS_ACCESS, list, object, text } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { rulesIn } from "./verify.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 
@@ -137,19 +137,6 @@ export function keepAnswers(state, { replies = [], change }) {
   state.done = done.length > 0 ? done : [change];
 }
 
-/** Shows the items in the terminal. The page has its own way. */
-function showItems(term, items) {
-  if (term.page) return;
-  for (const { number, title, url, decision, why, reply } of items) {
-    term.say();
-    term.title(`  ${number}. ${oneLine(title)}`);
-    if (url) term.say(`  ${url}`);
-    term.field("Proposed", `${DECISIONS[decision]}. ${why}`);
-    if (reply) term.field("Reply", reply);
-  }
-  term.say();
-}
-
 const MAX_SHOWN = 20;
 
 /**
@@ -261,7 +248,6 @@ export const solvedItem = ({ key, title }) => ({ number: 1, kind: "main", id: `s
 export async function askItems({ term, key, items, tooMany, after }) {
   const { title, g, f } = proposal(items);
   for (;;) {
-    showItems(term, items);
     if (tooMany) term.say(tooMany);
     const leave = leaving(term, after);
     const [older] = items.filter(({ issues = [] }) => issues.length > 0);

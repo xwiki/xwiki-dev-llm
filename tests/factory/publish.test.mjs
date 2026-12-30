@@ -223,7 +223,7 @@ async function publishFromPage(replies) {
   const shown = [];
   const sent = [];
   const quietly = () => {};
-  const term = { page: true, say: (text) => shown.push(text), step: quietly, title: quietly,
+  const term = { say: (text) => shown.push(text), step: quietly, title: quietly,
     ask: async (title, choices, { texts, apply }) => {
       shown.push(texts.commit);
       const { values = {}, before = quietly, choice = "p" } = replies.shift();

@@ -6,7 +6,7 @@ import { isReleased, isUi } from "./paths.mjs";
 import { CHECKOUT, sendPatch } from "./sandbox.mjs";
 import { execIn, run, sbx } from "./sbx.mjs";
 import { NEEDS_ACCESS, object } from "./schema.mjs";
-import { oneLine } from "./terminal.mjs";
+import { oneLine } from "./text.mjs";
 import { describeWrong } from "./try.mjs";
 import { asData, brief, stageRules } from "./writing.mjs";
 

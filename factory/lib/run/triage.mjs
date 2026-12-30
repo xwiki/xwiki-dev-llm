@@ -9,20 +9,19 @@ import { offerProposal } from "../forum.mjs";
 import { ON_TRIAGE, askFields, changesToResolve, fieldsToCorrect, problemWithResolving } from "../issue-fields.mjs";
 import { startsAlone } from "../one-decision.mjs";
 import { problemWithWork } from "../only-tests.mjs";
-import { isHigh } from "../plan.mjs";
 import { closeFirst, problemWithCloseToo } from "../prepared.mjs";
 import { tooMany } from "../record.mjs";
-import { showResult, spent, writePage } from "../screens.mjs";
+import { writePage } from "../screens.mjs";
 import { READ_TOOLS } from "../session.mjs";
 import { stageSession } from "../stage.mjs";
 import { TAKEN_ANSWER, problemWithTaken } from "../taken.mjs";
-import { oneLine } from "../terminal.mjs";
+import { oneLine } from "../text.mjs";
 import { trackerOf } from "../trackers.mjs";
 import {
   PREPARE_PROPOSAL, TRIAGE_ANSWER, proposalAdvice, refusalFromAnswer, refusalFromFacts, triageDetails, triagePrompt,
   triageTalkPrompt,
 } from "../triage.mjs";
-import { finishStage, giveBack, inSandbox, printReply, withFiles, withTaken } from "./common.mjs";
+import { finishStage, giveBack, inSandbox, withFiles, withTaken } from "./common.mjs";
 
 /**
  * Who the operator is in the tracker, as `me`: known, or asked when `issue` is assigned to someone and nothing else
@@ -180,7 +179,6 @@ async function discussTriage({ term, record, config }, message, outside) {
   delete data.proposalEdited;
   talk.said.push({ by: "claude", text: result.answer.reply, ...shown });
   await record.save();
-  printReply({ term, record }, "triage", talk.said.at(-1), talk.said.length - 1);
 }
 
 /**
@@ -228,13 +226,8 @@ const triageScreen = (answer) => ({
 const ON_TALK = { t: "You ask or correct something, and Claude answers.",
   b: "Claude reads the issue and the code again, without what it found." };
 
-/** Asks whether the factory may take the issue, showing the evidence as often as asked. */
+/** Asks whether the factory may take the issue. */
 async function askTriage(term, record, { answer, fields }, talk, limits, outside) {
-  showResult(term, record, {
-    ...triageScreen(answer),
-    headline: `The factory can take it. Risk: ${answer.tier.level}${
-      isHigh(answer.tier) ? ", so you approve a plan before any code" : ""}. Spent: ${spent(record.data)}.`,
-  });
   const { key, proposalHeld } = record.data;
   const { agreement, proposal } = answer;
   const forum = agreement.link || proposalHeld ? {} : (proposal?.title && { o: "post the proposal" })
@@ -253,19 +246,17 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
     const says = forumSays(topic, outside.now());
     const waits = isWaiting(topic, outside.now());
     const { choices, what } = forumChoices(topic, outside.now(), limits.days);
-    if (says && !term.page) term.say(`\n  ${says.title}. ${says.text}\n  ${says.url}\n`);
-    // Only the page can ask again by itself.
-    const watch = waits && term.page ? watchForum(record, limits, outside) : undefined;
+    const watch = waits ? watchForum(record, limits, outside) : undefined;
     const main = (choices.n && "n") || (answer.waitFor ? "q" : "a");
     const choice = await term.ask(`${key}: ${says?.asks ? `${says.title.toLowerCase()}, ` : ""
       }may the factory take this issue?`,
-      { ...choices, a: waits ? "accept without waiting" : "accept", r: "refuse", ...term.page ? {} : { d: "details" },
+      { ...choices, a: waits ? "accept without waiting" : "accept", r: "refuse",
         ...other && { c: `close ${other.key} as ${other.resolution}` }, ...forum, ...ON_TRIAGE,
         ...!watch && { q: "decide later" } }, { view: "triage", main: waits ? "" : main, write: talk,
         proposal: waits ? undefined : { a: `Have the factory ${answer.work === "bug" ? "fix it" : "do it"}?`,
           n: "Have Claude read the answers on the forum?", q: "Wait before it starts?" }[main],
         waits: waits ? says.title : undefined, ready: watch?.ready,
-        what: { ...what, a: `Claude works on it by itself${term.page && fields?.changes.length > 0
+        what: { ...what, a: `Claude works on it by itself${fields?.changes.length > 0
             ? ", and the factory corrects the issue as shown below" : ""}. You review the fix before it goes out.`,
           r: "The run ends, and you say why. The issue does not change.",
           c: "You see first what changes in it, then decide on this issue.",
@@ -282,13 +273,7 @@ async function askTriage(term, record, { answer, fields }, talk, limits, outside
       await record.save();
       continue;
     }
-    if (choice !== "d") return choice;
-    for (const [title, text] of triageDetails(answer, fields)) {
-      term.say();
-      term.title(`  ${title}`);
-      term.block(text);
-    }
-    term.say(`\n  Also in ${record.path("triage.md")}\n`);
+    return choice;
   }
 }
 
@@ -350,14 +335,6 @@ async function decideOnce({ term, record, config, talk }, outside) {
     ?? (data.taken && problemWithTaken(result.answer.work, data.taken));
   if (refusal) {
     outside.waits?.();
-    // The operator's page shows it from the record.
-    if (!term.page) {
-      term.say();
-      term.title(`${data.key}  ${oneLine(data.title)}`.trim());
-      term.say("The factory does not take it.\n");
-      term.block(refusal);
-      if (result.answer) term.say(`\n  Details: ${record.path("triage.md")}`);
-    }
     // What is wrong in the issue can be corrected all the same, and an issue that needs no fix can be closed.
     let code = data.outcome ? undefined : await correctFields({ term, record, talk }, outside);
     // Without anything to change in the issue, the answer to their last message would not be read.
@@ -396,7 +373,6 @@ async function decideOnce({ term, record, config, talk }, outside) {
     }
     if (Object.hasOwn(ON_TRIAGE, choice)) return choice;
     if (choice === undefined || choice === "q") {
-      if (!term.page) term.say("\nRun the same command when you want to answer.");
       return 3;
     }
     if (choice === "a" && data.proposed) {
@@ -431,7 +407,7 @@ async function decideOnce({ term, record, config, talk }, outside) {
   // What the operator has not seen yet is shown to them with the fix.
   if (data.outcome.state === "accepted" && data.outcome.by === "factory") return undefined;
   // The page showed what is wrong in the issue next to the button.
-  if (data.outcome.state === "accepted") return correctFields({ term, record, talk, agreed: term.page }, outside);
+  if (data.outcome.state === "accepted") return correctFields({ term, record, talk, agreed: true }, outside);
   term.say(`\n${data.key} is refused.`);
   return 0;
 }

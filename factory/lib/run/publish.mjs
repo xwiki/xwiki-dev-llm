@@ -9,15 +9,15 @@ import {
   writeTexts,
 } from "../publish.mjs";
 import { hash, sendBack } from "../review.mjs";
-import { coverage, describeFinding, openFindings, reviewerDetails } from "../reviewer.mjs";
-import { showResult, spent, writePage } from "../screens.mjs";
+import { reviewerDetails } from "../reviewer.mjs";
+import { writePage } from "../screens.mjs";
 import { READ_TOOLS } from "../session.mjs";
 import { picturesOf, shown } from "../show.mjs";
 import { stageSession } from "../stage.mjs";
 import { SUM_ANSWER, adviceOf, checkThem, problemWithSum, sumFacts, sumPrompt, toldOf } from "../sum.mjs";
 import { adopt } from "../taken.mjs";
-import { oneLine } from "../terminal.mjs";
-import { describeCheck, describeWrong } from "../try.mjs";
+import { oneLine } from "../text.mjs";
+import { describeWrong } from "../try.mjs";
 import { checksOfUses, passedUses } from "../uses.mjs";
 import { authorLog, finishStage, inSandbox, isPublished, isUnsent, mistakeOf } from "./common.mjs";
 import { discuss } from "./discuss.mjs";
@@ -26,14 +26,15 @@ import { assign, correctFields, readFacts } from "./triage.mjs";
 /** The result of the Manual test stage, which also finds what is wrong without the fix. */
 const triedText = ({ checks, wrong }) => {
   const caused = wrong.filter(({ cause }) => cause === "fix").length;
-  return `${checks.length} situations: ${[caused > 0 && `${caused} wrong because of the fix`,
+  return `${checks.length} situation${checks.length > 1 ? "s" : ""}: ${[caused > 0 && `${caused} wrong because of the fix`,
     wrong.length > caused && `${wrong.length - caused} wrong without the fix too`].filter(Boolean).join(", ")
     || "nothing wrong"}.`;
 };
 
-export async function showFix(term, record, { answer, checked }) {
+/** Keeps what the operator reads of the fix in a file. */
+export async function writeFixPage(record, { answer, checked }) {
   const { reviewer } = record.data;
-  const { views = [], looks = { wrong: [], old: [] }, nothing, failed, tried } = shown(record.data) ?? {};
+  const { looks = { wrong: [], old: [] }, nothing, failed, tried } = shown(record.data) ?? {};
   // The steps are in the details.
   const titles = (origin) => (tried?.wrong ?? []).filter(({ cause }) => cause === origin).map(({ title }) => title);
   const screen = {
@@ -55,35 +56,6 @@ export async function showFix(term, record, { answer, checked }) {
     { ...screen, details: [...tried?.wrong?.length > 0
       ? [["What is wrong in XWiki, and how to see it", tried.wrong.map(describeWrong).join("\n\n")]] : [],
     ...reviewerDetails(reviewer, tried), ...fixDetails(answer, checked.checks)] });
-  showResult(term, record, {
-    ...screen,
-    headline: `The bug is fixed, and every check passes. Spent so far: ${spent(record.data)}.`,
-    files: [["Details", "fix.md"], ["The fix", "fix.patch"],
-      ...views.flatMap(({ title, before, after }) =>
-        [[`${title}, before`, `shots/${before}`], [`${title}, after`, `shots/${after}`]])],
-  });
-  if (term.page) return;
-  const { look } = record.data;
-  if (look?.length > 0) {
-    term.say("\n  Why it needs your full review");
-    for (const why of look) term.item(why);
-  }
-  if (answer.replies?.length > 0) {
-    term.say("\n  What was asked");
-    for (const { comment, reply } of answer.replies) term.item(`${comment}: ${reply}`);
-  }
-  if (tried?.checks) {
-    term.say("\n  What was tried in XWiki");
-    for (const one of tried.checks) term.item(`${one.result}: ${describeCheck(one)}`);
-  }
-  if (reviewer) {
-    const open = openFindings(reviewer.findings);
-    term.say(open.length > 0 ? "\n  The reviewer suggests (not done)" : "\n  The reviewer has nothing left to say.");
-    for (const finding of open) term.item(`${describeFinding(finding)} ${finding.why ?? ""}`.trim());
-    const covered = coverage(reviewer, tried);
-    if (covered.length > 0) term.say("\n  What was checked");
-    for (const { name, how, why } of covered) term.item(`${name}: ${how}. ${why}`);
-  }
 }
 
 /**
