@@ -677,7 +677,7 @@ await loadTrackers();
   /** What the operator wrote and did not send, by run. */
   const drafts = {};
   /** Before the fix, a discussion only corrects what its step says: it prepares nothing else. */
-  const isEarly = (step) => ["triage", "plan"].includes(step);
+  const isEarly = (step) => ["triage", "plan", "stop"].includes(step);
   const talkOf = (step) => (isEarly(step) ? state[`${step}Talk`] : state.talk) ?? {};
   const answering = (step) => {
     const last = talkOf(step).said?.at(-1);
@@ -690,7 +690,14 @@ await loadTrackers();
       + "issue too, then change the code"],
     respond: ["", "What should be corrected? You review it before it goes out"],
     after: ["Discussion", "Ask anything, or say what should change"],
+    stop: ["Discussion", "Ask why it stopped, or say what it should do instead"],
   };
+  /** The discussion that the operator can write in now: that of the step, or of why the run stopped there. */
+  const talkNow = () => state.offer?.view ?? current();
+
+  /** Whether the run stopped at this step, and can be discussed there, or was. */
+  const stoppedAt = (step) => step === current() && (state.offer?.view === "stop"
+    || (answering("stop") && !state.offer)) || state.stopTalk?.of === step && !talkOf(step).said?.length;
 
   /** The Markdown of a session, made of nodes whose texts are only texts. */
   const render = ([tag, children, attributes = {}]) => {
@@ -872,7 +879,7 @@ await loadTrackers();
     const since = step === "after" ? said.findIndex(({ merged }) => merged) : 0;
     const from = since < 0 ? said.length : since;
     const { write } = state.question ?? state.offer ?? {};
-    const box = write && step === current() && messageBox({ write, view: step });
+    const box = write && step === talkNow() && messageBox({ write, view: step });
     const ready = !isEarly(step) && open ? prepared() : [];
     if (from === said.length && !box && ready.length === 0) return [];
     const content = [
@@ -1110,7 +1117,7 @@ await loadTrackers();
         ...state.pull && !asked ? [state.corrects && el("p", "The checks of what is on the pull request now:"),
           ...checksOf(state.pull)] : [],
         ...items(asked, asked && state.question.choices.g),
-        write && shownNow && messageBox({ write, view: "respond" }),
+        write && shownNow && talkNow() === "respond" && messageBox({ write, view: "respond" }),
       ];
     },
     after: () => {
@@ -1224,10 +1231,10 @@ await loadTrackers();
     const asked = { ...question ? question.choices : offer?.choices };
     if (phase.queued && state.board) delete asked.q;
     const all = said ? { ...asked, s: "send back with your comments", d: "get an answer first" } : asked;
-    let main = ended && all.g ? "g" : undefined;
+    let main = ended && all.g && !offer?.title ? "g" : undefined;
     if (question) main = said ? "s" : question.main ?? Object.keys(all)[0];
     if (!Object.hasOwn(all, main)) main = undefined;
-    const what = { q: question ? "It stays on your list." : undefined, ...question?.what };
+    const what = { q: question ? "It stays on your list." : undefined, ...(question ?? offer)?.what };
     const press = (choice) => {
       const node = el("button", capital(all[choice]), choice === main ? "main" : "");
       node.addEventListener("click", () => {
@@ -1262,21 +1269,22 @@ await loadTrackers();
       title = said ? "Send it back with your comments?" : question.proposal ?? asks(question);
       why = question.why ?? (question.proposal && !said ? what[main] : undefined);
       if (!question.choices) words = answerBox(question, buttons);
-    } else if (ended && main) {
-      title = corrects ? "Go on, and send what was corrected?" : "Go on where it stopped?";
-      why = ended.text;
+    } else if (ended && (main || offer?.title)) {
+      title = offer?.title ?? (corrects ? "Go on, and send what was corrected?" : "Go on where it stopped?");
+      // What it just said of it is below.
+      why = state.notes.length > 0 ? ended.text : offer?.why ?? ended.text;
     }
     if (state.halting) why = "What was done is kept.";
-    else if (!question && !main) why = [why, "Nothing for you to do."].filter(Boolean).join(" ");
+    else if (!question && !main && !offer?.title) why = [why, "Nothing for you to do."].filter(Boolean).join(" ");
     const { write } = question ?? offer ?? {};
     // Nothing is asked here: what else waits for them, the quickest first.
-    const [next] = question && !question.waits || main ? [] : (state.others ?? []).toSorted(byEffort);
+    const [next] = question && !question.waits || main || offer?.title ? [] : (state.others ?? []).toSorted(byEffort);
     const toNext = next && el("a", `Next for you: ${[next.key, next.glance && effort(next.glance)].filter(Boolean)
       .join(", ")} →`, "button");
     if (toNext) Object.assign(toNext, { id: "next", href: `#${next.key}`, title: next.title ?? "" });
-    const say = write && el("button", current() === "respond" ? "Ask for a correction" : "Discuss");
+    const say = write && el("button", talkNow() === "respond" ? "Ask for a correction" : "Discuss");
     say?.addEventListener("click", () => {
-      openTab?.(TALKS[current()][0]);
+      openTab?.(TALKS[talkNow()][0]);
       $("message")?.focus();
     });
     drawTurn({ root: $("turn"), answers: $("answers") }, { el, title, why, press, what,
@@ -1345,12 +1353,14 @@ await loadTrackers();
       name: shown === "triage" ? `The ${source()}` : FIRST[shown] ?? "What it is", content: above }] : [];
     const all = [...first, ...tabs];
     if (all.length === 1) return view.replaceChildren(...all[0].content);
-    const [talk] = TALKS[shown] ?? [];
-    const { said, unanswered, issues, since } = talkOf(shown);
+    const step = stoppedAt(shown) ? "stop" : shown;
+    const [talk] = TALKS[step] ?? [];
+    const { said, unanswered, issues, since } = talkOf(step);
     // What Claude just answered is read first, unless the question is about something else.
-    const isNew = talk && shown === current() && (answering(shown) || unanswered
+    const isNew = talk && shown === current() && (answering(step) || unanswered
+      || (step === "stop" && said?.length > 0)
       || (state.question && !state.question.about && !state.question.waits && (issues?.length > 0
-        || (isEarly(shown) ? said?.length > (since ?? 0) && said.at(-1).by === "claude"
+        || (isEarly(step) ? said?.length > (since ?? 0) && said.at(-1).by === "claude"
           : state.heard || prepared().length > 0))));
     const id = `${state.key} ${shown} ${state.question?.id}`;
     const { nodes, show } = tabsOf(all, { el, opened: (name) => {
@@ -1382,11 +1392,11 @@ await loadTrackers();
     drawFeed();
     // Drawn again only when it changed: the operator may be reading it, or writing in it.
     const { question, results, findings: found, comments, outcome, url, ended, pull, items: came, corrected,
-      after, talk, triageTalk, planTalk, forum: topic, uses, told, mistakes: made } = state;
+      after, talk, triageTalk, planTalk, stopTalk, forum: topic, uses, told, mistakes: made } = state;
     const asked = [question?.id, state.notes, state.offer?.choices, state.offer && state.phase.text, state.phase.queued,
       now, state.others, state.halting];
     const key = JSON.stringify([shown, running, asked, results, found, comments, outcome, url, ended, pull, came,
-      state.corrects, corrected, after, talk, triageTalk, planTalk, topic, uses, told, made]);
+      state.corrects, corrected, after, talk, triageTalk, planTalk, stopTalk, topic, uses, told, made]);
     // They open while the operator reads or writes: only their own part is drawn again.
     if (key === drawn) return drawSites();
     drawn = key;
@@ -1394,9 +1404,11 @@ await loadTrackers();
     const view = $("view");
     // While the pull request or CI is watched, what is there stays in view.
     const kept = ["respond", "after"].includes(shown) || (Object.hasOwn(TALKS, shown) && answering(shown))
+      || (stoppedAt(shown) && answering("stop"))
       || Boolean(state.offer);
     let content = shown === now && question?.fields && publishing();
     content ||= running && !kept ? [] : VIEWS[shown](results[shown]) || [];
+    if (stoppedAt(shown)) content = [...content, ...discussion("stop")];
     drawContent(view, content.filter(Boolean), shown);
     drawWays();
     if (shown === now) drawNow(view);

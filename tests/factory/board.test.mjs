@@ -52,7 +52,8 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
       repositories: { BLOG: "x/application-blog" }, maxUnderWay: 3,
       allowedAccess: [], images: [], learn, intake, easy, oneDecision: easy && {},
       ...remarks && { remarks: { everyMinutes: 60, days: 120 } },
-      ...limits, run: { budgetUsd }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 } } }),
+      ...limits, run: { budgetUsd }, stages: { triage: { model: "m", budgetUsd: 1, minutes: 1 },
+        discuss: { model: "m", budgetUsd: 1, minutes: 1 } } }),
     findRepository: async (key) => {
       if (!key.startsWith("BLOG-")) throw new Error(`No repository names the project of ${key}`);
       return "x/application-blog";
@@ -246,9 +247,59 @@ test("a run that stopped on a vulnerability goes on only when the operator says 
   await open();
   const { offer, ended } = await first("state", (state) => state.offer, "BLOG-1");
   assert.equal(ended.text, "It stopped here.");
+  assert.equal(offer.why, "A guest can read it");
   assert.equal(saved("BLOG-1").stages.fix.stopped, "A guest can read it");
   await post("answer", { run: "BLOG-1", id: offer.id, choice: "g" });
   await board("BLOG-1 running");
+});
+
+/** What a session answers, as runSession() gives it. */
+const answers = (answer) => ({ status: "done", id: "s1", costUsd: 0.1, tokens: 10, log: "", workedAround: [], answer });
+
+test("the operator asks why a run stopped, and it stays stopped", async () => {
+  const fix = { attempts: 5, stopped: "A guest can read it", isVulnerability: true };
+  keep("BLOG-1", { stages: { triage: TRIAGED, fix }, outcome: { state: "accepted" }, allowed: [{ site: "a.org" }],
+    refused: [] });
+  writeFileSync(join(folder("BLOG-1"), "issue.json"), JSON.stringify({ key: "BLOG-1", title: "The issue" }));
+  writeFileSync(join(folder("BLOG-1"), "fix-5-2.jsonl"),
+    ["{}", JSON.stringify({ type: "result", structured_output: { problem: "The old page shows it" } })].join("\n"));
+  const seen = [];
+  await open({ more: {
+    prepare: async (name, options) => {
+      seen.push({ name, ...options });
+      return "base";
+    },
+    allowAccess: async () => assert.fail("no site is open to it"),
+    takeRefusals: async () => [{ kind: "ask", site: "b.org", requests: 1, methods: ["GET"], paths: [] }],
+    sendFiles: async () => {}, takeFiles: async () => ({ files: [], left: [] }), saveSession: async () => "tar",
+    runSession: async (name, session) => {
+      seen.push(session);
+      return answers({ reply: "A guest opens the page." });
+    },
+  } });
+  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
+  assert.deepEqual(Object.keys(offer.choices), ["g", "w", "n"]);
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "w", text: "Why is it a security issue?" });
+  const { stopTalk, ended } = await first("state", (state) => state.offer && state.stopTalk?.said.length === 2,
+    "BLOG-1");
+  assert.deepEqual(stopTalk.said.map(({ by, text }) => [by, text]),
+    [["operator", "Why is it a security issue?"], ["claude", "A guest opens the page."]]);
+  assert.equal(ended.text, "It stopped here.");
+  const [sandbox, session] = seen;
+  assert.equal(sandbox.web, false);
+  assert.ok(!session.tools.includes("WebSearch"));
+  assert.match(session.prompt, /"stoppedBecause": "A guest can read it"[^]*The old page shows it[^]*Why is it a sec/);
+  assert.equal(saved("BLOG-1").stages.fix.stopped, "A guest can read it");
+});
+
+test("what is no vulnerability goes on in public once the operator says so", async () => {
+  const fix = { attempts: 5, stopped: "A guest can read it", isVulnerability: true };
+  keep("BLOG-1", { stages: { triage: TRIAGED, fix }, outcome: { state: "accepted" } });
+  await open();
+  const { offer } = await first("state", (state) => state.offer, "BLOG-1");
+  await post("answer", { run: "BLOG-1", id: offer.id, choice: "n" });
+  await board("BLOG-1 running");
+  assert.ok(saved("BLOG-1").openly.at);
 });
 
 test("a refused issue can be started again", async () => {

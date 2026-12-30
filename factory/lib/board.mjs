@@ -17,6 +17,7 @@ import { checkKey, finished, keptRuns, openRecord, tooMany, writeJson } from "./
 import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
 import { createRestart } from "./restart.mjs";
+import { choicesAt } from "./stop.mjs";
 import { notify } from "./text.mjs";
 import { askForProposal, dropProposal, lookAtIdea, postIdea, waitForForum } from "./idea-forum.mjs";
 import {
@@ -240,7 +241,14 @@ export async function openBoard(options = {}, outside = world) {
   };
   /** What the operator can do with a run that stopped. */
   const offerMore = async (page) => {
-    if (await page.term.pause(undefined, { g: "go on" }) === "g") go(page.key);
+    const choice = await page.term.pause(undefined, ...choicesAt(page.stop()));
+    if (choice === "w") return go(page.key, { message: await page.term.line("What do you want to ask Claude?") });
+    if (choice === "n") {
+      const record = await openRecord(page.key, root);
+      record.data.openly = { at: new Date(outside.now()).toISOString() };
+      await record.save();
+    }
+    return go(page.key);
   };
   // The runs that leave the board once they are stopped.
   const leaving = new Set();

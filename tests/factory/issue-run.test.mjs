@@ -2962,6 +2962,37 @@ test("a fix that turns out to be about a security problem stops", async () => {
   assert.equal(seen.verified.length, 0);
 });
 
+test("a fix that the operator said is no vulnerability goes on, with a plan", async () => {
+  const high = { ...FIXED, tier: { level: "high", kinds: ["security"], why: "It hides an XSS." } };
+  const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }, { answer: high }] });
+  assert.equal(await go(), 3);
+  const file = join(root, "runs", KEY, "run.json");
+  writeFileSync(file, JSON.stringify({ ...saved(), openly: { at: "2026-12-30" },
+    stopTalk: { of: "fix", why: "It hides an XSS.", said: [{ by: "operator", text: "Keep the old name" },
+      { by: "claude", text: "I agree" }] } }));
+  const again = play({ answers: ["a", "a"], sessions: [{ answer: high }, { answer: PLANNED },
+    { answer: high }] });
+  await again.go();
+  assert.ok(again.seen.questions.some((title) => /approve this plan/.test(title)));
+  assert.match(again.seen.prompts[0], /stopped: It hides an XSS\.[^]*operator: Keep the old name/);
+  assert.equal(saved().stages.fix.stopped, undefined);
+  assert.equal(saved().stopTalk.since, 2);
+  assert.equal(seen.verified.length, 0);
+});
+
+test("what else the factory cannot do stops a vulnerability that anyone may know of, and is told", async () => {
+  const high = { ...FIXED, tier: { level: "high", kinds: ["security", "refactoring"], why: "It hides an XSS." } };
+  const { go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: high }, { answer: high }] });
+  assert.equal(await go(), 3);
+  const { stopped, isVulnerability } = saved().stages.fix;
+  assert.match(stopped, /opens none\. This version cannot do it: it needs a refactoring first\. It hides an XSS\./);
+  assert.equal(isVulnerability, true);
+  writeFileSync(join(root, "runs", KEY, "run.json"), JSON.stringify({ ...saved(), openly: { at: "2026-12-30" } }));
+  assert.equal(await play({ sessions: [{ answer: high }] }).go(), 3);
+  assert.match(saved().stages.fix.stopped, /^This version cannot do it: it needs a refactoring first\. It hides/);
+  assert.equal(saved().stages.fix.isVulnerability, undefined);
+});
+
 test("a fix that only names what a mistake could do is not stopped as a vulnerability", async () => {
   const feared = { ...FIXED, tier: { level: "high", kinds: ["security"], why: "A mistake could lose a password." } };
   const { seen, go } = accepted({ sessions: [{ answer: REPRODUCED }, { answer: feared }, { answer: FIXED }] });
