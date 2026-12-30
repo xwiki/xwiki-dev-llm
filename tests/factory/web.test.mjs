@@ -184,7 +184,8 @@ describe("the pages in a browser", { skip }, () => {
     await write("#new", "Preview a page as another user");
     await click("#start .main", "Start");
     // Only this one, and nothing of the others.
-    await until(() => document.querySelectorAll("#spec:not([hidden]) > .spec").length === 1);
+    await until(() => /Claude works/.test(document.querySelector("#spec:not([hidden]) h2")?.innerText));
+    assert.equal((await texts("#title"))[0], "Preview a page as another user");
     assert.deepEqual(asked, ["Preview a page as another user"]);
     await run(() => {
       location.hash = "";
@@ -951,14 +952,45 @@ describe("the pages in a browser", { skip }, () => {
       await type(" last");
       assert.equal(await valueOf(field), "the last changes");
     };
-    const answer = { title: "T", understood: "", spec: "", decided: [], later: [], outOfScope: [], issues: [],
-      questions: [{ title: "Q", text: "", why: "", options: [] }] };
-    const asks = { ...spec, thinking: false, waits: true, rounds: [{ files: [], left: [], answer }] };
-    // Another one that Claude works on has the page read again.
-    const specs = [asks, { ...spec, started: "b" }];
-    await goesOn({ at: "spec", specs: { read: async () => ({ tokens: {}, specs }) } },
-      "textarea[id$=note]");
     await goesOn({ at: "care", care: care({ ...search, ended: STARTED }) }, "input[id^=why]");
+  });
+
+  test("the page of an idea asks with the recommended answers chosen, and keeps what the operator does", async (t) => {
+    const question = (title) => ({ title, text: "", why: "",
+      options: [{ name: "Daily", text: "", file: "" }, { name: "Weekly", text: "", file: "" }] });
+    const plan = { title: "A digest", understood: "You want a digest", decided: [{ what: "By mail", why: "Simple" }],
+      later: [], outOfScope: ["SMS"], questions: [question("How often?"), question("Since when?"), question("Who?")],
+      spec: "", issues: [] };
+    const asks = { ...spec, thinking: false, waits: true, rounds: [{ files: [], left: [], answer: plan }] };
+    const sent = [];
+    const at = `spec/${encodeURIComponent(STARTED)}`;
+    const { there, texts, click, write, until, run, unfold } = await open(t, { at,
+      specs: { read: async () => ({ tokens: {}, specs: [asks] }), answer: async (body) => {
+        sent.push(body);
+        asks.rounds[0].replies = { choices: body.choices, note: "" };
+        asks.rounds.push({ files: [], left: [], answer: { ...plan, questions: [], spec: "Every day", issues: [{ key: "",
+          type: "Bug", title: "Send it", description: "D", after: [], security: false }] } });
+      } } });
+    await there("#spec .tabs");
+    assert.deepEqual([await texts("#title"), await texts("#spec h2")],
+      [["A digest"], ["3 questions before the plan is complete"]]);
+    await click("#spec .option", "Weekly");
+    await unfold();
+    await write("[id='2026-12-27T10:00:00Z 0 1 text']", "Since 2020");
+    // What they did is there when they come back to the step.
+    await click("#spec .steps button", "Issues");
+    await click("#spec .steps button", "Discussion");
+    await click("#spec .tabs button", "What we agreed (1)");
+    assert.match((await texts("#spec .panel:not([hidden])"))[0], /By mail\s+Simple\s+Left out\s+SMS/);
+    await click("#spec .tabs button", "Questions");
+    await click("#spec button", "Send my answers");
+    await until(() => /The plan is complete/.test(document.querySelector("#spec h2").innerText));
+    assert.deepEqual(sent[0].choices, [{ option: 1, text: "" }, { text: "Since 2020" }, { option: 0, text: "" }]);
+    assert.deepEqual(await texts("#spec .tabs button"), ["Issues (1)", "The spec", "Ask for a change"]);
+    await click("#spec .steps button", "Discussion");
+    await click("#spec .tabs button", "Discussion (2)");
+    assert.match(await run(() => document.querySelector("#spec .panel:not([hidden])").innerText),
+      /How often\? Weekly\s+Since when\? Since 2020\s+Who\? Daily/);
   });
 
   test("a problem that two sessions saw takes few lines, and the issue to create is in view", async (t) => {

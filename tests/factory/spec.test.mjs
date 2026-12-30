@@ -8,7 +8,7 @@ import {
   agreedBefore, answerSpec, closeSpec, createFromSpec, isClaudes, isFinished, newSpec, problemWithSpec, readSpecs,
   specFile, thinkSpec,
 } from "../../factory/lib/spec.mjs";
-import { chosen, withRecommended } from "../../factory/web/spec.js";
+import { chosen } from "../../factory/web/spec.js";
 
 const config = { repositories: { BLOG: "x/application-blog" }, spec: { model: "m", budgetUsd: 5, minutes: 1 } };
 const option = (name, file = "") => ({ name, text: "It costs little", file });
@@ -333,9 +333,7 @@ test("a spec needs words and a project that has a repository", async () => {
   await assert.rejects(thinkSpec({ root, config, started: "../x" }, world([])), /no such spec/);
 });
 
-test("the page takes the recommended option only where nothing was chosen or written", () => {
-  assert.deepEqual(withRecommended([{ text: "" }, { option: 1, text: "" }, { text: "Mine" }]),
-    [{ text: "", option: 0 }, { option: 1, text: "" }, { text: "Mine" }]);
+test("the page says what was answered in a few words", () => {
   assert.deepEqual([chosen(TWO, { option: 1, text: "Mondays" }), chosen(TWO, { text: "" }), chosen(TWO)],
     ["Every week. Mondays", "No answer", "No answer"]);
 });

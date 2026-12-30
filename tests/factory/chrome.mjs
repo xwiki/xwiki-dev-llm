@@ -55,7 +55,7 @@ export function openChrome() {
     await tell("Page.navigate", { url });
     const run = async (act, ...values) => {
       const { result, exceptionDetails: wrong } = await tell("Runtime.evaluate",
-        { expression: `(${act})(...${JSON.stringify(values)})`, returnByValue: true });
+        { expression: `(${act})(...${JSON.stringify(values)})`, returnByValue: true, awaitPromise: true });
       if (wrong || problem) throw new Error(`In the page: ${wrong?.exception?.description ?? problem}`);
       return result.value;
     };
