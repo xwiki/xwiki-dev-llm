@@ -37,6 +37,7 @@ import { explainCheck, mergePullRequest, pushCommit, readPullRequest, sendReply 
 import { withClones } from "../queue.mjs";
 import { factoryRoot } from "../record.mjs";
 import { replay, writeRules } from "../replay.mjs";
+import { countNewer } from "../restart.mjs";
 import { checkRed } from "../reproduce.mjs";
 import { openCopy, openEditor, readEdits, showDiff } from "../review.mjs";
 import {
@@ -190,7 +191,8 @@ const keepTrackerUser = (key, name) => writeFile(userFile(key), `${name}\n`);
 
 /** What a run does outside its own logic. The tests replace it. */
 export const world = {
-  now: Date.now, root: factoryRoot(), login: ownLogin, freeGigabytes, readConfig, allowAlways, ...trackers,
+  now: Date.now, root: factoryRoot(), login: ownLogin, countNewer: () => countNewer(),
+  freeGigabytes, readConfig, allowAlways, ...trackers,
   openPullRequests, prepare,
   checkout: inClone(checkout), checkoutPrivate: inClone(checkoutPrivate), openBase: inClone(openBase),
   ownChange: inClone(ownChange), joinPull: inClone(joinPull), makeMistake: inClone(makeMistake), readTaken,

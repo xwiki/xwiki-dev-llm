@@ -1550,6 +1550,20 @@ await loadTrackers();
     });
   }
 
+  /** Tells of a newer version of the factory, or what a restart waits for. */
+  function drawRestart({ newer = 0, waits } = {}) {
+    $("newer").hidden = !newer && !waits;
+    $("restart").hidden = Boolean(waits);
+    $("no-restart").hidden = !waits;
+    const changes = `${newer} ${newer === 1 ? "change" : "changes"}`;
+    $("newer-why").textContent = !waits ? `A newer version of the factory is available, with ${changes}.`
+      : waits.length === 0 ? "The factory restarts now…"
+        : `The factory restarts by itself once this ends: ${waits.join(", ")}. Nothing new starts until then.`;
+  }
+  const isWriting = () => [...document.querySelectorAll("textarea, input:not([type=number])")]
+    .some(({ value, defaultValue }) => value !== defaultValue);
+
+  let boot;
   let events;
   /** Follows what the address names: a run, or everything without a name (the board, or the only run of the page). */
   function connect() {
@@ -1604,7 +1618,13 @@ await loadTrackers();
       // The page of a single run stops with it.
       if (state.ended && !state.board) events.close();
     });
-    on("board", ({ runs, proposes, fixesEasy, loginProblem }) => {
+    on("boot", (now) => {
+      // The scripts of this page may be older than the factory that came back.
+      if (boot && boot !== now && !isWriting()) location.reload();
+      boot = now;
+    });
+    on("board", ({ runs, proposes, fixesEasy, loginProblem, restart }) => {
+      drawRestart(restart);
       $("login").hidden = !loginProblem;
       $("login-why").textContent = loginProblem ?? "";
       $("propose").hidden = !proposes;
@@ -1664,6 +1684,9 @@ await loadTrackers();
     $("login-said").textContent = wrong && `It still does not answer: ${wrong}`;
     target.disabled = false;
   });
+  for (const [id, body] of [["restart", {}], ["no-restart", { cancel: true }]]) {
+    $(id).addEventListener("click", () => fetch("restart", { method: "POST", body: JSON.stringify(body) }));
+  }
   /** Has the factory look for issues, and says what it does with them. */
   async function look(button, name, body) {
     button.disabled = true;

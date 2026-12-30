@@ -1,4 +1,5 @@
 // All the runs of this machine in one place: picks up those that are not finished, and starts others.
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isListening, keepRemarks, lookForRemarks, releasedIn, takeUpAgain } from "./afterwards.mjs";
@@ -11,9 +12,11 @@ import { createSites } from "./sites.mjs";
 import { isCodeDue, isDue, learned, reviewRuns } from "./learn.mjs";
 import { notesOf } from "./notes.mjs";
 import { openPages } from "./page.mjs";
-import { checkKey, finished, keptRuns, openRecord, tooMany } from "./record.mjs";
+import { holdTurns } from "./queue.mjs";
+import { checkKey, finished, keptRuns, openRecord, tooMany, writeJson } from "./record.mjs";
 import { whyNoReplay } from "./replay.mjs";
 import { earlierRuns, report } from "./report.mjs";
+import { createRestart } from "./restart.mjs";
 import { notify } from "./text.mjs";
 import {
   answerSpec, closeSpec, createFromSpec, isClaudes, newSpec, readSpecs, specFile, thinkSpec,
@@ -24,6 +27,9 @@ import {
   endWork, goOnWithWork, isClaudesTurn, leftOf, postFromWork, readOwn, readWorks, sayInWork, sendFromWork,
 } from "./work.mjs";
 
+const SOON = "The factory is about to restart: ask again after that.";
+const LATER = "later.json";
+
 /** Opens the board. Resolves once every run that is not finished goes on; the pages keep the process alive. */
 export async function openBoard(options = {}, outside = world) {
   const { root } = outside;
@@ -31,11 +37,18 @@ export async function openBoard(options = {}, outside = world) {
   await outside.loadTrackers();
   const { repositories, maxUnderWay, learn: limits, intake, easy } = config;
   const active = new Set();
+  const restart = createRestart({ busy: () => atWork(), hold: holdTurns, changed: () => pages.changed(),
+    leave: async () => {
+      // The runs are in their records.
+      await writeJson(join(root, LATER), line);
+      await close();
+      await options.restart();
+    } });
 
   let learning = false;
   /** Reviews the runs that wait for it, or its `own` code, unless it is under way. The operator can go on meanwhile. */
   const learn = async ({ own = false } = {}) => {
-    if (learning || correcting) return;
+    if (learning || correcting || restart.asked()) return;
     learning = true;
     let end;
     try {
@@ -58,6 +71,10 @@ export async function openBoard(options = {}, outside = world) {
   /** Corrects a finding of a review, one at a time. */
   const correct = async ({ started, number, auto, drop, corrected }) => {
     if (learning || correcting) return;
+    if (restart.asked()) {
+      refused = SOON;
+      return;
+    }
     correcting = { started, number };
     refused = undefined;
     let end;
@@ -90,7 +107,7 @@ export async function openBoard(options = {}, outside = world) {
   let notUpdated;
   let triedAt;
   const update = async () => {
-    if (updating) return;
+    if (updating || restart.asked()) return;
     updating = true;
     notUpdated = undefined;
     triedAt = outside.now();
@@ -116,6 +133,10 @@ export async function openBoard(options = {}, outside = world) {
   let careProblem;
   const startCare = async ({ where, only, kind }) => {
     if (caring) return;
+    if (restart.asked()) {
+      careProblem = SOON;
+      return;
+    }
     caring = { where, only, kind };
     careProblem = undefined;
     let end;
@@ -167,6 +188,7 @@ export async function openBoard(options = {}, outside = world) {
   };
   /** Looks for what people say of the merged fixes that no run follows any more, until they are released. */
   const listen = async () => {
+    if (restart.asked()) return;
     for (const key of await keptRuns(root)) {
       if (active.has(key)) continue;
       try {
@@ -255,6 +277,7 @@ export async function openBoard(options = {}, outside = world) {
   };
   /** Starts on the issue `asked`, or on that of the open pull request `pull`. Resolves to what prevents it. */
   const start = async (asked, pull) => {
+    if (restart.asked()) return SOON;
     let key = asked;
     let taken;
     try {
@@ -284,6 +307,7 @@ export async function openBoard(options = {}, outside = world) {
   let looking = false;
   /** Has a Triage look at new issues, or at some of the backlog. Resolves to what it does, for the operator. */
   const propose = async ({ backlog = false } = {}) => {
+    if (restart.asked()) return SOON;
     if (looking) return "The factory is looking already.";
     looking = true;
     try {
@@ -301,10 +325,12 @@ export async function openBoard(options = {}, outside = world) {
 
   /** Starts the easy issues that still miss: another one takes the place of one that waits before it has a fix. */
   const startEasy = async () => {
+    if (restart.asked()) return;
     for (const key of await nextEasy(root)) go(key, { proposed: "easy" });
   };
   /** Has the easiest issues of `projects` fixed, until `count` fixes can be reviewed. Resolves to what it does. */
   const fixEasy = async ({ projects: asked, count: wanted }) => {
+    if (restart.asked()) return SOON;
     if (looking) return "The factory is looking already.";
     const projects = [...new Set(String(asked ?? "").toUpperCase().split(/[\s,]+/).filter(Boolean))];
     const count = Number(wanted);
@@ -343,13 +369,19 @@ export async function openBoard(options = {}, outside = world) {
   // The specs that Claude works on, and what is wrong with what was last asked.
   const thinking = new Set();
   let before = Promise.resolve();
-  /** What Claude is at, then what waits for its turn. */
+  /** What waits for its turn, as `{ id, isSpec }`, and what Claude is at. */
   const line = [];
+  let now;
   /** Runs `action` once the ones before ended: a computer has room for one such session beside the issues. */
-  const inTurn = (id, action) => {
-    line.push(id);
-    before = before.then(action).catch(() => {}).then(() => {
-      line.shift();
+  const inTurn = (one, action) => {
+    line.push(one);
+    before = before.then(async () => {
+      // It can be asked for again before that is seen.
+      while (restart.asked()) await restart.open();
+      now = line.shift();
+      await action();
+    }).catch(() => {}).then(() => {
+      now = undefined;
     });
   };
   let specProblem;
@@ -357,7 +389,7 @@ export async function openBoard(options = {}, outside = world) {
   const think = (started) => {
     if (thinking.has(started)) return;
     thinking.add(started);
-    inTurn(started, () => thinkNow(started));
+    inTurn({ id: started, isSpec: true }, () => thinkNow(started));
   };
   const thinkNow = async (started) => {
     let end;
@@ -416,7 +448,7 @@ export async function openBoard(options = {}, outside = world) {
   const workOn = (id) => {
     if (working.has(id)) return;
     working.add(id);
-    inTurn(id, async () => {
+    inTurn({ id }, async () => {
       let end;
       begun.set(id, outside.now());
       try {
@@ -456,7 +488,9 @@ export async function openBoard(options = {}, outside = world) {
     list: async () => (await readWorks(root)).map((work) => {
       const { id, title } = work;
       if (begun.has(id)) return { id, title, state: "working", since: begun.get(id), doing: workSteps.get(id) };
-      if (working.has(id)) return { id, title, state: "queued", ahead: line.indexOf(id) };
+      if (working.has(id)) {
+        return { id, title, state: "queued", ahead: line.findIndex((one) => one.id === id) + (now ? 1 : 0) };
+      }
       return { id, title, ...isClaudesTurn(work) ? { state: "stopped" } : { state: "answered", ...leftOf(work) } };
     }),
     read: async (id) => {
@@ -467,12 +501,26 @@ export async function openBoard(options = {}, outside = world) {
     } };
 
   if (care) await closeCare(root);
+  /** The changes of the factory that this one does not have. */
+  let newer = 0;
+  /** What would be lost if the factory stopped now, in words. */
+  const atWork = () => [
+    ...pages.all().filter(({ status }) => status === "running").map(({ key }) => key),
+    sites.at() && `the two XWikis of ${sites.at()} that you opened`,
+    now && (now.isSpec ? "a spec that Claude writes" : "an answer of Claude in Waiting for you"),
+    learning && "a review by the factory", correcting && "a correction of the factory",
+    updating && "the list of what waits for you", looking && "the search for issues",
+    caring && `the search for problems in ${caring.where}`,
+    pages.answering() && "what you just asked",
+  ].filter(Boolean);
   const sites = createSites({ root, config, tell: options.tell ?? notify,
     changed: (key) => pages.changed(key) }, outside);
   await sites.clean();
   const { login } = outside;
   const pages = await openPages({ addressFile: join(root, "address.json"), ...options, start, leave, care, waiting,
     works, specs, sites, login,
+    ...options.restart && { restart: { start: restart.start, cancel: restart.cancel,
+      state: () => ({ newer, waits: restart.waits() }) } },
     ...intake && { propose: () => propose({ backlog: true }), ...easy && { fixEasy } },
     ...limits && { learn, correct: limits.correct && correct, learned: async () => {
       if (limits.correct) await closeEnded(root, outside);
@@ -513,11 +561,24 @@ export async function openBoard(options = {}, outside = world) {
       stop(page, error);
     }
   }
+  const queued = await readFile(join(root, LATER), "utf8").then(JSON.parse).catch(() => []);
+  await rm(join(root, LATER), { force: true });
+  for (const { id, isSpec } of queued) (isSpec ? think : workOn)(id);
   const timers = [];
   const close = () => {
     for (const timer of timers) clearInterval(timer);
     return pages.close();
   };
+  if (options.restart && outside.countNewer) {
+    // Without an answer of GitHub, it is known the next time.
+    const look = () => outside.countNewer().then((count) => {
+      if (count === newer) return;
+      newer = count;
+      pages.changed();
+    }, () => {});
+    look();
+    timers.push(setInterval(look, 30 * 60_000));
+  }
   if (config.remarks) {
     listen();
     timers.push(setInterval(listen, config.remarks.everyMinutes * 60_000));

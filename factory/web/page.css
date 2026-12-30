@@ -153,7 +153,7 @@ ul.ended button { min-height: 32px; padding: 2px 12px; font-size: 14px; flex: no
 .card.halted { border: 2px solid var(--warn); }
 .card:is(.stopped, .halted) .status { color: var(--warn); }
 .alert { color: var(--warn); }
-#login { margin-bottom: 24px; }
+#login, #newer { margin-bottom: 24px; }
 .cards + h2 { margin-top: 24px; }
 .card h3 { margin: 0; line-height: 1.35; }
 .card .takes { color: var(--ink); font-weight: 600; }

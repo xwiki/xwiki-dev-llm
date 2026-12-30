@@ -117,6 +117,29 @@ describe("the pages in a browser", { skip }, () => {
     assert.match((await page.texts("#runs > h2"))[0], /Nothing waits for you/);
   });
 
+  test("a newer version of the factory is told, and what a restart waits for", async (t) => {
+    const asked = [];
+    let state = { newer: 1 };
+    const page = await open(t, { at: "", restart: { state: () => state, start: () => asked.push("start"),
+      cancel: () => asked.push("cancel") } });
+    const shown = () => page.texts("#newer > :not([hidden])");
+    await page.there("#newer:not([hidden])");
+    assert.deepEqual(await shown(), ["A newer version of the factory is available, with 1 change.",
+      "Update it once the current steps end"]);
+    await page.click("#newer button", "Update");
+    await page.until(() => true);
+    state = { newer: 1, waits: ["BLOG-1"] };
+    page.pages.changed();
+    await page.there("#restart[hidden]");
+    assert.deepEqual(await shown(), ["The factory restarts by itself once this ends: BLOG-1. "
+      + "Nothing new starts until then.", "Do not restart"]);
+    await page.click("#newer button", "Do not");
+    state = {};
+    page.pages.changed();
+    await page.there("#newer[hidden]");
+    assert.deepEqual(asked, ["start", "cancel"]);
+  });
+
   test("the board says what to finish next, from everywhere, and starting something is folded", async (t) => {
     const pull = { title: "BLOG-7: Older", cls: "ready", waitingOnYou: false, theirs: false, age: 3, steps: [
       { id: "gh:a/b#7", kind: "pr", label: "b 7", url: "https://github.com/a/b/pull/7", what: "merge", notes: [] }] };
