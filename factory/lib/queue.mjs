@@ -25,11 +25,20 @@ const rankOf = (stage) => (ORDER.includes(stage) ? ORDER.indexOf(stage) : ORDER.
 
 /** How long a free turn waits for the issue that just gave it back, and that asks for its next stage right away. */
 const GAP_MS = 1_000;
+/** Whether no run may start a stage, because the factory is about to restart. */
+let held = false;
+/** Who comes next in a line, or works. While the turns are held, only what goes on with a work that has begun. */
+const nextOf = ({ all }) => all.find(({ works, goesOn }) => works || goesOn || !held);
 const callFirst = (line) => {
   clearTimeout(line.gap);
   line.gap = undefined;
-  line.all[0]?.call?.();
+  nextOf(line)?.call?.();
 };
+/** Lets no run start its next stage, or lets them go on. What works already goes on to its end. */
+export function holdTurns(on) {
+  held = on;
+  if (!on) for (const line of Object.values(LINES)) if (!line.gap) callFirst(line);
+}
 
 /** Holds the lock `name` of the machine until the function that this resolves to is called. */
 const holdLock = (root, name) => new Promise((resolve, reject) => {
@@ -48,14 +57,14 @@ const holdLock = (root, name) => new Promise((resolve, reject) => {
 });
 
 /** Waits for the turn. Resolves to what gives it back, or to undefined as soon as `wait` resolves to true. */
-async function haveTurn({ root, stage, reads, wait }) {
+async function haveTurn({ root, stage, reads, wait, goesOn }) {
   const line = reads ? LINES.reads : LINES.builds;
   const { all, lock } = line;
-  const me = { rank: rankOf(stage) };
+  const me = { rank: rankOf(stage), goesOn };
   const later = all.findIndex(({ works, rank }) => !works && rank > me.rank);
   all.splice(later < 0 ? all.length : later, 0, me);
   // It is the one waited for, or one that goes before all that wait.
-  if (all[0] === me) callFirst(line);
+  if (nextOf(line) === me) callFirst(line);
   const leave = () => {
     all.splice(all.indexOf(me), 1);
     if (me.works && all.length > 0) line.gap = setTimeout(callFirst, GAP_MS, line);
@@ -66,7 +75,7 @@ async function haveTurn({ root, stage, reads, wait }) {
       const ready = new Promise((resolve) => {
         me.call = resolve;
       });
-      const first = all[0] === me && !line.gap;
+      const first = nextOf(line) === me && !line.gap;
       if (first) {
         me.works = true;
         try {
@@ -98,7 +107,7 @@ async function haveTurn({ root, stage, reads, wait }) {
  * true.
  * `action` gets `aside(ask)`, for a question to the operator, who can be away for hours: the others work meanwhile, and
  * it resolves to what `ask` does once the turn is there again. After a result that `isLast`, nothing is left to do that
- * needs the turn.
+ * needs the turn. `goesOn` is for what is not the start of a stage of a run: holdTurns() lets it through.
  */
 export async function takeTurn(action, place) {
   let giveBack = await haveTurn(place);
@@ -108,7 +117,7 @@ export async function takeTurn(action, place) {
     giveBack = undefined;
     const result = await ask();
     // It cannot be left in the middle of its work.
-    while (!giveBack && !isLast?.(result)) giveBack = await haveTurn(place);
+    while (!giveBack && !isLast?.(result)) giveBack = await haveTurn({ ...place, goesOn: true });
     return result;
   };
   try {
@@ -120,7 +129,7 @@ export async function takeTurn(action, place) {
 
 /** Runs `action`, the work of `stage`, when its turn comes, however long it takes. Resolves to what it does. */
 export async function inTurn(root, stage, action) {
-  const { result } = await takeTurn(action, { root, stage, wait: async (ready) => {
+  const { result } = await takeTurn(action, { root, stage, goesOn: true, wait: async (ready) => {
     let timer;
     await Promise.race([ready, new Promise((resolve) => {
       timer = setTimeout(resolve, 10_000);

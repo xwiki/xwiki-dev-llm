@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { takeTurn, turnOf, withClones } from "../../factory/lib/queue.mjs";
+import { holdTurns, inTurn, takeTurn, turnOf, withClones } from "../../factory/lib/queue.mjs";
 
 let root;
 beforeEach(() => {
@@ -146,6 +146,39 @@ test("one that leaves or fails does not hold the others up", async () => {
   await assert.rejects(failing, /broken/);
   assert.deepEqual(await last, { result: "last" });
   assert.deepEqual(seen, ["a starts", "a ends"]);
+});
+
+test("while the turns are held, only what has begun goes on", async (t) => {
+  t.after(() => holdTurns(false));
+  const seen = [];
+  const [a, b] = [work("a", seen), work("b", seen)];
+  let answer;
+  const asks = takeTurn(async (aside) => {
+    await aside(() => new Promise((resolve) => {
+      answer = resolve;
+    }));
+    seen.push("asks goes on");
+  }, { root, ...patient });
+  await until(() => answer);
+  const first = takeTurn(a.action, { root, ...patient });
+  await until(() => seen.length === 1);
+  const second = takeTurn(b.action, { root, stage: "triage", ...patient });
+  holdTurns(true);
+  a.end();
+  await first;
+  // The time that a free turn waits for the issue that gave it back.
+  await new Promise((resolve) => {
+    setTimeout(resolve, 1_100);
+  });
+  assert.deepEqual(seen, ["a starts", "a ends"]);
+  answer();
+  await asks;
+  await inTurn(root, "care", async () => seen.push("care"));
+  assert.deepEqual(seen.slice(2), ["asks goes on", "care"]);
+  b.end();
+  holdTurns(false);
+  await second;
+  assert.deepEqual(seen.slice(4), ["b starts", "b ends"]);
 });
 
 test("another process that works is waited for, without a signal from it", async () => {

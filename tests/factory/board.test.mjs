@@ -8,6 +8,7 @@ import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { live } from "../../factory/lib/live.mjs";
 import { createLogin } from "../../factory/lib/own-login.mjs";
 import { summary } from "../../factory/lib/page.mjs";
+import { holdTurns } from "../../factory/lib/queue.mjs";
 import { byEffort, effort, ticks } from "../../factory/web/board.js";
 
 const TRIAGED = { attempts: 1, refusals: [], result: { answer: {
@@ -42,7 +43,7 @@ function keep(key, data) {
 
 /** Opens the board. A stage's session lasts until the test ends it with `sessions.shift()()`. */
 async function open({ learn, login, told = [], intake, easy, easiest, issues = [], searches = [], remarks,
-  released = [], budgetUsd = 10, limits, more } = {}) {
+  released = [], budgetUsd = 10, limits, more, restart } = {}) {
   const outside = {
     now: Date.now, root, login, operator: async () => "Op", trackerUser: async () => undefined, canCorrect: () => false,
     readConfig: async () => ({ forum: { everyMinutes: 30, days: 7 },
@@ -75,7 +76,8 @@ async function open({ learn, login, told = [], intake, easy, easiest, issues = [
     }),
     ...more,
   };
-  pages = await openBoard({ log: () => {}, tell: async (text) => told.push(text), show: async () => {} }, outside);
+  pages = await openBoard({ log: () => {}, tell: async (text) => told.push(text), show: async () => {}, restart },
+    outside);
   return outside;
 }
 
@@ -440,6 +442,57 @@ test("what the operator asks about what waits is told apart: at work, in the que
   while (reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(await states(), [["stopped", undefined, undefined], ["working", 1000, undefined],
     ["queued", undefined, 1]]);
+});
+
+test("a restart waits for the step at work, and what was in the queue goes on after it", async (t) => {
+  t.after(() => holdTurns(false));
+  const id = "gh:x/y#1";
+  mkdirSync(join(root, "waiting"));
+  writeFileSync(join(root, "waiting", "waiting.json"), JSON.stringify({ at: new Date().toISOString(), ranked: {
+    units: [{ title: id, steps: [{ id }] }] } }));
+  let restarts = 0;
+  const reads = [];
+  let endSpec;
+  const options = { limits: { waiting: {}, work: {}, spec: {} }, restart: () => {
+    restarts += 1;
+  }, more: { countNewer: async () => 3, listRepositories: async () => [], findTarget: async (name) => ({ name }),
+    readEntry: () => new Promise((resolve, reject) => reads.push(reject)),
+    checkout: (repository, folder) => folder.includes("runs") ? "url" : new Promise((resolve, reject) => {
+      endSpec = reject;
+    }) } };
+  await open(options);
+  await post("start", { key: "BLOG-1" });
+  await atWork();
+  await post("start", { key: "BLOG-2" });
+  await first("board", ({ restart }) => restart.newer === 3 && !restart.waits);
+  await post("spec-start", { where: "x/application-blog", idea: "An idea" });
+  await post("work-say", { id, words: "Review it" });
+  while (!endSpec) await new Promise((resolve) => setTimeout(resolve, 10));
+
+  await post("restart", {});
+  await first("board", ({ restart }) => restart.waits?.join() === "BLOG-1,a spec that Claude writes");
+  assert.match(await (await post("start", { key: "BLOG-3" })).text(), /about to restart/);
+  await post("restart", { cancel: true });
+  await first("board", ({ restart }) => !restart.waits);
+  await post("restart", {});
+  sessions.shift()();
+  await first("board", ({ restart }) => restart.waits?.join() === "a spec that Claude writes");
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  assert.deepEqual([restarts, sessions.length], [0, 0]);
+  // This process does not end here: nothing of this board may go on beside the next one.
+  await post("leave", { run: "BLOG-2" });
+  endSpec(new Error("No network"));
+  while (restarts === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(reads.length, 0);
+
+  holdTurns(false);
+  await open(options);
+  while (reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(existsSync(join(root, "later.json")), false);
+  assert.equal((await first("board")).restart.waits, undefined);
+  await atWork();
+  sessions.shift()();
+  reads.shift()(new Error("No network"));
 });
 
 test("a fix that waits for its operator shows on the board what it does", () => {

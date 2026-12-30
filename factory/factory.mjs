@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 // The XWiki software factory's command line. See README.md.
+import { spawn } from "node:child_process";
+import { constants } from "node:os";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { openBoard } from "./lib/board.mjs";
 import { checkIsolation } from "./lib/isolation.mjs";
@@ -7,6 +10,7 @@ import { runIssue } from "./lib/issue-run.mjs";
 import { readConfig, readyTemplate } from "./lib/run/world.mjs";
 import { checkReady, describeReady } from "./lib/ready.mjs";
 import { checkKey, factoryRoot } from "./lib/record.mjs";
+import { RESTART, bringUpToDate } from "./lib/restart.mjs";
 import { createSandbox, removeSandbox } from "./lib/sandbox.mjs";
 import { checkSetup, describeSetup } from "./lib/setup.mjs";
 import { loadTrackers } from "./lib/trackers.mjs";
@@ -34,6 +38,34 @@ const USAGE = `Usage: node factory/factory.mjs
           each of them: otherwise the first issue of a repository does it. --force builds them again.
   check   Create a sandbox, check that a stage could reach nothing it must not, and remove it.
           Exit code: 0 isolated, 1 not isolated, 2 the check could not run.`;
+
+const AGAIN = "XWIKI_FACTORY_AGAIN";
+
+/**
+ * Opens the board in a process of its own, and again each time it asks for it: a restart needs the new code, which a
+ * process that runs cannot take. Resolves to the exit code.
+ */
+async function keepBoard() {
+  // Ctrl+C reaches both: the board stops, then this.
+  let isStopped = false;
+  process.on("SIGINT", () => {
+    isStopped = true;
+  });
+  for (let isAgain = false; ; isAgain = true) {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "board"],
+      { stdio: "inherit", env: { ...process.env, [AGAIN]: isAgain ? "yes" : "no" } });
+    const forward = () => child.kill("SIGTERM");
+    process.on("SIGTERM", forward);
+    const code = await new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("exit", (status, signal) => resolve(status ?? 128 + constants.signals[signal]));
+    });
+    process.off("SIGTERM", forward);
+    if (code !== RESTART) return code;
+    await bringUpToDate().catch((error) => console.error(`The factory restarts as it was: ${error.message}`));
+    if (isStopped) return 128 + constants.signals.SIGINT;
+  }
+}
 
 async function check({ template }) {
   const name = `factory-check-${process.pid}`;
@@ -92,7 +124,12 @@ try {
   if (values.help) {
     console.log(USAGE);
   } else if (positionals.length === 0) {
-    await openBoard();
+    process.exitCode = await keepBoard();
+  } else if (positionals.length === 1 && positionals[0] === "board") {
+    // Only keepBoard() starts it again.
+    await openBoard({ ...process.env[AGAIN] && { restart: () => process.exit(RESTART) },
+      // The page that is open finds it again.
+      ...process.env[AGAIN] === "yes" && { show: async () => {} } });
   } else if (positionals.length === 1 && positionals[0] === "setup") {
     const needs = await checkSetup();
     console.log(describeSetup(needs).join("\n"));

@@ -49,7 +49,7 @@ export function createSites({ root, config, changed, tell }, outside) {
       // What fails before they are open ends the turn too.
       const sites = await Promise.race([open, over]);
       if (sites) set(one, { state: "open", sites, until: outside.now() + OPEN });
-    }, { root, stage: "show", wait: async (ready) => {
+    }, { root, stage: "show", goesOn: true, wait: async (ready) => {
       const { end, cancel } = after(10_000);
       await Promise.race([ready, one.stopped, end].filter(Boolean));
       cancel();
@@ -86,6 +86,8 @@ export function createSites({ root, config, changed, tell }, outside) {
       const { state, sites, until, problem } = mine;
       return { state, sites, until, problem };
     },
+    /** The run whose XWikis are open, or soon will be. */
+    at: () => ["starting", "open"].includes(mine?.state) ? mine.key : undefined,
     async start(key) {
       if (mine?.key === key && ["starting", "open"].includes(mine.state)) return;
       const before = close();

@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { setImmediate } from "node:timers";
 import { describeBranch } from "./after-merge.mjs";
 import { day } from "./ask-reviewer.mjs";
 import { nameOf } from "./follow-up.mjs";
@@ -500,18 +501,23 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
  * createLogin() does. `addressFile` keeps the address for the next time. `log` prints in the terminal.
  */
 export async function openPages({ single, start, leave, propose, fixEasy, care, report, past, learn, correct, learned,
-  waiting, works, specs, sites, login, addressFile, log = console.log, tell = notify, show = openBrowser } = {}) {
+  waiting, works, specs, sites, login, restart, addressFile, log = console.log, tell = notify,
+  show = openBrowser } = {}) {
   // The same after a restart: the pages that are open then find the factory again.
   const kept = addressFile ? await readFile(addressFile, "utf8").then(JSON.parse).catch(() => ({})) : {};
   const secret = /^[\da-f-]{36}$/.test(kept.secret) ? kept.secret : randomUUID();
   const runs = new Map();
   // Each browser tab, with the run it shows; none for the board.
   const clients = new Map();
+  // A page that finds another one after a restart has old scripts.
+  const boot = randomUUID();
+  let answering = 0;
 
   const send = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   const showing = (key) => [...clients].filter(([, shown]) => shown === key).map(([client]) => client);
   const board = () => ({ runs: [...runs.values()].map((one) => one.summary()), now: Date.now(),
-    proposes: Boolean(propose), fixesEasy: Boolean(fixEasy), loginProblem: login?.problem() });
+    proposes: Boolean(propose), fixesEasy: Boolean(fixEasy), loginProblem: login?.problem(),
+    restart: restart?.state() });
   /** What else waits for the operator, who goes from one to the next. */
   const others = (key) => board().runs.filter((one) => one.needed && one.key !== key)
     .map(({ key: other, title, glance: of }) => ({ key: other, title,
@@ -554,6 +560,13 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
     if ((name === "propose" && propose) || (name === "easy" && fixEasy)) {
       const said = await (name === "easy" ? fixEasy(body) : propose());
       return response.writeHead(200, { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" }).end(said);
+    }
+    if (name === "restart" && restart) {
+      // It waits for what is at work, and tells of it on the board.
+      if (body.cancel === true) restart.cancel();
+      // This request is itself something at work until it ends.
+      else setImmediate(() => restart.start());
+      return response.writeHead(204, HEADERS).end();
     }
     if (name === "login" && login) {
       const wrong = await login.again() ?? "";
@@ -624,7 +637,11 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
     const [, given, name = "", ...more] = pathname.split("/");
     if (request.headers.host !== `127.0.0.1:${port}` || given !== secret || more.length > 0) return refuse(404);
     if (request.method === "POST") {
-      return request.headers.origin === `http://127.0.0.1:${port}` ? post(name, request, response) : refuse(403);
+      if (request.headers.origin !== `http://127.0.0.1:${port}`) return refuse(403);
+      answering += 1;
+      return post(name, request, response).finally(() => {
+        answering -= 1;
+      });
     }
     if (request.method !== "GET") return refuse(405);
     const key = searchParams.get("run") ?? single;
@@ -633,6 +650,7 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
       if (key !== undefined && !runs.has(key)) return send(response, "gone", {});
       clients.set(response, key);
       request.on("close", () => clients.delete(response));
+      send(response, "boot", boot);
       if (key === undefined) return send(response, "board", board());
       send(response, "start", runs.get(key).activity());
       return sendState(response, key);
@@ -708,6 +726,9 @@ export async function openPages({ single, start, leave, propose, fixEasy, care, 
     url,
     open,
     changed,
+    all: () => board().runs,
+    /** Whether something that the operator asked for in a page is not done yet. */
+    answering: () => answering > 0,
     /** Takes a run off the board. */
     drop(key) {
       for (const client of showing(key)) {
