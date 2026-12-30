@@ -74,8 +74,6 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 #places { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 0 0 20px; }
 #more { margin-top: 28px; }
 #more > summary { font-size: 20px; margin-bottom: 14px; }
-.then { margin: 10px 0 0; }
-.then + h2 { margin-top: 24px; }
 #start { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 28px; }
 #easy { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: -12px 0 28px; }
 #easy[hidden] { display: none; }
@@ -92,6 +90,8 @@ input, select { font: inherit; color: var(--ink); background: var(--bg); border:
 .stages .running { border-color: var(--main); }
 .stages .running .status { color: var(--main); }
 .stages h3 { margin: 0 0 10px; }
+.stages section > details { border: 0; padding: 0; }
+.stages section > details > summary { font-size: 14px; color: var(--soft); margin-bottom: 8px; }
 #to-waiting { margin-left: auto; }
 #waiting { max-width: none; }
 #waiting section h2, #learned section h2, #waiting > details > summary, #learned > details > summary {
@@ -142,16 +142,11 @@ ul.ended button { min-height: 32px; padding: 2px 12px; font-size: 14px; flex: no
 .card .page::after { content: ""; position: absolute; inset: 0; }
 .card:hover { border-color: var(--main); }
 .card p { margin: 0; }
-.effect { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.change canvas { display: block; width: 100%; max-height: 240px; object-fit: cover; object-position: top left;
-  border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; background: #fff; }
 .card small { color: var(--soft); font-size: 14px; }
 .card .status { font-weight: 600; }
-.card.waiting { border: 2px solid var(--main); }
-.card.waiting .status { color: var(--main); }
 .card .held { color: var(--ink); font-weight: 600; }
-.card.halted { border: 2px solid var(--warn); }
-.card:is(.stopped, .halted) .status { color: var(--warn); }
+.card:is(.waiting, .halted) { border: 2px solid var(--warn); }
+.card:is(.waiting, .stopped, .halted) .status { color: var(--warn); }
 .alert { color: var(--warn); }
 #login, #newer { margin-bottom: 24px; }
 .cards + h2 { margin-top: 24px; }

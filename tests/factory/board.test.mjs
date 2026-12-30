@@ -495,7 +495,7 @@ test("a restart waits for the step at work, and what was in the queue goes on af
   reads.shift()(new Error("No network"));
 });
 
-test("a fix that waits for its operator shows on the board what it does", () => {
+test("a fix that waits for its operator shows on the board how much there is to read", () => {
   const fix = { result: { answer: { effect: "Users see why. In XWiki 18.10, too." } } };
   const view = { title: "Comments", before: "before-a.png", after: "after-a.png" };
   const stages = { triage: { result: { answer: { expected: ["A", "B"] } } }, fix, review: { result: {} },
@@ -505,8 +505,7 @@ test("a fix that waits for its operator shows on the board what it does", () => 
     reviewer: { expected: [{ holds: true, how: "read" }, { holds: false, how: "notChecked" }] } };
   const phase = { text: "" };
   assert.deepEqual(summary(data, { phase, question: { title: "BLOG-1: review the fix", view: "decision" } }).glance,
-    { effect: "Users see why. In XWiki 18.10, too.", marks: ["right", "unknown"], lines: 12, points: 1,
-      view: { ...view, of: "f" } });
+    { marks: ["right", "unknown"], lines: 12, points: 1 });
   assert.equal(summary(data, { phase }).glance, undefined);
   // What is asked is not about the fix: the card says what it is.
   for (const question of [{ title: "BLOG-1: allow access to a.org?" }, { title: "Post it?", view: "decision",

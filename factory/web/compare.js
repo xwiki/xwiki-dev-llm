@@ -144,17 +144,16 @@ const READABLE = 900;
 const LOW = 240;
 
 /**
- * The part of a picture of this size to show: the `boxes`, with something around them, `readable` wide and `low` high
- * at least.
+ * The part of a picture of this size to show: the `boxes`, with something around them, wide and high enough to read.
  */
-export function partAround(boxes, { width, height }, readable = READABLE, low = LOW) {
+export function partAround(boxes, { width, height }) {
   const top = Math.max(0, Math.min(...boxes.map(({ y }) => y)) - AROUND);
   const first = Math.max(0, Math.min(...boxes.map(({ x }) => x)) - AROUND);
   const last = Math.min(width, Math.max(...boxes.map((box) => box.x + box.width)) + AROUND);
-  const wide = Math.max(last - first, Math.min(readable, width));
+  const wide = Math.max(last - first, Math.min(READABLE, width));
   const left = Math.max(0, Math.min(first, width - wide));
   const right = left + wide;
-  const bottom = Math.min(height, Math.max(top + low, ...boxes.map((box) => box.y + box.height + AROUND)));
+  const bottom = Math.min(height, Math.max(top + LOW, ...boxes.map((box) => box.y + box.height + AROUND)));
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
@@ -196,7 +195,7 @@ function drawPart(canvas, image, part, boxes) {
  * What differs between two images: the `part` to show of both, and the `boxes` to frame in each. Undefined when nothing
  * does, or when they cannot be compared.
  */
-async function difference(images, ...least) {
+async function difference(images) {
   await Promise.all(images.map((image) => image.decode()));
   const [before, after] = images.map(pixels);
   if (before.width !== after.width) return undefined;
@@ -204,7 +203,7 @@ async function difference(images, ...least) {
   if (found.length === 0) return undefined;
   const boxes = withoutMoves(before, after, found);
   const whole = { width: before.width, height: Math.max(before.height, after.height) };
-  const part = partAround(boxes.flat(), whole, ...least);
+  const part = partAround(boxes.flat(), whole);
   return { part, boxes: framesIn(boxes, part) };
 }
 
@@ -215,22 +214,6 @@ const canvasOf = (image, part, boxes) => {
   drawPart(canvas, image, part, boxes);
   return canvas;
 };
-
-/** How wide the part is that a card of the board shows, in pixels of the screenshot. */
-const IN_CARD = 520;
-
-/**
- * What differs in the second of two images, for a card of the board: undefined when nothing does, or when what differs
- * is only below its end. Rejects when an image cannot be read.
- */
-export async function changeIn(images) {
-  const found = await difference(images, IN_CARD, 0);
-  const [, after] = images;
-  if (!found || found.part.y + AROUND + CELL >= after.naturalHeight) return undefined;
-  const [gone, added] = found.boxes;
-  // Of what only went away, the card shows the place.
-  return canvasOf(after, found.part, added.length > 0 ? added : gone);
-}
 
 /**
  * Shows in `box` what differs between two images that are in it, each in its figure: only that part of them, side by
