@@ -61,8 +61,9 @@ const RESULTS = {
 };
 
 /**
- * What else uses what the fix of a run touches, what is wrong first: `{ who, tone, how, why, test }`. A test of the fix
- * itself that could not run in its checks, and that it then breaks, is one too.
+ * What else uses what the fix of a run touches, what is wrong first: `{ who, tone, how, why, test, passed }`, where
+ * `passed` tells that its functional test shows that it still works. A test of the fix itself that could not run in its
+ * checks, and that it then breaks, is one too.
  */
 export function usesOf({ reviewer, stages }) {
   const own = stages.fix?.result;
@@ -76,7 +77,7 @@ export function usesOf({ reviewer, stages }) {
     const result = test.select && (results.find((one) => idOf(one) === idOf(test))
       ?? (covered.some((one) => idOf(one) === idOf(test)) ? { state: stateOf(test) } : undefined));
     const said = RESULTS[result ? result.state : how];
-    return { who, ...said, test: result ? test.select : undefined,
+    return { who, ...said, test: result ? test.select : undefined, passed: result?.state === "passed",
       why: result?.text ? `${why}\n\n${result.text}` : why };
   });
   return ["wrong", "unknown", "right"].flatMap((tone) => [...others, ...all].filter((one) => one.tone === tone));

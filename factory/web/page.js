@@ -590,11 +590,14 @@ await loadTrackers();
     const { uses } = state;
     if (uses.length === 0) return false;
     const [wrong, unknown] = ["wrong", "unknown"].map((tone) => uses.filter((one) => one.tone === tone));
-    const tested = uses.filter(({ tone, test }) => tone === "right" && test).length;
+    const right = uses.filter(({ tone, test }) => tone === "right" && test);
+    const tested = right.filter(({ passed }) => passed).length;
+    const red = right.length - tested;
     const left = unknown.length > 0 ? `${unknown.length} not checked` : "";
     const summary = wrong.length > 0 ? [`It breaks: ${wrong.map(({ who }) => who).join(", ")}`, left]
       : [`${left ? "" : "✓ "}Nothing else broken: ${count(uses.length, "other use")} looked at`,
-        tested > 0 ? `${tested} by ${tested > 1 ? "their" : "its"} functional test${tested > 1 ? "s" : ""}` : "", left];
+        tested > 0 ? `${tested} by ${tested > 1 ? "their" : "its"} functional test${tested > 1 ? "s" : ""}` : "",
+      red > 0 ? `${red} with a functional test that fails without the fix too` : "", left];
     const row = ({ who, how, why, test, tone }) => {
       const title = el("th", who);
       title.scope = "row";

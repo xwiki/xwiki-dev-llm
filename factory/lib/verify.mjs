@@ -553,6 +553,15 @@ export async function scriptsWithout(name, modules, scripts, runner = run) {
   return { log: `${first.output}\n${output}`, without: scriptFailures(output).map((one) => one.name).filter(isNamed) };
 }
 
+/** The name of a test without its package and parameters, nor its class when `select` already names it. */
+function shortName(test, select) {
+  const [type, method] = test.replace(/\(.*$/, "").split("#");
+  const simple = type.slice(type.lastIndexOf(".") + 1);
+  // A failure of the whole class has no method.
+  if (!method) return simple;
+  return simple === select ? method : `${simple}#${method}`;
+}
+
 /**
  * Judges the functional tests that are `red` with the change by what fails `without` it, in the same order. `notRun`
  * are those that nothing can be said of: XWiki did not start without the change, for what may be another reason.
@@ -562,7 +571,7 @@ export function judgeFunctional(red, without) {
   const checks = [];
   const notRun = [];
   for (const [i, { select, tests, passed, problem }] of red.entries()) {
-    const names = tests.map(testOf).join(", ");
+    const names = tests.map((one) => shortName(testOf(one), select)).join(", ");
     if (without[i].some(isSetup)) {
       notRun.push(select);
       checks.push(`Functional test ${select}: these fail, and it could not start without the change either: ${names}. `
