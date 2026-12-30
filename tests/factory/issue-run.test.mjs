@@ -147,6 +147,9 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
   let refusals = [];
   let clock = 0;
   let commit = "c1";
+  const ofIssue = () => issue && { key: KEY, restricted: confidential, title: "A bug", status: "Open", type: "Bug",
+    priority: "Major", affects: ["2.0"], components: [], labels: [], links: [], fixVersions: [], documentation: [],
+    releaseNotes: [], ...issue };
   const outside = {
     root,
     dropCode: async () => ({ head: "b1" }), bringCode: async () => {},
@@ -175,11 +178,8 @@ function play({ sessions = [], answers = [], issue = {}, pullRequests = [], ment
     }),
     allowAlways: async (entry) => seen.always.push(entry.site),
     isConfidential: async () => confidential, securityPlugin: async () => security,
-    asOperator: "as the operator",
-    readIssue: async (_, as) => issue && (!confidential || as) && { key: KEY, restricted: confidential, title: "A bug", status: "Open", type: "Bug",
-      priority: "Major", affects: ["2.0"], components: [], labels: [], links: [], fixVersions: [],
-      documentation: [], releaseNotes: [],
-      ...issue },
+    readPrivately: async () => ofIssue(),
+    readIssue: async () => confidential ? undefined : ofIssue(),
     readProject: async () => ({ versions: ["1.0", "2.0"], unreleased: ["3.0"], components: [],
       types: ["Bug"], priorities: ["Major"] }),
     loadTrackers: async () => {}, findRepository: async () => "xwiki-contrib/application-blog",

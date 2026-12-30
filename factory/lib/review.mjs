@@ -17,6 +17,7 @@ import { PREPARE_SECRET_ISSUE, isSecret } from "./secret.mjs";
 import { adviceOf, checkThem, isLookedAt, issuesFor, olderProblems, toldOf } from "./sum.mjs";
 import { plain } from "./text.mjs";
 import { goOnDoing, toldToDo } from "./told.mjs";
+import { trackerOf } from "./trackers.mjs";
 
 /** The most that counts as reading when the viewer is left open. */
 const MAX_VIEW_MS = 15 * 60_000;
@@ -339,7 +340,7 @@ export async function reviewFix({ term, record, texts, asItWas, usual, discuss, 
     const answersTo = (what) => canMerge ? `${what}, then ${merged}` : what;
     const agreed = asItWas ? canMerge ? merged : "keep the pull request as it is" : answersTo(goesOut);
     const secret = isSecret(data);
-    const unreported = secret && !data.secret?.restricted
+    const unreported = secret && !data.secret?.restricted && trackerOf(data.key).hasConfidential
       && !(data.talk?.created?.length > 0 || data.talk?.issues?.length > 0);
     // What Claude is asked by a button alone.
     const asks = { ...left.length > 0 ? { n: checkThem(left) } : {},

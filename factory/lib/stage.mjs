@@ -105,8 +105,8 @@ export async function stageSession(
   const { data } = record;
   const state = data.stages[id];
   const limits = config.stages[id];
-  const { closed } = outside;
-  let prompt = [!from && closed && await stageRules("private", { alone: true }),
+  const { isPrivate } = outside;
+  let prompt = [!from && isPrivate && await stageRules("private", { alone: true }),
     from ? first.prompt : `${await trackerRules(data.key)}${first.prompt}`, saidSince(data, id)]
     .filter(Boolean).join("\n\n");
   let resume = from?.id;
@@ -165,7 +165,7 @@ export async function stageSession(
     await writeFile(record.path(`${id}-${state.attempts}-${round}.jsonl`), session.log);
     const refused = await outside.takeRefusals(name);
     state.refusals.push(...refused);
-    const refusals = closed ? [] : refused;
+    const refusals = isPrivate ? [] : refused;
     // Of one that was cut, nothing says that it needs them.
     state.pending = [];
     for (const text of session.workedAround ?? []) {

@@ -179,6 +179,7 @@ test("an issue is opened again when its status leaves the closed ones after the 
 test("the key of an issue tells its tracker, and a silent OpenProject does not stop those of JIRA", async () => {
   const root = mkdtempSync(join(tmpdir(), "factory-trackers-"));
   const realFetch = globalThis.fetch;
+  const token = process.env.JIRA_API_TOKEN;
   try {
     await loadTrackers(root, async () => {
       throw new Error("503");
@@ -194,12 +195,25 @@ test("the key of an issue tells its tracker, and a silent OpenProject does not s
       if (down.some((site) => String(address).includes(site))) throw new Error("no answer");
       return { ok: true, status: 200, json: async () => ({ issues: [{ key: "BLOG-1" }] }) };
     };
+    // The token that reads the confidential issues of JIRA goes nowhere else.
+    const asked = [];
+    const { fetch } = globalThis;
+    process.env.JIRA_API_TOKEN = "of-jira";
+    globalThis.fetch = async (address, { headers = {} } = {}) => {
+      asked.push([new URL(address).host, headers.Authorization === "Bearer of-jira"]);
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+    for (const key of ["BLOG-1", "DA-1"]) await trackers.readPrivately(key);
+    assert.deepEqual([asked[0], asked.at(-1)], [["jira.xwiki.org", true], ["op.xwiki.org", false]]);
+    globalThis.fetch = fetch;
     const search = { projects: ["BLOG", "DA"], types: ["Bug"] };
     assert.deepEqual(await trackers.openIssues(search), ["BLOG-1"]);
     down = ["xwiki.org"];
     await assert.rejects(trackers.openIssues(search), /no answer/);
   } finally {
     globalThis.fetch = realFetch;
+    if (token === undefined) delete process.env.JIRA_API_TOKEN;
+    else process.env.JIRA_API_TOKEN = token;
     rmSync(root, { recursive: true, force: true });
   }
   const pom = "<xwiki.issueManagement.url>https://op.xwiki.org/projects/documentation-app</xwiki.issueManagement.url>";

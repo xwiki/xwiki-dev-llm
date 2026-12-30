@@ -35,7 +35,8 @@ const CLOSED = new RegExp("^factory/(lib/(access|isolation|policy|sandbox|sbx|se
   + "|stages/private\\.md|config\\.json|template/|review/)");
 /** The same, in the lines of a file that has much else. */
 const OPENS = new RegExp("\\b(createSandbox|allowAccess|allowAlways|allowedAccess|checkIsolation|hidePullRequest"
-  + "|prepare|pullRequestsO[fn])\\b|\\b(web|plugin)\\s*[:=]|\\bhide\\s*[:=,)}]");
+  + "|prepare|pullRequestsO[fn]|asSecret|is(Secret|Private|Confidential)|goPrivately|mayBeSecurity)\\b"
+  + "|\\b(web|plugin)\\s*[:=]|\\bhide\\s*[:=,)}]");
 const HAS_SUCH_LINES = /^factory\/lib\/(correct|issue-run|learn|proof|replay|run\/[\w-]+|stage)\.mjs$/;
 /** The program, whose files can all judge the work of the sessions or act on it, but for those that only show it. */
 const PROGRAM = /^factory\/lib\//;

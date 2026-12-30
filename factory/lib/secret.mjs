@@ -46,14 +46,14 @@ export function asSecret({ key: own, secret }, outside) {
   const nothing = refused("the factory publishes nothing.");
   return { ...outside, ...Object.fromEntries(PUBLISHES.map((name) => [name, nothing])),
     /** No site can be opened to its sessions. */
-    closed: true,
+    isPrivate: true,
     prepare: (name, options) => outside.prepare(name, { ...options, web: false, security: options.plugin !== false }),
     allowAccess: async () => {},
     // Anthropic's servers do the searches, and would send the words of a search out.
     runSession: (name, asked) => outside.runSession(name,
       { ...asked, tools: asked.tools.filter((tool) => tool !== "WebSearch") }),
     readIssue: async (key) => {
-      const issue = await outside.readIssue(key, outside.asOperator);
+      const issue = await outside.readPrivately(key);
       // What a public run stops at is what this one is for.
       return issue && { ...issue, restricted: false };
     },
