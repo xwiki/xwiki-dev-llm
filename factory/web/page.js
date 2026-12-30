@@ -8,8 +8,9 @@ import { compare } from "./compare.js";
 import { changedWords, filesOf, foldsOf, linesOf, outlineOf, placesIn, visible } from "./diff.js";
 import { markdown } from "./markdown.js";
 import { isTest } from "./paths.mjs";
-import { drawSpecs } from "./spec.js";
+import { aboutSpec, drawSpec } from "./spec.js";
 import { whatIs } from "./start.js";
+import { stepsAs, tabsOf } from "./frame.js";
 import { isToDecide, warningAs } from "./tone.js";
 import { loadTrackers } from "./trackers.js";
 import { drawLearned } from "./learned.js";
@@ -31,9 +32,6 @@ await loadTrackers();
   const DECISIONS = { fix: "Correct the fix", unrelated: "Not caused by the fix", decline: "No change to the fix",
     separate: "Real, but for another issue", none: "Nothing to do", ignore: "Left alone" };
   const CHECKS = { pending: "running", green: "passes", red: "is red" };
-  const STATES = { done: ["✓", "Done"], running: ["●", "Under way"], waiting: ["●", "Waiting for you"],
-    forum: ["●", "Waiting for the forum"],
-    ended: ["■", "Stopped here"], refused: ["✕", "Refused"], todo: ["○", "Not started"] };
   let state;
   let feed = [];
   let progress;
@@ -1275,16 +1273,11 @@ await loadTrackers();
   const current = () => (state.steps.find(({ state: at }) => !["done", "todo"].includes(at)) ?? state.steps.at(-1)).id;
 
   function drawSteps(shown) {
-    $("steps").replaceChildren(...state.steps.map(({ id, state: at }) => {
-      const [mark, text] = STATES[at];
-      const node = el("button", [el("span", mark), el("div", [el("b", NAMES[id]), el("small", text)])], at);
-      if (id === shown) node.setAttribute("aria-current", "step");
-      node.addEventListener("click", () => {
+    $("steps").replaceChildren(...stepsAs(state.steps.map((one) => ({ ...one, name: NAMES[one.id] })), { shown, el,
+      open: (id) => {
         chosen = id === current() ? undefined : id;
         draw();
-      });
-      return node;
-    }));
+      } }));
   }
 
   /** The part that the operator opened, by step and question; the first one otherwise. */
@@ -1306,26 +1299,11 @@ await loadTrackers();
       || (state.question && !state.question.about && !state.question.waits && (issues?.length > 0
         || (shown === "triage" ? said?.at(-1).by === "claude" : state.heard || prepared().length > 0))));
     const id = `${state.key} ${shown} ${state.question?.id}`;
-    const panels = all.map(({ content: nodes }) => el("section", nodes, "panel"));
-    const nav = el("nav", all.map(({ name }) => {
-      const node = el("button", name);
-      node.addEventListener("click", () => {
-        opens[id] = name.replace(/ \(.*/, "");
-        openTab(name);
-      });
-      return node;
-    }), "tabs");
-    nav.setAttribute("aria-label", "Parts of this step");
-    openTab = (wanted) => {
-      const found = all.findIndex(({ name }) => name.replace(/ \(.*/, "") === wanted.replace(/ \(.*/, ""));
-      const at = Math.max(found, 0);
-      panels.forEach((panel, i) => {
-        panel.hidden = i !== at;
-        if (i === at) nav.children[i].setAttribute("aria-current", "true");
-        else nav.children[i].removeAttribute("aria-current");
-      });
-    };
-    view.replaceChildren(nav, ...panels);
+    const { nodes, show } = tabsOf(all, { el, opened: (name) => {
+      opens[id] = name;
+    } });
+    openTab = show;
+    view.replaceChildren(...nodes);
     return openTab(opens[id] ?? (isNew ? talk : all[0].name));
   }
   const SENT = "What goes out";
@@ -1472,7 +1450,9 @@ await loadTrackers();
     });
   }
 
-  /** The specs, read again while Claude works on one. */
+  /** What the top of the page says of the idea in view, as `{ title, spent }`. */
+  let idea;
+  /** An idea and its spec, read again while Claude works on it. */
   function showSpecs() {
     clearTimeout(reading);
     const at = location.hash;
@@ -1485,9 +1465,12 @@ await loadTrackers();
         else if (name === "spec-create" && said) location.hash = said;
         else showSpecs();
       };
-      drawSpecs($("spec"), { ...data, specs: data.specs.filter(({ started }) => !only || started === only) },
-        { el, figures, ask, render: (text) => markdown(text).map(render) });
-      if (data.specs.some(({ thinking }) => thinking)) reading = setTimeout(showSpecs, 5000);
+      const spec = data.specs.find(({ started }) => started === only);
+      idea = spec && aboutSpec(spec);
+      $("title").textContent = idea?.title ?? "Before an issue";
+      $("spent").textContent = idea?.spent ?? "";
+      drawSpec($("spec"), { ...data, spec }, { el, figures, ask, render: (text) => markdown(text).map(render) });
+      if (spec?.thinking) reading = setTimeout(showSpecs, 5000);
     });
   }
 
@@ -1608,6 +1591,7 @@ await loadTrackers();
     const waiting = location.hash === "#waiting";
     const spec = location.hash === "#spec" || location.hash.startsWith("#spec/");
     if (spec) $("spec").replaceChildren();
+    idea = undefined;
     const work = location.hash.startsWith("#work/");
     if (work) $("work").replaceChildren();
     const key = past || care || waiting || spec || work ? "" : location.hash.slice(1);
@@ -1672,9 +1656,9 @@ await loadTrackers();
       goesBack(isListed ? "#waiting" : "#", isListed ? "← Waiting for you" : "← The board");
       $("key").textContent = "";
       $("title").textContent = (past && "Past issues") || (care && "Look for problems")
-        || (waiting && "Waiting for you") || (spec && "Before an issue")
+        || (waiting && "Waiting for you") || (spec && (idea?.title ?? "Before an issue"))
         || (work && "Work with Claude") || "XWiki software factory";
-      $("spent").textContent = "";
+      $("spent").textContent = idea?.spent ?? "";
       const count = runs.filter(({ needed }) => needed).length;
       document.title = count > 0 ? `● ${count} waiting for you` : "XWiki software factory";
       const ended = runs.filter(({ status }) => status === "done");

@@ -1,4 +1,5 @@
-// The page of a spec: the questions of Claude about what the operator wants, then the spec and its issues.
+// The page of an idea: the questions of Claude about what the operator wants, then the spec and its issues.
+import { stepsAs, tabsOf } from "./frame.js";
 import { redraw } from "./redraw.js";
 import { syntaxOf, trackerOf } from "./trackers.js";
 
@@ -9,20 +10,26 @@ export function chosen({ options }, { option, text } = {}) {
   return [options[option]?.name, text].filter(Boolean).join(". ") || "No answer";
 }
 
-/** The answers with the option that Claude recommends, the first one, where there was none. */
-export const withRecommended = (choices) => choices.map((one) =>
-  one.option === undefined && !one.text.trim() ? { ...one, option: 0 } : one);
+/** What the top of the page says of an idea. */
+export const aboutSpec = ({ rounds, idea, repository, key, costUsd }) => ({
+  title: rounds.at(-1)?.answer.title || idea.split("\n")[0].slice(0, 80),
+  spent: [repository?.split("/")[1] ?? key, `$${costUsd.toFixed(2)} spent`].filter(Boolean).join(", ") });
+
+/** The step that the operator looks at and the parts open there, by idea and round: a new round starts anew. */
+const chose = {};
+/** What they opened, picked and wrote, by the id of its node: they can leave a step, and it is drawn again. */
+const seen = new Map();
+const picked = new Map();
+const written = new Map();
 
 /**
- * Draws the page in `root`. `render(markdown)` makes the nodes of a text, `figures(files, addressOf)` those of files,
- * and `ask(name, body)` sends what the operator wants.
+ * Draws the page of `spec` in `root`. `render(markdown)` makes the nodes of a text, `figures(files, addressOf)` those
+ * of files, and `ask(name, body)` sends what the operator wants.
  */
-export function drawSpecs(root, { problem, tokens, specs }, { el, render, figures, ask }) {
-  // Drawn again while Claude works: what the operator opened, chose or wrote stays.
-  const nodes = (selector) => [...root.querySelectorAll(selector)];
-  const seen = new Map(nodes("details").map(({ id, open }) => [id, open]));
-  const ticked = new Set(nodes("input[type=radio]:checked").map(({ id }) => id));
-  const written = new Map(nodes("select, textarea, input:not([type=radio])").map(({ id, value }) => [id, value]));
+export function drawSpec(root, { problem, tokens, spec }, { el, render, figures, ask }) {
+  for (const { id, open } of root.querySelectorAll("details")) seen.set(id, open);
+  for (const { id, checked } of root.querySelectorAll("input[type=radio]")) picked.set(id, checked);
+  for (const { id, value } of root.querySelectorAll("textarea, input:not([type=radio])")) written.set(id, value);
 
   const button = (name, act, main) => {
     const node = el("button", name, main ? "main" : "");
@@ -70,7 +77,8 @@ export function drawSpecs(root, { problem, tokens, specs }, { el, render, figure
       const radios = question.options.map((_, j) => {
         const radio = el("input", "");
         Object.assign(radio, { type: "radio", name: id, id: `${id} ${j}` });
-        radio.checked = ticked.has(radio.id);
+        // The one that Claude recommends is chosen until the operator says otherwise.
+        radio.checked = picked.get(radio.id) ?? j === 0;
         return radio;
       });
       const cards = question.options.map(({ name, text, file }, j) => {
@@ -84,7 +92,14 @@ export function drawSpecs(root, { problem, tokens, specs }, { el, render, figure
         });
         return card;
       });
-      const [label, words] = field("input", `${id} text`, "In your words");
+      const [label, words] = field("input", `${id} text`,
+        "In your words. It replaces the choice, unless you choose it again: it is then a remark.");
+      const wasEmpty = !words.value;
+      words.addEventListener("input", () => {
+        if (!wasEmpty || words.dataset.own) return;
+        words.dataset.own = "true";
+        for (const radio of radios) radio.checked = false;
+      });
       const node = el("fieldset", [el("legend", `${i + 1}. ${question.title}`), ...render(question.text),
         el("div", cards, "options"), question.why ? el("p", `Why the first one: ${question.why}`, "why") : "",
         fold(`${id} more`, "Answer something else, or add a remark", [label, words])]);
@@ -94,13 +109,12 @@ export function drawSpecs(root, { problem, tokens, specs }, { el, render, figure
       } };
     });
     const [noteLabel, note] = field("textarea", `${started} ${at} note`, "Anything else", { rows: 3 });
-    const send = (change = (choices) => choices) =>
-      ask("spec-answer", { started, choices: change(asked.map(({ read }) => read())), note: note.value });
-    return [el("div", figures(files.filter((name) => !inOptions.includes(name)), addressOf(started, at)), "drawings"),
+    return [el("p", "Each answer that Claude recommends is already chosen.", "why"),
+      el("div", figures(files.filter((name) => !inOptions.includes(name)), addressOf(started, at)), "drawings"),
       left.length > 0 && el("p", `Not shown: ${left.join("; ")}.`),
       ...asked.map(({ node }) => node), noteLabel, note,
-      row(button("Send my answers", () => send(), true),
-        button("Take what Claude recommends where I chose nothing", () => send(withRecommended)))];
+      row(button("Send my answers", () => ask("spec-answer", { started, choices: asked.map(({ read }) => read()),
+        note: note.value }), true))];
   }
 
   /** An issue of the spec: `read` gives its texts when the factory can create it. */
@@ -121,8 +135,8 @@ export function drawSpecs(root, { problem, tokens, specs }, { el, render, figure
         button("Only create it", () => create()))]) };
   }
 
-  /** The spec once written, its issues, and how to change it. */
-  function result(spec) {
+  /** The issues of a spec once it is written, the spec itself, and how to change it. */
+  function plan() {
     const { key, repository, started, rounds, unlinked = [] } = spec;
     const at = rounds.length - 1;
     const { answer, files } = rounds[at];
@@ -137,71 +151,97 @@ export function drawSpecs(root, { problem, tokens, specs }, { el, render, figure
       download: "spec.md" });
     const [noteLabel, note] = field("textarea", `${started} ${at} note`, "Something to change or to ask", { rows: 3 });
     return [
-      fold(`${started} ${at} spec`, "The spec", [...render(answer.spec), el("p", [file])], true),
-      el("div", figures(named, lastOf(started, rounds)), "drawings"),
-      el("h3", `${plural(issues.length, "issue")} to make it`), ...issues.map(({ node }) => node),
-      ...unlinked.map((text) => el("p", text)),
-      tokens[key] && issues.length > 0 && el("p", `The factory cannot create them, as ${tokens[key]} is not set where `
-        + "you started it."),
-      !key && issues.length > 0 && el("p", `${repository} has no project in XWiki's trackers: create them where its `
-        + "issues are."),
-      left.length > 1 && row(button(`Create ${left.length === issues.length ? "all of them" : "the others"}`, () =>
-        ask("spec-create", { started, issues: left.map(({ read }) => read()) }))),
-      noteLabel, note, row(button("Send", () => ask("spec-answer", { started, note: note.value }))),
+      { name: `Issues (${issues.length})`, content: [...issues.map(({ node }) => node),
+        ...unlinked.map((text) => el("p", text)),
+        tokens[key] && issues.length > 0 && el("p", `The factory cannot create them, as ${tokens[key]} is not set `
+          + "where you started it."),
+        !key && issues.length > 0 && el("p", `${repository} has no project in XWiki's trackers: create them where its `
+          + "issues are."),
+        left.length > 1 && row(button(`Create ${left.length === issues.length ? "all of them" : "the others"}`, () =>
+          ask("spec-create", { started, issues: left.map(({ read }) => read()) }), true))] },
+      { name: "The spec", content: [...render(answer.spec), el("p", [file]),
+        el("div", figures(named, lastOf(started, rounds)), "drawings")] },
+      { name: "Ask for a change", content: [noteLabel, note,
+        row(button("Send", () => ask("spec-answer", { started, note: note.value }), true))] },
     ];
   }
 
-  /** What was asked and what is settled, each part folded, in one row. */
-  function settled({ started, idea, rounds }) {
+  /** What is settled so far, and what was said to get there. */
+  function settled() {
+    const { idea, rounds } = spec;
     const { decided, later, outOfScope } = rounds.at(-1)?.answer ?? { decided: [], later: [], outOfScope: [] };
-    const parts = [fold(`${started} idea`, "What you asked", [el("p", idea, "mine")]),
-      decided.length > 0 && fold(`${started} decided`, `${plural(decided.length, "decision")} taken`,
-        [el("ul", decided.map(({ what, why }) => el("li", [...render(what), el("small", why)])))]),
-      later.length > 0 && fold(`${started} later`, `${later.length} to decide later`, [list(later)]),
-      outOfScope.length > 0 && fold(`${started} out`, `${outOfScope.length} left out`, [list(outOfScope)]),
-      ...rounds.map(({ answer, replies }, round) => replies && fold(`${started} round ${round}`,
-        `Your answers, round ${round + 1}`, [el("ul", [...answer.questions.map((question, i) =>
-          el("li", [el("b", `${question.title}: `), chosen(question, replies.choices[i])])),
-        ...replies.note ? [el("li", replies.note)] : []])])),
-    ].filter(Boolean);
-    for (const node of parts) node.className = "plain";
-    return el("div", parts, "chips");
+    const said = rounds.filter(({ replies }) => replies);
+    const agreed = [
+      decided.length > 0 && el("ul", decided.map(({ what, why }) => el("li", [...render(what), el("small", why)])),
+        "agreed"),
+      ...later.length > 0 ? [el("h3", "To decide later"), list(later)] : [],
+      ...outOfScope.length > 0 ? [el("h3", "Left out"), list(outOfScope)] : []].filter(Boolean);
+    return [...agreed.length > 0 ? [{ name: `What we agreed (${decided.length})`, content: agreed }] : [],
+      { name: `Discussion (${said.length + 1})`, content: [el("h3", "What you asked"), el("p", idea),
+        ...said.flatMap(({ answer, replies }, round) => [el("h3", `Your answers, round ${round + 1}`),
+          el("ul", [...answer.questions.map((question, i) =>
+            el("li", [el("b", `${question.title.replace(/[?:]?$/, (end) => end || ":")} `),
+              chosen(question, replies.choices[i])])),
+          ...replies.note ? [el("li", replies.note)] : []])])] }];
   }
 
-  function draw(spec, i) {
-    const { started, key, repository, idea, rounds, costUsd, stopped, thinking, waits } = spec;
+  /** Where the idea is, and what each of its steps shows: `top`, then its `parts` as tabs. */
+  function stepsOf() {
+    const { started, key, repository, rounds, stopped, thinking, waits } = spec;
     const last = rounds.at(-1)?.answer;
-    let state;
-    let body;
+    const top = (title, ...more) => [el("h2", title), ...more.filter(Boolean)];
+    const understood = last && el("div", render(last.understood), "lead");
+    const discussion = { id: "discussion", name: "Discussion", parts: settled() };
+    const issues = { id: "issues", name: "Issues", state: "todo", says: "When nothing is left to ask" };
     if (thinking) {
-      state = "Claude is at work";
-      const starts = repository || key ? "reads the code and looks for what to ask you"
-        : "finds the repository it belongs to, then reads its code";
-      body = [el("p", `Claude ${last ? "goes on with your answers" : starts}. `
-        + "It takes some minutes, and you get a notification.", "lead")];
-    } else if (!waits) {
-      state = "stopped";
-      body = [el("p", stopped ? `It stopped: ${stopped}` : "The factory was closed while Claude worked on it."),
-        row(button("Go on", () => ask("spec-again", { started }), true))];
-    } else if (last.questions.length > 0) {
-      state = plural(last.questions.length, "question");
-      body = [stopped && el("p", stopped), ...questions(spec)];
-    } else {
-      state = "written";
-      body = result(spec);
+      const starts = repository || key ? "It reads the code and looks for what to ask you."
+        : "It finds the repository that your idea belongs to, then reads its code.";
+      return [{ ...discussion, state: "running", says: "Claude works", top: top("Claude works",
+        el("p", `${last ? "It goes on with your answers." : starts} It takes some minutes, and you get a notification.`,
+          "lead")) }, issues];
     }
-    const node = fold(started, `${last?.title ?? idea.split("\n")[0].slice(0, 80)}${
-      repository || key ? ` (${repository?.split("/")[1] ?? key})` : ""}: ${state}`, [
-      ...last ? render(last.understood) : [], settled(spec), ...body,
-      row(el("small", `$${costUsd.toFixed(2)} spent`),
-        !thinking && button("Take it off the board", () => ask("spec-close", { started }))),
-    ], i === 0);
-    node.className = "spec";
-    return node;
+    if (!waits) {
+      return [{ ...discussion, state: "ended", says: "Stopped", top: top("It stopped",
+        el("p", stopped || "The factory was closed while Claude worked on it."),
+        row(button("Go on", () => ask("spec-again", { started }), true))) }, issues];
+    }
+    if (last.questions.length > 0) {
+      return [{ ...discussion, state: "waiting",
+        top: top(`${plural(last.questions.length, "question")} before the plan is complete`, understood,
+          stopped && el("p", stopped)),
+        parts: [{ name: "Questions", content: questions(spec) }, ...discussion.parts] }, issues];
+    }
+    const isCreated = last.issues.length > 0 && last.issues.every((one) => one.key);
+    return [{ ...discussion, state: "done", top: top("How you got there") },
+      { ...issues, state: isCreated ? "done" : "waiting", says: isCreated ? "Created" : undefined,
+        top: top(isCreated ? `${plural(last.issues.length, "issue")} created` : "The plan is complete", understood),
+        parts: plan() }];
   }
 
-  const alert = problem && el("p", problem);
+  const alert = problem && el("p", problem, "careful");
   if (alert) alert.setAttribute("role", "alert");
-  redraw(root, [
-    alert, specs.length === 0 && !alert && el("p", "There is nothing here any more."), ...specs.map(draw)]);
+  if (!spec) {
+    return redraw(root, [el("div", "", "side"), el("main", [alert || el("p", "There is nothing here any more.")])]);
+  }
+  const steps = stepsOf();
+  const now = (steps.find(({ state }) => !["done", "todo"].includes(state)) ?? steps.at(-1)).id;
+  const id = `${spec.started} ${spec.rounds.length} ${now}`;
+  const { step = now, open = {} } = chose[id] ?? {};
+  const nav = el("nav", stepsAs(steps, { shown: step, el, open: (to) => {
+    chose[id] = { step: to, open };
+    drawSpec(root, { problem, tokens, spec }, { el, render, figures, ask });
+  } }), "steps");
+  nav.setAttribute("aria-label", "Steps of the idea");
+  const ways = el("div", [!spec.thinking && button("Take it off the board", () =>
+    ask("spec-close", { started: spec.started }))].filter(Boolean), "ways");
+  const { top = [el("p", "Nothing yet.")], parts = [] } = steps.find((one) => one.id === step);
+  const tabs = parts.length > 0 && tabsOf(parts.map((one) => ({ ...one, content: one.content.filter(Boolean) })), { el,
+    opened: (name) => {
+      open[step] = name;
+      chose[id] = { step, open };
+    } });
+  // Before it is put in the page: a hidden field cannot get the focus back.
+  if (tabs) tabs.show(open[step]);
+  return redraw(root, [el("div", [el("div", [nav, ways])], "side"),
+    el("main", [alert, ...top, ...tabs ? tabs.nodes : []].filter(Boolean))]);
 }

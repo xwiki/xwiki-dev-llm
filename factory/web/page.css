@@ -17,18 +17,18 @@ p { margin: 0 0 10px; max-width: 75ch; overflow-wrap: anywhere; white-space: pre
 a { color: var(--main); }
 ul { margin: 0; padding-left: 20px; max-width: 78ch; }
 /* The page of a run: its steps, then the one that is shown, with what is asked at its top. */
-#run:not([hidden]) { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: calc(100vh - 92px); }
-#side { background: var(--zone); padding: 20px 12px; }
-#side > div { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
-#steps { display: grid; gap: 4px; }
-#ways { display: grid; gap: 8px; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
-#ways:empty { display: none; }
-#ways button { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.run:not([hidden]) { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: calc(100vh - 92px); }
+.side { background: var(--zone); padding: 20px 12px; }
+.side > div { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.steps { display: grid; gap: 4px; }
+.ways { display: grid; gap: 8px; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
+.ways:empty { display: none; }
+.ways button { min-height: 36px; padding: 4px 12px; font-size: 14px; }
 @media (max-width: 860px) {
-  #run:not([hidden]) { grid-template-columns: 1fr; grid-template-rows: max-content 1fr; }
-  #side > div { position: static; }
-  #steps { display: flex; flex-wrap: wrap; }
-  #steps .done small, #steps .todo small { display: none; }
+  .run:not([hidden]) { grid-template-columns: 1fr; grid-template-rows: max-content 1fr; }
+  .side > div { position: static; }
+  .steps { display: flex; flex-wrap: wrap; }
+  .steps .done small, .steps .todo small { display: none; }
 }
 .lead { font-size: 18px; }
 /* The answers stay in view while the operator reads. */
@@ -50,15 +50,15 @@ button { font: inherit; color: inherit; cursor: pointer; min-height: 44px; borde
 button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--main);
   outline-offset: 2px; }
-#steps button { border-color: transparent; background: none; text-align: left; display: grid;
+.steps button { border-color: transparent; background: none; text-align: left; display: grid;
   grid-template-columns: 26px 1fr; }
-#steps button[aria-current] { background: var(--bg); border-color: var(--main); }
-#steps small { display: block; color: var(--soft); font-size: 14px; }
-#steps :is(.waiting, .running, .forum) small { color: var(--main); font-weight: 600; }
-#steps .ended small { color: var(--warn); font-weight: 600; }
-#steps .running span { animation: pulse 1.6s ease-in-out infinite; }
+.steps button[aria-current] { background: var(--bg); border-color: var(--main); }
+.steps small { display: block; color: var(--soft); font-size: 14px; }
+.steps :is(.waiting, .running, .forum) small { color: var(--main); font-weight: 600; }
+.steps .ended small { color: var(--warn); font-weight: 600; }
+.steps .running span { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { #steps .running span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .steps .running span { animation: none; } }
 button.main { background: var(--main); color: var(--on); border-color: var(--main); font-weight: 600; }
 a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px;
   border: 1px solid var(--main); text-decoration: none; }
@@ -323,7 +323,7 @@ mark { color: inherit; border-radius: 3px; background: transparent; }
 .modes + .shots:not(.whole) canvas { display: block; }
 .modes + .shots:not(.whole) figure a { display: none; }
 .shots.part { grid-template-columns: repeat(auto-fit, minmax(min(var(--part), 100%), 1fr)); }
-#run main { max-width: 1640px; }
+.run main { max-width: 1640px; }
 /* One at a time, in the same place: going from one to the other shows what changes. */
 .shots.before, .shots.after { grid-template-columns: fit-content(100%); }
 .shots.before figure:last-child, .shots.after figure:first-child { display: none; }
@@ -333,8 +333,6 @@ mark { color: inherit; border-radius: 3px; background: transparent; }
 #work .text label:has(input) { display: flex; gap: 10px; align-items: center; min-height: 32px; }
 #work .text input { width: auto; min-height: 20px; margin: 0; }
 #work .why, #work small { color: var(--soft); font-size: 14px; }
-#spec > .spec { border: 1px solid var(--line); border-radius: 6px; padding: 4px 18px; margin: 20px 0; }
-#spec > .spec > summary { font-size: 20px; font-weight: 700; padding: 10px 0; }
 #spec textarea, #spec input:not([type="radio"]) { width: 100%; }
 #spec fieldset { border: 0; border-top: 1px solid var(--line); margin: 28px 0 0; padding: 18px 0 0; min-width: 0; }
 #spec legend { float: left; width: 100%; font-size: 20px; font-weight: 700; padding: 0; margin: 0 0 8px; }
