@@ -4455,7 +4455,8 @@ const ASKS_BACKPORT = /send the backport to stable-1\.x/;
 
 test("no backport is proposed while something remains from the discussion, which Claude goes on with", async () => {
   const { seen, go } = backported({ lately: ["Propose it on the forum", "g", "n"], asks: ["q"],
-    talks: ["Propose the event on the forum.", "Wait a week."].map((one) => talkedAbout({ remains: [one] })) });
+    talks: [["Propose the event on the forum."], ["Wait a week.", "Change the event."]]
+      .map((remains) => talkedAbout({ remains })) });
   await go();
   assert.equal(seen.talks.length, 2);
   assert.match(seen.talks[1].prompt, /Go on with what we agreed about the merged fix/);
@@ -4463,7 +4464,8 @@ test("no backport is proposed while something remains from the discussion, which
   const [first, second] = titles.flatMap((title, i) => (/from Claude's answer/.test(title) ? [i] : []));
   assert.ok(first < second);
   assert.ok(titles.findIndex((title) => ASKS_BACKPORT.test(title)) > second, titles.join("\n"));
-  assert.ok(seen.whys.some((why) => /It remains to do: Propose the event on the forum\./.test(why)));
+  assert.ok(seen.whys.some((why) => /^Still to do about the merged fix: Propose the event on the forum\./.test(why)));
+  assert.ok(seen.whys.some((why) => /fix: 1\) Wait a week\. 2\) Change the event\./.test(why)));
   assert.deepEqual(saved().talk.remains, []);
 });
 

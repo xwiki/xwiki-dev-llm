@@ -373,8 +373,10 @@ const GO_ON = "Go on with what we agreed about the merged fix. Prepare now all t
  */
 const isUnsettled = ({ talk, forum }) => Boolean(talk?.said.at(-1)?.merged) && talk.remains?.length !== 0
   && !forum?.change;
-const whatRemains = ({ remains }) => `${remains ? `It remains to do: ${remains.join(" ")}`
-  : "You discussed the merged fix, and Claude's last answer says what to do next."} No backport goes out before that.`;
+const whatRemains = ({ remains }) => `${remains ? `Still to do about the merged fix: ${remains.length > 1
+  ? remains.map((one, i) => `${i + 1}) ${one}`).join(" ") : remains[0]}`
+  : "Claude's last answer, in the discussion below, ends with steps that nobody has prepared yet."
+  } No backport goes out before that is settled.`;
 
 /** Looks at its pull request: merges it when it may, and tells once when it needs the operator. */
 async function watchFollowUp({ term, record, repository, of }, outside) {
@@ -528,17 +530,18 @@ async function talkMerged({ term, record, config, change }, outside) {
       ...posts.length > 0 ? { p: "read the message again, then post it" } : {},
       ...issues.length > 0 ? { i: CREATE_ISSUE } : {},
       ...reopen ? { r: `open ${key} again` } : {},
-      ...goesOn ? { g: "have Claude go on with it" } : {},
+      ...goesOn ? { g: "have Claude prepare these steps" } : {},
       ...stays ? { w: waits ? "wait for the forum" : `leave ${key} open` } : {},
       ...news.length > 0 || topic ? { l: "have Claude look into it" } : {},
       d: "ask Claude", n: "nothing more to do", q: "decide later" },
     { proposal: { y: "Have the factory make this change?", p: "Post this message?", i: "Create this issue?",
-        r: `Open ${key} again?`, g: "Go on with what you agreed with Claude?", l: "Have Claude look into it?",
+        r: `Open ${key} again?`, g: "Have Claude prepare the next steps?", l: "Have Claude look into it?",
         n: "Is there nothing more to do?",
         w: waits ? "Keep waiting for the forum?" : `Leave ${key} open?` }[first],
       view: "after", main: first, why: first === "g" ? whatRemains(talk) : news.length > 0 ? after.said
         : undefined, what: {
-      g: "Claude prepares what remains, such as a topic for the forum. You read each thing before it goes out.",
+      g: "Claude writes what these steps need, such as a topic for the forum or a comment. Nothing is sent: this page "
+        + "then shows you each one, with a button to send it.",
       y: `Claude makes the change in a new pull request for ${key}, which you read before it goes out. `
         + "The issue is open again until it is merged.",
       p: "You can change its text before it goes out under your name.",
