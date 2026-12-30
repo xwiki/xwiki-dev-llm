@@ -16,43 +16,49 @@ h3 { font-size: 16px; margin: 24px 0 6px; }
 p { margin: 0 0 10px; max-width: 75ch; overflow-wrap: anywhere; white-space: pre-line; }
 a { color: var(--main); }
 ul { margin: 0; padding-left: 20px; max-width: 78ch; }
-/* The page of a run: its steps, what is proposed with the ways out beside it, what was done, then all the rest. */
-#steps, #parts { display: flex; flex-wrap: wrap; gap: 4px 10px; }
-#steps { background: var(--zone); padding: 8px 24px; }
-#parts { margin: 28px 0 12px; }
-#parts:empty { display: none; }
-#turn { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 24px 48px; }
-@media (max-width: 860px) { #turn { grid-template-columns: 1fr; } }
-.who { font-weight: 700; margin: 0 0 6px; color: var(--soft); }
-.who.you, .who.claude { color: var(--main); }
-.who.stop { color: var(--warn); }
-.out { display: grid; gap: 8px; align-content: start; }
-.out p { margin: 0; }
-.out button { width: 100%; }
-.out small { color: var(--soft); }
+/* The page of a run: its steps, then the one that is shown, with what is asked at its top. */
+#run:not([hidden]) { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: calc(100vh - 92px); }
+#side { background: var(--zone); padding: 20px 12px; }
+#side > div { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+#steps { display: grid; gap: 4px; }
+#ways { display: grid; gap: 8px; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
+#ways:empty { display: none; }
+#ways button { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+@media (max-width: 860px) {
+  #run:not([hidden]) { grid-template-columns: 1fr; grid-template-rows: max-content 1fr; }
+  #side > div { position: static; }
+  #steps { display: flex; flex-wrap: wrap; }
+  #steps .done small, #steps .todo small { display: none; }
+}
+.lead { font-size: 18px; }
+/* The answers stay in view while the operator reads. */
+#answers { display: flex; flex-wrap: wrap; gap: 10px; position: sticky; top: 0; z-index: 2; background: var(--bg);
+  padding: 12px 0; }
+#answers:empty { display: none; }
+#answers details { width: 100%; border: 0; padding: 0; }
+#turn:not(:empty) ~ #view h2 { font-size: 22px; margin-top: 18px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 16px 0 22px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none;
+  color: var(--soft); }
+.tabs button[aria-current] { border-color: var(--main); color: var(--ink); font-weight: 600; }
+.panel > :first-child { margin-top: 0 !important; border-top: 0; }
 .say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 75ch; margin: 18px 0; }
 .say label, .say .careful { grid-column: 1 / -1; margin: 0; }
-.again { border-top: 1px solid var(--line); margin-top: 28px; }
-#did { border-top: 1px solid var(--line); margin-top: 24px; }
-#did:empty { display: none; }
-#did li { margin: 4px 0; }
-#did small { color: var(--soft); }
 main { padding: 28px 32px 48px; max-width: 1140px; }
 button { font: inherit; color: inherit; cursor: pointer; min-height: 44px; border-radius: 6px;
   border: 1px solid var(--line); background: var(--bg); padding: 8px 16px; }
 button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--main);
   outline-offset: 2px; }
-nav button { border-color: transparent; background: none; color: var(--soft); display: flex; gap: 8px;
-  align-items: center; }
-nav button b { font-weight: inherit; }
-nav button.waiting, nav button.running, nav button.forum { color: var(--main); font-weight: 700; }
-nav button.ended { color: var(--warn); font-weight: 700; }
-nav button[aria-current] { background: var(--bg); border-color: var(--main); color: var(--ink); }
-#parts button { min-height: 36px; padding: 4px 12px; border-color: var(--line); }
-nav .running span { animation: pulse 1.6s ease-in-out infinite; }
+#steps button { border-color: transparent; background: none; text-align: left; display: grid;
+  grid-template-columns: 26px 1fr; }
+#steps button[aria-current] { background: var(--bg); border-color: var(--main); }
+#steps small { display: block; color: var(--soft); font-size: 14px; }
+#steps :is(.waiting, .running, .forum) small { color: var(--main); font-weight: 600; }
+#steps .ended small { color: var(--warn); font-weight: 600; }
+#steps .running span { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { nav .running span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #steps .running span { animation: none; } }
 button.main { background: var(--main); color: var(--on); border-color: var(--main); font-weight: 600; }
 a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px;
   border: 1px solid var(--main); text-decoration: none; }
@@ -171,7 +177,6 @@ header a:focus-visible { outline-color: #fff; }
 #live:not([hidden]) + #view:not(:empty) { margin: 24px 0 28px; }
 code { font: .92em ui-monospace, Menlo, monospace; background: var(--zone); padding: 1px 5px; border-radius: 4px; }
 ul + p { margin-top: 10px; }
-/* The answers stay in view while the operator reads. */
 .what { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 14px 0; max-width: 900px; }
 .what dt { font-weight: 600; max-width: 320px; }
 .what dd { margin: 0; }
@@ -278,7 +283,6 @@ figcaption { font-weight: 600; margin: 0 0 6px; }
 .cases p { margin: 0; }
 .cases small { color: var(--warn); }
 .cases .other { outline: 2px solid var(--warn); outline-offset: -2px; }
-.lead { font-size: 18px; }
 .expected { list-style: none; padding: 0; margin: 16px 0; }
 .expected li { margin: 8px 0; }
 .expected details { border: 0; padding: 0; margin: 0; }

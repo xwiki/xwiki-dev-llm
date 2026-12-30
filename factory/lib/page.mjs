@@ -5,7 +5,6 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { describeBranch } from "./after-merge.mjs";
 import { day } from "./ask-reviewer.mjs";
-import { didOf } from "./did.mjs";
 import { nameOf } from "./follow-up.mjs";
 import { forumSays, holdSays, isHeld, isHeldQuietly } from "./forum-wait.mjs";
 import { picturesIn } from "./forum.mjs";
@@ -256,7 +255,7 @@ function createRun(key, { log, tell, changed, activityAdded, working = false }) 
       after: after && { ...after, branches: after.branches.map((branch) =>
         ({ ...branch, text: describeBranch(branch) })),
       followUps: after.followUps?.map((of) => ({ ...of, name: nameOf(of) })) },
-      halting, did: didOf(data(), correctsOf(data())?.titles), items: respond?.items ?? respond?.last,
+      halting, items: respond?.items ?? respond?.last,
       corrects: correctsOf(data()), offer, now: Date.now(),
     };
   };

@@ -14,12 +14,16 @@ import { trackerOf } from "./trackers.mjs";
 const REOPEN = { type: "boolean", description: "Only for a merged fix whose issue is closed: true to open the issue "
   + "again now, before a change of the fix is agreed, because the operator asks for it or you recommend it." };
 
+const REMAINS = { type: "array", items: brief, maxItems: 5, description: "Only for a merged fix: what you and the "
+  + "operator agreed to do about it, or that you recommend, and that no other list of this answer does. Empty when "
+  + "nothing remains." };
+
 const TALK_ANSWER = {
   type: "object",
   properties: { reply: REPLY, toApply: { type: "array", items: brief, maxItems: 10 },
     proposed: { type: "array", items: brief, maxItems: 10 },
     issues: { type: "array", items: ISSUE, maxItems: 5 }, posts: POSTS, alsoFixes: ALSO_FIXES, reopen: REOPEN,
-    doNow: DO_NOW },
+    remains: REMAINS, doNow: DO_NOW },
   required: ["reply", "toApply", "proposed", "issues", "posts", "alsoFixes"],
   additionalProperties: false,
 };

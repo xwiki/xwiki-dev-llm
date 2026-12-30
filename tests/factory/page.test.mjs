@@ -7,7 +7,6 @@ import { afterEach, beforeEach, test } from "node:test";
 import { holdFor } from "../../factory/lib/forum-wait.mjs";
 import { describeSession, live, mavenReader, watcher } from "../../factory/lib/live.mjs";
 import { openPage, openPages, steps } from "../../factory/lib/page.mjs";
-import { didOf } from "../../factory/lib/did.mjs";
 import { mentions, shortly } from "../../factory/web/board.js";
 
 let term;
@@ -359,30 +358,3 @@ test("a card says where its issue is in a few words", () => {
   assert.equal(says("queued", "Reproduce: waiting for its turn, after another issue…"), "In the queue");
 });
 
-test("what was done is told from the record, the last first", () => {
-  const texts = (data) => didOf({ stages: {}, ...data }).map(({ text }) => text);
-  assert.deepEqual(texts({}), []);
-  const stages = { triage: { result: { answer: { work: "bug" } } },
-    reproduce: { result: { answer: { outcome: "done" } } }, fix: { result: { answer: {} } }, review: { result: {} } };
-  assert.deepEqual(texts({ stages, outcome: { state: "accepted" }, review: { round: 2 },
-    reviewer: { findings: [{ severity: "major" }, { severity: "existing" }] } }),
-  ["Another session reviewed it, with 1 remark.", "The change is written and passes its checks, after 1 correction.",
-    "The bug is reproduced by a test.", "You let the factory take it.",
-    "Claude read the issue and the code that it is about."]);
-  assert.deepEqual(texts({ stages: { show: { result: { answer: { outcome: "nothing" } } } },
-    outcome: { state: "accepted", by: "factory" } }), ["The factory took it by itself."]);
-  const url = "https://github.com/x/y/pull/1";
-  const respond = { corrected: [{ kind: "check", title: "Quality is red" },
-    { kind: "comment", title: "Their words" }] };
-  const after = { merge: { base: "master" }, updated: ["Fix version: none → 2.0. The fix is there.", "Closed.",
-    "BLOG-2: Fix version: 17.0, as BLOG-1.", "BLOG-2: Close the issue, as Solved By. It is the same bug."],
-    followUps: [{ kind: "backport", branch: "stable-1.x", state: "sent", url }, { kind: "revert", state: "todo" }] };
-  assert.deepEqual(texts({ publish: { url }, asked: { login: "ann" }, respond, after }),
-    ["The issue is updated: Fix version, Closed, BLOG-2: Fix version, BLOG-2: Close the issue, as Solved By.",
-      "The backport to stable-1.x: its pull request is open.",
-      "Merged into master.", "Corrected on the pull request: what a comment asked.",
-      "Corrected on the pull request: Quality is red.", "ann is asked to review it.",
-      "The pull request was opened."]);
-  assert.equal(didOf({ stages: {}, respond }, ["Quality is red"])[1].text,
-    "Corrected here, not on the pull request yet: Quality is red.");
-});
